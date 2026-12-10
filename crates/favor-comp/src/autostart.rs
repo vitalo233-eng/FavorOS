@@ -258,7 +258,9 @@ pub fn parse_autostart_desktop(path: &Path, text: &str) -> Option<AutostartEntry
 pub fn spawn_entries(entries: &[AutostartEntry], socket_name: &str) -> Vec<Child> {
     let mut children = Vec::new();
     for entry in entries {
-        let Some((program, args)) = entry.argv.split_first() else {
+        // Programs started with the session run as the person, like those from the dock.
+        let argv = favor_fileops::apps::as_user_argv(&entry.argv);
+        let Some((program, args)) = argv.split_first() else {
             continue;
         };
         let mut cmd = Command::new(program);

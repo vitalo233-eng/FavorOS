@@ -87,16 +87,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
             KeyAction::Run(cmd) => {
                 info!(cmd, "Starting program");
-                match Command::new(&cmd)
-                    .env("WAYLAND_DISPLAY", &self.socket_name)
-                    .env("XDG_SESSION_TYPE", "wayland")
-                    .env("XDG_CURRENT_DESKTOP", "favor")
-                    .stdin(Stdio::null())
-                    .spawn()
-                {
-                    Ok(child) => self.track_child(child),
-                    Err(e) => error!(cmd, err = %e, "Failed to start program"),
-                }
+                // The same launcher as the dock and the menu: programs run as the person (a
+                // Terminal opened by its shortcut was a root shell), with launch feedback.
+                let argv: Vec<String> = if cmd.contains(char::is_whitespace) {
+                    vec!["sh".into(), "-c".into(), cmd.clone()]
+                } else {
+                    vec![cmd.clone()]
+                };
+                self.spawn_shell_command(&argv);
             }
 
             KeyAction::TogglePreview | KeyAction::ToggleOverview => {
