@@ -551,7 +551,11 @@ where
     }
 
     // Attach running windows to existing pinned/unpinned entries, or append new unpinned items.
-    for win in windows {
+    // In opening order (ids grow with each new window), not stacking order: focusing a window
+    // must not move its icon.
+    let mut by_age: Vec<&WindowSummary> = windows.iter().collect();
+    by_age.sort_by_key(|w| w.id);
+    for win in by_age {
         let matched_app = (!win.app_id.is_empty())
             .then(|| apps::for_window(catalog, &win.app_id))
             .flatten();
@@ -3267,5 +3271,24 @@ mod tests {
         dock.set_drop_target(None, None, t5 + Duration::from_millis(10));
         assert_eq!(dock.display_slots().len(), base_count);
         assert_eq!(dock.window_rect().w, rest_w);
+    }
+}
+
+#[cfg(test)]
+mod unpinned_order_tests {
+    use super::*;
+
+    fn win(id: u64, app: &str, focused: bool) -> WindowSummary {
+        WindowSummary { id, app_id: app.into(), title: app.into(), workspace: 1, minimized: false, focused }
+    }
+
+    #[test]
+    fn focusing_does_not_reorder_unpinned_apps() {
+        // Stacking order puts the focused window last; the dock keeps opening order.
+        let a = resolve_dock_items(&[], &[], &[win(1, "alpha", false), win(2, "beta", false)], |s| s.to_string());
+        let b = resolve_dock_items(&[], &[], &[win(2, "beta", false), win(1, "alpha", true)], |s| s.to_string());
+        let ids = |v: &[DockItemState]| v.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&a), vec!["alpha", "beta"]);
+        assert_eq!(ids(&b), vec!["alpha", "beta"]);
     }
 }
