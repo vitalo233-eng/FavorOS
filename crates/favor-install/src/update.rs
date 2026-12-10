@@ -66,16 +66,27 @@ fn umount(path: &Path, ours: bool) {
     }
 }
 
-/// The version recorded for an installed volume (last update applied by the installer or OTA).
+/// The version of an installed system, read from its image (`/etc/favor-release`).
 fn installed_version(root: &Path) -> String {
-    for f in ["system/update-applied.toml", "system/update-pending.toml", "system/favor-install.toml"] {
-        if let Ok(s) = fs::read_to_string(root.join(f)) {
-            if let Some(v) = s.lines().find_map(|l| l.trim().strip_prefix("version = ").map(|v| v.trim_matches('"').to_string())) {
-                return v;
-            }
-        }
+    let at = "/mnt/favor-update-img";
+    let _ = fs::create_dir_all(at);
+    let img = root.join("system/favor-rootfs.sqsh");
+    let ok = Command::new("mount")
+        .args(["-t", "squashfs", "-o", "loop,ro"])
+        .arg(&img)
+        .arg(at)
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        return String::new();
     }
-    String::new()
+    let v = fs::read_to_string(Path::new(at).join("etc/favor-release"))
+        .ok()
+        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("VERSION_ID=").map(|v| v.trim_matches('"').to_string())))
+        .unwrap_or_default();
+    let _ = Command::new("umount").arg(at).status();
+    v
 }
 
 /// Finds an installed FavorOS (ext4 volume with `system/favor-rootfs.sqsh`).
