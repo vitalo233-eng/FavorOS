@@ -135,7 +135,7 @@ pub struct Added {
 }
 
 /// Brings the exported entries of one box up to date. Returns the new apps.
-pub fn sync(box_name: &str, root: &Path, dest: &Path) -> Vec<Added> {
+pub fn sync(box_name: &str, root: &Path, dest: &Path, allowed: Option<&std::collections::HashSet<String>>) -> Vec<Added> {
     let _ = fs::create_dir_all(dest);
     let mine = format!("{PREFIX}{box_name}-");
     let mut keep = vec![];
@@ -144,6 +144,9 @@ pub fn sync(box_name: &str, root: &Path, dest: &Path) -> Vec<Added> {
     for src in box_entries(root) {
         let Ok(text) = fs::read_to_string(&src) else { continue };
         let original = src.file_name().unwrap_or_default().to_string_lossy().to_string();
+        if allowed.is_some_and(|a| !a.contains(&original)) {
+            continue;
+        }
         // Under its own name too (hidden): URL handlers the program registers
         // (`x-scheme-handler/claude=com.anthropic.Claude.desktop`, the return from «Sign in with
         // Google») must find it; the menu shows only the prefixed entry.
@@ -255,6 +258,22 @@ mod tests {
     }
 
     #[test]
+    fn dependency_entries_stay_out_of_the_menu() {
+        let root = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let apps = root.path().join("usr/share/applications");
+        fs::create_dir_all(&apps).unwrap();
+        fs::write(apps.join("steam.desktop"), "[Desktop Entry]\nType=Application\nName=Steam\nExec=steam\n").unwrap();
+        fs::write(apps.join("xterm.desktop"), "[Desktop Entry]\nType=Application\nName=XTerm\nExec=xterm\n").unwrap();
+        // Exported earlier, before filtering.
+        assert_eq!(sync("ubuntu", root.path(), dest.path(), None).len(), 2);
+        let allowed: std::collections::HashSet<String> = ["steam.desktop".to_string()].into();
+        sync("ubuntu", root.path(), dest.path(), Some(&allowed));
+        assert!(dest.path().join("favorbox-ubuntu-steam.desktop").exists());
+        assert!(!dest.path().join("favorbox-ubuntu-xterm.desktop").exists());
+    }
+
+    #[test]
     fn exports_and_prunes() {
         let root = tempfile::tempdir().unwrap();
         let dest = tempfile::tempdir().unwrap();
@@ -268,7 +287,7 @@ mod tests {
         )
         .unwrap();
         fs::write(apps.join("hidden.desktop"), "[Desktop Entry]\nType=Application\nName=H\nNoDisplay=true\nExec=h\n").unwrap();
-        let added = sync("ubuntu", root.path(), dest.path());
+        let added = sync("ubuntu", root.path(), dest.path(), None);
         assert_eq!(added.len(), 1);
         assert_eq!(added[0].name, "GIMP");
         assert!(added[0].icon.ends_with("hicolor/48x48/apps/gimp.png"));
@@ -281,7 +300,7 @@ mod tests {
         assert!(out.contains("StartupWMClass=gimp\n"));
         assert!(!dest.path().join("favorbox-ubuntu-hidden.desktop").exists());
         fs::remove_file(apps.join("gimp.desktop")).unwrap();
-        assert!(sync("ubuntu", root.path(), dest.path()).is_empty());
+        assert!(sync("ubuntu", root.path(), dest.path(), None).is_empty());
         assert!(!dest.path().join("favorbox-ubuntu-gimp.desktop").exists());
     }
 }

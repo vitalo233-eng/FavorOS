@@ -1075,7 +1075,10 @@ fn sync_box(b: &str, quiet: bool) {
     }
     start_package_services(b);
     let _ = d;
-    let added = export::sync(b, &root_of(b), &export::apps_dir());
+    // Only the programs the person installed reach the menu, not those pulled in as
+    // dependencies (XTerm came with Steam and could not be removed on its own).
+    let allowed = user_desktop_files(b);
+    let added = export::sync(b, &root_of(b), &export::apps_dir(), allowed.as_ref());
     // Console programs of user-installed packages as host commands (`apt install mc`, then `mc`).
     if let Some(pkgs) = user_packages(b) {
         export::sync_user_bins(
@@ -1448,6 +1451,24 @@ fn user_packages(b: &str) -> Option<std::collections::BTreeSet<String>> {
 }
 
 /// File paths owned by installed package `pkg` in box `b`.
+/// Desktop entries (file names) of the packages the person installed (not the box's base).
+/// None for boxes without a recorded base: everything is shown, as before.
+fn user_desktop_files(b: &str) -> Option<std::collections::HashSet<String>> {
+    let base: std::collections::BTreeSet<String> =
+        fs::read_to_string(boxes_dir().join(b).join(".baseline-pkgs")).ok()?.lines().map(String::from).collect();
+    let mut out = std::collections::HashSet::new();
+    for p in user_packages(b)?.iter().filter(|p| !base.contains(*p)) {
+        for f in package_files(b, p) {
+            if let Some(name) = f.strip_prefix("/usr/share/applications/") {
+                if name.ends_with(".desktop") && !name.contains('/') {
+                    out.insert(name.to_string());
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
 fn package_files(b: &str, pkg: &str) -> Vec<String> {
     let list: &[&str] = match b {
         "arch" => &["pacman", "-Qlq", pkg],
@@ -1533,8 +1554,24 @@ fn remove_app(b: &str, stem: &str) -> i32 {
     let text = String::from_utf8_lossy(&out.stdout);
     // dpkg -S prints "pkg: /path", the others just the name.
     let Some(pkg) = text.lines().next().map(|l| l.split(':').next().unwrap_or(l).trim().to_string()).filter(|p| !p.is_empty()) else {
+        eprintln!("{}", pick("программа не принадлежит ни одному пакету", "the program belongs to no package", "програма не належить жодному пакету"));
         return 1;
     };
+    // A dependency of another installed program (XTerm pulled in by Steam): removing it would
+    // take that program away too, so refuse and name it.
+    if b != "arch" && b != "fedora" {
+        if let Ok(sim) = enter_cmd(b, &["apt-get", "-s", "remove", &pkg]).stderr(Stdio::null()).output() {
+            let mine = user_packages(b).unwrap_or_default();
+            let others: Vec<String> = dependants_removed(&String::from_utf8_lossy(&sim.stdout), &pkg)
+                .into_iter()
+                .filter(|p| mine.contains(p))
+                .collect();
+            if !others.is_empty() {
+                eprintln!("{}", tr!("нужна для: {0}", "required by: {0}", "потрібна для: {0}", others.join(", ")));
+                return 1;
+            }
+        }
+    }
     let remove: Vec<&str> = match b {
         "arch" => vec!["pacman", "-Rns", "--noconfirm", &pkg],
         "fedora" => vec!["dnf", "remove", "-y", &pkg],
@@ -1544,6 +1581,16 @@ fn remove_app(b: &str, stem: &str) -> i32 {
     sync_box(b, true);
     drop_box_if_unused(b);
     code
+}
+
+/// Other packages an `apt-get -s remove <pkg>` would take away ("Remv name [ver]" lines).
+fn dependants_removed(sim: &str, pkg: &str) -> Vec<String> {
+    sim.lines()
+        .filter_map(|l| l.strip_prefix("Remv "))
+        .filter_map(|l| l.split_whitespace().next())
+        .map(|n| n.split(':').next().unwrap_or(n).to_string())
+        .filter(|n| n != pkg)
+        .collect()
 }
 
 /// Starts the program a package installed (its exported menu entry).
@@ -2210,5 +2257,18 @@ mod align_gid_tests {
         chgrp_tree(&d, &d, &[(g, g)]);
         assert_eq!(fs::metadata(d.join("etc/lact/config.yaml")).unwrap().gid(), g);
         let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod removal_tests {
+    use super::*;
+
+
+    #[test]
+    fn removal_names_dependants() {
+        let sim = "NOTE: simulation\nRemv steam-launcher [1:1.0.0.81]\nRemv xterm [390-1ubuntu3]\nRemv steam-libs-i386:i386 [1]\n";
+        assert_eq!(dependants_removed(sim, "xterm"), vec!["steam-launcher", "steam-libs-i386"]);
+        assert!(dependants_removed("Remv xterm [1]\n", "xterm").is_empty());
     }
 }
