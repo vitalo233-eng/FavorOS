@@ -487,8 +487,8 @@ fn touchpad_defaults_four_finger_and_gesture_settings() {
         "natural scrolling must be enabled by default on touchpads"
     );
     assert!(
-        def.disable_while_typing,
-        "disable-while-typing (DWT) must be enabled by default"
+        !def.disable_while_typing,
+        "the touchpad must keep working while typing by default (DWT is a setting)"
     );
     assert!(def.two_finger_scroll);
     assert!(def.touchpad_gestures, "touchpad gestures must be enabled by default");
