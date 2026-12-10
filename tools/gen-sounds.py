@@ -139,7 +139,7 @@ def main():
     C4, D4, G4, B4, D5, Fs5 = 261.63, 293.66, 392.0, 493.88, 587.33, 739.99
 
     # Session: start (rising, settles on an open chord), sign-out and shut-down (falling).
-    finish("desktop-login", seq([(0.00, G4, 0.7), (0.12, D5, 0.6), (0.24, G5, 0.55), (0.38, B5, 0.45)], 1.4, decay=3.0), level=0.26, tail=0.3)
+    # desktop-login: tools/gen-login-sound.py (variant C1).
     finish("desktop-logout", seq([(0.00, G5, 0.55), (0.12, D5, 0.6), (0.24, G4, 0.7)], 1.0, decay=3.6), level=0.24, tail=0.25)
     finish("system-shutdown", seq([(0.00, D5, 0.55), (0.14, A4, 0.6), (0.28, D4, 0.75)], 1.2, decay=3.0), level=0.24, tail=0.3)
     # Lock / unlock: two soft notes, falling / rising.
