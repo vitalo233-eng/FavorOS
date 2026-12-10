@@ -77,6 +77,9 @@ pub const PIXMAN_LOCK_CROSSFADE_DURATION: Duration = Duration::from_millis(320);
 pub const WALLPAPER_MAX_FPS: u32 = 30;
 /// Fixed shader timestamp used when `animate_wallpaper` is false (matches `favor-wallpaper` previews).
 pub const WALLPAPER_STATIC_TIME_SECS: f32 = 37.0;
+/// Natural frequency (rad/s) of the critically damped per-frame audio smoother: ~0.1 s rise.
+const AUDIO_SMOOTH_OMEGA: f32 = 24.0;
+
 /// Name of the `vec4` smoothed audio-reactivity uniform (`level, bass, mid, high`) in wallpaper shaders.
 pub const AUDIO_UNIFORM: &str = "u_audio";
 /// Hard ceiling for decoded static wallpaper textures (4K UHD).
@@ -833,6 +836,9 @@ pub struct WallpaperManager {
     live_paused: bool,
     audio_reactor: Option<AudioReactor>,
     audio_bands: AudioBands,
+    /// Second-order smoother state per band (`level, bass, mid, high`): value and velocity.
+    audio_pos: [f32; 4],
+    audio_vel: [f32; 4],
 
     decode_gen: u64,
     decode_in_flight: Option<u64>,
@@ -910,6 +916,8 @@ impl WallpaperManager {
             live_paused: false,
             audio_reactor: None,
             audio_bands: AudioBands::ZERO,
+            audio_pos: [0.0; 4],
+            audio_vel: [0.0; 4],
             decode_gen: 0,
             decode_in_flight: None,
             decode_tx,
@@ -1342,6 +1350,8 @@ impl WallpaperManager {
             }
             if !self.is_live_animating() && self.audio_bands != AudioBands::ZERO {
                 self.audio_bands = AudioBands::ZERO;
+                self.audio_pos = [0.0; 4];
+                self.audio_vel = [0.0; 4];
                 progressed = true;
             }
             return progressed;
@@ -1365,12 +1375,33 @@ impl WallpaperManager {
             } else {
                 AudioBands::ZERO
             };
-            // Only the bass moves the scene: each beat gives it a push (1.0x in silence, up to
-            // ~2.2x on strong bass). Integrated into time, so it never jumps; mids and highs drive
-            // the light in the shaders instead.
-            let speed_mul = 1.0 + next_audio.bass * 1.4;
+            // Second-order smoothing per frame (critically damped: no overshoot): each value
+            // starts and stops moving gently instead of snapping, yet reaches the target in ~0.1 s.
+            let next_audio = {
+                let target = next_audio.as_array();
+                let mut out = [0.0f32; 4];
+                let w = AUDIO_SMOOTH_OMEGA;
+                let steps = ((dt_secs / 0.002).ceil() as u32).clamp(1, 64);
+                let h = dt_secs / steps as f32;
+                for k in 0..4 {
+                    let (mut x, mut v) = (self.audio_pos[k], self.audio_vel[k]);
+                    for _ in 0..steps {
+                        v += (w * w * (target[k] - x) - 2.0 * w * v) * h;
+                        x += v * h;
+                    }
+                    if target[k] == 0.0 && x.abs() < 0.002 && v.abs() < 0.02 {
+                        (x, v) = (0.0, 0.0);
+                    }
+                    self.audio_pos[k] = x;
+                    self.audio_vel[k] = v;
+                    out[k] = x.clamp(0.0, 1.0);
+                }
+                AudioBands { level: out[0], bass: out[1], mid: out[2], high: out[3] }
+            };
+            // Time runs at a steady pace: speeding it up with the music slid every wave sideways
+            // on each beat. Music only lifts and lights things in the shaders.
             if dt_secs > 0.0 {
-                self.live_time += dt_secs * speed_mul;
+                self.live_time += dt_secs;
                 progressed = true;
             }
             if next_audio != self.audio_bands {

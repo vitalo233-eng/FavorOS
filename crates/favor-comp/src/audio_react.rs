@@ -27,7 +27,7 @@ pub const PIPEWIRE_SOCKET: &str = "/run/user/0/pipewire-0";
 pub const SAMPLE_RATE_HZ: u32 = 16_000;
 
 /// Samples per analysis frame (512 samples @ 16 kHz = 32 ms, ~31 Hz).
-pub const FRAME_SAMPLES: usize = 512;
+pub const FRAME_SAMPLES: usize = 160;
 
 /// Bytes per analysis frame (`s16le` mono = 2 bytes/sample).
 pub const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
@@ -255,10 +255,10 @@ const PEAK_FLOOR: f32 = 0.02;
 
 /// Per-band envelopes (attack, release): loudness is slow and steady (it drives motion speed),
 /// bass is a rounded beat pulse, mid and high are soft. No band can snap or flash.
-const LEVEL_ENV: (f32, f32) = (0.35, 1.20);
-const BASS_ENV: (f32, f32) = (0.14, 0.60);
-const MID_ENV: (f32, f32) = (0.17, 0.62);
-const HIGH_ENV: (f32, f32) = (0.14, 0.55);
+const LEVEL_ENV: (f32, f32) = (0.20, 0.80);
+const BASS_ENV: (f32, f32) = (0.06, 0.34);
+const MID_ENV: (f32, f32) = (0.07, 0.36);
+const HIGH_ENV: (f32, f32) = (0.05, 0.30);
 
 /// Normalized band value (`rms / peak`) to `[0, MAX_AMPLITUDE]` along a soft curve.
 #[inline]
@@ -907,8 +907,8 @@ mod tests {
 
         // Feed 2.0 s of silence: decaying smoothly, not yet asleep.
         let silent_frame = vec![0u8; FRAME_BYTES];
-        for _ in 0..60 {
-            // 60 * 32 ms = 1.92 s
+        let frames = |secs: f32| (secs * SAMPLE_RATE_HZ as f32 / FRAME_SAMPLES as f32) as usize;
+        for _ in 0..frames(1.92) {
             analyzer.process_pcm_s16le(&silent_frame);
         }
         assert!(
@@ -919,7 +919,7 @@ mod tests {
         assert!(analyzer.bands().level < active.level * 0.05);
 
         // Feed another 1.5 s of silence (total > 3.0 s): enters sleep with exact zero bands.
-        for _ in 0..50 {
+        for _ in 0..frames(1.6) {
             analyzer.process_pcm_s16le(&silent_frame);
         }
         assert!(analyzer.is_sleeping(), "must sleep after >= 3 s of silence");
