@@ -442,8 +442,13 @@ export component Installer inherits Window {
                     if root.disk-error != "": Text { text: root.disk-error; color: Theme.warn; wrap: word-wrap; }
                     }
                 }
-                // User
-                if root.step == 2: VerticalLayout {
+                // User (scrolls on small screens, e.g. 1024×768 in a VM; the buttons below stay in place)
+                if root.step == 2: Rectangle {
+                    vertical-stretch: 1;
+                    user-flick := Flickable {
+                    content-height: user-page.preferred-height;
+                    user-page := VerticalLayout {
+                    width: parent.width;
                     spacing: 14px;
                     alignment: start;
                     Text { text: @tr("About you"); color: Theme.text; font-size: 26px; font-weight: 750; }
@@ -462,7 +467,7 @@ export component Installer inherits Window {
                             border-radius: 28px;
                             border-width: k == root.live-index ? 3px : 0px;
                             border-color: Theme.accent;
-                            LiveAvatar { x: 3px; y: 3px; width: 50px; height: 50px; kind: k; animate: lva.has-hover || k == root.live-index; }
+                            LiveAvatar { x: 3px; y: 3px; width: 50px; height: 50px; kind: k; }
                             lva := TouchArea { mouse-cursor: pointer; clicked => { root.live-index = k; root.avatar-index = -1; } }
                         }
                     }
@@ -542,6 +547,29 @@ export component Installer inherits Window {
                             : root.user-error == 2 ? @tr("The password must have at least 4 characters.")
                             : root.user-error == 3 ? @tr("The passwords do not match.") : "";
                         color: Theme.warn;
+                    }
+                    }
+                    }
+                    // More below: a soft fade over the cut edge and a slim position bar.
+                    property <length> hidden-below: user-flick.content-height - user-flick.height + user-flick.content-y;
+                    Rectangle {
+                        y: parent.height - self.height;
+                        height: 48px;
+                        opacity: clamp(parent.hidden-below / 48px, 0, 1);
+                        background: @linear-gradient(180deg, Theme.surface.transparentize(1) 0%, Theme.surface 100%);
+                        animate opacity { duration: Theme.fast; }
+                    }
+                    if user-flick.content-height > user-flick.height: Rectangle {
+                        property <float> frac: user-flick.height / user-flick.content-height;
+                        x: parent.width + 14px;
+                        width: 4px;
+                        border-radius: 2px;
+                        height: parent.height * self.frac;
+                        y: -user-flick.content-y * self.frac;
+                        background: Theme.text-faint;
+                        opacity: bar-ta.has-hover ? 0.9 : 0.45;
+                        animate opacity { duration: Theme.normal; }
+                        bar-ta := TouchArea { }
                     }
                 }
                 // Review

@@ -572,7 +572,10 @@ mod shots {
     }
 
     fn snap(ui: &Installer, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-        let (w, h) = (1280u32, 800u32);
+        snap_sized(ui, path, 1280, 800)
+    }
+
+    fn snap_sized(ui: &Installer, path: &std::path::Path, w: u32, h: u32) -> Result<(), Box<dyn std::error::Error>> {
         WINDOW.with(|win| {
             win.set_size(slint::PhysicalSize::new(w, h));
             slint::platform::update_timers_and_animations();
@@ -626,6 +629,9 @@ mod shots {
             .into(),
         );
         snap(ui, &dir.join("install-4.png"))?;
+        // Small screen (VMware's default 1024×768): the user page scrolls, the buttons stay visible.
+        ui.set_step(2);
+        snap_sized(ui, &dir.join("install-2-1024x768.png"), 1024, 768)?;
         // The playing live picture over time: it must move inside its circle, never the circle itself.
         if std::env::var_os("FAVOR_SHOTS_AVATAR_FRAMES").is_some() {
             ui.global::<Theme>().set_animations(true);

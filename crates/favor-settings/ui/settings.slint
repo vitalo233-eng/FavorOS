@@ -3543,7 +3543,7 @@ component UsersPage inherits VerticalLayout {
                         border-radius: 32px;
                         border-width: k == root.live-avatar ? 3px : 0px;
                         border-color: Theme.accent;
-                        LiveAvatar { x: 4px; y: 4px; width: 56px; height: 56px; kind: k; animate: lta.has-hover || k == root.live-avatar; }
+                        LiveAvatar { x: 4px; y: 4px; width: 56px; height: 56px; kind: k; }
                         lta := TouchArea { mouse-cursor: pointer; clicked => { root.live-avatar = k; root.changed(); } }
                     }
                 }
