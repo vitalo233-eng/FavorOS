@@ -142,9 +142,7 @@ def main():
     # desktop-login: tools/gen-login-sound.py (variant C1).
     finish("desktop-logout", seq([(0.00, G5, 0.55), (0.12, D5, 0.6), (0.24, G4, 0.7)], 1.0, decay=3.6), level=0.24, tail=0.25)
     finish("system-shutdown", seq([(0.00, D5, 0.55), (0.14, A4, 0.6), (0.28, D4, 0.75)], 1.2, decay=3.0), level=0.24, tail=0.3)
-    # Lock / unlock: two soft notes, falling / rising.
-    finish("desktop-screen-lock", seq([(0.0, G5, 0.7), (0.08, C5, 0.75)], 0.45, decay=7.0), level=0.22)
-    finish("desktop-screen-unlock", seq([(0.0, C5, 0.7), (0.07, G5, 0.65)], 0.45, decay=7.0), level=0.22)
+    # desktop-screen-lock / desktop-screen-unlock: tools/gen-lock-sound.py (lock A, unlock U1).
     # Notification and its relatives (Windows «Notification», «Asterisk», «Question»).
     finish("message-new-instant", seq([(0.0, A5, 0.65), (0.09, E5, 0.6)], 0.55, decay=6.5, bright=0.25), level=0.22)
     finish("message", seq([(0.0, E5, 0.6), (0.08, A5, 0.55)], 0.5, decay=7.0, bright=0.25), level=0.2)
