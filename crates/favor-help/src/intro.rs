@@ -46,7 +46,9 @@ pub fn short_version(raw: &str) -> String {
 
 /// Path to `<favor_root>/system/release-intro-shown`.
 pub fn intro_marker(root: &Path) -> PathBuf {
-    root.join("system").join("release-intro-shown")
+    // `release-intro-shown` (until 0.6.5) was written when the intro started, also behind the
+    // lock screen: a new name so those who never saw it get it once.
+    root.join("system").join("release-intro-seen")
 }
 
 /// Reads the last release name for which the intro was shown, if recorded.

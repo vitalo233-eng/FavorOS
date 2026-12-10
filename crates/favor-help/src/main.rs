@@ -1,5 +1,5 @@
 //! FavorOS Help / Welcome tour. `favor-help --first-run` shows a festive release intro once per
-//! release (marker `system/release-intro-shown`) and the welcome tour until the user turns
+//! release (marker `system/release-intro-seen`, written once it has played) and the welcome tour until the user turns
 //! «Show at start» off (marker `system/welcome-hidden`). `--screenshots <dir>` renders intro
 //! frames and tour pages.
 
@@ -73,7 +73,14 @@ fn apply_intro_frame(ui: &HelpWindow, letters: &Rc<VecModel<IntroLetter>>, frame
     }
 }
 
-fn setup_intro(ui: &HelpWindow, spec: IntroSpec, intro_only: bool) -> Rc<slint::Timer> {
+/// Plays the release intro. The «seen» marker is written only when it has played to the end on
+/// screen (or was skipped by the person): written at start, an intro that ran behind the lock
+/// screen or in a window closed at once counted as seen and never came back.
+fn setup_intro(ui: &HelpWindow, spec: IntroSpec, intro_only: bool, root: PathBuf) -> Rc<slint::Timer> {
+    let seen = {
+        let name = spec.release_name.clone();
+        Rc::new(move || intro::write_intro_marker(&root, &name))
+    };
     let animations = ui.global::<Theme>().get_animations();
     let initial = IntroFrame::sample(&spec, 0.0, animations, intro_only);
     let letters = build_letter_model(&initial);
@@ -89,8 +96,10 @@ fn setup_intro(ui: &HelpWindow, spec: IntroSpec, intro_only: bool) -> Rc<slint::
     {
         let weak = ui.as_weak();
         let timer = timer.clone();
+        let seen = seen.clone();
         ui.on_skip_intro(move || {
             timer.stop();
+            seen();
             if let Some(ui) = weak.upgrade() {
                 ui.set_intro_active(false);
                 ui.set_tour_opacity(1.0);
@@ -132,6 +141,7 @@ fn setup_intro(ui: &HelpWindow, spec: IntroSpec, intro_only: bool) -> Rc<slint::
             apply_intro_frame(&ui, &letters, &frame);
             if frame.done {
                 timer_ref.stop();
+                seen();
                 ui.set_intro_active(false);
                 ui.set_tour_opacity(1.0);
                 ui.set_tour_offset_y(0.0);
@@ -211,14 +221,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let _intro_timer = match plan {
-        StartupPlan::IntroThenTour(spec) => {
-            intro::write_intro_marker(&root, &spec.release_name);
-            Some(setup_intro(&ui, spec, false))
-        }
-        StartupPlan::IntroOnly(spec) => {
-            intro::write_intro_marker(&root, &spec.release_name);
-            Some(setup_intro(&ui, spec, true))
-        }
+        StartupPlan::IntroThenTour(spec) => Some(setup_intro(&ui, spec, false, root.clone())),
+        StartupPlan::IntroOnly(spec) => Some(setup_intro(&ui, spec, true, root.clone())),
         StartupPlan::TourOnly | StartupPlan::Exit => None,
     };
 
