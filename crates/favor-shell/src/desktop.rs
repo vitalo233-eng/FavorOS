@@ -1910,6 +1910,17 @@ impl DesktopLayer {
         !self.confirm_delete_paths.is_empty()
     }
 
+    /// Logical rectangle `(x, y, w, h)` of the open confirmation card (centred, 390 px wide).
+    pub fn confirm_card_rect(&self) -> Option<(i32, i32, i32, i32)> {
+        if !self.is_confirm_open() {
+            return None;
+        }
+        let (w, h) = (self.logical_size.0 as i32, self.logical_size.1 as i32);
+        let card_w = 390;
+        let card_h = (self.component.get_confirm_card_height().ceil() as i32).max(1);
+        Some(((w - card_w) / 2, (h - card_h) / 2, card_w, card_h))
+    }
+
     /// True if the internal desktop clipboard currently holds files.
     pub fn has_internal_clipboard(&self) -> bool {
         self.internal_clipboard

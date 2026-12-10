@@ -525,11 +525,16 @@ where
 
         let (title, icon_name, exec) = match resolved {
             Some(app) => (app.name.clone(), app.icon.clone(), app.exec.clone()),
-            None => (
-                fallback_title(pin),
-                pin.clone(),
-                builtin_fallback_exec(pin),
-            ),
+            None => {
+                let exec = builtin_fallback_exec(pin);
+                // The program was removed: no icon in the dock (it stays in the pinned list and
+                // comes back in its place if the program is installed again).
+                if exec.is_empty() {
+                    seen_ids.remove(&canonical_id.to_ascii_lowercase());
+                    continue;
+                }
+                (fallback_title(pin), pin.clone(), exec)
+            }
         };
 
         items.push(DockItemState {
@@ -1554,6 +1559,11 @@ impl DockLayer {
         self.catalog = apps::scan(&self.data_dirs, &self.language);
         self.catalog_stamp = apps_stamp(&self.data_dirs);
         self.icon_cache.clear();
+    }
+
+    /// Whether a program was installed or removed since the last scan (a few `stat` calls).
+    pub fn catalog_changed(&self) -> bool {
+        apps_stamp(&self.data_dirs) != self.catalog_stamp
     }
 
     /// Re-scans when a program was installed or removed since the last scan (a few stat
@@ -2592,6 +2602,16 @@ mod slot_anim_tests {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn removed_pinned_apps_leave_the_dock() {
+        let pinned = vec![LAUNCHER_APP_ID.to_string(), "favor-files".to_string(), "steam".to_string()];
+        // `steam` is not installed (no desktop entry), `favor-files` has a built-in fallback.
+        let items = resolve_dock_items(&pinned, &[], &[], |id| id.to_string());
+        let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, vec![LAUNCHER_APP_ID, "favor-files"]);
+    }
+
     use super::*;
     use crate::platform::update_timers_and_animations;
 
