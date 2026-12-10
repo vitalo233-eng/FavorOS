@@ -10,7 +10,7 @@ An operating system on the Linux kernel that runs Windows and Linux applications
 [![CI](https://github.com/vitalo233-eng/FavorOS/actions/workflows/ci.yml/badge.svg)](https://github.com/vitalo233-eng/FavorOS/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0-0ea5e9)](LICENSE)
 
-Current release: **0.6 "Uno"** · [Release notes](docs/releases/v0.6.2.md) · [Download](https://github.com/vitalo233-eng/FavorOS/releases/latest)
+Current release: **0.6 "Uno"** · [Release notes](docs/releases/v0.6.6.md) · [Download](https://github.com/vitalo233-eng/FavorOS/releases/latest)
 
 <img src="docs/readme/desktop.png" width="860" alt="FavorOS desktop">
 
@@ -47,7 +47,7 @@ in Rust (Smithay, Slint).
 1. Download `favoros-<version>-x86_64.iso` from the [latest release](https://github.com/vitalo233-eng/FavorOS/releases/latest).
 2. Copy it to a [Ventoy](https://www.ventoy.net) drive or write it directly:
    ```bash
-   sudo dd if=favoros-0.6.2-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+   sudo dd if=favoros-0.6.6-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
    ```
 3. Boot from the drive (UEFI) and run the installer.
 
