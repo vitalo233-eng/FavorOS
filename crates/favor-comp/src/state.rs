@@ -1252,15 +1252,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if intro::is_active()
             || !intro::is_due(&root, Some(&name))
             || !intro::can_draw(&name)
-            // Effects are off without graphics acceleration (and by choice): favor-help plays its
-            // small intro then.
+            // Only with 3D acceleration (and effects on): favor-help plays its small intro otherwise.
             || !self.wm.animations_enabled()
+            || !favor_config::hardware_acceleration()
             // The scene is a GPU shader: nothing would show with the software renderer.
             || self.frame_stats.backend() == crate::frame_stats::BackendKind::Pixman
         {
             return false;
         }
-        intro::start();
+        intro::start(&name);
         let timer = Timer::from_duration(intro::TICK);
         let res = self.handle.insert_source(timer, move |_, _, data| {
             data.mark_dirty();

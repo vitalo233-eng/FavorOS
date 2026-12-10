@@ -28,7 +28,7 @@ const float N_DIAG = 0.27202941;
 const float N_LEN = 0.71202941;
 const float O_R = 0.11;
 const float O_LEN = 0.69115038;          // TAU * O_R
-const vec2 WORD_OFF = vec2(0.005, 0.0);
+const vec2 WORD_OFF = vec2(0.005, -0.025);
 
 float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -179,6 +179,56 @@ vec2 o_point(float s) {
     return vec2(0.20, 0.0) + O_R * vec2(cos(a), sin(a));
 }
 
+// «FavorOS» label above the word: monoline glyphs in units of the cap height (baseline 0,
+// cap 1, x-height 0.7). Distance from p to the glyph of letter i.
+float circ(vec2 p, vec2 c, float r) { return abs(length(p - c) - r); }
+float sdl(vec2 p, vec2 a, vec2 b) {
+    vec2 ab = b - a;
+    float h = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+    return length(p - a - ab * h);
+}
+float label_glyph(vec2 p, int i) {
+    if (i == 0) { // F
+        return min(sdl(p, vec2(0.0, 0.0), vec2(0.0, 1.0)),
+               min(sdl(p, vec2(0.0, 1.0), vec2(0.55, 1.0)), sdl(p, vec2(0.0, 0.52), vec2(0.45, 0.52))));
+    } else if (i == 1) { // a
+        return min(circ(p, vec2(0.35, 0.35), 0.35), sdl(p, vec2(0.70, 0.0), vec2(0.70, 0.70)));
+    } else if (i == 2) { // v
+        return min(sdl(p, vec2(0.0, 0.7), vec2(0.33, 0.0)), sdl(p, vec2(0.33, 0.0), vec2(0.66, 0.7)));
+    } else if (i == 3) { // o
+        return circ(p, vec2(0.35, 0.35), 0.35);
+    } else if (i == 4) { // r
+        return min(sdl(p, vec2(0.0, 0.0), vec2(0.0, 0.7)), arc(p, vec2(0.40, 0.30), 0.40, PI, -PI * 0.5, 0.0, 1e3).x);
+    } else if (i == 5) { // O
+        return circ(p, vec2(0.5, 0.5), 0.5);
+    }
+    // S: two bowls
+    return min(arc(p, vec2(0.28, 0.75), 0.25, 0.45, 4.26, 0.0, 1e3).x,
+               arc(p, vec2(0.28, 0.25), 0.25, PI * 0.5, -4.26, 0.0, 1e3).x);
+}
+
+// The label: letters come in one by one from the left, rising slightly, white with a cool tint.
+vec3 label(vec2 wp, float t) {
+    const float CAP = 0.046;
+    const float GAP = 0.36;
+    vec2 base = vec2(-0.153, 0.150);  // left end of the baseline (6.7 units wide, centred)
+    vec3 c = vec3(0.0);
+    float x = 0.0;
+    for (int i = 0; i < 7; i++) {
+        float wdt = i == 0 ? 0.55 : i == 1 ? 0.70 : i == 2 ? 0.66 : i == 3 ? 0.70 : i == 4 ? 0.45 : i == 5 ? 1.0 : 0.53;
+        float k = ease_out(win(t, 7.75 + float(i) * 0.09, 8.35 + float(i) * 0.09));
+        if (k > 0.0) {
+            vec2 q = (wp - base) / CAP - vec2(x, -0.35 * (1.0 - k));
+            float d = label_glyph(q, i) * CAP;
+            float core = smoothstep(0.0034, 0.0010, d);
+            float halo = exp(-d / 0.006) * 0.35;
+            c += (vec3(0.92, 0.96, 1.0) * core * 0.9 + vec3(0.45, 0.70, 1.0) * halo) * k;
+        }
+        x += wdt + GAP;
+    }
+    return c;
+}
+
 // Colour of a glowing stroke: white-hot core, coloured halo, brighter towards the comet head.
 vec3 stroke(float d, float s, float head, float tk, float x, float energy) {
     float w = 0.0072;
@@ -201,8 +251,8 @@ void main() {
     uv.y = -uv.y;
 
     // Phases.
-    float cover = ease_io(win(t, 0.0, 0.8)) * (1.0 - ease_io(win(t, 9.8, 10.8)));
-    float scene_out = 1.0 - ease_io(win(t, 8.9, 9.8));
+    float cover = ease_io(win(t, 0.0, 0.8)) * (1.0 - ease_io(win(t, 10.3, 11.3)));
+    float scene_out = 1.0 - ease_io(win(t, 9.4, 10.3));
     float cosmos = ease_io(win(t, 2.0, 3.8));
     float approach = win(t, 1.7, 3.1);
     float morph = ease_io(win(t, 4.1, 5.0));
@@ -211,7 +261,7 @@ void main() {
     float o_draw = O_LEN * ease_io(win(t, 6.8, 7.8));
 
     // Slow flight forward through space.
-    float fly = 1.0 - 0.22 * ease_io(win(t, 1.8, 9.8));
+    float fly = 1.0 - 0.22 * ease_io(win(t, 1.8, 10.3));
     vec2 suv = uv * fly;
 
     vec3 col = vec3(0.0);
@@ -275,6 +325,7 @@ void main() {
             float glint = exp(-pow((wp.x - bx) * 9.0, 2.0)) * exp(-all_m.x / 0.01);
             col += vec3(1.0) * glint * 0.9;
         }
+        if (t > 7.7) col += label(wp, t);
         float bloom = exp(-pow((t - 7.9) * 2.2, 2.0));
         col += vec3(0.35, 0.5, 1.0) * bloom * 0.25 * exp(-length(wp * vec2(0.8, 2.2)) * 3.0);
     }

@@ -18,9 +18,9 @@ use std::{
 /// GLSL ES 1.0 source (smithay prepends `#version 100`).
 pub const SHADER: &str = include_str!("release_intro.frag");
 /// Length of the whole scene in seconds, darkening to the desktop back.
-pub const DURATION: f32 = 10.8;
+pub const DURATION: f32 = 11.3;
 /// Where a skip jumps to: the word fades to black and the desktop returns.
-pub const SKIP_TO: f32 = 8.9;
+pub const SKIP_TO: f32 = 9.4;
 /// Releases whose word the shader can draw.
 const DRAWN_RELEASES: [&str; 1] = ["uno"];
 /// Frame clock of the scene.
@@ -30,6 +30,26 @@ struct Running {
     start: Instant,
     /// Seconds added by a skip.
     offset: f32,
+    /// The soundtrack player (stopped and replaced by the ending on a skip).
+    sound: Option<std::process::Child>,
+    release: String,
+}
+
+/// Soundtrack of a release: `<name>.wav` (whole scene) and `<name>-end.wav` (from [`SKIP_TO`]).
+fn sound_file(release: &str, end: bool) -> PathBuf {
+    let name = release.trim().to_ascii_lowercase();
+    PathBuf::from("/usr/share/favoros/sounds/release-intro").join(if end { format!("{name}-end.wav") } else { format!("{name}.wav") })
+}
+
+fn reap(child: Option<std::process::Child>, kill: bool) {
+    if let Some(mut c) = child {
+        if kill {
+            let _ = c.kill();
+        }
+        std::thread::spawn(move || {
+            let _ = c.wait();
+        });
+    }
 }
 
 static STATE: Mutex<Option<Running>> = Mutex::new(None);
@@ -59,8 +79,17 @@ pub fn write_marker(root: &Path, release: &str) {
     let _ = std::fs::write(&path, format!("{}\n", release.trim()));
 }
 
-pub fn start() {
-    *STATE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Running { start: Instant::now(), offset: 0.0 });
+pub fn start(release: &str) {
+    let sound = favor_config::sound::play_file_tracked(&sound_file(release, false));
+    let old = STATE.lock().unwrap_or_else(|e| e.into_inner()).replace(Running {
+        start: Instant::now(),
+        offset: 0.0,
+        sound,
+        release: release.to_string(),
+    });
+    if let Some(r) = old {
+        reap(r.sound, true);
+    }
 }
 
 /// Scene time in seconds while it runs.
@@ -78,7 +107,13 @@ pub fn skip() {
     let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = st.as_mut() {
         let t = r.start.elapsed().as_secs_f32() + r.offset;
-        r.offset += skip_offset(t);
+        let jump = skip_offset(t);
+        if jump > 0.0 {
+            r.offset += jump;
+            // The music jumps with the picture: its ending instead of the rest.
+            reap(r.sound.take(), true);
+            r.sound = favor_config::sound::play_file_tracked(&sound_file(&r.release, true));
+        }
     }
 }
 
@@ -91,8 +126,11 @@ fn skip_offset(t: f32) -> f32 {
     }
 }
 
+/// Ends the scene; the soundtrack plays out its last notes on its own.
 pub fn stop() {
-    *STATE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    if let Some(r) = STATE.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        reap(r.sound, false);
+    }
 }
 
 #[cfg(test)]
@@ -115,6 +153,12 @@ mod tests {
     fn only_known_words_are_drawn() {
         assert!(can_draw("Uno"));
         assert!(!can_draw("Dos"));
+    }
+
+    #[test]
+    fn soundtrack_files_follow_the_release_name() {
+        assert!(sound_file("Uno", false).ends_with("release-intro/uno.wav"));
+        assert!(sound_file(" Uno ", true).ends_with("release-intro/uno-end.wav"));
     }
 
     #[test]
