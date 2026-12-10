@@ -91,10 +91,10 @@ component AvatarAurora inherits Rectangle {
     in property <length> s;
 
     private property <angle> a: root.t * 360deg;
-    private property <angle> ang1: 126deg + 10deg * Math.sin(root.a);
-    private property <angle> ang2: 148deg - 11deg * Math.cos(root.a);
-    private property <float> shift1: 0.04 * Math.sin(root.a);
-    private property <float> shift2: 0.045 * Math.cos(root.a);
+    private property <angle> ang1: 126deg + 22deg * Math.sin(root.a);
+    private property <angle> ang2: 148deg - 22deg * Math.cos(root.a);
+    private property <float> shift1: 0.10 * Math.sin(root.a);
+    private property <float> shift2: 0.11 * Math.cos(root.a);
 
     private property <[StarDot]> stars: [
         { x: 0.22, y: 0.16, r: 0.028, phase: 0.0, col: #E0F2FE },
@@ -116,7 +116,7 @@ component AvatarAurora inherits Rectangle {
         height: self.d;
         border-radius: self.d / 2;
         background: st.col;
-        opacity: 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(root.a * 2 + st.phase * 360deg));
+        opacity: 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(root.a * 3 + st.phase * 360deg));
     }
 
     // Soft emerald-cyan ambient sky glow.
@@ -161,17 +161,17 @@ component AvatarAurora inherits Rectangle {
     // Four vertical aurora striation filaments drifting slowly.
     for i in 4: Rectangle {
         property <float> ph: i * 0.25;
-        x: root.s * (0.08 + i * 0.22 + 0.05 * Math.sin(root.a + self.ph * 360deg));
+        x: root.s * (0.08 + i * 0.22 + 0.10 * Math.sin(root.a + self.ph * 360deg));
         y: root.s * (0.14 + 0.04 * Math.cos(root.a + self.ph * 360deg));
         width: root.s * 0.22;
         height: root.s * 0.64;
-        opacity: 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(root.a + self.ph * 360deg));
+        opacity: 0.15 + 0.85 * (0.5 + 0.5 * Math.sin(root.a * 2 + self.ph * 360deg));
         background: @radial-gradient(ellipse, #A7F3D073 0%, #38BDF830 42%, #00000000 70%);
     }
 
     // Counter-swaying aqua-violet lower glow wave.
     Rectangle {
-        x: root.s * (0.04 - 0.08 * Math.cos(root.a));
+        x: root.s * (0.04 - 0.16 * Math.cos(root.a));
         y: root.s * (0.42 + 0.04 * Math.sin(root.a));
         width: root.s * 1.05;
         height: root.s * 0.56;
@@ -400,8 +400,8 @@ component AvatarFolds inherits Rectangle {
 
     // Fold 1: warm coral-rose silk sheet.
     Rectangle {
-        property <angle> ang: 142deg + 3.5deg * Math.sin(root.a);
-        property <float> p: 0.24 + 0.028 * Math.sin(root.a);
+        property <angle> ang: 142deg + 9deg * Math.sin(root.a);
+        property <float> p: 0.24 + 0.07 * Math.sin(root.a);
         property <float> p0: self.p - 0.065;
         property <float> p1: self.p - 0.009;
         property <float> p2: self.p + 0.016;
@@ -417,8 +417,8 @@ component AvatarFolds inherits Rectangle {
 
     // Fold 2: orchid-violet silk sheet.
     Rectangle {
-        property <angle> ang: 147deg - 3.5deg * Math.cos(root.a);
-        property <float> p: 0.40 + 0.030 * Math.cos(root.a);
+        property <angle> ang: 147deg - 9deg * Math.cos(root.a);
+        property <float> p: 0.40 + 0.07 * Math.cos(root.a);
         property <float> p0: self.p - 0.065;
         property <float> p1: self.p - 0.009;
         property <float> p2: self.p + 0.016;
@@ -434,8 +434,8 @@ component AvatarFolds inherits Rectangle {
 
     // Fold 3: indigo-sky silk sheet.
     Rectangle {
-        property <angle> ang: 152deg + 3.2deg * Math.sin(root.a + 70deg);
-        property <float> p: 0.56 + 0.028 * Math.sin(root.a + 90deg);
+        property <angle> ang: 152deg + 8deg * Math.sin(root.a + 70deg);
+        property <float> p: 0.56 + 0.065 * Math.sin(root.a + 90deg);
         property <float> p0: self.p - 0.065;
         property <float> p1: self.p - 0.009;
         property <float> p2: self.p + 0.016;
@@ -451,8 +451,8 @@ component AvatarFolds inherits Rectangle {
 
     // Fold 4: deep sapphire-navy foreground velvet fold.
     Rectangle {
-        property <angle> ang: 157deg - 3.0deg * Math.sin(root.a + 35deg);
-        property <float> p: 0.72 + 0.026 * Math.cos(root.a + 50deg);
+        property <angle> ang: 157deg - 8deg * Math.sin(root.a + 35deg);
+        property <float> p: 0.72 + 0.06 * Math.cos(root.a + 50deg);
         property <float> p0: self.p - 0.060;
         property <float> p1: self.p - 0.009;
         property <float> p2: self.p + 0.015;
@@ -472,7 +472,7 @@ component AvatarFolds inherits Rectangle {
         y: root.s * (0.06 + 0.12 * Math.cos(root.a));
         width: root.s * 0.72;
         height: root.s * 0.72;
-        background: @radial-gradient(circle, #FFFFFF30 0%, #FFFFFF0E 36%, #00000000 70%);
+        background: @radial-gradient(circle, #FFFFFF4A 0%, #FFFFFF16 36%, #00000000 70%);
     }
 }
 
@@ -753,8 +753,8 @@ component AvatarPrism inherits Rectangle {
     in property <length> s;
 
     private property <angle> a: root.t * 360deg;
-    private property <angle> beam-ang: 132deg + 9deg * Math.sin(root.a);
-    private property <float> shift: 0.035 * Math.cos(root.a);
+    private property <angle> beam-ang: 132deg + 20deg * Math.sin(root.a);
+    private property <float> shift: 0.10 * Math.cos(root.a);
     private property <length> apex-x: root.s * 0.36;
     private property <length> apex-y: root.s * 0.38;
 
@@ -855,7 +855,7 @@ component AvatarPrism inherits Rectangle {
         height: self.d;
         border-radius: self.d / 2;
         background: g.col;
-        opacity: 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(root.a * 2 + g.phase * 360deg));
+        opacity: 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(root.a * 3 + g.phase * 360deg));
     }
 }
 
@@ -1214,13 +1214,13 @@ export component LiveAvatar inherits Rectangle {
     private property <int> k: Math.mod(root.kind, 10);
     private property <bool> live: root.animate && Theme.animations;
     private property <duration> period:
-        root.k == 0 ? 14s :
+        root.k == 0 ? 7s :
         root.k == 1 ? 10s :
         root.k == 2 ? 12s :
-        root.k == 3 ? 16s :
+        root.k == 3 ? 8s :
         root.k == 4 ? 18s :
         root.k == 5 ? 16s :
-        root.k == 6 ? 12s :
+        root.k == 6 ? 8s :
         root.k == 7 ? 14s :
         root.k == 8 ? 18s : 16s;
     // Paused: frozen on a frame (first the balanced keyframe 0.22) without evaluating animation-tick().
