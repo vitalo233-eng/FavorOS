@@ -1223,6 +1223,14 @@ cp "${ROOT_DIR}/crates/favor-portal/data/org.freedesktop.impl.portal.desktop.fav
 cp "${ROOT_DIR}/crates/favor-portal/data/org.freedesktop.FileManager1.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 cp "${ROOT_DIR}/crates/favor-notifyd/data/org.freedesktop.Notifications.service" "${ROOTFS_DIR}/usr/share/dbus-1/services/"
 cp "${ROOT_DIR}/crates/favor-portal/data/favor.portal" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/portals/"
+# GLib starts every desktop application through gio-launch-desktop (looked up in PATH): without
+# it the portal's OpenURI did nothing, so Flatpak apps (Spotify sign-in, «Open in browser») could
+# not open links.
+GIO_LD=/usr/lib/x86_64-linux-gnu/glib-2.0/gio-launch-desktop
+[[ -x "$GIO_LD" ]] || { echo "ERROR: $GIO_LD (libglib2.0-bin) is needed on the build machine" >&2; exit 1; }
+mkdir -p "${ROOTFS_DIR}$(dirname "$GIO_LD")"
+cp -L "$GIO_LD" "${ROOTFS_DIR}${GIO_LD}"
+cp -L "$GIO_LD" "${ROOTFS_DIR}/usr/bin/gio-launch-desktop"
 cp "${ROOT_DIR}/crates/favor-portal/data/favor-portals.conf" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/"
 # Screen capture for OBS & co.: xdg-desktop-portal-wlr (ScreenCast/Screenshot over the
 # compositor's wlr-screencopy into PipeWire), whole screen without a chooser prompt.
