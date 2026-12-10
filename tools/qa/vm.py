@@ -73,7 +73,9 @@ def start():
     ]
     if "--disk" in sys.argv:
         for i in (0, 1):
-            args += ["-drive", f"file={disk(f'nvme{i}.img')},format=raw,if=none,id=nv{i}",
+            # Throwaway test disks: no waiting for the host to flush (a busy host disk made the
+            # guest's NVMe FLUSH time out and the install fail with an I/O error).
+            args += ["-drive", f"file={disk(f'nvme{i}.img')},format=raw,if=none,id=nv{i},cache=unsafe",
                      "-device", f"nvme,drive=nv{i},serial=QA_NVME_{i}"]
     if "--noiso" not in sys.argv:
         args += ["-drive", f"if=none,id=usbstick,format=raw,readonly=on,file={iso}",
