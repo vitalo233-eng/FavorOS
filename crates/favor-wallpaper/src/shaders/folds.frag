@@ -55,11 +55,11 @@ void main() {
     float inv_sheen = 1.0 / (px * 14.0);
     float shadow_k = mix(34.0, 52.0, m);
     float shadow_amp = mix(0.12, 0.28, dark_mix);
-    float wave_amp = mix(1.0, 0.20, m) * (1.0 + 0.35 * ub + 0.28 * ab);
+    float wave_amp = mix(1.0, 0.20, m) * (1.0 + 0.35 * ub + 0.55 * ab);
     float depth_inv = 1.0 / mix(0.16, 0.085, m);
     float lit_top = mix(1.02, 0.94, dark_mix);
     float rim_fade = 1.0 - 0.25 * m;
-    float spec_gain = 0.28 + 0.24 * ub + 0.18 * am + 0.10 * ab;
+    float spec_gain = 0.28 + 0.24 * ub + 0.18 * am + 0.12 * ah;
 
     // Branchless 8-sheet fold stack (fast on SIMD GPUs, zero wave divergence).
     for (int i = 0; i < 8; i++) {

@@ -45,7 +45,7 @@ void main() {
     col += mix(accent_for_light(a_d), mix(vec3(0.74, 0.84, 1.0), a_d, 0.55), dark_mix) * bevel * (1.0 + 0.5 * ub + 0.38 * ah);
 
     float center_off = mix(0.54, 0.72, m);
-    float spread = mix(0.044, 0.0012, m) * (1.0 + 0.14 * ub + 0.16 * ab);
+    float spread = mix(0.044, 0.0012, m) * (1.0 + 0.14 * ub + 0.30 * ab);
     float beam_len = smoothstep(1.38, 0.15, uv.y + 0.18 * uv.x);
 
     // Coarse corridor guard outside, branchless 7-band spectrum inside.
@@ -101,7 +101,7 @@ void main() {
     float halo_w = mix(0.18, 0.060, m);
     float q = d_main / halo_w;
     float glow = fast_exp_neg(q * q) * beam_len;
-    col += mix(accent_for_light(a_d), mix(a_d, b_d, 0.35), dark_mix) * glow * mix(0.10, 0.18, dark_mix) * (1.0 + 0.30 * ab);
+    col += mix(accent_for_light(a_d), mix(a_d, b_d, 0.35), dark_mix) * glow * mix(0.10, 0.18, dark_mix) * (1.0 + 0.30 * am);
     float core_w = max(px * 1.5, 0.0011);
     float core_beam = fast_exp_neg((d_main * d_main) / (core_w * core_w)) * beam_len;
     col += mix(vec3(0.95, 0.98, 1.0), a_d, 0.30) * core_beam * (m * 0.68 + ub * 0.45);

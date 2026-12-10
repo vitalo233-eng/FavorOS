@@ -41,7 +41,7 @@ void main() {
     sun_col = mix(sun_col, mix(vec3(0.98, 0.56, 0.40), b_d, 0.28), smoothstep(0.15, 0.70, m));
     float sun_vis = (1.0 - smoothstep(0.55, 0.96, m)) * (1.0 + 0.55 * ub);
     float sun_disc = 1.0 - smoothstep(0.032 - px * 1.2, 0.032 + px * 1.2, sdist);
-    col += sun_col * (fast_exp_neg(sdist * 3.4) * (0.40 + 0.20 * ab) + sun_disc * 0.55) * sun_vis;
+    col += sun_col * (fast_exp_neg(sdist * 3.4) * (0.40 + 0.26 * am) + sun_disc * 0.55) * sun_vis;
 
     if (ub > 0.001) {
         float dy_d = (uv.y - 0.46) * (1.0 / 0.14);
@@ -86,7 +86,7 @@ void main() {
                 accent_deep(vec3(0.055, 0.055, 0.14), 0.48), u_dark),
             accent_deep(vec3(0.022, 0.028, 0.075), 0.42), m);
 
-        float mist_fade = (1.0 - 0.45 * m) * (1.0 + 0.26 * ab);
+        float mist_fade = (1.0 - 0.45 * m) * (1.0 + 0.26 * am);
         float slope_fade = 1.0 - 0.5 * m;
         float rim_gain = (1.0 + 0.55 * ub + 0.26 * am) * (1.0 - 0.25 * m);
 

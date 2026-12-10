@@ -16,7 +16,7 @@ void main() {
     float lm = m * 0.90;
     float dark_mix = clamp(u_dark + lm * (1.0 - u_dark), 0.0, 1.0);
 
-    float warp_amp = 0.044 * (1.0 - 0.65 * m) * (1.0 + 0.28 * ab);
+    float warp_amp = 0.044 * (1.0 - 0.65 * m) * (1.0 + 0.55 * ab);
     float wx = uv.x + warp_amp * (0.65 * sin(uv.y * 4.2 + t * 0.14) + 0.35 * cos(uv.x * 3.1 - uv.y * 2.7 - t * 0.10));
     float wy = uv.y + warp_amp * (0.65 * cos(uv.x * 3.8 - t * 0.12) + 0.35 * sin(uv.y * 3.5 + uv.x * 2.3 + t * 0.09));
 
@@ -47,7 +47,7 @@ void main() {
         float lock_ang = -0.35 + fi * 0.68 + sin(t * 0.10 + fi) * 0.06;
         vec2 lock_c = vec2(0.5 + 0.26 * cos(lock_ang), 0.68 + 0.14 * sin(lock_ang * 1.3));
         vec2 c = mix(desk_c, lock_c, m);
-        float rad = mix(desk_rad, 0.105 + 0.02 * sin(fi * 2.1), m) * (1.0 + 0.16 * ub + 0.11 * ab);
+        float rad = mix(desk_rad, 0.105 + 0.02 * sin(fi * 2.1), m) * (1.0 + 0.16 * ub + 0.20 * ab);
 
         vec2 d = vec2((wx - c.x) * aspect, wy - c.y);
         float d2 = dot(d, d);

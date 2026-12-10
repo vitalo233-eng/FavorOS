@@ -35,8 +35,8 @@ void main() {
         col += mix(vec3(0.94, 0.90, 1.0), a_d, 0.30) * st * 0.45 * dark_mix * smoothstep(0.85, 0.08, uv.y);
     }
 
-    float fan_spread = mix(2.25, 0.46, m) * (1.0 + 0.10 * ub + 0.08 * ab);
-    float max_reach = mix(1.78, 1.02, m) * (1.0 + 0.05 * ub + 0.04 * ab);
+    float fan_spread = mix(2.25, 0.46, m) * (1.0 + 0.10 * ub + 0.16 * ab);
+    float max_reach = mix(1.78, 1.02, m) * (1.0 + 0.05 * ub + 0.08 * ab);
 
     if (r > 0.21 && r < max_reach + 0.02) {
         float r_eff = max(r, 0.25);
@@ -55,7 +55,7 @@ void main() {
         float glint_r = mix(0.35, max_reach, clamp(u_burst * 1.25, 0.0, 1.0));
         float gr = (r - glint_r) * (1.0 / 0.14);
         float unlock_glint = ub * fast_exp_neg(gr * gr) * 0.55;
-        float sway_base = 0.05 * (1.0 - 0.72 * m) * (1.0 + 0.35 * ab);
+        float sway_base = 0.05 * (1.0 - 0.72 * m) * (1.0 + 0.65 * ab);
         float global_ang = sin(t * 1.2) * 0.04 * (1.0 - m);
         float body_grad = 0.65 + 0.52 * (1.0 - tip_t);
         float glass_k = fade * mix(0.44, 0.38, m);

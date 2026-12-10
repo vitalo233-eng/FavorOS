@@ -40,7 +40,7 @@ void main() {
     }
 
     // Lock calms wave amplitude and glides the bundle down to y = 0.83; unlock swells gently upward.
-    float calm = (1.0 - 0.76 * m) * (1.0 + 0.28 * ab);
+    float calm = (1.0 - 0.76 * m) * (1.0 + 0.55 * ab);
     float centre = mix(0.55, 0.83, m) - 0.045 * ub * sin(uv.x * 3.14159)
                  + (0.095 * calm) * sin(x * 1.25 + t * 0.55)
                  + (0.036 * calm) * sin(x * 2.65 - t * 0.82);
@@ -49,11 +49,11 @@ void main() {
     float abs_dy_bundle = abs(dy_bundle);
 
     // Soft glowing mist hugging the bundle centre.
-    float band_w = mix(0.15, 0.09, m) * (1.0 + 0.16 * ab);
+    float band_w = mix(0.15, 0.09, m) * (1.0 + 0.28 * ab);
     if (abs_dy_bundle < band_w * 3.2) {
         float q = dy_bundle / band_w;
         col += mix(line_a, line_b, 0.35) * exp(-q * q)
-             * mix(0.09, 0.22, dark_mix) * (1.0 - 0.45 * m + 0.35 * ub + 0.32 * ab);
+             * mix(0.09, 0.22, dark_mix) * (1.0 - 0.45 * m + 0.35 * ub + 0.32 * am);
     }
 
     // 20 physical-pixel-crisp luminous silk filaments (0.95..1.7 px wide), culled outside bundle envelope.

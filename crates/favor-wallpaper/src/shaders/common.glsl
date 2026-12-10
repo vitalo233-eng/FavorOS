@@ -86,15 +86,15 @@ float audio_high()  { return clamp(u_audio.w, 0.0, 1.0) * audio_vis(); }
 // Harmonious primary / +42 deg / -36 deg accent triad + deep dark / soft porcelain backdrops.
 vec3 accent_hi() {
     vec3 base = clamp(mix(u_accent, u_accent * 1.12 + vec3(0.04), 0.45), 0.0, 1.0);
-    float ab = audio_bass();
     float am = audio_mid();
-    // Subtle accent breathing (hue drift + gentle saturation/brightness lift) during playback.
-    if (ab + am > 0.001) {
+    float ah = audio_high();
+    // Light follows the mids and highs: richer colour and a slight hue drift during playback.
+    if (am + ah > 0.001) {
         float luma = dot(base, vec3(0.299, 0.587, 0.114));
-        vec3 richer = mix(vec3(luma), base, 1.0 + 0.18 * ab);
-        float ang = am * 0.15;
+        vec3 richer = mix(vec3(luma), base, 1.0 + 0.18 * am);
+        float ang = ah * 0.15;
         vec3 shifted = hue_rot(richer, cos(ang), sin(ang));
-        return clamp(shifted * (1.0 + 0.08 * ab) + vec3(0.022 * ab), 0.0, 1.0);
+        return clamp(shifted * (1.0 + 0.08 * am) + vec3(0.022 * ah), 0.0, 1.0);
     }
     return base;
 }
@@ -185,21 +185,21 @@ vec3 view_grade(vec3 c) {
     return mix(c, frost, mn);
 }
 vec4 finish(vec3 c) {
-    float al = audio_level();
-    float ab = audio_bass();
+    float am = audio_mid();
     float ah = audio_high();
-    if (al + ab + ah > 0.001) {
-        // Music light: an accent glow rising from the bottom edge that swells with loudness and
-        // breathes on beats, plus a faint shimmer haze from the highs. Added light, never a
-        // full-screen brightness jump.
+    if (am + ah > 0.001) {
+        // Music light (mids and highs only; the bass moves the scene, it does not flash it):
+        // an accent glow rising from the bottom edge that follows the mids, and a shimmering haze
+        // from above that follows the highs. Added light, never a full-screen brightness jump.
         vec2 q = gl_FragCoord.xy / max(size, vec2(1.0)) - 0.5;
         q.x *= size.x / max(size.y, 1.0);
-        float floor_glow = exp(-(q.y + 0.5) * 3.2) * exp(-q.x * q.x * 0.9);
+        float floor_glow = exp(-(q.y + 0.5) * 3.0) * exp(-q.x * q.x * 0.9);
         float centre = exp(-dot(q, q) * 2.4);
+        float sky = exp(-(0.5 - q.y) * 2.4);
         float k = mix(0.55, 1.0, u_dark);
         vec3 tint = mix(accent_hi(), accent_pos(), 0.5 + 0.5 * sin(u_time * 0.21));
-        c += tint * (floor_glow * (0.10 * al + 0.17 * ab) + centre * 0.045 * ab) * k;
-        c += accent_neg() * (exp(-(0.5 - q.y) * 2.6) * 0.05 * ah * k);
+        c += tint * (floor_glow * 0.20 * am + centre * 0.05 * am) * k;
+        c += accent_neg() * (sky * 0.12 * ah) * k;
     }
     c = view_grade(c);
     // Physical pixel coordinates for exact 1:1 grain and TPDF dithering.

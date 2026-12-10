@@ -73,7 +73,7 @@ void main() {
 
     // Razor-sharp 1.5 px atmospheric scattering rim + layered ozone halo.
     if (d > -0.18 && d < 0.52) {
-        float breathe = 0.88 + 0.12 * sin(t * 0.25) + 0.18 * ab;
+        float breathe = 0.88 + 0.12 * sin(t * 0.25) + 0.18 * am;
         float rim_w = max(px * 1.55, 0.0011);
         float ad = abs(d);
         float crisp_rim = fast_exp_neg((d * d) / (rim_w * rim_w));

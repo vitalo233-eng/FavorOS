@@ -41,7 +41,7 @@ vec3 bokeh_layer(
 
     float ab = audio_bass();
     float am = audio_mid();
-    float s_raw = (0.012 + 0.032 * depth) * (0.72 + 0.45 * fract(h * 13.7)) * (1.0 + 0.06 * ub + 0.14 * ab);
+    float s_raw = (0.012 + 0.032 * depth) * (0.72 + 0.45 * fract(h * 13.7)) * (1.0 + 0.06 * ub + 0.24 * ab);
     // Keep every circle, ring, and 45-deg rotated square strictly inside its cell (zero edge clipping).
     float s = min(s_raw, 0.185 / density);
     float blur = max(px * 1.1, 0.001 + 0.014 * (1.0 - depth) * (1.0 - depth));
@@ -64,7 +64,7 @@ vec3 bokeh_layer(
     }
 
     float fill = 1.0 - smoothstep(-blur, blur, d);
-    float rim = fast_exp_neg(abs(d) / max(px * 1.25, 0.0009)) * (0.25 + 0.55 * depth) * (1.0 + 0.32 * ab);
+    float rim = fast_exp_neg(abs(d) / max(px * 1.25, 0.0009)) * (0.25 + 0.55 * depth) * (1.0 + 0.32 * audio_high());
     vec3 p_col = mix(tint_a, tint_b, fract(h * 19.3));
     p_col = mix(p_col, vec3(1.0), 0.30 + 0.25 * ub);
 
@@ -87,7 +87,7 @@ void main() {
     float ub = clamp(u_unlock, 0.0, 1.0);
     float ah = audio_high();
     float t = u_time + u_phase * 3.0;
-    vec2 uv = (v_coords - 0.5) * (1.0 - 0.025 * ub - 0.010 * audio_bass()) + 0.5;
+    vec2 uv = (v_coords - 0.5) * (1.0 - 0.025 * ub - 0.022 * audio_bass()) + 0.5;
     vec2 P = vec2(uv.x * aspect, uv.y);
 
     float lm = m * 0.90;

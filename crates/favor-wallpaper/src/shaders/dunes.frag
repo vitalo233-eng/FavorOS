@@ -54,10 +54,10 @@ void main() {
     float srad = mix(0.056, 0.042, m);
     float disc = 1.0 - smoothstep(srad - px * 1.2, srad + px * 1.2, sdist);
     float glow = fast_exp_neg(sd2 * mix(22.0, 36.0, m));
-    col += sun * (glow * mix(0.45, 0.24, dark_mix) * (1.0 - 0.35 * m + 0.40 * ub + 0.30 * ab)
+    col += sun * (glow * mix(0.45, 0.24, dark_mix) * (1.0 - 0.35 * m + 0.40 * ub + 0.34 * am)
                 + disc * mix(0.82, 0.58, dark_mix) * (1.0 - 0.28 * m));
 
-    float wind = (1.0 - 0.88 * m) * (1.0 + 0.55 * ub + 0.28 * ab);
+    float wind = (1.0 - 0.88 * m) * (1.0 + 0.55 * ub + 0.55 * ab);
 
     // 5 layered wind-sculpted desert dunes (coarse y-guard outside, branchless loop inside).
     if (uv.y > 0.43) {

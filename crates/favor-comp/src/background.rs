@@ -1365,10 +1365,10 @@ impl WallpaperManager {
             } else {
                 AudioBands::ZERO
             };
-            // Music drives the motion: the steady loudness speeds the whole scene up and each beat
-            // gives it a soft push (1.0x in silence, up to ~2x on loud beats). Integrated into time,
-            // so it never jumps.
-            let speed_mul = 1.0 + next_audio.level * 0.65 + next_audio.bass * 0.55;
+            // Only the bass moves the scene: each beat gives it a push (1.0x in silence, up to
+            // ~2.2x on strong bass). Integrated into time, so it never jumps; mids and highs drive
+            // the light in the shaders instead.
+            let speed_mul = 1.0 + next_audio.bass * 1.4;
             if dt_secs > 0.0 {
                 self.live_time += dt_secs * speed_mul;
                 progressed = true;
