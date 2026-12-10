@@ -1421,6 +1421,11 @@ if (( ${#missing_parts[@]} )); then
     echo "ERROR: the image would lack: ${missing_parts[*]}" >&2
     exit 1
 fi
+# The kernel and initramfs travel inside the image: an update (network or installer) brings them,
+# and favor-init copies them onto the EFI partition (and restarts once) when they changed.
+[[ -f "${BUILD_DIR}/vmlinuz-favoros" ]] || { echo "ERROR: ${BUILD_DIR}/vmlinuz-favoros is missing (build the kernel first)" >&2; exit 1; }
+mkdir -p "${ROOTFS_DIR}/usr/share/favoros/boot"
+cp "${BUILD_DIR}/vmlinuz-favoros" "${INITRAMFS_IMG}" "${ROOTFS_DIR}/usr/share/favoros/boot/"
 # xz with the x86 filter: much smaller than zstd, so the image and the ISO stay under GitHub's
 # 2 GiB limit per release file. 256 KiB blocks, not 1 MiB: every cold read of a program or library
 # page decompresses a whole block, and 1 MiB blocks made apps start seconds late.

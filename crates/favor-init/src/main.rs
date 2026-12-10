@@ -590,6 +590,17 @@ fn try_switch_root_installed(dev: &str) -> bool {
         println!("[favor-init] Stage 1 OTA: обновление FavorOS успешно применено и проверено!");
     }
 
+    if sync_boot_files("/mnt/ro/usr/share/favoros/boot", "/mnt/installed/system/boot-sync.toml") {
+        // The EFI partition now has the kernel this system was built with: start it.
+        println!("[favor-init] Stage 1 OTA: ядро обновлено, перезапуск с новым ядром...");
+        let _ = umount_fs("/mnt/ro");
+        let _ = umount_fs("/mnt/installed");
+        unsafe {
+            libc::sync();
+            libc::reboot(libc::RB_AUTOBOOT);
+        }
+    }
+
     if !mount_fs("tmpfs", "/mnt/rw", "tmpfs", 0, None) {
         let _ = umount_fs("/mnt/ro");
         let _ = umount_fs("/mnt/installed");
@@ -2635,6 +2646,71 @@ fn mount_fs(
         )
     };
     rc == 0
+}
+
+/// Boot files the system image carries, by their name on the EFI partition (`EFI/FavorOS/`).
+const BOOT_FILES: [&str; 2] = ["vmlinuz-favoros", "favor-initramfs.cpio.gz"];
+
+/// Size and FNV-1a hash of a file: identifies one build of a boot file.
+fn file_signature(path: &Path) -> Option<(u64, u64)> {
+    let data = fs::read(path).ok()?;
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in &data {
+        h = (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3);
+    }
+    Some((data.len() as u64, h))
+}
+
+/// Brings the kernel and initramfs on every FavorOS EFI partition in line with the ones inside
+/// the running system image (`src_dir`), so an update also updates the kernel. Returns `true`
+/// when a file was replaced (the caller restarts into it). `marker` records the image's boot
+/// files: the same set is never retried, so a failing copy cannot cause a restart loop.
+fn sync_boot_files(src_dir: &str, marker: &str) -> bool {
+    let src = Path::new(src_dir);
+    let sigs: Vec<(u64, u64)> = match BOOT_FILES.iter().map(|f| file_signature(&src.join(f))).collect() {
+        Some(v) => v,
+        None => return false, // an older image without boot files
+    };
+    let stamp = format!("{sigs:?}\n");
+    if fs::read_to_string(marker).is_ok_and(|m| m == stamp) {
+        return false;
+    }
+    let mut changed = false;
+    let mut found = false;
+    let esp = "/mnt/esp-sync";
+    let mut parts: Vec<String> = fs::read_dir("/sys/class/block")
+        .map(|d| d.flatten().filter(|e| e.path().join("partition").exists()).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    parts.sort();
+    for name in parts {
+        let dev = format!("/dev/{name}");
+        if !mount_fs(&dev, esp, "vfat", 0, None) {
+            continue;
+        }
+        let dir = Path::new(esp).join("EFI/FavorOS");
+        if dir.join(BOOT_FILES[0]).is_file() {
+            found = true;
+            for (f, sig) in BOOT_FILES.iter().zip(&sigs) {
+                let dst = dir.join(f);
+                if file_signature(&dst).as_ref() == Some(sig) {
+                    continue;
+                }
+                let tmp = dir.join(format!("{f}.new"));
+                if fs::copy(src.join(f), &tmp).is_ok() && fs::rename(&tmp, &dst).is_ok() {
+                    println!("[favor-init] Stage 1 OTA: {f} обновлён на {dev}");
+                    changed = true;
+                } else {
+                    let _ = fs::remove_file(&tmp);
+                }
+            }
+        }
+        unsafe { libc::sync() };
+        let _ = umount_fs(esp);
+    }
+    if found {
+        let _ = fs::write(marker, stamp);
+    }
+    changed
 }
 
 fn umount_fs(target: &str) -> bool {
