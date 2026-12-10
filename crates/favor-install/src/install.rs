@@ -213,10 +213,10 @@ pub fn execute_real_install(
         );
         let sqsh_dst = sys_dir.join("favor-rootfs.sqsh");
         if Path::new("/boot/live/live/favor-rootfs.sqsh").is_file() {
-            fs::copy("/boot/live/live/favor-rootfs.sqsh", &sqsh_dst)
+            copy_verified(Path::new("/boot/live/live/favor-rootfs.sqsh"), &sqsh_dst)
                 .map_err(|e| format!("copy live rootfs.sqsh: {e}"))?;
         } else if Path::new("/boot/favor-rootfs.sqsh").is_file() {
-            fs::copy("/boot/favor-rootfs.sqsh", &sqsh_dst)
+            copy_verified(Path::new("/boot/favor-rootfs.sqsh"), &sqsh_dst)
                 .map_err(|e| format!("copy rootfs.sqsh: {e}"))?;
         } else if Path::new("/dev/vda").exists() {
             run_cmd(
@@ -354,7 +354,10 @@ pub fn execute_real_install(
             ),
             &mut on_step,
         );
-        if run_cmd("mount", &["-t", "vfat", esp, "/mnt/favor-esp"]).is_ok() {
+        // Without a boot loader the disk does not start: a failed mount is a failed install.
+        run_cmd("mount", &["-t", "vfat", esp, "/mnt/favor-esp"])
+            .map_err(|e| format!("mount EFI partition {esp}: {e}"))?;
+        {
             let efi_boot = esp_mnt.join("EFI/BOOT");
             let efi_favoros = esp_mnt.join("EFI/FavorOS");
             let _ = fs::create_dir_all(&efi_boot);
@@ -364,15 +367,15 @@ pub fn execute_real_install(
                 // На общем EFI-разделе (например, с Windows) резервный загрузчик не перезаписываем.
                 let fallback = efi_boot.join("BOOTX64.EFI");
                 if !(target.shared && fallback.exists()) {
-                    let _ = fs::copy(src, &fallback);
+                    copy_verified(Path::new(src), &fallback).map_err(|e| format!("BOOTX64.EFI: {e}"))?;
                 }
-                let _ = fs::copy(src, efi_favoros.join("grubx64.efi"));
+                copy_verified(Path::new(src), &efi_favoros.join("grubx64.efi")).map_err(|e| format!("grubx64.efi: {e}"))?;
             }
             if let Some(src) = kernel_src {
-                let _ = fs::copy(src, efi_favoros.join("vmlinuz-favoros"));
+                copy_verified(Path::new(src), &efi_favoros.join("vmlinuz-favoros")).map_err(|e| format!("kernel: {e}"))?;
             }
             if let Some(src) = initrd_src {
-                let _ = fs::copy(src, efi_favoros.join("favor-initramfs.cpio.gz"));
+                copy_verified(Path::new(src), &efi_favoros.join("favor-initramfs.cpio.gz")).map_err(|e| format!("initramfs: {e}"))?;
             }
             let _ = fs::write(efi_favoros.join("grub.cfg"), &grub_cfg);
             if !(target.shared && efi_boot.join("grub.cfg").exists()) {
@@ -538,6 +541,32 @@ pub fn build_preview_steps(plan: &InstallPlan) -> Vec<(f32, String)> {
         ),
     ));
     steps
+}
+
+/// Copies a file and makes sure all of it is on the disk: same length as the source, flushed.
+/// A short copy (read error on the install medium, lost writes) must fail the install instead of
+/// leaving a system that does not boot.
+fn copy_verified(src: &Path, dst: &Path) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let want = fs::metadata(src).map_err(|e| e.to_string())?.len();
+    let mut from = fs::File::open(src).map_err(|e| e.to_string())?;
+    let mut to = fs::File::create(dst).map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; 4 << 20];
+    let mut done = 0u64;
+    loop {
+        let n = from.read(&mut buf).map_err(|e| format!("read at {done}: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        to.write_all(&buf[..n]).map_err(|e| format!("write at {done}: {e}"))?;
+        done += n as u64;
+    }
+    to.sync_all().map_err(|e| format!("flush: {e}"))?;
+    let have = fs::metadata(dst).map_err(|e| e.to_string())?.len();
+    if done != want || have != want {
+        return Err(format!("copied {have} of {want} bytes"));
+    }
+    Ok(())
 }
 
 fn run_cmd(prog: &str, args: &[&str]) -> Result<String, String> {
@@ -895,3 +924,20 @@ mod grub_tests {
     }
 }
 
+
+#[cfg(test)]
+mod copy_tests {
+    use super::*;
+
+    #[test]
+    fn verified_copy_is_complete() {
+        let d = std::env::temp_dir().join(format!("fi-copy-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let data: Vec<u8> = (0..(9u32 << 20)).map(|i| (i % 251) as u8).collect();
+        fs::write(d.join("a"), &data).unwrap();
+        copy_verified(&d.join("a"), &d.join("b")).unwrap();
+        assert_eq!(fs::read(d.join("b")).unwrap(), data);
+        assert!(copy_verified(&d.join("missing"), &d.join("c")).is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+}

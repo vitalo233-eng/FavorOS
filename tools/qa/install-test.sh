@@ -49,6 +49,8 @@ for _ in $(seq 1 240); do
 done
 [[ "$state" == "favor-install.done" ]] || { shot 07-failed; log "FAIL: install did not finish ($state)"; exit 1; }
 sleep 20; shot 07-finished
+# What the install left behind (kernel messages, mounts, unwritten data) for a failed first boot.
+ser "dmesg | tail -40; grep -E 'Dirty|Writeback:' /proc/meminfo; grep favor /proc/mounts" 5 > "$OUT/after-install.txt"
 
 log "reboot from the disk"
 python3 "$Q/vm.py" stop >/dev/null 2>&1; sleep 3
