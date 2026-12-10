@@ -435,6 +435,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             is_layer || self.space.outputs().next().is_some()
         });
 
+        // A fullscreen window (a game, a film) keeps the screen on and unlocked, as on other
+        // systems: many games never ask (no idle-inhibit), and a lock over a fullscreen game
+        // ended in a black screen after unlocking.
+        let fullscreen = !locked
+            && self.space.outputs().any(|o| {
+                o.user_data()
+                    .get::<crate::shell::FullscreenSurface>()
+                    .and_then(|f| f.get())
+                    .is_some_and(|w| w.alive())
+            });
+        let inhibited = inhibited || fullscreen;
+
         if inhibited != self.idle.effective_inhibited {
             self.idle.effective_inhibited = inhibited;
             self.idle.notifier.set_is_inhibited(inhibited);
