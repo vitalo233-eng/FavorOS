@@ -407,3 +407,10 @@ CONFIG_FUSION_SPI=y
 CONFIG_FUSION_SAS=y
 CONFIG_VMWARE_PVSCSI=y
 CONFIG_VMXNET3=y
+
+# System image reads: one xz decompressor per CPU (the single one serialized every cold read of
+# programs and libraries), and pages decompressed straight into the page cache.
+# CONFIG_SQUASHFS_COMPILE_DECOMP_SINGLE is not set
+CONFIG_SQUASHFS_COMPILE_DECOMP_MULTI_PERCPU=y
+CONFIG_SQUASHFS_DECOMP_MULTI_PERCPU=y
+CONFIG_SQUASHFS_FILE_DIRECT=y

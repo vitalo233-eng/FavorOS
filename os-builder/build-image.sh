@@ -1401,9 +1401,10 @@ if (( ${#missing_parts[@]} )); then
     echo "ERROR: the image would lack: ${missing_parts[*]}" >&2
     exit 1
 fi
-# xz with the x86 filter and 1 MiB blocks: about 18% smaller than zstd level 6, so the image and
-# the ISO stay under GitHub's 2 GiB limit per release file (the kernel reads xz squashfs).
-mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp xz -Xbcj x86 -b 1M -noappend -quiet -all-root
+# xz with the x86 filter: much smaller than zstd, so the image and the ISO stay under GitHub's
+# 2 GiB limit per release file. 256 KiB blocks, not 1 MiB: every cold read of a program or library
+# page decompresses a whole block, and 1 MiB blocks made apps start seconds late.
+mksquashfs "${ROOTFS_DIR}" "${ROOTFS_SQSH}" -comp xz -Xbcj x86 -b 256K -noappend -quiet -all-root
 SQSH_BYTES=$(stat -c %s "${ROOTFS_SQSH}")
 if (( SQSH_BYTES >= 2040109465 )); then  # 1.9 GiB: room for the ISO around it
     echo "ERROR: ${ROOTFS_SQSH} is $((SQSH_BYTES / 1048576)) MiB; release files must stay under 2 GiB (OTA and ISO)." >&2
