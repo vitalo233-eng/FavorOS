@@ -256,7 +256,7 @@ const PEAK_FLOOR: f32 = 0.02;
 /// Per-band envelopes (attack, release): loudness is slow and steady (it drives motion speed),
 /// bass is a rounded beat pulse, mid and high are soft. No band can snap or flash.
 const LEVEL_ENV: (f32, f32) = (0.25, 0.90);
-const BASS_ENV: (f32, f32) = (0.07, 0.34);
+const BASS_ENV: (f32, f32) = (0.10, 0.45);
 const MID_ENV: (f32, f32) = (0.12, 0.45);
 const HIGH_ENV: (f32, f32) = (0.09, 0.38);
 
