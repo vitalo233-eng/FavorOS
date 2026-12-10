@@ -247,6 +247,8 @@ pub(crate) struct AppState {
     load_gen: Arc<AtomicU64>,
     search_gen: Arc<AtomicU64>,
     sync_io: bool,
+    // Action toast (e.g. "Pin to dock" after "Add to apps menu")
+    toast_pin_app_id: Option<String>,
 }
 
 type Shared = Rc<RefCell<AppState>>;
@@ -1576,6 +1578,9 @@ fn push_status_bar(ui: &FilesWindow, st: &AppState) {
     ui.set_selected_is_archive(
         single_entry.is_some_and(|e| archive::detect_archive_format(&e.path).is_some()),
     );
+    ui.set_selected_can_add_to_menu(
+        single_entry.is_some_and(|e| favor_fileops::icons::can_add_to_apps_menu(&e.path, e.is_dir, e.mode)),
+    );
     ui.set_has_clipboard(!st.clipboard.is_empty() && !tab.in_trash() && !tab.in_other_locations());
     ui.set_in_trash(tab.in_trash());
     ui.set_in_other_locations(tab.in_other_locations());
@@ -2775,7 +2780,17 @@ fn open_properties_for(ui: &FilesWindow, state: &Shared, target: PathBuf, drive_
 
         let tags = st.store.tags_for(&target);
         let has_tag = |id: &str| tags.iter().any(|t| t == id);
-        let thumb = st.thumbs.get(&target).cloned().unwrap_or_default();
+        let can_change_icon = !is_drive;
+        let icon_key = favor_fileops::icons::icon_key_for_file(&target);
+        let has_custom_icon = can_change_icon
+            && favor_config::Settings::load(st.sys.root_dir())
+                .icons
+                .has_override(&icon_key);
+        let thumb = st.thumbs.get(&target).cloned().unwrap_or_else(|| {
+            thumbs::load_or_generate(&st.thumb_cache_dir, &target, kind)
+                .and_then(payload_to_image)
+                .unwrap_or_default()
+        });
 
         let (drive_fs, drive_device, drive_usage, drive_detail) = if let Some(ref d) = drive_opt {
             let det = if d.is_mounted() {
@@ -2879,6 +2894,8 @@ fn open_properties_for(ui: &FilesWindow, state: &Shared, target: PathBuf, drive_
             drive_usage,
             drive_detail: drive_detail.into(),
             thumb,
+            can_change_icon,
+            has_custom_icon,
             tag_red: has_tag("red"),
             tag_orange: has_tag("orange"),
             tag_yellow: has_tag("yellow"),
@@ -3007,6 +3024,104 @@ fn open_batch_rename_dialog(ui: &FilesWindow, state: &Shared) {
 
 // ---------- Open With Helpers ----------
 
+fn load_icon_image_from_path(path: &Path) -> Option<Image> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext == "svg" {
+        return Image::load_from_path(path).ok();
+    }
+    if ext == "ico" {
+        let bytes = std::fs::read(path).ok()?;
+        let png = favor_fileops::icons::ico_bytes_to_png(&bytes)?;
+        let img = image::load_from_memory_with_format(&png, image::ImageFormat::Png).ok()?;
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        return Some(Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+            &rgba.into_raw(),
+            w,
+            h,
+        )));
+    }
+    Image::load_from_path(path).ok().or_else(|| {
+        let img = image::open(path).ok()?.to_rgba8();
+        let (w, h) = img.dimensions();
+        Some(Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+            &img.into_raw(),
+            w,
+            h,
+        )))
+    })
+}
+
+fn builtin_open_with_icon(app_icons: &AppIcons<'_>, desktop_id: &str, icon_name: &str) -> Option<Image> {
+    for raw in [desktop_id, icon_name] {
+        let key = raw
+            .trim()
+            .strip_suffix(".desktop")
+            .or_else(|| raw.trim().strip_suffix(".DESKTOP"))
+            .unwrap_or(raw.trim())
+            .to_ascii_lowercase();
+        let img = match key.as_str() {
+            "favor-files" | "files" => app_icons.get_files(),
+            "favor-settings" | "settings" => app_icons.get_settings(),
+            "favor-terminal" | "org.wezfurlong.wezterm" | "wezterm" | "terminal" => {
+                app_icons.get_terminal()
+            }
+            "favor-store" | "store" => app_icons.get_store(),
+            "favor-monitor" | "monitor" => app_icons.get_monitor(),
+            "favor-firewall" | "firewall" => app_icons.get_firewall(),
+            "favor-install" | "installer" => app_icons.get_installer(),
+            "favor-text" | "text-editor" => app_icons.get_text_editor(),
+            "favor-calc" | "calculator" => app_icons.get_calculator(),
+            "favor-viewer" | "image-viewer" => app_icons.get_image_viewer(),
+            "favor-help" | "help" => app_icons.get_help(),
+            "favor-media" | "media-player" => app_icons.get_media_player(),
+            "favor-pdf" | "pdf-viewer" => app_icons.get_pdf_viewer(),
+            _ => continue,
+        };
+        return Some(img);
+    }
+    None
+}
+
+fn resolve_app_item_icon(
+    ui: &FilesWindow,
+    overrides: &favor_config::Icons,
+    data_dirs: &[PathBuf],
+    app: &AppEntry,
+) -> Image {
+    let app_icons = ui.global::<AppIcons>();
+    // 1. Custom icon override always wins.
+    for key in [app.desktop_id.as_str(), app.icon.as_str()] {
+        if let Some(custom) = overrides.get(key) {
+            let p = Path::new(custom);
+            if p.is_file() {
+                if let Some(img) = load_icon_image_from_path(p) {
+                    return img;
+                }
+            }
+        }
+    }
+    // 2. Built-in FavorOS color icons.
+    if let Some(img) = builtin_open_with_icon(&app_icons, &app.desktop_id, &app.icon) {
+        return img;
+    }
+    // 3. Freedesktop / Flatpak / container / favorwin icon file lookup.
+    let stem = app.desktop_id.trim_end_matches(".desktop");
+    if let Some(path) = favor_fileops::icons::find_icon(data_dirs, &app.icon)
+        .or_else(|| favor_fileops::icons::find_icon(data_dirs, stem))
+    {
+        if let Some(img) = load_icon_image_from_path(&path) {
+            return img;
+        }
+    }
+    // 4. Empty -> OpenWithDialog renders the generic 24px program icon fallback.
+    Image::default()
+}
+
 fn open_with_dialog(ui: &FilesWindow, state: &Shared, default_only: bool) {
     let target = {
         let st = state.borrow();
@@ -3019,10 +3134,13 @@ fn open_with_dialog(ui: &FilesWindow, state: &Shared, default_only: bool) {
     let Some(path) = target else { return };
     let kind = fsops::kind_of(&path, path.is_dir());
     let mime = apps::mime_for_path(&path, kind);
-    let (rec, other) = {
+    let (rec, other, favor_root) = {
         let st = state.borrow();
-        apps::apps_for_mime(&st.desktop_dirs, &st.mimeapps_path, &mime, &st.lang)
+        let (r, o) = apps::apps_for_mime(&st.desktop_dirs, &st.mimeapps_path, &mime, &st.lang);
+        (r, o, st.sys.root_dir().to_path_buf())
     };
+    let overrides = favor_config::Settings::load(&favor_root).icons;
+    let data_dirs = favor_fileops::icons::default_data_dirs(Some(&favor_root));
     let default_selected = rec
         .first()
         .or_else(|| other.first())
@@ -3033,6 +3151,7 @@ fn open_with_dialog(ui: &FilesWindow, state: &Shared, default_only: bool) {
         desktop_id: a.desktop_id.as_str().into(),
         name: a.name.as_str().into(),
         exec: a.exec.as_str().into(),
+        icon: resolve_app_item_icon(ui, &overrides, &data_dirs, a),
         is_default: a.is_default,
         recommended: a.recommended,
     };
@@ -5084,6 +5203,55 @@ fn wire(ui: &FilesWindow, state: Shared) {
         let _ = favor_fileops::apps::user_command(&["favor-terminal", "--cwd"]).arg(&dir).spawn();
     });
 
+    on!(on_add_to_apps_menu, |ui, state| {
+        let selected = {
+            let st = state.borrow();
+            st.selected_entries().into_iter().next()
+        };
+        let Some(entry) = selected else { return };
+        if !favor_fileops::icons::can_add_to_apps_menu(&entry.path, entry.is_dir, entry.mode) {
+            return;
+        }
+        let user_data = favor_config::user_data_dir();
+        let apps_dir = user_data.join("applications");
+        let icons_dir = user_data.join("icons").join("favor-apps");
+        match favor_fileops::icons::add_file_to_apps_menu(&entry.path, &apps_dir, &icons_dir) {
+            Ok(added) => {
+                state.borrow_mut().toast_pin_app_id = Some(added.desktop_id);
+                let msg = ui
+                    .get_t_added_to_menu()
+                    .to_string()
+                    .replace("{}", &added.name);
+                ui.set_toast(msg.into());
+                ui.set_toast_action_label(ui.get_t_pin_to_dock());
+            }
+            Err(e) => {
+                ui.set_error(e.to_string().into());
+            }
+        }
+    });
+
+    on!(on_toast_action, |ui, state| {
+        let (desktop_id, root) = {
+            let mut st = state.borrow_mut();
+            (st.toast_pin_app_id.take(), st.sys.root_dir().to_path_buf())
+        };
+        ui.set_toast_action_label(SharedString::new());
+        let Some(id) = desktop_id else {
+            ui.set_toast(SharedString::new());
+            return;
+        };
+        match favor_fileops::icons::pin_app_to_dock(&root, &id) {
+            Ok(_) => {
+                ui.set_toast(ui.get_t_pinned_to_dock());
+            }
+            Err(e) => {
+                ui.set_toast(SharedString::new());
+                ui.set_error(e.to_string().into());
+            }
+        }
+    });
+
     // Quick Look (Spacebar)
     on!(on_open_quicklook, |ui, state| {
         let start_idx = {
@@ -5238,6 +5406,106 @@ fn wire(ui: &FilesWindow, state: Shared) {
         p.tag_purple = has("purple");
         p.tag_gray = has("gray");
         ui.set_props_panel(p);
+    });
+
+    on!(on_props_change_icon, |ui, state| {
+        let (target, favor_root) = {
+            let st = state.borrow();
+            let Some(ref p) = st.props_target else { return };
+            (p.clone(), st.sys.root_dir().to_path_buf())
+        };
+        let title = ui.get_t_pick_icon_title().to_string();
+        let updated_msg = ui.get_t_icon_updated().to_string();
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            let picker_bin = if Path::new("/usr/bin/favor-picker").is_file() {
+                "/usr/bin/favor-picker"
+            } else {
+                "favor-picker"
+            };
+            let output = std::process::Command::new(picker_bin)
+                .args(["--title", &title, "--ext", "png,svg,ico"])
+                .output();
+            let chosen = match output {
+                Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .next()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from),
+                _ => None,
+            };
+            let Some(src) = chosen else { return };
+            let key = favor_fileops::icons::icon_key_for_file(&target);
+            let custom_dir = favor_config::custom_icons_dir();
+            let saved = favor_fileops::icons::save_custom_icon(&favor_root, &custom_dir, &key, &src);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                match saved {
+                    Ok(saved_path) => {
+                        let new_img = load_icon_image_from_path(&saved_path).unwrap_or_default();
+                        with_ui_state(|state| {
+                            let mut st = state.borrow_mut();
+                            if new_img.size().width > 0 {
+                                st.thumbs.insert(target.clone(), new_img.clone());
+                            } else {
+                                st.thumbs.remove(&target);
+                            }
+                            if st.props_target.as_ref() == Some(&target) && ui.get_props_panel().open {
+                                let mut p = ui.get_props_panel();
+                                p.thumb = new_img;
+                                p.has_custom_icon = true;
+                                ui.set_props_panel(p);
+                            }
+                            push_viewport(&ui, &mut st);
+                        });
+                        ui.set_toast_action_label(SharedString::new());
+                        ui.set_toast(updated_msg.into());
+                    }
+                    Err(e) => {
+                        ui.set_error(e.to_string().into());
+                    }
+                }
+            });
+        });
+    });
+
+    on!(on_props_reset_icon, |ui, state| {
+        let (target, favor_root, thumb_cache_dir) = {
+            let st = state.borrow();
+            let Some(ref p) = st.props_target else { return };
+            (p.clone(), st.sys.root_dir().to_path_buf(), st.thumb_cache_dir.clone())
+        };
+        let key = favor_fileops::icons::icon_key_for_file(&target);
+        let custom_dir = favor_config::custom_icons_dir();
+        match favor_fileops::icons::reset_custom_icon(&favor_root, &custom_dir, &key) {
+            Ok(_) => {
+                let kind = fsops::kind_of(&target, target.is_dir());
+                let fresh = thumbs::load_or_generate(&thumb_cache_dir, &target, kind)
+                    .and_then(payload_to_image)
+                    .unwrap_or_default();
+                {
+                    let mut st = state.borrow_mut();
+                    if fresh.size().width > 0 {
+                        st.thumbs.insert(target.clone(), fresh.clone());
+                    } else {
+                        st.thumbs.remove(&target);
+                    }
+                    if ui.get_props_panel().open {
+                        let mut p = ui.get_props_panel();
+                        p.thumb = fresh;
+                        p.has_custom_icon = false;
+                        ui.set_props_panel(p);
+                    }
+                    push_viewport(&ui, &mut st);
+                }
+                ui.set_toast_action_label(SharedString::new());
+                ui.set_toast(ui.get_t_icon_reset());
+            }
+            Err(e) => {
+                ui.set_error(e.to_string().into());
+            }
+        }
     });
 
     // Open With Dialog
@@ -5769,6 +6037,7 @@ pub(crate) fn setup(ui: &FilesWindow, cfg: LaunchConfig) -> Shared {
         load_gen: Arc::new(AtomicU64::new(1)),
         search_gen: Arc::new(AtomicU64::new(1)),
         sync_io,
+        toast_pin_app_id: None,
     }));
 
     set_ui_state(state.clone());

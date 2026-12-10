@@ -134,14 +134,35 @@ pub fn parse_desktop(id: &str, text: &str, lang: &str) -> Option<App> {
 /// Directories with `applications/` in priority order (first wins for the same id).
 pub fn data_dirs(flatpak_installation: &Path) -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if let Some(home) = std::env::var_os("HOME") {
-        v.push(PathBuf::from(home).join(".local/share"));
+    let user_data = favor_config::user_data_dir();
+    if !user_data.as_os_str().is_empty() {
+        v.push(user_data.clone());
+        v.push(user_data.join("flatpak/exports/share"));
     }
-    v.push(flatpak_installation.join("exports/share"));
-    v.push(PathBuf::from("/var/lib/flatpak/exports/share"));
+    if let Some(home) = std::env::var_os("HOME") {
+        let local = PathBuf::from(home).join(".local/share");
+        if !v.contains(&local) {
+            v.push(local.clone());
+        }
+        let user_fp = local.join("flatpak/exports/share");
+        if !v.contains(&user_fp) {
+            v.push(user_fp);
+        }
+    }
+    let fp = flatpak_installation.join("exports/share");
+    if !v.contains(&fp) {
+        v.push(fp);
+    }
+    let sys_fp = PathBuf::from("/var/lib/flatpak/exports/share");
+    if !v.contains(&sys_fp) {
+        v.push(sys_fp);
+    }
     for d in std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into()).split(':') {
         if !d.is_empty() {
-            v.push(PathBuf::from(d));
+            let pb = PathBuf::from(d);
+            if !v.contains(&pb) {
+                v.push(pb);
+            }
         }
     }
     v
@@ -178,9 +199,10 @@ pub fn scan(dirs: &[PathBuf], lang: &str) -> Vec<App> {
     v
 }
 
-/// Finds an icon file for an `Icon=` value: absolute path, hicolor theme (largest raster
-/// or scalable), or pixmaps.
+/// Finds an icon file for an `Icon=` value: absolute path, hicolor/Adwaita theme (largest
+/// raster or scalable), FavorOS extracted/custom icon folders, or pixmaps.
 pub fn find_icon(dirs: &[PathBuf], icon: &str) -> Option<PathBuf> {
+    let icon = icon.trim();
     if icon.is_empty() {
         return None;
     }
@@ -188,20 +210,39 @@ pub fn find_icon(dirs: &[PathBuf], icon: &str) -> Option<PathBuf> {
     if p.is_absolute() {
         return p.is_file().then(|| p.to_path_buf());
     }
-    const SIZES: [&str; 8] = ["scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48", "32x32"];
+    let stem = icon
+        .strip_suffix(".png")
+        .or_else(|| icon.strip_suffix(".svg"))
+        .or_else(|| icon.strip_suffix(".xpm"))
+        .unwrap_or(icon);
+    const SIZES: [&str; 9] = ["scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48", "32x32", "24x24"];
     for d in dirs {
         for theme in ["hicolor", "Adwaita"] {
             for size in SIZES {
                 for ext in ["svg", "png"] {
-                    let f = d.join("icons").join(theme).join(size).join("apps").join(format!("{icon}.{ext}"));
+                    let f = d.join("icons").join(theme).join(size).join("apps").join(format!("{stem}.{ext}"));
                     if f.is_file() {
                         return Some(f);
                     }
                 }
             }
         }
+        for sub in ["favor-custom", "favorwin"] {
+            for ext in ["png", "svg"] {
+                let f = d.join("icons").join(sub).join(format!("{stem}.{ext}"));
+                if f.is_file() {
+                    return Some(f);
+                }
+            }
+        }
+        for ext in ["svg", "png"] {
+            let f = d.join("icons").join(format!("{stem}.{ext}"));
+            if f.is_file() {
+                return Some(f);
+            }
+        }
         for ext in ["svg", "png", "xpm"] {
-            let f = d.join("pixmaps").join(format!("{icon}.{ext}"));
+            let f = d.join("pixmaps").join(format!("{stem}.{ext}"));
             if f.is_file() {
                 return Some(f);
             }
@@ -243,19 +284,51 @@ pub fn search<'a>(apps: &'a [App], query: &str) -> Vec<&'a App> {
     v.into_iter().map(|(_, a)| a).collect()
 }
 
-/// Matches a Wayland window `app_id` to an app (id, StartupWMClass, executable name).
+fn strip_exe_suffix(s: &str) -> &str {
+    s.strip_suffix(".exe").unwrap_or(s)
+}
+
+/// Matches a Wayland window `app_id` to an app (id, StartupWMClass, executable name,
+/// including case-insensitive Wine `.exe` matching such as `fl64.exe` / `winbox.exe`).
 pub fn for_window<'a>(apps: &'a [App], app_id: &str) -> Option<&'a App> {
-    let id = app_id.to_lowercase();
+    let id = app_id.trim().to_lowercase();
+    if id.is_empty() {
+        return None;
+    }
+    let id_stem = strip_exe_suffix(&id);
     // An explicit StartupWMClass wins: a FavorOS entry that wraps another program owns its windows
     // even when that program's own .desktop (e.g. a Flatpak) is installed too.
     apps.iter()
         .find(|a| a.wm_class.to_lowercase() == id && a.id.to_lowercase() != id)
         .or_else(|| apps.iter().find(|a| a.id.to_lowercase() == id))
         .or_else(|| apps.iter().find(|a| a.wm_class.to_lowercase() == id))
+        .or_else(|| {
+            apps.iter().find(|a| {
+                !a.wm_class.is_empty() && strip_exe_suffix(&a.wm_class.to_lowercase()) == id_stem
+            })
+        })
         .or_else(|| apps.iter().find(|a| a.id.to_lowercase().rsplit('.').next() == Some(id.as_str())))
         .or_else(|| {
             apps.iter().find(|a| {
-                a.exec.first().and_then(|e| Path::new(e).file_name()).is_some_and(|n| n.to_string_lossy().to_lowercase() == id)
+                a.exec.first().and_then(|e| Path::new(e).file_name()).is_some_and(|n| {
+                    let name = n.to_string_lossy().to_lowercase();
+                    name == id || strip_exe_suffix(&name) == id_stem
+                })
+            })
+        })
+        .or_else(|| {
+            apps.iter().find(|a| {
+                let is_win = a
+                    .exec
+                    .first()
+                    .and_then(|e| Path::new(e).file_name())
+                    .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("favor-win"));
+                is_win
+                    && a.exec.iter().skip(1).any(|arg| {
+                        Path::new(arg)
+                            .file_stem()
+                            .is_some_and(|s| s.to_string_lossy().to_lowercase() == id_stem)
+                    })
             })
         })
 }
@@ -303,6 +376,28 @@ mod tests {
         assert_eq!(for_window(&apps, "gnome-calculator").unwrap().id, "org.gnome.Calculator");
         assert_eq!(for_window(&apps, "org.wezfurlong.wezterm").unwrap().name, "WezTerm");
         assert_eq!(for_window(&apps, "wezterm").unwrap().name, "WezTerm");
+    }
+
+    #[test]
+    fn matches_wine_windows_by_startup_wm_class_and_exe_stem() {
+        let apps = vec![
+            parse_desktop(
+                "favorwin-fl-studio-2026",
+                "[Desktop Entry]\nType=Application\nName=FL Studio 2026\nExec=favor-win \"/sys/FL.lnk\"\nIcon=/tmp/fl.png\nStartupWMClass=fl64.exe\n",
+                "en",
+            )
+            .unwrap(),
+            parse_desktop(
+                "favorwin-winbox",
+                "[Desktop Entry]\nType=Application\nName=WinBox\nExec=favor-win \"/sys/winbox.exe\"\nIcon=/tmp/wb.png\nStartupWMClass=winbox.exe\n",
+                "en",
+            )
+            .unwrap(),
+        ];
+        assert_eq!(for_window(&apps, "fl64.exe").unwrap().id, "favorwin-fl-studio-2026");
+        assert_eq!(for_window(&apps, "FL64.exe").unwrap().id, "favorwin-fl-studio-2026");
+        assert_eq!(for_window(&apps, "fl64").unwrap().id, "favorwin-fl-studio-2026");
+        assert_eq!(for_window(&apps, "winbox.exe").unwrap().id, "favorwin-winbox");
     }
 
     #[test]

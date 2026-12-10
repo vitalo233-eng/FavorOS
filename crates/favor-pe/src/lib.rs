@@ -6,6 +6,9 @@
 //! seamlessly without manual Wine configuration.
 
 pub mod builder;
+pub mod ico;
+
+pub use ico::{encode_rgba_png, ico_bytes_to_png};
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -172,6 +175,8 @@ pub struct PeInfo {
     pub manifest: Option<ManifestInfo>,
     pub icons: Vec<IconImage>,
     pub group_icon_raw: Option<Vec<u8>>,
+    /// All `RT_GROUP_ICON` payloads in resource directory order (index 0 == `group_icon_raw`).
+    pub group_icons: Vec<Vec<u8>>,
     pub installer_kind: Option<InstallerKind>,
 }
 
@@ -350,7 +355,7 @@ impl PeInfo {
 
         let mut manifest = None;
         let mut icons = Vec::new();
-        let mut group_icon_raw = None;
+        let mut group_icons = Vec::new();
         if dirs[DIR_RESOURCE].0 != 0 {
             parse_resources(
                 data,
@@ -358,9 +363,10 @@ impl PeInfo {
                 dirs[DIR_RESOURCE].0,
                 &mut manifest,
                 &mut icons,
-                &mut group_icon_raw,
+                &mut group_icons,
             );
         }
+        let group_icon_raw = group_icons.first().cloned();
 
         let installer_kind = detect_installer(data, &sections, manifest.as_ref());
 
@@ -380,6 +386,7 @@ impl PeInfo {
             manifest,
             icons,
             group_icon_raw,
+            group_icons,
             installer_kind,
         })
     }
@@ -396,9 +403,17 @@ impl PeInfo {
         out
     }
 
-    /// Reconstructs a standalone `.ico` file from the embedded `RT_GROUP_ICON` + `RT_ICON` resources.
+    /// Reconstructs a standalone `.ico` file from the default (index 0) `RT_GROUP_ICON` resource.
     pub fn extract_ico_bytes(&self) -> Option<Vec<u8>> {
-        let grp = self.group_icon_raw.as_ref()?;
+        self.extract_ico_bytes_for_index(0)
+    }
+
+    /// Reconstructs a standalone `.ico` file from the `group_index`-th `RT_GROUP_ICON` resource.
+    pub fn extract_ico_bytes_for_index(&self, group_index: usize) -> Option<Vec<u8>> {
+        let grp = self
+            .group_icons
+            .get(group_index)
+            .or(self.group_icon_raw.as_ref())?;
         if grp.len() < 6 {
             return None;
         }
@@ -412,7 +427,7 @@ impl PeInfo {
         let icon_map: HashMap<u32, &[u8]> = self
             .icons
             .iter()
-            .map(|ic| (ic.id, ic.data.as_slice()))
+            .map(|ic| (ic.id & 0xFFFF, ic.data.as_slice()))
             .collect();
 
         // Each GRPICONDIRENTRY is 14 bytes; ICO ICONDIRENTRY is 16 bytes.
@@ -451,6 +466,38 @@ impl PeInfo {
             ico.extend_from_slice(img);
         }
         Some(ico)
+    }
+
+    /// Extracts the highest-resolution PNG icon from the default `RT_GROUP_ICON`, falling back
+    /// to directly inspecting `RT_ICON` payloads if no valid group header exists.
+    pub fn extract_best_png(&self) -> Option<Vec<u8>> {
+        self.extract_best_png_for_index(0)
+    }
+
+    /// Extracts the highest-resolution PNG icon for the `group_index`-th `RT_GROUP_ICON`.
+    pub fn extract_best_png_for_index(&self, group_index: usize) -> Option<Vec<u8>> {
+        if let Some(ico) = self.extract_ico_bytes_for_index(group_index) {
+            if let Some(png) = ico::ico_bytes_to_png(&ico) {
+                return Some(png);
+            }
+        }
+        if group_index != 0 {
+            if let Some(ico) = self.extract_ico_bytes_for_index(0) {
+                if let Some(png) = ico::ico_bytes_to_png(&ico) {
+                    return Some(png);
+                }
+            }
+        }
+        // Fallback: pick best decodable RT_ICON directly.
+        let mut best: Option<ico::IconFrame> = None;
+        for ic in &self.icons {
+            if let Some(frame) = ico::decode_icon_payload(&ic.data, None) {
+                if best.as_ref().map_or(true, |cur| frame.score() > cur.score()) {
+                    best = Some(frame);
+                }
+            }
+        }
+        best.and_then(ico::IconFrame::into_png)
     }
 }
 
@@ -608,7 +655,7 @@ fn parse_resources(
     rsrc_rva: u32,
     manifest_out: &mut Option<ManifestInfo>,
     icons_out: &mut Vec<IconImage>,
-    group_icon_out: &mut Option<Vec<u8>>,
+    group_icons_out: &mut Vec<Vec<u8>>,
 ) {
     let Some(rsrc_base) = rva_to_offset(sections, rsrc_rva) else {
         return;
@@ -653,8 +700,8 @@ fn parse_resources(
                             data: payload.to_vec(),
                         });
                     }
-                    RT_GROUP_ICON if group_icon_out.is_none() => {
-                        *group_icon_out = Some(payload.to_vec());
+                    RT_GROUP_ICON => {
+                        group_icons_out.push(payload.to_vec());
                     }
                     _ => {}
                 }
@@ -671,7 +718,7 @@ fn read_rsrc_dir(data: &[u8], rsrc_base: usize, rel_offset: u32) -> Vec<(u32, bo
     };
     let num_named = read_u16(data, dir_off + 12).unwrap_or(0) as usize;
     let num_id = read_u16(data, dir_off + 14).unwrap_or(0) as usize;
-    let total = (num_named + num_id).min(256);
+    let total = (num_named + num_id).min(4096);
     for i in 0..total {
         let e_off = dir_off + 16 + i * 8;
         if e_off + 8 > data.len() {
@@ -904,5 +951,16 @@ mod tests {
         let mut bad = vec![0u8; 128];
         bad[0..2].copy_from_slice(b"EL");
         assert!(matches!(PeInfo::parse(&bad), Err(PeError::InvalidDosMagic)));
+    }
+
+    #[test]
+    fn extracts_best_png_from_pe_resources() {
+        let valid_png = encode_rgba_png(32, 32, &vec![0x7Fu8; 32 * 32 * 4]).unwrap();
+        let bytes = PeBuilder::new_x64_gui()
+            .with_icon(1, 32, 32, valid_png.clone())
+            .build();
+        let info = PeInfo::parse(&bytes).expect("valid PE64");
+        let extracted = info.extract_best_png().expect("PNG icon extracted");
+        assert_eq!(extracted, valid_png);
     }
 }

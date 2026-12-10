@@ -237,6 +237,9 @@ export component DockWindow inherits Window {
     out property <string> tr-pin: @tr("Pin to dock");
     out property <string> tr-unpin: @tr("Unpin from dock");
     out property <string> tr-close-all: @tr("Close all windows");
+    out property <string> tr-change-icon: @tr("Change icon…");
+    out property <string> tr-reset-icon: @tr("Reset icon");
+    out property <string> tr-pick-icon-title: @tr("Choose an icon");
 
     background: transparent;
 
@@ -405,6 +408,9 @@ export component OverviewWindowLayer inherits Window {
     out property <string> tr-rename-folder: @tr("Rename folder");
     out property <string> tr-dissolve: @tr("Ungroup folder");
     out property <string> tr-sort-alpha: @tr("Sort alphabetically");
+    out property <string> tr-change-icon: @tr("Change icon…");
+    out property <string> tr-reset-icon: @tr("Reset icon");
+    out property <string> tr-pick-icon-title: @tr("Choose an icon");
     in property <[FileResult]> files;
     in property <int> selected-file: -1;
     callback open-file(int);

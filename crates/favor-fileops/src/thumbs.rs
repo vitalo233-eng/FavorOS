@@ -64,6 +64,11 @@ fn mtime_secs(path: &Path) -> u64 {
 
 /// Loads or generates a thumbnail for `path`, reading/writing the freedesktop cache.
 pub fn load_or_generate(cache_base: &Path, path: &Path, kind: Kind) -> Option<ThumbPayload> {
+    // 1. User custom icon override (applies to files, folders, shortcuts, and .desktop launchers).
+    if let Some(custom_payload) = load_custom_icon_override(path) {
+        return Some(custom_payload);
+    }
+
     if kind.is_folder() {
         return None;
     }
@@ -74,6 +79,9 @@ pub fn load_or_generate(cache_base: &Path, path: &Path, kind: Kind) -> Option<Th
         .to_ascii_lowercase();
     if kind == Kind::Image && ext == "svg" {
         return Some(ThumbPayload::Svg(path.to_path_buf()));
+    }
+    if kind == Kind::Program && ext == "desktop" {
+        return generate_desktop_thumb(path);
     }
 
     let src_mtime = mtime_secs(path);
@@ -90,6 +98,7 @@ pub fn load_or_generate(cache_base: &Path, path: &Path, kind: Kind) -> Option<Th
         Kind::Text | Kind::Code => generate_text_thumb(path, kind == Kind::Code),
         Kind::Video => generate_video_thumb(path),
         Kind::Pdf => generate_pdf_thumb(path),
+        Kind::Program => generate_program_thumb(path, &ext),
         _ => None,
     }?;
 
@@ -103,6 +112,95 @@ pub fn load_or_generate(cache_base: &Path, path: &Path, kind: Kind) -> Option<Th
     }
 
     Some(generated)
+}
+
+fn load_custom_icon_override(path: &Path) -> Option<ThumbPayload> {
+    let root = favor_config::favor_root();
+    let overrides = crate::icons::cached_icon_overrides(&root);
+    if overrides.overrides.is_empty() {
+        return None;
+    }
+    let key = crate::icons::icon_key_for_file(path);
+    let custom = overrides.get(&key)?;
+    let custom_path = Path::new(custom);
+    if !custom_path.is_file() {
+        return None;
+    }
+    load_icon_file_as_payload(custom_path)
+}
+
+fn load_icon_file_as_payload(icon_path: &Path) -> Option<ThumbPayload> {
+    let ext = icon_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext == "svg" {
+        return Some(ThumbPayload::Svg(icon_path.to_path_buf()));
+    }
+    if ext == "ico" {
+        let bytes = fs::read(icon_path).ok()?;
+        let png = crate::icons::ico_bytes_to_png(&bytes)?;
+        let img = image::load_from_memory_with_format(&png, image::ImageFormat::Png).ok()?;
+        let rgba = img.thumbnail(THUMB_DIM, THUMB_DIM).to_rgba8();
+        let (width, height) = rgba.dimensions();
+        return Some(ThumbPayload::Rgba {
+            width,
+            height,
+            data: rgba.into_raw(),
+        });
+    }
+    generate_image_thumb(icon_path)
+}
+
+fn generate_desktop_thumb(path: &Path) -> Option<ThumbPayload> {
+    let sc = crate::apps::parse_desktop_shortcut(path, "en")?;
+    let dirs = crate::icons::default_data_dirs(None);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let overrides = crate::icons::cached_icon_overrides(&favor_config::favor_root());
+    let icon_path = crate::icons::resolve_icon_with_override(&overrides, &dirs, stem, &sc.icon)?;
+    load_icon_file_as_payload(&icon_path)
+}
+
+fn generate_program_thumb(path: &Path, ext: &str) -> Option<ThumbPayload> {
+    match ext {
+        "exe" => {
+            let png = crate::icons::extract_pe_best_png(path)?;
+            let img = image::load_from_memory_with_format(&png, image::ImageFormat::Png).ok()?;
+            let rgba = img.thumbnail(THUMB_DIM, THUMB_DIM).to_rgba8();
+            let (width, height) = rgba.dimensions();
+            Some(ThumbPayload::Rgba {
+                width,
+                height,
+                data: rgba.into_raw(),
+            })
+        }
+        "lnk" => {
+            let bytes = fs::read(path).ok()?;
+            let lnk = favor_sysroot::parse_lnk(&bytes)?;
+            let sys = favor_sysroot::WinSysroot::new(favor_config::favor_root(), "User");
+            let (icon_src, _) = sys.resolve_lnk_icon(path, &lnk)?;
+            let src_ext = icon_src
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if src_ext == "ico" || src_ext == "png" || src_ext == "svg" {
+                load_icon_file_as_payload(&icon_src)
+            } else {
+                let png = crate::icons::extract_pe_best_png(&icon_src)?;
+                let img = image::load_from_memory_with_format(&png, image::ImageFormat::Png).ok()?;
+                let rgba = img.thumbnail(THUMB_DIM, THUMB_DIM).to_rgba8();
+                let (width, height) = rgba.dimensions();
+                Some(ThumbPayload::Rgba {
+                    width,
+                    height,
+                    data: rgba.into_raw(),
+                })
+            }
+        }
+        _ => None,
+    }
 }
 
 fn try_read_cached(cache_file: &Path, src_mtime: u64) -> Option<ThumbPayload> {

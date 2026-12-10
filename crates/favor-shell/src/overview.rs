@@ -508,6 +508,7 @@ pub struct OverviewLayer {
     files: crate::file_search::FileSearch,
     file_hits: Vec<crate::file_search::FileHit>,
     favor_root: PathBuf,
+    icon_overrides: favor_config::Icons,
     selected_app: usize,
     show_selection: bool,
     progress: f32,
@@ -700,6 +701,7 @@ impl OverviewLayer {
             )),
             file_hits: Vec::new(),
             favor_root: favor_config::favor_root(),
+            icon_overrides: settings.icons.clone(),
             selected_app: 0,
             show_selection: false,
             progress: 0.0,
@@ -852,6 +854,13 @@ impl OverviewLayer {
         if lang_changed {
             self.language = settings.locale.language.clone();
             self.refresh_catalog();
+        }
+        if self.icon_overrides != settings.icons {
+            self.icon_overrides = settings.icons.clone();
+            crate::dock::clear_real_icons_cache();
+            self.push_apps_to_slint();
+            self.push_folder_to_slint();
+            self.push_windows_to_slint();
         }
 
         let _ = crate::apply_theme_to_global(
@@ -1019,9 +1028,16 @@ impl OverviewLayer {
             .map(|c| {
                 let matched = apps::for_window(&self.catalog, &c.app_id);
                 let cats: &[String] = matched.map(|a| a.categories.as_slice()).unwrap_or(&[]);
+                let resolved_id = matched.map(|a| a.id.as_str()).unwrap_or(c.app_id.as_str());
                 let icon_name = matched.map(|a| a.icon.as_str()).unwrap_or("");
-                let (glyph, color_a, color_b) = app_tile_style(&icons, &c.app_id, icon_name, cats);
-                let icon = crate::dock::real_app_icon(&app_icons, &self.data_dirs, &c.app_id, icon_name);
+                let (glyph, color_a, color_b) = app_tile_style(&icons, resolved_id, icon_name, cats);
+                let icon = crate::dock::real_app_icon_with_overrides(
+                    &app_icons,
+                    &self.data_dirs,
+                    &self.icon_overrides,
+                    resolved_id,
+                    icon_name,
+                );
                 let label = if c.title.is_empty() {
                     matched
                         .map(|a| a.name.as_str())
@@ -1146,7 +1162,13 @@ impl OverviewLayer {
                     id: SharedString::from(a.id.as_str()),
                     title: SharedString::from(a.name.as_str()),
                     glyph,
-                    icon: crate::dock::real_app_icon(&app_icons, &self.data_dirs, &a.id, &a.icon),
+                    icon: crate::dock::real_app_icon_with_overrides(
+                        &app_icons,
+                        &self.data_dirs,
+                        &self.icon_overrides,
+                        &a.id,
+                        &a.icon,
+                    ),
                     color_a,
                     color_b,
                     kind: 0,
@@ -1161,7 +1183,15 @@ impl OverviewLayer {
                 let minis: Vec<Image> = members
                     .iter()
                     .take(4)
-                    .map(|a| crate::dock::real_app_icon(&app_icons, &self.data_dirs, &a.id, &a.icon))
+                    .map(|a| {
+                        crate::dock::real_app_icon_with_overrides(
+                            &app_icons,
+                            &self.data_dirs,
+                            &self.icon_overrides,
+                            &a.id,
+                            &a.icon,
+                        )
+                    })
                     .collect();
                 LauncherApp {
                     id: SharedString::from(item.key().as_str()),
@@ -1742,6 +1772,10 @@ impl OverviewLayer {
         if current.is_some() {
             v.push(item(c.get_tr_remove_folder(), icons.get_minus(), false, false));
         }
+        v.push(item(c.get_tr_change_icon(), icons.get_palette(), false, true));
+        if self.icon_overrides.has_override(key) {
+            v.push(item(c.get_tr_reset_icon(), icons.get_refresh(), false, false));
+        }
         if self.catalog.iter().any(|a| a.id == key && a.exec.iter().any(|e| e.contains("flatpak"))) {
             v.push(item(c.get_tr_show_store(), icons.get_store(), false, true));
         }
@@ -1800,6 +1834,29 @@ impl OverviewLayer {
             if idx == i {
                 app_grid::remove_from_folder(&mut self.apps_cfg, &self.catalog, &app.id, None);
                 self.save_layout();
+                return None;
+            }
+            i += 1;
+        }
+        if idx == i {
+            crate::dock::spawn_icon_picker_for_app(
+                self.favor_root.clone(),
+                app.id.clone(),
+                self.component.get_tr_pick_icon_title().to_string(),
+            );
+            return None;
+        }
+        i += 1;
+        if self.icon_overrides.has_override(key) {
+            if idx == i {
+                let custom_dir = favor_config::custom_icons_dir();
+                let _ = favor_fileops::icons::reset_custom_icon(&self.favor_root, &custom_dir, &app.id);
+                self.icon_overrides.remove(&app.id);
+                crate::dock::clear_real_icons_cache();
+                self.push_apps_to_slint();
+                self.push_folder_to_slint();
+                self.push_windows_to_slint();
+                self.adapter.request_redraw_now();
                 return None;
             }
             i += 1;

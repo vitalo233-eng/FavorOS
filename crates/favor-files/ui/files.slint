@@ -1,6 +1,6 @@
 // FavorOS Files — Finder + Nautilus inspired file manager in FavorOS style.
 // Source strings are English; ru/uk translations live in po/.
-import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Slider, Spinner, GlassBackdrop} from "@favor";
+import { Theme, Icons, AppIcons, SearchField, Button, ButtonKind, Caption, Slider, Spinner, GlassBackdrop} from "@favor";
 import {
     Item, TabInfo, Breadcrumb, Place, DriveInfo, NetPlaceInfo, RecentServerInfo, NetAuthUi, TagInfo,
     HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
@@ -17,7 +17,7 @@ import {
 } from "dialogs.slint";
 
 export {
-    Theme, Icons, Kinds, Swipe,
+    Theme, Icons, AppIcons, Kinds, Swipe,
     Item, TabInfo, Breadcrumb, Place, DriveInfo, NetPlaceInfo, RecentServerInfo, NetAuthUi, TagInfo,
     HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
     JobUi, ConflictUi, BatchPreviewRow, AppItem, TemplateItem,
@@ -180,6 +180,7 @@ export component FilesWindow inherits Window {
     in property <bool> loading;
     in-out property <string> error;
     in-out property <string> toast;
+    in-out property <string> toast-action-label;
 
     // Path input & autocomplete
     in-out property <bool> editing-path;
@@ -243,6 +244,7 @@ export component FilesWindow inherits Window {
     in property <int> selected-count;
     in property <bool> selected-is-dir;
     in property <bool> selected-is-archive;
+    in property <bool> selected-can-add-to-menu;
     in property <bool> can-undo;
     in property <bool> can-redo;
     in property <string> undo-label;
@@ -436,6 +438,12 @@ export component FilesWindow inherits Window {
     out property <string> t-net-err-share: @tr("Shared folder not found on the server.");
     out property <string> t-net-err-tool: @tr("Required network tool is missing: {}", "{}");
     out property <string> t-net-err-timeout: @tr("Connection timed out.");
+    out property <string> t-added-to-menu: @tr("Added to apps menu: {}", "{}");
+    out property <string> t-pin-to-dock: @tr("Pin to dock");
+    out property <string> t-pinned-to-dock: @tr("Pinned to dock");
+    out property <string> t-icon-updated: @tr("Icon updated");
+    out property <string> t-icon-reset: @tr("Icon reset");
+    out property <string> t-pick-icon-title: @tr("Choose an icon");
 
     pure public function kind-name(k: string) -> string { Kinds.name(k) }
 
@@ -570,6 +578,8 @@ export component FilesWindow inherits Window {
     callback redo();
     callback reload();
     callback open-terminal();
+    callback add-to-apps-menu();
+    callback toast-action();
 
     // Quick Look
     callback open-quicklook();
@@ -582,6 +592,8 @@ export component FilesWindow inherits Window {
     callback props-rename(string);
     callback props-toggle-perm(int);
     callback props-toggle-tag(string);
+    callback props-change-icon();
+    callback props-reset-icon();
 
     // Batch Rename
     callback open-batch-rename();
@@ -907,25 +919,66 @@ export component FilesWindow inherits Window {
                     }
                 }
 
-                // Non-error info toast banner (e.g. safe USB eject, undo/redo feedback)
+                // Non-error info toast banner (e.g. safe USB eject, undo/redo feedback, menu pin action)
                 if root.toast != "": Rectangle {
-                    height: 32px;
+                    height: root.toast-action-label != "" ? 38px : 32px;
                     background: Theme.accent-soft;
                     HorizontalLayout {
                         padding-left: 14px;
                         padding-right: 10px;
                         spacing: 8px;
                         VerticalLayout { alignment: center; Image { source: Icons.info; width: 14px; height: 14px; colorize: Theme.accent; } }
-                        Text { text: root.toast; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        Text { text: root.toast; color: Theme.text; font-size: 12px; font-weight: 500; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        if root.toast-action-label != "": VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 26px;
+                                min-width: ta-btn-lbl.preferred-width + 20px;
+                                border-radius: 7px;
+                                background: ta-act.pressed ? Theme.accent.darker(0.12)
+                                    : ta-act.has-hover ? Theme.accent.brighter(0.08)
+                                    : Theme.accent;
+                                animate background { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 5px;
+                                    alignment: center;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Image { source: Icons.pin; width: 12px; height: 12px; colorize: Theme.text-on-accent; }
+                                    }
+                                    ta-btn-lbl := Text {
+                                        text: root.toast-action-label;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        color: Theme.text-on-accent;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                ta-act := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toast-action(); }
+                                }
+                            }
+                        }
                         VerticalLayout {
                             alignment: center;
                             Rectangle {
                                 width: 20px; height: 20px; border-radius: 6px;
+                                background: tclose-ta.has-hover ? Theme.surface-hover : transparent;
                                 Image { source: Icons.close; width: 11px; height: 11px; colorize: Theme.text-dim; }
-                                TouchArea { mouse-cursor: pointer; clicked => { root.toast = ""; } }
+                                tclose-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.toast = "";
+                                        root.toast-action-label = "";
+                                    }
+                                }
                             }
                         }
                     }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
                 }
 
                 // Main Content Area
@@ -1512,6 +1565,7 @@ export component FilesWindow inherits Window {
                     // --- Item Context Menu (non-trash) ---
                     if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Open"); shortcut: "Enter"; icon: Icons.folder-open; clicked => { root.menu-open = false; root.open-selected(); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && !root.selected-is-dir: MenuAction { label: @tr("Open with…"); icon: Icons.apps; clicked => { root.menu-open = false; root.open-with-start(false); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-can-add-to-menu: MenuAction { label: @tr("Add to apps menu"); icon: Icons.plus; clicked => { root.menu-open = false; root.add-to-apps-menu(); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Open in new tab"); icon: Icons.plus; clicked => { root.menu-open = false; root.middle-click(-1); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Open in new window"); icon: Icons.external; clicked => { root.menu-open = false; root.open-in-new-window(""); } }
                     if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Quick Look"); shortcut: "Space"; icon: Icons.eye; clicked => { root.menu-open = false; root.open-quicklook(); } }
@@ -1636,6 +1690,8 @@ export component FilesWindow inherits Window {
             rename-target(n) => { root.props-rename(n); }
             toggle-perm-bit(bit) => { root.props-toggle-perm(bit); }
             change-default-app => { root.open-with-start(true); }
+            change-icon => { root.props-change-icon(); }
+            reset-icon => { root.props-reset-icon(); }
             toggle-prop-tag(id) => { root.props-toggle-tag(id); }
             copy-location => { root.copy-path-text(root.props-panel.location); }
         }

@@ -1652,6 +1652,7 @@ pub struct DesktopLayer {
     scale: f32,
     dock_insets: (f32, f32, f32),
     favor_root: PathBuf,
+    icon_overrides: favor_config::Icons,
     user_name: String,
     desktop_path: PathBuf,
     sysroot: WinSysroot,
@@ -1798,6 +1799,7 @@ impl DesktopLayer {
             scale,
             dock_insets: (0.0, 0.0, 0.0),
             favor_root: favor_root.to_path_buf(),
+            icon_overrides: settings.icons.clone(),
             user_name,
             desktop_path: path,
             sysroot,
@@ -2029,10 +2031,20 @@ impl DesktopLayer {
             self.initial_scan_done = false;
         }
 
+        let icons_changed = self.icon_overrides != settings.icons;
+        if icons_changed {
+            self.icon_overrides = settings.icons.clone();
+            self.thumbs.clear();
+            self.thumb_gen = self.thumb_pool.reset_generation();
+        }
+
         self.update_greeting(settings);
         if path_changed || icons_toggled {
             self.refresh_icons();
             self.initial_scan_done = true;
+        } else if icons_changed {
+            self.queue_missing_thumbnails();
+            self.push_items_to_slint();
         } else if greeting_toggled {
             self.recompute_layout();
         }
@@ -2192,15 +2204,31 @@ impl DesktopLayer {
     }
 
     fn queue_missing_thumbnails(&mut self) {
-        let data_dirs = shell_apps::data_dirs(Path::new("/var/lib/flatpak"));
+        let data_dirs = shell_apps::data_dirs(&self.favor_root.join("flatpak"));
         for entry in &self.entries {
-            if entry.is_trash || entry.is_dir {
+            if entry.is_trash {
                 continue;
             }
             if let Some((cached_mt, _)) = self.thumbs.get(&entry.path) {
                 if *cached_mt == entry.modified {
                     continue;
                 }
+            }
+            // Honour custom icon overrides for files, folders, and `.desktop` shortcuts.
+            let override_key = favor_fileops::icons::icon_key_for_file(&entry.path);
+            if let Some(custom_path) = self
+                .icon_overrides
+                .get(&override_key)
+                .map(PathBuf::from)
+                .filter(|p| p.is_file())
+            {
+                if let Ok(img) = Image::load_from_path(&custom_path) {
+                    self.thumbs.insert(entry.path.clone(), (entry.modified, img));
+                    continue;
+                }
+            }
+            if entry.is_dir {
+                continue;
             }
             if let Some(sc) = &entry.desktop_shortcut {
                 if !sc.icon.is_empty() {
@@ -2221,7 +2249,12 @@ impl DesktopLayer {
             let ops_kind = entry.kind.to_ops_kind();
             if matches!(
                 ops_kind,
-                OpsKind::Image | OpsKind::Video | OpsKind::Pdf | OpsKind::Text | OpsKind::Code
+                OpsKind::Image
+                    | OpsKind::Video
+                    | OpsKind::Pdf
+                    | OpsKind::Text
+                    | OpsKind::Code
+                    | OpsKind::Program
             ) {
                 self.thumb_pool.request(entry.path.clone(), ops_kind);
             }
@@ -2579,10 +2612,19 @@ impl DesktopLayer {
                     ));
                     sub_cmd_list.push(DesktopContextCmd::Noop);
                 } else {
+                    let data_dirs = shell_apps::data_dirs(&self.favor_root.join("flatpak"));
                     for app in apps.into_iter().take(10) {
+                        let app_icon = favor_fileops::icons::resolve_icon_with_override(
+                            &self.icon_overrides,
+                            &data_dirs,
+                            &app.desktop_id,
+                            &app.icon,
+                        )
+                        .and_then(|p| Image::load_from_path(&p).ok())
+                        .unwrap_or_else(|| icons.get_apps());
                         sub_items.push(menu_item(
                             SharedString::from(app.name.as_str()),
-                            icons.get_apps(),
+                            app_icon,
                             "",
                             false,
                             false,

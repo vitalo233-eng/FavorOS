@@ -233,6 +233,7 @@ export struct AppItem {
     desktop-id: string,
     name: string,
     exec: string,
+    icon: image,
     is-default: bool,
     recommended: bool,
 }
@@ -304,6 +305,8 @@ export struct PropertiesUi {
     drive-usage: float,
     drive-detail: string,
     thumb: image,
+    can-change-icon: bool,
+    has-custom-icon: bool,
     tag-red: bool,
     tag-orange: bool,
     tag-yellow: bool,

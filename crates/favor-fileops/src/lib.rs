@@ -6,6 +6,7 @@ pub mod apps;
 pub mod archive;
 pub mod clipboard;
 pub mod fsops;
+pub mod icons;
 pub mod ops;
 pub mod store;
 pub mod thumbs;

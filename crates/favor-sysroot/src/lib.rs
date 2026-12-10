@@ -45,6 +45,23 @@ pub struct StartMenuEntry {
     pub path: PathBuf,
     pub is_shortcut: bool,
     pub target_hint: Option<String>,
+    #[serde(default)]
+    pub icon_location: Option<String>,
+    #[serde(default)]
+    pub icon_index: i32,
+    #[serde(default)]
+    pub from_desktop: bool,
+}
+
+/// Parsed fields from a Microsoft Shell Link (`.lnk`) binary.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LnkInfo {
+    pub target_path: Option<String>,
+    pub relative_path: Option<String>,
+    pub working_dir: Option<String>,
+    pub arguments: Option<String>,
+    pub icon_location: Option<String>,
+    pub icon_index: i32,
 }
 
 /// Represents the unified FavorOS system disk (`C:\`) and associated drive mappings.
@@ -312,35 +329,230 @@ impl WinSysroot {
         None
     }
 
-    /// Scans Start Menu & Desktop folders for `.lnk` shortcuts and `.exe` apps.
+    /// Scans Start Menu (`ProgramData` + all `Users/*/AppData/Roaming/...`) & Desktop folders
+    /// for `.lnk` shortcuts and `.exe` apps.
     pub fn scan_start_menu(&self) -> Vec<StartMenuEntry> {
-        let mut results = Vec::new();
-        let search_roots = [
-            self.drive_c()
-                .join("ProgramData/Microsoft/Windows/Start Menu/Programs"),
-            self.drive_c().join(format!(
-                "Users/{}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs",
-                self.user_name
-            )),
-            self.drive_c()
-                .join(format!("Users/{}/Desktop", self.user_name)),
-        ];
-        for dir in search_roots {
-            collect_menu_entries(&dir, &mut results);
+        let mut results = self.scan_start_menu_programs();
+        let desktop = self
+            .drive_c()
+            .join(format!("Users/{}/Desktop", self.user_name));
+        let mut seen = std::collections::HashSet::new();
+        for item in &results {
+            seen.insert(fs::canonicalize(&item.path).unwrap_or_else(|_| item.path.clone()));
         }
+        collect_menu_entries(&desktop, true, &mut seen, &mut results);
         results.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         results
     }
+
+    /// Scans only Start Menu `Programs` folders:
+    /// - `C:\ProgramData\Microsoft\Windows\Start Menu\Programs`
+    /// - `C:\Users\*\AppData\Roaming\Microsoft\Windows\Start Menu\Programs`
+    pub fn scan_start_menu_programs(&self) -> Vec<StartMenuEntry> {
+        let mut results = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+
+        let program_data = self
+            .drive_c()
+            .join("ProgramData/Microsoft/Windows/Start Menu/Programs");
+        collect_menu_entries(&program_data, false, &mut seen, &mut results);
+
+        // Scan all user profiles under drive_c/Users/* (not just self.user_name).
+        let users_dir = self.drive_c().join("Users");
+        if let Ok(rd) = fs::read_dir(&users_dir) {
+            let mut user_dirs: Vec<PathBuf> = rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            user_dirs.sort();
+            for udir in user_dirs {
+                let sm = udir.join("AppData/Roaming/Microsoft/Windows/Start Menu/Programs");
+                collect_menu_entries(&sm, false, &mut seen, &mut results);
+            }
+        } else {
+            let fallback = self.drive_c().join(format!(
+                "Users/{}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs",
+                self.user_name
+            ));
+            collect_menu_entries(&fallback, false, &mut seen, &mut results);
+        }
+
+        results.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        results
+    }
+
+    /// Expands common Windows environment variables (`%ProgramFiles%`, `%APPDATA%`, etc.)
+    /// into `C:\...` paths for resolving `.lnk` targets and icon locations.
+    pub fn expand_win_env(&self, raw: &str, owner_user: Option<&str>) -> String {
+        let user = owner_user
+            .filter(|u| !u.trim().is_empty())
+            .unwrap_or(&self.user_name);
+        let replacements = [
+            ("%programfiles(x86)%", r"C:\Program Files (x86)".to_string()),
+            ("%programw6432%", r"C:\Program Files".to_string()),
+            ("%programfiles%", r"C:\Program Files".to_string()),
+            ("%commonprogramfiles(x86)%", r"C:\Program Files (x86)\Common Files".to_string()),
+            ("%commonprogramfiles%", r"C:\Program Files\Common Files".to_string()),
+            ("%programdata%", r"C:\ProgramData".to_string()),
+            ("%allusersprofile%", r"C:\ProgramData".to_string()),
+            ("%systemroot%", r"C:\Windows".to_string()),
+            ("%windir%", r"C:\Windows".to_string()),
+            ("%systemdrive%", "C:".to_string()),
+            ("%appdata%", format!(r"C:\Users\{user}\AppData\Roaming")),
+            ("%localappdata%", format!(r"C:\Users\{user}\AppData\Local")),
+            ("%userprofile%", format!(r"C:\Users\{user}")),
+        ];
+        let mut out = raw.trim().to_string();
+        for (needle, value) in &replacements {
+            loop {
+                let lower = out.to_ascii_lowercase();
+                let Some(pos) = lower.find(needle) else {
+                    break;
+                };
+                out.replace_range(pos..pos + needle.len(), value);
+            }
+        }
+        out
+    }
+
+    /// Resolves a Windows path (possibly containing `%ENV%` vars) or a relative path from `base_dir`
+    /// into a Linux path on `drive_c` (or another mapped drive).
+    pub fn resolve_win_or_relative(&self, raw: &str, base_dir: Option<&Path>, owner_user: Option<&str>) -> Option<PathBuf> {
+        let expanded = self.expand_win_env(raw, owner_user);
+        let trimmed = expanded.trim().trim_matches('"');
+        if trimmed.is_empty() {
+            return None;
+        }
+        if trimmed.starts_with('/') {
+            let p = PathBuf::from(trimmed);
+            return p.exists().then_some(p);
+        }
+        // Standard Windows drive path (`C:\...`)
+        let b = trimmed.as_bytes();
+        if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            if let Ok(resolved) = self.win_to_linux(trimmed) {
+                if resolved.exists() {
+                    return Some(resolved);
+                }
+            }
+            return None;
+        }
+        // Relative Windows path (e.g. `..\..\Program Files\App\App.exe`)
+        if let Some(dir) = base_dir {
+            let joined = resolve_relative_win_path(dir, trimmed);
+            if joined.exists() {
+                return Some(joined);
+            }
+            // Retry via case-insensitive win_to_linux if inside drive_c
+            if let Some(win_str) = self.linux_to_win(&joined) {
+                if let Ok(ci) = self.win_to_linux(&win_str) {
+                    if ci.exists() {
+                        return Some(ci);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Resolves a `.lnk` file's target executable path on Linux.
+    pub fn resolve_lnk_target(&self, lnk_path: &Path, lnk: &LnkInfo) -> Option<PathBuf> {
+        let owner = owner_user_from_path(lnk_path, &self.drive_c());
+        let base_dir = lnk_path.parent();
+        if let Some(ref target) = lnk.target_path {
+            if let Some(p) = self.resolve_win_or_relative(target, base_dir, owner.as_deref()) {
+                return Some(p);
+            }
+        }
+        if let Some(ref rel) = lnk.relative_path {
+            if let Some(p) = self.resolve_win_or_relative(rel, base_dir, owner.as_deref()) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    /// Resolves a `.lnk` file's icon source path and icon index (falling back to the target `.exe`).
+    pub fn resolve_lnk_icon(&self, lnk_path: &Path, lnk: &LnkInfo) -> Option<(PathBuf, usize)> {
+        let owner = owner_user_from_path(lnk_path, &self.drive_c());
+        let base_dir = lnk_path.parent();
+        let idx = lnk.icon_index.max(0) as usize;
+        if let Some(ref icon_loc) = lnk.icon_location {
+            let (raw_path, parsed_idx) = split_icon_location_index(icon_loc, idx);
+            if let Some(p) = self.resolve_win_or_relative(raw_path, base_dir, owner.as_deref()) {
+                return Some((p, parsed_idx));
+            }
+        }
+        self.resolve_lnk_target(lnk_path, lnk).map(|p| (p, idx))
+    }
 }
 
-fn collect_menu_entries(dir: &Path, out: &mut Vec<StartMenuEntry>) {
+fn split_icon_location_index(raw: &str, default_idx: usize) -> (&str, usize) {
+    if let Some((path, idx_str)) = raw.rsplit_once(',') {
+        if let Ok(n) = idx_str.trim().parse::<i32>() {
+            return (path.trim(), n.max(0) as usize);
+        }
+    }
+    (raw.trim(), default_idx)
+}
+
+fn owner_user_from_path(path: &Path, drive_c: &Path) -> Option<String> {
+    let rel = path.strip_prefix(drive_c).ok()?;
+    let mut comps = rel.components();
+    let first = comps.next()?.as_os_str().to_str()?;
+    if first.eq_ignore_ascii_case("Users") {
+        return comps.next()?.as_os_str().to_str().map(String::from);
+    }
+    None
+}
+
+fn resolve_relative_win_path(base: &Path, rel: &str) -> PathBuf {
+    let mut out = base.to_path_buf();
+    for part in rel.split(['\\', '/']) {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            out.pop();
+            continue;
+        }
+        let exact = out.join(part);
+        if exact.exists() {
+            out = exact;
+            continue;
+        }
+        let mut matched = None;
+        if let Ok(rd) = fs::read_dir(&out) {
+            for e in rd.flatten() {
+                if e.file_name().to_string_lossy().eq_ignore_ascii_case(part) {
+                    matched = Some(e.path());
+                    break;
+                }
+            }
+        }
+        out = matched.unwrap_or(exact);
+    }
+    out
+}
+
+fn collect_menu_entries(
+    dir: &Path,
+    from_desktop: bool,
+    seen: &mut std::collections::HashSet<PathBuf>,
+    out: &mut Vec<StartMenuEntry>,
+) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_menu_entries(&path, out);
+            collect_menu_entries(&path, from_desktop, seen, out);
+            continue;
+        }
+        let canon = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        if !seen.insert(canon) {
             continue;
         }
         let ext = path
@@ -354,12 +566,20 @@ fn collect_menu_entries(dir: &Path, out: &mut Vec<StartMenuEntry>) {
                     .and_then(|s| s.to_str())
                     .unwrap_or("Shortcut")
                     .to_string();
-                let target_hint = fs::read(&path).ok().and_then(|b| extract_lnk_target_hint(&b));
+                let parsed = fs::read(&path).ok().and_then(|b| parse_lnk(&b));
+                let target_hint = parsed
+                    .as_ref()
+                    .and_then(|i| i.target_path.clone().or_else(|| i.relative_path.clone()));
+                let icon_location = parsed.as_ref().and_then(|i| i.icon_location.clone());
+                let icon_index = parsed.as_ref().map(|i| i.icon_index).unwrap_or(0);
                 out.push(StartMenuEntry {
                     name,
                     path,
                     is_shortcut: true,
                     target_hint,
+                    icon_location,
+                    icon_index,
+                    from_desktop,
                 });
             }
             Some("exe") => {
@@ -373,6 +593,9 @@ fn collect_menu_entries(dir: &Path, out: &mut Vec<StartMenuEntry>) {
                     path,
                     is_shortcut: false,
                     target_hint: None,
+                    icon_location: None,
+                    icon_index: 0,
+                    from_desktop,
                 });
             }
             _ => {}
@@ -380,13 +603,194 @@ fn collect_menu_entries(dir: &Path, out: &mut Vec<StartMenuEntry>) {
     }
 }
 
-/// Lightweight parser for Microsoft Shell Link (`.lnk`) header + embedded ASCII path hint.
-pub fn extract_lnk_target_hint(bytes: &[u8]) -> Option<String> {
-    // Valid .lnk starts with HeaderSize = 0x0000004C and CLSID 00021401-0000-0000-C000-000000000046
+/// Parses a Microsoft Shell Link (`.lnk`) binary (`MS-SHLLINK` LinkInfo, StringData,
+/// EnvironmentVariable / IconEnvironment ExtraData, plus UTF-16LE/ASCII fallback scan).
+pub fn parse_lnk(bytes: &[u8]) -> Option<LnkInfo> {
     if bytes.len() < 76 || &bytes[0..4] != &[0x4C, 0x00, 0x00, 0x00] {
         return None;
     }
-    // Scan for an embedded drive path like `C:\...\.exe` inside the LinkInfo structure.
+
+    let flags = u32::from_le_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    let icon_index = i32::from_le_bytes([bytes[56], bytes[57], bytes[58], bytes[59]]);
+
+    const HAS_LINK_TARGET_ID_LIST: u32 = 1 << 0;
+    const HAS_LINK_INFO: u32 = 1 << 1;
+    const HAS_NAME: u32 = 1 << 2;
+    const HAS_RELATIVE_PATH: u32 = 1 << 3;
+    const HAS_WORKING_DIR: u32 = 1 << 4;
+    const HAS_ARGUMENTS: u32 = 1 << 5;
+    const HAS_ICON_LOCATION: u32 = 1 << 6;
+    const IS_UNICODE: u32 = 1 << 7;
+
+    let mut info = LnkInfo {
+        icon_index,
+        ..Default::default()
+    };
+
+    let mut pos = 76usize;
+
+    // 1. Optional LinkTargetIDList
+    if (flags & HAS_LINK_TARGET_ID_LIST) != 0 && pos + 2 <= bytes.len() {
+        let id_list_size = u16::from_le_bytes([bytes[pos], bytes[pos + 1]]) as usize;
+        pos = pos.saturating_add(2).saturating_add(id_list_size);
+    }
+
+    // 2. Optional LinkInfo (LocalBasePath + CommonPathSuffix, Unicode preferred over ANSI)
+    if (flags & HAS_LINK_INFO) != 0 && pos + 28 <= bytes.len() {
+        let li_size = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
+        let li_hdr_size = u32::from_le_bytes([bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]]) as usize;
+        let li_flags = u32::from_le_bytes([bytes[pos + 8], bytes[pos + 9], bytes[pos + 10], bytes[pos + 11]]);
+        if li_size >= 28 && pos.saturating_add(li_size) <= bytes.len() {
+            let li = &bytes[pos..pos + li_size];
+            if (li_flags & 1) != 0 {
+                // VolumeIDAndLocalBasePath present
+                let mut local_base = None;
+                let mut suffix = None;
+                if li_hdr_size >= 0x24 && li.len() >= 36 {
+                    let base_uni_off = u32::from_le_bytes([li[28], li[29], li[30], li[31]]) as usize;
+                    let suf_uni_off = u32::from_le_bytes([li[32], li[33], li[34], li[35]]) as usize;
+                    if base_uni_off > 0 && base_uni_off < li.len() {
+                        local_base = read_utf16le_z(&li[base_uni_off..]);
+                    }
+                    if suf_uni_off > 0 && suf_uni_off < li.len() {
+                        suffix = read_utf16le_z(&li[suf_uni_off..]);
+                    }
+                }
+                if local_base.is_none() {
+                    let base_off = u32::from_le_bytes([li[16], li[17], li[18], li[19]]) as usize;
+                    if base_off > 0 && base_off < li.len() {
+                        local_base = read_cstr_lossy(&li[base_off..]);
+                    }
+                }
+                if suffix.is_none() {
+                    let suf_off = u32::from_le_bytes([li[24], li[25], li[26], li[27]]) as usize;
+                    if suf_off > 0 && suf_off < li.len() {
+                        suffix = read_cstr_lossy(&li[suf_off..]);
+                    }
+                }
+                if let Some(base) = local_base.filter(|s| !s.is_empty()) {
+                    let full = match suffix.filter(|s| !s.is_empty()) {
+                        Some(s) => {
+                            if base.ends_with('\\') || s.starts_with('\\') {
+                                format!("{base}{s}")
+                            } else {
+                                format!("{base}\\{s}")
+                            }
+                        }
+                        None => base,
+                    };
+                    info.target_path = Some(full);
+                }
+            }
+            pos = pos.saturating_add(li_size);
+        }
+    }
+
+    // 3. Optional StringData fields in MS-SHLLINK order
+    let unicode = (flags & IS_UNICODE) != 0;
+    let read_string_data = |pos: &mut usize| -> Option<String> {
+        if *pos + 2 > bytes.len() {
+            return None;
+        }
+        let count = u16::from_le_bytes([bytes[*pos], bytes[*pos + 1]]) as usize;
+        *pos += 2;
+        if unicode {
+            let byte_len = count.checked_mul(2)?;
+            if *pos + byte_len > bytes.len() {
+                return None;
+            }
+            let slice = &bytes[*pos..*pos + byte_len];
+            *pos += byte_len;
+            let units: Vec<u16> = slice
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect();
+            Some(String::from_utf16_lossy(&units))
+        } else {
+            if *pos + count > bytes.len() {
+                return None;
+            }
+            let slice = &bytes[*pos..*pos + count];
+            *pos += count;
+            Some(String::from_utf8_lossy(slice).into_owned())
+        }
+    };
+
+    if (flags & HAS_NAME) != 0 {
+        let _ = read_string_data(&mut pos);
+    }
+    if (flags & HAS_RELATIVE_PATH) != 0 {
+        info.relative_path = read_string_data(&mut pos).filter(|s| !s.is_empty());
+    }
+    if (flags & HAS_WORKING_DIR) != 0 {
+        info.working_dir = read_string_data(&mut pos).filter(|s| !s.is_empty());
+    }
+    if (flags & HAS_ARGUMENTS) != 0 {
+        info.arguments = read_string_data(&mut pos).filter(|s| !s.is_empty());
+    }
+    if (flags & HAS_ICON_LOCATION) != 0 {
+        info.icon_location = read_string_data(&mut pos).filter(|s| !s.is_empty());
+    }
+
+    // 4. Optional ExtraData blocks (EnvironmentVariableDataBlock & IconEnvironmentDataBlock)
+    while pos + 8 <= bytes.len() {
+        let block_size = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
+        if block_size < 4 || pos.saturating_add(block_size) > bytes.len() {
+            break;
+        }
+        let sig = u32::from_le_bytes([bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]]);
+        let block = &bytes[pos..pos + block_size];
+        if (sig == 0xA000_0001 || sig == 0xA000_0007) && block.len() >= 8 + 260 {
+            let extracted = if block.len() >= 8 + 260 + 2 {
+                read_utf16le_z(&block[8 + 260..])
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| read_cstr_lossy(&block[8..8 + 260]).filter(|s| !s.is_empty()))
+            } else {
+                read_cstr_lossy(&block[8..8 + 260]).filter(|s| !s.is_empty())
+            };
+            if let Some(path_str) = extracted {
+                if sig == 0xA000_0001 && info.target_path.is_none() {
+                    info.target_path = Some(path_str);
+                } else if sig == 0xA000_0007 && info.icon_location.is_none() {
+                    info.icon_location = Some(path_str);
+                }
+            }
+        }
+        pos += block_size;
+    }
+
+    // 5. Fallback scan for synthetic/non-standard .lnk files (UTF-16LE and ASCII `X:\...`)
+    if info.target_path.is_none() {
+        info.target_path = scan_utf16_drive_path(bytes).or_else(|| scan_ascii_drive_path(bytes));
+    }
+
+    Some(info)
+}
+
+fn read_cstr_lossy(slice: &[u8]) -> Option<String> {
+    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+    if end == 0 {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&slice[..end]).into_owned())
+}
+
+fn read_utf16le_z(slice: &[u8]) -> Option<String> {
+    let mut units = Vec::new();
+    for chunk in slice.chunks_exact(2) {
+        let u = u16::from_le_bytes([chunk[0], chunk[1]]);
+        if u == 0 {
+            break;
+        }
+        units.push(u);
+    }
+    if units.is_empty() {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&units))
+}
+
+fn scan_ascii_drive_path(bytes: &[u8]) -> Option<String> {
     for i in 76..bytes.len().saturating_sub(6) {
         if bytes[i].is_ascii_alphabetic() && bytes[i + 1] == b':' && bytes[i + 2] == b'\\' {
             let end = bytes[i..]
@@ -394,12 +798,44 @@ pub fn extract_lnk_target_hint(bytes: &[u8]) -> Option<String> {
                 .position(|&b| b == 0 || b < 0x20 || b > 0x7E)
                 .unwrap_or(bytes.len() - i);
             if end >= 4 {
-                let s = String::from_utf8_lossy(&bytes[i..i + end]).into_owned();
-                return Some(s);
+                return Some(String::from_utf8_lossy(&bytes[i..i + end]).into_owned());
             }
         }
     }
     None
+}
+
+fn scan_utf16_drive_path(bytes: &[u8]) -> Option<String> {
+    for i in 76..bytes.len().saturating_sub(12) {
+        if bytes[i].is_ascii_alphabetic()
+            && bytes[i + 1] == 0
+            && bytes[i + 2] == b':'
+            && bytes[i + 3] == 0
+            && bytes[i + 4] == b'\\'
+            && bytes[i + 5] == 0
+        {
+            let mut units = Vec::new();
+            let mut j = i;
+            while j + 1 < bytes.len() {
+                let u = u16::from_le_bytes([bytes[j], bytes[j + 1]]);
+                if u == 0 || u < 0x20 {
+                    break;
+                }
+                units.push(u);
+                j += 2;
+            }
+            if units.len() >= 4 {
+                return Some(String::from_utf16_lossy(&units));
+            }
+        }
+    }
+    None
+}
+
+/// Lightweight parser for Microsoft Shell Link (`.lnk`) target path hint.
+pub fn extract_lnk_target_hint(bytes: &[u8]) -> Option<String> {
+    let info = parse_lnk(bytes)?;
+    info.target_path.or(info.relative_path)
 }
 
 /// Checks whether Linux `FS_CASEFOLD_FL` is active on a directory.
@@ -767,6 +1203,84 @@ mod tests {
         assert_eq!(
             items[0].target_hint.as_deref(),
             Some(r"C:\Program Files\Demo\demo.exe")
+        );
+    }
+
+    #[test]
+    fn parses_unicode_lnk_with_icon_and_scans_all_users() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sys = WinSysroot::new(tmp.path().join("favoros"), "User");
+        sys.initialize().unwrap();
+
+        // Create FL Studio 2026 under Program Files and a real MS-SHLLINK under another user profile.
+        let fl_exe = sys
+            .drive_c()
+            .join("Program Files/Image-Line/FL Studio 2026/FL64.exe");
+        fs::create_dir_all(fl_exe.parent().unwrap()).unwrap();
+        fs::write(&fl_exe, b"MZ").unwrap();
+
+        let user_sm = sys
+            .drive_c()
+            .join("Users/Alex/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Image-Line");
+        fs::create_dir_all(&user_sm).unwrap();
+        let lnk_path = user_sm.join("FL Studio 2026.lnk");
+
+        // Build a structured MS-SHLLINK with HasLinkInfo + HasIconLocation + IsUnicode.
+        let mut lnk = vec![0u8; 76];
+        lnk[0..4].copy_from_slice(&0x4Cu32.to_le_bytes());
+        let flags: u32 = (1 << 1) | (1 << 6) | (1 << 7); // HasLinkInfo | HasIconLocation | IsUnicode
+        lnk[20..24].copy_from_slice(&flags.to_le_bytes());
+        lnk[56..60].copy_from_slice(&0i32.to_le_bytes()); // IconIndex = 0
+
+        // LinkInfo with Unicode LocalBasePath
+        let target_w: Vec<u16> = r"C:\Program Files\Image-Line\FL Studio 2026\FL64.exe"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let li_hdr_size: u32 = 0x24;
+        let base_uni_off: u32 = li_hdr_size;
+        let li_size: u32 = li_hdr_size + (target_w.len() * 2) as u32;
+        lnk.extend_from_slice(&li_size.to_le_bytes());
+        lnk.extend_from_slice(&li_hdr_size.to_le_bytes());
+        lnk.extend_from_slice(&1u32.to_le_bytes()); // VolumeIDAndLocalBasePath
+        lnk.extend_from_slice(&0u32.to_le_bytes()); // VolumeIDOffset
+        lnk.extend_from_slice(&0u32.to_le_bytes()); // LocalBasePathOffset (ANSI)
+        lnk.extend_from_slice(&0u32.to_le_bytes()); // CommonNetworkRelativeLinkOffset
+        lnk.extend_from_slice(&0u32.to_le_bytes()); // CommonPathSuffixOffset
+        lnk.extend_from_slice(&base_uni_off.to_le_bytes());
+        lnk.extend_from_slice(&0u32.to_le_bytes()); // CommonPathSuffixOffsetUnicode
+        for u in &target_w {
+            lnk.extend_from_slice(&u.to_le_bytes());
+        }
+
+        // StringData: IconLocation (UTF-16LE)
+        let icon_str: Vec<u16> = r"%ProgramFiles%\Image-Line\FL Studio 2026\FL64.exe"
+            .encode_utf16()
+            .collect();
+        lnk.extend_from_slice(&(icon_str.len() as u16).to_le_bytes());
+        for u in &icon_str {
+            lnk.extend_from_slice(&u.to_le_bytes());
+        }
+        fs::write(&lnk_path, &lnk).unwrap();
+
+        let parsed = parse_lnk(&lnk).expect("valid lnk");
+        assert_eq!(
+            parsed.target_path.as_deref(),
+            Some(r"C:\Program Files\Image-Line\FL Studio 2026\FL64.exe")
+        );
+        assert_eq!(
+            parsed.icon_location.as_deref(),
+            Some(r"%ProgramFiles%\Image-Line\FL Studio 2026\FL64.exe")
+        );
+        assert_eq!(sys.resolve_lnk_target(&lnk_path, &parsed).as_deref(), Some(fl_exe.as_path()));
+        assert_eq!(sys.resolve_lnk_icon(&lnk_path, &parsed), Some((fl_exe.clone(), 0)));
+
+        let items = sys.scan_start_menu_programs();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].name, "FL Studio 2026");
+        assert_eq!(
+            items[0].target_hint.as_deref(),
+            Some(r"C:\Program Files\Image-Line\FL Studio 2026\FL64.exe")
         );
     }
 }

@@ -474,6 +474,8 @@ export component PropertiesPanel inherits Rectangle {
     callback rename-target(string);
     callback toggle-perm-bit(int); // octal bit value: 0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001
     callback change-default-app();
+    callback change-icon();
+    callback reset-icon();
     callback toggle-prop-tag(string);
     callback copy-location();
 
@@ -507,15 +509,24 @@ export component PropertiesPanel inherits Rectangle {
                         border-radius: 14px;
                         clip: true;
                         background: root.props.thumb.width > 0 ? Theme.surface-2 : Kinds.tint(root.props.kind).transparentize(0.84);
-                        border-width: 1px;
-                        border-color: Theme.border;
+                        border-width: icon-ta.has-hover && root.props.can-change-icon ? 1.5px : 1px;
+                        border-color: icon-ta.has-hover && root.props.can-change-icon ? Theme.accent : Theme.border;
+                        animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
                         if root.props.thumb.width > 0: Image {
-                            width: 100%; height: 100%; source: root.props.thumb; image-fit: cover;
+                            width: root.props.has-custom-icon || root.props.kind == "program" ? 44px : parent.width;
+                            height: root.props.has-custom-icon || root.props.kind == "program" ? 44px : parent.height;
+                            source: root.props.thumb;
+                            image-fit: root.props.has-custom-icon || root.props.kind == "program" ? contain : cover;
                         }
                         if root.props.thumb.width == 0: Image {
                             source: root.props.is-drive ? Icons.drive : Kinds.icon(root.props.kind);
                             width: 28px; height: 28px;
                             colorize: root.props.is-drive ? Theme.accent : Kinds.tint(root.props.kind);
+                        }
+                        icon-ta := TouchArea {
+                            enabled: root.props.can-change-icon;
+                            mouse-cursor: pointer;
+                            clicked => { root.change-icon(); }
                         }
                     }
 
@@ -551,6 +562,22 @@ export component PropertiesPanel inherits Rectangle {
                             color: Theme.text-faint;
                             overflow: elide;
                         }
+                    }
+                }
+
+                // Custom icon actions (Change icon… / Reset icon)
+                if root.props.can-change-icon: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button {
+                        text: @tr("Change icon…");
+                        kind: ButtonKind.secondary;
+                        clicked => { root.change-icon(); }
+                    }
+                    if root.props.has-custom-icon: Button {
+                        text: @tr("Reset icon");
+                        kind: ButtonKind.secondary;
+                        clicked => { root.reset-icon(); }
                     }
                 }
 
@@ -1115,15 +1142,36 @@ export component OpenWithDialog inherits Rectangle {
 
                     Text { text: @tr("Recommended applications"); font-size: 11px; font-weight: 700; color: Theme.text-faint; }
                     for app in root.recommended-apps: Rectangle {
-                        height: 38px;
+                        height: 42px;
                         border-radius: 8px;
                         background: app.desktop-id == root.selected-id ? Theme.accent-soft
                             : ata.has-hover ? Theme.surface-hover : transparent;
                         border-width: app.desktop-id == root.selected-id ? 1px : 0px;
                         border-color: Theme.accent;
+                        animate background { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
                         HorizontalLayout {
                             padding-left: 10px; padding-right: 10px; spacing: 10px;
-                            VerticalLayout { alignment: center; Image { source: Icons.apps; width: 16px; height: 16px; colorize: Theme.accent; } }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 6px;
+                                    background: app.icon.width > 0 ? transparent : Theme.accent-soft;
+                                    if app.icon.width > 0: Image {
+                                        source: app.icon;
+                                        width: 24px;
+                                        height: 24px;
+                                        image-fit: contain;
+                                    }
+                                    if app.icon.width == 0: Image {
+                                        source: Icons.apps;
+                                        width: 15px;
+                                        height: 15px;
+                                        colorize: Theme.accent;
+                                    }
+                                }
+                            }
                             Text { text: app.name; font-size: 13px; font-weight: app.is-default ? 600 : 400; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                             if app.is-default: Rectangle {
                                 y: (parent.height - 20px) / 2;
@@ -1154,15 +1202,36 @@ export component OpenWithDialog inherits Rectangle {
                     if root.show-other: VerticalLayout {
                         spacing: 3px;
                         for app in root.other-apps: Rectangle {
-                            height: 34px;
+                            height: 38px;
                             border-radius: 8px;
                             background: app.desktop-id == root.selected-id ? Theme.accent-soft
                                 : ota.has-hover ? Theme.surface-hover : transparent;
                             border-width: app.desktop-id == root.selected-id ? 1px : 0px;
                             border-color: Theme.accent;
+                            animate background { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
                             HorizontalLayout {
-                                padding-left: 12px; padding-right: 10px; spacing: 10px;
-                                VerticalLayout { alignment: center; Image { source: Icons.apps; width: 14px; height: 14px; colorize: Theme.text-dim; } }
+                                padding-left: 10px; padding-right: 10px; spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 24px;
+                                        height: 24px;
+                                        border-radius: 6px;
+                                        background: app.icon.width > 0 ? transparent : Theme.surface-2;
+                                        if app.icon.width > 0: Image {
+                                            source: app.icon;
+                                            width: 24px;
+                                            height: 24px;
+                                            image-fit: contain;
+                                        }
+                                        if app.icon.width == 0: Image {
+                                            source: Icons.apps;
+                                            width: 15px;
+                                            height: 15px;
+                                            colorize: Theme.text-dim;
+                                        }
+                                    }
+                                }
                                 Text { text: app.name; font-size: 13px; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                             }
                             ota := TouchArea {

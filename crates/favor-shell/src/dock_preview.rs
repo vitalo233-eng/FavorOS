@@ -491,6 +491,7 @@ pub struct DockPreviewLayer {
     output_size: (u32, u32),
     scale: f32,
     data_dirs: Vec<PathBuf>,
+    icon_overrides: favor_config::Icons,
     open: bool,
     app_id: String,
     app_title: String,
@@ -638,6 +639,7 @@ impl DockPreviewLayer {
             output_size,
             scale,
             data_dirs,
+            icon_overrides: settings.icons.clone(),
             open: false,
             app_id: String::new(),
             app_title: String::new(),
@@ -738,8 +740,16 @@ impl DockPreviewLayer {
             &self.component.global::<Theme>(),
             crate::ShellTheme::from_settings(settings),
         );
+        let icons_changed = self.icon_overrides != settings.icons;
+        if icons_changed {
+            self.icon_overrides = settings.icons.clone();
+            crate::dock::clear_real_icons_cache();
+        }
         self.position = settings.dock.position;
         if self.open {
+            if icons_changed {
+                self.push_model_only();
+            }
             self.adapter.request_redraw_now();
         }
     }
@@ -896,9 +906,10 @@ impl DockPreviewLayer {
     fn push_model_only(&mut self) {
         let icons = self.component.global::<Icons>();
         let app_icons = self.component.global::<AppIcons>();
-        let icon = crate::dock::real_app_icon(
+        let icon = crate::dock::real_app_icon_with_overrides(
             &app_icons,
             &self.data_dirs,
+            &self.icon_overrides,
             &self.app_id,
             &self.icon_name,
         );

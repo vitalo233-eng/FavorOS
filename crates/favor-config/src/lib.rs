@@ -6,6 +6,7 @@
 //! readers poll [`Watcher::changed`] (one `stat` per call).
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -55,6 +56,45 @@ pub fn session_account_for(passwd: &Path, login: Option<&str>) -> Option<(String
 /// Path of the settings file under `root`.
 pub fn settings_path(root: &Path) -> PathBuf {
     root.join("system").join("favor.toml")
+}
+
+/// Home directory of the active desktop user (prefers `$HOME` unless it is `/root`
+/// and a desktop account exists in `/etc/passwd`).
+pub fn user_home() -> PathBuf {
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        let p = PathBuf::from(&home);
+        if p != Path::new("/root") {
+            return p;
+        }
+        if let Some((_, _, _, acct_home)) = session_account() {
+            if !acct_home.is_empty() && acct_home != "/root" {
+                return PathBuf::from(acct_home);
+            }
+        }
+        return p;
+    }
+    if let Some((_, _, _, acct_home)) = session_account() {
+        if !acct_home.is_empty() {
+            return PathBuf::from(acct_home);
+        }
+    }
+    PathBuf::from("/root")
+}
+
+/// User XDG data directory (`~/.local/share`).
+pub fn user_data_dir() -> PathBuf {
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+        let p = PathBuf::from(xdg);
+        if !p.starts_with("/root") {
+            return p;
+        }
+    }
+    user_home().join(".local/share")
+}
+
+/// Directory storing user-selected custom icon copies (`~/.local/share/icons/favor-custom`).
+pub fn custom_icons_dir() -> PathBuf {
+    user_data_dir().join("icons").join("favor-custom")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -1068,6 +1108,140 @@ impl Devices {
     }
 }
 
+/// Custom icon overrides for apps and files (`icons.overrides`: `app_id` / `desktop-id` / path -> icon path).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Icons {
+    /// Map of app/desktop/file identifier to absolute icon file path.
+    pub overrides: BTreeMap<String, String>,
+}
+
+impl Icons {
+    /// Normalizes an override key: desktop IDs drop `.desktop` and become lowercase;
+    /// absolute file paths are kept verbatim (trimmed).
+    pub fn normalize_key(key: &str) -> String {
+        let trimmed = key.trim();
+        if trimmed.is_empty() {
+            return String::new();
+        }
+        if trimmed.starts_with('/') {
+            return trimmed.to_string();
+        }
+        let stripped = trimmed
+            .strip_suffix(".desktop")
+            .or_else(|| trimmed.strip_suffix(".DESKTOP"))
+            .unwrap_or(trimmed);
+        stripped.to_ascii_lowercase()
+    }
+
+    /// Looks up a custom icon path for `key` (matching exact, normalized, or `.desktop`-stripped forms).
+    pub fn get(&self, key: &str) -> Option<&str> {
+        let trimmed = key.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        if let Some(v) = self.overrides.get(trimmed).filter(|v| !v.trim().is_empty()) {
+            return Some(v.as_str());
+        }
+        let norm = Self::normalize_key(trimmed);
+        if let Some(v) = self.overrides.get(&norm).filter(|v| !v.trim().is_empty()) {
+            return Some(v.as_str());
+        }
+        for (k, v) in &self.overrides {
+            if !v.trim().is_empty() && Self::normalize_key(k) == norm {
+                return Some(v.as_str());
+            }
+        }
+        None
+    }
+
+    /// Sets or replaces the custom icon path for `key`.
+    pub fn set(&mut self, key: &str, icon_path: impl Into<String>) {
+        let norm = Self::normalize_key(key);
+        if norm.is_empty() {
+            return;
+        }
+        let val = icon_path.into();
+        self.overrides.retain(|k, _| Self::normalize_key(k) != norm);
+        if !val.trim().is_empty() {
+            self.overrides.insert(norm, val);
+        }
+    }
+
+    /// Removes any custom icon override for `key` and returns the previously stored path.
+    pub fn remove(&mut self, key: &str) -> Option<String> {
+        let norm = Self::normalize_key(key);
+        if norm.is_empty() {
+            return None;
+        }
+        let matching: Vec<String> = self
+            .overrides
+            .keys()
+            .filter(|k| Self::normalize_key(k) == norm)
+            .cloned()
+            .collect();
+        let mut prev = None;
+        for k in matching {
+            if let Some(v) = self.overrides.remove(&k) {
+                if prev.is_none() {
+                    prev = Some(v);
+                }
+            }
+        }
+        prev
+    }
+
+    /// Returns `true` when `key` has an active custom icon override.
+    pub fn has_override(&self, key: &str) -> bool {
+        self.get(key).is_some()
+    }
+
+    /// Builds a filesystem-safe stem for storing a custom icon PNG under [`custom_icons_dir`].
+    pub fn safe_filename_stem(key: &str) -> String {
+        let norm = Self::normalize_key(key);
+        if norm.starts_with('/') {
+            // Stable FNV-1a 64-bit hash + basename so arbitrary file paths stay short and unique.
+            let mut h: u64 = 0xcbf29ce484222325;
+            for &b in norm.as_bytes() {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x100000001b3);
+            }
+            let base = Path::new(&norm)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("file");
+            let clean: String = base
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c.to_ascii_lowercase() } else { '-' })
+                .take(32)
+                .collect();
+            let clean = clean.trim_matches('-');
+            if clean.is_empty() {
+                format!("file-{h:016x}")
+            } else {
+                format!("file-{clean}-{h:016x}")
+            }
+        } else {
+            let clean: String = norm
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            let clean = clean.trim_matches('.');
+            if clean.is_empty() {
+                "app".to_string()
+            } else {
+                clean.to_string()
+            }
+        }
+    }
+}
+
 /// All system settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -1090,6 +1264,7 @@ pub struct Settings {
     pub network: Network,
     pub memory: Memory,
     pub devices: Devices,
+    pub icons: Icons,
 }
 
 impl Settings {
@@ -1510,6 +1685,42 @@ mod network_tests {
         d.set_driver(0x046d, 0xc52b, "MOUSE-A", DriverStyle::Linux);
         assert!(d.usb.is_empty());
         assert_eq!(d.driver_for(0x046d, 0xc52b, "MOUSE-A"), DriverStyle::Linux);
+    }
+
+    #[test]
+    fn icons_overrides_roundtrip_and_normalization() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Legacy TOML without [icons] loads with empty overrides.
+        let legacy = Settings::from_toml("[appearance]\ndark = false\n");
+        assert!(legacy.icons.overrides.is_empty());
+
+        let mut s = Settings::default();
+        s.icons.set("org.gnome.Calculator.desktop", "/home/user/.local/share/icons/favor-custom/org.gnome.calculator.png");
+        s.icons.set("/home/user/Games/App.exe", "/home/user/.local/share/icons/favor-custom/file-app.png");
+        assert!(s.icons.has_override("org.gnome.Calculator"));
+        assert!(s.icons.has_override("org.gnome.calculator.desktop"));
+        assert_eq!(
+            s.icons.get("org.gnome.Calculator"),
+            Some("/home/user/.local/share/icons/favor-custom/org.gnome.calculator.png")
+        );
+        assert_eq!(
+            s.icons.get("/home/user/Games/App.exe"),
+            Some("/home/user/.local/share/icons/favor-custom/file-app.png")
+        );
+
+        s.save(dir.path()).unwrap();
+        let loaded = Settings::load(dir.path());
+        assert_eq!(loaded.icons, s.icons);
+
+        let removed = s.icons.remove("org.gnome.Calculator");
+        assert_eq!(
+            removed.as_deref(),
+            Some("/home/user/.local/share/icons/favor-custom/org.gnome.calculator.png")
+        );
+        assert!(!s.icons.has_override("org.gnome.Calculator"));
+        assert_eq!(Icons::safe_filename_stem("favorwin-fl-studio-2026.desktop"), "favorwin-fl-studio-2026");
+        assert!(Icons::safe_filename_stem("/tmp/My App.exe").starts_with("file-my-app-"));
     }
 }
 

@@ -3,7 +3,9 @@
 //! window thumbnails, keyboard stepping, and direct card click (`picked`).
 
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use slint::platform::software_renderer::{PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::WindowEvent;
@@ -46,6 +48,11 @@ pub struct WindowSwitcherLayer {
     picked_slice_idx: Rc<RefCell<Option<usize>>>,
     output_size: (u32, u32),
     scale: f32,
+    language: String,
+    data_dirs: Vec<PathBuf>,
+    catalog: Vec<crate::apps::App>,
+    catalog_stamp: Vec<Option<SystemTime>>,
+    icon_overrides: favor_config::Icons,
     open: bool,
     items: Vec<SwitcherWindowInput>,
     thumbs: Vec<Image>,
@@ -141,12 +148,21 @@ impl WindowSwitcherLayer {
             .map_err(|e| format!("WindowSwitcherWindow::show failed: {e}"))?;
         adapter.sync_initial_geometry(init_w, init_h, scale);
 
+        let data_dirs = crate::apps::data_dirs(&favor_config::favor_root().join("flatpak"));
+        let catalog = crate::apps::scan(&data_dirs, &settings.locale.language);
+        let catalog_stamp = dirs_apps_stamp(&data_dirs);
+
         let mut layer = Self {
             component,
             adapter,
             picked_slice_idx,
             output_size,
             scale,
+            language: settings.locale.language.clone(),
+            data_dirs,
+            catalog,
+            catalog_stamp,
+            icon_overrides: settings.icons.clone(),
             open: false,
             items: Vec::new(),
             thumbs: Vec::new(),
@@ -226,10 +242,22 @@ impl WindowSwitcherLayer {
     }
 
     pub fn apply_settings(&mut self, settings: &Settings) {
+        if self.language != settings.locale.language {
+            self.language = settings.locale.language.clone();
+            self.catalog = crate::apps::scan(&self.data_dirs, &self.language);
+            self.catalog_stamp = dirs_apps_stamp(&self.data_dirs);
+        }
+        if self.icon_overrides != settings.icons {
+            self.icon_overrides = settings.icons.clone();
+            crate::dock::clear_real_icons_cache();
+        }
         let _ = crate::apply_theme_to_global(
             &self.component.global::<Theme>(),
             crate::ShellTheme::from_settings(settings),
         );
+        if self.open {
+            self.recompute_slice_and_push();
+        }
         self.adapter.request_redraw_now();
     }
 
@@ -345,16 +373,32 @@ impl WindowSwitcherLayer {
 
         let icons = self.component.global::<Icons>();
         let app_icons = self.component.global::<AppIcons>();
-        let dirs = crate::apps::data_dirs(&favor_config::favor_root().join("flatpak"));
+        let stamp = dirs_apps_stamp(&self.data_dirs);
+        if stamp != self.catalog_stamp {
+            self.catalog = crate::apps::scan(&self.data_dirs, &self.language);
+            self.catalog_stamp = stamp;
+        }
         let model: Vec<SwitcherItem> = self.items[offset..offset + vis]
             .iter()
             .enumerate()
             .map(|(i, item)| {
                 let thumb = self.thumbs.get(offset + i).cloned().unwrap_or_default();
-                let (glyph, color_a, color_b) = app_tile_style(&icons, &item.app_id, "", &[]);
-                let icon = crate::dock::real_app_icon(&app_icons, &dirs, &item.app_id, &item.app_id);
+                let matched = crate::apps::for_window(&self.catalog, &item.app_id);
+                let resolved_id = matched.map(|a| a.id.as_str()).unwrap_or(item.app_id.as_str());
+                let icon_name = matched.map(|a| a.icon.as_str()).unwrap_or(item.app_id.as_str());
+                let cats: &[String] = matched.map(|a| a.categories.as_slice()).unwrap_or(&[]);
+                let (glyph, color_a, color_b) = app_tile_style(&icons, resolved_id, icon_name, cats);
+                let icon = crate::dock::real_app_icon_with_overrides(
+                    &app_icons,
+                    &self.data_dirs,
+                    &self.icon_overrides,
+                    resolved_id,
+                    icon_name,
+                );
                 let title = if item.title.is_empty() {
-                    item.app_id.as_str()
+                    matched
+                        .map(|a| a.name.as_str())
+                        .unwrap_or(item.app_id.as_str())
                 } else {
                     item.title.as_str()
                 };
@@ -455,6 +499,12 @@ impl WindowSwitcherLayer {
             damage,
         })
     }
+}
+
+fn dirs_apps_stamp(dirs: &[PathBuf]) -> Vec<Option<SystemTime>> {
+    dirs.iter()
+        .map(|d| std::fs::metadata(d.join("applications")).and_then(|m| m.modified()).ok())
+        .collect()
 }
 
 fn sanitize_scale(scale: f32) -> f32 {

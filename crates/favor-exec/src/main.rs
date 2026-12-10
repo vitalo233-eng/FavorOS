@@ -44,6 +44,8 @@ enum Commands {
     },
     /// Показывает приложения из меню «Пуск» и Рабочего стола
     Apps,
+    /// Экспортирует ярлыки меню «Пуск» Windows в меню приложений FavorOS (~/.local/share/applications)
+    SyncMenu,
     /// Анализирует PE-файл (.exe/.dll) и показывает автоподобранный профиль совместимости
     Inspect {
         /// Путь к .exe или .dll
@@ -51,6 +53,9 @@ enum Commands {
         /// Извлечь встроенную иконку из .rsrc в указанный .ico файл
         #[arg(long)]
         extract_icon: Option<PathBuf>,
+        /// Извлечь лучшую встроенную иконку из .rsrc в указанный .png файл
+        #[arg(long)]
+        extract_png: Option<PathBuf>,
     },
     /// Прозрачно запускает .exe / .msi / .bat / .lnk (используется ядром через binfmt)
     Run {
@@ -87,7 +92,20 @@ enum Commands {
 
 /// A path to a Windows program rather than a subcommand.
 fn is_direct_target(arg: &str) -> bool {
-    const SUBCOMMANDS: [&str; 11] = ["init", "drives", "apps", "inspect", "run", "doctor", "prepare", "update", "nt-check", "gen-test-exe", "help"];
+    const SUBCOMMANDS: [&str; 12] = [
+        "init",
+        "drives",
+        "apps",
+        "sync-menu",
+        "inspect",
+        "run",
+        "doctor",
+        "prepare",
+        "update",
+        "nt-check",
+        "gen-test-exe",
+        "help",
+    ];
     if arg.starts_with('-') || SUBCOMMANDS.contains(&arg) {
         return false;
     }
@@ -195,7 +213,22 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        Commands::Inspect { file, extract_icon } => match PeInfo::from_file(&file) {
+        Commands::SyncMenu => {
+            let report = favor_exec::menu_sync::sync_start_menu(&sysroot);
+            println!(
+                "favor-win sync-menu: exported={}, removed_stale={}, desktop_cleaned={}, desktop_rewritten={}",
+                report.exported,
+                report.removed_stale,
+                report.desktop_cleaned,
+                report.desktop_rewritten
+            );
+            ExitCode::SUCCESS
+        }
+        Commands::Inspect {
+            file,
+            extract_icon,
+            extract_png,
+        } => match PeInfo::from_file(&file) {
             Ok(pe) => {
                 let db = CompatDb::load_from_path_or_default(sysroot.compat_db_path())
                     .unwrap_or_else(|_| CompatDb::load_default().unwrap());
@@ -230,6 +263,25 @@ fn main() -> ExitCode {
                         }
                         None => {
                             eprintln!("{}", pick("В файле не найдена группа иконок RT_GROUP_ICON.", "No RT_GROUP_ICON icon group found in the file.", "У файлі не знайдено групу іконок RT_GROUP_ICON."));
+                        }
+                    }
+                }
+
+                if let Some(png_out) = extract_png {
+                    match pe.extract_best_png() {
+                        Some(png) => {
+                            if let Some(parent) = png_out.parent() {
+                                let _ = fs::create_dir_all(parent);
+                            }
+                            if let Err(e) = fs::write(&png_out, &png) {
+                                eprintln!("{}", tr!("Не удалось записать {}: {1}", "Could not write {}: {1}", "Не вдалося записати {}: {1}", png_out.display(), e));
+                                return ExitCode::FAILURE;
+                            }
+                            println!("{}", tr!("  Иконка сохранена: {} ({} байт)", "  Icon saved: {} ({} bytes)", "  Іконку збережено: {} ({} байт)", png_out.display(), png.len()));
+                        }
+                        None => {
+                            eprintln!("{}", pick("В файле не найдена группа иконок RT_GROUP_ICON.", "No RT_GROUP_ICON icon group found in the file.", "У файлі не знайдено групу іконок RT_GROUP_ICON."));
+                            return ExitCode::FAILURE;
                         }
                     }
                 }
@@ -565,7 +617,10 @@ fn run_target(
     // starts, installed silently from Microsoft.
     let exe = plan.resolved_linux_path.clone();
     let app_name = exe.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let x86 = PeInfo::from_file(&exe).is_ok_and(|pe| pe.arch == favor_pe::PeArch::X86);
+    let pe_info = PeInfo::from_file(&exe).ok();
+    let x86 = pe_info.as_ref().is_some_and(|pe| pe.arch == favor_pe::PeArch::X86);
+    let is_installer = matches!(plan.target_kind, favor_exec::planner::TargetKind::MsiInstaller)
+        || pe_info.as_ref().is_some_and(|pe| pe.installer_kind.is_some());
     let cache = sysroot.drive_c().join("ProgramData/FavorOS/components");
     let needed = favor_exec::fixer::missing_before_launch(&exe, &sysroot.drive_c(), x86);
     if !needed.is_empty() {
@@ -605,6 +660,9 @@ fn run_target(
 
     match result {
         Ok(output) => {
+            if is_installer {
+                let _ = favor_exec::menu_sync::sync_start_menu(sysroot);
+            }
             if !output.stdout.is_empty() {
                 let _ = std::io::Write::write_all(&mut std::io::stdout(), &output.stdout);
             }
@@ -674,7 +732,10 @@ fn prepare(sysroot: &WinSysroot) -> ExitCode {
         .stderr(Stdio::null())
         .status();
     match ok {
-        Ok(s) if s.success() => ExitCode::SUCCESS,
+        Ok(s) if s.success() => {
+            let _ = favor_exec::menu_sync::sync_start_menu(sysroot);
+            ExitCode::SUCCESS
+        }
         Ok(s) => {
             eprintln!("favor-win prepare: Wine exited with {s}");
             ExitCode::FAILURE
@@ -1020,5 +1081,6 @@ mod direct_target_tests {
         assert!(!is_direct_target("run"));
         assert!(!is_direct_target("--help"));
         assert!(!is_direct_target("doctor"));
+        assert!(!is_direct_target("sync-menu"));
     }
 }

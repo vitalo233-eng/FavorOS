@@ -10,10 +10,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+pub use crate::icons::{default_data_dirs, find_icon, resolve_icon_with_override};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppEntry {
     pub desktop_id: String,
     pub name: String,
+    pub icon: String,
     pub exec: String,
     pub mime_types: Vec<String>,
     pub terminal: bool,
@@ -138,13 +141,18 @@ pub fn default_mimeapps_path() -> PathBuf {
 /// Standard directories where `.desktop` launchers live.
 pub fn default_desktop_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Ok(home) = std::env::var("HOME") {
-        dirs.push(PathBuf::from(&home).join(".local/share/applications"));
-        dirs.push(PathBuf::from(&home).join(".local/share/flatpak/exports/share/applications"));
-    }
-    dirs.push(PathBuf::from("/usr/local/share/applications"));
-    dirs.push(PathBuf::from("/usr/share/applications"));
-    dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
+    let mut push_unique = |p: PathBuf| {
+        if !dirs.contains(&p) {
+            dirs.push(p);
+        }
+    };
+    let user_data = favor_config::user_data_dir();
+    push_unique(user_data.join("applications"));
+    push_unique(user_data.join("flatpak/exports/share/applications"));
+    push_unique(favor_config::favor_root().join("flatpak/exports/share/applications"));
+    push_unique(PathBuf::from("/usr/local/share/applications"));
+    push_unique(PathBuf::from("/usr/share/applications"));
+    push_unique(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
     dirs
 }
 
@@ -210,6 +218,7 @@ pub fn parse_desktop_entry(desktop_id: &str, content: &str, lang: &str) -> Optio
     let mut entry_type = String::new();
     let mut name_default = String::new();
     let mut name_loc = String::new();
+    let mut icon = String::new();
     let mut exec = String::new();
     let mut mimes = Vec::new();
     let mut no_display = false;
@@ -240,6 +249,8 @@ pub fn parse_desktop_entry(desktop_id: &str, content: &str, lang: &str) -> Optio
             name_default = v.to_string();
         } else if k == loc_key {
             name_loc = v.to_string();
+        } else if k == "Icon" {
+            icon = v.to_string();
         } else if k == "Exec" {
             exec = v.to_string();
         } else if k == "MimeType" {
@@ -272,6 +283,7 @@ pub fn parse_desktop_entry(desktop_id: &str, content: &str, lang: &str) -> Optio
     Some(AppEntry {
         desktop_id: desktop_id.to_string(),
         name,
+        icon,
         exec,
         mime_types: mimes,
         terminal,
@@ -293,6 +305,7 @@ fn builtin_favor_apps(lang: &str) -> Vec<AppEntry> {
         AppEntry {
             desktop_id: "favor-media.desktop".into(),
             name: media_name.into(),
+            icon: "favor-media".into(),
             exec: "favor-media %f".into(),
             mime_types: vec!["video/*".into(), "audio/*".into()],
             terminal: false,
@@ -302,6 +315,7 @@ fn builtin_favor_apps(lang: &str) -> Vec<AppEntry> {
         AppEntry {
             desktop_id: "favor-pdf.desktop".into(),
             name: pdf_name.into(),
+            icon: "favor-pdf".into(),
             exec: "favor-pdf %f".into(),
             mime_types: vec!["application/pdf".into()],
             terminal: false,
@@ -311,6 +325,7 @@ fn builtin_favor_apps(lang: &str) -> Vec<AppEntry> {
         AppEntry {
             desktop_id: "favor-viewer.desktop".into(),
             name: viewer_name.into(),
+            icon: "favor-viewer".into(),
             exec: "favor-viewer %f".into(),
             mime_types: vec![
                 "image/png".into(),
@@ -328,6 +343,7 @@ fn builtin_favor_apps(lang: &str) -> Vec<AppEntry> {
         AppEntry {
             desktop_id: "favor-text.desktop".into(),
             name: text_name.into(),
+            icon: "favor-text".into(),
             exec: "favor-text %f".into(),
             mime_types: vec![
                 "text/plain".into(),
@@ -346,6 +362,7 @@ fn builtin_favor_apps(lang: &str) -> Vec<AppEntry> {
         AppEntry {
             desktop_id: "favor-win.desktop".into(),
             name: favor_name.into(),
+            icon: "favor-win".into(),
             exec: "favor-win %f".into(),
             mime_types: vec![
                 "application/x-ms-dos-executable".into(),
@@ -358,6 +375,7 @@ fn builtin_favor_apps(lang: &str) -> Vec<AppEntry> {
         AppEntry {
             desktop_id: "favor-store.desktop".into(),
             name: store_name.into(),
+            icon: "favor-store".into(),
             exec: "favor-store %f".into(),
             mime_types: vec!["application/vnd.flatpak.ref".into()],
             terminal: false,
@@ -845,6 +863,7 @@ MimeType=image/png;image/jpeg;image/*;
 ";
         let app = parse_desktop_entry("gimp.desktop", desktop, "ru").unwrap();
         assert_eq!(app.name, "Редактор изображений");
+        assert_eq!(app.icon, "gimp");
         assert!(app.mime_types.iter().any(|m| mime_matches(m, "image/webp")));
         let (prog, args) = expand_exec(&app.exec, Path::new("/tmp/a b.png")).unwrap();
         assert_eq!(prog, "gimp");

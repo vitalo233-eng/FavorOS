@@ -121,9 +121,113 @@ impl DockMenuAction {
             0 => Some(Self::NewWindow),
             1 => Some(Self::TogglePin),
             2 => Some(Self::CloseAllWindows),
+            3 => {
+                handle_last_dock_icon_action(false);
+                None
+            }
+            4 => {
+                handle_last_dock_icon_action(true);
+                None
+            }
             _ => None,
         }
     }
+}
+
+#[derive(Clone)]
+struct LastDockMenuTarget {
+    app_id: String,
+    favor_root: PathBuf,
+    picker_title: String,
+    has_override: bool,
+}
+
+thread_local! {
+    static LAST_DOCK_CONTEXT_MENU: RefCell<Option<LastDockMenuTarget>> = const { RefCell::new(None) };
+}
+
+fn handle_last_dock_icon_action(reset: bool) {
+    let target = LAST_DOCK_CONTEXT_MENU.with(|cell| cell.borrow_mut().take());
+    let Some(t) = target else { return };
+    if reset {
+        if t.has_override {
+            let custom_dir = favor_config::custom_icons_dir();
+            let _ = favor_fileops::icons::reset_custom_icon(&t.favor_root, &custom_dir, &t.app_id);
+            clear_real_icons_cache();
+        }
+    } else {
+        spawn_icon_picker_for_app(t.favor_root, t.app_id, t.picker_title);
+    }
+}
+
+fn resolve_picker_bin() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let sibling = dir.join("favor-picker");
+            if sibling.is_file() {
+                return sibling;
+            }
+        }
+    }
+    let usr_bin = PathBuf::from("/usr/bin/favor-picker");
+    if usr_bin.is_file() {
+        return usr_bin;
+    }
+    PathBuf::from("favor-picker")
+}
+
+/// Spawns `favor-picker` on a background thread and saves the chosen icon override into
+/// `favor.toml` (`[icons.overrides]`), which triggers the compositor's config watcher to
+/// reload and repaint all shell layers.
+pub(crate) fn spawn_icon_picker_for_app(favor_root: PathBuf, app_id: String, title: String) {
+    if app_id.trim().is_empty() || app_id == LAUNCHER_APP_ID {
+        return;
+    }
+    std::thread::spawn(move || {
+        let mut cmd = std::process::Command::new(resolve_picker_bin());
+        cmd.arg("--title")
+            .arg(title)
+            .arg("--ext")
+            .arg("png,svg,ico")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+
+        // `favor-comp` runs with WAYLAND_DISPLAY stripped from its own env; detect the
+        // compositor's active Wayland socket so `favor-picker` can open its window.
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            let runtime_candidates = [
+                std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
+                Some(PathBuf::from("/run/user/1000")),
+                Some(PathBuf::from("/run/user/0")),
+            ];
+            'outer: for dir in runtime_candidates.into_iter().flatten() {
+                for sock in ["favor-0", "wayland-0"] {
+                    if dir.join(sock).exists() {
+                        cmd.env("XDG_RUNTIME_DIR", &dir);
+                        cmd.env("WAYLAND_DISPLAY", sock);
+                        cmd.env("XDG_SESSION_TYPE", "wayland");
+                        break 'outer;
+                    }
+                }
+            }
+        }
+
+        let Ok(out) = cmd.output() else { return };
+        if !out.status.success() {
+            return;
+        }
+        let chosen = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if chosen.is_empty() {
+            return;
+        }
+        let custom_dir = favor_config::custom_icons_dir();
+        let _ = favor_fileops::icons::save_custom_icon(
+            &favor_root,
+            &custom_dir,
+            &app_id,
+            Path::new(&chosen),
+        );
+    });
 }
 
 /// Built-in fallback metadata for standard FavorOS pinned apps when `.desktop` files are absent.
@@ -143,13 +247,20 @@ fn builtin_fallback_exec(id: &str) -> Vec<String> {
     }
 }
 
+fn strip_exe_suffix(s: &str) -> &str {
+    s.strip_suffix(".exe").unwrap_or(s)
+}
+
 fn app_matches_id_or_class(app: &App, needle: &str) -> bool {
     let n = needle.to_ascii_lowercase();
     if n.is_empty() {
         return false;
     }
+    let n_stem = strip_exe_suffix(&n);
     app.id.to_ascii_lowercase() == n
-        || (!app.wm_class.is_empty() && app.wm_class.to_ascii_lowercase() == n)
+        || (!app.wm_class.is_empty()
+            && (app.wm_class.to_ascii_lowercase() == n
+                || strip_exe_suffix(&app.wm_class.to_ascii_lowercase()) == n_stem))
         || app.id.to_ascii_lowercase().rsplit('.').next() == Some(n.as_str())
 }
 
@@ -929,6 +1040,8 @@ pub struct DockLayer {
     magnification: bool,
     animations_enabled: bool,
     language: String,
+    favor_root: PathBuf,
+    icon_overrides: favor_config::Icons,
     pinned: Vec<String>,
     data_dirs: Vec<PathBuf>,
     catalog: Vec<App>,
@@ -1102,6 +1215,8 @@ impl DockLayer {
             magnification: settings.dock.magnification,
             animations_enabled: settings.appearance.animations,
             language: settings.locale.language.clone(),
+            favor_root: favor_root.to_path_buf(),
+            icon_overrides: settings.icons.clone(),
             pinned: effective_pinned(settings),
             catalog_stamp: apps_stamp(&data_dirs),
             data_dirs,
@@ -1399,6 +1514,13 @@ impl DockLayer {
             self.catalog = apps::scan(&self.data_dirs, &self.language);
         }
 
+        let icons_changed = self.icon_overrides != settings.icons;
+        if icons_changed {
+            self.icon_overrides = settings.icons.clone();
+            self.icon_cache.clear();
+            clear_real_icons_cache();
+        }
+
         let position_changed = self.position != settings.dock.position;
         self.position = settings.dock.position;
         self.visibility = settings.dock.visibility;
@@ -1420,6 +1542,9 @@ impl DockLayer {
         self.component.set_magnify(self.magnification);
         if recompute_geo {
             self.recompute_geometry();
+            if icons_changed {
+                self.push_items_to_slint(self.last_now);
+            }
         }
         self.adapter.request_redraw_now();
     }
@@ -2024,6 +2149,19 @@ impl DockLayer {
         let app_icons = self.component.global::<AppIcons>();
         let loaded = if item.id == LAUNCHER_APP_ID {
             app_icons.get_launcher()
+        } else if let Some(custom_path) = self
+            .icon_overrides
+            .get(&item.id)
+            .or_else(|| {
+                (!item.pin_key.is_empty())
+                    .then(|| self.icon_overrides.get(&item.pin_key))
+                    .flatten()
+            })
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+        {
+            Image::load_from_path(&custom_path)
+                .unwrap_or_else(|_| builtin_app_icon(&app_icons, &item.id, &item.icon_name))
         } else if let Some(path) = apps::find_icon(&self.data_dirs, &item.icon_name)
             .or_else(|| apps::find_icon(&self.data_dirs, &item.id))
         {
@@ -2100,8 +2238,20 @@ impl DockLayer {
         let pinned = item.is_some_and(|i| i.pinned);
         let running = item.is_some_and(|i| i.running);
         let can_launch = !is_launcher && item.is_some_and(|i| !i.exec.is_empty());
+        let has_override = !is_launcher
+            && (self.icon_overrides.has_override(app_id)
+                || item.is_some_and(|i| !i.pin_key.is_empty() && self.icon_overrides.has_override(&i.pin_key)));
 
-        vec![
+        LAST_DOCK_CONTEXT_MENU.with(|cell| {
+            *cell.borrow_mut() = (!is_launcher).then(|| LastDockMenuTarget {
+                app_id: app_id.to_string(),
+                favor_root: self.favor_root.clone(),
+                picker_title: self.component.get_tr_pick_icon_title().to_string(),
+                has_override,
+            });
+        });
+
+        let mut items = vec![
             MenuItem {
                 title: self.component.get_tr_new_window(),
                 icon: icons.get_plus(),
@@ -2134,7 +2284,30 @@ impl DockLayer {
                 enabled: running,
                 ..Default::default()
             },
-        ]
+        ];
+
+        if !is_launcher {
+            items.push(MenuItem {
+                title: self.component.get_tr_change_icon(),
+                icon: icons.get_palette(),
+                danger: false,
+                separator_before: true,
+                enabled: true,
+                ..Default::default()
+            });
+            if has_override {
+                items.push(MenuItem {
+                    title: self.component.get_tr_reset_icon(),
+                    icon: icons.get_refresh(),
+                    danger: false,
+                    separator_before: false,
+                    enabled: true,
+                    ..Default::default()
+                });
+            }
+        }
+
+        items
     }
 
     /// Delivers pointer motion in `DockWindow`-local logical coordinates.
@@ -2262,15 +2435,37 @@ thread_local! {
     static REAL_ICONS: std::cell::RefCell<std::collections::HashMap<String, Image>> = Default::default();
 }
 
-/// The app's own icon for overview/switcher tiles: FavorOS apps → built-in colour icons, others →
-/// the `.desktop`/Flatpak icon from `dirs`; an empty image when none exists (the tile then
-/// falls back to a glyph). Cached per thread.
-pub(crate) fn real_app_icon(app_icons: &AppIcons<'_>, dirs: &[PathBuf], id: &str, icon_name: &str) -> Image {
-    let key = format!("{id}::{icon_name}");
+/// Clears the thread-local overview/switcher/preview icon cache (called when custom icon
+/// overrides change).
+pub(crate) fn clear_real_icons_cache() {
+    REAL_ICONS.with(|c| c.borrow_mut().clear());
+}
+
+/// The app's own icon for overview/switcher/preview tiles, honouring user overrides from
+/// `[icons.overrides]` before built-in icons and `.desktop`/Flatpak icons. Cached per thread.
+pub(crate) fn real_app_icon_with_overrides(
+    app_icons: &AppIcons<'_>,
+    dirs: &[PathBuf],
+    overrides: &favor_config::Icons,
+    id: &str,
+    icon_name: &str,
+) -> Image {
+    let custom_path = overrides
+        .get(id)
+        .or_else(|| (!icon_name.is_empty()).then(|| overrides.get(icon_name)).flatten())
+        .map(PathBuf::from)
+        .filter(|p| p.is_file());
+    let custom_tag = custom_path
+        .as_ref()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let key = format!("{id}::{icon_name}::{custom_tag}");
     if let Some(img) = REAL_ICONS.with(|c| c.borrow().get(&key).cloned()) {
         return img;
     }
-    let img = if is_builtin_app(id) || is_builtin_app(icon_name) {
+    let img = if let Some(path) = custom_path {
+        Image::load_from_path(&path).unwrap_or_default()
+    } else if is_builtin_app(id) || is_builtin_app(icon_name) {
         builtin_app_icon(app_icons, id, icon_name)
     } else if let Some(path) = apps::find_icon(dirs, icon_name).or_else(|| apps::find_icon(dirs, id)) {
         Image::load_from_path(&path).unwrap_or_default()
