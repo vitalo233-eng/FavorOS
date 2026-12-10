@@ -177,12 +177,14 @@ Automatic DNS	DNS автоматически
 Automatic firewall sync is off	Автосинхронизация с брандмауэром отключена
 Automatic suspend (on battery)	Автоматический сон (от батареи)
 Automatic suspend (plugged in)	Автоматический сон (от сети)
+Automatic updates	Автоматические обновления
 Available	Доступно
 available (/dev/dri)	доступен (/dev/dri)
 available (/dev/kvm)	доступен (/dev/kvm)
 Available networks	Доступные сети
 Average frame time	Среднее время кадра
 B	Б
+B/s	Б/с
 Back	Назад
 Background opacity	Непрозрачность фона
 Background processes	Фоновые процессы
@@ -258,12 +260,14 @@ Charger connected	Зарядка подключена
 Charger disconnected	Зарядка отключена
 Charging	Заряжается
 Check for updates	Проверить обновления
+Check for updates automatically	Проверять обновления автоматически
 Check now	Проверить
 Check that the printer is switched on, or enter its address below.	Проверьте, что принтер включён, или укажите его адрес ниже.
 Check the address: it should look like 192.168.1.50/24.	Проверьте адрес: он должен выглядеть как 192.168.1.50/24.
 Check the clock against internet time servers	Сверить часы с серверами точного времени
 Checking for updates…	Проверка обновлений…
 Checking…	Проверка…
+Checks once an hour in the background	Раз в час в фоновом режиме
 Choose a balance between performance and battery life	Выберите баланс между производительностью и временем работы
 Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Выберите раздел для диска C: и загрузочный (EFI). В свободном месте можно создать новые.
 Choose a picture for the lock screen and the sign-in screen	Выберите картинку для экрана блокировки и входа
@@ -462,14 +466,17 @@ Done	Готово
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Готово! (Режим предпросмотра: реальные диски хоста не изменены. В Live FavorOS: {})
 Done.	Готово.
 Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	Дважды щёлкните по файлу .exe, чтобы запустить. Игры и программы лежат на диске C:, как в Windows.
+Download	Скачивание
 Download and install	Скачать и установить
 Download error {}: {}	Ошибка скачивания {}: {}
 Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	Скачанный файл {} не является корректным образом SquashFS (повреждён или HTML-ответ).
 Downloading FavorOS {}…	Загрузка FavorOS {}…
+Downloading system	Скачивание системы
 Downloading the Flathub catalogue…	Загрузка каталога Flathub…
 Downloading {0}…	Скачивание: {0}…
 Downloading {} components…	Загрузка компонентов {}…
 Downloads	Загрузки
+Downloads and prepares in the background, applies on restart	Скачивается и готовится в фоне, применяется при перезагрузке
 Drag a window to a screen edge to fill half of it, to the top — to maximise.	Перетащите окно к краю экрана — оно займёт половину, к верхнему краю — развернётся.
 Drive C:	Диск C:
 Drive C: needs at least 4 GB.	Диску C: нужно минимум 4 ГБ.
@@ -570,9 +577,11 @@ FavorOS is up to date	FavorOS обновлена
 FavorOS Media	FavorOS Медиа
 FavorOS sysroot initialized:	FavorOS sysroot инициализирован:
 FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	Обновление FavorOS {} ({:.1} МБ, {2}) готово к установке. Перезагрузите компьютер для применения.
+FavorOS update {} is ready to install. Restart the computer to apply it.	Обновление FavorOS {} готово к установке. Перезагрузите компьютер для применения.
 FavorOS updates as a whole: the system image is replaced on restart, your files stay.	FavorOS обновляется целиком: образ системы заменяется при перезагрузке, ваши файлы остаются.
 FavorOS Windows Runner	Среда Windows (FavorOS)
 FavorOS {} is available	Доступна FavorOS {}
+FavorOS {} will be installed automatically on the next restart.	FavorOS {} установится автоматически при следующей перезагрузке.
 File	Файл
 File already exists	Файл уже существует
 File operations	Операции с файлами
@@ -706,6 +715,7 @@ Install	Установить
 Install a program	Установка программы
 Install now	Установить
 Install on a single disk.	Установка на один диск.
+Install updates automatically	Устанавливать обновления автоматически
 Installation failed	Установка не удалась
 Installation failed (code {0}).	Установка не удалась (код {0}).
 Installation failed.	Установка не удалась.
@@ -742,7 +752,9 @@ IPv4 address	IPv4-адрес
 IPv6 address	IPv6-адрес
 Items in Trash can be restored or permanently removed.	Объекты в корзине можно восстановить или удалить навсегда.
 Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	Job for {0}.service failed: {1}\nПодробности: systemctl status {0} или journalctl -u {0}
+just now	только что
 KB	КБ
+KB/s	КБ/с
 Keep	Оставить
 Keep both	Оставить обе
 Keep file cache in memory	Хранить кэш файлов в памяти
@@ -757,6 +769,7 @@ Landscape (flipped)	Альбомная (перевёрнутая)
 Language	Язык
 Large	Большой
 Large text	Крупный текст
+Last checked	Последняя проверка
 Last week	На прошлой неделе
 Late frames	Опоздавшие кадры
 Later	Позже
@@ -820,6 +833,7 @@ Maximize window	Развернуть окно
 Maximum isolation: stealth mode and every blocked packet is logged.	Максимальная изоляция: режим невидимости и запись каждого заблокированного пакета.
 Maximum speed	Максимум скорости
 MB	МБ
+MB/s	МБ/с
 Mbit/s	Мбит/с
 mDNS, printers and file sharing in the home network.	mDNS, принтеры и общий доступ к файлам в домашней сети.
 Media	Медиаплеер
@@ -885,6 +899,7 @@ Network printer	Сетевой принтер
 Network profile	Профиль сети
 Network settings applied.	Сетевые настройки применены.
 Never	Никогда
+never	ещё не выполнялась
 new build	новая сборка
 New devices appear here automatically.	Новые устройства появляются здесь автоматически.
 New document	Новый документ
@@ -960,6 +975,7 @@ Not chosen	Не выбрано
 Not connected	Не подключено
 Not defined	Не определено
 Not enough disk space.	Недостаточно места на диске.
+Not enough free disk space to download the update: {} required, {} available.	Недостаточно места на диске для загрузки обновления: нужно {}, свободно {}.
 Not found	Не найдено
 not installed	не установлен
 not installed (expected in {})	не установлен (ожидается в {})
@@ -985,6 +1001,7 @@ NT Registry write error: {0}	Ошибка записи в Реестр NT: {0}
 NumLock on at startup	NumLock включён при запуске
 NVMe drive ({0})	NVMe накопитель ({0})
 occupies	Занимает в ОЗУ
+of	из
 off	выкл
 Off	Выключено
 Off: the date and time are set below	Выключено: дата и время задаются ниже
@@ -1109,11 +1126,14 @@ Power menu	Меню питания
 Power mode	Режим питания
 Power saver	Энергосбережение
 Power saving	Энергосбережение
+Prepare	Подготовка
 Preparing 32-bit libraries…	Подготовка 32-битных библиотек…
 Preparing AUR package builds (base-devel, git, yay)…	Готовлю сборку пакетов AUR (base-devel, git, yay)…
 Preparing disk {0}...	Подготовка диска {0}...
+Preparing FavorOS {}…	Подготовка FavorOS {}…
 Preparing pacman keys…	Подготавливаю ключи pacman…
 Preparing the disks…	Подготовка дисков…
+Preparing update…	Подготовка обновления…
 Preparing…	Подготовка…
 Presentation	Презентация
 Press Esc to cancel	Нажмите Esc для отмены
@@ -1183,6 +1203,7 @@ reads up to {0}× faster	чтение до {0}× быстрее
 reads up to {}× faster	чтение до {}× быстрее
 Ready	Готов
 Ready to install	Всё готово к установке
+Ready — restart your computer	Готово — перезагрузите компьютер
 real write	реальная запись
 Receive	Получение
 Received	Получено
@@ -1510,6 +1531,7 @@ The password protects the lock screen, the console and remote sign-in (SSH).	П�
 The passwords do not match.	Пароли не совпадают.
 The picture of this layout is not available.	Изображение этой раскладки недоступно.
 The prepared update was cancelled and removed from disk.	Подготовленное обновление отменено и удалено с диска.
+The previous download of FavorOS {} was interrupted. Try again.	Предыдущая загрузка FavorOS {} была прервана. Повторите попытку.
 The previous settings return in {} s.	Прежние настройки вернутся через {} с.
 The previous version will start after restart	После перезагрузки запустится прежняя версия
 The primary system account cannot be removed.	Основную учётную запись системы нельзя удалить.
@@ -1559,6 +1581,7 @@ Time zone	Часовой пояс
 to	до
 To use the Windows driver, install the manufacturer's Windows software for this device	Чтобы использовать драйвер Windows, установите для этого устройства программу производителя для Windows
 Today	Сегодня
+today	сегодня
 Too many attempts. Try again in {} s.	Слишком много попыток. Повторите через {} с.
 Top bar	Верхняя панель
 Top left	Левый верхний угол
@@ -1639,6 +1662,9 @@ Username	Имя пользователя
 Users	Пользователи
 Utilities	Утилиты
 Utilization	Загрузка
+Verify	Проверка
+Verifying FavorOS {}…	Проверка FavorOS {}…
+Verifying integrity…	Проверка целостности…
 Version	Версия
 Version {}	Версия {}
 Version, hardware and what FavorOS is built on	Версия, оборудование и на чём построена FavorOS
@@ -1749,15 +1775,3 @@ Zombie	Зомби
 “{}” is installed	«{}» установлена
 ↑↓ choose · Enter paste · Esc close	↑↓ выбор · Enter вставить · Esc закрыть
 ↗ Link	↗ Ссылка
-Automatic updates	Автоматические обновления
-Check for updates automatically	Проверять обновления автоматически
-Checks once an hour in the background	Раз в час в фоновом режиме
-Download	Скачивание
-Downloads and prepares in the background, applies on restart	Скачивается и готовится в фоне, применяется при перезагрузке
-FavorOS {} will be installed automatically on the next restart.	FavorOS {} установится автоматически при следующей перезагрузке.
-Install updates automatically	Устанавливать обновления автоматически
-Prepare	Подготовка
-Preparing FavorOS {}…	Подготовка FavorOS {}…
-Ready — restart your computer	Готово — перезагрузите компьютер
-Verify	Проверка
-Verifying FavorOS {}…	Проверка FavorOS {}…

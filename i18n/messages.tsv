@@ -177,12 +177,14 @@ Automatic DNS	favor-settings:ui
 Automatic firewall sync is off	favor-sys:rust
 Automatic suspend (on battery)	favor-settings:ui
 Automatic suspend (plugged in)	favor-settings:ui
+Automatic updates	favor-settings:ui
 Available	favor-monitor:ui
 available (/dev/dri)	favor-exec:rust
 available (/dev/kvm)	favor-exec:rust
 Available networks	favor-settings:ui, favor-shell:ui
 Average frame time	favor-monitor:ui
-B	favor-files:ui, favor-monitor:ui
+B	favor-files:ui, favor-monitor:ui, favor-settings:rust
+B/s	favor-settings:rust
 Back	favor-help:ui, favor-install:ui, favor-store:ui
 Background opacity	favor-terminal:ui
 Background processes	favor-monitor:ui
@@ -258,12 +260,14 @@ Charger connected	favor-settings:ui
 Charger disconnected	favor-settings:ui
 Charging	favor-monitor:ui, favor-settings:ui
 Check for updates	favor-settings:ui
+Check for updates automatically	favor-settings:ui
 Check now	favor-settings:ui
 Check that the printer is switched on, or enter its address below.	favor-settings:ui
 Check the address: it should look like 192.168.1.50/24.	favor-settings:ui
 Check the clock against internet time servers	favor-settings:ui
-Checking for updates…	favor-settings:ui
+Checking for updates…	favor-settings:rust, favor-settings:ui
 Checking…	favor-shell:ui
+Checks once an hour in the background	favor-settings:ui
 Choose a balance between performance and battery life	favor-settings:ui
 Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	favor-install:ui
 Choose a picture for the lock screen and the sign-in screen	favor-settings:ui
@@ -462,14 +466,17 @@ Done	favor-settings:ui
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	favor-install:rust
 Done.	favor-box:rust
 Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	favor-help:ui
+Download	favor-settings:ui
 Download and install	favor-settings:ui
 Download error {}: {}	favor-sys:rust
 Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	favor-sys:rust
 Downloading FavorOS {}…	favor-settings:ui
+Downloading system	favor-settings:rust
 Downloading the Flathub catalogue…	favor-store:ui
 Downloading {0}…	favor-exec:rust
 Downloading {} components…	favor-box:rust
 Downloads	favor-files:ui, favor-portal:ui, favor-text:ui
+Downloads and prepares in the background, applies on restart	favor-settings:ui
 Drag a window to a screen edge to fill half of it, to the top — to maximise.	favor-help:ui
 Drive C:	favor-install:rust, favor-install:ui
 Drive C: needs at least 4 GB.	favor-install:rust
@@ -570,9 +577,11 @@ FavorOS is up to date	favor-settings:ui
 FavorOS Media	favor-media:ui
 FavorOS sysroot initialized:	favor-exec:rust
 FavorOS update {} ({:.1} MB, {2}) is ready to install. Restart the computer to apply it.	favor-sys:rust
+FavorOS update {} is ready to install. Restart the computer to apply it.	favor-sys:rust
 FavorOS updates as a whole: the system image is replaced on restart, your files stay.	favor-settings:ui
 FavorOS Windows Runner	favor-fileops:rust
 FavorOS {} is available	favor-settings:ui
+FavorOS {} will be installed automatically on the next restart.	favor-settings:ui
 File	favor-files:ui
 File already exists	favor-files:ui
 File operations	favor-files:ui
@@ -627,7 +636,7 @@ Fully charged	favor-monitor:ui, favor-settings:ui
 Games	favor-store:ui
 Gateway	favor-settings:ui
 gateway	favor-settings:ui
-GB	favor-files:ui, favor-monitor:ui
+GB	favor-files:ui, favor-monitor:ui, favor-settings:rust
 General	favor-settings:ui
 Genie	favor-settings:ui
 GHz	favor-monitor:ui
@@ -706,6 +715,7 @@ Install	favor-exec:rust, favor-install:ui, favor-pkg:ui, favor-store:ui
 Install a program	favor-pkg:ui
 Install now	favor-install:ui
 Install on a single disk.	favor-install:rust
+Install updates automatically	favor-settings:ui
 Installation failed	favor-install:ui
 Installation failed (code {0}).	favor-box:rust
 Installation failed.	favor-box:rust, favor-pkg:rust
@@ -742,7 +752,9 @@ IPv4 address	favor-monitor:ui
 IPv6 address	favor-monitor:ui
 Items in Trash can be restored or permanently removed.	favor-files:ui
 Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	favor-svc:rust
-KB	favor-files:ui, favor-monitor:ui
+just now	favor-settings:rust
+KB	favor-files:ui, favor-monitor:ui, favor-settings:rust
+KB/s	favor-settings:rust
 Keep	favor-settings:ui
 Keep both	favor-files:ui
 Keep file cache in memory	favor-settings:ui
@@ -757,6 +769,7 @@ Landscape (flipped)	favor-settings:ui
 Language	favor-install:ui, favor-settings:ui
 Large	favor-settings:ui, favor-shell:ui
 Large text	favor-settings:ui
+Last checked	favor-settings:rust
 Last week	favor-files:ui
 Late frames	favor-monitor:ui
 Later	favor-shell:ui
@@ -819,7 +832,8 @@ Maximise	favor-help:ui
 Maximize window	favor-settings:ui
 Maximum isolation: stealth mode and every blocked packet is logged.	favor-firewall:ui
 Maximum speed	favor-install:rust, favor-monitor:ui
-MB	favor-files:ui, favor-monitor:ui
+MB	favor-files:ui, favor-monitor:ui, favor-settings:rust
+MB/s	favor-settings:rust
 Mbit/s	favor-monitor:ui
 mDNS, printers and file sharing in the home network.	favor-firewall:ui
 Media	favor-media:ui
@@ -885,6 +899,7 @@ Network printer	favor-settings:ui
 Network profile	favor-firewall:ui
 Network settings applied.	favor-settings:ui
 Never	favor-settings:ui
+never	favor-settings:rust
 new build	favor-sys:rust
 New devices appear here automatically.	favor-settings:ui
 New document	favor-files:ui, favor-shell:ui
@@ -960,6 +975,7 @@ Not chosen	favor-settings:ui
 Not connected	favor-settings:ui, favor-shell:ui
 Not defined	favor-calc:ui
 Not enough disk space.	favor-box:rust
+Not enough free disk space to download the update: {} required, {} available.	favor-sys:rust
 Not found	favor-text:ui
 not installed	favor-exec:rust
 not installed (expected in {})	favor-exec:rust
@@ -985,6 +1001,7 @@ NT Registry write error: {0}	favor-exec:rust
 NumLock on at startup	favor-settings:ui
 NVMe drive ({0})	favor-install:rust
 occupies	favor-monitor:ui
+of	favor-settings:rust
 off	favor-install:rust
 Off	favor-settings:ui, favor-shell:ui
 Off: the date and time are set below	favor-settings:rust
@@ -1109,11 +1126,14 @@ Power menu	favor-settings:ui
 Power mode	favor-settings:ui, favor-shell:ui
 Power saver	favor-settings:ui, favor-shell:ui
 Power saving	favor-settings:ui
+Prepare	favor-settings:ui
 Preparing 32-bit libraries…	favor-box:rust
 Preparing AUR package builds (base-devel, git, yay)…	favor-box:rust
 Preparing disk {0}...	favor-install:rust
+Preparing FavorOS {}…	favor-settings:ui
 Preparing pacman keys…	favor-box:rust
 Preparing the disks…	favor-install:ui
+Preparing update…	favor-settings:rust
 Preparing…	favor-box:rust, favor-pkg:rust
 Presentation	favor-files:ui
 Press Esc to cancel	favor-shell:ui
@@ -1183,6 +1203,7 @@ reads up to {0}× faster	favor-install:rust
 reads up to {}× faster	favor-install:rust
 Ready	favor-settings:ui
 Ready to install	favor-install:ui
+Ready — restart your computer	favor-settings:rust, favor-settings:ui
 real write	favor-install:rust
 Receive	favor-monitor:ui
 Received	favor-monitor:ui
@@ -1510,6 +1531,7 @@ The password protects the lock screen, the console and remote sign-in (SSH).	fav
 The passwords do not match.	favor-install:rust, favor-install:ui, favor-settings:rust, favor-settings:ui
 The picture of this layout is not available.	favor-settings:ui
 The prepared update was cancelled and removed from disk.	favor-sys:rust
+The previous download of FavorOS {} was interrupted. Try again.	favor-sys:rust
 The previous settings return in {} s.	favor-settings:ui
 The previous version will start after restart	favor-settings:ui
 The primary system account cannot be removed.	favor-settings:rust
@@ -1559,6 +1581,7 @@ Time zone	favor-install:ui, favor-settings:ui
 to	favor-settings:ui
 To use the Windows driver, install the manufacturer's Windows software for this device	favor-settings:ui
 Today	favor-files:ui
+today	favor-settings:rust
 Too many attempts. Try again in {} s.	favor-shell:ui
 Top bar	favor-settings:ui
 Top left	favor-settings:ui
@@ -1639,6 +1662,9 @@ Username	favor-files:ui
 Users	favor-monitor:ui, favor-settings:ui
 Utilities	favor-store:ui
 Utilization	favor-monitor:ui
+Verify	favor-settings:ui
+Verifying FavorOS {}…	favor-settings:ui
+Verifying integrity…	favor-settings:rust
 Version	favor-store:ui
 Version {}	favor-pkg:ui, favor-settings:ui
 Version, hardware and what FavorOS is built on	favor-settings:ui
