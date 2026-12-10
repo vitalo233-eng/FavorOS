@@ -1365,8 +1365,10 @@ impl WallpaperManager {
             } else {
                 AudioBands::ZERO
             };
-            // Gentle motion speed lift on musical rhythm (1.0x in silence, <= ~1.54x at peak).
-            let speed_mul = 1.0 + next_audio.bass * 0.42 + next_audio.level * 0.22;
+            // Music drives the motion: the steady loudness speeds the whole scene up and each beat
+            // gives it a soft push (1.0x in silence, up to ~2x on loud beats). Integrated into time,
+            // so it never jumps.
+            let speed_mul = 1.0 + next_audio.level * 0.65 + next_audio.bass * 0.55;
             if dt_secs > 0.0 {
                 self.live_time += dt_secs * speed_mul;
                 progressed = true;

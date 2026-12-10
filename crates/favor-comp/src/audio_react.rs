@@ -240,15 +240,31 @@ pub fn smooth_channel(current: f32, target: f32, dt_secs: f32) -> f32 {
     }
 }
 
-/// Soft perceptual compression mapping RMS amplitude to `[0.0, MAX_AMPLITUDE]` without hard clipping.
+/// Smooths toward `target` with explicit attack/release time constants (no cap).
 #[inline]
-fn compress_rms(rms: f32, gain: f32) -> f32 {
-    if rms <= SILENCE_RMS_THRESHOLD {
-        return 0.0;
-    }
-    let x = ((rms - SILENCE_RMS_THRESHOLD) * gain).max(0.0);
-    let soft = 1.0 - (-x).exp();
-    (soft * MAX_AMPLITUDE).clamp(0.0, MAX_AMPLITUDE)
+fn follow(current: f32, target: f32, dt: f32, attack: f32, release: f32) -> f32 {
+    let tau = if target > current { attack } else { release };
+    current + (target - current) * (1.0 - (-dt.max(0.0) / tau).exp())
+}
+
+/// Loudness reference: follows peaks quickly and forgets them over a few seconds, so quiet and
+/// loud music move the wallpaper the same visible amount (bands keep their relative balance).
+const PEAK_ATTACK_SECS: f32 = 0.08;
+const PEAK_RELEASE_SECS: f32 = 4.0;
+const PEAK_FLOOR: f32 = 0.02;
+
+/// Per-band envelopes (attack, release): loudness is slow and steady (it drives motion speed),
+/// bass is a rounded beat pulse, mid and high are soft. No band can snap or flash.
+const LEVEL_ENV: (f32, f32) = (0.25, 0.90);
+const BASS_ENV: (f32, f32) = (0.07, 0.34);
+const MID_ENV: (f32, f32) = (0.12, 0.45);
+const HIGH_ENV: (f32, f32) = (0.09, 0.38);
+
+/// Normalized band value (`rms / peak`) to `[0, MAX_AMPLITUDE]` along a soft curve.
+#[inline]
+fn shape(x: f32) -> f32 {
+    let x = x.max(0.0);
+    (1.0 - (-1.9 * x).exp()) * MAX_AMPLITUDE
 }
 
 /// Stateful 3-band spectral analyzer, envelope smoother, and silence detector.
@@ -262,6 +278,8 @@ pub struct AudioAnalyzer {
     smoothed: AudioBands,
     silent_for: Duration,
     sleeping: bool,
+    peak: f32,
+    bass_avg: f32,
 }
 
 impl AudioAnalyzer {
@@ -276,6 +294,8 @@ impl AudioAnalyzer {
             smoothed: AudioBands::ZERO,
             silent_for: Duration::ZERO,
             sleeping: false,
+            peak: PEAK_FLOOR,
+            bass_avg: 0.0,
         }
     }
 
@@ -301,6 +321,8 @@ impl AudioAnalyzer {
         self.smoothed = AudioBands::ZERO;
         self.silent_for = Duration::ZERO;
         self.sleeping = false;
+        self.peak = PEAK_FLOOR;
+        self.bass_avg = 0.0;
     }
 
     /// Process a chunk of little-endian 16-bit mono PCM samples.
@@ -361,13 +383,24 @@ impl AudioAnalyzer {
         self.silent_for = Duration::ZERO;
         self.sleeping = false;
 
-        let target = AudioBands {
-            level: compress_rms(rms_all, 4.2),
-            bass: compress_rms(rms_bass, 4.8),
-            mid: compress_rms(rms_mid, 4.5),
-            high: compress_rms(rms_high, 5.2),
+        // Automatic gain: everything relative to the recent loudness peak.
+        self.peak = follow(self.peak, rms_all, dt_secs, PEAK_ATTACK_SECS, PEAK_RELEASE_SECS).max(PEAK_FLOOR);
+        let inv = 1.0 / self.peak;
+        let n_all = rms_all * inv;
+        let n_bass = rms_bass * inv * 1.6;
+        let n_mid = rms_mid * inv * 1.5;
+        let n_high = rms_high * inv * 3.0;
+        // Beat: bass above its own recent average, plus some of its steady body.
+        self.bass_avg = follow(self.bass_avg, n_bass, dt_secs, 0.6, 0.6);
+        let beat = (n_bass - self.bass_avg * 0.95).max(0.0) * 2.4 + n_bass * 0.35;
+
+        let s = self.smoothed;
+        self.smoothed = AudioBands {
+            level: follow(s.level, shape(n_all), dt_secs, LEVEL_ENV.0, LEVEL_ENV.1),
+            bass: follow(s.bass, shape(beat), dt_secs, BASS_ENV.0, BASS_ENV.1),
+            mid: follow(s.mid, shape(n_mid), dt_secs, MID_ENV.0, MID_ENV.1),
+            high: follow(s.high, shape(n_high), dt_secs, HIGH_ENV.0, HIGH_ENV.1),
         };
-        self.apply_smoothing(target, dt_secs);
         self.smoothed
     }
 

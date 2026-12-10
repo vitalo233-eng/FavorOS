@@ -187,12 +187,19 @@ vec3 view_grade(vec3 c) {
 vec4 finish(vec3 c) {
     float al = audio_level();
     float ab = audio_bass();
-    if (al + ab > 0.001) {
+    float ah = audio_high();
+    if (al + ab + ah > 0.001) {
+        // Music light: an accent glow rising from the bottom edge that swells with loudness and
+        // breathes on beats, plus a faint shimmer haze from the highs. Added light, never a
+        // full-screen brightness jump.
         vec2 q = gl_FragCoord.xy / max(size, vec2(1.0)) - 0.5;
-        float glow = exp(-dot(q, q) * 2.2);
-        // Gentle luminous lift and soft accent breath on beats (kept subtle in light theme).
-        float lift = 1.0 + (0.045 * ab + 0.025 * al) * mix(0.45, 1.0, u_dark);
-        c = c * lift + u_accent * (glow * ab * mix(0.018, 0.042, u_dark));
+        q.x *= size.x / max(size.y, 1.0);
+        float floor_glow = exp(-(q.y + 0.5) * 3.2) * exp(-q.x * q.x * 0.9);
+        float centre = exp(-dot(q, q) * 2.4);
+        float k = mix(0.55, 1.0, u_dark);
+        vec3 tint = mix(accent_hi(), accent_pos(), 0.5 + 0.5 * sin(u_time * 0.21));
+        c += tint * (floor_glow * (0.10 * al + 0.17 * ab) + centre * 0.045 * ab) * k;
+        c += accent_neg() * (exp(-(0.5 - q.y) * 2.6) * 0.05 * ah * k);
     }
     c = view_grade(c);
     // Physical pixel coordinates for exact 1:1 grain and TPDF dithering.
