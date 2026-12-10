@@ -920,6 +920,25 @@ if [[ -f "${EXTRA_DRIVERS}/usr/lib/7zip/7z" ]]; then
     printf '#!/bin/sh\nexec /usr/lib/7zip/7z "$@"\n' > "${ROOTFS_DIR}/usr/bin/7z"
     chmod 0755 "${ROOTFS_DIR}/usr/bin/7z"
 fi
+# GTK image loading (Firefox's own window buttons, GTK app icons). gdk-pixbuf 2.44 identifies
+# formats through the shared MIME database and decodes through glycin's sandboxed loaders
+# (/usr/libexec/glycin-loaders, run with bwrap). Without them GTK programs show empty circles
+# instead of their icons.
+if [[ -d /usr/share/mime && -d "/usr/libexec/glycin-loaders/2+" ]]; then
+    echo "  + Packing shared MIME database and glycin image loaders..."
+    mkdir -p "${ROOTFS_DIR}/usr/share/mime" "${ROOTFS_DIR}/usr/libexec/glycin-loaders/2+" \
+        "${ROOTFS_DIR}/usr/share/glycin-loaders/2+/conf.d"
+    cp -a /usr/share/mime/. "${ROOTFS_DIR}/usr/share/mime/"
+    for loader in glycin-image-rs glycin-svg; do
+        [[ -x "/usr/libexec/glycin-loaders/2+/${loader}" ]] || continue
+        cp -L "/usr/libexec/glycin-loaders/2+/${loader}" "${ROOTFS_DIR}/usr/libexec/glycin-loaders/2+/"
+        cp -L "/usr/share/glycin-loaders/2+/conf.d/${loader}.conf" "${ROOTFS_DIR}/usr/share/glycin-loaders/2+/conf.d/"
+        NET_BT_BINS+=("/usr/libexec/glycin-loaders/2+/${loader}")
+    done
+else
+    echo "ERROR: shared-mime-info or glycin-loaders missing on the build machine (GTK icons would be empty)" >&2
+    exit 1
+fi
 # sudo for administrators (group `sudo`), with their own password: sudo-rs + a minimal PAM
 # stack (pam_unix against /etc/shadow).
 SUDO_SRC=/usr/lib/cargo/bin/sudo

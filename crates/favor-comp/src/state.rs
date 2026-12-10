@@ -638,6 +638,18 @@ delegate_session_lock!(@<BackendData: Backend + 'static> FavorState<BackendData>
 delegate_foreign_toplevel_list!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 delegate_xdg_toplevel_icon!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 
+/// `app_id` of an xdg toplevel surface ("" if not set yet).
+fn toplevel_app_id(surface: &WlSurface) -> String {
+    with_states(surface, |states| {
+        states
+            .data_map
+            .get::<smithay::wayland::shell::xdg::XdgToplevelSurfaceData>()
+            .and_then(|data| data.lock().ok())
+            .and_then(|data| data.app_id.clone())
+    })
+    .unwrap_or_default()
+}
+
 impl<BackendData: Backend> XdgDecorationHandler for FavorState<BackendData> {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
         use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
@@ -650,10 +662,13 @@ impl<BackendData: Backend> XdgDecorationHandler for FavorState<BackendData> {
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
         use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
 
-        // Honor client-side requests (e.g. GTK CSD), otherwise prefer server-side.
+        // Honor client-side requests (e.g. GTK CSD), otherwise prefer server-side; programs whose
+        // own title bar is part of their interface keep it even when they ask for ours.
+        let own = crate::shell::keeps_own_titlebar(&toplevel_app_id(toplevel.wl_surface()));
         toplevel.with_pending_state(|state| {
             state.decoration_mode = Some(match mode {
                 DecorationMode::ClientSide => Mode::ClientSide,
+                _ if own => Mode::ClientSide,
                 _ => Mode::ServerSide,
             });
         });
@@ -691,7 +706,12 @@ impl<BackendData: Backend> smithay::wayland::shell::kde::decoration::KdeDecorati
     ) {
         use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode as KdeMode;
         use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
-        let smithay::reexports::wayland_server::WEnum::Value(mode) = mode else { return };
+        let smithay::reexports::wayland_server::WEnum::Value(mut mode) = mode else { return };
+        // Firefox (GTK3) asks for a server-side title bar on some windows (sign-in pop-ups) while
+        // still drawing its own: programs with their own title bar never get ours on top.
+        if mode == KdeMode::Server && crate::shell::keeps_own_titlebar(&toplevel_app_id(surface)) {
+            mode = KdeMode::Client;
+        }
         decoration.mode(mode);
         // Carry the choice into the toplevel state: the commit/ack path draws (or drops) the
         // FavorOS titlebar from `decoration_mode`, as for xdg-decoration clients.
