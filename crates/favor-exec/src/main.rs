@@ -72,6 +72,8 @@ enum Commands {
     Doctor,
     /// Готовит слой Windows заранее и без окон (после входа в систему)
     Prepare,
+    /// COM-порты Windows-драйверов как терминалы Linux (/dev/ttyFavorN)
+    SerialBridge,
     /// Проверяет и подготавливает OTA-обновление FavorOS через GitHub Releases (vitalo233-eng/FavorOS)
     Update {
         /// Скачать и подготовить образ RootFS (.sqsh) к атомарной установке при перезагрузке
@@ -92,7 +94,7 @@ enum Commands {
 
 /// A path to a Windows program rather than a subcommand.
 fn is_direct_target(arg: &str) -> bool {
-    const SUBCOMMANDS: [&str; 12] = [
+    const SUBCOMMANDS: [&str; 13] = [
         "init",
         "drives",
         "apps",
@@ -101,6 +103,7 @@ fn is_direct_target(arg: &str) -> bool {
         "run",
         "doctor",
         "prepare",
+        "serial-bridge",
         "update",
         "nt-check",
         "gen-test-exe",
@@ -316,6 +319,7 @@ fn main() -> ExitCode {
             args,
         } => run_target(&sysroot, &target, &args, dry_run),
         Commands::Prepare => prepare(&sysroot),
+        Commands::SerialBridge => serial_bridge(&sysroot),
         Commands::Doctor => {
             let caps = KernelCapabilities::detect();
             let status = sysroot.status();
@@ -691,6 +695,23 @@ fn run_target(
             ExitCode::FAILURE
         }
     }
+}
+
+/// `favor-win serial-bridge`: runs as the session user (started by the compositor after sign-in).
+fn serial_bridge(sysroot: &WinSysroot) -> ExitCode {
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() && session_user_exists() {
+        let ok = Command::new("/usr/bin/favor-box")
+            .args(["as-user", "--", "/usr/bin/favor-win", "serial-bridge"])
+            .status()
+            .is_ok_and(|s| s.success());
+        return if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
+    let Some(runtime) = find_runtime_binary(sysroot) else {
+        eprintln!("favor-win serial-bridge: no Win32 engine");
+        return ExitCode::FAILURE;
+    };
+    favor_exec::serial_bridge::run(&runtime, &sysroot.wine_prefix())
 }
 
 /// `favor-win prepare`: creates / updates the user's Windows prefix with no window on screen,

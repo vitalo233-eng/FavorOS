@@ -95,11 +95,24 @@ Windows-драйвера доступен всей системе, а не то�
   возвращался в Wine по кругу.
 - `usb_mode::sync` открывает `/dev/uhid` (0666), пока есть устройство в Windows-режиме, иначе 0600.
 
+### COM-порт — СДЕЛАНО (в живом Wine не проверено)
+- Вместо CUSE — pty: проще и не требует прав root у моста. Любой Windows-драйвер переходника
+  USB-COM (CH340, FTDI, Prolific, CP210x...) регистрирует порт в `HARDWARE\DEVICEMAP\SERIALCOMM`.
+- `os-builder/windows-tools/favor-combridge.c` → `/usr/lib/favoros/favor-combridge.exe`: в Wine
+  открывает `\\.\COMn` и гонит данные и настройки порта кадрами через stdin/stdout; `list`
+  выводит порты драйверов.
+- `favor-win serial-bridge` (от пользователя, запускается композитором после входа): пока есть
+  устройство в Windows-режиме, раз в 5 с ищет порты (кроме собственных портов Wine из
+  `dosdevices`), на каждый открывает pty и помощника; скорость, биты, чётность и стоп-биты,
+  выставленные программой Linux на терминале, уходят в `SetCommState`.
+- favor-init делает `/dev/ttyFavorN` → `/dev/pts/M` по запросам в `/run/favor-serial/COMn`
+  (1777), только если pty принадлежит тому же пользователю; лишние ссылки удаляет.
+- Нет: линии модема (DTR/RTS/CTS), break.
+
 ### Осталось
 - Звук → PipeWire: мост для `ks.sys`/`portcls` (аудиоклассы WDM) — Wine пока не грузит
   аудиодрайверы ядра; сначала нужна поддержка `portcls` в Wine.
 - Сеть → `tun`: мост для NDIS-минипорта (нужен `ndis.sys` Wine с отправкой/приёмом пакетов).
-- COM-порт → `/dev/ttyFavorN` через CUSE (нужен `usbser.sys` и `serial` IOCTL-мост).
 - Принтер → backend CUPS (`usbprint.sys` → поток в CUPS).
 
 ## Порядок

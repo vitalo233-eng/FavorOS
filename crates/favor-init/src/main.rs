@@ -1707,6 +1707,13 @@ fn spawn_usb_modes(favor_root: &Path) {
     let root = favor_root.to_path_buf();
     let devices = favor_config::Settings::load(&root).devices;
     favor_sys::usb_mode::sync(&devices);
+    // Requests of `favor-win serial-bridge` (user) for /dev/ttyFavorN links: anyone may write,
+    // only the owner may remove (sticky).
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::create_dir_all(favor_sys::serial_links::REQUESTS);
+        let _ = fs::set_permissions(favor_sys::serial_links::REQUESTS, fs::Permissions::from_mode(0o1777));
+    }
     std::thread::spawn(move || {
         let mut seen = String::new();
         let mut last = devices;
@@ -1718,6 +1725,7 @@ fn spawn_usb_modes(favor_root: &Path) {
             let mut now = now;
             now.sort();
             let now = now.join(" ");
+            favor_sys::serial_links::sync();
             let devices = favor_config::Settings::load(&root).devices;
             if now != seen || devices != last {
                 for c in favor_sys::usb_mode::sync(&devices) {

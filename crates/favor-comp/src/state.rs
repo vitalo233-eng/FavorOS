@@ -1178,6 +1178,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 .stderr(std::process::Stdio::null())
                 .spawn()
                 .map(|mut c| std::thread::spawn(move || c.wait()));
+            // COM ports of Windows drivers as /dev/ttyFavorN (idle while no device is in
+            // Windows mode).
+            if std::path::Path::new("/usr/lib/favoros/favor-combridge.exe").exists() {
+                let _ = std::process::Command::new("/usr/bin/favor-win")
+                    .arg("serial-bridge")
+                    .env_remove("DISPLAY")
+                    .env_remove("WAYLAND_DISPLAY")
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .map(|mut c| std::thread::spawn(move || c.wait()));
+            }
         }
         let entries = crate::autostart::collect_all(
             self.wm.config_root(),

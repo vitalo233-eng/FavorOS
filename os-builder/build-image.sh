@@ -243,6 +243,12 @@ if [[ -f "${BUILD_DIR}/windows-drivers/winusb.sys" ]]; then
 else
     echo "  ! standard Windows drivers not built (gcc-mingw-w64 missing)"
 fi
+# COM ports of Windows drivers as Linux terminals (favor-win serial-bridge, task 58.6).
+if command -v x86_64-w64-mingw32-gcc >/dev/null; then
+    mkdir -p "${ROOTFS_DIR}/usr/lib/favoros"
+    x86_64-w64-mingw32-gcc -municode -O2 -s -o "${ROOTFS_DIR}/usr/lib/favoros/favor-combridge.exe" \
+        "${ROOT_DIR}/os-builder/windows-tools/favor-combridge.c"
+fi
 # Desktop entries + app icons (from the FavorOS icon set) for the dock, overview and search.
 mkdir -p "${ROOTFS_DIR}/usr/share/applications" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps"
 cp "${ROOT_DIR}"/config/applications/*.desktop "${ROOTFS_DIR}/usr/share/applications/"

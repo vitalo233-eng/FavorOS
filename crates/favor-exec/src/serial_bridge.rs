@@ -1,0 +1,283 @@
+//! `favor-win serial-bridge` (task 58.6): COM ports made by Windows drivers (USB-serial adapters
+//! in Windows mode) as Linux terminals. Runs as the session user next to the Windows drivers;
+//! for each such port it opens a pty and starts `favor-combridge.exe COMn` in Wine, which moves
+//! data and port settings (baud rate, data bits, parity, stop bits) between the two. favor-init
+//! links the pty as `/dev/ttyFavorN` (request files in `/run/favor-serial`).
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+pub const HELPER: &str = "/usr/lib/favoros/favor-combridge.exe";
+pub const LINK_DIR: &str = "/run/favor-serial";
+
+/// Port settings sent to the helper: baud, data bits, parity (0 none, 1 odd, 2 even), stop bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineSettings {
+    pub baud: u32,
+    pub bits: u8,
+    pub parity: u8,
+    pub stop: u8,
+}
+
+impl LineSettings {
+    pub fn frame(&self) -> Vec<u8> {
+        let mut f = vec![1, 7, 0];
+        f.extend_from_slice(&self.baud.to_le_bytes());
+        f.extend_from_slice(&[self.bits, self.parity, self.stop]);
+        f
+    }
+}
+
+pub fn data_frames(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len() + 3);
+    for chunk in data.chunks(u16::MAX as usize) {
+        out.push(0);
+        out.extend_from_slice(&(chunk.len() as u16).to_le_bytes());
+        out.extend_from_slice(chunk);
+    }
+    out
+}
+
+/// Splits complete frames off the front of `buf`: (type, payload).
+pub fn take_frames(buf: &mut Vec<u8>) -> Vec<(u8, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while buf.len() >= pos + 3 {
+        let len = u16::from_le_bytes([buf[pos + 1], buf[pos + 2]]) as usize;
+        if buf.len() < pos + 3 + len {
+            break;
+        }
+        out.push((buf[pos], buf[pos + 3..pos + 3 + len].to_vec()));
+        pos += 3 + len;
+    }
+    buf.drain(..pos);
+    out
+}
+
+fn baud_of(speed: libc::speed_t) -> u32 {
+    match speed {
+        libc::B50 => 50, libc::B75 => 75, libc::B110 => 110, libc::B134 => 134, libc::B150 => 150,
+        libc::B200 => 200, libc::B300 => 300, libc::B600 => 600, libc::B1200 => 1200,
+        libc::B1800 => 1800, libc::B2400 => 2400, libc::B4800 => 4800, libc::B9600 => 9600,
+        libc::B19200 => 19200, libc::B38400 => 38400, libc::B57600 => 57600,
+        libc::B115200 => 115200, libc::B230400 => 230400, libc::B460800 => 460800,
+        libc::B500000 => 500000, libc::B576000 => 576000, libc::B921600 => 921600,
+        libc::B1000000 => 1000000, libc::B1152000 => 1152000, libc::B1500000 => 1500000,
+        libc::B2000000 => 2000000, libc::B2500000 => 2500000, libc::B3000000 => 3000000,
+        libc::B3500000 => 3500000, libc::B4000000 => 4000000,
+        _ => 9600,
+    }
+}
+
+fn settings_of(t: &libc::termios) -> LineSettings {
+    // SAFETY: reading the speed of an initialised termios.
+    let speed = unsafe { libc::cfgetospeed(t) };
+    let bits = match t.c_cflag & libc::CSIZE {
+        libc::CS5 => 5,
+        libc::CS6 => 6,
+        libc::CS7 => 7,
+        _ => 8,
+    };
+    let parity = if t.c_cflag & libc::PARENB == 0 {
+        0
+    } else if t.c_cflag & libc::PARODD != 0 {
+        1
+    } else {
+        2
+    };
+    let stop = if t.c_cflag & libc::CSTOPB != 0 { 2 } else { 1 };
+    LineSettings { baud: baud_of(speed), bits, parity, stop }
+}
+
+/// A Windows-mode USB device is connected (usb_mode opens its usbfs node to the user).
+fn any_windows_device() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(buses) = fs::read_dir("/dev/bus/usb") else { return false };
+    buses.flatten().any(|b| {
+        fs::read_dir(b.path()).is_ok_and(|devs| {
+            devs.flatten().any(|d| d.metadata().is_ok_and(|m| m.permissions().mode() & 0o777 == 0o666))
+        })
+    })
+}
+
+fn wine(runtime: &Path, prefix: &Path) -> Command {
+    let mut c = Command::new(runtime);
+    c.env("WINEPREFIX", prefix)
+        .env("WINEARCH", "win64")
+        .env("WINEDEBUG", "-all")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY");
+    c
+}
+
+/// COM ports registered by Windows drivers, without Wine's own (mapped to Linux ports in
+/// dosdevices).
+fn driver_ports(runtime: &Path, prefix: &Path) -> Vec<String> {
+    let Ok(out) = wine(runtime, prefix).arg(HELPER).arg("list").stdin(Stdio::null()).stderr(Stdio::null()).output()
+    else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|p| p.to_ascii_uppercase().starts_with("COM"))
+        .filter(|p| fs::symlink_metadata(prefix.join("dosdevices").join(p.to_ascii_lowercase())).is_err())
+        .collect()
+}
+
+struct Bridge {
+    child: Child,
+    link: PathBuf,
+}
+
+fn start(runtime: &Path, prefix: &Path, port: &str) -> Option<Bridge> {
+    let (mut master, mut slave) = (0, 0);
+    // SAFETY: openpty fills two descriptors on success.
+    if unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), std::ptr::null()) } != 0 {
+        return None;
+    }
+    // SAFETY: both descriptors were just opened and are owned here.
+    let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
+    // Raw by default, like a serial port; programs set their own mode.
+    // SAFETY: termios of a valid tty.
+    let mut t: libc::termios = unsafe { std::mem::zeroed() };
+    unsafe {
+        libc::tcgetattr(slave.as_raw_fd(), &mut t);
+        libc::cfmakeraw(&mut t);
+        libc::cfsetspeed(&mut t, libc::B9600);
+        libc::tcsetattr(slave.as_raw_fd(), libc::TCSANOW, &t);
+    }
+    let pts = fs::read_link(format!("/proc/self/fd/{}", slave.as_raw_fd())).ok()?;
+
+    let mut child = wine(runtime, prefix)
+        .arg(HELPER)
+        .arg(port)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let stdin = Arc::new(Mutex::new(child.stdin.take()?));
+    let mut stdout = child.stdout.take()?;
+
+    let _ = fs::create_dir_all(LINK_DIR);
+    let link = Path::new(LINK_DIR).join(port.to_ascii_uppercase());
+    let _ = fs::write(&link, pts.to_string_lossy().as_bytes());
+
+    let mut master_r = fs::File::from(master.try_clone().ok()?);
+    let mut master_w = fs::File::from(master);
+
+    // Linux program -> port.
+    {
+        let stdin = stdin.clone();
+        thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            loop {
+                match master_r.read(&mut buf) {
+                    Ok(n) if n > 0 => {
+                        if stdin.lock().map(|mut s| s.write_all(&data_frames(&buf[..n]))).is_err() {
+                            break;
+                        }
+                    }
+                    // EIO while no program has the terminal open: wait for one.
+                    _ => thread::sleep(Duration::from_millis(100)),
+                }
+            }
+        });
+    }
+    // Port -> Linux program.
+    let name = port.to_string();
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        while let Ok(n) = stdout.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            for (kind, payload) in take_frames(&mut buf) {
+                match kind {
+                    0 => {
+                        let _ = master_w.write_all(&payload);
+                    }
+                    2 => eprintln!("favor-win serial-bridge: {name}: {}", String::from_utf8_lossy(&payload)),
+                    _ => {}
+                }
+            }
+        }
+    });
+    // Port settings the program chose on its side of the terminal.
+    thread::spawn(move || {
+        let mut last = None;
+        loop {
+            // SAFETY: termios of the slave we keep open.
+            let mut t: libc::termios = unsafe { std::mem::zeroed() };
+            if unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut t) } != 0 {
+                break;
+            }
+            let now = settings_of(&t);
+            if last != Some(now) {
+                if stdin.lock().map(|mut s| s.write_all(&now.frame())).is_err() {
+                    break;
+                }
+                last = Some(now);
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+    });
+    Some(Bridge { child, link })
+}
+
+pub fn run(runtime: &Path, prefix: &Path) -> ! {
+    let mut bridges: HashMap<String, Bridge> = HashMap::new();
+    loop {
+        bridges.retain(|_, b| {
+            let alive = matches!(b.child.try_wait(), Ok(None));
+            if !alive {
+                let _ = fs::remove_file(&b.link);
+            }
+            alive
+        });
+        if any_windows_device() && Path::new(HELPER).exists() {
+            for port in driver_ports(runtime, prefix) {
+                if !bridges.contains_key(&port) {
+                    if let Some(b) = start(runtime, prefix, &port) {
+                        bridges.insert(port, b);
+                    }
+                }
+            }
+        }
+        thread::sleep(Duration::from_secs(5));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_roundtrip_and_settings() {
+        let mut buf = data_frames(b"hello");
+        buf.extend(LineSettings { baud: 115200, bits: 8, parity: 2, stop: 1 }.frame());
+        buf.extend_from_slice(&[0, 4]); // incomplete
+        let frames = take_frames(&mut buf);
+        assert_eq!(frames[0], (0, b"hello".to_vec()));
+        assert_eq!(frames[1], (1, vec![0x00, 0xc2, 0x01, 0x00, 8, 2, 1]));
+        assert_eq!(buf, vec![0, 4]);
+    }
+
+    #[test]
+    fn reads_termios_settings() {
+        let mut t: libc::termios = unsafe { std::mem::zeroed() };
+        unsafe { libc::cfsetspeed(&mut t, libc::B57600) };
+        t.c_cflag |= libc::CS7 | libc::PARENB | libc::PARODD | libc::CSTOPB;
+        assert_eq!(settings_of(&t), LineSettings { baud: 57600, bits: 7, parity: 1, stop: 2 });
+    }
+}

@@ -15,6 +15,7 @@ pub mod sysinfo;
 pub mod timesync;
 pub mod updater;
 pub mod usb;
+pub mod serial_links;
 pub mod usb_drivers;
 pub mod usb_mode;
 pub mod vpn;
