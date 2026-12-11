@@ -1,0 +1,88 @@
+From 33015af80f39e5696bfb8f60762cad97f33fff3f Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Sat, 12 Dec 2026 00:21:28 +0200
+Subject: [PATCH] ntoskrnl, winusb: link fixes (functions defined twice,
+ NtCreateKey, unused GUID)
+
+---
+ dlls/ntoskrnl.exe/favor_ndisks.c |  2 +-
+ dlls/ntoskrnl.exe/ntoskrnl.c     | 29 -----------------------------
+ dlls/winusb/winusbio.h           |  2 --
+ 3 files changed, 1 insertion(+), 32 deletions(-)
+
+diff --git a/dlls/ntoskrnl.exe/favor_ndisks.c b/dlls/ntoskrnl.exe/favor_ndisks.c
+index f1b0e46..fa0b049 100644
+--- a/dlls/ntoskrnl.exe/favor_ndisks.c
++++ b/dlls/ntoskrnl.exe/favor_ndisks.c
+@@ -308,7 +308,7 @@ NTSTATUS WINAPI IoOpenDeviceInterfaceRegistryKey( UNICODE_STRING *link, ACCESS_M
+     wcscat( path, tail );
+     RtlInitUnicodeString( &name, path );
+     InitializeObjectAttributes( &attr, &name, OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL );
+-    status = ZwCreateKey( key, access, &attr, 0, NULL, 0, NULL );
++    status = NtCreateKey( key, access, &attr, 0, NULL, 0, NULL );
+     free( path );
+     return status;
+ }
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
+index b5502f1..4d76f78 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -1318,26 +1318,6 @@ PMDL WINAPI IoAllocateMdl( PVOID va, ULONG length, BOOLEAN secondary, BOOLEAN ch
+ }
+ 
+ 
+-/***********************************************************************
+- *           IoBuildPartialMdl  (NTOSKRNL.EXE.@)
+- *
+- * Drivers run in one address space here, so a partial MDL simply describes the sub-range.
+- */
+-void WINAPI IoBuildPartialMdl( MDL *source, MDL *target, void *va, ULONG length )
+-{
+-    TRACE("(%p, %p, %p, %lu)\n", source, target, va, length);
+-
+-    if (!length)
+-        length = source->ByteCount - (ULONG)((char *)va - ((char *)source->StartVa + source->ByteOffset));
+-    MmInitializeMdl( target, va, length );
+-    target->MdlFlags |= MDL_PARTIAL;
+-    if (source->MdlFlags & MDL_MAPPED_TO_SYSTEM_VA)
+-    {
+-        target->MappedSystemVa = va;
+-        target->MdlFlags |= MDL_PARTIAL_HAS_BEEN_MAPPED;
+-    }
+-}
+-
+ static NTSTATUS WINAPI forward_irp_complete( DEVICE_OBJECT *device, IRP *irp, void *context )
+ {
+     KeSetEvent( context, IO_NO_INCREMENT, FALSE );
+@@ -1364,15 +1344,6 @@ BOOLEAN WINAPI IoForwardIrpSynchronously( DEVICE_OBJECT *device, IRP *irp )
+     return TRUE;
+ }
+ 
+-/***********************************************************************
+- *           IoInvalidateDeviceState  (NTOSKRNL.EXE.@)
+- */
+-void WINAPI IoInvalidateDeviceState( DEVICE_OBJECT *device )
+-{
+-    /* The PnP state query only matters for Device Manager, which Wine does not show. */
+-    TRACE("(%p)\n", device);
+-}
+-
+ /***********************************************************************
+  *           IoFreeMdl  (NTOSKRNL.EXE.@)
+  */
+diff --git a/dlls/winusb/winusbio.h b/dlls/winusb/winusbio.h
+index e7492d4..944d27a 100644
+--- a/dlls/winusb/winusbio.h
++++ b/dlls/winusb/winusbio.h
+@@ -29,8 +29,6 @@ typedef struct _MDL *PMDL;
+ #define FullSpeed               0x02
+ #define HighSpeed               0x03
+ 
+-#include <initguid.h>
+-DEFINE_GUID(WinUSB_TestGuid, 0xda812bff, 0x12c3, 0x46a2, 0x8e, 0x2b, 0xdb, 0xd3, 0xb7, 0x83, 0x4c, 0x43);
+ 
+ typedef struct _WINUSB_PIPE_INFORMATION
+ {
+-- 
+2.55.0
+
