@@ -34,14 +34,17 @@ void main() {
     vec3 col = mix(sky_top, sky_bot, smoothstep(0.0, 0.62, uv.y));
 
     float lx = 0.32 + 0.20 * sin(t * 0.45);
-    float ly = mix(0.38, 0.68, m) - ub * 0.08;
+    float al = audio_level();
+    // The sun bobs up with the bass and swells with the music level.
+    float ly = mix(0.38, 0.68, m) - ub * 0.08 - 0.07 * ab * (1.0 - m);
     vec2 svec = vec2((uv.x - lx) * aspect, uv.y - ly);
     float sdist = length(svec);
     vec3 sun_col = mix(mix(vec3(1.0, 0.90, 0.72), a_d, 0.22), mix(vec3(0.92, 0.84, 1.0), a_d, 0.55), u_dark);
     sun_col = mix(sun_col, mix(vec3(0.98, 0.56, 0.40), b_d, 0.28), smoothstep(0.15, 0.70, m));
     float sun_vis = (1.0 - smoothstep(0.55, 0.96, m)) * (1.0 + 0.55 * ub);
-    float sun_disc = 1.0 - smoothstep(0.032 - px * 1.2, 0.032 + px * 1.2, sdist);
-    col += sun_col * (fast_exp_neg(sdist * 3.4) * (0.40 + 0.26 * am) + sun_disc * 0.55) * sun_vis;
+    float sun_r = 0.032 * (1.0 + 0.30 * ab * (1.0 - m));
+    float sun_disc = 1.0 - smoothstep(sun_r - px * 1.2, sun_r + px * 1.2, sdist);
+    col += sun_col * (fast_exp_neg(sdist * (3.4 - 1.3 * al)) * (0.40 + 0.55 * al) + sun_disc * 0.55) * sun_vis;
 
     if (ub > 0.001) {
         float dy_d = (uv.y - 0.46) * (1.0 / 0.14);
@@ -49,9 +52,9 @@ void main() {
         col += mix(vec3(1.0, 0.80, 0.58), a_d, 0.30) * fast_exp_neg(dy_d * dy_d + dx_d * dx_d) * ub * 0.35;
     }
 
-    float star_vis = clamp(u_dark * 0.45 + m * 0.95 + 0.24 * ah * u_dark, 0.0, 1.0) * (1.0 - 0.35 * ub);
+    float star_vis = clamp(u_dark * 0.45 + m * 0.95 + 0.40 * ah * u_dark, 0.0, 1.0) * (1.0 - 0.35 * ub);
     if (star_vis > 0.05 && uv.y < 0.58) {
-        float s1 = star_layer(uv, aspect, 32.0, 0.935, u_time, 2.3, px);
+        float s1 = star_layer(uv, aspect, 32.0, 0.935 - 0.02 * ah, u_time, 2.3, px);
         float s2 = star_layer(uv, aspect, 68.0, 0.965, u_time * 1.2, 7.1, px);
         col += mix(vec3(0.88, 0.94, 1.0), a_d, 0.20) * (s1 * 0.90 + s2 * 0.55) * star_vis * smoothstep(0.58, 0.04, uv.y);
 
@@ -86,9 +89,9 @@ void main() {
                 accent_deep(vec3(0.055, 0.055, 0.14), 0.48), u_dark),
             accent_deep(vec3(0.022, 0.028, 0.075), 0.42), m);
 
-        float mist_fade = (1.0 - 0.45 * m) * (1.0 + 0.26 * am);
+        float mist_fade = (1.0 - 0.45 * m) * (1.0 + 0.9 * am);
         float slope_fade = 1.0 - 0.5 * m;
-        float rim_gain = (1.0 + 0.55 * ub + 0.26 * am) * (1.0 - 0.25 * m);
+        float rim_gain = (1.0 + 0.55 * ub + 0.9 * al) * (1.0 - 0.25 * m);
 
         // 6-hill stack with scanline-coherent vertical early-out (8x8 quad spans only 0.0067 in y).
         for (int i = 0; i < 6; i++) {
@@ -96,7 +99,8 @@ void main() {
             float k = fi * 0.2;
             float base_y = 0.43 + k * 0.095;
             if (uv.y < base_y - 0.27) continue;
-            float drift = t * (0.25 + k * 0.18) * (1.0 - 0.65 * m);
+            // The bass speeds the hills along, the near ones more (parallax), without jumps.
+            float drift = (t * (0.25 + k * 0.18) + u_bass_time * (0.5 + 2.2 * k)) * (1.0 - 0.65 * m);
             float h = base_y
                     + 0.058 * sin(x * (0.95 + k * 0.65) + fi * 2.3 + drift)
                     + 0.022 * sin(x * (2.5 + k * 1.1) - fi * 1.4 + drift * 1.2)
