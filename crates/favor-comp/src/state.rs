@@ -1213,12 +1213,50 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         info!(%target, "user switch: moving to their desktop");
         favor_config::sound::play(favor_config::sound::event::LOGIN);
-        if !crate::user_sessions::switch_to(&target, crate::user_sessions::active_vt()) {
-            self.unlock_builtin_session();
+        // The screen goes dark first; the terminal changes hands behind the black.
+        self.run_switch_fade(1.0, Some(Box::new(move |state: &mut Self| {
+            if !crate::user_sessions::switch_to(&target, crate::user_sessions::active_vt()) {
+                state.run_switch_fade(0.0, None);
+                state.unlock_builtin_session();
+                return;
+            }
+            // Back on this lock screen, it shows this desktop's own person again.
+            state.reset_lock_screen_to_own_person();
+        })));
+    }
+
+    /// Animates the user-switch black to `to`, then runs `then`.
+    pub fn run_switch_fade(&mut self, to: f32, then: Option<Box<dyn FnOnce(&mut Self)>>) {
+        const DUR: Duration = Duration::from_millis(260);
+        let from = crate::user_sessions::switch_fade();
+        let mut then = then;
+        if !self.wm.animations_enabled() || (from - to).abs() < 0.001 {
+            crate::user_sessions::set_switch_fade(to);
+            self.mark_dirty();
+            if let Some(f) = then.take() {
+                f(self);
+            }
             return;
         }
-        // Back on this lock screen, it shows this desktop's own person again.
-        self.reset_lock_screen_to_own_person();
+        let started = std::time::Instant::now();
+        let tick = Duration::from_millis(16);
+        let res = self.handle.insert_source(Timer::from_duration(tick), move |_, _, data| {
+            let t = (started.elapsed().as_secs_f32() / DUR.as_secs_f32()).min(1.0);
+            let e = t * t * (3.0 - 2.0 * t);
+            crate::user_sessions::set_switch_fade(from + (to - from) * e);
+            data.mark_dirty();
+            if t >= 1.0 {
+                if let Some(f) = then.take() {
+                    f(data);
+                }
+                TimeoutAction::Drop
+            } else {
+                TimeoutAction::ToDuration(tick)
+            }
+        });
+        if res.is_err() {
+            crate::user_sessions::set_switch_fade(to);
+        }
     }
 
     /// Welcome window: festive release intro after an install or a new release, then the tour

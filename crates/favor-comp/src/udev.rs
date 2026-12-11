@@ -827,6 +827,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
         .insert_source(notifier, move |event, &mut (), data| match event {
             SessionEvent::PauseSession => {
                 crate::user_sessions::on_paused();
+                crate::user_sessions::set_switch_fade(1.0);
                 if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
                     tracker.set_session_active(false);
                 }
@@ -854,6 +855,14 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
                 info!("Resuming session");
                 // The kernel may reset CRTC gamma while another VT owned the display.
                 data.handle.insert_idle(|state| state.reapply_night_light());
+                // Comes out of the user-switch black once the screen is ours again.
+                data.handle.insert_idle(|state| {
+                    let h = state.handle.clone();
+                    let _ = h.insert_source(Timer::from_duration(Duration::from_millis(120)), |_, _, st| {
+                        st.run_switch_fade(0.0, None);
+                        TimeoutAction::Drop
+                    });
+                });
 
                 if let Err(err) = libinput_context.resume() {
                     error!("Failed to resume libinput context: {:?}", err);
@@ -965,6 +974,14 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
         }
         state.run_autostart_once();
         crate::user_sessions::register_self();
+        // A desktop started by a user switch comes in from black, like the one it replaced.
+        if std::env::var_os("FAVOR_SESSION_VT").is_some() {
+            crate::user_sessions::set_switch_fade(1.0);
+            let _ = state.handle.insert_source(Timer::from_duration(Duration::from_millis(350)), |_, _, st| {
+                st.run_switch_fade(0.0, None);
+                TimeoutAction::Drop
+            });
+        }
     }
 
     info!("Udev backend initialized, starting event loop");

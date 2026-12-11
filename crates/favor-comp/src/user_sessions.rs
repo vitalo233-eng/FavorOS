@@ -215,3 +215,15 @@ pub fn on_paused() {
         }
     });
 }
+
+/// Black over the screen around a switch of people (`0` none … `1` black); hides the moment the
+/// terminal changes hands. Stored as `f32` bits.
+static SWITCH_FADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn switch_fade() -> f32 {
+    f32::from_bits(SWITCH_FADE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+pub fn set_switch_fade(v: f32) {
+    SWITCH_FADE.store(v.clamp(0.0, 1.0).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}

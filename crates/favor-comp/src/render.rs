@@ -3803,7 +3803,7 @@ where
         }
     }
     // Idle fade-out before the displays go off: black over everything, on top.
-    let fade = crate::protocols::idle::screen_fade();
+    let fade = crate::protocols::idle::screen_fade().max(crate::user_sessions::switch_fade());
     if include_screenshot_ui && fade > 0.001 {
         if let Some(geo) = space.output_geometry(output) {
             let scale = Scale::from(output.current_scale().fractional_scale());
