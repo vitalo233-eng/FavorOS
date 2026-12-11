@@ -587,10 +587,9 @@ impl LockScreenLayer {
             .map(|a| a.avatar_path.as_deref().and_then(load_avatar_from_path))
             .collect();
         if accounts != self.accounts || current != self.current {
-            let greeter = std::env::var_os("FAVOR_REMOTE_GREETER").is_some();
-            self.component.set_picker(greeter);
-            // One person: picked already; several: each chooses from the list.
-            self.component.set_chosen(!greeter || accounts.len() <= 1);
+            // Everyone picks themselves from the cards; a single person is picked already.
+            self.component.set_picker(true);
+            self.component.set_chosen(accounts.len() <= 1);
             self.accounts = accounts;
             self.current = current;
             self.selected = current;
@@ -715,6 +714,7 @@ impl LockScreenLayer {
         self.pending_wake.set(false);
 
         self.apply_settings(settings, favor_root);
+        self.component.set_chosen(self.accounts.len() <= 1);
         if self.selected != self.current {
             self.selected = self.current;
             self.show_selected();
