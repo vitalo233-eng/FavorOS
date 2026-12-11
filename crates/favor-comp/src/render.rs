@@ -3849,7 +3849,7 @@ where
 
 #[allow(clippy::too_many_arguments)]
 /// Strength of the blurred-wallpaper frost under the Control Center and calendar popovers.
-const POPOVER_FROST: f32 = 0.6;
+const POPOVER_FROST: f32 = 0.8;
 
 fn output_elements_base<R>(
     output: &Output,
