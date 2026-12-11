@@ -1182,7 +1182,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             // Windows mode).
             if std::path::Path::new("/usr/lib/favoros/favor-combridge.exe").exists() {
                 let _ = std::process::Command::new("/usr/bin/favor-win")
-                    .arg("serial-bridge")
+                    .arg("device-bridge")
                     .env_remove("DISPLAY")
                     .env_remove("WAYLAND_DISPLAY")
                     .stdin(std::process::Stdio::null())

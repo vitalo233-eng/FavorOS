@@ -237,7 +237,9 @@ fn start(runtime: &Path, prefix: &Path, port: &str) -> Option<Bridge> {
 
 pub fn run(runtime: &Path, prefix: &Path) -> ! {
     let mut bridges: HashMap<String, Bridge> = HashMap::new();
+    let mut printer_ports = Vec::new();
     loop {
+        crate::print_bridge::sync(runtime, prefix, &mut printer_ports);
         bridges.retain(|_, b| {
             let alive = matches!(b.child.try_wait(), Ok(None));
             if !alive {

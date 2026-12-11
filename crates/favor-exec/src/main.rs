@@ -72,8 +72,13 @@ enum Commands {
     Doctor,
     /// Готовит слой Windows заранее и без окон (после входа в систему)
     Prepare,
-    /// COM-порты Windows-драйверов как терминалы Linux (/dev/ttyFavorN)
-    SerialBridge,
+    /// Мосты устройств Windows-драйверов: COM-порты (/dev/ttyFavorN) и принтеры (CUPS)
+    #[command(alias = "serial-bridge")]
+    DeviceBridge,
+    /// Данные Windows-драйвера принтера (stdin) в USB-принтер: ID = vvvv:pppp[:serial]
+    UsbPrint { id: String },
+    /// Печать страниц (PNG) через Windows-драйвер принтера (бэкенд CUPS favor-windows)
+    PrintPages { printer: String, title: String, copies: u32, pages: Vec<String> },
     /// Проверяет и подготавливает OTA-обновление FavorOS через GitHub Releases (vitalo233-eng/FavorOS)
     Update {
         /// Скачать и подготовить образ RootFS (.sqsh) к атомарной установке при перезагрузке
@@ -94,7 +99,7 @@ enum Commands {
 
 /// A path to a Windows program rather than a subcommand.
 fn is_direct_target(arg: &str) -> bool {
-    const SUBCOMMANDS: [&str; 13] = [
+    const SUBCOMMANDS: [&str; 16] = [
         "init",
         "drives",
         "apps",
@@ -104,6 +109,9 @@ fn is_direct_target(arg: &str) -> bool {
         "doctor",
         "prepare",
         "serial-bridge",
+        "device-bridge",
+        "usb-print",
+        "print-pages",
         "update",
         "nt-check",
         "gen-test-exe",
@@ -319,7 +327,15 @@ fn main() -> ExitCode {
             args,
         } => run_target(&sysroot, &target, &args, dry_run),
         Commands::Prepare => prepare(&sysroot),
-        Commands::SerialBridge => serial_bridge(&sysroot),
+        Commands::DeviceBridge => serial_bridge(&sysroot),
+        Commands::UsbPrint { id } => match favor_exec::print_bridge::usb_print(&id) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("favor-win usb-print: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        Commands::PrintPages { printer, title, copies, pages } => print_pages(&sysroot, &printer, &title, copies, &pages),
         Commands::Doctor => {
             let caps = KernelCapabilities::detect();
             let status = sysroot.status();
@@ -702,7 +718,7 @@ fn serial_bridge(sysroot: &WinSysroot) -> ExitCode {
     // SAFETY: getuid is always safe.
     if unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() && session_user_exists() {
         let ok = Command::new("/usr/bin/favor-box")
-            .args(["as-user", "--", "/usr/bin/favor-win", "serial-bridge"])
+            .args(["as-user", "--", "/usr/bin/favor-win", "device-bridge"])
             .status()
             .is_ok_and(|s| s.success());
         return if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE };
@@ -712,6 +728,26 @@ fn serial_bridge(sysroot: &WinSysroot) -> ExitCode {
         return ExitCode::FAILURE;
     };
     favor_exec::serial_bridge::run(&runtime, &sysroot.wine_prefix())
+}
+
+/// `favor-win print-pages`: prints page images through a Windows printer driver (as the user).
+fn print_pages(sysroot: &WinSysroot, printer: &str, title: &str, copies: u32, pages: &[String]) -> ExitCode {
+    let Some(runtime) = find_runtime_binary(sysroot) else {
+        eprintln!("favor-win print-pages: no Win32 engine");
+        return ExitCode::FAILURE;
+    };
+    let ok = Command::new(&runtime)
+        .arg(favor_exec::print_bridge::HELPER)
+        .args(["print", printer, title, &copies.max(1).to_string()])
+        .args(pages)
+        .env("WINEPREFIX", sysroot.wine_prefix())
+        .env("WINEARCH", "win64")
+        .env("WINEDEBUG", "-all")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .status()
+        .is_ok_and(|s| s.success());
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// `favor-win prepare`: creates / updates the user's Windows prefix with no window on screen,

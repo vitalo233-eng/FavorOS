@@ -248,6 +248,12 @@ if command -v x86_64-w64-mingw32-gcc >/dev/null; then
     mkdir -p "${ROOTFS_DIR}/usr/lib/favoros"
     x86_64-w64-mingw32-gcc -municode -O2 -s -o "${ROOTFS_DIR}/usr/lib/favoros/favor-combridge.exe" \
         "${ROOT_DIR}/os-builder/windows-tools/favor-combridge.c"
+    x86_64-w64-mingw32-gcc -municode -O2 -s -o "${ROOTFS_DIR}/usr/lib/favoros/favor-printbridge.exe" \
+        "${ROOT_DIR}/os-builder/windows-tools/favor-printbridge.c" -lwinspool -lgdiplus -lgdi32
+fi
+# Linux programs print through Windows printer drivers (CUPS backend, task 58.6).
+if [[ -d "${ROOTFS_DIR}/usr/lib/cups/backend" ]]; then
+    install -m 0700 "${ROOT_DIR}/os-builder/cups/favor-windows" "${ROOTFS_DIR}/usr/lib/cups/backend/favor-windows"
 fi
 # Desktop entries + app icons (from the FavorOS icon set) for the dock, overview and search.
 mkdir -p "${ROOTFS_DIR}/usr/share/applications" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps"

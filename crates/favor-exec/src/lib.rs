@@ -3,4 +3,5 @@
 pub mod fixer;
 pub mod menu_sync;
 pub mod planner;
+pub mod print_bridge;
 pub mod serial_bridge;

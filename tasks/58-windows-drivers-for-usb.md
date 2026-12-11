@@ -109,11 +109,25 @@ Windows-драйвера доступен всей системе, а не то�
   (1777), только если pty принадлежит тому же пользователю; лишние ссылки удаляет.
 - Нет: линии модема (DTR/RTS/CTS), break.
 
+### Принтер — СДЕЛАНО (на живом принтере не проверено)
+- `usbprint.sys` нет ни в Wine, ни в LiberNT, поэтому выход Windows-драйвера идёт через порт-канал
+  Wine `|/usr/bin/favor-win usb-print vvvv:pppp[:serial]`: `usb-print` захватывает интерфейс
+  класса 07 через usbfs и пишет поток в его bulk-out.
+- `favor-win device-bridge` (бывший `serial-bridge`, имя оставлено как алиас): регистрирует
+  такие порты в Wine; принтеры, которые установщик производителя повесил на `USBnnn` (usbmon),
+  переводит на порт моста, если в Windows-режиме один принтер; просит очередь CUPS
+  (`/run/favor-printers/Windows-<имя>`).
+- favor-init заводит очередь `lpadmin -p Windows-<имя> -v favor-windows:/<uid>/<имя>` и убирает
+  очереди без запроса.
+- Бэкенд `/usr/lib/cups/backend/favor-windows` (0700): PDF → PNG (`pdftocairo`, 300 dpi),
+  PostScript → PNG (`gs`), затем `favor-box as-user -- favor-win print-pages` →
+  `favor-printbridge.exe` печатает страницы через GDI+ драйвером производителя.
+- Нет: двусторонняя связь (уровень чернил, статус) — нужен bulk-in и языковой монитор.
+
 ### Осталось
 - Звук → PipeWire: мост для `ks.sys`/`portcls` (аудиоклассы WDM) — Wine пока не грузит
   аудиодрайверы ядра; сначала нужна поддержка `portcls` в Wine.
 - Сеть → `tun`: мост для NDIS-минипорта (нужен `ndis.sys` Wine с отправкой/приёмом пакетов).
-- Принтер → backend CUPS (`usbprint.sys` → поток в CUPS).
 
 ## Порядок
 58.1 → 58.2 → 58.3 → сквозной пример (HID-устройство с драйвером производителя, работающее во всей

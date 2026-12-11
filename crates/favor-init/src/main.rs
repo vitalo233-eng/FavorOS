@@ -1713,8 +1713,11 @@ fn spawn_usb_modes(favor_root: &Path) {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::create_dir_all(favor_sys::serial_links::REQUESTS);
         let _ = fs::set_permissions(favor_sys::serial_links::REQUESTS, fs::Permissions::from_mode(0o1777));
+        let _ = fs::create_dir_all(favor_sys::printer_queues::REQUESTS);
+        let _ = fs::set_permissions(favor_sys::printer_queues::REQUESTS, fs::Permissions::from_mode(0o1777));
     }
     std::thread::spawn(move || {
+        let mut tick = 0u32;
         let mut seen = String::new();
         let mut last = devices;
         loop {
@@ -1726,6 +1729,10 @@ fn spawn_usb_modes(favor_root: &Path) {
             now.sort();
             let now = now.join(" ");
             favor_sys::serial_links::sync();
+            tick += 1;
+            if tick % 5 == 0 {
+                favor_sys::printer_queues::sync();
+            }
             let devices = favor_config::Settings::load(&root).devices;
             if now != seen || devices != last {
                 for c in favor_sys::usb_mode::sync(&devices) {
