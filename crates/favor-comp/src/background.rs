@@ -1434,8 +1434,11 @@ impl WallpaperManager {
             // Bass beats: a rise from the last dip, armed again as soon as the bass falls back a
             // little from its peak, so hits on top of a held bass count too. At most one per 0.14 s.
             let b = next_audio.bass;
-            self.bass_time += b * dt_secs;
             let since = self.live_time - self.beat_times[0];
+            // The bass clock runs at the held bass (100 %) and each beat kicks it up to 150 %,
+            // springing straight back.
+            let kick = (-since.max(0.0) * 7.0).exp();
+            self.bass_time += b * (1.0 + 0.5 * kick) * dt_secs;
             if self.beat_armed {
                 self.beat_trough = self.beat_trough.min(b);
                 if b > 0.18 && b - self.beat_trough > 0.08 && since > 0.14 {

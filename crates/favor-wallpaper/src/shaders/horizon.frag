@@ -38,24 +38,34 @@ void main() {
     float cy = mix(2.14, 2.23, m) - ub * 0.032;
     float radius = 1.45;
     float d = length(vec2(px_c, uv.y - cy)) - radius;
+    // We stand on the planet as it turns: the sky (stars, Milky Way) slowly wheels around the
+    // planet's axis. The bass speeds the turning up (its clock never jumps).
+    float spin = t * 0.006 + u_bass_time * 0.05;
+    float cs = cos(spin);
+    float sn = sin(spin);
+    vec2 sky_rel = vec2(px_c, uv.y - cy);
+    sky_rel = vec2(sky_rel.x * cs - sky_rel.y * sn, sky_rel.x * sn + sky_rel.y * cs);
+    vec2 sky_uv = vec2(sky_rel.x / aspect + 0.5, sky_rel.y + cy);
+    float sky_x = sky_rel.x;
 
     // Fine Milky Way dust band across the upper sky (single noise + smooth swell).
-    float band_dist = abs(uv.y - 0.32 - 0.14 * px_c);
-    if (d > -0.02 && band_dist < 0.45) {
-        float neb = noise(vec2(px_c * 1.9 + t * 0.005, uv.y * 2.8 - t * 0.003))
-                  * (0.72 + 0.28 * sin(px_c * 5.2 - uv.y * 4.0));
-        float band = fast_exp_neg(band_dist * 6.5) * neb;
+    float band_dist = abs(sky_uv.y - 0.32 - 0.14 * sky_x);
+    if (d > -0.02 && band_dist < 0.70) {
+        float neb = noise(vec2(sky_x * 1.9 + t * 0.005, sky_uv.y * 2.8 - t * 0.003))
+                  * (0.72 + 0.28 * sin(sky_x * 5.2 - sky_uv.y * 4.0));
+        // Fades fully to zero before the cut (a hard edge showed as a line in the dark sky).
+        float band = fast_exp_neg(band_dist * 6.5) * neb * smoothstep(0.70, 0.40, band_dist);
         col += band * atm_out * mix(0.09, 0.22, dark_mix) * (1.0 - 0.35 * m) * (1.0 + 0.30 * am);
     }
 
     // Two layers of crisp 1..2 px stars above the planetary limb (fast, dense starfield).
     if (dark_mix > 0.06 && d > -px * 2.0) {
         float above_limb = smoothstep(-px * 1.5, px * 2.0, d);
-        float s1 = star_layer(uv, aspect, 28.0, 0.932, u_time, 1.1, px);
-        float s2 = star_layer(uv, aspect, 68.0, 0.958, u_time * 1.25, 4.9, px);
+        float s1 = star_layer(sky_uv, aspect, 28.0, 0.932, u_time, 1.1, px);
+        float s2 = star_layer(sky_uv, aspect, 68.0, 0.958, u_time * 1.25, 4.9, px);
         float s_sum = s1 * 0.95 + s2 * 0.62;
         if (s_sum > 0.001) {
-            float h_tint = hash12(floor(uv * 110.0));
+            float h_tint = hash12(floor(sky_uv * 110.0));
             vec3 st_col = h_tint < 0.33 ? mix(vec3(0.78, 0.88, 1.0), a_d, 0.28)
                         : h_tint < 0.66 ? vec3(1.0, 0.98, 0.94)
                                         : vec3(1.0, 0.88, 0.74);
@@ -75,13 +85,13 @@ void main() {
     }
 
     // Razor-sharp 1.5 px atmospheric scattering rim + layered ozone halo.
-    if (d > -0.18 && d < 0.52) {
+    if (d > -0.18 && d < 1.2) {
         float breathe = 0.88 + 0.12 * sin(t * 0.25);
         float rim_w = max(px * 1.55, 0.0011);
         float ad = abs(d);
         float crisp_rim = fast_exp_neg((d * d) / (rim_w * rim_w));
         float inner_rim = fast_exp_neg(ad * 95.0) * 0.45;
-        float halo = d > 0.0 ? fast_exp_neg(d * mix(9.5, 14.0, m) / (1.0 + 0.8 * al)) : fast_exp_neg(-d * 42.0) * 0.55;
+        float halo = d > 0.0 ? fast_exp_neg(d * mix(9.5, 14.0, m) / (1.0 + 0.8 * al)) * smoothstep(1.2, 0.5, d) : fast_exp_neg(-d * 42.0) * 0.55;
 
         float sun_x = mix(0.28 + 0.18 * sin(t * 0.04), -0.62, m);
         float side = 0.5 + 0.5 * tanh_((px_c - sun_x) * 1.55);
