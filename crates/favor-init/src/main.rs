@@ -1068,8 +1068,7 @@ fn run_stage2() {
     apply_timezone(favor_root);
     favor_config::i18n::set_lang(&favor_config::Settings::load(favor_root).locale.language);
     // USB devices set to their Windows driver: no Linux driver takes them, from the first moment.
-    let usb_ids = favor_config::Settings::load(favor_root).devices.userspace_ids();
-    let _ = fs::write("/sys/module/usbcore/parameters/userspace_ids", usb_ids);
+    spawn_usb_modes(favor_root);
     bring_up_network();
     spawn_time_sync(favor_root);
     spawn_kernel_log();
@@ -1702,6 +1701,35 @@ fn apply_timezone(favor_root: &Path) {
 /// Settings → About → «Keep file cache in memory» off (the default): when a program that used
 /// more than 50 MB exits, the page cache is dropped a few seconds later, so the used memory
 /// returns to where it was. The kernel is also told to give caches back more willingly.
+/// Keeps USB devices on the driver chosen in Settings → USB devices (Linux or Windows): at boot,
+/// when a device is plugged in and when the choice changes.
+fn spawn_usb_modes(favor_root: &Path) {
+    let root = favor_root.to_path_buf();
+    let devices = favor_config::Settings::load(&root).devices;
+    favor_sys::usb_mode::sync(&devices);
+    std::thread::spawn(move || {
+        let mut seen = String::new();
+        let mut last = devices;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let now: Vec<String> = fs::read_dir(favor_sys::usb_mode::SYS_USB)
+                .map(|rd| rd.flatten().filter_map(|e| e.file_name().into_string().ok()).collect())
+                .unwrap_or_default();
+            let mut now = now;
+            now.sort();
+            let now = now.join(" ");
+            let devices = favor_config::Settings::load(&root).devices;
+            if now != seen || devices != last {
+                for c in favor_sys::usb_mode::sync(&devices) {
+                    eprintln!("[favor-init] USB {}: {:?} driver", c.sys_name, c.to);
+                }
+                seen = now;
+                last = devices;
+            }
+        }
+    });
+}
+
 fn spawn_cache_reaper(favor_root: &Path) {
     let root = favor_root.to_path_buf();
     std::thread::spawn(move || {

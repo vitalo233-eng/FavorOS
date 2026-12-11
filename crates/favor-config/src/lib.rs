@@ -1191,21 +1191,6 @@ pub struct Devices {
 }
 
 impl Devices {
-    /// USB devices set to their Windows driver, as the kernel's
-    /// `usbcore.userspace_ids` list (`vvvv:pppp,...`): no Linux driver takes them.
-    /// By vendor and product only (the kernel sees no serial at that point).
-    pub fn userspace_ids(&self) -> String {
-        let mut ids: Vec<String> = self
-            .usb
-            .iter()
-            .filter(|r| r.driver == DriverStyle::Windows)
-            .map(|r| format!("{:04x}:{:04x}", r.vendor_id, r.product_id))
-            .collect();
-        ids.sort();
-        ids.dedup();
-        ids.join(",")
-    }
-
     /// Returns the configured driver for a USB device.
     /// A rule with a matching non-empty `serial` takes precedence over a wildcard (`serial == ""`).
     pub fn driver_for(&self, vendor_id: u16, product_id: u16, serial: &str) -> DriverStyle {
@@ -1233,7 +1218,12 @@ impl Devices {
     pub fn set_driver(&mut self, vendor_id: u16, product_id: u16, serial: &str, driver: DriverStyle) {
         self.usb
             .retain(|r| !(r.vendor_id == vendor_id && r.product_id == product_id && r.serial == serial));
-        if driver != DriverStyle::Linux {
+        // Linux is the default and not stored, unless it overrides a rule for the whole model.
+        let model_rule = !serial.is_empty()
+            && self.usb.iter().any(|r| {
+                r.vendor_id == vendor_id && r.product_id == product_id && r.serial.is_empty() && r.driver != driver
+            });
+        if driver != DriverStyle::Linux || model_rule {
             self.usb.push(UsbRule {
                 vendor_id,
                 product_id,
@@ -1862,16 +1852,6 @@ mod network_tests {
         assert_eq!(get("no_proxy").as_deref(), Some("localhost,127.0.0.1,::1"));
         let s = Settings { network: n.clone(), ..Default::default() };
         assert_eq!(Settings::from_toml(&s.to_toml()).network, n);
-    }
-
-    #[test]
-    fn devices_userspace_ids_lists_windows_devices_once() {
-        let mut d = Devices::default();
-        d.set_driver(0x1532, 0x0084, "A1", DriverStyle::Windows);
-        d.set_driver(0x1532, 0x0084, "B2", DriverStyle::Windows);
-        d.set_driver(0x046d, 0xc52b, "", DriverStyle::Windows);
-        d.set_driver(0x0781, 0x5581, "", DriverStyle::Linux);
-        assert_eq!(d.userspace_ids(), "046d:c52b,1532:0084");
     }
 
     #[test]

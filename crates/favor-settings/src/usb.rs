@@ -216,6 +216,20 @@ pub fn wire(ui: &SettingsWindow) {
             if let Err(e) = settings.save(&root) {
                 eprintln!("favor-settings: cannot save USB driver settings: {e}");
             }
+            // Chosen again by hand: a fallback to Linux after failures no longer applies.
+            if style == DriverStyle::Windows {
+                if let Some(d) = favor_sys::usb::list_devices(Path::new(favor_sys::usb_mode::SYS_USB))
+                    .into_iter()
+                    .find(|d| d.sys_name == item.sys_name.as_str())
+                {
+                    favor_sys::usb_mode::clear_fallback(&d);
+                }
+            }
+            // Applied at once (favor-init also follows the settings file).
+            let devices = settings.devices.clone();
+            std::thread::spawn(move || {
+                favor_sys::usb_mode::sync(&devices);
+            });
         });
     }
 
