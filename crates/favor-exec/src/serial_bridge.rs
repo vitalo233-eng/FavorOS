@@ -281,8 +281,10 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
     let mut bridges: HashMap<String, Bridge> = HashMap::new();
     let mut printer_ports = Vec::new();
     let mut nets: HashMap<String, crate::net_bridge::NetBridge> = HashMap::new();
+    let mut sounds: HashMap<String, crate::audio_bridge::AudioBridge> = HashMap::new();
     loop {
         nets.retain(|_, b| b.alive());
+        sounds.retain(|_, b| b.alive());
         crate::print_bridge::sync(runtime, prefix, &mut printer_ports);
         bridges.retain(|_, b| {
             let alive = matches!(b.child.try_wait(), Ok(None));
@@ -292,6 +294,13 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
             alive
         });
         if any_windows_device() {
+            for (i, dev) in crate::audio_bridge::devices(runtime, prefix).into_iter().enumerate() {
+                if !sounds.contains_key(&dev.path) {
+                    if let Some(b) = crate::audio_bridge::start(runtime, prefix, i, &dev) {
+                        sounds.insert(dev.path.clone(), b);
+                    }
+                }
+            }
             for dev in crate::net_bridge::adapters(runtime, prefix) {
                 if !nets.contains_key(&dev) {
                     if let Some(b) = crate::net_bridge::start(runtime, prefix, &dev) {
