@@ -691,6 +691,37 @@ pub fn load_ssh_authorized_keys(favor_root: &Path) -> Vec<String> {
     keys
 }
 
+/// Keeps root's `~/.ssh/authorized_keys` on the system drive: keys added in place (for
+/// example by `ssh-copy-id`) are merged into the persistent store, and the file becomes a
+/// symlink to it, so later additions land there directly and survive reboots and updates.
+pub fn link_root_authorized_keys(favor_root: &Path) -> Result<(), String> {
+    let stored = authorized_keys_storage(favor_root);
+    let root_ssh = Path::new("/root/.ssh");
+    let root_auth = root_ssh.join("authorized_keys");
+    let already_linked = fs::read_link(&root_auth).is_ok_and(|t| t == stored);
+    if !already_linked {
+        // Merge both sources (the store first) before replacing the file with the link.
+        let keys = load_ssh_authorized_keys(favor_root);
+        if let Some(p) = stored.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let body = if keys.is_empty() { String::new() } else { format!("{}\n", keys.join("\n")) };
+        fs::write(&stored, body).map_err(|e| e.to_string())?;
+        fs::create_dir_all(root_ssh).map_err(|e| e.to_string())?;
+        let _ = fs::set_permissions(root_ssh, fs::Permissions::from_mode(0o700));
+        let _ = fs::remove_file(&root_auth);
+        std::os::unix::fs::symlink(&stored, &root_auth).map_err(|e| e.to_string())?;
+    } else if !stored.exists() {
+        if let Some(p) = stored.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        fs::write(&stored, "").map_err(|e| e.to_string())?;
+    }
+    // Dropbear refuses keys in a file others can write.
+    let _ = fs::set_permissions(&stored, fs::Permissions::from_mode(0o600));
+    Ok(())
+}
+
 fn sync_authorized_keys_to_root(favor_root: &Path) -> Result<(), String> {
     let keys = load_ssh_authorized_keys(favor_root);
     let body = if keys.is_empty() {
@@ -715,13 +746,7 @@ fn sync_authorized_keys_to_root(favor_root: &Path) -> Result<(), String> {
     ))?;
 
     if is_root() {
-        let root_ssh = Path::new("/root/.ssh");
-        let _ = fs::create_dir_all(root_ssh);
-        let _ = fs::set_permissions(root_ssh, fs::Permissions::from_mode(0o700));
-        let root_auth = root_ssh.join("authorized_keys");
-        if fs::write(&root_auth, &body).is_ok() {
-            let _ = fs::set_permissions(&root_auth, fs::Permissions::from_mode(0o600));
-        }
+        let _ = link_root_authorized_keys(favor_root);
     }
     Ok(())
 }

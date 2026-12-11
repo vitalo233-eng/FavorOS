@@ -2096,17 +2096,10 @@ fn init_remote_services(favor_root: &Path) {
         }
     }
 
-    // Sync persisted SSH authorized_keys to /root/.ssh/authorized_keys
-    let saved_keys = favor_root.join("system").join("ssh").join("authorized_keys");
-    if let Ok(keys_body) = fs::read_to_string(&saved_keys) {
-        let _ = fs::create_dir_all("/root/.ssh");
-        let _ = fs::set_permissions("/root/.ssh", fs::Permissions::from_mode(0o700));
-        if fs::write("/root/.ssh/authorized_keys", keys_body).is_ok() {
-            let _ = fs::set_permissions(
-                "/root/.ssh/authorized_keys",
-                fs::Permissions::from_mode(0o600),
-            );
-        }
+    // root's SSH authorized_keys lives on the system drive (a symlink from /root/.ssh), so keys
+    // added with ssh-copy-id survive reboots and system updates.
+    if let Err(e) = favor_sys::remote::link_root_authorized_keys(&favor_root) {
+        eprintln!("[favor-init] SSH authorized_keys: {e}");
     }
 
     if ssh_enabled && Path::new("/usr/sbin/dropbear").is_file() {

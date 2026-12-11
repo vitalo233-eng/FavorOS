@@ -23,6 +23,11 @@ import {
     PickerEntry, GlassBackdrop} from "@favor";
 export { Theme, Icons }
 
+export struct SshKeyRow {
+    title: string,
+    subtitle: string,
+}
+
 export struct DefaultAppRow {
     items: [string],
     current: int,
@@ -3819,7 +3824,12 @@ component RemotePage inherits VerticalLayout {
     in property <string> address;
     in property <string> message;
     in property <bool> busy;
+    in property <[SshKeyRow]> ssh-keys;
+    in-out property <string> new-key;
+    in property <string> key-error;
     callback apply();
+    callback add-key(string);
+    callback remove-key(int);
 
     spacing: Theme.gap-l;
     alignment: start;
@@ -3860,6 +3870,38 @@ component RemotePage inherits VerticalLayout {
             checked <=> root.vnc;
             divider: false;
             toggled => { root.apply(); }
+        }
+    }
+
+    if root.ssh: PreferencesGroup {
+        title: @tr("SSH keys");
+        description: @tr("Computers with these keys sign in without a password. Keys are kept on the system drive and survive updates.");
+        for key[i] in root.ssh-keys: Row {
+            icon: Icons.ssh;
+            title: key.title;
+            subtitle: key.subtitle;
+            IconButton { icon: Icons.trash; size: 30px; clicked => { root.remove-key(i); } }
+        }
+        if root.ssh-keys.length == 0: Row {
+            title: @tr("No keys yet");
+            subtitle: @tr("Paste a public key below, or run ssh-copy-id from another computer.");
+        }
+        Row {
+            title: @tr("Add a key");
+            subtitle: root.key-error != "" ? root.key-error : @tr("Contents of id_ed25519.pub or id_rsa.pub");
+            divider: false;
+            SearchField {
+                width: 300px;
+                placeholder: "ssh-ed25519 AAAA… user@host";
+                text <=> root.new-key;
+                accepted => { root.add-key(root.new-key); }
+            }
+            Button {
+                text: @tr("Add");
+                kind: ButtonKind.primary;
+                enabled: root.new-key != "";
+                clicked => { root.add-key(root.new-key); }
+            }
         }
     }
 
@@ -4860,6 +4902,11 @@ export component SettingsWindow inherits Window {
     in property <string> remote-message;
     in property <bool> remote-busy;
     callback remote-apply();
+    in property <[SshKeyRow]> remote-ssh-keys;
+    in-out property <string> remote-new-key;
+    in property <string> remote-key-error;
+    callback remote-add-key(string);
+    callback remote-remove-key(int);
     // Keyboard
     in property <[LayoutItem]> kb-layouts;
     in-out property <int> kb-dialog;
@@ -5263,6 +5310,11 @@ export component SettingsWindow inherits Window {
                         message: root.remote-message;
                         busy: root.remote-busy;
                         apply => { root.remote-apply(); }
+                        ssh-keys: root.remote-ssh-keys;
+                        new-key <=> root.remote-new-key;
+                        key-error: root.remote-key-error;
+                        add-key(k) => { root.remote-add-key(k); }
+                        remove-key(i) => { root.remote-remove-key(i); }
                     }
                     if root.section == 8: AboutPage {
                         info: root.about;

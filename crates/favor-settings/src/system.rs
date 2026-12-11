@@ -2,7 +2,7 @@
 //! Audio, Display brightness, and Power live in their own modules (`audio.rs`, `display.rs`, `power.rs`).
 
 use crate::SettingsWindow;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 use favor_sys::remote;
 
 fn local_address() -> String {
@@ -11,8 +11,53 @@ fn local_address() -> String {
         .unwrap_or_default()
 }
 
+/// "comment" (or a short key fingerprint when there is none) and "type · …tail" for one key line.
+fn key_row(line: &str) -> crate::SshKeyRow {
+    let mut parts = line.split_whitespace();
+    let kind = parts.next().unwrap_or_default().to_string();
+    let blob = parts.next().unwrap_or_default();
+    let comment: Vec<&str> = parts.collect();
+    let tail: String = blob.chars().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect();
+    let title = if comment.is_empty() { format!("…{tail}") } else { comment.join(" ") };
+    crate::SshKeyRow { title: title.into(), subtitle: format!("{kind} · …{tail}").into() }
+}
+
+fn refresh_keys(ui: &SettingsWindow, root: &std::path::Path) {
+    let rows: Vec<_> = remote::load_ssh_authorized_keys(root).iter().map(|k| key_row(k)).collect();
+    ui.set_remote_ssh_keys(ModelRc::new(VecModel::from(rows)));
+}
+
 pub fn wire(ui: &SettingsWindow) {
     let root = favor_config::favor_root();
+    refresh_keys(ui, &root);
+    {
+        let weak = ui.as_weak();
+        let root = root.clone();
+        ui.on_remote_add_key(move |key| {
+            let Some(ui) = weak.upgrade() else { return };
+            match remote::add_ssh_authorized_key(&root, &key) {
+                Ok(_) => {
+                    ui.set_remote_new_key("".into());
+                    ui.set_remote_key_error("".into());
+                }
+                Err(e) => ui.set_remote_key_error(e.into()),
+            }
+            refresh_keys(&ui, &root);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let root = root.clone();
+        ui.on_remote_remove_key(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Ok(i) = usize::try_from(i) {
+                if let Err(e) = remote::remove_ssh_authorized_key(&root, i) {
+                    ui.set_remote_key_error(e.into());
+                }
+            }
+            refresh_keys(&ui, &root);
+        });
+    }
     let cfg = remote::RemoteAccessConfig::load(&root);
     ui.set_remote_ssh(cfg.ssh_enabled);
     ui.set_remote_ssh_password(cfg.ssh_allow_password);
