@@ -3218,6 +3218,41 @@ impl BuiltinShell {
             .render_element_transformed(renderer, scale, Point::from((0, 0)), zoom, p as f32)
     }
 
+    /// Visible glass rectangles of the open Control Center and calendar popovers (output-local
+    /// logical, following their open/close zoom) with their fade, for the frosted underlay.
+    pub fn popover_glass_rects(
+        &self,
+        output: &Output,
+        primary_name: Option<&str>,
+    ) -> Vec<(u64, Rectangle<f64, Logical>, f32)> {
+        let mut out = Vec::new();
+        if self.installer_mode || !self.is_panel_output(output, primary_name) {
+            return out;
+        }
+        let place = |win: RectF, panel: RectF, p: f64| -> Rectangle<f64, Logical> {
+            let zoom = POPOVER_START_SCALE + (1.0 - POPOVER_START_SCALE) * p;
+            let cx = f64::from(win.x) + f64::from(win.w) / 2.0;
+            let top = f64::from(win.y);
+            Rectangle::new(
+                Point::from((cx + (f64::from(panel.x) - cx) * zoom, top + (f64::from(panel.y) - top) * zoom)),
+                Size::from((f64::from(panel.w) * zoom, f64::from(panel.h) * zoom)),
+            )
+        };
+        if self.is_control_center_visible() {
+            if let Some(cc) = self.control_center.as_ref() {
+                let p = self.control_anim.map(|t| t.value().clamp(0.0, 1.0)).unwrap_or(1.0);
+                out.push((u64::MAX - 1, place(cc.window_rect(), cc.panel_rect(), p), p as f32));
+            }
+        }
+        if self.is_calendar_visible() {
+            if let Some(cal) = self.calendar.as_ref() {
+                let p = self.calendar_anim.map(|t| t.value().clamp(0.0, 1.0)).unwrap_or(1.0);
+                out.push((u64::MAX - 2, place(cal.window_rect(), cal.panel_rect(), p), p as f32));
+            }
+        }
+        out
+    }
+
     /// Produces the render element for the volume/brightness OSD above the dock.
     pub fn render_osd_element<R>(
         &self,

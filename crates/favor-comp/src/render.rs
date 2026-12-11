@@ -3848,6 +3848,9 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Strength of the blurred-wallpaper frost under the Control Center and calendar popovers.
+const POPOVER_FROST: f32 = 0.6;
+
 fn output_elements_base<R>(
     output: &Output,
     space: &Space<WindowElement>,
@@ -4148,6 +4151,39 @@ where
         builtin_shell.render_calendar_element(output, primary_output_name, renderer)
     {
         elements.push(cal_elem);
+    }
+    // A light frost under both popovers: the blurred wallpaper (Mica) at partial strength, so
+    // the scene below shows through just slightly softened.
+    if let Some(g) = glass.as_ref() {
+        if renderer
+            .as_gles_renderer_mut()
+            .is_some_and(|r| r.context_id() == g.frame.context_id)
+        {
+            for (key, area, fade) in builtin_shell.popover_glass_rects(output, primary_output_name) {
+                let src = mica_src_rect(area, g.output_size, g.frame.texture.size());
+                let id = shader_cache.glass_id(key);
+                let alpha = POPOVER_FROST * fade;
+                let hash = hash_f32s(&[
+                    src.loc.x as f32,
+                    src.loc.y as f32,
+                    src.size.w as f32,
+                    src.size.h as f32,
+                    alpha,
+                ]) ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let commit = shader_cache.commit_for(&id, hash);
+                elements.push(OutputRenderElements::Mica(MicaUnderlayElement::new(
+                    g.frame.texture.clone(),
+                    g.program.clone(),
+                    id,
+                    commit,
+                    area,
+                    src,
+                    24.0,
+                    alpha,
+                )));
+                g.used.set(true);
+            }
+        }
     }
 
     // Built-in Slint shell TopBar above normal windows (stays visible during Overview).

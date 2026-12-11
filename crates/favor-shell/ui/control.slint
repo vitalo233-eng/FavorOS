@@ -461,8 +461,8 @@ export component ControlCenter inherits Glass {
     width: 392px;
     // Two tiles per row: panel width minus the 14 px padding on each side and the 10 px gap.
     property <length> tile-w: (self.width - 28px - 10px) / 2;
-    strength: 1.28;
-    opaque-without-blur: true;
+    // Semi-transparent like the top bar: the frosted backdrop shows through.
+    strength: 0.45;
     // Keep outer height bound to full unconstrained content height so `ControlCenterWindow.panel-height`
     // always reports true `preferred-height`; `preferred-height: 100%` reads the host window's height so
     // `PopoverBox` clamps and scrolls whenever the panel is taller than the screen.
@@ -1766,8 +1766,8 @@ export component CalendarPopover inherits Glass {
     }
 
     width: 720px;
-    strength: 1.28;
-    opaque-without-blur: true;
+    // Semi-transparent like the top bar: the frosted backdrop shows through.
+    strength: 0.45;
     height: cal.preferred-height;
     preferred-height: 100%;
     border-radius: 24px;
