@@ -40,6 +40,8 @@ pub enum LayoutCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub enum IpcCommand {
     Screenshot(PathBuf),
+    /// Unlock the built-in lock screen (the remote session manager, after its own sign-in).
+    Unlock,
     Stats,
     Status,
     Outputs,
@@ -118,6 +120,7 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
     };
 
     match cmd {
+        "unlock" => Ok(IpcCommand::Unlock),
         "screenshot" => {
             if rest.is_empty() {
                 Err("usage: screenshot <path.png>".to_string())
@@ -828,6 +831,11 @@ fn dispatch_line<BackendData: Backend + 'static>(
     };
 
     match cmd {
+        IpcCommand::Unlock => {
+            state.unlock_builtin_session();
+            state.mark_dirty();
+            Some("ok".to_string())
+        }
         IpcCommand::Screenshot(path) => {
             let output_names: Vec<String> = state.space.outputs().map(|o| o.name()).collect();
             match state.screenshots.enqueue(client_id, path, &output_names) {

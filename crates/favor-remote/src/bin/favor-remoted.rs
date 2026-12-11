@@ -537,11 +537,27 @@ fn spawn_greeter() -> Res<((Child, u16, String, std::path::PathBuf), mpsc::Recei
 
 /// The desktop `login` should see: the local one when they are signed in at the computer,
 /// else their own monitorless session (started now if needed).
+/// The person already proved who they are on the sign-in screen: open their lock screen.
+fn unlock_desktop(runtime: &Path) {
+    use std::os::unix::net::UnixStream;
+    for _ in 0..50 {
+        if let Ok(mut s) = UnixStream::connect(runtime.join("favor-comp.sock")) {
+            let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+            let _ = s.write_all(b"unlock\n");
+            let mut buf = [0u8; 16];
+            let _ = s.read(&mut buf);
+            return;
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
 fn open_desktop_for(login: &str) -> Res<Desktop> {
     let local = favor_config::session_account().map(|a| a.0);
     if local.as_deref() == Some(login) {
         if let Ok(token) = fs::read_to_string(MAIN_TOKEN_PATH) {
             if let Ok(d) = connect_desktop(SESSION_BRIDGE_PORT, token.trim(), Duration::from_secs(2)) {
+                unlock_desktop(Path::new("/run/user/0"));
                 return Ok(d);
             }
         }
@@ -568,7 +584,10 @@ fn open_desktop_for(login: &str) -> Res<Desktop> {
         let s = &map[login];
         (s.port, s.token.clone())
     };
-    connect_desktop(port, &token, Duration::from_secs(30))
+    let d = connect_desktop(port, &token, Duration::from_secs(30))?;
+    let safe: String = login.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
+    unlock_desktop(&Path::new(RUN_DIR).join(format!("session-{safe}")));
+    Ok(d)
 }
 
 fn reap_sessions() {
