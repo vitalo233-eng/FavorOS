@@ -128,6 +128,28 @@ void main() {
     float core_beam = fast_exp_neg((d_main * d_main) / (core_w * core_w)) * beam_len;
     col += mix(vec3(0.95, 0.98, 1.0), a_d, 0.30) * core_beam * (m * 0.68 + ub * 0.45);
 
+    // Lock + music: every bass beat puffs lit smoke off the whole length of the beam; it drifts
+    // out to both sides and thins away. The held bass leaves a faint haze, the light follows
+    // the music level.
+    if (m > 0.02 && abs(d_main) < 0.30 && beam_len > 0.001) {
+        float ad = abs(d_main);
+        float smoke = 0.0;
+        for (int j = 0; j < 4; j++) {
+            float age = j == 0 ? u_beats.x : (j == 1 ? u_beats.y : (j == 2 ? u_beats.z : u_beats.w));
+            if (age > 2.6) continue;
+            float front = age * 0.075;
+            float w = 0.012 + 0.045 * age;
+            float q2 = (ad - front) / w;
+            float puff = noise(vec2(along * 7.0 - age * 0.4, ad * 22.0 - age * 2.2 + float(j) * 5.3));
+            smoke += fast_exp_neg(q2 * q2) * (0.35 + 0.9 * puff) * exp(-age * 1.25)
+                   * smoothstep(0.0, 0.08, age);
+        }
+        float haze = ab * fast_exp_neg(ad / 0.018) * noise(vec2(along * 9.0 - u_time * 0.25, ad * 30.0));
+        float amount = (smoke + 0.6 * haze) * audio_vis() * smoothstep(0.02, 0.6, m) * beam_len;
+        vec3 smoke_col = mix(mix(vec3(0.80, 0.86, 1.0), a_d, 0.45), mix(a_d, b_d, 0.5), clamp(ad * 6.0, 0.0, 1.0));
+        col += smoke_col * amount * (0.10 + 0.55 * al);
+    }
+
     // Lock: dust motes drifting through the beam, flaring in the colour of the band they cross.
     if (m > 0.02 && abs(d_main) < 0.16) {
         float cell = 0.045;
