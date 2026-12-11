@@ -326,6 +326,29 @@ impl WinSysroot {
                 };
             }
         }
+        // Folders like Downloads or Documents are links from C:\users\<name> to the Linux home:
+        // a file there must keep its C: path, or Wine names it \\?\unix\... and installers
+        // that reopen themselves fail.
+        let users = self.drive_c().join("users");
+        for user in fs::read_dir(&users).into_iter().flatten().flatten() {
+            for entry in fs::read_dir(user.path()).into_iter().flatten().flatten() {
+                let link = entry.path();
+                if !fs::symlink_metadata(&link).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+                    continue;
+                }
+                let Ok(target) = fs::canonicalize(&link) else { continue };
+                if let Ok(rel) = canonical.strip_prefix(&target) {
+                    let mut parts = vec![
+                        "C:".to_string(),
+                        "users".to_string(),
+                        user.file_name().to_string_lossy().into_owned(),
+                        entry.file_name().to_string_lossy().into_owned(),
+                    ];
+                    parts.extend(rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()));
+                    return Some(parts.join("\\"));
+                }
+            }
+        }
         None
     }
 
@@ -1281,6 +1304,22 @@ mod tests {
         assert_eq!(
             items[0].target_hint.as_deref(),
             Some(r"C:\Program Files\Image-Line\FL Studio 2026\FL64.exe")
+        );
+    }
+
+    #[test]
+    fn linked_user_folder_keeps_c_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sys = WinSysroot::new(tmp.path().join("favoros"), "User");
+        let home = tmp.path().join("home/Downloads");
+        fs::create_dir_all(&home).unwrap();
+        fs::write(home.join("setup.exe"), b"MZ").unwrap();
+        let user = sys.drive_c().join("users/User");
+        fs::create_dir_all(&user).unwrap();
+        std::os::unix::fs::symlink(&home, user.join("Downloads")).unwrap();
+        assert_eq!(
+            sys.linux_to_win(&home.join("setup.exe")).as_deref(),
+            Some("C:\\users\\User\\Downloads\\setup.exe")
         );
     }
 }
