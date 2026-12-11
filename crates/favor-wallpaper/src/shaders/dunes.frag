@@ -92,7 +92,7 @@ void main() {
             float speed = i == 0 ? 0.018 : i == 1 ? -0.024 : i == 2 ? 0.030 : i == 3 ? -0.036 : 0.044;
 
             // The bass speeds the dunes along (the near ones more), without jumps.
-            float x = uv.x * freq + (t * wind_t + u_bass_time * (10.0 + 14.0 * k) * (1.0 - 0.88 * m)) * speed + fi * 1.7;
+            float x = uv.x * freq + (t * wind_t + u_bass_time * (10.0 + 14.0 * k)) * speed + fi * 1.7;
             float ridge = base + amp * (sin(x) * 0.68 + sin(x * 2.25 + 1.3) * 0.26 + sin(x * 4.8 - 0.6) * 0.06);
             float dy = uv.y - ridge;
             float cover = smoothstep(-aa, aa, dy);
