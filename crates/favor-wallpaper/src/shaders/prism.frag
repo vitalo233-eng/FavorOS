@@ -45,7 +45,11 @@ void main() {
     col += mix(accent_for_light(a_d), mix(vec3(0.74, 0.84, 1.0), a_d, 0.55), dark_mix) * bevel * (1.0 + 0.5 * ub);
 
     float center_off = mix(0.54, 0.72, m);
-    float spread = mix(0.044, 0.0012, m) * (1.0 + 0.14 * ub + 0.75 * ab * (1.0 - m));
+    // Fan: the held bass opens the spectrum (100 %); each beat kicks it to 150 % and it springs
+    // straight back to the held level, or closes further when the bass stops.
+    float kick = smoothstep(0.0, 0.04, u_beats.x) * exp(-u_beats.x * 7.0);
+    float fan = ab * (1.0 + 0.5 * kick * audio_vis());
+    float spread = mix(0.044, 0.0012, m) * (1.0 + 0.14 * ub + 0.75 * fan * (1.0 - m));
     float al = audio_level();
     float vis = audio_vis() * (1.0 - 0.8 * m);
     float beam_s = uv.y + 0.18 * uv.x;
