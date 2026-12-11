@@ -4334,6 +4334,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         });
         crate::user_sessions::unregister_self();
+        crate::user_sessions::register_free();
         let _ = favor_config::users::set_session_login(self.wm.config_root(), None);
         crate::state::STARTUP_LOCK.store(true, Ordering::Relaxed);
         self.lock_builtin_session();
@@ -4348,7 +4349,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     pub fn reset_lock_screen_to_own_person(&mut self) {
-        self.reset_lock_screen(true);
+        // Nobody signed in here (sign-in list): it stays a list.
+        let signed = !crate::state::STARTUP_LOCK.load(Ordering::Relaxed);
+        self.reset_lock_screen(signed);
     }
 
     /// `own_person`: show this desktop's person; otherwise the list of everyone.
@@ -8684,7 +8687,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
                 match action {
                     LockAction::Unlocked => {
-                        self.unlock_builtin_session();
+                        // Their desktop may be running on another terminal already.
+                        match favor_config::session_account().map(|a| a.0) {
+                            Some(l) if crate::user_sessions::find_other(&l).is_some() => {
+                                self.switch_session_user(Some(l));
+                            }
+                            _ => self.unlock_builtin_session(),
+                        }
                     }
                     LockAction::OpenPowerMenu => {
                         self.open_power_menu();

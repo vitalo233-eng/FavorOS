@@ -90,6 +90,7 @@ pub fn register_self() {
     let token = std::env::var("FAVOR_REMOTE_BRIDGE_TOKEN").unwrap_or_else(|_| "-".into());
     let _ = fs::create_dir_all(REG_DIR);
     let _ = fs::set_permissions(REG_DIR, fs::Permissions::from_mode(0o700));
+    clear_free();
     let path = Path::new(REG_DIR).join(safe(&login));
     let tmp = path.with_extension("tmp");
     let body = format!("{} {vt} {runtime} {port} {token}\n", std::process::id());
@@ -141,7 +142,7 @@ pub fn unlock(entry: &Entry) {
 /// Moves the screen to `login`'s desktop, starting it on a free terminal when they have none.
 /// `own_vt`: this desktop's terminal (the new one returns there when it ends).
 pub fn switch_to(login: &str, own_vt: Option<u32>) -> bool {
-    if let Some(e) = find(login) {
+    if let Some(e) = find(login).or_else(|| find_free(login)) {
         unlock(&e);
         activate_vt(e.vt);
         return true;
@@ -261,4 +262,49 @@ pub fn unregister_self() {
             let _ = fs::remove_file(path);
         }
     }
+}
+
+const FREE: &str = ".free";
+
+/// A desktop on a real screen showing its sign-in list (nobody signed in): it belongs to the
+/// computer's default person, so signing them in elsewhere brings them here instead.
+pub fn register_free() {
+    if !ON_SCREEN.load(std::sync::atomic::Ordering::Relaxed) || std::env::var_os("FAVOR_SESSION_USER").is_some() {
+        return;
+    }
+    let Some((login, ..)) = favor_config::session_account() else { return };
+    let Some(vt) = active_vt() else { return };
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into());
+    let _ = fs::create_dir_all(REG_DIR);
+    let _ = fs::set_permissions(REG_DIR, fs::Permissions::from_mode(0o700));
+    let _ = fs::write(Path::new(REG_DIR).join(FREE), format!("{} {vt} {runtime} {login}\n", std::process::id()));
+}
+
+fn clear_free() {
+    let path = Path::new(REG_DIR).join(FREE);
+    if fs::read_to_string(&path).is_ok_and(|r| r.split_whitespace().next() == Some(&std::process::id().to_string())) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn find_free(login: &str) -> Option<Entry> {
+    let raw = fs::read_to_string(Path::new(REG_DIR).join(FREE)).ok()?;
+    let f: Vec<&str> = raw.split_whitespace().collect();
+    let pid: i32 = f.first()?.parse().ok()?;
+    if f.get(3) != Some(&login) || pid == std::process::id() as i32 || !alive(pid) {
+        return None;
+    }
+    Some(Entry {
+        login: login.to_string(),
+        pid,
+        vt: f.get(1)?.parse().ok()?,
+        runtime: PathBuf::from(f.get(2)?),
+        port: None,
+        token: None,
+    })
+}
+
+/// `login`'s desktop when it is another one than this.
+pub fn find_other(login: &str) -> Option<Entry> {
+    find(login).filter(|e| e.pid != std::process::id() as i32)
 }

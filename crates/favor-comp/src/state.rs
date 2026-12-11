@@ -1207,7 +1207,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let root = self.wm.config_root().to_path_buf();
         let target = login.unwrap_or_else(|| favor_config::users::primary_login(&root));
         let own = favor_config::session_account().map(|a| a.0);
-        if own.as_deref() == Some(target.as_str()) {
+        // Already signed in at another desktop: go there (this one stays as it is).
+        let elsewhere = crate::user_sessions::find_other(&target).is_some();
+        if own.as_deref() == Some(target.as_str()) && !elsewhere {
             self.unlock_builtin_session();
             return;
         }

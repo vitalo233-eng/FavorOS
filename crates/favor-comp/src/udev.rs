@@ -981,6 +981,9 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
         state.run_autostart_once();
         crate::user_sessions::ON_SCREEN.store(true, std::sync::atomic::Ordering::Relaxed);
         crate::user_sessions::register_self();
+        if crate::state::STARTUP_LOCK.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::user_sessions::register_free();
+        }
         // A desktop started by a user switch comes in from black, like the one it replaced.
         if std::env::var_os("FAVOR_SESSION_VT").is_some() {
             crate::user_sessions::set_switch_fade(1.0);
