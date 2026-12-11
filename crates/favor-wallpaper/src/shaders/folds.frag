@@ -76,13 +76,8 @@ void main() {
                    + 0.055 * wave_amp * sin(x * (1.15 + k * 0.45) + t * (1.0 + 0.35 * k) + fi * 1.9)
                    + 0.018 * wave_amp * sin(x * 3.4 - t * 0.75 + fi)
                    + ripple;
-        // Music: each sheet rises with the loudness of its own band: lower sheets the bass,
-        // middle ones the mids, upper ones the highs.
-        float w_b = 1.0 - smoothstep(0.15, 0.5, k);
-        float w_h = smoothstep(0.5, 0.85, k);
-        float w_m = 1.0 - w_b - w_h;
-        float band = w_b * ab + w_m * am + w_h * ah;
-        edge -= (1.0 - 0.8 * m) * band * 0.07;
+        // Music: the bass tosses every sheet up.
+        edge -= (1.0 - 0.8 * m) * ab * 0.06;
 
         float dy = uv.y - edge;
         if (dy < -0.16) continue;
