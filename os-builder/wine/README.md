@@ -25,6 +25,7 @@ It installs into `build/wine-favor/opt/wine-stable` (the same place as WineHQ's 
 | `patches/0008-ntoskrnl-ndis-ks-services` — kernel services `ndis.sys` and `ks.sys` (LiberNT, standard driver set) import that Wine only stubbed: interlocked lists, rundown protection, `ExQueueWorkItem`, KS object security, device interface registry keys, `KeNumberProcessors`; interrupts and DMA answer "not supported" | FavorOS | LGPL-2.1-or-later |
 | `patches/0009-ntoskrnl-portcls-services` — `MmAllocatePagesForMdl`/`MmFreePagesFromMdl` (Wine: always fails / stub) and `KeStallExecutionProcessor` for `portcls.sys` | FavorOS | LGPL-2.1-or-later |
 | `patches/0010-ntoskrnl-winusb-link-fixes` — drops `IoBuildPartialMdl`/`IoInvalidateDeviceState` defined twice (0003 and 0006), `NtCreateKey` for `ZwCreateKey`, unused GUID in winusb | FavorOS | LGPL-2.1-or-later |
+| `patches/0011-win32u-display-settings-logpixels` — `EnumDisplaySettings` reports the system DPI in `dmLogPixels` (Wine: 0); Bloody WorkShop otherwise says the display scaling changed and asks for a restart | FavorOS | LGPL-2.1-or-later |
 | `patches/0001-ntdll-server-file-process-ids` — which processes hold a file open (`FileProcessIdsUsingFileInformation`, used by the Restart Manager and installers) | FavorOS | LGPL-2.1-or-later |
 
 Wine's LGPL allows combining with GPL-3.0 code; the DLLs taken from LiberNT stay GPL-3.0-or-later
