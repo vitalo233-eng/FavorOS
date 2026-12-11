@@ -50,11 +50,13 @@ void main() {
     // Music: the sun bobs up and grows with the bass, its glow follows the level.
     float al = audio_level();
     float calm_m = 1.0 - m;
-    vec2 sun_pos = vec2(0.70, mix(0.31, 0.42, m) - ub * 0.035 - 0.07 * ab * calm_m);
+    // Only the sun bobs: the moon (dark theme or lock) stays put.
+    float bob = calm_m * (1.0 - u_dark);
+    vec2 sun_pos = vec2(0.70, mix(0.31, 0.42, m) - ub * 0.035 - 0.07 * ab * bob);
     vec2 sd = vec2((uv.x - sun_pos.x) * aspect, uv.y - sun_pos.y);
     float sd2 = dot(sd, sd);
     float sdist = sqrt(sd2);
-    float srad = mix(0.056, 0.042, m) * (1.0 + 0.30 * ab * calm_m);
+    float srad = mix(0.056, 0.042, m) * (1.0 + 0.30 * ab * bob);
     float disc = 1.0 - smoothstep(srad - px * 1.2, srad + px * 1.2, sdist);
     float glow = fast_exp_neg(sd2 * mix(22.0, 36.0, m) / (1.0 + 1.2 * al * calm_m));
     col += sun * (glow * mix(0.45, 0.24, dark_mix) * (1.0 - 0.35 * m + 0.40 * ub + 1.2 * al * calm_m)
@@ -90,7 +92,7 @@ void main() {
             float speed = i == 0 ? 0.018 : i == 1 ? -0.024 : i == 2 ? 0.030 : i == 3 ? -0.036 : 0.044;
 
             // The bass speeds the dunes along (the near ones more), without jumps.
-            float x = uv.x * freq + (t * wind_t + u_bass_time * (3.0 + 5.0 * k) * (1.0 - 0.88 * m)) * speed + fi * 1.7;
+            float x = uv.x * freq + (t * wind_t + u_bass_time * (10.0 + 14.0 * k) * (1.0 - 0.88 * m)) * speed + fi * 1.7;
             float ridge = base + amp * (sin(x) * 0.68 + sin(x * 2.25 + 1.3) * 0.26 + sin(x * 4.8 - 0.6) * 0.06);
             float dy = uv.y - ridge;
             float cover = smoothstep(-aa, aa, dy);
