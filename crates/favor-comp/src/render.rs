@@ -4238,6 +4238,9 @@ where
         // fade follows the overview's progress too: windows shrink towards their overview places
         // and dissolve, and come back the same way when the menu closes — never cut in one frame.
         let windows_alpha = (1.0 - apps_progress * progress).clamp(0.0, 1.0) as f32;
+        // Minimized windows are not on screen: opening straight into the app grid must not fly
+        // them out of the dock just to fade them away again.
+        let minimized_alpha = windows_alpha * (1.0 - apps_progress).clamp(0.0, 1.0) as f32;
         if windows_alpha > 0.004 {
             let active_ws = wm.workspaces.active();
             let drag_vis = builtin_shell.overview_drag_visual();
@@ -4412,13 +4415,13 @@ where
                         target_global,
                         win.minimized,
                         progress,
-                        windows_alpha,
+                        if win.minimized { minimized_alpha } else { windows_alpha },
                     );
                     if transform.alpha <= 0.004 {
                         continue;
                     }
                     if win.minimized {
-                        let badge_alpha = overview_minimized_badge_alpha(progress, windows_alpha);
+                        let badge_alpha = overview_minimized_badge_alpha(progress, minimized_alpha);
                         push_minimized_overview_window(
                             &mut elements,
                             renderer,
