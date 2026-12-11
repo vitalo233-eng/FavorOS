@@ -72,16 +72,13 @@ void main() {
         float desk_base = -0.06 + fi * 0.145 + 0.19 * uv.x;
         float lock_base = 0.44 + fi * 0.072 + 0.26 * uv.x;
         float ripple = ub * 0.028 * sin(uv.x * 5.2 - k * 3.1 + 1.2);
+        // Music: the bass speeds up each sheet's motion, every sheet by its own random amount.
+        float ts = t + u_bass_time * (0.6 + 2.4 * hash12(vec2(fi * 7.3, 4.1)));
         float edge = mix(desk_base, lock_base, m)
-                   + 0.055 * wave_amp * sin(x * (1.15 + k * 0.45) + t * (1.0 + 0.35 * k) + fi * 1.9)
-                   + 0.018 * wave_amp * sin(x * 3.4 - t * 0.75 + fi)
+                   + 0.055 * wave_amp * sin(x * (1.15 + k * 0.45) + ts * (1.0 + 0.35 * k) + fi * 1.9)
+                   + 0.018 * wave_amp * sin(x * 3.4 - ts * 0.75 + fi)
                    + ripple;
-        // Music: the bass tosses every sheet up, each with its own strength that keeps drifting
-        // at random (smoothly, so nothing snaps).
-        float r0 = hash12(vec2(fi * 7.3, floor(t * 0.7)));
-        float r1 = hash12(vec2(fi * 7.3, floor(t * 0.7) + 1.0));
-        float toss = mix(r0, r1, smoothstep(0.0, 1.0, fract(t * 0.7)));
-        edge -= (1.0 - 0.8 * m) * ab * (0.015 + 0.085 * toss);
+
 
         float dy = uv.y - edge;
         if (dy < -0.16) continue;

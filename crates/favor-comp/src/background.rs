@@ -85,7 +85,10 @@ pub const AUDIO_UNIFORM: &str = "u_audio";
 /// `vec4` ages (seconds) of the last four bass beats, newest first; 99 = none.
 pub const BEATS_UNIFORM: &str = "u_beats";
 /// Audio uniforms when there is no music: zero bands, no beats.
-pub const NO_AUDIO: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 99.0, 99.0, 99.0, 99.0];
+/// `float` bass-weighted clock: seconds of music time integrated over the bass level, so shaders
+/// can speed motion up with the bass without any jump.
+pub const BASS_TIME_UNIFORM: &str = "u_bass_time";
+pub const NO_AUDIO: [f32; 9] = [0.0, 0.0, 0.0, 0.0, 99.0, 99.0, 99.0, 99.0, 0.0];
 /// Hard ceiling for decoded static wallpaper textures (4K UHD).
 pub const MAX_DECODE_WIDTH: u32 = 3840;
 pub const MAX_DECODE_HEIGHT: u32 = 2160;
@@ -847,6 +850,7 @@ pub struct WallpaperManager {
     /// the detector is armed for the next beat.
     beat_times: [f32; 4],
     bass_slow: f32,
+    bass_time: f32,
     beat_armed: bool,
 
     decode_gen: u64,
@@ -929,6 +933,7 @@ impl WallpaperManager {
             audio_vel: [0.0; 4],
             beat_times: [-1.0e4; 4],
             bass_slow: 0.0,
+            bass_time: 0.0,
             beat_armed: true,
             decode_gen: 0,
             decode_in_flight: None,
@@ -1244,11 +1249,11 @@ impl WallpaperManager {
 
     /// Current smoothed audio bands passed to live wallpaper shaders.
     /// `u_audio` bands followed by `u_beats` ages.
-    fn audio_uniform(&self) -> [f32; 8] {
+    fn audio_uniform(&self) -> [f32; 9] {
         let b = self.audio_bands.as_array();
         let age = |t: f32| (self.live_time - t).clamp(0.0, 99.0);
         let a = self.beat_times.map(age);
-        [b[0], b[1], b[2], b[3], a[0], a[1], a[2], a[3]]
+        [b[0], b[1], b[2], b[3], a[0], a[1], a[2], a[3], self.bass_time]
     }
 
     pub fn audio_bands(&self) -> AudioBands {
@@ -1427,6 +1432,7 @@ impl WallpaperManager {
             // Bass beats: a rise well above the recent bass average (armed again once it falls
             // back), at most one per 0.16 s.
             let b = next_audio.bass;
+            self.bass_time += b * dt_secs;
             self.bass_slow += (b - self.bass_slow) * (1.0 - (-dt_secs / 0.5).exp());
             let since = self.live_time - self.beat_times[0];
             if self.beat_armed && b > 0.18 && b - self.bass_slow > 0.08 && since > 0.16 {
@@ -2080,7 +2086,14 @@ impl WallpaperManager {
         let unlock_breath = if lock_override.is_some() { 0.0 } else { self.unlock_breath };
         let unlock_burst = if lock_override.is_some() { 0.0 } else { self.unlock_burst };
         let view_w = if lock_override.is_some() { [1.0, 0.0, 0.0] } else { self.view_w };
-        let audio = if lock_override.is_some() { NO_AUDIO } else { self.audio_uniform() };
+        let audio = if lock_override.is_some() {
+            // Keep the bass clock so motion does not jump; just no bands or beats.
+            let mut a = NO_AUDIO;
+            a[8] = self.bass_time;
+            a
+        } else {
+            self.audio_uniform()
+        };
         // Offscreen draw is painter's order (bottom-to-top): previous first, then current on top.
         if has_prev {
             if let Some(prev) = self.previous.as_ref() {
@@ -2581,7 +2594,7 @@ fn push_gles_layer_elements<R>(
     unlock_burst: f32,
     view_w: [f32; 3],
     accent: [f32; 3],
-    audio: [f32; 8],
+    audio: [f32; 9],
     alpha: f32,
     opaque: bool,
     img_program: &GlesTexProgram,
@@ -2769,7 +2782,7 @@ fn draw_layer_into_frame(
     unlock_burst: f32,
     view_w: [f32; 3],
     accent: [f32; 3],
-    audio: [f32; 8],
+    audio: [f32; 9],
     alpha: f32,
     live_prog: Option<&smithay::backend::renderer::gles::GlesPixelProgram>,
     img_prog: Option<&GlesTexProgram>,
@@ -2877,6 +2890,7 @@ pub(crate) fn wallpaper_uniform_names() -> Vec<UniformName<'static>> {
     names.push(UniformName::new(ACCENT_UNIFORM, UniformType::_3f));
     names.push(UniformName::new(AUDIO_UNIFORM, UniformType::_4f));
     names.push(UniformName::new(BEATS_UNIFORM, UniformType::_4f));
+    names.push(UniformName::new(BASS_TIME_UNIFORM, UniformType::_1f));
     names
 }
 
@@ -2889,7 +2903,7 @@ pub(crate) fn build_wallpaper_uniforms(params: &WallpaperParams) -> Vec<Uniform<
 /// Build the full uniform list including `u_audio` `(level, bass, mid, high)`.
 pub(crate) fn build_wallpaper_uniforms_with_audio(
     params: &WallpaperParams,
-    audio: [f32; 8],
+    audio: [f32; 9],
 ) -> Vec<Uniform<'static>> {
     let mut uniforms: Vec<Uniform<'static>> = UNIFORMS
         .iter()
@@ -2899,6 +2913,7 @@ pub(crate) fn build_wallpaper_uniforms_with_audio(
     uniforms.push(Uniform::new(ACCENT_UNIFORM, params.accent));
     uniforms.push(Uniform::new(AUDIO_UNIFORM, [audio[0], audio[1], audio[2], audio[3]]));
     uniforms.push(Uniform::new(BEATS_UNIFORM, [audio[4], audio[5], audio[6], audio[7]]));
+    uniforms.push(Uniform::new(BASS_TIME_UNIFORM, audio[8]));
     uniforms
 }
 
@@ -3632,7 +3647,7 @@ mod tests {
             accent: coral,
             ..WallpaperParams::default()
         };
-        let uniforms = build_wallpaper_uniforms_with_audio(&params, [0.4, 0.6, 0.3, 0.2, 99.0, 99.0, 99.0, 99.0]);
+        let uniforms = build_wallpaper_uniforms_with_audio(&params, [0.4, 0.6, 0.3, 0.2, 99.0, 99.0, 99.0, 99.0, 0.0]);
         let accent_uniform = uniforms
             .iter()
             .find(|u| u.name == ACCENT_UNIFORM)
@@ -3643,7 +3658,7 @@ mod tests {
             .find(|u| u.name == AUDIO_UNIFORM)
             .expect("build_wallpaper_uniforms must pass u_audio");
         assert_eq!(audio_uniform.name, AUDIO_UNIFORM);
-        assert_eq!(uniforms.len(), UNIFORMS.len() + 3);
+        assert_eq!(uniforms.len(), UNIFORMS.len() + 4);
     }
 
     #[test]

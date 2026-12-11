@@ -16,6 +16,7 @@ uniform float u_overview; // 0..1 overview look (the wallpaper recedes, muted, v
 uniform float u_menu;     // 0..1 app-menu look (frosted glass leaning in, accent-lit)
 uniform vec4 u_audio;     // (level, bass, mid, high) smoothed 0..1; all 0 when silent/off
 uniform vec4 u_beats;     // ages (s) of the last four bass beats, newest first; 99 = none
+uniform float u_bass_time; // seconds integrated over the bass level (grows only with bass)
 #if defined(DEBUG_FLAGS)
 uniform float tint;
 #endif
