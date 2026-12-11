@@ -21,6 +21,7 @@ export struct DockPreviewItem {
 }
 
 export component DockPreview inherits Glass {
+    follow-transparency: true;
     in property <[DockPreviewItem]> items;
     in property <bool> vertical: false;
     in property <int> overflow-count: 0;

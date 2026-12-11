@@ -2673,8 +2673,8 @@ mod tests {
 
         // Verify the bottom footer area inside the glass card is opaque (not clipped off).
         assert!(
-            footer_alpha >= 240,
-            "expected footer inside ControlCenter to be unclipped (alpha >= 240), got {footer_alpha}"
+            footer_alpha >= 120,
+            "expected footer inside ControlCenter to be unclipped (glass alpha >= 120), got {footer_alpha}"
         );
 
         // Removing dynamic rows (backlight, keyboard backlight, VPN, battery) shrinks the layer.
@@ -2796,14 +2796,14 @@ mod tests {
         assert_eq!(cal.viewed_year_month(), (y0, m0));
         update_timers_and_animations();
         let cal_frame = cal.render_software_if_needed().expect("calendar frame");
-        // Verify nearly opaque background (>= 0.94 => alpha >= 240) inside the popover body
-        // when rendered without compositor blur.
+        // The popover body is drawn (glass follows Settings → Window transparency, so it is
+        // translucent but never empty).
         let sample_x = (POPOVER_PAD_X as usize) + 60;
         let sample_y = (POPOVER_PAD_TOP as usize) + 60;
         let alpha = cal_frame.rgba[(sample_y * cal_frame.width as usize + sample_x) * 4 + 3];
         assert!(
-            alpha >= 240,
-            "expected calendar popover background alpha >= 240 without blur, got {alpha}"
+            alpha >= 120,
+            "expected calendar popover glass alpha >= 120, got {alpha}"
         );
 
         let mut osd = OsdLayer::new_software(1280, 720, 1.0, &settings).expect("osd");

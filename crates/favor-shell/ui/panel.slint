@@ -48,7 +48,11 @@ export component Panel inherits Rectangle {
     out property <length> power-btn-x: right-box.x + pwr-btn.x;
     out property <length> power-btn-w: pwr-btn.width;
     height: 34px;
-    background: Theme.dark ? #070C18A8 : #F4F7FDB8;
+    // Follows Settings → Window transparency, over the compositor's blurred-wallpaper frost.
+    property <int> glass-level: Theme.high-contrast ? 0 : Theme.window-transparency;
+    background: Theme.dark
+        ? (glass-level <= 0 ? #070C18A8 : glass-level == 1 ? #070C1880 : #070C1852)
+        : (glass-level <= 0 ? #F4F7FDB8 : glass-level == 1 ? #F4F7FD94 : #F4F7FD5C);
     Rectangle {
         y: parent.height - 1px;
         height: 1px;

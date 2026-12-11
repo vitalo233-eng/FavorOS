@@ -61,6 +61,8 @@ pub struct ShellTheme {
     pub animations: bool,
     pub high_contrast: bool,
     pub large_text: bool,
+    /// Effective "Window transparency" level (0 off, 1 light, 2 strong): shell glass follows it.
+    pub glass: u8,
 }
 
 impl ShellTheme {
@@ -72,6 +74,7 @@ impl ShellTheme {
             animations: settings.appearance.animations,
             high_contrast: settings.accessibility.high_contrast,
             large_text: settings.accessibility.large_text,
+            glass: settings.appearance.effective_window_transparency(),
         }
     }
 
@@ -100,6 +103,10 @@ pub fn apply_theme_to_global(theme: &ui::Theme<'_>, spec: ShellTheme) -> bool {
     }
     if theme.get_high_contrast() != spec.high_contrast {
         theme.set_high_contrast(spec.high_contrast);
+        changed = true;
+    }
+    if theme.get_window_transparency() != i32::from(spec.glass) {
+        theme.set_window_transparency(i32::from(spec.glass));
         changed = true;
     }
     let ts = if spec.large_text { 1.2 } else { 1.0 };

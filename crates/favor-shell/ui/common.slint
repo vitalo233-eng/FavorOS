@@ -119,8 +119,14 @@ export global ShellState {
 export component Glass inherits Rectangle {
     in property <float> strength: 1.0;
     in property <bool> opaque-without-blur: false;
-    property <float> dark-alpha: (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.72 * strength)) : min(1.0, 0.72 * strength);
-    property <float> light-alpha: (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.78 * strength)) : min(1.0, 0.78 * strength);
+    // Shell surfaces (top bar, dock, popovers) follow Settings → Window transparency, over
+    // the compositor's blurred-wallpaper frost: off = nearly solid, light, strong.
+    in property <bool> follow-transparency: false;
+    property <int> level: Theme.high-contrast ? 0 : Theme.window-transparency;
+    property <float> dark-alpha: follow-transparency ? (level <= 0 ? 0.96 : level == 1 ? 0.58 : 0.32)
+        : (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.72 * strength)) : min(1.0, 0.72 * strength);
+    property <float> light-alpha: follow-transparency ? (level <= 0 ? 0.96 : level == 1 ? 0.64 : 0.36)
+        : (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.78 * strength)) : min(1.0, 0.78 * strength);
     background: Theme.dark ? (#0B1222).transparentize(1 - dark-alpha) : (#F8FAFF).transparentize(1 - light-alpha);
     border-width: 1px;
     border-color: Theme.dark ? #FFFFFF1F : #FFFFFF99;

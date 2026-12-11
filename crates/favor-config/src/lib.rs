@@ -218,8 +218,8 @@ pub fn window_bg_opacity(level: u8, dark: bool) -> f32 {
         (0, _) => 1.0,
         (1, true) => 0.72,
         (1, false) => 0.78,
-        (_, true) => 0.55,
-        (_, false) => 0.62,
+        (_, true) => 0.45,
+        (_, false) => 0.52,
     }
 }
 
@@ -1654,7 +1654,7 @@ mod tests {
         for l in 0..=2 {
             for d in [false, true] {
                 let o = window_bg_opacity(l, d);
-                assert!((0.5..=1.0).contains(&o), "readability floor: {l} {d} {o}");
+                assert!((0.45..=1.0).contains(&o), "readability floor: {l} {d} {o}");
             }
         }
 

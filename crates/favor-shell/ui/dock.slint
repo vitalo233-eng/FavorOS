@@ -47,6 +47,7 @@ export component Dock inherits Rectangle {
     height: root.vertical ? (base-span + 2 * pad + icon-size * 2) : (icon-size * magnification + 2 * pad + 6px);
 
     if !root.vertical: Glass {
+        follow-transparency: true;
         x: (parent.width - self.width) / 2;
         width: max(0px, row.preferred-width - root.gap) + 2 * root.pad;
         y: parent.height - self.height;
@@ -54,6 +55,7 @@ export component Dock inherits Rectangle {
         border-radius: 22px;
     }
     if root.vertical: Glass {
+        follow-transparency: true;
         x: root.position == 1 ? 0px : parent.width - self.width;
         width: root.icon-size + 2 * root.pad + 6px;
         y: (parent.height - self.height) / 2;

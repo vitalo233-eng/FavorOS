@@ -17,7 +17,7 @@ export global Theme {
     in-out property <int> window-transparency: 0;
     out property <float> window-opacity: high-contrast || window-transparency <= 0 ? 1.0
         : window-transparency == 1 ? (dark ? 0.72 : 0.78)
-        : (dark ? 0.55 : 0.62);
+        : (dark ? 0.45 : 0.52);
     out property <bool> glass: window-opacity < 0.999;
 
     // Surfaces (window background → cards → raised elements), toned by the accent colour: a

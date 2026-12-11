@@ -301,6 +301,12 @@ enum LayerBacking {
 }
 
 impl LayerBacking {
+    fn logical_rect(&self) -> Rectangle<i32, Logical> {
+        match self {
+            Self::Gles { logical_rect, .. } | Self::Software { logical_rect, .. } => *logical_rect,
+        }
+    }
+
     fn new_gles(context_id: ContextId<GlesTexture>, logical_rect: Rectangle<i32, Logical>) -> Self {
         Self::Gles {
             id: Id::new(),
@@ -689,6 +695,7 @@ pub struct BuiltinShell {
     theme_animations: bool,
     theme_high_contrast: bool,
     theme_large_text: bool,
+    theme_glass: u8,
     accent_initialized: bool,
     accent_from: [u8; 3],
     accent_to: [u8; 3],
@@ -862,6 +869,7 @@ impl BuiltinShell {
             theme_animations: true,
             theme_high_contrast: false,
             theme_large_text: false,
+            theme_glass: 0,
             accent_initialized: false,
             accent_from: favor_shell::accent_rgb(favor_config::Accent::default()),
             accent_to: favor_shell::accent_rgb(favor_config::Accent::default()),
@@ -1498,6 +1506,7 @@ impl BuiltinShell {
         self.theme_animations = settings.appearance.animations;
         self.theme_high_contrast = settings.accessibility.high_contrast;
         self.theme_large_text = settings.accessibility.large_text;
+        self.theme_glass = settings.appearance.effective_window_transparency();
 
         if !self.accent_initialized {
             self.accent_initialized = true;
@@ -1534,6 +1543,7 @@ impl BuiltinShell {
             animations: self.theme_animations,
             high_contrast: self.theme_high_contrast,
             large_text: self.theme_large_text,
+            glass: self.theme_glass,
         };
         self.apply_theme_to_all_layers(spec)
     }
@@ -1562,6 +1572,7 @@ impl BuiltinShell {
             animations: self.theme_animations,
             high_contrast: self.theme_high_contrast,
             large_text: self.theme_large_text,
+            glass: self.theme_glass,
         };
         progressed |= self.apply_theme_to_all_layers(spec);
         progressed
@@ -3251,6 +3262,28 @@ impl BuiltinShell {
             }
         }
         out
+    }
+
+    /// Top bar glass rectangle (output-local logical) for the frosted underlay.
+    pub fn top_bar_glass_rect(&self, output: &Output, primary_name: Option<&str>) -> Option<Rectangle<f64, Logical>> {
+        if self.installer_mode || !self.is_panel_output(output, primary_name) {
+            return None;
+        }
+        let r = self.top_bar_backing.as_ref()?.logical_rect();
+        Some(Rectangle::new(r.loc.to_f64(), r.size.to_f64()))
+    }
+
+    /// Dock glass rectangle (output-local logical, following its slide) for the frosted underlay.
+    pub fn dock_glass_rect(&self, output: &Output, primary_name: Option<&str>) -> Option<Rectangle<f64, Logical>> {
+        if self.installer_mode || !self.is_panel_output(output, primary_name) || self.dock_fully_hidden() {
+            return None;
+        }
+        let r = self.dock.as_ref()?.resting_rect();
+        let slide = self.dock_slide_offset();
+        Some(Rectangle::new(
+            Point::from((f64::from(r.x) + f64::from(slide.x), f64::from(r.y) + f64::from(slide.y))),
+            Size::from((f64::from(r.w), f64::from(r.h))),
+        ))
     }
 
     /// Produces the render element for the volume/brightness OSD above the dock.

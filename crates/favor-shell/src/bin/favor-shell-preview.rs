@@ -296,6 +296,7 @@ fn render_dock_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error>>
             animations: false,
             high_contrast: false,
             large_text: false,
+            glass: 2,
         };
         let _ = favor_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
         ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
@@ -431,6 +432,7 @@ fn render_screenshot_previews(out: &Path) -> Result<usize, Box<dyn std::error::E
             animations: false,
             high_contrast: false,
             large_text: false,
+            glass: 2,
         };
         let _ = favor_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
         ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
@@ -1014,6 +1016,7 @@ fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error
             animations: false,
             high_contrast: false,
             large_text: false,
+            glass: 2,
         };
         let _ = favor_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
 
@@ -1038,6 +1041,7 @@ fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error
         animations: false,
             high_contrast: false,
             large_text: false,
+            glass: 2,
     };
     let _ = favor_shell::apply_theme_to_global(&ui.global::<Theme>(), coral);
     ui.set_wallpaper(Image::load_from_path(&out.join("aurora-coral.png")).unwrap_or_default());
@@ -1061,6 +1065,7 @@ fn render_accent_previews(out: &Path) -> Result<usize, Box<dyn std::error::Error
         animations: false,
             high_contrast: false,
             large_text: false,
+            glass: 2,
     };
     let _ = favor_shell::apply_theme_to_global(&ui.global::<Theme>(), violet);
     ui.set_overview_open(false);
@@ -1385,6 +1390,7 @@ fn render_desktop_previews(out: &Path) -> Result<usize, Box<dyn std::error::Erro
             animations: false,
             high_contrast: false,
             large_text: false,
+            glass: 2,
         };
         let _ = favor_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
         ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });
@@ -1696,6 +1702,7 @@ fn render_quick_settings_previews(out: &Path) -> Result<usize, Box<dyn std::erro
             animations: false,
             high_contrast: false,
             large_text: false,
+            glass: 2,
         };
         let _ = favor_shell::apply_theme_to_global(&ui.global::<Theme>(), theme);
         ui.set_wallpaper(if dark { wp_dark.clone() } else { wp_light.clone() });

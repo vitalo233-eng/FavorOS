@@ -3848,9 +3848,6 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
-/// Strength of the blurred-wallpaper frost under the Control Center and calendar popovers.
-const POPOVER_FROST: f32 = 0.8;
-
 fn output_elements_base<R>(
     output: &Output,
     space: &Space<WindowElement>,
@@ -4152,38 +4149,36 @@ where
     {
         elements.push(cal_elem);
     }
-    // A light frost under both popovers: the blurred wallpaper (Mica) at partial strength, so
-    // the scene below shows through just slightly softened.
-    if let Some(g) = glass.as_ref() {
-        if renderer
+    // Frost under the shell glass (popovers, top bar, dock): the blurred wallpaper (Mica) at a
+    // strength set by Settings → Window transparency, so the scene below shows through softened.
+    let frost_alpha = glass.as_ref().map_or(0.0, |g| if g.level >= 2 { 0.8 } else { 0.5 });
+    let frost_ok = glass.as_ref().is_some_and(|g| {
+        renderer
             .as_gles_renderer_mut()
             .is_some_and(|r| r.context_id() == g.frame.context_id)
-        {
-            for (key, area, fade) in builtin_shell.popover_glass_rects(output, primary_output_name) {
-                let src = mica_src_rect(area, g.output_size, g.frame.texture.size());
-                let id = shader_cache.glass_id(key);
-                let alpha = POPOVER_FROST * fade;
-                let hash = hash_f32s(&[
-                    src.loc.x as f32,
-                    src.loc.y as f32,
-                    src.size.w as f32,
-                    src.size.h as f32,
-                    alpha,
-                ]) ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-                let commit = shader_cache.commit_for(&id, hash);
-                elements.push(OutputRenderElements::Mica(MicaUnderlayElement::new(
-                    g.frame.texture.clone(),
-                    g.program.clone(),
-                    id,
-                    commit,
-                    area,
-                    src,
-                    24.0,
-                    alpha,
-                )));
-                g.used.set(true);
-            }
-        }
+    });
+    let mut push_frost = |elements: &mut Vec<_>, key: u64, area: Rectangle<f64, Logical>, radius: f32, fade: f32| {
+        let Some(g) = glass.as_ref().filter(|_| frost_ok) else { return };
+        let src = mica_src_rect(area, g.output_size, g.frame.texture.size());
+        let id = shader_cache.glass_id(key);
+        let alpha = frost_alpha * fade;
+        let hash = hash_f32s(&[src.loc.x as f32, src.loc.y as f32, src.size.w as f32, src.size.h as f32, alpha])
+            ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let commit = shader_cache.commit_for(&id, hash);
+        elements.push(OutputRenderElements::Mica(MicaUnderlayElement::new(
+            g.frame.texture.clone(),
+            g.program.clone(),
+            id,
+            commit,
+            area,
+            src,
+            radius,
+            alpha,
+        )));
+        g.used.set(true);
+    };
+    for (key, area, fade) in builtin_shell.popover_glass_rects(output, primary_output_name) {
+        push_frost(&mut elements, key, area, 24.0, fade);
     }
 
     // Built-in Slint shell TopBar above normal windows (stays visible during Overview).
@@ -4191,6 +4186,9 @@ where
         builtin_shell.render_element_for_output(output, primary_output_name, renderer)
     {
         elements.push(panel_elem);
+    }
+    if let Some(area) = builtin_shell.top_bar_glass_rect(output, primary_output_name) {
+        push_frost(&mut elements, u64::MAX - 3, area, 0.0, 1.0);
     }
 
     // Built-in Slint shell DockPreview popover above Dock and normal windows.
@@ -4205,6 +4203,9 @@ where
         builtin_shell.render_dock_element(output, primary_output_name, renderer)
     {
         elements.push(dock_elem);
+    }
+    if let Some(area) = builtin_shell.dock_glass_rect(output, primary_output_name) {
+        push_frost(&mut elements, u64::MAX - 4, area, 22.0, 1.0);
     }
 
     // Layer-shell Top surfaces.
