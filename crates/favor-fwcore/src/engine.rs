@@ -781,12 +781,15 @@ fn append_rule_lines(out: &mut String, r: &FirewallRule, is_inbound: bool) {
             out.push_str(a);
             out.push(' ');
         }
+        // Protocol numbers, not names: nft resolves names such as `ipv6-icmp` through
+        // /etc/protocols, which the system image does not ship.
         if *proto == "icmp" {
-            out.push_str("meta l4proto { icmp, ipv6-icmp } ");
+            out.push_str("meta l4proto { 1, 58 } ");
         } else if let Some(ref p) = port {
             out.push_str(&format!("{proto} dport {p} "));
         } else {
-            out.push_str(&format!("meta l4proto {proto} "));
+            let num = if *proto == "tcp" { 6 } else { 17 };
+            out.push_str(&format!("meta l4proto {num} "));
         }
         out.push_str(&format!("counter {action_kw} comment \"{comment}\"\n"));
     }
