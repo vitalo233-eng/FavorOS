@@ -41,10 +41,11 @@ void main() {
 
     // Lock calms wave amplitude and glides the bundle down to y = 0.83; unlock swells gently upward.
     float al = audio_level();
-    // Bass beats run along the bundle as travelling swells (lift + light).
-    float pulse = beat_wave(uv.x, 0.85, 0.13);
+    // Bass beats run along every thread as its own travelling swell (see the thread loop);
+    // `pulse` here only bounds the bundle and adds light, it moves nothing.
+    float pulse = beat_wave(uv.x, 0.85, 0.22);
     float calm = 1.0 - 0.76 * m;
-    float centre = mix(0.55, 0.83, m) - 0.045 * ub * sin(uv.x * 3.14159) - 0.075 * pulse
+    float centre = mix(0.55, 0.83, m) - 0.045 * ub * sin(uv.x * 3.14159)
                  + (0.095 * calm) * sin(x * 1.25 + t * 0.55)
                  + (0.036 * calm) * sin(x * 2.65 - t * 0.82);
 
@@ -53,7 +54,7 @@ void main() {
 
     // Soft glowing mist hugging the bundle centre.
     // The mist swells and brightens with how loud the music is.
-    float band_w = mix(0.15, 0.09, m) * (1.0 + 0.40 * al + 0.25 * pulse);
+    float band_w = mix(0.15, 0.09, m) * (1.0 + 0.40 * al);
     if (abs_dy_bundle < band_w * 3.2) {
         float q = dy_bundle / band_w;
         col += mix(line_a, line_b, 0.35) * exp(-q * q)
@@ -65,7 +66,7 @@ void main() {
     // Fan: the lower threads open out with the mids, the upper ones with the highs.
     float fan_lo = 1.0 + 1.5 * am;
     float fan_hi = 1.0 + 1.5 * ah;
-    float bundle_reach = spread * 0.5 * max(fan_lo, fan_hi) + 0.055 * calm + 0.035 + 0.08 * pulse;
+    float bundle_reach = spread * 0.5 * max(fan_lo, fan_hi) + 0.055 * calm + 0.035 + 0.07 * pulse;
     if (abs_dy_bundle < bundle_reach) {
         float thread_gain = mix(0.40, 0.66, dark_mix) * (1.0 - 0.40 * m + 0.42 * ub + 0.9 * pulse);
         float base_p0 = x * 0.92 + t * 0.38;
@@ -76,6 +77,12 @@ void main() {
             float y = centre
                     + (k - 0.5) * (spread + 0.048 * calm * sin(base_p0 + fi * 0.65)) * (k > 0.5 ? fan_lo : fan_hi)
                     + (0.024 * calm) * sin(x * (1.9 + k * 1.65) + t * (0.68 + k * 0.45) + fi * 0.85);
+            // This thread's own beat swell: a little later and slower the further it is from
+            // the middle; the upper half of the bundle swells up, the lower half down.
+            float side = k < 0.5 ? -1.0 : 1.0;
+            float spread_k = abs(k - 0.5) * 2.0;
+            y += side * (0.018 + 0.042 * spread_k)
+               * beat_wave(uv.x - 0.05 * spread_k - 0.02 * fract(fi * 0.618), 0.85 - 0.12 * spread_k, 0.11);
             float d = abs(uv.y - y);
             float w_core = px * (0.95 + 0.75 * abs(k - 0.5) * 2.0);
             if (d > w_core * 14.0) continue;
