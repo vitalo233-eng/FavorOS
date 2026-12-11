@@ -860,7 +860,8 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
                 data.handle.insert_idle(|state| state.reapply_night_light());
                 // Comes out of the user-switch black once the screen is ours again.
                 data.handle.insert_idle(|state| {
-                    if crate::user_sessions::SHOW_LIST.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    let asked = std::fs::remove_file(crate::user_sessions::SHOW_LIST_FILE).is_ok();
+                    if crate::user_sessions::SHOW_LIST.swap(false, std::sync::atomic::Ordering::Relaxed) || asked {
                         state.reset_lock_screen(false);
                     }
                     let h = state.handle.clone();

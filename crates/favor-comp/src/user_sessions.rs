@@ -308,3 +308,6 @@ fn find_free(login: &str) -> Option<Entry> {
 pub fn find_other(login: &str) -> Option<Entry> {
     find(login).filter(|e| e.pid != std::process::id() as i32)
 }
+
+/// Left by a desktop whose person signed out: the one shown next lists everyone.
+pub const SHOW_LIST_FILE: &str = "/run/favor-sessions/.show-list";

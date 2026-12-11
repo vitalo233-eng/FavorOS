@@ -4293,6 +4293,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn finish_logout(&mut self) {
         if let Some(back) = std::env::var("FAVOR_RETURN_VT").ok().and_then(|v| v.parse().ok()) {
             crate::user_sessions::EXIT_ON_PAUSE.store(true, Ordering::Relaxed);
+            // The desktop taking the screen back shows the list of people.
+            let _ = std::fs::write(crate::user_sessions::SHOW_LIST_FILE, b"");
             crate::user_sessions::activate_vt(back);
             // In case the switch never comes.
             let _ = self.handle.insert_source(
