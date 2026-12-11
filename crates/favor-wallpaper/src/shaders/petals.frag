@@ -80,8 +80,10 @@ void main() {
             for (int j = 0; j < 4; j++) {
                 float age = j == 0 ? u_beats.x : (j == 1 ? u_beats.y : (j == 2 ? u_beats.z : u_beats.w));
                 if (age > 3.0) continue;
-                float seed = floor((u_time - age) * 4.0);
-                float rnd = hash12(vec2(seed * 0.37 + fi * 5.1, fi * 1.7 + 2.3)) * 2.0 - 1.0;
+                // Small seeds: with a large time value the hash lost precision and neighbouring
+                // petals got the same number (they swung in pairs).
+                float seed = mod(floor((u_time - age) * 4.0), 251.0);
+                float rnd = hash12(vec2(fi * 17.31 + 3.7, seed * 1.913 + 11.1)) * 2.0 - 1.0;
                 sway += kick_gain * 0.075 * rnd * (age * 6.0) * exp(1.0 - age * 6.0) * exp(-age * 0.3);
             }
             float centre = -1.5708 + (k - 0.5) * fan_spread + sway;
