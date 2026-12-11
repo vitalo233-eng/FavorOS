@@ -897,8 +897,17 @@ msgstr "Linux 驱动程序：{}"
 msgid "No Linux driver"
 msgstr "无 Linux 驱动程序"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "要使用 Windows 驱动程序，请安装制造商为此设备提供的 Windows 软件"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "该设备通过其 Windows 驱动程序工作，并与系统隔离。如果驱动程序发生故障，FavorOS 会将设备切换回其 Linux 驱动程序。"
@@ -911,6 +920,45 @@ msgstr "已连接的设备及其使用的驱动程序"
 
 msgid "No USB devices connected"
 msgstr "未连接 USB 设备"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "已安装"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "完成"
 
 msgid "Power"
 msgstr "电源"
@@ -1500,9 +1548,6 @@ msgstr "管理员"
 msgid "Standard user"
 msgstr "标准用户"
 
-msgid "Done"
-msgstr "完成"
-
 msgid "Change picture"
 msgstr "更改头像"
 
@@ -1833,9 +1878,6 @@ msgstr "许可证"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS 是采用 GNU GPL 第 3 版或更高版本许可的自由软件。所有组件的许可证均位于 /usr/share/licenses。"
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "网关"
 
@@ -1895,6 +1937,12 @@ msgstr "搜索语言和键盘布局"
 
 msgid "The picture of this layout is not available."
 msgstr "此键盘布局的预览图不可用。"
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "安装"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard 配置"

@@ -897,8 +897,17 @@ msgstr "تعريف Linux: {}"
 msgid "No Linux driver"
 msgstr "لا يوجد تعريف Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "لاستخدام تعريف Windows، ثبّت برنامج Windows الخاص بالشركة المصنّعة لهذا الجهاز"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "يعمل الجهاز عبر تعريف Windows الخاص به، معزولًا عن النظام. إذا تعطل التعريف، يعيد FavorOS الجهاز إلى تعريف Linux الخاص به."
@@ -911,6 +920,45 @@ msgstr "الأجهزة المتصلة والتعريف المستخدم لكل �
 
 msgid "No USB devices connected"
 msgstr "لا توجد أجهزة USB متصلة"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "المثبّتة"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "تم"
 
 msgid "Power"
 msgstr "الطاقة"
@@ -1500,9 +1548,6 @@ msgstr "مسؤول"
 msgid "Standard user"
 msgstr "مستخدم عادي"
 
-msgid "Done"
-msgstr "تم"
-
 msgid "Change picture"
 msgstr "تغيير الصورة"
 
@@ -1833,9 +1878,6 @@ msgstr "التراخيص"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS برمجية حرة بموجب رخصة GNU GPL الإصدار 3 أو أحدث. توجد تراخيص جميع مكوناتها في /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "البوابة"
 
@@ -1895,6 +1937,12 @@ msgstr "البحث عن اللغات والتخطيطات"
 
 msgid "The picture of this layout is not available."
 msgstr "صورة هذا التخطيط غير متوفرة."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "تثبيت"
 
 msgid "WireGuard configuration"
 msgstr "إعدادات WireGuard"

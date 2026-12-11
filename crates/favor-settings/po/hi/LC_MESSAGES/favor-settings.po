@@ -897,8 +897,17 @@ msgstr "Linux ड्राइवर: {}"
 msgid "No Linux driver"
 msgstr "कोई Linux ड्राइवर नहीं"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Windows ड्राइवर का उपयोग करने के लिए, इस डिवाइस हेतु निर्माता का Windows सॉफ़्टवेयर इंस्टॉल करें"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "यह डिवाइस सिस्टम से अलग रहकर अपने Windows ड्राइवर के माध्यम से काम करता है। यदि ड्राइवर विफल हो जाता है, तो FavorOS डिवाइस को वापस इसके Linux ड्राइवर पर स्विच कर देता है।"
@@ -911,6 +920,45 @@ msgstr "जुड़े हुए डिवाइस और प्रत्य�
 
 msgid "No USB devices connected"
 msgstr "कोई USB डिवाइस जुड़ा नहीं है"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "इंस्टॉल किए गए"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "पूर्ण"
 
 msgid "Power"
 msgstr "पावर"
@@ -1500,9 +1548,6 @@ msgstr "प्रशासक"
 msgid "Standard user"
 msgstr "सामान्य उपयोगकर्ता"
 
-msgid "Done"
-msgstr "पूर्ण"
-
 msgid "Change picture"
 msgstr "चित्र बदलें"
 
@@ -1833,9 +1878,6 @@ msgstr "लाइसेंस"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS, GNU GPL संस्करण 3 या बाद के संस्करण के तहत मुक्त सॉफ़्टवेयर है। इसके सभी घटकों के लाइसेंस /usr/share/licenses में हैं।"
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "गेटवे"
 
@@ -1895,6 +1937,12 @@ msgstr "भाषाएँ और लेआउट खोजें"
 
 msgid "The picture of this layout is not available."
 msgstr "इस लेआउट का चित्र उपलब्ध नहीं है।"
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "इंस्टॉल करें"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard कॉन्फ़िगरेशन"

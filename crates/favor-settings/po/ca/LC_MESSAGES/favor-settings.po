@@ -897,8 +897,17 @@ msgstr "Controlador de Linux: {}"
 msgid "No Linux driver"
 msgstr "Sense controlador de Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Per utilitzar el controlador de Windows, instal·leu el programari de Windows del fabricant per a aquest dispositiu"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "El dispositiu funciona mitjançant el seu controlador de Windows, aïllat del sistema. Si el controlador falla, FavorOS torna el dispositiu al seu controlador de Linux."
@@ -911,6 +920,45 @@ msgstr "Dispositius connectats i el controlador que fa servir cadascun"
 
 msgid "No USB devices connected"
 msgstr "No hi ha cap dispositiu USB connectat"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Instal·lades"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Fet"
 
 msgid "Power"
 msgstr "Energia"
@@ -1500,9 +1548,6 @@ msgstr "Administrador"
 msgid "Standard user"
 msgstr "Usuari estàndard"
 
-msgid "Done"
-msgstr "Fet"
-
 msgid "Change picture"
 msgstr "Canvia la imatge"
 
@@ -1833,9 +1878,6 @@ msgstr "Llicències"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS és programari lliure sota la llicència GNU GPL versió 3 o posterior. Les llicències de tots els seus components es troben a /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "passarel·la"
 
@@ -1895,6 +1937,12 @@ msgstr "Cerca llengües i disposicions"
 
 msgid "The picture of this layout is not available."
 msgstr "La imatge d'aquesta disposició no està disponible."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Instal·la"
 
 msgid "WireGuard configuration"
 msgstr "Configuració de WireGuard"

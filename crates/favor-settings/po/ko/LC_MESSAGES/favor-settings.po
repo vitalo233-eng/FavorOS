@@ -897,8 +897,17 @@ msgstr "Linux 드라이버: {}"
 msgid "No Linux driver"
 msgstr "Linux 드라이버 없음"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Windows 드라이버를 사용하려면 이 장치의 제조사 Windows 소프트웨어를 설치하세요"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "장치가 시스템과 격리된 상태로 Windows 드라이버를 통해 작동합니다. 드라이버에 오류가 발생하면 FavorOS가 장치를 다시 Linux 드라이버로 전환합니다."
@@ -911,6 +920,45 @@ msgstr "연결된 장치 및 각 장치의 드라이버"
 
 msgid "No USB devices connected"
 msgstr "연결된 USB 장치 없음"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "설치됨"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "완료"
 
 msgid "Power"
 msgstr "전원"
@@ -1500,9 +1548,6 @@ msgstr "관리자"
 msgid "Standard user"
 msgstr "일반 사용자"
 
-msgid "Done"
-msgstr "완료"
-
 msgid "Change picture"
 msgstr "사진 변경"
 
@@ -1833,9 +1878,6 @@ msgstr "라이선스"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS는 GNU GPL 버전 3 이상에 따른 자유 소프트웨어입니다. 모든 구성 요소의 라이선스는 /usr/share/licenses에 있습니다."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "게이트웨이"
 
@@ -1895,6 +1937,12 @@ msgstr "언어 및 키보드 배열 검색"
 
 msgid "The picture of this layout is not available."
 msgstr "이 배열의 이미지를 사용할 수 없습니다."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "설치"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard 구성"

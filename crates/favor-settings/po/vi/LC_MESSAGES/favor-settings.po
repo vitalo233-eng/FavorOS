@@ -897,8 +897,17 @@ msgstr "Trình điều khiển Linux: {}"
 msgid "No Linux driver"
 msgstr "Không có trình điều khiển Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Để dùng trình điều khiển Windows, hãy cài phần mềm Windows của nhà sản xuất cho thiết bị này"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Thiết bị hoạt động qua trình điều khiển Windows, tách biệt khỏi hệ thống. Nếu trình điều khiển gặp lỗi, FavorOS sẽ chuyển thiết bị về lại trình điều khiển Linux."
@@ -911,6 +920,45 @@ msgstr "Thiết bị đã kết nối và trình điều khiển mỗi thiết b
 
 msgid "No USB devices connected"
 msgstr "Không có thiết bị USB nào được kết nối"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Đã cài đặt"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Xong"
 
 msgid "Power"
 msgstr "Nguồn điện"
@@ -1500,9 +1548,6 @@ msgstr "Quản trị viên"
 msgid "Standard user"
 msgstr "Người dùng thường"
 
-msgid "Done"
-msgstr "Xong"
-
 msgid "Change picture"
 msgstr "Đổi ảnh đại diện"
 
@@ -1833,9 +1878,6 @@ msgstr "Giấy phép"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS là phần mềm tự do theo giấy phép GNU GPL phiên bản 3 trở lên. Giấy phép của tất cả các thành phần nằm trong /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "cổng mặc định"
 
@@ -1895,6 +1937,12 @@ msgstr "Tìm ngôn ngữ và bố cục"
 
 msgid "The picture of this layout is not available."
 msgstr "Không có hình minh họa cho bố cục này."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Cài đặt"
 
 msgid "WireGuard configuration"
 msgstr "Cấu hình WireGuard"

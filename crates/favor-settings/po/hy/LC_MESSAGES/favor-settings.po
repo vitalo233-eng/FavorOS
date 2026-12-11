@@ -897,8 +897,17 @@ msgstr "Linux դրայվեր՝ {}"
 msgid "No Linux driver"
 msgstr "Linux դրայվեր չկա"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Windows դրայվերն օգտագործելու համար տեղադրեք այս սարքի արտադրողի Windows ծրագիրը"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Սարքն աշխատում է իր Windows դրայվերով՝ համակարգից մեկուսացված։ Եթե դրայվերը խափանվի, FavorOS-ը սարքը կվերադարձնի իր Linux դրայվերին։"
@@ -911,6 +920,45 @@ msgstr "Միացված սարքերը և յուրաքանչյուրի օգտագ
 
 msgid "No USB devices connected"
 msgstr "USB սարքեր միացված չեն"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Տեղադրված"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Պատրաստ է"
 
 msgid "Power"
 msgstr "Հզորություն"
@@ -1500,9 +1548,6 @@ msgstr "Ադմինիստրատոր"
 msgid "Standard user"
 msgstr "Սովորական օգտատեր"
 
-msgid "Done"
-msgstr "Պատրաստ է"
-
 msgid "Change picture"
 msgstr "Փոխել նկարը"
 
@@ -1833,9 +1878,6 @@ msgstr "Արտոնագրեր"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS-ը ազատ ծրագրակազմ է՝ GNU GPL 3-րդ կամ ավելի նոր տարբերակի արտոնագրով։ Բոլոր բաղադրիչների արտոնագրերը գտնվում են /usr/share/licenses պանակում։"
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "դարպաս"
 
@@ -1895,6 +1937,12 @@ msgstr "Որոնել լեզուներ և դասավորություններ"
 
 msgid "The picture of this layout is not available."
 msgstr "Այս դասավորության պատկերը հասանելի չէ։"
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Տեղադրել"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard կարգավորում"

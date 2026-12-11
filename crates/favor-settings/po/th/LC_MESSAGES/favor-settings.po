@@ -897,8 +897,17 @@ msgstr "ไดรเวอร์ Linux: {}"
 msgid "No Linux driver"
 msgstr "ไม่มีไดรเวอร์ Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "หากต้องการใช้ไดรเวอร์ Windows ให้ติดตั้งซอฟต์แวร์ Windows ของผู้ผลิตสำหรับอุปกรณ์นี้"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "อุปกรณ์ทำงานผ่านไดรเวอร์ Windows โดยแยกออกจากระบบ หากไดรเวอร์ล้มเหลว FavorOS จะสลับอุปกรณ์กลับไปใช้ไดรเวอร์ Linux"
@@ -911,6 +920,45 @@ msgstr "อุปกรณ์ที่เชื่อมต่อและได
 
 msgid "No USB devices connected"
 msgstr "ไม่มีอุปกรณ์ USB ที่เชื่อมต่อ"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "ติดตั้งแล้ว"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "เสร็จสิ้น"
 
 msgid "Power"
 msgstr "พลังงาน"
@@ -1500,9 +1548,6 @@ msgstr "ผู้ดูแลระบบ"
 msgid "Standard user"
 msgstr "ผู้ใช้ทั่วไป"
 
-msgid "Done"
-msgstr "เสร็จสิ้น"
-
 msgid "Change picture"
 msgstr "เปลี่ยนรูปภาพ"
 
@@ -1833,9 +1878,6 @@ msgstr "สัญญาอนุญาต"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS เป็นซอฟต์แวร์เสรีภายใต้สัญญาอนุญาต GNU GPL รุ่นที่ 3 หรือใหม่กว่า สัญญาอนุญาตขององค์ประกอบทั้งหมดอยู่ใน /usr/share/licenses"
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "เกตเวย์"
 
@@ -1895,6 +1937,12 @@ msgstr "ค้นหาภาษาและผังแป้นพิมพ์
 
 msgid "The picture of this layout is not available."
 msgstr "ไม่มีภาพของผังแป้นพิมพ์นี้"
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "ติดตั้ง"
 
 msgid "WireGuard configuration"
 msgstr "การกำหนดค่า WireGuard"

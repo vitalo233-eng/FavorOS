@@ -897,8 +897,17 @@ msgstr "Linux драјвер: {}"
 msgid "No Linux driver"
 msgstr "Нема Linux драјвера"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Да бисте користили Windows драјвер, инсталирајте произвођачев софтвер за Windows за овај уређај"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Уређај ради преко свог Windows драјвера, изоловано од система. Ако драјвер откаже, FavorOS враћа уређај на његов Linux драјвер."
@@ -911,6 +920,45 @@ msgstr "Повезани уређаји и драјвер који сваки к
 
 msgid "No USB devices connected"
 msgstr "Нема повезаних USB уређаја"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Инсталирано"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Готово"
 
 msgid "Power"
 msgstr "Напајање"
@@ -1500,9 +1548,6 @@ msgstr "Администратор"
 msgid "Standard user"
 msgstr "Обичан корисник"
 
-msgid "Done"
-msgstr "Готово"
-
 msgid "Change picture"
 msgstr "Промени слику"
 
@@ -1833,9 +1878,6 @@ msgstr "Лиценце"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS је слободан софтвер под лиценцом GNU GPL верзије 3 или новије. Лиценце свих његових компоненти налазе се у /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "мрежни пролаз"
 
@@ -1895,6 +1937,12 @@ msgstr "Претражи језике и распореде"
 
 msgid "The picture of this layout is not available."
 msgstr "Слика овог распореда није доступна."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Инсталирај"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard конфигурација"

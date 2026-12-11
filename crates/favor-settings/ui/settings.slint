@@ -112,6 +112,21 @@ export struct UsbDeviceItem {
     // 0 Linux, 1 Windows
     driver: int,
     has-windows-driver: bool,
+    // Windows driver in use or chosen (name), empty when none fits.
+    driver-name: string,
+}
+
+// One Windows driver that fits a USB device (Settings → USB devices → driver panel).
+export struct UsbDriverItem {
+    name: string,
+    provider: string,
+    // "6.2.9200 · 2024-03-07"
+    detail: string,
+    exact: bool,
+    signed: bool,
+    // 0 installed by a program, 1 installed from a file (removable), 2 FavorOS standard
+    origin: int,
+    chosen: bool,
 }
 
 export struct VpnItem {
@@ -1916,6 +1931,7 @@ component PrintersPage inherits VerticalLayout {
 component UsbDeviceCard inherits Rectangle {
     in property <UsbDeviceItem> d;
     callback set-driver(int);
+    callback open-drivers();
 
     private property <bool> is-windows: d.driver == 1;
     private property <bool> appeared: !Theme.animations;
@@ -2103,12 +2119,52 @@ component UsbDeviceCard inherits Rectangle {
                     colorize: Theme.text-faint;
                 }
                 Text {
-                    text: @tr("To use the Windows driver, install the manufacturer's Windows software for this device");
+                    text: @tr("To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file");
                     font-size: Theme.font-s;
                     color: Theme.text-faint;
                     wrap: word-wrap;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                }
+                Button {
+                    text: @tr("Install driver…");
+                    icon: Icons.folder-open;
+                    kind: ButtonKind.flat;
+                    clicked => { root.open-drivers(); }
+                }
+            }
+        }
+
+        // The Windows driver that will be used, and the way to choose another one.
+        if root.d.has-windows-driver: VerticalLayout {
+            padding-top: 10px;
+            spacing: 8px;
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Image {
+                    source: Icons.settings;
+                    width: 15px;
+                    height: 15px;
+                    y: (parent.height - self.height) / 2;
+                    colorize: root.is-windows ? Theme.accent : Theme.text-dim;
+                    animate colorize { duration: Theme.normal; }
+                }
+                Text {
+                    text: @tr("Windows driver: {}", root.d.driver-name);
+                    font-size: Theme.font-s;
+                    color: root.is-windows ? Theme.text : Theme.text-dim;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: @tr("Choose driver…");
+                    kind: ButtonKind.flat;
+                    clicked => { root.open-drivers(); }
                 }
             }
         }
@@ -2161,6 +2217,7 @@ component UsbDeviceCard inherits Rectangle {
 component UsbDevicesPage inherits VerticalLayout {
     in property <[UsbDeviceItem]> devices;
     callback set-driver(int, int);
+    callback open-drivers(int);
 
     spacing: 16px;
     alignment: start;
@@ -2199,6 +2256,176 @@ component UsbDevicesPage inherits VerticalLayout {
     for dev[i] in root.devices: UsbDeviceCard {
         d: dev;
         set-driver(drv) => { root.set-driver(i, drv); }
+        open-drivers => { root.open-drivers(i); }
+    }
+}
+
+// Choosing a device's Windows driver: the ones that fit (installed by programs, installed from
+// a file, FavorOS standard ones), "automatic" (the best one, as Windows picks it) and installing
+// one from a file, folder or archive.
+component UsbDriverPanel inherits Rectangle {
+    in property <string> device;
+    in property <[UsbDriverItem]> drivers;
+    in property <bool> automatic;
+    in property <string> message;
+    in property <bool> busy;
+    callback choose(int);
+    callback remove(int);
+    callback install();
+    callback close();
+
+    private property <bool> shown: !Theme.animations;
+    init => { root.shown = true; }
+
+    background: Theme.scrim;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+    TouchArea { clicked => { root.close(); } }
+
+    sheet := Rectangle {
+        width: min(640px, parent.width - 40px);
+        height: min(col.preferred-height, parent.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + (root.shown ? 0px : 24px);
+        animate y { duration: Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+        border-radius: Theme.radius-l;
+        background: Theme.window-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        TouchArea { }
+
+        col := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text { text: @tr("Windows driver"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; }
+                    Text { text: root.device; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                }
+                IconButton { icon: Icons.close; size: 30px; clicked => { root.close(); } }
+            }
+
+            // Automatic choice.
+            auto-row := Rectangle {
+                height: 52px;
+                border-radius: Theme.radius-m;
+                background: root.automatic ? Theme.accent-soft : auto-ta.has-hover ? Theme.surface-hover : Theme.surface;
+                border-width: 1px;
+                border-color: root.automatic ? Theme.accent.transparentize(0.4) : Theme.border;
+                animate background, border-color { duration: Theme.normal; easing: ease-out; }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: @tr("Automatic"); font-size: Theme.font-m; font-weight: 600; color: Theme.text; }
+                        Text { text: @tr("The best fitting driver, as Windows chooses it"); font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                    }
+                    if root.automatic: Image { source: Icons.check; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
+                }
+                auto-ta := TouchArea { mouse-cursor: pointer; clicked => { root.choose(-1); } }
+            }
+
+            if root.drivers.length == 0: Text {
+                text: @tr("No installed Windows driver fits this device yet.");
+                font-size: Theme.font-s;
+                color: Theme.text-faint;
+                wrap: word-wrap;
+            }
+
+            Flickable {
+                height: min(root.drivers.length * 74px, 330px);
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    spacing: 8px;
+                    for drv[i] in root.drivers: Rectangle {
+                        property <bool> appeared: !Theme.animations;
+                        init => { self.appeared = true; }
+                        height: 66px;
+                        opacity: self.appeared ? 1 : 0;
+                        animate opacity { duration: Theme.normal; delay: i * 40ms; easing: ease-out; }
+                        border-radius: Theme.radius-m;
+                        background: drv.chosen ? Theme.accent-soft : dta.has-hover ? Theme.surface-hover : Theme.surface;
+                        border-width: 1px;
+                        border-color: drv.chosen ? Theme.accent.transparentize(0.4) : Theme.border;
+                        animate background, border-color { duration: Theme.normal; easing: ease-out; }
+                        dta := TouchArea { mouse-cursor: pointer; clicked => { root.choose(i); } }
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 10px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                horizontal-stretch: 1;
+                                Text { text: drv.name; font-size: Theme.font-m; font-weight: 600; color: Theme.text; overflow: elide; }
+                                Text {
+                                    text: drv.provider != "" ? drv.provider + (drv.detail != "" ? " · " + drv.detail : "") : drv.detail;
+                                    font-size: Theme.font-s;
+                                    color: Theme.text-dim;
+                                    overflow: elide;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    for tag in [
+                                        { t: drv.exact ? @tr("Exact match") : @tr("Compatible"), on: drv.exact },
+                                        { t: drv.origin == 2 ? @tr("FavorOS") : drv.origin == 1 ? @tr("From file") : @tr("Installed"), on: false },
+                                        { t: drv.signed ? @tr("Signed") : @tr("Not signed"), on: drv.signed },
+                                    ]: Rectangle {
+                                        height: 18px;
+                                        width: tag-t.preferred-width + 12px;
+                                        border-radius: 6px;
+                                        background: tag.on ? Theme.accent.transparentize(Theme.dark ? 0.75 : 0.85) : Theme.surface-2;
+                                        tag-t := Text {
+                                            text: tag.t;
+                                            font-size: Theme.font-s - 2px;
+                                            font-weight: 600;
+                                            color: tag.on ? (Theme.dark ? Theme.accent : Theme.accent.darker(0.3)) : Theme.text-dim;
+                                        }
+                                    }
+                                }
+                            }
+                            if drv.chosen: Image { source: Icons.check; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
+                            if drv.origin == 1: IconButton { icon: Icons.trash; size: 30px; y: (parent.height - self.height) / 2; clicked => { root.remove(i); } }
+                        }
+                    }
+                }
+            }
+
+            if root.message != "": Text {
+                text: root.message;
+                font-size: Theme.font-s;
+                color: Theme.danger;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                if root.busy: Spinner { width: 22px; height: 22px; y: (parent.height - self.height) / 2; }
+                Button {
+                    text: @tr("Install from file…");
+                    icon: Icons.folder-open;
+                    enabled: !root.busy;
+                    clicked => { root.install(); }
+                }
+                Button {
+                    text: @tr("Done");
+                    kind: ButtonKind.primary;
+                    clicked => { root.close(); }
+                }
+            }
+        }
     }
 }
 
@@ -4870,6 +5097,26 @@ export component SettingsWindow inherits Window {
     // USB devices
     in property <[UsbDeviceItem]> usb-devices;
     callback usb-set-driver(int, int);
+    callback usb-open-drivers(int);
+    in-out property <bool> usb-drv-open;
+    in property <string> usb-drv-device;
+    in property <[UsbDriverItem]> usb-drv-items;
+    in property <bool> usb-drv-auto;
+    in property <string> usb-drv-message;
+    in property <bool> usb-drv-busy;
+    callback usb-drv-choose(int);
+    callback usb-drv-remove(int);
+    callback usb-drv-install();
+    in-out property <bool> usb-picking;
+    in property <[PickerEntry]> upk-entries;
+    in property <string> upk-current;
+    in property <bool> upk-can-up;
+    in-out property <int> upk-selected: -1;
+    in-out property <string> upk-name;
+    callback upk-go(string);
+    callback upk-up();
+    callback upk-open(int);
+    callback upk-accept();
     in-out property <bool> a11y-magnifier;
     in-out property <float> a11y-zoom: 2;
     in-out property <bool> a11y-contrast;
@@ -5484,6 +5731,7 @@ export component SettingsWindow inherits Window {
                     if root.section == 20: UsbDevicesPage {
                         devices: root.usb-devices;
                         set-driver(i, d) => { root.usb-set-driver(i, d); }
+                        open-drivers(i) => { root.usb-open-drivers(i); }
                     }
                     if root.section == 18: AccessibilityPage {
                         magnifier <=> root.a11y-magnifier;
@@ -5885,6 +6133,38 @@ export component SettingsWindow inherits Window {
                 }
             }
         }
+    }
+
+    if root.usb-drv-open: UsbDriverPanel {
+        device: root.usb-drv-device;
+        drivers: root.usb-drv-items;
+        automatic: root.usb-drv-auto;
+        message: root.usb-drv-message;
+        busy: root.usb-drv-busy;
+        choose(i) => { root.usb-drv-choose(i); }
+        remove(i) => { root.usb-drv-remove(i); }
+        install => { root.usb-drv-install(); }
+        close => { root.usb-drv-open = false; }
+    }
+
+    if root.usb-picking: FilePicker {
+        title: @tr("Windows driver (.inf, folder or archive)");
+        ok-text: @tr("Install");
+        cancel-text: @tr("Cancel");
+        name-label: @tr("Name");
+        save-mode: false;
+        file-name <=> root.upk-name;
+        places: root.pk-places;
+        entries: root.upk-entries;
+        current: root.upk-current;
+        location: root.upk-current;
+        can-up: root.upk-can-up;
+        selected <=> root.upk-selected;
+        go(p) => { root.upk-go(p); }
+        up => { root.upk-up(); }
+        open-entry(i) => { root.upk-open(i); }
+        accept => { root.upk-accept(); }
+        cancel => { root.usb-picking = false; }
     }
 
     if root.vpn-picking: FilePicker {

@@ -897,8 +897,17 @@ msgstr "Linux-drivrutin: {}"
 msgid "No Linux driver"
 msgstr "Ingen Linux-drivrutin"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Installera tillverkarens Windows-program för den här enheten för att använda Windows-drivrutinen"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Enheten fungerar via sin Windows-drivrutin, isolerad från systemet. Om drivrutinen slutar fungera växlar FavorOS tillbaka enheten till dess Linux-drivrutin."
@@ -911,6 +920,45 @@ msgstr "Anslutna enheter och drivrutinen som var och en använder"
 
 msgid "No USB devices connected"
 msgstr "Inga USB-enheter anslutna"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Installerade"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Klar"
 
 msgid "Power"
 msgstr "Ström"
@@ -1500,9 +1548,6 @@ msgstr "Administratör"
 msgid "Standard user"
 msgstr "Standardanvändare"
 
-msgid "Done"
-msgstr "Klar"
-
 msgid "Change picture"
 msgstr "Byt bild"
 
@@ -1833,9 +1878,6 @@ msgstr "Licenser"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS är fri programvara under GNU GPL version 3 eller senare. Licenserna för alla komponenter finns i /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "gateway"
 
@@ -1895,6 +1937,12 @@ msgstr "Sök språk och layouter"
 
 msgid "The picture of this layout is not available."
 msgstr "Bilden för den här layouten är inte tillgänglig."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Installera"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard-konfiguration"

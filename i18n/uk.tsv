@@ -174,6 +174,7 @@ Aurora	Аврора
 Authentication failed. Check your username and password.	Не вдалося увійти. Перевірте ім’я користувача та пароль.
 Auto	Авто
 Auto-hide	Автоприховування
+Automatic	Автоматично
 Automatic DNS	DNS автоматично
 Automatic firewall sync is off	Автосинхронізацію з брандмауером вимкнено
 Automatic suspend (on battery)	Автоматичний сон (від батареї)
@@ -274,6 +275,7 @@ Choose a partition for drive C: and a boot (EFI) partition. Free space can be us
 Choose a picture for the lock screen and the sign-in screen	Виберіть зображення для екрана блокування та входу
 Choose a user	Виберіть користувача
 Choose an icon	Оберіть значок
+Choose driver…	Вибрати драйвер…
 Choose the language of the system. You can change it later in Settings.	Виберіть мову системи. Її можна змінити пізніше в Параметрах.
 Choose which events make a sound; the speaker button plays it.	Виберіть, які події озвучувати; кнопка з динаміком програє звук.
 Choose…	Вибрати…
@@ -305,6 +307,7 @@ Colour warmth	Теплота кольору
 Combines the disks into one fast drive C:.	Об'єднує диски в один швидкий диск C:.
 Command line	Командний рядок
 Compatibility for X11 programs	Сумісність із програмами X11
+Compatible	Сумісний
 Completed	Завершено
 Compose key	Клавіша Compose
 Compositor and desktop shell	Композитор і оболонка робочого столу
@@ -546,6 +549,7 @@ Error writing {}: {1}	Помилка запису {}: {1}
 Ethernet	Ethernet
 Event sounds	Звуки подій
 Every disk holds a full copy; survives a failed disk	На кожному диску повна копія; переживе відмову диска
+Exact match	Точний збіг
 Existing file	Існуючий файл
 exit code {}	код виходу {}
 Expected ',' or ']' at position {}	Очікувалося ',' або ']' на позиції {}
@@ -635,6 +639,7 @@ Free space	Вільне місце
 Free space: {}	Вільно: {}
 Frequency driver	Драйвер частоти
 From	З
+From file	З файлу
 From the location of your network	За розташуванням вашої мережі
 from {}	від {}
 Frosted glass under the top bar, dock and menus	Матове скло під верхньою панеллю, доком і меню
@@ -721,6 +726,8 @@ Input sources	Розкладки клавіатури
 Input volume	Гучність мікрофона
 Install	Встановити
 Install a program	Встановлення програми
+Install driver…	Встановити драйвер…
+Install from file…	Встановити з файлу…
 Install now	Встановити
 Install on a single disk.	Встановлення на один диск.
 Install updates automatically	Встановлювати оновлення автоматично
@@ -945,6 +952,7 @@ no ExecStart=	немає ExecStart=
 No file chosen (.conf)	Файл не вибрано (.conf)
 No file chosen (.ovpn)	Файл не вибрано (.ovpn)
 No free space found.	Вільне місце не знайдено.
+No installed Windows driver fits this device yet.	Поки немає встановленого Windows-драйвера для цього пристрою.
 No keys yet	Ключів поки немає
 No Linux driver	Немає драйвера Linux
 No matches	Не знайдено
@@ -995,6 +1003,7 @@ Not now	Не зараз
 not registered	не зареєстровано
 Not running	Не запущено
 not set	не задано
+Not signed	Без підпису
 Not synchronized	Не синхронізовано
 Note: \"{0}\" is run as \"{1}\".	Примітка: «{0}» виконується як «{1}».
 Nothing	Нічого
@@ -1398,6 +1407,7 @@ Sign out	Вихід із системи
 Sign-in and lock	Вхід і блокування
 sign-in with an account	вхід за обліковим записом
 Signal	Сигнал
+Signed	Підписаний
 Signed in	Вхід виконано
 Silently drop unwanted packets instead of refusing them.	Мовчки відкидати небажані пакети замість відмови.
 Single disk	Звичайний диск
@@ -1513,6 +1523,7 @@ Text files	Текстові файли
 Text to add	Текст
 The app exited with code {}.	Програма завершилася з кодом {}.
 The app needs the .NET / Wine Mono runtime in the FavorOS image	Програмі потрібен .NET / Wine Mono runtime в образі FavorOS
+The best fitting driver, as Windows chooses it	Найвідповідніший драйвер, як обирає Windows
 The blurred wallpaper shows softly through app windows	Розмиті шпалери м’яко просвічують крізь вікна застосунків
 The boot partition is too small (100 MB or more is needed).	Завантажувальний розділ замалий (потрібно від 100 МБ).
 The boot partition needs 512 MB of free space.	Для завантажувального розділу потрібно 512 МБ вільного місця.
@@ -1593,7 +1604,7 @@ Time	Час
 Time left	Залишилось
 Time zone	Часовий пояс
 to	до
-To use the Windows driver, install the manufacturer's Windows software for this device	Щоб використовувати драйвер Windows, установіть програму виробника для Windows для цього пристрою
+To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file	Щоб використовувати Windows-драйвер, встановіть програму виробника для цього пристрою або встановіть драйвер з файлу
 Today	Сьогодні
 today	сьогодні
 Too many attempts. Try again in {} s.	Забагато спроб. Спробуйте через {} с.
@@ -1725,6 +1736,9 @@ Window to the right half	Вікно в праву половину
 Window transparency	Прозорість вікон
 Windows	Windows
 Windows and workspaces overview	Огляд вікон і робочих столів
+Windows driver	Windows-драйвер
+Windows driver (.inf, folder or archive)	Windows-драйвер (.inf, папка або архів)
+Windows driver: {}	Windows-драйвер: {}
 Windows programs	Програми для Windows
 Windows: {}	Вікон: {}
 Wired	Дротова мережа

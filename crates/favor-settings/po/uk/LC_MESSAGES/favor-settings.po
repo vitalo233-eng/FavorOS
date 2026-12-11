@@ -897,8 +897,17 @@ msgstr "Драйвер Linux: {}"
 msgid "No Linux driver"
 msgstr "Немає драйвера Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Щоб використовувати драйвер Windows, установіть програму виробника для Windows для цього пристрою"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr "Щоб використовувати Windows-драйвер, встановіть програму виробника для цього пристрою або встановіть драйвер з файлу"
+
+msgid "Install driver…"
+msgstr "Встановити драйвер…"
+
+msgid "Windows driver: {}"
+msgstr "Windows-драйвер: {}"
+
+msgid "Choose driver…"
+msgstr "Вибрати драйвер…"
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Пристрій працює через драйвер Windows, ізольовано від системи. У разі збою драйвера FavorOS перемкне пристрій назад на драйвер Linux."
@@ -911,6 +920,45 @@ msgstr "Підключені пристрої та драйвер кожного
 
 msgid "No USB devices connected"
 msgstr "USB-пристрої не підключено"
+
+msgid "Windows driver"
+msgstr "Windows-драйвер"
+
+msgid "Automatic"
+msgstr "Автоматично"
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr "Найвідповідніший драйвер, як обирає Windows"
+
+msgid "No installed Windows driver fits this device yet."
+msgstr "Поки немає встановленого Windows-драйвера для цього пристрою."
+
+msgid "Exact match"
+msgstr "Точний збіг"
+
+msgid "Compatible"
+msgstr "Сумісний"
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr "З файлу"
+
+msgid "Installed"
+msgstr "Встановлені"
+
+msgid "Signed"
+msgstr "Підписаний"
+
+msgid "Not signed"
+msgstr "Без підпису"
+
+msgid "Install from file…"
+msgstr "Встановити з файлу…"
+
+msgid "Done"
+msgstr "Готово"
 
 msgid "Power"
 msgstr "Живлення"
@@ -1500,9 +1548,6 @@ msgstr "Адміністратор"
 msgid "Standard user"
 msgstr "Звичайний користувач"
 
-msgid "Done"
-msgstr "Готово"
-
 msgid "Change picture"
 msgstr "Змінити фото"
 
@@ -1833,9 +1878,6 @@ msgstr "Ліцензії"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS — вільне програмне забезпечення за ліцензією GNU GPL версії 3 або пізнішої. Ліцензії всіх компонентів — у /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "шлюз"
 
@@ -1895,6 +1937,12 @@ msgstr "Пошук мови або розкладки"
 
 msgid "The picture of this layout is not available."
 msgstr "Зображення цієї розкладки недоступне."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr "Windows-драйвер (.inf, папка або архів)"
+
+msgid "Install"
+msgstr "Встановити"
 
 msgid "WireGuard configuration"
 msgstr "Конфігурація WireGuard"

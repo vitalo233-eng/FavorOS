@@ -897,8 +897,17 @@ msgstr "Linux illesztőprogram: {}"
 msgid "No Linux driver"
 msgstr "Nincs Linux illesztőprogram"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "A Windows illesztőprogram használatához telepítse a gyártó Windows-szoftverét ehhez az eszközhöz"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Az eszköz a Windows illesztőprogramján keresztül, a rendszertől elszigetelve működik. Ha az illesztőprogram meghibásodik, a FavorOS visszaállítja az eszközt a Linux illesztőprogramjára."
@@ -911,6 +920,45 @@ msgstr "Csatlakoztatott eszközök és az általuk használt illesztőprogram"
 
 msgid "No USB devices connected"
 msgstr "Nincs csatlakoztatott USB-eszköz"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Telepítve"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Kész"
 
 msgid "Power"
 msgstr "Tápellátás"
@@ -1500,9 +1548,6 @@ msgstr "Rendszergazda"
 msgid "Standard user"
 msgstr "Normál felhasználó"
 
-msgid "Done"
-msgstr "Kész"
-
 msgid "Change picture"
 msgstr "Kép módosítása"
 
@@ -1833,9 +1878,6 @@ msgstr "Licencek"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "A FavorOS szabad szoftver a GNU GPL 3-as vagy újabb verziója alatt. Minden összetevő licence a /usr/share/licenses könyvtárban található."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "átjáró"
 
@@ -1895,6 +1937,12 @@ msgstr "Nyelvek és kiosztások keresése"
 
 msgid "The picture of this layout is not available."
 msgstr "Ennek a kiosztásnak a képe nem érhető el."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Telepítés"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard-konfiguráció"

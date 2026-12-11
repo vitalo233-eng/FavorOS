@@ -1,7 +1,11 @@
 //! Settings → USB devices: live list of connected USB devices from sysfs and per-device
 //! Linux / Windows driver selection persisted in `favor.toml [devices]`.
 
-use crate::{SettingsWindow, UsbDeviceItem};
+use crate::{PickerEntry, SettingsWindow, UsbDeviceItem, UsbDriverItem};
+use favor_sys::usb_drivers::{self, Origin, WinDriver};
+use slint::SharedString;
+use std::cell::RefCell;
+use std::path::PathBuf;
 use favor_config::{DriverStyle, Settings};
 use favor_sys::usb::{self, UsbClass, UsbDevice};
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
@@ -84,6 +88,7 @@ struct DeviceSnapshot {
     linux_driver: String,
     driver: i32,
     has_windows_driver: bool,
+    driver_name: String,
 }
 
 impl DeviceSnapshot {
@@ -101,6 +106,7 @@ impl DeviceSnapshot {
             linux_driver: self.linux_driver.into(),
             driver: self.driver,
             has_windows_driver: self.has_windows_driver,
+            driver_name: self.driver_name.into(),
         }
     }
 }
@@ -108,14 +114,20 @@ impl DeviceSnapshot {
 fn collect_devices() -> Vec<DeviceSnapshot> {
     let root = favor_config::favor_root();
     let settings = Settings::load(&root);
-    let inf_dir = root.join("drive_c/windows/inf");
     let devices = usb::list_devices(Path::new(SYS_USB_ROOT));
 
     devices
         .into_iter()
         .map(|dev| {
-            let has_windows_driver =
-                !usb::windows_driver_infs(&inf_dir, dev.vendor_id, dev.product_id).is_empty();
+            let found = drivers_for(&dev.sys_name);
+            let has_windows_driver = !found.is_empty();
+            let chosen_inf = settings.devices.inf_for(dev.vendor_id, dev.product_id, &dev.serial);
+            let driver_name = found
+                .iter()
+                .find(|d| !chosen_inf.is_empty() && d.inf == Path::new(&chosen_inf))
+                .or(found.first())
+                .map(|d| d.name.clone())
+                .unwrap_or_default();
             let chosen = settings
                 .devices
                 .driver_for(dev.vendor_id, dev.product_id, &dev.serial);
@@ -139,6 +151,7 @@ fn collect_devices() -> Vec<DeviceSnapshot> {
                 linux_driver: dev.linux_driver,
                 driver,
                 has_windows_driver,
+                driver_name,
             }
         })
         .collect()
@@ -181,6 +194,7 @@ pub fn wire(ui: &SettingsWindow) {
     let in_flight = Arc::new(AtomicBool::new(false));
 
     refresh(ui, &in_flight);
+    wire_drivers(ui, model.clone());
 
     {
         let model = model.clone();
@@ -262,6 +276,7 @@ pub fn demo_data(ui: &SettingsWindow) {
             linux_driver: "usbhid".into(),
             driver: 1,
             has_windows_driver: true,
+            driver_name: "Razer HID Mouse".into(),
         },
         UsbDeviceItem {
             sys_name: "1-4".into(),
@@ -276,6 +291,7 @@ pub fn demo_data(ui: &SettingsWindow) {
             linux_driver: "snd-usb-audio".into(),
             driver: 0,
             has_windows_driver: true,
+            driver_name: "Razer HID Mouse".into(),
         },
         UsbDeviceItem {
             sys_name: "3-1.4".into(),
@@ -290,6 +306,281 @@ pub fn demo_data(ui: &SettingsWindow) {
             linux_driver: "usb-storage".into(),
             driver: 0,
             has_windows_driver: false,
+            driver_name: "".into(),
         },
     ])));
+}
+
+// ── Windows driver panel (task 58.4) ─────────────────────────────────────────────────────────
+
+fn drive_c() -> PathBuf {
+    favor_config::favor_root().join("drive_c")
+}
+
+/// Windows drivers that fit a connected device, best first.
+fn drivers_for(sys_name: &str) -> Vec<WinDriver> {
+    let (hw, compat) = usb_drivers::device_ids(Path::new(SYS_USB_ROOT), sys_name);
+    usb_drivers::candidates(&drive_c(), Path::new(usb_drivers::STANDARD_DIR), &hw, &compat)
+}
+
+/// The device whose drivers the panel shows.
+#[derive(Clone, Default)]
+struct PanelDevice {
+    sys_name: String,
+    vendor_id: u16,
+    product_id: u16,
+    serial: String,
+}
+
+thread_local! {
+    static PANEL: RefCell<(PanelDevice, Vec<WinDriver>)> = RefCell::new(Default::default());
+    static UPK: RefCell<(PathBuf, Vec<favor_ui::picker::Entry>)> = RefCell::new(Default::default());
+}
+
+fn tr(ru: &str, en: &str, uk: &str) -> String {
+    favor_config::i18n::pick(ru, en, uk).to_string()
+}
+
+/// Fills the panel from the device's drivers (in the background) and its saved choice.
+fn panel_refresh(ui: &SettingsWindow) {
+    let dev = PANEL.with(|p| p.borrow().0.clone());
+    bg(ui.as_weak(), move || drivers_for(&dev.sys_name), move |ui, found| {
+        let dev = PANEL.with(|p| p.borrow().0.clone());
+        let chosen = Settings::load(&favor_config::favor_root()).devices.inf_for(dev.vendor_id, dev.product_id, &dev.serial);
+        let auto = chosen.is_empty() || !found.iter().any(|d| d.inf == Path::new(&chosen));
+        let items: Vec<UsbDriverItem> = found
+            .iter()
+            .map(|d| UsbDriverItem {
+                name: d.name.as_str().into(),
+                provider: d.provider.as_str().into(),
+                detail: [d.version.as_str(), d.date.as_str()]
+                    .iter()
+                    .filter(|s| !s.is_empty())
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+                    .into(),
+                exact: d.exact,
+                signed: d.signed,
+                origin: match d.origin {
+                    Origin::Installed => 0,
+                    Origin::FromFile => 1,
+                    Origin::Standard => 2,
+                },
+                chosen: !auto && d.inf == Path::new(&chosen),
+            })
+            .collect();
+        ui.set_usb_drv_items(ModelRc::new(VecModel::from(items)));
+        ui.set_usb_drv_auto(auto);
+        PANEL.with(|p| p.borrow_mut().1 = found);
+    });
+}
+
+/// Saves the device's Windows driver choice (`inf` empty = automatic) and applies it.
+fn save_choice(dev: &PanelDevice, inf: &str) {
+    let root = favor_config::favor_root();
+    let mut settings = Settings::load(&root);
+    settings.devices.set_inf(dev.vendor_id, dev.product_id, &dev.serial, inf);
+    if let Err(e) = settings.save(&root) {
+        eprintln!("favor-settings: cannot save the USB driver choice: {e}");
+    }
+    let devices = settings.devices.clone();
+    std::thread::spawn(move || {
+        favor_sys::usb_mode::sync(&devices);
+    });
+}
+
+fn upk_show(ui: &SettingsWindow, dir: &Path) {
+    let entries = favor_ui::picker::list(dir, &["inf", "zip", "cab", "7z", "exe", "msi"]);
+    let model: Vec<PickerEntry> = entries
+        .iter()
+        .map(|e| PickerEntry {
+            name: e.name.as_str().into(),
+            is_dir: e.is_dir,
+            detail: if e.is_dir { SharedString::new() } else { favor_ui::picker::human(e.size).into() },
+        })
+        .collect();
+    ui.set_upk_entries(ModelRc::new(VecModel::from(model)));
+    ui.set_upk_current(dir.to_string_lossy().as_ref().into());
+    ui.set_upk_can_up(dir.parent().is_some());
+    ui.set_upk_selected(-1);
+    UPK.with(|s| *s.borrow_mut() = (dir.to_path_buf(), entries));
+}
+
+/// Installs the drivers in `path` that fit the panel's device, and picks the best of them.
+fn install_from(ui: &SettingsWindow, path: PathBuf) {
+    ui.set_usb_picking(false);
+    ui.set_usb_drv_busy(true);
+    ui.set_usb_drv_message(SharedString::new());
+    let dev = PANEL.with(|p| p.borrow().0.clone());
+    bg(
+        ui.as_weak(),
+        move || -> Result<PathBuf, String> {
+            let scratch = std::env::temp_dir().join("favor-driver-unpack");
+            let infs = usb_drivers::find_infs(&path, &scratch)?;
+            let (hw, compat) = usb_drivers::device_ids(Path::new(SYS_USB_ROOT), &dev.sys_name);
+            // Only the INFs that fit this device (an installer may carry drivers for many).
+            let mut fitting: Vec<(u32, PathBuf)> = infs
+                .iter()
+                .filter_map(|inf| {
+                    let dir = inf.parent()?;
+                    usb_drivers::candidates(Path::new("/nonexistent"), dir, &hw, &compat)
+                        .into_iter()
+                        .find(|d| d.inf == *inf)
+                        .map(|d| (d.rank, inf.clone()))
+                })
+                .collect();
+            fitting.sort();
+            let result = if infs.is_empty() {
+                Err(tr("Там не найден Windows-драйвер (.inf).", "No Windows driver (.inf) was found there.", "Там не знайдено Windows-драйвер (.inf)."))
+            } else if fitting.is_empty() {
+                Err(tr("Ни один из найденных драйверов не подходит к этому устройству.", "None of the drivers there fits this device.", "Жоден зі знайдених драйверів не підходить до цього пристрою."))
+            } else {
+                let mut first = None;
+                let mut last_err = String::new();
+                for (_, inf) in fitting {
+                    match usb_drivers::install(&inf, &drive_c()) {
+                        Ok(oem) => {
+                            first.get_or_insert(oem);
+                        }
+                        Err(e) => last_err = e,
+                    }
+                }
+                first.ok_or(last_err)
+            };
+            let _ = std::fs::remove_dir_all(&scratch);
+            result
+        },
+        move |ui, result| {
+            ui.set_usb_drv_busy(false);
+            match result {
+                Ok(oem) => {
+                    let dev = PANEL.with(|p| p.borrow().0.clone());
+                    save_choice(&dev, &oem.to_string_lossy());
+                }
+                Err(e) => ui.set_usb_drv_message(format!("{}: {e}", tr("Не удалось установить драйвер", "Could not install the driver", "Не вдалося встановити драйвер")).into()),
+            }
+            panel_refresh(ui);
+        },
+    );
+}
+
+pub fn wire_drivers(ui: &SettingsWindow, model: Rc<VecModel<UsbDeviceItem>>) {
+    {
+        let weak = ui.as_weak();
+        ui.on_usb_open_drivers(move |idx| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(item) = usize::try_from(idx).ok().and_then(|i| model.row_data(i)) else { return };
+            let dev = PanelDevice {
+                sys_name: item.sys_name.to_string(),
+                vendor_id: item.vendor_id as u16,
+                product_id: item.product_id as u16,
+                serial: item.serial.to_string(),
+            };
+            PANEL.with(|p| *p.borrow_mut() = (dev, Vec::new()));
+            let title = if item.name.is_empty() { tr("USB-устройство", "USB device", "USB-пристрій") } else { item.name.to_string() };
+            ui.set_usb_drv_device(format!("{title} · {}", item.vid_pid).into());
+            ui.set_usb_drv_items(ModelRc::new(VecModel::<UsbDriverItem>::default()));
+            ui.set_usb_drv_message(SharedString::new());
+            ui.set_usb_drv_busy(false);
+            ui.set_usb_drv_open(true);
+            panel_refresh(&ui);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_usb_drv_choose(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let (dev, found) = PANEL.with(|p| p.borrow().clone());
+            let inf = if i < 0 {
+                String::new()
+            } else {
+                match found.get(i as usize) {
+                    Some(d) => d.inf.to_string_lossy().into_owned(),
+                    None => return,
+                }
+            };
+            save_choice(&dev, &inf);
+            panel_refresh(&ui);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_usb_drv_remove(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let (dev, found) = PANEL.with(|p| p.borrow().clone());
+            let Some(d) = found.get(i as usize).filter(|d| d.origin == Origin::FromFile) else { return };
+            match usb_drivers::remove(&d.inf) {
+                Ok(()) => {
+                    let chosen = Settings::load(&favor_config::favor_root())
+                        .devices
+                        .inf_for(dev.vendor_id, dev.product_id, &dev.serial);
+                    if Path::new(&chosen) == d.inf {
+                        save_choice(&dev, "");
+                    }
+                }
+                Err(e) => ui.set_usb_drv_message(e.into()),
+            }
+            panel_refresh(&ui);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_usb_drv_install(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_pk_places(ModelRc::new(VecModel::from(crate::vpn::places(&ui))));
+            let home = crate::vpn::home();
+            let dir = favor_ui::picker::places(&home)
+                .into_iter()
+                .find(|(k, _)| *k == "downloads")
+                .map(|(_, p)| p)
+                .filter(|p| p.is_dir())
+                .unwrap_or(home);
+            ui.set_upk_name(SharedString::new());
+            upk_show(&ui, &dir);
+            ui.set_usb_picking(true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_upk_go(move |p| {
+            if let Some(ui) = weak.upgrade() {
+                upk_show(&ui, Path::new(p.as_str()));
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_upk_up(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let cur = UPK.with(|s| s.borrow().0.clone());
+            if let Some(p) = cur.parent() {
+                upk_show(&ui, p);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_upk_open(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            match UPK.with(|s| s.borrow().1.get(i as usize).cloned()) {
+                Some(e) if e.is_dir => upk_show(&ui, &e.path),
+                Some(e) => install_from(&ui, e.path),
+                None => {}
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_upk_accept(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let i = ui.get_upk_selected();
+            let (cur, entries) = UPK.with(|s| s.borrow().clone());
+            match entries.get(i.max(0) as usize).filter(|_| i >= 0) {
+                Some(e) => install_from(&ui, e.path.clone()),
+                // Nothing selected: the folder shown is the driver package.
+                None => install_from(&ui, cur),
+            }
+        });
+    }
 }

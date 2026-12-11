@@ -174,6 +174,7 @@ Aurora	favor-settings:ui
 Authentication failed. Check your username and password.	favor-files:ui
 Auto	favor-install:ui, favor-settings:ui
 Auto-hide	favor-settings:ui
+Automatic	favor-settings:ui
 Automatic DNS	favor-settings:ui
 Automatic firewall sync is off	favor-sys:rust
 Automatic suspend (on battery)	favor-settings:ui
@@ -274,6 +275,7 @@ Choose a partition for drive C: and a boot (EFI) partition. Free space can be us
 Choose a picture for the lock screen and the sign-in screen	favor-settings:ui
 Choose a user	favor-shell:ui
 Choose an icon	favor-files:ui, favor-shell:ui
+Choose driver…	favor-settings:ui
 Choose the language of the system. You can change it later in Settings.	favor-install:ui
 Choose which events make a sound; the speaker button plays it.	favor-settings:ui
 Choose…	favor-settings:ui
@@ -305,6 +307,7 @@ Colour warmth	favor-settings:ui
 Combines the disks into one fast drive C:.	favor-install:rust
 Command line	favor-monitor:ui
 Compatibility for X11 programs	favor-monitor:ui
+Compatible	favor-settings:ui
 Completed	favor-files:ui
 Compose key	favor-settings:ui
 Compositor and desktop shell	favor-monitor:ui
@@ -546,6 +549,7 @@ Error writing {}: {1}	favor-sys:rust
 Ethernet	favor-monitor:ui
 Event sounds	favor-settings:ui
 Every disk holds a full copy; survives a failed disk	favor-install:ui
+Exact match	favor-settings:ui
 Existing file	favor-files:ui
 exit code {}	favor-sys:rust
 Expected ',' or ']' at position {}	favor-sys:rust
@@ -635,6 +639,7 @@ Free space	favor-install:ui
 Free space: {}	favor-store:ui
 Frequency driver	favor-monitor:ui
 From	favor-settings:ui
+From file	favor-settings:ui
 From the location of your network	favor-settings:ui
 from {}	favor-firewall:ui
 Frosted glass under the top bar, dock and menus	favor-settings:ui
@@ -719,8 +724,10 @@ Input device	favor-settings:ui
 Input level	favor-settings:ui
 Input sources	favor-settings:ui
 Input volume	favor-settings:ui
-Install	favor-exec:rust, favor-install:ui, favor-pkg:ui, favor-store:ui
+Install	favor-exec:rust, favor-install:ui, favor-pkg:ui, favor-settings:ui, favor-store:ui
 Install a program	favor-pkg:ui
+Install driver…	favor-settings:ui
+Install from file…	favor-settings:ui
 Install now	favor-install:ui
 Install on a single disk.	favor-install:rust
 Install updates automatically	favor-settings:ui
@@ -728,7 +735,7 @@ Installation failed	favor-install:ui
 Installation failed (code {0}).	favor-box:rust
 Installation failed.	favor-box:rust, favor-pkg:rust
 installed	favor-box:rust
-Installed	favor-store:ui
+Installed	favor-settings:ui, favor-store:ui
 Installed apps	favor-settings:ui
 Installed apps and which app opens links, music, videos, photos and documents	favor-settings:ui
 Installed system bootloader not found (this setting works only on an installed FavorOS system).	favor-sys:rust
@@ -945,6 +952,7 @@ no ExecStart=	favor-svc:rust
 No file chosen (.conf)	favor-settings:ui
 No file chosen (.ovpn)	favor-settings:ui
 No free space found.	favor-install:rust
+No installed Windows driver fits this device yet.	favor-settings:ui
 No keys yet	favor-settings:ui
 No Linux driver	favor-settings:ui
 No matches	favor-pdf:ui, favor-terminal:ui
@@ -995,6 +1003,7 @@ Not now	favor-exec:rust
 not registered	favor-exec:rust
 Not running	favor-monitor:ui
 not set	favor-install:rust
+Not signed	favor-settings:ui
 Not synchronized	favor-settings:ui
 Note: \"{0}\" is run as \"{1}\".	favor-svc:rust
 Nothing	favor-settings:ui
@@ -1398,6 +1407,7 @@ Sign out	favor-settings:ui
 Sign-in and lock	favor-settings:ui
 sign-in with an account	favor-sys:rust
 Signal	favor-monitor:ui
+Signed	favor-settings:ui
 Signed in	favor-shell:ui
 Silently drop unwanted packets instead of refusing them.	favor-firewall:ui
 Single disk	favor-install:rust
@@ -1513,6 +1523,7 @@ Text files	favor-settings:ui
 Text to add	favor-files:ui
 The app exited with code {}.	favor-exec:rust
 The app needs the .NET / Wine Mono runtime in the FavorOS image	favor-exec:rust
+The best fitting driver, as Windows chooses it	favor-settings:ui
 The blurred wallpaper shows softly through app windows	favor-settings:ui
 The boot partition is too small (100 MB or more is needed).	favor-install:rust
 The boot partition needs 512 MB of free space.	favor-install:rust
@@ -1593,7 +1604,7 @@ Time	favor-settings:ui
 Time left	favor-monitor:ui
 Time zone	favor-install:ui, favor-settings:ui
 to	favor-settings:ui
-To use the Windows driver, install the manufacturer's Windows software for this device	favor-settings:ui
+To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file	favor-settings:ui
 Today	favor-files:ui
 today	favor-settings:rust
 Too many attempts. Try again in {} s.	favor-shell:ui
@@ -1725,6 +1736,9 @@ Window to the right half	favor-settings:ui
 Window transparency	favor-settings:ui
 Windows	favor-monitor:ui, favor-shell:ui
 Windows and workspaces overview	favor-settings:ui
+Windows driver	favor-settings:ui
+Windows driver (.inf, folder or archive)	favor-settings:ui
+Windows driver: {}	favor-settings:ui
 Windows programs	favor-help:ui, favor-monitor:ui
 Windows: {}	favor-shell:ui
 Wired	favor-shell:ui

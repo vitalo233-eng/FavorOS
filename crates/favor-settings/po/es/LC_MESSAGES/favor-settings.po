@@ -897,8 +897,17 @@ msgstr "Controlador de Linux: {}"
 msgid "No Linux driver"
 msgstr "Sin controlador de Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Para usar el controlador de Windows, instale el software de Windows del fabricante para este dispositivo"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "El dispositivo funciona mediante su controlador de Windows, aislado del sistema. Si el controlador falla, FavorOS devuelve el dispositivo a su controlador de Linux."
@@ -911,6 +920,45 @@ msgstr "Dispositivos conectados y el controlador que usa cada uno"
 
 msgid "No USB devices connected"
 msgstr "No hay dispositivos USB conectados"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Instaladas"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Listo"
 
 msgid "Power"
 msgstr "Energía"
@@ -1500,9 +1548,6 @@ msgstr "Administrador"
 msgid "Standard user"
 msgstr "Usuario estándar"
 
-msgid "Done"
-msgstr "Listo"
-
 msgid "Change picture"
 msgstr "Cambiar imagen"
 
@@ -1833,9 +1878,6 @@ msgstr "Licencias"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS es software libre bajo la licencia GNU GPL versión 3 o posterior. Las licencias de todos sus componentes están en /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "puerta de enlace"
 
@@ -1895,6 +1937,12 @@ msgstr "Buscar idiomas y distribuciones"
 
 msgid "The picture of this layout is not available."
 msgstr "La imagen de esta distribución no está disponible."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Instalar"
 
 msgid "WireGuard configuration"
 msgstr "Configuración de WireGuard"

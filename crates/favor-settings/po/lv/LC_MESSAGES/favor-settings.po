@@ -897,8 +897,17 @@ msgstr "Linux draiveris: {}"
 msgid "No Linux driver"
 msgstr "Nav Linux draivera"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Lai izmantotu Windows draiveri, instalējiet ražotāja Windows programmatūru šai ierīcei"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Ierīce darbojas ar savu Windows draiveri, izolēta no sistēmas. Ja draiveris pārstāj darboties, FavorOS pārslēdz ierīci atpakaļ uz tās Linux draiveri."
@@ -911,6 +920,45 @@ msgstr "Pievienotās ierīces un katras izmantotais draiveris"
 
 msgid "No USB devices connected"
 msgstr "Nav pievienotu USB ierīču"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Instalētās"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Gatavs"
 
 msgid "Power"
 msgstr "Barošana"
@@ -1500,9 +1548,6 @@ msgstr "Administrators"
 msgid "Standard user"
 msgstr "Parasts lietotājs"
 
-msgid "Done"
-msgstr "Gatavs"
-
 msgid "Change picture"
 msgstr "Mainīt attēlu"
 
@@ -1833,9 +1878,6 @@ msgstr "Licences"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS ir brīvā programmatūra ar GNU GPL 3. vai jaunākas versijas licenci. Visu komponentu licences atrodas mapē /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "vārteja"
 
@@ -1895,6 +1937,12 @@ msgstr "Meklēt valodas un izkārtojumus"
 
 msgid "The picture of this layout is not available."
 msgstr "Šī izkārtojuma attēls nav pieejams."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Instalēt"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard konfigurācija"

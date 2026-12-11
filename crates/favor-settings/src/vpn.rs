@@ -72,11 +72,11 @@ fn pk_show(ui: &SettingsWindow, dir: &Path) {
     PK.with(|s| *s.borrow_mut() = (dir.to_path_buf(), entries));
 }
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/root"))
 }
 
-fn places(ui: &SettingsWindow) -> Vec<PickerPlace> {
+pub(crate) fn places(ui: &SettingsWindow) -> Vec<PickerPlace> {
     let ic = ui.global::<Icons>();
     favor_ui::picker::places(&home())
         .into_iter()

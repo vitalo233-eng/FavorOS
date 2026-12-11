@@ -897,8 +897,17 @@ msgstr "Πρόγραμμα οδήγησης Linux: {}"
 msgid "No Linux driver"
 msgstr "Χωρίς πρόγραμμα οδήγησης Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Για να χρησιμοποιήσετε το πρόγραμμα οδήγησης Windows, εγκαταστήστε το λογισμικό Windows του κατασκευαστή για αυτήν τη συσκευή"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Η συσκευή λειτουργεί μέσω του προγράμματος οδήγησης Windows, απομονωμένη από το σύστημα. Αν το πρόγραμμα οδήγησης αποτύχει, το FavorOS επιστρέφει τη συσκευή στο πρόγραμμα οδήγησης Linux."
@@ -911,6 +920,45 @@ msgstr "Συνδεδεμένες συσκευές και το πρόγραμμα
 
 msgid "No USB devices connected"
 msgstr "Δεν υπάρχουν συνδεδεμένες συσκευές USB"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Εγκατεστημένες"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Τέλος"
 
 msgid "Power"
 msgstr "Ενέργεια"
@@ -1500,9 +1548,6 @@ msgstr "Διαχειριστής"
 msgid "Standard user"
 msgstr "Τυπικός χρήστης"
 
-msgid "Done"
-msgstr "Τέλος"
-
 msgid "Change picture"
 msgstr "Αλλαγή εικόνας"
 
@@ -1833,9 +1878,6 @@ msgstr "Άδειες χρήσης"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "Το FavorOS είναι ελεύθερο λογισμικό υπό την άδεια GNU GPL έκδοση 3 ή νεότερη. Οι άδειες όλων των στοιχείων του βρίσκονται στο /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "πύλη"
 
@@ -1895,6 +1937,12 @@ msgstr "Αναζήτηση γλωσσών και διατάξεων"
 
 msgid "The picture of this layout is not available."
 msgstr "Η εικόνα αυτής της διάταξης δεν είναι διαθέσιμη."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Εγκατάσταση"
 
 msgid "WireGuard configuration"
 msgstr "Ρύθμιση WireGuard"

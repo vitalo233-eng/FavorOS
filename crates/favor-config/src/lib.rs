@@ -1181,6 +1181,10 @@ pub struct UsbRule {
     pub product_id: u16,
     pub serial: String,
     pub driver: DriverStyle,
+    /// Windows driver chosen by hand (path of its INF in drive C: or FavorOS); empty = the best
+    /// one, as Windows picks it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub inf: String,
 }
 
 /// Device driver preferences.
@@ -1215,6 +1219,32 @@ impl Devices {
 
     /// Sets the driver for a USB device. Setting [`DriverStyle::Linux`] removes the rule because
     /// Linux is the default and is not stored in `favor.toml`.
+    /// The Windows driver chosen by hand for a device (its rule's `inf`).
+    pub fn inf_for(&self, vendor_id: u16, product_id: u16, serial: &str) -> String {
+        let find = |s: &str| {
+            self.usb
+                .iter()
+                .find(|r| r.vendor_id == vendor_id && r.product_id == product_id && r.serial == s)
+        };
+        find(serial).or_else(|| find("")).map(|r| r.inf.clone()).unwrap_or_default()
+    }
+
+    /// Chooses a Windows driver by hand (empty = automatic); the device is set to Windows.
+    pub fn set_inf(&mut self, vendor_id: u16, product_id: u16, serial: &str, inf: &str) {
+        if self.driver_for(vendor_id, product_id, serial) != DriverStyle::Windows
+            || !self.usb.iter().any(|r| r.vendor_id == vendor_id && r.product_id == product_id && r.serial == serial)
+        {
+            self.set_driver(vendor_id, product_id, serial, DriverStyle::Windows);
+        }
+        if let Some(r) = self
+            .usb
+            .iter_mut()
+            .find(|r| r.vendor_id == vendor_id && r.product_id == product_id && r.serial == serial)
+        {
+            r.inf = inf.to_string();
+        }
+    }
+
     pub fn set_driver(&mut self, vendor_id: u16, product_id: u16, serial: &str, driver: DriverStyle) {
         self.usb
             .retain(|r| !(r.vendor_id == vendor_id && r.product_id == product_id && r.serial == serial));
@@ -1229,6 +1259,7 @@ impl Devices {
                 product_id,
                 serial: serial.to_string(),
                 driver,
+                inf: String::new(),
             });
         }
     }
@@ -1855,6 +1886,17 @@ mod network_tests {
     }
 
     #[test]
+    fn devices_chosen_inf_sets_windows_and_is_kept() {
+        let mut d = Devices::default();
+        d.set_inf(0x1532, 0x0084, "SN1", "/c/windows/inf/oem3.inf");
+        assert_eq!(d.driver_for(0x1532, 0x0084, "SN1"), DriverStyle::Windows);
+        assert_eq!(d.inf_for(0x1532, 0x0084, "SN1"), "/c/windows/inf/oem3.inf");
+        d.set_inf(0x1532, 0x0084, "SN1", "");
+        assert_eq!(d.inf_for(0x1532, 0x0084, "SN1"), "");
+        assert_eq!(d.usb.len(), 1);
+    }
+
+    #[test]
     fn devices_usb_roundtrip_priority_and_removal() {
         let dir = tempfile::tempdir().unwrap();
 
@@ -1883,12 +1925,14 @@ mod network_tests {
                     product_id: 0xc52b,
                     serial: String::new(),
                     driver: DriverStyle::Windows,
+                    inf: String::new(),
                 },
                 UsbRule {
                     vendor_id: 0x046d,
                     product_id: 0xc52b,
                     serial: "MOUSE-A".into(),
                     driver: DriverStyle::Linux,
+                    inf: String::new(),
                 },
             ],
         };

@@ -897,8 +897,17 @@ msgstr "Driver Linux: {}"
 msgid "No Linux driver"
 msgstr "Tidak ada driver Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Untuk menggunakan driver Windows, instal perangkat lunak Windows dari produsen untuk perangkat ini"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Perangkat bekerja melalui driver Windows-nya, terisolasi dari sistem. Jika driver gagal, FavorOS mengalihkan perangkat kembali ke driver Linux-nya."
@@ -911,6 +920,45 @@ msgstr "Perangkat terhubung dan driver yang digunakan masing-masing"
 
 msgid "No USB devices connected"
 msgstr "Tidak ada perangkat USB terhubung"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Terinstal"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Selesai"
 
 msgid "Power"
 msgstr "Daya"
@@ -1500,9 +1548,6 @@ msgstr "Administrator"
 msgid "Standard user"
 msgstr "Pengguna standar"
 
-msgid "Done"
-msgstr "Selesai"
-
 msgid "Change picture"
 msgstr "Ubah gambar"
 
@@ -1833,9 +1878,6 @@ msgstr "Lisensi"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS adalah perangkat lunak bebas di bawah lisensi GNU GPL versi 3 atau lebih baru. Lisensi semua komponennya berada di /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "gateway"
 
@@ -1895,6 +1937,12 @@ msgstr "Cari bahasa dan tata letak"
 
 msgid "The picture of this layout is not available."
 msgstr "Gambar tata letak ini tidak tersedia."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Instal"
 
 msgid "WireGuard configuration"
 msgstr "Konfigurasi WireGuard"

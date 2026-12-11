@@ -897,8 +897,17 @@ msgstr "Драйвер Linux: {}"
 msgid "No Linux driver"
 msgstr "Няма драйвера Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Каб выкарыстоўваць драйвер Windows, усталюйце праграму вытворцы для Windows для гэтай прылады"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Прылада працуе праз драйвер Windows, ізалявана ад сістэмы. Пры збоі драйвера FavorOS пераключыць прыладу назад на драйвер Linux."
@@ -911,6 +920,45 @@ msgstr "Падлучаныя прылады і драйвер кожнай з і
 
 msgid "No USB devices connected"
 msgstr "USB-прылады не падлучаны"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Усталяваныя"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Гатова"
 
 msgid "Power"
 msgstr "Магутнасць"
@@ -1500,9 +1548,6 @@ msgstr "Адміністратар"
 msgid "Standard user"
 msgstr "Звычайны карыстальнік"
 
-msgid "Done"
-msgstr "Гатова"
-
 msgid "Change picture"
 msgstr "Змяніць фота"
 
@@ -1833,9 +1878,6 @@ msgstr "Ліцэнзіі"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS — свабоднае праграмнае забеспячэнне пад ліцэнзіяй GNU GPL версіі 3 або пазнейшай. Ліцэнзіі ўсіх кампанентаў знаходзяцца ў /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "шлюз"
 
@@ -1895,6 +1937,12 @@ msgstr "Пошук моў і раскладак"
 
 msgid "The picture of this layout is not available."
 msgstr "Выява гэтай раскладкі недаступная."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Усталяваць"
 
 msgid "WireGuard configuration"
 msgstr "Канфігурацыя WireGuard"

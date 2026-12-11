@@ -174,6 +174,7 @@ Aurora	Аврора
 Authentication failed. Check your username and password.	Не удалось войти. Проверьте имя пользователя и пароль.
 Auto	Авто
 Auto-hide	Автоскрытие
+Automatic	Автоматически
 Automatic DNS	DNS автоматически
 Automatic firewall sync is off	Автосинхронизация с брандмауэром отключена
 Automatic suspend (on battery)	Автоматический сон (от батареи)
@@ -274,6 +275,7 @@ Choose a partition for drive C: and a boot (EFI) partition. Free space can be us
 Choose a picture for the lock screen and the sign-in screen	Выберите картинку для экрана блокировки и входа
 Choose a user	Выберите пользователя
 Choose an icon	Выберите значок
+Choose driver…	Выбрать драйвер…
 Choose the language of the system. You can change it later in Settings.	Выберите язык системы. Его можно изменить позже в Параметрах.
 Choose which events make a sound; the speaker button plays it.	Выберите, какие события озвучивать; кнопка с динамиком проигрывает звук.
 Choose…	Выбрать…
@@ -305,6 +307,7 @@ Colour warmth	Теплота цвета
 Combines the disks into one fast drive C:.	Объединяет диски в один быстрый диск C:.
 Command line	Командная строка
 Compatibility for X11 programs	Совместимость с программами X11
+Compatible	Совместимый
 Completed	Завершено
 Compose key	Клавиша Compose
 Compositor and desktop shell	Композитор и оболочка рабочего стола
@@ -546,6 +549,7 @@ Error writing {}: {1}	Ошибка записи {}: {1}
 Ethernet	Ethernet
 Event sounds	Звуки событий
 Every disk holds a full copy; survives a failed disk	На каждом диске полная копия; переживёт отказ диска
+Exact match	Точное совпадение
 Existing file	Существующий файл
 exit code {}	код выхода {}
 Expected ',' or ']' at position {}	Ожидалось ',' или ']' на позиции {}
@@ -635,6 +639,7 @@ Free space	Свободное место
 Free space: {}	Свободно: {}
 Frequency driver	Драйвер частоты
 From	С
+From file	Из файла
 From the location of your network	По расположению вашей сети
 from {}	от {}
 Frosted glass under the top bar, dock and menus	Матовое стекло под верхней панелью, доком и меню
@@ -721,6 +726,8 @@ Input sources	Раскладки клавиатуры
 Input volume	Громкость микрофона
 Install	Установить
 Install a program	Установка программы
+Install driver…	Установить драйвер…
+Install from file…	Установить из файла…
 Install now	Установить
 Install on a single disk.	Установка на один диск.
 Install updates automatically	Устанавливать обновления автоматически
@@ -945,6 +952,7 @@ no ExecStart=	нет ExecStart=
 No file chosen (.conf)	Файл не выбран (.conf)
 No file chosen (.ovpn)	Файл не выбран (.ovpn)
 No free space found.	Свободное место не найдено.
+No installed Windows driver fits this device yet.	Пока нет установленного Windows-драйвера для этого устройства.
 No keys yet	Ключей пока нет
 No Linux driver	Нет драйвера Linux
 No matches	Не найдено
@@ -995,6 +1003,7 @@ Not now	Не сейчас
 not registered	не зарегистрирован
 Not running	Не запущено
 not set	не задан
+Not signed	Без подписи
 Not synchronized	Не синхронизировано
 Note: \"{0}\" is run as \"{1}\".	Примечание: «{0}» выполняется как «{1}».
 Nothing	Ничего
@@ -1398,6 +1407,7 @@ Sign out	Выход из системы
 Sign-in and lock	Вход и блокировка
 sign-in with an account	вход по учётной записи
 Signal	Сигнал
+Signed	Подписан
 Signed in	Вход выполнен
 Silently drop unwanted packets instead of refusing them.	Молча отбрасывать нежелательные пакеты вместо отказа.
 Single disk	Обычный диск
@@ -1513,6 +1523,7 @@ Text files	Текстовые файлы
 Text to add	Текст
 The app exited with code {}.	Приложение завершилось с кодом {}.
 The app needs the .NET / Wine Mono runtime in the FavorOS image	Приложению требуется .NET / Wine Mono runtime в образе FavorOS
+The best fitting driver, as Windows chooses it	Самый подходящий драйвер, как выбирает Windows
 The blurred wallpaper shows softly through app windows	Размытые обои мягко просвечивают сквозь окна приложений
 The boot partition is too small (100 MB or more is needed).	Загрузочный раздел слишком маленький (нужно от 100 МБ).
 The boot partition needs 512 MB of free space.	Для загрузочного раздела нужно 512 МБ свободного места.
@@ -1593,7 +1604,7 @@ Time	Время
 Time left	Осталось
 Time zone	Часовой пояс
 to	до
-To use the Windows driver, install the manufacturer's Windows software for this device	Чтобы использовать драйвер Windows, установите для этого устройства программу производителя для Windows
+To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file	Чтобы использовать Windows-драйвер, установите программу производителя для этого устройства или установите драйвер из файла
 Today	Сегодня
 today	сегодня
 Too many attempts. Try again in {} s.	Слишком много попыток. Повторите через {} с.
@@ -1725,6 +1736,9 @@ Window to the right half	Окно в правую половину
 Window transparency	Прозрачность окон
 Windows	Windows
 Windows and workspaces overview	Обзор окон и рабочих столов
+Windows driver	Windows-драйвер
+Windows driver (.inf, folder or archive)	Windows-драйвер (.inf, папка или архив)
+Windows driver: {}	Windows-драйвер: {}
 Windows programs	Программы для Windows
 Windows: {}	Окон: {}
 Wired	Проводная сеть

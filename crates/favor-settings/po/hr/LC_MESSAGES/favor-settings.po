@@ -897,8 +897,17 @@ msgstr "Linux upravljački program: {}"
 msgid "No Linux driver"
 msgstr "Nema Linux upravljačkog programa"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Za korištenje Windows upravljačkog programa instalirajte proizvođačev softver za Windows za ovaj uređaj"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Uređaj radi putem svog Windows upravljačkog programa, izolirano od sustava. Ako upravljački program zakaže, FavorOS vraća uređaj na njegov Linux upravljački program."
@@ -911,6 +920,45 @@ msgstr "Povezani uređaji i upravljački program koji svaki koristi"
 
 msgid "No USB devices connected"
 msgstr "Nema povezanih USB uređaja"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Instalirano"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Gotovo"
 
 msgid "Power"
 msgstr "Napajanje"
@@ -1500,9 +1548,6 @@ msgstr "Administrator"
 msgid "Standard user"
 msgstr "Obični korisnik"
 
-msgid "Done"
-msgstr "Gotovo"
-
 msgid "Change picture"
 msgstr "Promijeni sliku"
 
@@ -1833,9 +1878,6 @@ msgstr "Licence"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS je slobodni softver pod licencom GNU GPL verzije 3 ili novije. Licence svih njegovih komponenti nalaze se u /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "mrežni pristupnik"
 
@@ -1895,6 +1937,12 @@ msgstr "Pretraži jezike i rasporede"
 
 msgid "The picture of this layout is not available."
 msgstr "Slika ovog rasporeda nije dostupna."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Instaliraj"
 
 msgid "WireGuard configuration"
 msgstr "Konfiguracija WireGuarda"

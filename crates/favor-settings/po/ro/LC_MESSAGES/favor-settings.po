@@ -897,8 +897,17 @@ msgstr "Driver Linux: {}"
 msgid "No Linux driver"
 msgstr "Fără driver Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Pentru a folosi driverul de Windows, instalați software-ul de Windows al producătorului pentru acest dispozitiv"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Dispozitivul funcționează prin driverul său de Windows, izolat de sistem. Dacă driverul eșuează, FavorOS comută dispozitivul înapoi la driverul său de Linux."
@@ -911,6 +920,45 @@ msgstr "Dispozitive conectate și driverul folosit de fiecare"
 
 msgid "No USB devices connected"
 msgstr "Niciun dispozitiv USB conectat"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Instalate"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Gata"
 
 msgid "Power"
 msgstr "Alimentare"
@@ -1500,9 +1548,6 @@ msgstr "Administrator"
 msgid "Standard user"
 msgstr "Utilizator standard"
 
-msgid "Done"
-msgstr "Gata"
-
 msgid "Change picture"
 msgstr "Schimbă imaginea"
 
@@ -1833,9 +1878,6 @@ msgstr "Licențe"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS este software liber sub licența GNU GPL versiunea 3 sau ulterioară. Licențele tuturor componentelor sale se află în /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "gateway"
 
@@ -1895,6 +1937,12 @@ msgstr "Caută limbi și aranjamente"
 
 msgid "The picture of this layout is not available."
 msgstr "Imaginea acestui aranjament nu este disponibilă."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Instalează"
 
 msgid "WireGuard configuration"
 msgstr "Configurație WireGuard"

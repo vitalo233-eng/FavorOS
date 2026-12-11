@@ -897,8 +897,17 @@ msgstr "Linux-stuurprogramma: {}"
 msgid "No Linux driver"
 msgstr "Geen Linux-stuurprogramma"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Installeer de Windows-software van de fabrikant voor dit apparaat om het Windows-stuurprogramma te gebruiken"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Het apparaat werkt via zijn Windows-stuurprogramma, geïsoleerd van het systeem. Als het stuurprogramma uitvalt, schakelt FavorOS het apparaat terug naar het Linux-stuurprogramma."
@@ -911,6 +920,45 @@ msgstr "Verbonden apparaten en het gebruikte stuurprogramma"
 
 msgid "No USB devices connected"
 msgstr "Geen USB-apparaten verbonden"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Geïnstalleerd"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Klaar"
 
 msgid "Power"
 msgstr "Energie"
@@ -1500,9 +1548,6 @@ msgstr "Beheerder"
 msgid "Standard user"
 msgstr "Standaardgebruiker"
 
-msgid "Done"
-msgstr "Klaar"
-
 msgid "Change picture"
 msgstr "Afbeelding wijzigen"
 
@@ -1833,9 +1878,6 @@ msgstr "Licenties"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS is vrije software onder de GNU GPL versie 3 of nieuwer. De licenties van alle onderdelen staan in /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "gateway"
 
@@ -1895,6 +1937,12 @@ msgstr "Talen en indelingen zoeken"
 
 msgid "The picture of this layout is not available."
 msgstr "De afbeelding van deze indeling is niet beschikbaar."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Installeren"
 
 msgid "WireGuard configuration"
 msgstr "WireGuard-configuratie"

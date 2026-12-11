@@ -897,8 +897,17 @@ msgstr "Ovládač Linux: {}"
 msgid "No Linux driver"
 msgstr "Žiadny ovládač Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Ak chcete použiť ovládač Windows, nainštalujte pre toto zariadenie softvér výrobcu pre Windows"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Zariadenie pracuje cez svoj ovládač Windows, izolovane od systému. Ak ovládač zlyhá, FavorOS prepne zariadenie späť na ovládač Linux."
@@ -911,6 +920,45 @@ msgstr "Pripojené zariadenia a ovládač, ktorý každé používa"
 
 msgid "No USB devices connected"
 msgstr "Nie sú pripojené žiadne zariadenia USB"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Nainštalované"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Hotovo"
 
 msgid "Power"
 msgstr "Napájanie"
@@ -1500,9 +1548,6 @@ msgstr "Správca"
 msgid "Standard user"
 msgstr "Bežný používateľ"
 
-msgid "Done"
-msgstr "Hotovo"
-
 msgid "Change picture"
 msgstr "Zmeniť obrázok"
 
@@ -1833,9 +1878,6 @@ msgstr "Licencie"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS je slobodný softvér pod licenciou GNU GPL verzie 3 alebo novšej. Licencie všetkých jeho súčastí sa nachádzajú v /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "brána"
 
@@ -1895,6 +1937,12 @@ msgstr "Hľadať jazyky a rozloženia"
 
 msgid "The picture of this layout is not available."
 msgstr "Náhľad tohto rozloženia nie je k dispozícii."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Nainštalovať"
 
 msgid "WireGuard configuration"
 msgstr "Konfigurácia WireGuard"

@@ -897,8 +897,17 @@ msgstr "Linuxi draiver: {}"
 msgid "No Linux driver"
 msgstr "Linuxi draiver puudub"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Windowsi draiveri kasutamiseks paigaldage selle seadme tootja Windowsi tarkvara"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Seade töötab oma Windowsi draiveri kaudu, süsteemist eraldatuna. Kui draiver ebaõnnestub, lülitab FavorOS seadme tagasi Linuxi draiverile."
@@ -911,6 +920,45 @@ msgstr "Ühendatud seadmed ja igaühe kasutatav draiver"
 
 msgid "No USB devices connected"
 msgstr "Ühtegi USB-seadet pole ühendatud"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Paigaldatud"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Valmis"
 
 msgid "Power"
 msgstr "Toide"
@@ -1500,9 +1548,6 @@ msgstr "Administraator"
 msgid "Standard user"
 msgstr "Tavakasutaja"
 
-msgid "Done"
-msgstr "Valmis"
-
 msgid "Change picture"
 msgstr "Muuda pilti"
 
@@ -1833,9 +1878,6 @@ msgstr "Litsentsid"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS on vaba tarkvara litsentsi GNU GPL versioon 3 või uuema all. Kõigi komponentide litsentsid asuvad kataloogis /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "lüüs"
 
@@ -1895,6 +1937,12 @@ msgstr "Otsi keeli ja paigutusi"
 
 msgid "The picture of this layout is not available."
 msgstr "Selle paigutuse pilt pole saadaval."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Paigalda"
 
 msgid "WireGuard configuration"
 msgstr "WireGuardi konfiguratsioon"

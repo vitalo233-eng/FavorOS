@@ -897,8 +897,17 @@ msgstr "Pilote Linux : {}"
 msgid "No Linux driver"
 msgstr "Aucun pilote Linux"
 
-msgid "To use the Windows driver, install the manufacturer's Windows software for this device"
-msgstr "Pour utiliser le pilote Windows, installez le logiciel Windows du fabricant pour ce périphérique"
+msgid "To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file"
+msgstr ""
+
+msgid "Install driver…"
+msgstr ""
+
+msgid "Windows driver: {}"
+msgstr ""
+
+msgid "Choose driver…"
+msgstr ""
 
 msgid "The device works through its Windows driver, isolated from the system. If the driver fails, FavorOS switches the device back to its Linux driver."
 msgstr "Le périphérique fonctionne via son pilote Windows, isolé du système. En cas de défaillance du pilote, FavorOS rebascule le périphérique sur son pilote Linux."
@@ -911,6 +920,45 @@ msgstr "Périphériques connectés et pilote utilisé par chacun"
 
 msgid "No USB devices connected"
 msgstr "Aucun périphérique USB connecté"
+
+msgid "Windows driver"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "The best fitting driver, as Windows chooses it"
+msgstr ""
+
+msgid "No installed Windows driver fits this device yet."
+msgstr ""
+
+msgid "Exact match"
+msgstr ""
+
+msgid "Compatible"
+msgstr ""
+
+msgid "FavorOS"
+msgstr "FavorOS"
+
+msgid "From file"
+msgstr ""
+
+msgid "Installed"
+msgstr "Installées"
+
+msgid "Signed"
+msgstr ""
+
+msgid "Not signed"
+msgstr ""
+
+msgid "Install from file…"
+msgstr ""
+
+msgid "Done"
+msgstr "Terminé"
 
 msgid "Power"
 msgstr "Alimentation"
@@ -1500,9 +1548,6 @@ msgstr "Administrateur"
 msgid "Standard user"
 msgstr "Utilisateur standard"
 
-msgid "Done"
-msgstr "Terminé"
-
 msgid "Change picture"
 msgstr "Changer l'image"
 
@@ -1833,9 +1878,6 @@ msgstr "Licences"
 msgid "FavorOS is free software under the GNU GPL version 3 or later. The licences of all its components are in /usr/share/licenses."
 msgstr "FavorOS est un logiciel libre sous licence GNU GPL version 3 ou ultérieure. Les licences de tous ses composants se trouvent dans /usr/share/licenses."
 
-msgid "FavorOS"
-msgstr "FavorOS"
-
 msgid "gateway"
 msgstr "passerelle"
 
@@ -1895,6 +1937,12 @@ msgstr "Rechercher une langue ou une disposition"
 
 msgid "The picture of this layout is not available."
 msgstr "L'aperçu de cette disposition n'est pas disponible."
+
+msgid "Windows driver (.inf, folder or archive)"
+msgstr ""
+
+msgid "Install"
+msgstr "Installer"
 
 msgid "WireGuard configuration"
 msgstr "Configuration WireGuard"
