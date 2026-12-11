@@ -761,6 +761,10 @@ pub struct ShaderCache {
     commits: HashMap<Id, (u64, CommitCounter)>,
     window_snapshots: HashMap<u64, WindowSnapshot>,
     closing_snapshots: HashMap<u64, WindowSnapshot>,
+    /// Recent frame of the focused window, refreshed while it draws, for the close animation
+    /// of apps that close themselves (their own close button, Ctrl+Q): by the time the
+    /// compositor learns about it the window is already gone.
+    close_frames: HashMap<u64, (WindowSnapshot, std::time::Instant)>,
     launch_fx_sw_cache: Option<(u64, MemoryRenderBuffer)>,
     /// Cached SDF-rasterized corner badge for minimized windows in Overview `(dark, scale_centi, buf)`.
     overview_min_badge: Option<(bool, u32, MemoryRenderBuffer)>,
@@ -2311,6 +2315,12 @@ pub fn prepare_window_snapshots<R>(
                 continue;
             }
         }
+        if let Some((recent, _)) = shader_cache.close_frames.remove(&closing.window_id) {
+            if ctx_matches(&recent) {
+                shader_cache.closing_snapshots.insert(closing.id, recent);
+                continue;
+            }
+        }
         // No frame captured before the client went away (it closed itself): its surfaces are
         // already gone, so a fresh capture would hold only the title bar. Skip the animation.
     }
@@ -2335,6 +2345,9 @@ pub fn prepare_window_snapshots<R>(
         .map(|w| w.id)
         .collect();
     shader_cache.glass_ids.retain(|wid, _| live_ids.contains(wid));
+    shader_cache
+        .close_frames
+        .retain(|wid, (snap, _)| ctx_matches(snap) && Some(*wid) == wm.active_window_id);
     shader_cache.acrylic.retain(|(_, wid), _| live_ids.contains(wid));
     shader_cache
         .overview_min_thumbs
@@ -2369,6 +2382,32 @@ pub fn prepare_window_snapshots<R>(
         if win.close_after_snapshot {
             win.close_after_snapshot = false;
             crate::wm::send_close_request(&win.window, win.id);
+        }
+    }
+
+    // 4. Keep a recent frame of the focused window (at most every 0.4 s while frames are drawn).
+    if let Some(win) = wm.windows.iter().find(|w| {
+        Some(w.id) == active_id && !w.minimized && w.placed && w.anim.is_none() && w.window.alive()
+    }) {
+        let stale = shader_cache
+            .close_frames
+            .get(&win.id)
+            .is_none_or(|(_, at)| at.elapsed() >= std::time::Duration::from_millis(400));
+        if stale {
+            let maximized = win.snap_state == WindowSnapState::Maximized;
+            if let Some(snap) = capture_single_window_snapshot(
+                renderer,
+                shader_cache,
+                &win.window,
+                scale,
+                true,
+                maximized,
+                false,
+                theme,
+                Some((win.location, glass_level)),
+            ) {
+                shader_cache.close_frames.insert(win.id, (snap, std::time::Instant::now()));
+            }
         }
     }
 }
