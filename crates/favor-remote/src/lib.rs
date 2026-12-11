@@ -211,6 +211,8 @@ pub struct RemoteDesktopHost {
     current_cfg: RemoteVncConfig,
     public_listener: Option<ActiveListener>,
     bridge_listener: Option<ActiveListener>,
+    /// Same bridge on `[::1]`: xrdp's VNC module resolves the loopback host to IPv6 first.
+    bridge_listener_v6: Option<ActiveListener>,
     last_cfg_poll: Instant,
 }
 
@@ -250,6 +252,7 @@ impl RemoteDesktopHost {
             current_cfg: RemoteVncConfig::default(),
             public_listener: None,
             bridge_listener: None,
+            bridge_listener_v6: None,
             last_cfg_poll: Instant::now()
                 .checked_sub(Duration::from_secs(5))
                 .unwrap_or_else(Instant::now),
@@ -291,6 +294,7 @@ impl RemoteDesktopHost {
             current_cfg: cfg,
             public_listener: Some(listener),
             bridge_listener: None,
+            bridge_listener_v6: None,
             last_cfg_poll: Instant::now(),
         };
         Ok((host, addr))
@@ -450,6 +454,19 @@ impl RemoteDesktopHost {
             if let Some(mut old) = self.bridge_listener.take() {
                 old.stop_and_join();
             }
+            if let Some(mut old) = self.bridge_listener_v6.take() {
+                old.stop_and_join();
+            }
+        }
+        if want_bridge && self.bridge_listener_v6.is_none() {
+            self.bridge_listener_v6 = spawn_rfb_listener(
+                format!("[::1]:{RDP_BRIDGE_PORT}"),
+                next.rdp_password.clone(),
+                false,
+                true,
+                self.shared.clone(),
+            )
+            .ok();
         }
         if want_bridge && self.bridge_listener.is_none() {
             let addr = format!("127.0.0.1:{RDP_BRIDGE_PORT}");
