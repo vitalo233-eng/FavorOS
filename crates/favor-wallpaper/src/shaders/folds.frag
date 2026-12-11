@@ -76,8 +76,12 @@ void main() {
                    + 0.055 * wave_amp * sin(x * (1.15 + k * 0.45) + t * (1.0 + 0.35 * k) + fi * 1.9)
                    + 0.018 * wave_amp * sin(x * 3.4 - t * 0.75 + fi)
                    + ripple;
-        // Music: the bass tosses every sheet up.
-        edge -= (1.0 - 0.8 * m) * ab * 0.06;
+        // Music: the bass tosses every sheet up, each with its own strength that keeps drifting
+        // at random (smoothly, so nothing snaps).
+        float r0 = hash12(vec2(fi * 7.3, floor(t * 0.7)));
+        float r1 = hash12(vec2(fi * 7.3, floor(t * 0.7) + 1.0));
+        float toss = mix(r0, r1, smoothstep(0.0, 1.0, fract(t * 0.7)));
+        edge -= (1.0 - 0.8 * m) * ab * (0.015 + 0.085 * toss);
 
         float dy = uv.y - edge;
         if (dy < -0.16) continue;
