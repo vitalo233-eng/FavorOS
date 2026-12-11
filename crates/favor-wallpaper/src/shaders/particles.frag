@@ -1,26 +1,13 @@
 // Particles: 3-layer O(1) cell-grid depth-parallax geometric bokeh shapes (crisp rings, circles,
-// rounded diamonds) with razor-sharp 1 px foreground AA edges, micro-starfield dust, and a
-// luminous 12-node lock-screen constellation behind the clock, tinted harmoniously by u_accent.
-// Lock: bokeh particles swirl gently away as a crisp 1 px constellation crystallizes behind the clock.
-// Unlock: constellation filaments pulse and release bokeh outward in an airy spiral breath.
+// rounded diamonds) with razor-sharp 1 px foreground AA edges and micro-starfield dust, tinted
+// harmoniously by u_accent.
+// Lock: shallow depth of field. The particles stay and melt into soft discs of light behind the clock.
+// Unlock: the focus comes back with a gentle airy swirl.
 float sd_box(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
-float sd_segment(vec2 p, vec2 a, vec2 b) {
-    vec2 pa = p - a;
-    vec2 ba = b - a;
-    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
-    return length(pa - ba * h);
-}
-vec2 constellation_pos(int idx, float aspect, float t) {
-    float fi = float(idx);
-    float ang = fi * 0.5235987 + 0.25 + sin(t * 0.12 + fi) * 0.04;
-    float ring = mod(fi, 2.0) < 0.5 ? 0.23 : 0.34;
-    float rx = ring * (1.28 + 0.18 * sin(fi * 2.3));
-    float ry = ring * (0.64 + 0.12 * cos(fi * 1.7));
-    return vec2(0.5 * aspect + cos(ang) * rx, 0.26 + sin(ang) * ry);
-}
+
 // Bass shockwave: each beat sends an invisible ring out from the screen centre; returns how
 // strongly the ring is passing through a point `dist` (aspect units) from the centre right now.
 float shock(float dist) {
@@ -65,9 +52,11 @@ vec3 bokeh_layer(
 
     float s_raw = (0.012 + 0.032 * depth) * (0.72 + 0.45 * fract(h * 13.7)) * (1.0 + 0.06 * ub + 0.45 * hit * near_k);
     // Keep every circle, ring, and 45-deg rotated square strictly inside its cell (zero edge clipping).
-    float s = min(s_raw, 0.150 / density);
+    float s = min(s_raw, 0.150 / density) * (1.0 + 0.30 * m);
     p.y += s * 0.55 * hit * near_k;
-    float blur = max(px * 1.1, 0.001 + 0.014 * (1.0 - depth) * (1.0 - depth));
+    // Lock screen: shallow depth of field. The particles stay where they are but melt into soft
+    // discs of light behind the sharp clock (the blur stays inside the particle's own cell).
+    float blur = max(px * 1.1, 0.001 + 0.014 * (1.0 - depth) * (1.0 - depth)) + m * (0.10 / density);
     float cut = s * 1.55 + blur + px * 6.0;
     if (abs(p.x) > cut || abs(p.y) > cut) return col;
 
@@ -87,11 +76,11 @@ vec3 bokeh_layer(
     }
 
     float fill = 1.0 - smoothstep(-blur, blur, d);
-    float rim = fast_exp_neg(abs(d) / max(px * 1.25, 0.0009)) * (0.25 + 0.55 * depth) * (1.0 + 1.6 * am * mid_k + 0.8 * hit + 1.5 * twinkle);
+    float rim = (1.0 - m) * fast_exp_neg(abs(d) / max(px * 1.25, 0.0009)) * (0.25 + 0.55 * depth) * (1.0 + 1.6 * am * mid_k + 0.8 * hit + 1.5 * twinkle);
     vec3 p_col = mix(tint_a, tint_b, fract(h * 19.3));
     p_col = mix(p_col, vec3(1.0), 0.30 + 0.25 * ub);
 
-    float fade = (1.0 - 0.88 * m) * (1.0 + 0.25 * ub + 0.5 * am * mid_k + 0.6 * hit + 1.8 * twinkle);
+    float fade = (1.0 - 0.30 * m) * (1.0 + 0.25 * ub + 0.5 * am * mid_k + 0.6 * hit + 1.8 * twinkle);
     float alpha_p = fill * (0.12 + 0.25 * depth) * fade;
     if (dark_mix > 0.45) {
         col = mix(col, p_col, alpha_p * 0.65);
@@ -139,7 +128,7 @@ void main() {
     tint_b = clamp(mix(vec3(dot(tint_b, vec3(0.299, 0.587, 0.114))), tint_b, sat), 0.0, 1.0);
 
     // Three depth-parallax O(1) bokeh layers (swirl gently during lock/unlock transitions).
-    if (m < 0.995) {
+    {
         vec2 swirl_c = vec2(0.5 * aspect, 0.30);
         float sp = m * (1.0 - m) * 0.22 + ub * 0.10;
         vec2 rel = P - swirl_c;
@@ -149,36 +138,6 @@ void main() {
         col = bokeh_layer(col, P_swirl, 3.3, 0.32, 1.0, t, px, m, ub, dark_mix, tint_a, tint_b);
         col = bokeh_layer(col, P_swirl, 4.3, 0.66, 2.3, t, px, m, ub, dark_mix, tint_a, tint_b);
         col = bokeh_layer(col, P_swirl, 5.4, 0.94, 4.1, t, px, m, ub, dark_mix, tint_a, tint_b);
-    }
-
-    // Lock-screen luminous 12-node constellation behind the clock (only evaluated inside its compact bbox!).
-    if (m > 0.02 && abs(P.x - 0.5 * aspect) < 0.56 && abs(P.y - 0.26) < 0.32) {
-        float line_vis = smoothstep(0.28, 0.92, m) + ub * 0.35 * smoothstep(0.05, 0.55, m);
-        float lw = max(px * 1.1, 0.0008);
-        float inv_lw2 = 1.0 / (lw * lw);
-        float node_r = px * 3.2;
-        float inv_halo2 = 1.0 / max(node_r * node_r * 14.0, 1e-5);
-        vec3 line_col = mix(tint_a, vec3(0.94, 0.98, 1.0), 0.35) * (0.30 * line_vis);
-        vec3 node_col = mix(mix(tint_a, tint_b, 0.45), vec3(1.0), 0.68);
-
-        vec2 p0 = constellation_pos(0, aspect, t);
-        vec2 prev = p0;
-        vec2 p1 = constellation_pos(1, aspect, t);
-        for (int i = 0; i < 12; i++) {
-            vec2 a = prev;
-            vec2 b = (i == 11) ? p0 : (i == 0 ? p1 : constellation_pos(i + 1, aspect, t));
-            prev = b;
-            float d = sd_segment(P, a, b);
-            float seg = exp(-min((d * d) * inv_lw2, 18.0));
-            col += line_col * seg;
-
-            // Constellation anchor star + halo.
-            vec2 dp = P - a;
-            float d2 = dot(dp, dp);
-            float star_core = 1.0 - smoothstep(node_r - px * 1.2, node_r + px * 1.2, sqrt(d2));
-            float halo = fast_exp_neg(d2 * inv_halo2);
-            col += node_col * (star_core * 0.85 + halo * 0.26) * m;
-        }
     }
 
     col = lock_readability(col, uv, aspect, m);
