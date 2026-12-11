@@ -21,6 +21,19 @@ vec2 constellation_pos(int idx, float aspect, float t) {
     float ry = ring * (0.64 + 0.12 * cos(fi * 1.7));
     return vec2(0.5 * aspect + cos(ang) * rx, 0.26 + sin(ang) * ry);
 }
+// Bass shockwave: each beat sends an invisible ring out from the screen centre; returns how
+// strongly the ring is passing through a point `dist` (aspect units) from the centre right now.
+float shock(float dist) {
+    float sum = 0.0;
+    for (int i = 0; i < 4; i++) {
+        float age = i == 0 ? u_beats.x : (i == 1 ? u_beats.y : (i == 2 ? u_beats.z : u_beats.w));
+        if (age > 2.5) continue;
+        float d = (dist - age * 1.15) / 0.11;
+        sum += exp(-d * d) * exp(-age * 0.9);
+    }
+    return min(sum, 1.4) * audio_vis();
+}
+
 // O(1) cell-grid parallax bokeh layer (zero per-particle loop!).
 vec3 bokeh_layer(
     vec3 col, vec2 P, float density, float depth, float seed,
@@ -39,11 +52,21 @@ vec3 bokeh_layer(
                 + 0.04 * vec2(sin(t * 0.32 + h * 17.0), cos(t * 0.26 + h * 23.0));
     vec2 p = (f - center) / density;
 
-    float ab = audio_bass();
+    // Music, by layer: the near layer jumps and grows as the bass shockwave passes it, the
+    // middle layer's rims glow with the mids, the far layer twinkles with the highs. Every
+    // particle changes only inside its own cell: nothing around it moves.
+    vec2 scr = P - p - vec2(0.5 * size.x / max(size.y, 1.0), 0.5);
+    float hit = shock(length(scr));
+    float near_k = smoothstep(0.75, 0.9, depth);
+    float mid_k = smoothstep(0.45, 0.6, depth) * (1.0 - near_k);
+    float far_k = 1.0 - smoothstep(0.35, 0.5, depth);
     float am = audio_mid();
-    float s_raw = (0.012 + 0.032 * depth) * (0.72 + 0.45 * fract(h * 13.7)) * (1.0 + 0.06 * ub + 0.24 * ab);
+    float twinkle = far_k * audio_high() * (0.5 + 0.5 * sin(t * 7.0 + h * 41.0));
+
+    float s_raw = (0.012 + 0.032 * depth) * (0.72 + 0.45 * fract(h * 13.7)) * (1.0 + 0.06 * ub + 0.45 * hit * near_k);
     // Keep every circle, ring, and 45-deg rotated square strictly inside its cell (zero edge clipping).
-    float s = min(s_raw, 0.185 / density);
+    float s = min(s_raw, 0.150 / density);
+    p.y += s * 0.55 * hit * near_k;
     float blur = max(px * 1.1, 0.001 + 0.014 * (1.0 - depth) * (1.0 - depth));
     float cut = s * 1.55 + blur + px * 6.0;
     if (abs(p.x) > cut || abs(p.y) > cut) return col;
@@ -64,11 +87,11 @@ vec3 bokeh_layer(
     }
 
     float fill = 1.0 - smoothstep(-blur, blur, d);
-    float rim = fast_exp_neg(abs(d) / max(px * 1.25, 0.0009)) * (0.25 + 0.55 * depth) * (1.0 + 0.32 * audio_high());
+    float rim = fast_exp_neg(abs(d) / max(px * 1.25, 0.0009)) * (0.25 + 0.55 * depth) * (1.0 + 1.6 * am * mid_k + 0.8 * hit + 1.5 * twinkle);
     vec3 p_col = mix(tint_a, tint_b, fract(h * 19.3));
     p_col = mix(p_col, vec3(1.0), 0.30 + 0.25 * ub);
 
-    float fade = (1.0 - 0.88 * m) * (1.0 + 0.25 * ub + 0.18 * am);
+    float fade = (1.0 - 0.88 * m) * (1.0 + 0.25 * ub + 0.5 * am * mid_k + 0.6 * hit + 1.8 * twinkle);
     float alpha_p = fill * (0.12 + 0.25 * depth) * fade;
     if (dark_mix > 0.45) {
         col = mix(col, p_col, alpha_p * 0.65);
@@ -85,9 +108,9 @@ void main() {
     float px = px_unit();
     float m = smoother(u_lock);
     float ub = clamp(u_unlock, 0.0, 1.0);
-    float ah = audio_high();
+    float al = audio_level();
     float t = u_time + u_phase * 3.0;
-    vec2 uv = (v_coords - 0.5) * (1.0 - 0.025 * ub - 0.022 * audio_bass()) + 0.5;
+    vec2 uv = (v_coords - 0.5) * (1.0 - 0.025 * ub) + 0.5;
     vec2 P = vec2(uv.x * aspect, uv.y);
 
     float lm = m * 0.90;
@@ -105,11 +128,15 @@ void main() {
     // Crisp micro-starfield dust (1 px) across the background.
     if (dark_mix > 0.08) {
         float st = star_layer(uv, aspect, 52.0, 0.955, u_time, 3.4, px);
-        col += mix(vec3(0.86, 0.92, 1.0), a_d, 0.25) * st * (0.38 + 0.48 * m + 0.32 * ah) * dark_mix;
+        col += mix(vec3(0.86, 0.92, 1.0), a_d, 0.25) * st * (0.38 + 0.48 * m + 0.70 * al) * dark_mix;
     }
 
     vec3 tint_a = mix(accent_for_light(a_d), a_d, dark_mix);
     vec3 tint_b = mix(accent_for_light(b_d), b_d, dark_mix);
+    // Louder music, richer colour.
+    float sat = 1.0 + 0.35 * al;
+    tint_a = clamp(mix(vec3(dot(tint_a, vec3(0.299, 0.587, 0.114))), tint_a, sat), 0.0, 1.0);
+    tint_b = clamp(mix(vec3(dot(tint_b, vec3(0.299, 0.587, 0.114))), tint_b, sat), 0.0, 1.0);
 
     // Three depth-parallax O(1) bokeh layers (swirl gently during lock/unlock transitions).
     if (m < 0.995) {
