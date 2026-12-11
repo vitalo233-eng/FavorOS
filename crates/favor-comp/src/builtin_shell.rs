@@ -4289,11 +4289,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// restoring window focus, wallpaper, and idle timers.
     /// After a switch to someone else's desktop: this lock screen shows its own person again.
     pub fn reset_lock_screen_to_own_person(&mut self) {
+        self.reset_lock_screen(true);
+    }
+
+    /// `own_person`: show this desktop's person; otherwise the list of everyone.
+    pub fn reset_lock_screen(&mut self, own_person: bool) {
         let root = self.wm.config_root().to_path_buf();
         let settings = self.wm.settings.clone();
         let now: Duration = self.clock.now().into();
         if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
-            ls.set_signed_in(true);
+            ls.set_signed_in(own_person);
             ls.open(&root, &settings, now);
         }
         self.mark_dirty();

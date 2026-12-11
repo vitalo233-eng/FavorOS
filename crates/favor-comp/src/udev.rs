@@ -857,6 +857,9 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
                 data.handle.insert_idle(|state| state.reapply_night_light());
                 // Comes out of the user-switch black once the screen is ours again.
                 data.handle.insert_idle(|state| {
+                    if crate::user_sessions::SHOW_LIST.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                        state.reset_lock_screen(false);
+                    }
                     let h = state.handle.clone();
                     let _ = h.insert_source(Timer::from_duration(Duration::from_millis(120)), |_, _, st| {
                         st.run_switch_fade(0.0, None);

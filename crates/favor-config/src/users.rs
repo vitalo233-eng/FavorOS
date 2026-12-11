@@ -54,6 +54,17 @@ pub fn users_path(root: &Path) -> PathBuf {
     root.join("system").join("users.toml")
 }
 
+/// Whether `login` has a desktop running at this computer (fast user switching registry,
+/// `/run/favor-sessions/<login>`, kept by the compositor).
+pub fn has_running_desktop(login: &str) -> bool {
+    let safe: String = login.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
+    let Ok(raw) = fs::read_to_string(Path::new("/run/favor-sessions").join(safe)) else { return false };
+    raw.split_whitespace()
+        .next()
+        .and_then(|p| fs::read_to_string(format!("/proc/{p}/comm")).ok())
+        .is_some_and(|c| c.trim() == "favor-comp")
+}
+
 pub fn session_user_path(root: &Path) -> PathBuf {
     root.join("system").join("session-user")
 }

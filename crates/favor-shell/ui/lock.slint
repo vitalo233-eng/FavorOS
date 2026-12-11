@@ -100,6 +100,7 @@ export struct LockUser {
     avatar: image,
     live: int,
     selected: bool,
+    signed: bool,
 }
 
 export component LockScreen inherits Rectangle {
@@ -441,14 +442,50 @@ export component LockScreen inherits Rectangle {
                                     background: @linear-gradient(180deg, #FFFFFF24 0%, #FFFFFF00 45%);
                                 }
                             }
+                            // Signed in already: a softly pulsing green light by the picture.
+                            if u.signed: Rectangle {
+                                property <float> t: Math.mod(animation-tick() / 1ms, 1800) / 1800;
+                                x: parent.width / 2 + 26px;
+                                y: 70px;
+                                width: 18px;
+                                height: 18px;
+                                Rectangle {
+                                    width: 18px + 16px * parent.t;
+                                    height: self.width;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: self.width / 2;
+                                    background: #22C55E;
+                                    opacity: 0.55 * (1 - parent.t);
+                                }
+                                Rectangle {
+                                    border-radius: 9px;
+                                    background: #22C55E;
+                                    border-width: 2.5px;
+                                    border-color: #0F172A;
+                                    drop-shadow-blur: 8px;
+                                    drop-shadow-color: #22C55E99;
+                                }
+                            }
                         }
-                        Text {
-                            text: u.name;
-                            color: #FFFFFF;
-                            font-size: 15px;
-                            font-weight: 650;
-                            horizontal-alignment: center;
-                            overflow: elide;
+                        VerticalLayout {
+                            spacing: 3px;
+                            Text {
+                                text: u.name;
+                                color: #FFFFFF;
+                                font-size: 15px;
+                                font-weight: 650;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: u.signed ? @tr("Signed in") : "";
+                                color: #86EFAC;
+                                font-size: 12px;
+                                font-weight: 550;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
                         }
                     }
                     cta := TouchArea {

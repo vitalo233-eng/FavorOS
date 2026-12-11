@@ -86,6 +86,8 @@ pub struct LockAccount {
     pub live: i32,
     pub hash: Option<String>,
     pub avatar_path: Option<PathBuf>,
+    /// Signed in already: their desktop is running (locked) at this computer.
+    pub signed: bool,
 }
 
 fn account_home_dir(
@@ -153,6 +155,7 @@ pub fn lock_accounts(settings: &Settings, favor_root: &Path) -> (Vec<LockAccount
         live: primary_live,
         hash: load_password_hash(favor_root),
         avatar_path: primary_avatar,
+        signed: favor_config::users::has_running_desktop(&primary_login),
     });
     let mut cur = 0;
     for a in extras {
@@ -182,6 +185,7 @@ pub fn lock_accounts(settings: &Settings, favor_root: &Path) -> (Vec<LockAccount
             name: if is_cur { session_name.clone() } else { a.name.clone() },
             live: if is_cur { settings.session.live_avatar } else { a.live_avatar },
             hash: (!a.password_hash.trim().is_empty()).then(|| a.password_hash.trim().to_string()),
+            signed: favor_config::users::has_running_desktop(&a.login),
             login: Some(a.login),
             avatar_path,
         });
@@ -623,6 +627,7 @@ impl LockScreenLayer {
                 avatar: self.account_avatars.get(i).and_then(|o| o.clone()).unwrap_or_default(),
                 live: a.live.clamp(-1, 9),
                 selected: i == self.selected,
+                signed: a.signed,
             })
             .collect();
         self.component.set_users(slint::ModelRc::new(slint::VecModel::from(rows)));

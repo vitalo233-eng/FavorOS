@@ -208,6 +208,8 @@ pub fn on_paused() {
                 // Signed out (or crashed): back to a desktop that is still there. seatd may
                 // still be letting go of the closed desktop, so a request can get lost: retry.
                 if let Some(back) = own_vt {
+                    // Back on that desktop, its lock screen lists everyone (not a sign-in).
+                    SHOW_LIST.store(true, std::sync::atomic::Ordering::Relaxed);
                     for _ in 0..20 {
                         if active_vt() != Some(vt) {
                             break;
@@ -234,3 +236,6 @@ pub fn switch_fade() -> f32 {
 pub fn set_switch_fade(v: f32) {
     SWITCH_FADE.store(v.clamp(0.0, 1.0).to_bits(), std::sync::atomic::Ordering::Relaxed);
 }
+
+/// Set when someone signs out of their desktop and the screen comes back here: show everyone.
+pub static SHOW_LIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
