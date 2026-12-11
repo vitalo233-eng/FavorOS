@@ -1,0 +1,111 @@
+From ee6b957e2b73e30350307deb2b123367f8674233 Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Fri, 11 Dec 2026 23:36:38 +0200
+Subject: [PATCH] ntoskrnl: IoBuildPartialMdl, IoForwardIrpSynchronously,
+ IoInvalidateDeviceState
+
+---
+ dlls/ntoskrnl.exe/ntoskrnl.c        | 55 +++++++++++++++++++++++++++++
+ dlls/ntoskrnl.exe/ntoskrnl.exe.spec |  6 ++--
+ 2 files changed, 58 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
+index f65b409..a27224c 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -1318,6 +1318,61 @@ PMDL WINAPI IoAllocateMdl( PVOID va, ULONG length, BOOLEAN secondary, BOOLEAN ch
+ }
+ 
+ 
++/***********************************************************************
++ *           IoBuildPartialMdl  (NTOSKRNL.EXE.@)
++ *
++ * Drivers run in one address space here, so a partial MDL simply describes the sub-range.
++ */
++void WINAPI IoBuildPartialMdl( MDL *source, MDL *target, void *va, ULONG length )
++{
++    TRACE("(%p, %p, %p, %lu)\n", source, target, va, length);
++
++    if (!length)
++        length = source->ByteCount - (ULONG)((char *)va - ((char *)source->StartVa + source->ByteOffset));
++    MmInitializeMdl( target, va, length );
++    target->MdlFlags |= MDL_PARTIAL;
++    if (source->MdlFlags & MDL_MAPPED_TO_SYSTEM_VA)
++    {
++        target->MappedSystemVa = va;
++        target->MdlFlags |= MDL_PARTIAL_HAS_BEEN_MAPPED;
++    }
++}
++
++static NTSTATUS WINAPI forward_irp_complete( DEVICE_OBJECT *device, IRP *irp, void *context )
++{
++    KeSetEvent( context, IO_NO_INCREMENT, FALSE );
++    return STATUS_MORE_PROCESSING_REQUIRED;
++}
++
++/***********************************************************************
++ *           IoForwardIrpSynchronously  (NTOSKRNL.EXE.@)
++ */
++BOOLEAN WINAPI IoForwardIrpSynchronously( DEVICE_OBJECT *device, IRP *irp )
++{
++    KEVENT event;
++    NTSTATUS status;
++
++    TRACE("(%p, %p)\n", device, irp);
++
++    if (irp->CurrentLocation <= 1) return FALSE;
++    KeInitializeEvent( &event, NotificationEvent, FALSE );
++    IoCopyCurrentIrpStackLocationToNext( irp );
++    IoSetCompletionRoutine( irp, forward_irp_complete, &event, TRUE, TRUE, TRUE );
++    status = IoCallDriver( device, irp );
++    if (status == STATUS_PENDING)
++        KeWaitForSingleObject( &event, Executive, KernelMode, FALSE, NULL );
++    return TRUE;
++}
++
++/***********************************************************************
++ *           IoInvalidateDeviceState  (NTOSKRNL.EXE.@)
++ */
++void WINAPI IoInvalidateDeviceState( DEVICE_OBJECT *device )
++{
++    /* The PnP state query only matters for Device Manager, which Wine does not show. */
++    TRACE("(%p)\n", device);
++}
++
+ /***********************************************************************
+  *           IoFreeMdl  (NTOSKRNL.EXE.@)
+  */
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+index 19cf09b..814b432 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
++++ b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+@@ -345,7 +345,7 @@
+ @ stub IoAttachDeviceToDeviceStackSafe
+ @ stdcall IoBuildAsynchronousFsdRequest(long ptr ptr long ptr ptr)
+ @ stdcall IoBuildDeviceIoControlRequest(long ptr ptr long ptr long long ptr ptr)
+-@ stub IoBuildPartialMdl
++@ stdcall IoBuildPartialMdl(ptr ptr ptr long)
+ @ stdcall IoBuildSynchronousFsdRequest(long ptr ptr long ptr ptr ptr)
+ @ stdcall IoCallDriver(ptr ptr)
+ @ stub IoCancelFileOpen
+@@ -393,7 +393,7 @@
+ @ stub IoFastQueryNetworkAttributes
+ @ extern IoFileObjectType
+ @ stub IoForwardAndCatchIrp
+-@ stub IoForwardIrpSynchronously
++@ stdcall IoForwardIrpSynchronously(ptr ptr)
+ @ stub IoFreeController
+ @ stub IoFreeErrorLogEntry
+ @ stdcall IoFreeIrp(ptr)
+@@ -429,7 +429,7 @@
+ @ stdcall IoInitializeRemoveLockEx(ptr long long long long)
+ @ stdcall IoInitializeTimer(ptr ptr ptr)
+ @ stdcall IoInvalidateDeviceRelations(ptr long)
+-@ stub IoInvalidateDeviceState
++@ stdcall IoInvalidateDeviceState(ptr)
+ @ stdcall -arch=win64 IoIs32bitProcess(ptr)
+ @ stub IoIsFileOriginRemote
+ @ stub IoIsOperationSynchronous
+-- 
+2.55.0
+

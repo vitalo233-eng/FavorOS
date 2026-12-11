@@ -232,6 +232,17 @@ fi
 # Static wallpapers (Settings → Appearance → Pictures).
 mkdir -p "${ROOTFS_DIR}/usr/share/favor/wallpapers"
 cp "${ROOT_DIR}"/crates/favor-wallpaper/images/*.jpg "${ROOTFS_DIR}/usr/share/favor/wallpapers/" 2>/dev/null || true
+
+# Standard Windows drivers for USB devices in Windows mode (winusb, usbccgp, hidusb; task 58.5).
+if [[ ! -f "${BUILD_DIR}/windows-drivers/winusb.sys" ]] && command -v x86_64-w64-mingw32-gcc >/dev/null; then
+    "${ROOT_DIR}/os-builder/build-std-drivers.sh" >/dev/null
+fi
+if [[ -f "${BUILD_DIR}/windows-drivers/winusb.sys" ]]; then
+    mkdir -p "${ROOTFS_DIR}/usr/share/favor/windows-drivers"
+    cp "${BUILD_DIR}"/windows-drivers/*.{sys,inf} "${ROOTFS_DIR}/usr/share/favor/windows-drivers/"
+else
+    echo "  ! standard Windows drivers not built (gcc-mingw-w64 missing)"
+fi
 # Desktop entries + app icons (from the FavorOS icon set) for the dock, overview and search.
 mkdir -p "${ROOTFS_DIR}/usr/share/applications" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps"
 cp "${ROOT_DIR}"/config/applications/*.desktop "${ROOTFS_DIR}/usr/share/applications/"

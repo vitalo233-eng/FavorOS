@@ -228,8 +228,10 @@ pub fn device_ids(sys_root: &Path, sys_name: &str) -> (Vec<String>, Vec<String>)
             }
         }
     }
+    // A composite device is the composite driver's (usbccgp); its interfaces' class drivers
+    // load under it, one per function.
     if ifaces > 1 {
-        compat.push("usb\\composite".into());
+        compat.insert(0, "usb\\composite".into());
     }
     (hw, compat)
 }
@@ -564,5 +566,23 @@ Old="Old"
 
         fs::remove_file(pkg.join("RZMOUSE.SYS")).unwrap();
         assert!(install(&pkg.join("razer.inf"), &c).unwrap_err().contains("rzmouse.sys"));
+    }
+
+    #[test]
+    fn standard_set_fits_hid_composite_and_vendor_devices() {
+        let std_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../os-builder/windows-drivers");
+        let none = Path::new("/nonexistent");
+        let hw = vec!["usb\\vid_1532&pid_0084".to_string()];
+        let pick = |compat: &[&str]| {
+            let c: Vec<String> = compat.iter().map(|s| s.to_string()).collect();
+            candidates(none, &std_dir, &hw, &c).into_iter().map(|d| d.name).collect::<Vec<_>>()
+        };
+        assert_eq!(pick(&["usb\\class_03&subclass_01&prot_02", "usb\\class_03"]), ["USB Input Device"]);
+        assert_eq!(pick(&["usb\\class_ff"]), ["WinUSB (generic driver for vendor-specific devices)"]);
+        let both = pick(&["usb\\composite", "usb\\class_03"]);
+        assert_eq!(both, ["USB Composite Device", "USB Input Device"]);
+        let inf = read_inf(&std_dir.join("winusb.inf")).unwrap();
+        assert_eq!(inf.files, vec![("winusb.sys".to_string(), String::new())]);
+        assert_eq!(inf.provider, "FavorOS");
     }
 }

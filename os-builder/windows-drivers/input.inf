@@ -1,0 +1,43 @@
+; FavorOS standard Windows driver (task 58.5), built from LiberNT by build-std-drivers.sh.
+
+[Version]
+Signature = "$Windows NT$"
+Class     = HIDClass
+ClassGuid = {745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
+Provider  = %FavorOS%
+DriverVer = 12/11/2026,10.0.26100.1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %Disk%,,,
+
+[SourceDisksFiles]
+hidusb.sys = 1
+
+[Manufacturer]
+%FavorOS% = Models,NTamd64
+
+[Models.NTamd64]
+%Hid% = HIDUSB, USB\Class_03
+
+[HIDUSB.NT]
+CopyFiles = HIDUSB_Files
+
+[HIDUSB_Files]
+hidusb.sys
+
+[HIDUSB.NT.Services]
+AddService = hidusb, 0x00000002, HIDUSB_Service
+
+[HIDUSB_Service]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\hidusb.sys
+
+[Strings]
+FavorOS = "FavorOS"
+Disk    = "FavorOS standard drivers"
+Hid     = "USB Input Device"

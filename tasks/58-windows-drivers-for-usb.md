@@ -69,22 +69,18 @@ Windows-драйвера доступен всей системе, а не то�
 - Осталось: передать выбранный INF установке драйвера в Wine (сейчас Wine сам берёт лучший
   подходящий из `windows\inf`) — вместе с процессом драйверов.
 
-## 58.5 — Стандартный набор Windows-драйверов в образе
-Драйверы Microsoft из Windows (`usbccgp.sys`, `hidclass.sys`, `winusb.sys` и т. д.) распространять
-**нельзя** (лицензия Windows). Набор собираем из открытых источников:
-
-| Драйвер | Зачем | Источник | Лицензия |
-|---|---|---|---|
-| KMDF (`wdf01000.sys`, `wdfldr.sys`) | основа почти всех современных драйверов | Microsoft WDF + LiberNT | MIT / GPL-3.0 |
-| UMDF 2 | пользовательские драйверы производителей | Microsoft WDF | MIT |
-| WinUSB (`winusb.sys` + `winusb.dll`) | многие утилиты производителей работают через него | своя реализация: API WinUSB прямо в usbfs | GPL-3.0 |
-| USB composite (`usbccgp`) | составные устройства: драйвер на каждый интерфейс | LiberNT / ReactOS | GPL |
-| HID (`hidclass`, `hidusb`) | на них опираются HID-мини-драйверы производителей | LiberNT / ReactOS | GPL |
-| USB serial (`usbser`) | CDC ACM: программаторы, модемы, платы | LiberNT / ReactOS | GPL |
-| Mass storage (`usbstor`) | редкие случаи с фильтр-драйверами производителя | LiberNT / ReactOS | GPL |
-
-Набор собирается в `os-builder` (как `build-kmdf.sh`), кладётся в образ и ставится в новые
-префиксы. Каждый файл сохраняет шапку и лицензию, происхождение — в таблице `os-builder/wine/README.md`.
+## 58.5 — Стандартный набор драйверов — СДЕЛАНО (сборка образа не проверялась)
+- `os-builder/build-std-drivers.sh`: MinGW-сборка из LiberNT `winusb.sys` (универсальный),
+  `usbccgp.sys` (составные устройства), `hidusb.sys` (HID под `hidclass.sys` Wine); INF в
+  `os-builder/windows-drivers/` (`USB\MS_COMP_WINUSB` и `USB\Class_FF`, `USB\COMPOSITE`,
+  `USB\Class_03`). Все импорты драйверов есть в Wine.
+- `build-image.sh` кладёт набор в `/usr/share/favor/windows-drivers` — Настройки показывают его
+  как «FavorOS»; Windows-режим теперь доступен почти любому устройству.
+- Патчи Wine: `0005` — `winusb.dll` из LiberNT вместо заглушки Wine; `0006` —
+  `IoBuildPartialMdl`, `IoForwardIrpSynchronously`, `IoInvalidateDeviceState`.
+- Составное устройство сначала получает `USB\COMPOSITE` (usbccgp), как в Windows.
+- Не сделано: `usbser.sys` (USB-COM, в LiberNT нет), чтение MS OS-дескриптора для
+  `USB\MS_COMP_WINUSB`, проверка драйверов в живом Wine (нужна пересборка Wine).
 
 ## 58.6 — Мосты в систему
 Что сделал Windows-драйвер, становится обычным устройством FavorOS:
