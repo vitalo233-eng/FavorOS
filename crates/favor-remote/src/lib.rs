@@ -711,13 +711,19 @@ fn serve_rfb_client(
     // 2. Security negotiation (1 = None, 2 = VNC Auth DES).
     let use_auth = !password.is_empty();
     let sec_type: u8 = if use_auth { 2 } else { 1 };
-    stream.write_all(&[1u8, sec_type])?;
-
-    let mut chosen = [0u8; 1];
-    read_exact_blocking(&mut stream, &mut chosen, stop)?;
-    if chosen[0] != sec_type {
-        stream.write_all(&1u32.to_be_bytes())?;
-        return Ok(());
+    // RFB 3.3 (xrdp's VNC module): the server picks the type as a u32, with no list, no
+    // choice from the client and no SecurityResult for type None.
+    let legacy = &ver_buf[..11] == b"RFB 003.003";
+    if legacy {
+        stream.write_all(&(sec_type as u32).to_be_bytes())?;
+    } else {
+        stream.write_all(&[1u8, sec_type])?;
+        let mut chosen = [0u8; 1];
+        read_exact_blocking(&mut stream, &mut chosen, stop)?;
+        if chosen[0] != sec_type {
+            stream.write_all(&1u32.to_be_bytes())?;
+            return Ok(());
+        }
     }
 
     if use_auth {
@@ -728,6 +734,9 @@ fn serve_rfb_client(
         let expected = vnc_des_encrypt_challenge(password, &challenge);
         if response != expected {
             stream.write_all(&1u32.to_be_bytes())?;
+            if legacy {
+                return Ok(());
+            }
             let msg = b"Authentication failed";
             stream.write_all(&(msg.len() as u32).to_be_bytes())?;
             stream.write_all(msg)?;
@@ -735,7 +744,9 @@ fn serve_rfb_client(
         }
     }
     // SecurityResult = OK (0).
-    stream.write_all(&0u32.to_be_bytes())?;
+    if use_auth || !legacy {
+        stream.write_all(&0u32.to_be_bytes())?;
+    }
 
     // 3. ClientInit (1-byte shared flag).
     let mut shared_flag = [0u8; 1];
