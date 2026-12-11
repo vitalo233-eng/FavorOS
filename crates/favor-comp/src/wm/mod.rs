@@ -58,6 +58,9 @@ pub struct WmWindow {
     pub needs_snapshot: bool,
     pub snapshot_bake_rounded: bool,
     pub pending_close_snapshot: bool,
+    /// Close was requested: send it to the client right after its last frame is captured, so
+    /// the close animation has the window content (fast clients unmap before the next frame).
+    pub close_after_snapshot: bool,
     pub content_type: ContentTypeHint,
     pub demands_attention: bool,
     pub is_modal: bool,
@@ -82,6 +85,18 @@ impl WmWindow {
 }
 
 /// Snapshot of a window being animated out after it closes.
+/// Asks a window's client to close (xdg toplevel close, or WM_DELETE_WINDOW / kill for X11).
+pub fn send_close_request(window: &WindowElement, id: u64) {
+    #[allow(irrefutable_let_patterns)]
+    if let Some(toplevel) = window.0.toplevel() {
+        toplevel.send_close();
+    } else if let Some(xs) = window.0.x11_surface() {
+        if let Err(err) = xs.close() {
+            tracing::warn!(id, %err, "Failed to close X11 window");
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ClosingWindow {
     pub id: u64,
@@ -1232,6 +1247,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             needs_snapshot: false,
             snapshot_bake_rounded: false,
             pending_close_snapshot: false,
+            close_after_snapshot: false,
             content_type: ContentTypeHint::None,
             demands_attention: false,
             is_modal: false,
@@ -1956,19 +1972,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     entry.needs_snapshot = true;
                     entry.snapshot_bake_rounded = false;
                     entry.pending_close_snapshot = true;
+                    entry.close_after_snapshot = true;
+                    self.mark_dirty();
+                    return Ok(());
                 }
             }
         }
-        #[allow(irrefutable_let_patterns)]
-        if let Some(toplevel) = window.0.toplevel() {
-            toplevel.send_close();
-        } else if let Some(xs) = window.0.x11_surface() {
-            // X11 windows (Wine programs, XWayland apps): WM_DELETE_WINDOW, or a kill for
-            // clients that do not support it.
-            if let Err(err) = xs.close() {
-                tracing::warn!(id, %err, "Failed to close X11 window");
-            }
-        }
+        send_close_request(&window, id);
         self.mark_dirty();
         Ok(())
     }

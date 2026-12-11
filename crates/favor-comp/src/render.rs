@@ -2311,19 +2311,8 @@ pub fn prepare_window_snapshots<R>(
                 continue;
             }
         }
-        if let Some(snap) = capture_single_window_snapshot(
-            renderer,
-            shader_cache,
-            &closing.window,
-            scale,
-            false,
-            closing.start_roundness < 0.5,
-            false,
-            theme,
-            None,
-        ) {
-            shader_cache.closing_snapshots.insert(closing.id, snap);
-        }
+        // No frame captured before the client went away (it closed itself): its surfaces are
+        // already gone, so a fresh capture would hold only the title bar. Skip the animation.
     }
 
     // 2. Prune stale snapshots for windows/closing entries that are no longer animating
@@ -2376,6 +2365,10 @@ pub fn prepare_window_snapshots<R>(
             Some((win.location, glass_level)),
         ) {
             shader_cache.window_snapshots.insert(win.id, snap);
+        }
+        if win.close_after_snapshot {
+            win.close_after_snapshot = false;
+            crate::wm::send_close_request(&win.window, win.id);
         }
     }
 }
@@ -4830,7 +4823,10 @@ where
 
             // Closing windows animate out on top of this workspace's windows.
             for closing in wm.closing.iter().filter(|c| c.workspace == slice.ws) {
-                let closing_snap = shader_cache.closing_snapshot(closing.id).cloned();
+                let Some(closing_snap) = shader_cache.closing_snapshot(closing.id).cloned() else {
+                    continue;
+                };
+                let closing_snap = Some(closing_snap);
                 let mut closing_elems = Vec::new();
                 push_window_elements(
                     &mut closing_elems,
