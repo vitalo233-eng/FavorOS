@@ -174,6 +174,10 @@ pub fn lock_accounts(settings: &Settings, favor_root: &Path) -> (Vec<LockAccount
             acct_av,
             home.as_deref(),
         );
+        // The remote sign-in screen lets in only accounts with a password.
+        if std::env::var_os("FAVOR_REMOTE_GREETER").is_some() && a.password_hash.trim().is_empty() {
+            continue;
+        }
         out.push(LockAccount {
             name: if is_cur { session_name.clone() } else { a.name.clone() },
             live: if is_cur { settings.session.live_avatar } else { a.live_avatar },
@@ -753,6 +757,11 @@ impl LockScreenLayer {
             return;
         }
         let Some(hash) = self.stored_hash.clone() else {
+            if std::env::var_os("FAVOR_REMOTE_GREETER").is_some() {
+                // Remote sign-in: an account without a password is never let in.
+                self.handle_auth_result(false, now);
+                return;
+            }
             self.throttle.record_success();
             let a = self.unlocked_action();
             self.actions.borrow_mut().push(a);

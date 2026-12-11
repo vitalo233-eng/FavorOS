@@ -3827,10 +3827,7 @@ component RemotePage inherits VerticalLayout {
     in property <[SshKeyRow]> ssh-keys;
     in-out property <string> new-key;
     in property <string> key-error;
-    in property <bool> has-desktop-password;
-    in-out property <string> new-desktop-password;
     callback apply();
-    callback set-desktop-password(string);
     callback add-key(string);
     callback remove-key(int);
 
@@ -3873,31 +3870,6 @@ component RemotePage inherits VerticalLayout {
             checked <=> root.vnc;
             divider: false;
             toggled => { root.apply(); }
-        }
-    }
-
-    if root.rdp || root.vnc: PreferencesGroup {
-        title: @tr("Remote desktop password");
-        description: root.has-desktop-password
-            ? @tr("RDP and VNC ask for this password when connecting. VNC checks only the first 8 characters.")
-            : @tr("No password is set: anyone on the network can see and control this computer.");
-        Row {
-            title: root.has-desktop-password ? @tr("Change password") : @tr("Set a password");
-            subtitle: @tr("Leave empty and save to remove it");
-            divider: false;
-            SearchField {
-                width: 240px;
-                password: true;
-                placeholder: @tr("Password");
-                text <=> root.new-desktop-password;
-                accepted => { root.set-desktop-password(root.new-desktop-password); }
-            }
-            Button {
-                text: @tr("Save");
-                kind: ButtonKind.primary;
-                enabled: !root.busy && (root.new-desktop-password != "" || root.has-desktop-password);
-                clicked => { root.set-desktop-password(root.new-desktop-password); }
-            }
         }
     }
 
@@ -4935,9 +4907,6 @@ export component SettingsWindow inherits Window {
     in property <string> remote-key-error;
     callback remote-add-key(string);
     callback remote-remove-key(int);
-    in property <bool> remote-has-desktop-password;
-    in-out property <string> remote-new-desktop-password;
-    callback remote-set-desktop-password(string);
     // Keyboard
     in property <[LayoutItem]> kb-layouts;
     in-out property <int> kb-dialog;
@@ -5346,9 +5315,6 @@ export component SettingsWindow inherits Window {
                         key-error: root.remote-key-error;
                         add-key(k) => { root.remote-add-key(k); }
                         remove-key(i) => { root.remote-remove-key(i); }
-                        has-desktop-password: root.remote-has-desktop-password;
-                        new-desktop-password <=> root.remote-new-desktop-password;
-                        set-desktop-password(pw) => { root.remote-set-desktop-password(pw); }
                     }
                     if root.section == 8: AboutPage {
                         info: root.about;

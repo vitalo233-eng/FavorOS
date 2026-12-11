@@ -8582,6 +8582,22 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .map(LockScreenLayer::take_actions)
         {
             for action in actions {
+                if crate::remote::is_remote_greeter() {
+                    // Remote sign-in screen: report who signed in and quit; the remote
+                    // session manager connects the viewer to that person's desktop.
+                    let root = self.wm.config_root().to_path_buf();
+                    let login = match action {
+                        LockAction::Unlocked => favor_config::users::session_login(&root),
+                        LockAction::SwitchUser(l) => l,
+                        LockAction::OpenPowerMenu => continue,
+                    }
+                    .unwrap_or_else(|| favor_config::users::primary_login(&root));
+                    println!("LOGIN {login}");
+                    use std::io::Write as _;
+                    let _ = std::io::stdout().flush();
+                    self.running.store(false, std::sync::atomic::Ordering::SeqCst);
+                    continue;
+                }
                 match action {
                     LockAction::Unlocked => {
                         self.unlock_builtin_session();

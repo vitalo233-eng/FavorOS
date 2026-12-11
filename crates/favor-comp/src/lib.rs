@@ -36,6 +36,7 @@ pub mod sys_monitor;
 pub mod theme_transition;
 pub mod udev;
 pub mod watchdog;
+pub mod headless;
 pub mod winit;
 pub mod wm;
 

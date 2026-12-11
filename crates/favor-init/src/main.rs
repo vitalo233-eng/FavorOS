@@ -2061,6 +2061,7 @@ fn init_remote_services(favor_root: &Path) {
     let mut ssh_port: u16 = 22;
     let mut ssh_allow_password = true;
     let mut rdp_enabled = false;
+    let mut vnc_enabled = false;
     let mut rdp_port: u16 = 3389;
     let mut rdp_require_tls = true;
     let mut rdp_password = String::new();
@@ -2083,6 +2084,7 @@ fn init_remote_services(favor_root: &Path) {
             }
             "ssh_allow_password" => ssh_allow_password = val != "false",
             "rdp_enabled" => rdp_enabled = val == "true",
+            "vnc_enabled" => vnc_enabled = val == "true",
             "rdp_port" => {
                 if let Ok(p) = val.parse::<u16>() {
                     if p > 0 {
@@ -2208,6 +2210,10 @@ fn init_remote_services(favor_root: &Path) {
                 "[favor-init] RDP-сервер (xrdp) запущен на порту {rdp_port} (мост favor-comp :5901)"
             );
         }
+    }
+    // Sign-in screen and per-user desktops for RDP / VNC viewers.
+    if rdp_enabled || vnc_enabled {
+        favor_sys::remote::ensure_remote_session_manager();
     }
 }
 

@@ -102,7 +102,6 @@ Active time	Активное время
 active via binfmt_misc	активен через binfmt_misc
 Adapter	Адаптер
 Add	Добавить
-Add a key	Добавить ключ
 Add a layout	Добавление раскладки
 Add a printer	Добавление принтера
 Add by address	Добавить по адресу
@@ -313,7 +312,6 @@ Compressed memory (zram)	Сжатая память (zram)
 Compressing…	Сжатие…
 Compression ratio	Степень сжатия
 Computer name	Имя компьютера
-Computers with these keys sign in without a password. Keys are kept on the system drive and survive updates.	Компьютеры с этими ключами входят без пароля. Ключи хранятся на системном диске и сохраняются при обновлениях.
 Confirm	Подтвердить
 Confirm that this code matches the one shown on {}:	Подтвердите, что этот код совпадает с показанным на {}:
 Conflicts with system shortcut «{}» ({}). Choose another shortcut or unbind it below.	Конфликт с системным сочетанием «{}» ({}). Измените сочетание или освободите его в списке ниже.
@@ -337,7 +335,6 @@ Container {0} is no longer needed — removed	Контейнер {0} больш�
 Container {0} removed	Контейнер {0} удалён
 Content moves in the direction of your fingers	Содержимое движется вслед за пальцами
 Contents	Содержимое
-Contents of id_ed25519.pub or id_rsa.pub	Содержимое id_ed25519.pub или id_rsa.pub
 Control centre	Центр управления
 Controlled via ACPI platform profile	Управление через профиль платформы ACPI
 Controlled via CPU energy performance preference (EPP)	Управление через энергопрофиль процессора (EPP)
@@ -783,7 +780,6 @@ Later	Позже
 Launch preparation error: {0}	Ошибка подготовки запуска: {0}
 Layout switching	Переключение раскладок
 Layouts and keyboard shortcuts	Раскладки и сочетания клавиш
-Leave empty and save to remove it	Оставьте пустым и сохраните, чтобы убрать пароль
 Leave the new password empty to remove it.	Оставьте новый пароль пустым, чтобы убрать пароль.
 Left	Слева
 Left {}%	Левый {}%
@@ -945,7 +941,6 @@ no ExecStart=	нет ExecStart=
 No file chosen (.conf)	Файл не выбран (.conf)
 No file chosen (.ovpn)	Файл не выбран (.ovpn)
 No free space found.	Свободное место не найдено.
-No keys yet	Ключей пока нет
 No Linux driver	Нет драйвера Linux
 No matches	Не найдено
 No matching files found	Ничего не найдено
@@ -956,8 +951,6 @@ No notifications	Нет уведомлений
 No open windows	Нет открытых окон
 No paired devices	Нет сопряжённых устройств
 No partition selected for \"{}\".	Не выбран раздел «{}».
-no password	без пароля
-No password is set: anyone on the network can see and control this computer.	Пароль не задан: любой в сети может видеть этот компьютер и управлять им.
 No pictures here	Здесь нет изображений
 No printers are set up yet.	Принтеры ещё не настроены.
 No printers yet	Принтеров пока нет
@@ -1091,7 +1084,6 @@ Password changed.	Пароль изменён.
 Password removed. Anyone can unlock this computer.	Пароль удалён. Разблокировать компьютер может любой.
 Password storage	Хранение пароля
 Paste	Вставить
-Paste a public key below, or run ssh-copy-id from another computer.	Вставьте публичный ключ ниже или выполните ssh-copy-id с другого компьютера.
 Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Вставьте публичный SSH-ключ (ssh-ed25519 или ssh-rsa)
 Path	Расположение
 Path copied	Путь скопирован
@@ -1204,7 +1196,6 @@ RAID 5 needs at least 3 disks (selected: {0}).	Для RAID 5 нужно мини
 RAID 5 · balance	RAID 5 · баланс
 RAID array	RAID-массив
 Range	Выбрать
-RDP and VNC ask for this password when connecting. VNC checks only the first 8 characters.	RDP и VNC запрашивают этот пароль при подключении. VNC проверяет только первые 8 символов.
 RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP настроен на порт {} (xrdp + мост favor-comp запустятся в среде FavorOS){1}
 RDP server (remote desktop)	RDP-сервер (удалённый рабочий стол)
 RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-сервер (xrdp) запущен на порту {} (мост favor-comp :{}){2}
@@ -1245,7 +1236,6 @@ Remember forever	Помнить всегда
 Remember until you logout	Помнить до выхода из системы
 Remote access	Удалённый доступ
 Remote desktop (RDP)	Удалённый рабочий стол (RDP)
-Remote desktop password	Пароль удалённого рабочего стола
 Removable	Съёмный
 Removable disk	Съёмный диск
 Remove	Удалить
@@ -1285,7 +1275,6 @@ Results for “{}”	Результаты по запросу «{}»
 Return to the previous version	Вернуться к прежней версии
 Revert	Отменить изменения
 Review	Проверка
-RFB/DES password	пароль RFB/DES
 Right	Справа
 Right Alt	Правый Alt
 Right Ctrl	Правый Ctrl
@@ -1401,6 +1390,7 @@ Sign in	Вход в систему
 Sign in automatically	Входить автоматически
 Sign out	Выход из системы
 Sign-in and lock	Вход и блокировка
+sign-in with an account	вход по учётной записи
 Signal	Сигнал
 Silently drop unwanted packets instead of refusing them.	Молча отбрасывать нежелательные пакеты вместо отказа.
 Single disk	Обычный диск
@@ -1440,7 +1430,6 @@ SSD	SSD
 SSD drive ({0})	SSD накопитель ({0})
 SSH (terminal)	SSH (терминал)
 SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH настроен на порт {} (демон dropbear запустится в среде FavorOS){1}
-SSH keys	SSH-ключи
 SSH remote access	Удалённый доступ по SSH
 SSH server (Dropbear) running on port {}{1}	SSH-сервер (Dropbear) запущен на порту {}{1}
 SSH server (remote terminal)	SSH-сервер (удалённый терминал)

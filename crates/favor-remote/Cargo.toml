@@ -6,3 +6,5 @@ license.workspace = true
 description = "Pure-Rust RFB 3.8 (VNC) server and xrdp loopback bridge for FavorOS"
 
 [dependencies]
+favor-config.workspace = true
+libc.workspace = true

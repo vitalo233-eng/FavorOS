@@ -102,7 +102,6 @@ Active time	Активний час
 active via binfmt_misc	активний через binfmt_misc
 Adapter	Адаптер
 Add	Додати
-Add a key	Додати ключ
 Add a layout	Додавання розкладки
 Add a printer	Додавання принтера
 Add by address	Додати за адресою
@@ -313,7 +312,6 @@ Compressed memory (zram)	Стиснена пам'ять (zram)
 Compressing…	Стиснення…
 Compression ratio	Ступінь стиснення
 Computer name	Ім'я комп'ютера
-Computers with these keys sign in without a password. Keys are kept on the system drive and survive updates.	Комп’ютери з цими ключами входять без пароля. Ключі зберігаються на системному диску й не зникають після оновлень.
 Confirm	Підтвердити
 Confirm that this code matches the one shown on {}:	Підтвердіть, що цей код збігається з показаним на {}:
 Conflicts with system shortcut «{}» ({}). Choose another shortcut or unbind it below.	Конфлікт із системним поєднанням «{}» ({}). Змініть поєднання або звільніть його в списку нижче.
@@ -337,7 +335,6 @@ Container {0} is no longer needed — removed	Контейнер {0} більш�
 Container {0} removed	Контейнер {0} видалено
 Content moves in the direction of your fingers	Вміст рухається слідом за пальцями
 Contents	Вміст
-Contents of id_ed25519.pub or id_rsa.pub	Вміст id_ed25519.pub або id_rsa.pub
 Control centre	Центр керування
 Controlled via ACPI platform profile	Керування через профіль платформи ACPI
 Controlled via CPU energy performance preference (EPP)	Керування через енергопрофіль процесора (EPP)
@@ -783,7 +780,6 @@ Later	Пізніше
 Launch preparation error: {0}	Помилка підготовки запуску: {0}
 Layout switching	Перемикання розкладок
 Layouts and keyboard shortcuts	Розкладки та сполучення клавіш
-Leave empty and save to remove it	Залиште порожнім і збережіть, щоб прибрати пароль
 Leave the new password empty to remove it.	Залиште новий пароль порожнім, щоб прибрати пароль.
 Left	Ліворуч
 Left {}%	Лівий {}%
@@ -945,7 +941,6 @@ no ExecStart=	немає ExecStart=
 No file chosen (.conf)	Файл не вибрано (.conf)
 No file chosen (.ovpn)	Файл не вибрано (.ovpn)
 No free space found.	Вільне місце не знайдено.
-No keys yet	Ключів поки немає
 No Linux driver	Немає драйвера Linux
 No matches	Не знайдено
 No matching files found	Нічого не знайдено
@@ -956,8 +951,6 @@ No notifications	Немає сповіщень
 No open windows	Немає відкритих вікон
 No paired devices	Немає спарених пристроїв
 No partition selected for \"{}\".	Не вибрано розділ «{}».
-no password	без пароля
-No password is set: anyone on the network can see and control this computer.	Пароль не задано: будь-хто в мережі може бачити цей комп'ютер і керувати ним.
 No pictures here	Тут немає зображень
 No printers are set up yet.	Принтери ще не налаштовані.
 No printers yet	Принтерів поки немає
@@ -1091,7 +1084,6 @@ Password changed.	Пароль змінено.
 Password removed. Anyone can unlock this computer.	Пароль видалено. Розблокувати комп'ютер може будь-хто.
 Password storage	Зберігання пароля
 Paste	Вставити
-Paste a public key below, or run ssh-copy-id from another computer.	Вставте публічний ключ нижче або виконайте ssh-copy-id з іншого комп’ютера.
 Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Вставте публічний SSH-ключ (ssh-ed25519 або ssh-rsa)
 Path	Розташування
 Path copied	Шлях скопійовано
@@ -1204,7 +1196,6 @@ RAID 5 needs at least 3 disks (selected: {0}).	Для RAID 5 потрібно щ
 RAID 5 · balance	RAID 5 · баланс
 RAID array	RAID-масив
 Range	Вибрати
-RDP and VNC ask for this password when connecting. VNC checks only the first 8 characters.	RDP і VNC запитують цей пароль під час підключення. VNC перевіряє лише перші 8 символів.
 RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP налаштовано на порт {} (xrdp + міст favor-comp запустяться в середовищі FavorOS){1}
 RDP server (remote desktop)	RDP-сервер (віддалений робочий стіл)
 RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-сервер (xrdp) запущено на порту {} (міст favor-comp :{}){2}
@@ -1245,7 +1236,6 @@ Remember forever	Пам’ятати завжди
 Remember until you logout	Пам’ятати до виходу із системи
 Remote access	Віддалений доступ
 Remote desktop (RDP)	Віддалений робочий стіл (RDP)
-Remote desktop password	Пароль віддаленої стільниці
 Removable	Знімний
 Removable disk	Знімний диск
 Remove	Видалити
@@ -1285,7 +1275,6 @@ Results for “{}”	Результати за запитом «{}»
 Return to the previous version	Повернутися до попередньої версії
 Revert	Скасувати зміни
 Review	Перевірка
-RFB/DES password	пароль RFB/DES
 Right	Праворуч
 Right Alt	Правий Alt
 Right Ctrl	Правий Ctrl
@@ -1401,6 +1390,7 @@ Sign in	Вхід у систему
 Sign in automatically	Входити автоматично
 Sign out	Вихід із системи
 Sign-in and lock	Вхід і блокування
+sign-in with an account	вхід за обліковим записом
 Signal	Сигнал
 Silently drop unwanted packets instead of refusing them.	Мовчки відкидати небажані пакети замість відмови.
 Single disk	Звичайний диск
@@ -1440,7 +1430,6 @@ SSD	SSD
 SSD drive ({0})	SSD накопичувач ({0})
 SSH (terminal)	SSH (термінал)
 SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH налаштовано на порт {} (демон dropbear запуститься в середовищі FavorOS){1}
-SSH keys	SSH-ключі
 SSH remote access	Віддалений доступ через SSH
 SSH server (Dropbear) running on port {}{1}	SSH-сервер (Dropbear) запущено на порту {}{1}
 SSH server (remote terminal)	SSH-сервер (віддалений термінал)

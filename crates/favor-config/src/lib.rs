@@ -32,7 +32,12 @@ pub const SESSION_UID: u32 = 1000;
 /// The desktop account from /etc/passwd: (login, uid, gid, home). It is the person the
 /// session belongs to (`system/session-user`, see [`users`]), else the installer's (uid 1000).
 pub fn session_account() -> Option<(String, u32, u32, String)> {
-    let login = users::session_login(&favor_root());
+    // A remote desktop session runs as its own user (`FAVOR_SESSION_USER`, set by the remote
+    // session manager for that session's compositor and inherited by its programs).
+    let login = std::env::var("FAVOR_SESSION_USER")
+        .ok()
+        .filter(|l| !l.is_empty())
+        .or_else(|| users::session_login(&favor_root()));
     session_account_for(Path::new("/etc/passwd"), login.as_deref())
 }
 

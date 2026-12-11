@@ -466,6 +466,12 @@ impl InputBackend for RemoteInputBackend {
 // `FavorState` integration methods
 // ---------------------------------------------------------------------------
 
+/// This compositor is the remote sign-in screen (`FAVOR_REMOTE_GREETER`, started by
+/// `favor-remoted` for each new remote viewer).
+pub fn is_remote_greeter() -> bool {
+    std::env::var_os("FAVOR_REMOTE_GREETER").is_some()
+}
+
 impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn ensure_remote_event_channel(&mut self) {
         if self.remote.channel_registered {
@@ -517,6 +523,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Listeners are only opened when VNC or RDP is enabled in the config.
     pub fn init_remote_desktop(&mut self) {
         self.ensure_remote_event_channel();
+        if std::env::var_os("FAVOR_REMOTE_BRIDGE_PORT").is_some() {
+            // A remote user session: its desktop is reachable only through its own bridge.
+            let (w, h) = self.primary_output_physical_size();
+            self.remote.last_known_size = (w, h);
+            let host = RemoteDesktopHost::start_session_bridge(w, h, self.remote.notifier.clone());
+            info!(bridge = ?host.bridge_addr(), "Started remote session bridge");
+            self.remote.host = Some(host);
+            return;
+        }
         let config_path = self.wm.config_root().join("system").join("favor-remote.toml");
         self.remote.config_path = Some(config_path);
         self.remote.status_path = Some(default_status_path());

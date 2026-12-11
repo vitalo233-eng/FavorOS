@@ -1978,6 +1978,10 @@ dependencies = [
 [[package]]
 name = "favor-remote"
 version = "0.1.0"
+dependencies = [
+ "favor-config",
+ "libc",
+]
 
 [[package]]
 name = "favor-settings"

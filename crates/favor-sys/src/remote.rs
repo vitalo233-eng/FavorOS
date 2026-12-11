@@ -225,6 +225,34 @@ fn pid_matches_comm(pid: i32, expected_prefix: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Starts `favor-remoted` (sign-in screen and per-user desktops for RDP / VNC viewers) unless
+/// it runs already; it exits by itself once both RDP and VNC are off.
+pub fn ensure_remote_session_manager() {
+    let bin = "/usr/bin/favor-remoted";
+    if !Path::new(bin).exists() || !is_root() {
+        return;
+    }
+    if let Ok(raw) = fs::read_to_string("/run/favor-remoted.pid") {
+        if raw.trim().parse::<i32>().is_ok_and(|pid| pid_matches_comm(pid, "favor-remoted")) {
+            return;
+        }
+    }
+    let mut cmd = Command::new(bin);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null());
+    if let Ok(log) = OpenOptions::new().create(true).append(true).open("/var/log/favor-remoted.log") {
+        cmd.stderr(Stdio::from(log));
+    }
+    use std::os::unix::process::CommandExt;
+    // SAFETY: setsid only, between fork and exec: the manager outlives Settings.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let _ = cmd.spawn();
+}
+
 fn stop_pid_file(pid_file: &str, expected_comm: &str) {
     let Ok(raw) = fs::read_to_string(pid_file) else {
         return;
@@ -546,6 +574,7 @@ pub fn apply_rdp_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
             "Не вдалося запустити xrdp: {0}", e
         ))?;
     let _ = fs::write(RDP_PID_FILE, format!("{}\n", child.id()));
+    ensure_remote_session_manager();
 
     Ok(tr!(
         "RDP-сервер (xrdp) запущен на порту {} (мост favor-comp :{}){2}",
@@ -604,11 +633,8 @@ pub fn apply_vnc_service(favor_root: &Path, cfg: &RemoteAccessConfig) -> Result<
     }
 
     if cfg.vnc_enabled {
-        let auth_desc = if cfg.vnc_password.is_empty() {
-            pick("без пароля", "no password", "без пароля")
-        } else {
-            pick("пароль RFB/DES", "RFB/DES password", "пароль RFB/DES")
-        };
+        ensure_remote_session_manager();
+        let auth_desc = pick("вход по учётной записи", "sign-in with an account", "вхід за обліковим записом");
         let mode = if cfg.vnc_view_only {
             pick(", только просмотр", ", view only", ", лише перегляд")
         } else {

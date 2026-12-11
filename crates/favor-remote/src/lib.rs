@@ -20,6 +20,49 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const RDP_BRIDGE_PORT: u16 = 5901;
+/// Loopback port of the local desktop's own RFB server. Only the remote session manager
+/// (`favor-remoted`, which owns the public VNC port and the xrdp bridge port) connects here,
+/// with the token in [`MAIN_TOKEN_PATH`] as the VNC password.
+pub const SESSION_BRIDGE_PORT: u16 = 5910;
+/// Directory of the remote session manager's runtime files (root only).
+pub const RUN_DIR: &str = "/run/favor-remote";
+pub const MAIN_TOKEN_PATH: &str = "/run/favor-remote/main.token";
+
+/// Random 8-character password for a loopback session bridge.
+pub fn new_token() -> String {
+    const ABC: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    let raw = generate_challenge_16();
+    raw.iter().take(8).map(|b| ABC[*b as usize % ABC.len()] as char).collect()
+}
+
+/// Token of the local desktop's bridge: from `FAVOR_REMOTE_BRIDGE_TOKEN` (a remote session),
+/// or a fresh one written to [`MAIN_TOKEN_PATH`] (mode 0600).
+fn bridge_token() -> String {
+    if let Ok(t) = std::env::var("FAVOR_REMOTE_BRIDGE_TOKEN") {
+        if !t.is_empty() {
+            return t;
+        }
+    }
+    let t = new_token();
+    let _ = fs::create_dir_all(RUN_DIR);
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let _ = fs::set_permissions(RUN_DIR, fs::Permissions::from_mode(0o700));
+    let tmp = format!("{MAIN_TOKEN_PATH}.tmp");
+    if let Ok(mut f) = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp) {
+        let _ = f.write_all(t.as_bytes());
+        let _ = fs::rename(&tmp, MAIN_TOKEN_PATH);
+    }
+    t
+}
+
+/// Port of this compositor's bridge: `FAVOR_REMOTE_BRIDGE_PORT` (a remote session) or
+/// [`SESSION_BRIDGE_PORT`].
+fn bridge_port() -> u16 {
+    std::env::var("FAVOR_REMOTE_BRIDGE_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(SESSION_BRIDGE_PORT)
+}
 
 // Linux evdev button codes (`linux/input-event-codes.h`).
 pub const BTN_LEFT: u32 = 0x110;
@@ -179,10 +222,7 @@ impl SharedVncState {
 }
 
 struct ActiveListener {
-    bind_addr: String,
     local_addr: SocketAddr,
-    password: String,
-    view_only: bool,
     stop: Arc<AtomicBool>,
     accept_thread: Option<JoinHandle<()>>,
 }
@@ -213,6 +253,7 @@ pub struct RemoteDesktopHost {
     bridge_listener: Option<ActiveListener>,
     /// Same bridge on `[::1]`: xrdp's VNC module resolves the loopback host to IPv6 first.
     bridge_listener_v6: Option<ActiveListener>,
+    bridge_token: String,
     last_cfg_poll: Instant,
 }
 
@@ -253,6 +294,7 @@ impl RemoteDesktopHost {
             public_listener: None,
             bridge_listener: None,
             bridge_listener_v6: None,
+            bridge_token: bridge_token(),
             last_cfg_poll: Instant::now()
                 .checked_sub(Duration::from_secs(5))
                 .unwrap_or_else(Instant::now),
@@ -295,6 +337,7 @@ impl RemoteDesktopHost {
             public_listener: Some(listener),
             bridge_listener: None,
             bridge_listener_v6: None,
+            bridge_token: bridge_token(),
             last_cfg_poll: Instant::now(),
         };
         Ok((host, addr))
@@ -414,77 +457,49 @@ impl RemoteDesktopHost {
     }
 
     fn reconcile_listeners(&mut self, next: &RemoteVncConfig) {
-        // 1. Public VNC listener (`0.0.0.0:<vnc_port>`).
-        let want_pub = next.vnc_enabled;
-        let pub_addr = format!("0.0.0.0:{}", next.vnc_port);
-        let pub_matches = self.public_listener.as_ref().is_some_and(|l| {
-            l.bind_addr == pub_addr
-                && l.password == next.vnc_password
-                && l.view_only == next.vnc_view_only
-        });
-        if !want_pub || !pub_matches {
-            if let Some(mut old) = self.public_listener.take() {
-                old.stop_and_join();
-            }
+        // The public VNC port and the xrdp bridge belong to `favor-remoted` (sign-in screen and
+        // one session per user); the compositor serves its desktop only on a loopback port,
+        // behind a token only that manager knows.
+        if let Some(mut old) = self.public_listener.take() {
+            old.stop_and_join();
         }
-        if want_pub && self.public_listener.is_none() {
-            match spawn_rfb_listener(
-                pub_addr.clone(),
-                next.vnc_password.clone(),
-                next.vnc_view_only,
-                false,
-                self.shared.clone(),
-            ) {
-                Ok(l) => {
-                    self.public_listener = Some(l);
-                }
-                Err(err) => {
-                    eprintln!("[favor-remote] Failed to bind VNC listener {pub_addr}: {err}");
-                }
-            }
+        if let Some(mut old) = self.bridge_listener_v6.take() {
+            old.stop_and_join();
         }
-
-        // 2. Internal loopback VNC bridge for `xrdp` (`127.0.0.1:5901`).
-        let want_bridge = next.rdp_enabled;
-        let bridge_matches = self
-            .bridge_listener
-            .as_ref()
-            .is_some_and(|l| l.password == next.rdp_password);
-        if !want_bridge || !bridge_matches {
+        let want_bridge = next.rdp_enabled || next.vnc_enabled;
+        if !want_bridge {
             if let Some(mut old) = self.bridge_listener.take() {
                 old.stop_and_join();
             }
-            if let Some(mut old) = self.bridge_listener_v6.take() {
-                old.stop_and_join();
-            }
-        }
-        if want_bridge && self.bridge_listener_v6.is_none() {
-            self.bridge_listener_v6 = spawn_rfb_listener(
-                format!("[::1]:{RDP_BRIDGE_PORT}"),
-                next.rdp_password.clone(),
-                false,
-                true,
-                self.shared.clone(),
-            )
-            .ok();
         }
         if want_bridge && self.bridge_listener.is_none() {
-            let addr = format!("127.0.0.1:{RDP_BRIDGE_PORT}");
-            match spawn_rfb_listener(
-                addr.clone(),
-                next.rdp_password.clone(),
-                false,
-                true,
-                self.shared.clone(),
-            ) {
-                Ok(l) => {
-                    self.bridge_listener = Some(l);
-                }
-                Err(err) => {
-                    eprintln!("[favor-remote] Failed to bind RDP bridge listener {addr}: {err}");
-                }
+            let addr = format!("127.0.0.1:{}", bridge_port());
+            match spawn_rfb_listener(addr.clone(), self.bridge_token.clone(), false, true, self.shared.clone()) {
+                Ok(l) => self.bridge_listener = Some(l),
+                Err(err) => eprintln!("[favor-remote] Failed to bind session bridge {addr}: {err}"),
             }
         }
+    }
+
+    /// Bridge-only host of a remote user session (`FAVOR_REMOTE_BRIDGE_PORT` /
+    /// `FAVOR_REMOTE_BRIDGE_TOKEN`), without a config file.
+    pub fn start_session_bridge(width: u32, height: u32, notifier: Option<HostNotifier>) -> Self {
+        let shared = build_shared_state(width, height, notifier);
+        let mut host = Self {
+            config_path: None,
+            status_path: None,
+            shared,
+            current_cfg: RemoteVncConfig::default(),
+            public_listener: None,
+            bridge_listener: None,
+            bridge_listener_v6: None,
+            bridge_token: bridge_token(),
+            last_cfg_poll: Instant::now(),
+        };
+        let cfg = RemoteVncConfig { rdp_enabled: true, ..RemoteVncConfig::default() };
+        host.reconcile_listeners(&cfg);
+        host.current_cfg = cfg;
+        host
     }
 
     pub fn write_status_file(&self) {
@@ -632,10 +647,7 @@ fn spawn_rfb_listener(
     });
 
     Ok(ActiveListener {
-        bind_addr,
         local_addr,
-        password,
-        view_only,
         stop,
         accept_thread: Some(accept_thread),
     })
@@ -1245,7 +1257,7 @@ pub fn keysym_to_evdev(ks: u32) -> Option<u32> {
     Some(code as u32)
 }
 
-fn generate_challenge_16() -> [u8; 16] {
+pub fn generate_challenge_16() -> [u8; 16] {
     let mut out = [0u8; 16];
     if let Ok(mut f) = fs::File::open("/dev/urandom") {
         if f.read_exact(&mut out).is_ok() {

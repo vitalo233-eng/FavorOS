@@ -4,11 +4,12 @@
 
 use std::process::ExitCode;
 
-use favor_comp::{logging, udev, winit};
+use favor_comp::{headless, logging, udev, winit};
 
 #[derive(Debug)]
 struct CliOptions {
     use_winit: bool,
+    headless: Option<(i32, i32)>,
     installer: bool,
     socket: String,
     exec: Option<String>,
@@ -16,6 +17,7 @@ struct CliOptions {
 
 fn parse_args() -> Result<Option<CliOptions>, String> {
     let mut use_winit = false;
+    let mut headless = None;
     let mut installer = false;
     let mut socket = String::from("favor-0");
     let mut exec: Option<String> = None;
@@ -24,6 +26,14 @@ fn parse_args() -> Result<Option<CliOptions>, String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--winit" => use_winit = true,
+            "--headless" => {
+                let value = args.next().ok_or("--headless needs WIDTHxHEIGHT")?;
+                let (w, h) = value.split_once('x').ok_or("--headless needs WIDTHxHEIGHT")?;
+                headless = Some((
+                    w.parse().map_err(|_| "bad width")?,
+                    h.parse().map_err(|_| "bad height")?,
+                ));
+            }
             "--installer" => installer = true,
             "--socket" => {
                 let value = args
@@ -55,6 +65,7 @@ fn parse_args() -> Result<Option<CliOptions>, String> {
 
     Ok(Some(CliOptions {
         use_winit,
+        headless,
         installer,
         socket,
         exec,
@@ -66,6 +77,7 @@ fn print_usage() {
     println!();
     println!("OPTIONS:");
     println!("    --winit              Run nested inside an existing desktop session");
+    println!("    --headless WxH       Run without a monitor, seen only over remote desktop");
     println!("    --installer          Live installer session (borderless fullscreen favor-install, no dock/overview)");
     println!("    --socket <NAME>      Wayland socket name (default: favor-0)");
     println!("    --exec <COMMAND>     Launch and supervise a client with WAYLAND_DISPLAY");
@@ -91,7 +103,10 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
 
-    if options.use_winit {
+    if let Some((w, h)) = options.headless {
+        tracing::info!(socket = %options.socket, w, h, "Starting favor-comp headless (remote session)");
+        headless::run_headless(&options.socket, options.exec, w, h);
+    } else if options.use_winit {
         tracing::info!(
             socket = %options.socket,
             installer = options.installer,

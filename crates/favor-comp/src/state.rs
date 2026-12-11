@@ -1337,6 +1337,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// otherwise locks the session on startup as the login screen.
     pub fn apply_startup_lock_policy(&mut self) -> bool {
         // The person just signed in on the previous session's lock screen (user switch).
+        if crate::remote::is_remote_greeter() {
+            self.lock_builtin_session();
+            return true;
+        }
+        if std::env::var_os("FAVOR_SESSION_USER").is_some() {
+            return false; // a remote session: the person already signed in on the sign-in screen
+        }
         if std::fs::remove_file(SIGNED_IN_MARKER).is_ok() {
             return false;
         }

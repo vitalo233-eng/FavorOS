@@ -783,7 +783,6 @@ Later	favor-shell:ui
 Launch preparation error: {0}	favor-exec:rust
 Layout switching	favor-settings:ui
 Layouts and keyboard shortcuts	favor-settings:ui
-Leave empty and save to remove it	favor-settings:ui
 Leave the new password empty to remove it.	favor-settings:ui
 Left	favor-settings:ui
 Left {}%	favor-settings:ui
@@ -956,8 +955,6 @@ No notifications	favor-shell:ui
 No open windows	favor-shell:ui
 No paired devices	favor-settings:ui, favor-shell:ui
 No partition selected for \"{}\".	favor-install:rust
-no password	favor-sys:rust
-No password is set: anyone on the network can see and control this computer.	favor-settings:ui
 No pictures here	favor-viewer:ui
 No printers are set up yet.	favor-print:ui
 No printers yet	favor-settings:ui
@@ -1204,7 +1201,6 @@ RAID 5 needs at least 3 disks (selected: {0}).	favor-install:rust
 RAID 5 · balance	favor-install:ui
 RAID array	favor-install:ui, favor-monitor:ui
 Range	favor-print:ui
-RDP and VNC ask for this password when connecting. VNC checks only the first 8 characters.	favor-settings:ui
 RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	favor-sys:rust
 RDP server (remote desktop)	favor-firewall:ui
 RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	favor-sys:rust
@@ -1245,7 +1241,6 @@ Remember forever	favor-files:ui
 Remember until you logout	favor-files:ui
 Remote access	favor-settings:ui
 Remote desktop (RDP)	favor-monitor:ui, favor-settings:ui
-Remote desktop password	favor-settings:ui
 Removable	favor-monitor:ui
 Removable disk	favor-volumed:rust
 Remove	favor-files:ui, favor-install:ui, favor-settings:ui, favor-store:ui
@@ -1285,7 +1280,6 @@ Results for “{}”	favor-store:ui
 Return to the previous version	favor-settings:ui
 Revert	favor-firewall:ui, favor-settings:ui
 Review	favor-install:ui
-RFB/DES password	favor-sys:rust
 Right	favor-settings:ui
 Right Alt	favor-settings:ui
 Right Ctrl	favor-settings:ui
@@ -1401,6 +1395,7 @@ Sign in	favor-settings:ui
 Sign in automatically	favor-install:ui, favor-settings:ui
 Sign out	favor-settings:ui
 Sign-in and lock	favor-settings:ui
+sign-in with an account	favor-sys:rust
 Signal	favor-monitor:ui
 Silently drop unwanted packets instead of refusing them.	favor-firewall:ui
 Single disk	favor-install:rust
