@@ -158,12 +158,17 @@ impl RemoteAccessConfig {
             self.vnc_view_only,
             self.auto_open_firewall,
         );
-        fs::write(&path, body).map_err(|e| tr!(
-            "Не удалось сохранить {}: {1}",
-            "Could not save {}: {1}",
-            "Не вдалося зберегти {}: {1}",
-            path.display(), e
-        ))
+        // Atomic replace: the compositor reloads this file live, and a half-written file read
+        // as "everything off" tore down the RDP bridge while a client was connecting.
+        let tmp = path.with_extension("toml.tmp");
+        fs::write(&tmp, body)
+            .and_then(|_| fs::rename(&tmp, &path))
+            .map_err(|e| tr!(
+                "Не удалось сохранить {}: {1}",
+                "Could not save {}: {1}",
+                "Не вдалося зберегти {}: {1}",
+                path.display(), e
+            ))
     }
 }
 
