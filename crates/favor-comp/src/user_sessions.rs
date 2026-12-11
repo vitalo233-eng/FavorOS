@@ -204,10 +204,17 @@ pub fn on_paused() {
                     }
                     std::thread::sleep(Duration::from_millis(500));
                 }
-                // Signed out (or crashed): back to a desktop that is still there.
-                if active_vt() == Some(vt) {
-                    if let Some(back) = own_vt {
+                let _ = child.try_wait();
+                // Signed out (or crashed): back to a desktop that is still there. seatd may
+                // still be letting go of the closed desktop, so a request can get lost: retry.
+                if let Some(back) = own_vt {
+                    for _ in 0..20 {
+                        if active_vt() != Some(vt) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(250));
                         activate_vt(back);
+                        std::thread::sleep(Duration::from_millis(250));
                     }
                 }
             }
