@@ -98,6 +98,20 @@ fn override_of(iface: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// The device's usbfs node: open to the person's Windows drivers (Wine runs as them) in Windows
+/// mode, root only otherwise.
+fn device_node_access(sys_root: &Path, sys_name: &str, windows: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = sys_root.join(sys_name);
+    let num = |f: &str| fs::read_to_string(dir.join(f)).ok().and_then(|s| s.trim().parse::<u32>().ok());
+    let (Some(bus), Some(dev)) = (num("busnum"), num("devnum")) else { return };
+    let node = PathBuf::from(format!("/dev/bus/usb/{bus:03}/{dev:03}"));
+    let mode = if windows { 0o666 } else { 0o664 };
+    if fs::metadata(&node).is_ok_and(|m| m.permissions().mode() & 0o777 != mode) {
+        let _ = fs::set_permissions(&node, fs::Permissions::from_mode(mode));
+    }
+}
+
 /// Brings every connected device into its wanted mode. Returns the devices that changed.
 pub fn sync(devices: &Devices) -> Vec<Change> {
     sync_in(Path::new(SYS_USB), devices)
@@ -117,6 +131,7 @@ fn sync_in(sys_root: &Path, devices: &Devices) -> Vec<Change> {
             devices.driver_for(d.vendor_id, d.product_id, &d.serial)
         };
         let mut changed = false;
+        device_node_access(sys_root, &d.sys_name, want == DriverStyle::Windows);
         for iface in interfaces(sys_root, &d.sys_name) {
             let name = iface.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
             let drv = driver_of(&iface);

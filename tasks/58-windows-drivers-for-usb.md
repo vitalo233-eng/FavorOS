@@ -36,10 +36,22 @@ Windows-драйвера доступен всей системе, а не то�
 - `Devices::set_driver`: «Linux» для одного серийного номера сохраняется, если на модель есть правило
   «Windows» (иначе две одинаковые мыши нельзя было разделить).
 
-## 58.3 — Шина USB для Windows-драйверов (Wine: `wineusb.sys`, `usbd.sys`)
-URB → usbfs: управляющие, bulk, interrupt и изохронные передачи, выбор конфигурации и
-альтернативного интерфейса, сброс порта, сон устройства (`USBDEVFS_FORBID_SUSPEND/ALLOW_SUSPEND`),
-асинхронные запросы, буферы через `mmap` usbfs без копирования.
+## 58.3 — Шина USB для Windows-драйверов — СДЕЛАНО (код; Wine ещё не пересобран)
+Патч `os-builder/wine/patches/0004-wineusb-favoros-usb-devices.patch`:
+- `wineusb.sys` берёт только устройства в Windows-режиме (`usbcore.userspace_ids` или
+  `driver_override=favor-windows` на интерфейсе); `FAVOR_WINEUSB_ALL=1` — все, как в обычном Wine.
+  Хабы не берутся. Интерфейсы захватываются (`libusb_claim_interface`).
+- URB: все стандартные запросы (дескрипторы устройства/интерфейса/точки, статус, SET/CLEAR_FEATURE,
+  GET_CONFIGURATION/INTERFACE), class и vendor для всех получателей, `CONTROL_TRANSFER` и
+  `CONTROL_TRANSFER_EX`, изохронные передачи (пакеты, ошибки по пакетам), `SELECT_INTERFACE`,
+  `SELECT_CONFIGURATION` для всех интерфейсов и альтернативных настроек, `SYNC_RESET_PIPE`,
+  `SYNC_CLEAR_STALL`, `GET_CURRENT_FRAME_NUMBER`. Ошибка отправки завершает запрос сразу.
+- IOCTL: `GET_PORT_STATUS`, `RESET_PORT`, `CYCLE_PORT` (`libusb_reset_device`), `GET_HUB_COUNT`;
+  `SUBMIT_IDLE_NOTIFICATION` → «не поддерживается» (драйвер держит устройство включённым).
+- favor-sys: узел `/dev/bus/usb/BBB/DDD` устройства в Windows-режиме открыт (0666) — Wine работает
+  от имени человека.
+- Осталось: счёт падений драйвера и возврат в Linux с уведомлением (`fall_back_to_linux` уже есть),
+  нулевое копирование буферов, сон устройства (selective suspend).
 
 ## 58.4 — Выбор драйвера вручную (Настройки → «USB-устройства»)
 Для устройства в Windows-режиме — кнопка «Драйвер…», открывающая панель выбора:

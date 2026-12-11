@@ -1,0 +1,844 @@
+diff --git a/dlls/wineusb.sys/unixlib.c b/dlls/wineusb.sys/unixlib.c
+index 1d6c646..45ee019 100644
+--- a/dlls/wineusb.sys/unixlib.c
++++ b/dlls/wineusb.sys/unixlib.c
+@@ -26,6 +26,10 @@
+ #include <stdbool.h>
+ #include <stdlib.h>
+ #include <libusb.h>
++#include <dirent.h>
++#include <stdio.h>
++#include <strings.h>
++#include <time.h>
+ #include <pthread.h>
+ #include "ntstatus.h"
+ #include "windef.h"
+@@ -105,6 +109,69 @@ static bool get_event(struct usb_event *event)
+     return true;
+ }
+ 
++/* FavorOS: only devices set to their Windows driver (Settings -> USB devices) are given to
++ * Windows drivers. The system keeps every Linux driver off them: usbcore.userspace_ids lists
++ * whole models, driver_override "favor-windows" marks single units. FAVOR_WINEUSB_ALL=1 gives
++ * every device, as upstream Wine does. */
++static BOOL favor_windows_mode(libusb_device *dev, const struct libusb_device_descriptor *desc)
++{
++    char name[64], path[160], buf[1024], id[16];
++    uint8_t ports[8];
++    int n, i, len;
++    const char *all = getenv("FAVOR_WINEUSB_ALL");
++    FILE *f;
++    DIR *dir;
++    struct dirent *de;
++    BOOL found = FALSE;
++
++    if (all && all[0] == '1') return TRUE;
++
++    snprintf(id, sizeof(id), "%04x:%04x", desc->idVendor, desc->idProduct);
++    if ((f = fopen("/sys/module/usbcore/parameters/userspace_ids", "r")))
++    {
++        if (fgets(buf, sizeof(buf), f))
++        {
++            char *tok, *save = NULL;
++            for (tok = strtok_r(buf, ",\n", &save); tok; tok = strtok_r(NULL, ",\n", &save))
++                if (!strcasecmp(tok, id)) found = TRUE;
++        }
++        fclose(f);
++        if (found) return TRUE;
++    }
++
++    if ((n = libusb_get_port_numbers(dev, ports, ARRAY_SIZE(ports))) <= 0) return FALSE;
++    len = snprintf(name, sizeof(name), "%u-%u", libusb_get_bus_number(dev), ports[0]);
++    for (i = 1; i < n && len < (int)sizeof(name) - 4; ++i)
++        len += snprintf(name + len, sizeof(name) - len, ".%u", ports[i]);
++
++    if (!(dir = opendir("/sys/bus/usb/devices"))) return FALSE;
++    while (!found && (de = readdir(dir)))
++    {
++        size_t l = strlen(name);
++        if (strncmp(de->d_name, name, l) || de->d_name[l] != ':') continue;
++        snprintf(path, sizeof(path), "/sys/bus/usb/devices/%s/driver_override", de->d_name);
++        if ((f = fopen(path, "r")))
++        {
++            if (fgets(buf, sizeof(buf), f) && !strncmp(buf, "favor-windows", 13)) found = TRUE;
++            fclose(f);
++        }
++    }
++    closedir(dir);
++    return found;
++}
++
++static void favor_claim_interfaces(libusb_device_handle *handle, libusb_device *dev)
++{
++    struct libusb_config_descriptor *config;
++    int i, ret;
++
++    if (libusb_get_active_config_descriptor(dev, &config)) return;
++    for (i = 0; i < config->bNumInterfaces; ++i)
++        if ((ret = libusb_claim_interface(handle, i)) < 0)
++            WARN("Failed to claim interface %d: %s\n", i, libusb_strerror(ret));
++    libusb_free_config_descriptor(config);
++}
++
+ static void add_usb_device(libusb_device *libusb_device)
+ {
+     struct libusb_config_descriptor *config_desc;
+@@ -115,6 +182,12 @@ static void add_usb_device(libusb_device *libusb_device)
+ 
+     libusb_get_device_descriptor(libusb_device, &device_desc);
+ 
++    if (device_desc.bDeviceClass == LIBUSB_CLASS_HUB || !favor_windows_mode(libusb_device, &device_desc))
++    {
++        TRACE("Device %04x:%04x stays with Linux.\n", device_desc.idVendor, device_desc.idProduct);
++        return;
++    }
++
+     TRACE("Adding new device %p, vendor %04x, product %04x.\n", libusb_device,
+             device_desc.idVendor, device_desc.idProduct);
+ 
+@@ -128,6 +201,7 @@ static void add_usb_device(libusb_device *libusb_device)
+         return;
+     }
+     unix_device->refcount = 1;
++    favor_claim_interfaces(unix_device->handle, libusb_device);
+ 
+     pthread_mutex_lock(&device_mutex);
+     list_add_tail(&device_list, &unix_device->entry);
+@@ -330,6 +404,25 @@ struct transfer_ctx
+ {
+     IRP *irp;
+     void *transfer_buffer;
++    BOOL control_in;
++};
++
++#ifndef URB_FUNCTION_CONTROL_TRANSFER_EX
++#define URB_FUNCTION_CONTROL_TRANSFER_EX 0x0032
++#endif
++
++/* Same leading layout as _URB_CONTROL_TRANSFER up to the buffer MDL. */
++struct favor_urb_control_transfer_ex
++{
++    struct _URB_HEADER Hdr;
++    USBD_PIPE_HANDLE PipeHandle;
++    ULONG TransferFlags;
++    ULONG TransferBufferLength;
++    PVOID TransferBuffer;
++    PMDL TransferBufferMDL;
++    ULONG Timeout;
++    struct _URB_HCD_AREA hca;
++    UCHAR SetupPacket[8];
+ };
+ 
+ static void LIBUSB_CALL transfer_cb(struct libusb_transfer *transfer)
+@@ -338,6 +431,7 @@ static void LIBUSB_CALL transfer_cb(struct libusb_transfer *transfer)
+     IRP *irp = transfer_ctx->irp;
+     URB *urb = IoGetCurrentIrpStackLocation(irp)->Parameters.Others.Argument1;
+     unsigned char *transfer_buffer = transfer_ctx->transfer_buffer;
++    BOOL control_in = transfer_ctx->control_in;
+     struct usb_event event;
+ 
+     TRACE("Completing IRP %p, status %#x.\n", irp, transfer->status);
+@@ -345,37 +439,40 @@ static void LIBUSB_CALL transfer_cb(struct libusb_transfer *transfer)
+     free(transfer_ctx);
+     urb->UrbHeader.Status = usbd_status_from_libusb(transfer->status);
+ 
+-    if (transfer->status == LIBUSB_TRANSFER_COMPLETED)
++    if (transfer->type == LIBUSB_TRANSFER_TYPE_ISOCHRONOUS)
+     {
+-        switch (urb->UrbHeader.Function)
+-        {
+-            case URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER:
+-                urb->UrbBulkOrInterruptTransfer.TransferBufferLength = transfer->actual_length;
+-                break;
++        struct _URB_ISOCH_TRANSFER *req = &urb->UrbIsochronousTransfer;
++        ULONG i, total = 0;
+ 
+-            case URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE:
+-            {
+-                struct _URB_CONTROL_DESCRIPTOR_REQUEST *req = &urb->UrbControlDescriptorRequest;
+-                req->TransferBufferLength = transfer->actual_length;
++        req->ErrorCount = 0;
++        for (i = 0; i < req->NumberOfPackets && i < (ULONG)transfer->num_iso_packets; ++i)
++        {
++            struct libusb_iso_packet_descriptor *pkt = &transfer->iso_packet_desc[i];
++            req->IsoPacket[i].Status = usbd_status_from_libusb(pkt->status);
++            if (pkt->status != LIBUSB_TRANSFER_COMPLETED) ++req->ErrorCount;
++            /* Length is reported for IN transfers only. */
++            if (transfer->endpoint & LIBUSB_ENDPOINT_IN) req->IsoPacket[i].Length = pkt->actual_length;
++            total += pkt->actual_length;
++        }
++        req->TransferBufferLength = total;
++        if (transfer->status == LIBUSB_TRANSFER_COMPLETED && req->ErrorCount)
++            urb->UrbHeader.Status = req->ErrorCount == req->NumberOfPackets
++                    ? USBD_STATUS_ISOCH_REQUEST_FAILED : USBD_STATUS_SUCCESS;
++    }
++    else if (transfer->status == LIBUSB_TRANSFER_COMPLETED)
++    {
++        if (transfer->type == LIBUSB_TRANSFER_TYPE_CONTROL)
++        {
++            /* Every control URB keeps TransferBufferLength where _URB_CONTROL_TRANSFER has it. */
++            urb->UrbControlTransfer.TransferBufferLength = transfer->actual_length;
++            if (control_in && transfer_buffer && transfer->actual_length)
+                 memcpy(transfer_buffer, libusb_control_transfer_get_data(transfer), transfer->actual_length);
+-                break;
+-            }
+-
+-            case URB_FUNCTION_VENDOR_DEVICE:
+-            case URB_FUNCTION_VENDOR_INTERFACE:
+-            case URB_FUNCTION_VENDOR_ENDPOINT:
+-            {
+-                struct _URB_CONTROL_VENDOR_OR_CLASS_REQUEST *req = &urb->UrbControlVendorClassRequest;
+-                req->TransferBufferLength = transfer->actual_length;
+-                if (req->TransferFlags & USBD_TRANSFER_DIRECTION_IN)
+-                    memcpy(transfer_buffer, libusb_control_transfer_get_data(transfer), transfer->actual_length);
+-                break;
+-            }
+-
+-            default:
+-                ERR("Unexpected function %#x.\n", urb->UrbHeader.Function);
+         }
++        else
++            urb->UrbBulkOrInterruptTransfer.TransferBufferLength = transfer->actual_length;
+     }
++    else if (transfer->type == LIBUSB_TRANSFER_TYPE_CONTROL)
++        urb->UrbControlTransfer.TransferBufferLength = 0;
+ 
+     event.type = USB_EVENT_TRANSFER_COMPLETE;
+     event.u.completed_irp = irp;
+@@ -396,6 +493,7 @@ static HANDLE make_pipe_handle(unsigned char endpoint, USBD_PIPE_TYPE type)
+         HANDLE handle;
+     } u;
+ 
++    u.handle = 0;
+     u.pipe.endpoint = endpoint;
+     u.pipe.type = type;
+     return u.handle;
+@@ -413,6 +511,92 @@ static struct pipe get_pipe(HANDLE handle)
+     return u.pipe;
+ }
+ 
++/* Sends one control request asynchronously; the IRP completes in transfer_cb(). */
++static NTSTATUS submit_control(libusb_device_handle *handle, IRP *irp, void *data,
++        uint8_t type, uint8_t request, uint16_t value, uint16_t index, uint16_t length, unsigned int timeout)
++{
++    struct libusb_transfer *transfer;
++    struct transfer_ctx *transfer_ctx;
++    unsigned char *buffer;
++    int ret;
++
++    if (!(transfer_ctx = calloc(1, sizeof(*transfer_ctx))))
++        return STATUS_NO_MEMORY;
++    transfer_ctx->irp = irp;
++    transfer_ctx->transfer_buffer = data;
++    transfer_ctx->control_in = !!(type & LIBUSB_ENDPOINT_IN);
++
++    if (!(transfer = libusb_alloc_transfer(0)))
++    {
++        free(transfer_ctx);
++        return STATUS_NO_MEMORY;
++    }
++    if (!(buffer = malloc(LIBUSB_CONTROL_SETUP_SIZE + length)))
++    {
++        free(transfer_ctx);
++        libusb_free_transfer(transfer);
++        return STATUS_NO_MEMORY;
++    }
++    irp->Tail.Overlay.DriverContext[0] = transfer;
++
++    libusb_fill_control_setup(buffer, type, request, value, index, length);
++    if (!(type & LIBUSB_ENDPOINT_IN) && length && data)
++        memcpy(buffer + LIBUSB_CONTROL_SETUP_SIZE, data, length);
++    libusb_fill_control_transfer(transfer, handle, buffer, transfer_cb, transfer_ctx, timeout);
++    transfer->flags = LIBUSB_TRANSFER_FREE_BUFFER | LIBUSB_TRANSFER_FREE_TRANSFER;
++    if ((ret = libusb_submit_transfer(transfer)) < 0)
++    {
++        ERR("Failed to submit control transfer: %s\n", libusb_strerror(ret));
++        irp->Tail.Overlay.DriverContext[0] = NULL;
++        free(transfer_ctx);
++        libusb_free_transfer(transfer);
++        return ret == LIBUSB_ERROR_NO_DEVICE ? STATUS_NO_SUCH_DEVICE : STATUS_UNSUCCESSFUL;
++    }
++    return STATUS_PENDING;
++}
++
++static uint8_t recipient_of(USHORT function)
++{
++    switch (function)
++    {
++        case URB_FUNCTION_GET_DESCRIPTOR_FROM_INTERFACE:
++        case URB_FUNCTION_SET_DESCRIPTOR_TO_INTERFACE:
++        case URB_FUNCTION_GET_STATUS_FROM_INTERFACE:
++        case URB_FUNCTION_SET_FEATURE_TO_INTERFACE:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_INTERFACE:
++        case URB_FUNCTION_VENDOR_INTERFACE:
++        case URB_FUNCTION_CLASS_INTERFACE:
++            return LIBUSB_RECIPIENT_INTERFACE;
++        case URB_FUNCTION_GET_DESCRIPTOR_FROM_ENDPOINT:
++        case URB_FUNCTION_SET_DESCRIPTOR_TO_ENDPOINT:
++        case URB_FUNCTION_GET_STATUS_FROM_ENDPOINT:
++        case URB_FUNCTION_SET_FEATURE_TO_ENDPOINT:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_ENDPOINT:
++        case URB_FUNCTION_VENDOR_ENDPOINT:
++        case URB_FUNCTION_CLASS_ENDPOINT:
++            return LIBUSB_RECIPIENT_ENDPOINT;
++        case URB_FUNCTION_GET_STATUS_FROM_OTHER:
++        case URB_FUNCTION_SET_FEATURE_TO_OTHER:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_OTHER:
++        case URB_FUNCTION_VENDOR_OTHER:
++        case URB_FUNCTION_CLASS_OTHER:
++            return LIBUSB_RECIPIENT_OTHER;
++        default:
++            return LIBUSB_RECIPIENT_DEVICE;
++    }
++}
++
++static void fill_pipes(USBD_INTERFACE_INFORMATION *iface)
++{
++    ULONG i;
++
++    for (i = 0; i < iface->NumberOfPipes; ++i)
++    {
++        USBD_PIPE_INFORMATION *pipe = &iface->Pipes[i];
++        pipe->PipeHandle = make_pipe_handle(pipe->EndpointAddress, pipe->PipeType);
++    }
++}
++
+ static NTSTATUS usb_submit_urb(void *args)
+ {
+     const struct usb_submit_urb_params *params = args;
+@@ -420,14 +604,17 @@ static NTSTATUS usb_submit_urb(void *args)
+ 
+     URB *urb = IoGetCurrentIrpStackLocation(irp)->Parameters.Others.Argument1;
+     libusb_device_handle *handle = params->device->handle;
++    USHORT function = urb->UrbHeader.Function;
+     struct libusb_transfer *transfer;
+     int ret;
+ 
+-    TRACE("type %#x.\n", urb->UrbHeader.Function);
++    TRACE("type %#x.\n", function);
+ 
+-    switch (urb->UrbHeader.Function)
++    switch (function)
+     {
+         case URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL:
++        case URB_FUNCTION_SYNC_RESET_PIPE:
++        case URB_FUNCTION_SYNC_CLEAR_STALL:
+         {
+             struct _URB_PIPE_REQUEST *req = &urb->UrbPipeRequest;
+             struct pipe pipe = get_pipe(req->PipeHandle);
+@@ -477,53 +664,158 @@ static NTSTATUS usb_submit_urb(void *args)
+             transfer->flags = LIBUSB_TRANSFER_FREE_TRANSFER;
+             ret = libusb_submit_transfer(transfer);
+             if (ret < 0)
++            {
+                 ERR("Failed to submit bulk transfer: %s\n", libusb_strerror(ret));
++                irp->Tail.Overlay.DriverContext[0] = NULL;
++                free(transfer_ctx);
++                libusb_free_transfer(transfer);
++                return ret == LIBUSB_ERROR_NO_DEVICE ? STATUS_NO_SUCH_DEVICE : STATUS_UNSUCCESSFUL;
++            }
+ 
+             return STATUS_PENDING;
+         }
+ 
+-        case URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE:
++        case URB_FUNCTION_ISOCH_TRANSFER:
+         {
+-            struct _URB_CONTROL_DESCRIPTOR_REQUEST *req = &urb->UrbControlDescriptorRequest;
++            struct _URB_ISOCH_TRANSFER *req = &urb->UrbIsochronousTransfer;
++            struct pipe pipe = get_pipe(req->PipeHandle);
+             struct transfer_ctx *transfer_ctx;
+-            unsigned char *buffer;
++            ULONG i;
+ 
++            if (!req->NumberOfPackets)
++                return STATUS_INVALID_PARAMETER;
+             if (!(transfer_ctx = calloc(1, sizeof(*transfer_ctx))))
+                 return STATUS_NO_MEMORY;
+             transfer_ctx->irp = irp;
+             transfer_ctx->transfer_buffer = params->transfer_buffer;
+ 
+-            if (!(transfer = libusb_alloc_transfer(0)))
++            if (!(transfer = libusb_alloc_transfer(req->NumberOfPackets)))
+             {
+                 free(transfer_ctx);
+                 return STATUS_NO_MEMORY;
+             }
+             irp->Tail.Overlay.DriverContext[0] = transfer;
+ 
+-            if (!(buffer = malloc(sizeof(struct libusb_control_setup) + req->TransferBufferLength)))
++            libusb_fill_iso_transfer(transfer, handle, pipe.endpoint, params->transfer_buffer,
++                    req->TransferBufferLength, req->NumberOfPackets, transfer_cb, transfer_ctx, 0);
++            /* Packet i spans from its offset to the next one (the last one to the end). */
++            for (i = 0; i < req->NumberOfPackets; ++i)
+             {
++                ULONG end = i + 1 < req->NumberOfPackets ? req->IsoPacket[i + 1].Offset : req->TransferBufferLength;
++                transfer->iso_packet_desc[i].length = end > req->IsoPacket[i].Offset ? end - req->IsoPacket[i].Offset : 0;
++            }
++            transfer->flags = LIBUSB_TRANSFER_FREE_TRANSFER;
++            if ((ret = libusb_submit_transfer(transfer)) < 0)
++            {
++                ERR("Failed to submit isochronous transfer: %s\n", libusb_strerror(ret));
++                irp->Tail.Overlay.DriverContext[0] = NULL;
+                 free(transfer_ctx);
+                 libusb_free_transfer(transfer);
+-                return STATUS_NO_MEMORY;
++                return ret == LIBUSB_ERROR_NO_DEVICE ? STATUS_NO_SUCH_DEVICE : STATUS_UNSUCCESSFUL;
+             }
++            return STATUS_PENDING;
++        }
++
++        case URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE:
++        case URB_FUNCTION_GET_DESCRIPTOR_FROM_INTERFACE:
++        case URB_FUNCTION_GET_DESCRIPTOR_FROM_ENDPOINT:
++        case URB_FUNCTION_SET_DESCRIPTOR_TO_DEVICE:
++        case URB_FUNCTION_SET_DESCRIPTOR_TO_INTERFACE:
++        case URB_FUNCTION_SET_DESCRIPTOR_TO_ENDPOINT:
++        {
++            struct _URB_CONTROL_DESCRIPTOR_REQUEST *req = &urb->UrbControlDescriptorRequest;
++            BOOL get = function == URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE
++                    || function == URB_FUNCTION_GET_DESCRIPTOR_FROM_INTERFACE
++                    || function == URB_FUNCTION_GET_DESCRIPTOR_FROM_ENDPOINT;
++
++            return submit_control(handle, irp, params->transfer_buffer,
++                    (get ? LIBUSB_ENDPOINT_IN : LIBUSB_ENDPOINT_OUT) | LIBUSB_REQUEST_TYPE_STANDARD | recipient_of(function),
++                    get ? LIBUSB_REQUEST_GET_DESCRIPTOR : LIBUSB_REQUEST_SET_DESCRIPTOR,
++                    (req->DescriptorType << 8) | req->Index, req->LanguageId, req->TransferBufferLength, 0);
++        }
+ 
+-            libusb_fill_control_setup(buffer,
++        case URB_FUNCTION_GET_STATUS_FROM_DEVICE:
++        case URB_FUNCTION_GET_STATUS_FROM_INTERFACE:
++        case URB_FUNCTION_GET_STATUS_FROM_ENDPOINT:
++        case URB_FUNCTION_GET_STATUS_FROM_OTHER:
++        {
++            struct _URB_CONTROL_GET_STATUS_REQUEST *req = &urb->UrbControlGetStatusRequest;
++
++            return submit_control(handle, irp, params->transfer_buffer,
++                    LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_STANDARD | recipient_of(function),
++                    LIBUSB_REQUEST_GET_STATUS, 0, req->Index, req->TransferBufferLength ? req->TransferBufferLength : 2, 0);
++        }
++
++        case URB_FUNCTION_SET_FEATURE_TO_DEVICE:
++        case URB_FUNCTION_SET_FEATURE_TO_INTERFACE:
++        case URB_FUNCTION_SET_FEATURE_TO_ENDPOINT:
++        case URB_FUNCTION_SET_FEATURE_TO_OTHER:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_DEVICE:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_INTERFACE:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_ENDPOINT:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_OTHER:
++        {
++            struct _URB_CONTROL_FEATURE_REQUEST *req = &urb->UrbControlFeatureRequest;
++            BOOL set = function == URB_FUNCTION_SET_FEATURE_TO_DEVICE || function == URB_FUNCTION_SET_FEATURE_TO_INTERFACE
++                    || function == URB_FUNCTION_SET_FEATURE_TO_ENDPOINT || function == URB_FUNCTION_SET_FEATURE_TO_OTHER;
++
++            return submit_control(handle, irp, NULL,
++                    LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_STANDARD | recipient_of(function),
++                    set ? LIBUSB_REQUEST_SET_FEATURE : LIBUSB_REQUEST_CLEAR_FEATURE,
++                    req->FeatureSelector, req->Index, 0, 0);
++        }
++
++        case URB_FUNCTION_GET_CONFIGURATION:
++            return submit_control(handle, irp, params->transfer_buffer,
+                     LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_STANDARD | LIBUSB_RECIPIENT_DEVICE,
+-                    LIBUSB_REQUEST_GET_DESCRIPTOR, (req->DescriptorType << 8) | req->Index,
+-                    req->LanguageId, req->TransferBufferLength);
+-            libusb_fill_control_transfer(transfer, handle, buffer, transfer_cb, transfer_ctx, 0);
+-            transfer->flags = LIBUSB_TRANSFER_FREE_BUFFER | LIBUSB_TRANSFER_FREE_TRANSFER;
+-            ret = libusb_submit_transfer(transfer);
+-            if (ret < 0)
+-                ERR("Failed to submit GET_DESCRIPTOR transfer: %s\n", libusb_strerror(ret));
++                    LIBUSB_REQUEST_GET_CONFIGURATION, 0, 0, 1, 0);
+ 
+-            return STATUS_PENDING;
++        case URB_FUNCTION_GET_INTERFACE:
++            return submit_control(handle, irp, params->transfer_buffer,
++                    LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_STANDARD | LIBUSB_RECIPIENT_INTERFACE,
++                    LIBUSB_REQUEST_GET_INTERFACE, 0, urb->UrbControlGetInterfaceRequest.Interface, 1, 0);
++
++        case URB_FUNCTION_CONTROL_TRANSFER:
++        case URB_FUNCTION_CONTROL_TRANSFER_EX:
++        {
++            const UCHAR *setup;
++            ULONG flags, length, timeout = 0;
++            uint8_t type;
++
++            if (function == URB_FUNCTION_CONTROL_TRANSFER_EX)
++            {
++                struct favor_urb_control_transfer_ex *req = (struct favor_urb_control_transfer_ex *)urb;
++                setup = req->SetupPacket;
++                flags = req->TransferFlags;
++                length = req->TransferBufferLength;
++                timeout = req->Timeout;
++            }
++            else
++            {
++                setup = urb->UrbControlTransfer.SetupPacket;
++                flags = urb->UrbControlTransfer.TransferFlags;
++                length = urb->UrbControlTransfer.TransferBufferLength;
++            }
++            /* The direction comes from the transfer flags, as on Windows. */
++            type = (setup[0] & ~LIBUSB_ENDPOINT_IN) | ((flags & USBD_TRANSFER_DIRECTION_IN) ? LIBUSB_ENDPOINT_IN : 0);
++
++            /* Configuration and interface changes go through libusb, which keeps usbfs in step. */
++            if (setup[1] == LIBUSB_REQUEST_SET_INTERFACE && (type & 0x7f) == LIBUSB_RECIPIENT_INTERFACE)
++            {
++                ret = libusb_set_interface_alt_setting(handle, setup[4], setup[2]);
++                urb->UrbHeader.Status = ret < 0 ? USBD_STATUS_STALL_PID : USBD_STATUS_SUCCESS;
++                return ret < 0 ? STATUS_UNSUCCESSFUL : STATUS_SUCCESS;
++            }
++
++            return submit_control(handle, irp, params->transfer_buffer, type, setup[1],
++                    setup[2] | (setup[3] << 8), setup[4] | (setup[5] << 8), length, timeout);
+         }
+ 
+         case URB_FUNCTION_SELECT_CONFIGURATION:
+         {
+             struct _URB_SELECT_CONFIGURATION *req = &urb->UrbSelectConfiguration;
+-            ULONG i;
++            USBD_INTERFACE_INFORMATION *iface = &req->Interface;
++            char *end = (char *)urb + urb->UrbHeader.Length;
+ 
+             /* FIXME: In theory, we'd call libusb_set_configuration() here, but
+              * the CASIO FX-9750GII (which has only one configuration) goes into
+@@ -531,75 +823,88 @@ static NTSTATUS usb_submit_urb(void *args)
+              * we should skip setting that if and only if the configuration is
+              * already active? */
+ 
+-            for (i = 0; i < req->Interface.NumberOfPipes; ++i)
++            if (!req->ConfigurationDescriptor)
++                return STATUS_SUCCESS;
++
++            /* One USBD_INTERFACE_INFORMATION per interface follows, each Length bytes long. */
++            while ((char *)iface + FIELD_OFFSET(USBD_INTERFACE_INFORMATION, Pipes) <= end && iface->Length)
++            {
++                if (iface->AlternateSetting)
++                    libusb_set_interface_alt_setting(handle, iface->InterfaceNumber, iface->AlternateSetting);
++                fill_pipes(iface);
++                iface = (USBD_INTERFACE_INFORMATION *)((char *)iface + iface->Length);
++            }
++
++            return STATUS_SUCCESS;
++        }
++
++        case URB_FUNCTION_SELECT_INTERFACE:
++        {
++            struct _URB_SELECT_INTERFACE *req = &urb->UrbSelectInterface;
++
++            if ((ret = libusb_set_interface_alt_setting(handle, req->Interface.InterfaceNumber,
++                    req->Interface.AlternateSetting)) < 0)
+             {
+-                USBD_PIPE_INFORMATION *pipe = &req->Interface.Pipes[i];
+-                pipe->PipeHandle = make_pipe_handle(pipe->EndpointAddress, pipe->PipeType);
++                ERR("Failed to select interface %u setting %u: %s\n", req->Interface.InterfaceNumber,
++                        req->Interface.AlternateSetting, libusb_strerror(ret));
++                urb->UrbHeader.Status = USBD_STATUS_STALL_PID;
++                return STATUS_UNSUCCESSFUL;
+             }
++            fill_pipes(&req->Interface);
++            return STATUS_SUCCESS;
++        }
++
++        case URB_FUNCTION_GET_CURRENT_FRAME_NUMBER:
++        {
++            struct timespec ts;
+ 
++            /* usbfs has no frame counter; 1 frame = 1 ms on a full-speed bus. */
++            clock_gettime(CLOCK_MONOTONIC, &ts);
++            urb->UrbGetCurrentFrameNumber.FrameNumber = (ULONG)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+             return STATUS_SUCCESS;
+         }
+ 
+         case URB_FUNCTION_VENDOR_DEVICE:
+         case URB_FUNCTION_VENDOR_INTERFACE:
+         case URB_FUNCTION_VENDOR_ENDPOINT:
++        case URB_FUNCTION_VENDOR_OTHER:
++        case URB_FUNCTION_CLASS_DEVICE:
++        case URB_FUNCTION_CLASS_INTERFACE:
++        case URB_FUNCTION_CLASS_ENDPOINT:
++        case URB_FUNCTION_CLASS_OTHER:
+         {
+             struct _URB_CONTROL_VENDOR_OR_CLASS_REQUEST *req = &urb->UrbControlVendorClassRequest;
+-            uint8_t req_type = LIBUSB_REQUEST_TYPE_VENDOR;
+-            struct transfer_ctx *transfer_ctx;
+-            unsigned char *buffer;
+-
+-            if (!(transfer_ctx = calloc(1, sizeof(*transfer_ctx))))
+-                return STATUS_NO_MEMORY;
+-            transfer_ctx->irp = irp;
+-            transfer_ctx->transfer_buffer = params->transfer_buffer;
+-
+-            if (urb->UrbHeader.Function == URB_FUNCTION_VENDOR_DEVICE)
+-                req_type |= LIBUSB_RECIPIENT_DEVICE;
+-            else if (urb->UrbHeader.Function == URB_FUNCTION_VENDOR_INTERFACE)
+-                req_type |= LIBUSB_RECIPIENT_INTERFACE;
+-            else
+-                req_type |= LIBUSB_RECIPIENT_ENDPOINT;
++            BOOL vendor = function == URB_FUNCTION_VENDOR_DEVICE || function == URB_FUNCTION_VENDOR_INTERFACE
++                    || function == URB_FUNCTION_VENDOR_ENDPOINT || function == URB_FUNCTION_VENDOR_OTHER;
++            uint8_t req_type = (vendor ? LIBUSB_REQUEST_TYPE_VENDOR : LIBUSB_REQUEST_TYPE_CLASS) | recipient_of(function);
+ 
+             if (req->TransferFlags & USBD_TRANSFER_DIRECTION_IN)
+                 req_type |= LIBUSB_ENDPOINT_IN;
+-            if (req->TransferFlags & ~USBD_TRANSFER_DIRECTION_IN)
+-                FIXME("Unhandled flags %#x.\n", (int)req->TransferFlags);
+-
+-            if (!(transfer = libusb_alloc_transfer(0)))
+-            {
+-                free(transfer_ctx);
+-                return STATUS_NO_MEMORY;
+-            }
+-            irp->Tail.Overlay.DriverContext[0] = transfer;
+-
+-            if (!(buffer = malloc(sizeof(struct libusb_control_setup) + req->TransferBufferLength)))
+-            {
+-                free(transfer_ctx);
+-                libusb_free_transfer(transfer);
+-                return STATUS_NO_MEMORY;
+-            }
+-
+-            libusb_fill_control_setup(buffer, req_type, req->Request,
+-                    req->Value, req->Index, req->TransferBufferLength);
+-            if (!(req->TransferFlags & USBD_TRANSFER_DIRECTION_IN))
+-                memcpy(buffer + LIBUSB_CONTROL_SETUP_SIZE, params->transfer_buffer, req->TransferBufferLength);
+-            libusb_fill_control_transfer(transfer, handle, buffer, transfer_cb, transfer_ctx, 0);
+-            transfer->flags = LIBUSB_TRANSFER_FREE_BUFFER | LIBUSB_TRANSFER_FREE_TRANSFER;
+-            ret = libusb_submit_transfer(transfer);
+-            if (ret < 0)
+-                ERR("Failed to submit vendor-specific interface transfer: %s\n", libusb_strerror(ret));
+ 
+-            return STATUS_PENDING;
++            return submit_control(handle, irp, params->transfer_buffer, req_type, req->Request,
++                    req->Value, req->Index, req->TransferBufferLength, 0);
+         }
+ 
+         default:
+-            FIXME("Unhandled function %#x.\n", urb->UrbHeader.Function);
++            FIXME("Unhandled function %#x.\n", function);
+     }
+ 
+     return STATUS_NOT_IMPLEMENTED;
+ }
+ 
++static NTSTATUS usb_reset_device(void *args)
++{
++    const struct usb_reset_device_params *params = args;
++    int ret;
++
++    if ((ret = libusb_reset_device(params->device->handle)) < 0)
++    {
++        WARN("Failed to reset device: %s\n", libusb_strerror(ret));
++        return ret == LIBUSB_ERROR_NOT_FOUND ? STATUS_NO_SUCH_DEVICE : STATUS_UNSUCCESSFUL;
++    }
++    return STATUS_SUCCESS;
++}
++
+ static NTSTATUS usb_cancel_transfer(void *args)
+ {
+     const struct usb_cancel_transfer_params *params = args;
+@@ -651,4 +956,5 @@ const unixlib_entry_t __wine_unix_call_funcs[] =
+     X(usb_submit_urb),
+     X(usb_cancel_transfer),
+     X(usb_destroy_device),
++    X(usb_reset_device),
+ };
+diff --git a/dlls/wineusb.sys/unixlib.h b/dlls/wineusb.sys/unixlib.h
+index 33469f5..a9ad77f 100644
+--- a/dlls/wineusb.sys/unixlib.h
++++ b/dlls/wineusb.sys/unixlib.h
+@@ -74,6 +74,11 @@ struct usb_destroy_device_params
+     struct unix_device *device;
+ };
+ 
++struct usb_reset_device_params
++{
++    struct unix_device *device;
++};
++
+ enum unix_funcs
+ {
+     unix_usb_main_loop,
+@@ -82,6 +87,7 @@ enum unix_funcs
+     unix_usb_submit_urb,
+     unix_usb_cancel_transfer,
+     unix_usb_destroy_device,
++    unix_usb_reset_device,
+ };
+ 
+ #endif
+diff --git a/dlls/wineusb.sys/wineusb.c b/dlls/wineusb.sys/wineusb.c
+index 806c197..e952e2c 100644
+--- a/dlls/wineusb.sys/wineusb.c
++++ b/dlls/wineusb.sys/wineusb.c
+@@ -559,12 +559,43 @@ static NTSTATUS usb_submit_urb(struct usb_device *device, IRP *irp)
+         }
+ 
+         case URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL:
++        case URB_FUNCTION_SYNC_RESET_PIPE:
++        case URB_FUNCTION_SYNC_CLEAR_STALL:
+         case URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER:
+-        case URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE:
++        case URB_FUNCTION_ISOCH_TRANSFER:
+         case URB_FUNCTION_SELECT_CONFIGURATION:
++        case URB_FUNCTION_SELECT_INTERFACE:
++        case URB_FUNCTION_GET_CURRENT_FRAME_NUMBER:
++        case URB_FUNCTION_CONTROL_TRANSFER:
++        case 0x0032: /* URB_FUNCTION_CONTROL_TRANSFER_EX */
++        case URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE:
++        case URB_FUNCTION_GET_DESCRIPTOR_FROM_INTERFACE:
++        case URB_FUNCTION_GET_DESCRIPTOR_FROM_ENDPOINT:
++        case URB_FUNCTION_SET_DESCRIPTOR_TO_DEVICE:
++        case URB_FUNCTION_SET_DESCRIPTOR_TO_INTERFACE:
++        case URB_FUNCTION_SET_DESCRIPTOR_TO_ENDPOINT:
++        case URB_FUNCTION_GET_STATUS_FROM_DEVICE:
++        case URB_FUNCTION_GET_STATUS_FROM_INTERFACE:
++        case URB_FUNCTION_GET_STATUS_FROM_ENDPOINT:
++        case URB_FUNCTION_GET_STATUS_FROM_OTHER:
++        case URB_FUNCTION_SET_FEATURE_TO_DEVICE:
++        case URB_FUNCTION_SET_FEATURE_TO_INTERFACE:
++        case URB_FUNCTION_SET_FEATURE_TO_ENDPOINT:
++        case URB_FUNCTION_SET_FEATURE_TO_OTHER:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_DEVICE:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_INTERFACE:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_ENDPOINT:
++        case URB_FUNCTION_CLEAR_FEATURE_TO_OTHER:
++        case URB_FUNCTION_GET_CONFIGURATION:
++        case URB_FUNCTION_GET_INTERFACE:
+         case URB_FUNCTION_VENDOR_DEVICE:
+         case URB_FUNCTION_VENDOR_INTERFACE:
+         case URB_FUNCTION_VENDOR_ENDPOINT:
++        case URB_FUNCTION_VENDOR_OTHER:
++        case URB_FUNCTION_CLASS_DEVICE:
++        case URB_FUNCTION_CLASS_INTERFACE:
++        case URB_FUNCTION_CLASS_ENDPOINT:
++        case URB_FUNCTION_CLASS_OTHER:
+         {
+             struct usb_submit_urb_params params =
+             {
+@@ -572,21 +603,21 @@ static NTSTATUS usb_submit_urb(struct usb_device *device, IRP *irp)
+                 .irp = irp,
+             };
+ 
++            /* Data transfers and every control request keep their buffer (and MDL) at the same
++             * place as _URB_CONTROL_TRANSFER does. */
+             switch (urb->UrbHeader.Function)
+             {
+-                case URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER:
+-                {
+-                    struct _URB_BULK_OR_INTERRUPT_TRANSFER *req = &urb->UrbBulkOrInterruptTransfer;
+-                    if (req->TransferBufferMDL)
+-                        params.transfer_buffer = MmGetSystemAddressForMdlSafe(req->TransferBufferMDL, NormalPagePriority);
+-                    else
+-                        params.transfer_buffer = req->TransferBuffer;
++                case URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL:
++                case URB_FUNCTION_SYNC_RESET_PIPE:
++                case URB_FUNCTION_SYNC_CLEAR_STALL:
++                case URB_FUNCTION_SELECT_CONFIGURATION:
++                case URB_FUNCTION_SELECT_INTERFACE:
++                case URB_FUNCTION_GET_CURRENT_FRAME_NUMBER:
+                     break;
+-                }
+ 
+-                case URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE:
++                case URB_FUNCTION_ISOCH_TRANSFER:
+                 {
+-                    struct _URB_CONTROL_DESCRIPTOR_REQUEST *req = &urb->UrbControlDescriptorRequest;
++                    struct _URB_ISOCH_TRANSFER *req = &urb->UrbIsochronousTransfer;
+                     if (req->TransferBufferMDL)
+                         params.transfer_buffer = MmGetSystemAddressForMdlSafe(req->TransferBufferMDL, NormalPagePriority);
+                     else
+@@ -594,11 +625,9 @@ static NTSTATUS usb_submit_urb(struct usb_device *device, IRP *irp)
+                     break;
+                 }
+ 
+-                case URB_FUNCTION_VENDOR_DEVICE:
+-                case URB_FUNCTION_VENDOR_INTERFACE:
+-                case URB_FUNCTION_VENDOR_ENDPOINT:
++                default:
+                 {
+-                    struct _URB_CONTROL_VENDOR_OR_CLASS_REQUEST *req = &urb->UrbControlVendorClassRequest;
++                    struct _URB_CONTROL_TRANSFER *req = &urb->UrbControlTransfer;
+                     if (req->TransferBufferMDL)
+                         params.transfer_buffer = MmGetSystemAddressForMdlSafe(req->TransferBufferMDL, NormalPagePriority);
+                     else
+@@ -657,6 +686,35 @@ static NTSTATUS WINAPI driver_internal_ioctl(DEVICE_OBJECT *device_obj, IRP *irp
+             status = usb_submit_urb(device, irp);
+             break;
+ 
++        case IOCTL_INTERNAL_USB_GET_PORT_STATUS:
++        {
++            ULONG *port_status = stack->Parameters.Others.Argument1;
++            if (port_status) *port_status = USBD_PORT_ENABLED | USBD_PORT_CONNECTED;
++            status = STATUS_SUCCESS;
++            break;
++        }
++
++        case IOCTL_INTERNAL_USB_RESET_PORT:
++        case IOCTL_INTERNAL_USB_CYCLE_PORT:
++        {
++            struct usb_reset_device_params params = {.device = device->unix_device};
++            status = WINE_UNIX_CALL(unix_usb_reset_device, &params);
++            break;
++        }
++
++        case IOCTL_INTERNAL_USB_GET_HUB_COUNT:
++        {
++            ULONG *count = stack->Parameters.Others.Argument1;
++            if (count) *count = 1;
++            status = STATUS_SUCCESS;
++            break;
++        }
++
++        case IOCTL_INTERNAL_USB_SUBMIT_IDLE_NOTIFICATION:
++            /* No selective suspend: drivers keep the device powered (KMDF falls back to that). */
++            status = STATUS_NOT_SUPPORTED;
++            break;
++
+         default:
+             FIXME("Unhandled ioctl %#lx (device %#lx, access %#lx, function %#lx, method %#lx).\n",
+                     code, code >> 16, (code >> 14) & 3, (code >> 2) & 0xfff, code & 3);
+diff --git a/include/ddk/usbioctl.h b/include/ddk/usbioctl.h
+index 0438dce..ec69abe 100644
+--- a/include/ddk/usbioctl.h
++++ b/include/ddk/usbioctl.h
+@@ -23,5 +23,22 @@
+ 
+ #define IOCTL_INTERNAL_USB_SUBMIT_URB  \
+   CTL_CODE(FILE_DEVICE_USB, USB_SUBMIT_URB, METHOD_NEITHER, FILE_ANY_ACCESS)
++#define IOCTL_INTERNAL_USB_RESET_PORT  \
++  CTL_CODE(FILE_DEVICE_USB, USB_RESET_PORT, METHOD_NEITHER, FILE_ANY_ACCESS)
++#define IOCTL_INTERNAL_USB_GET_ROOTHUB_PDO  \
++  CTL_CODE(FILE_DEVICE_USB, USB_GET_ROOTHUB_PDO, METHOD_NEITHER, FILE_ANY_ACCESS)
++#define IOCTL_INTERNAL_USB_GET_PORT_STATUS  \
++  CTL_CODE(FILE_DEVICE_USB, USB_GET_PORT_STATUS, METHOD_NEITHER, FILE_ANY_ACCESS)
++#define IOCTL_INTERNAL_USB_ENABLE_PORT  \
++  CTL_CODE(FILE_DEVICE_USB, USB_ENABLE_PORT, METHOD_NEITHER, FILE_ANY_ACCESS)
++#define IOCTL_INTERNAL_USB_GET_HUB_COUNT  \
++  CTL_CODE(FILE_DEVICE_USB, USB_GET_HUB_COUNT, METHOD_NEITHER, FILE_ANY_ACCESS)
++#define IOCTL_INTERNAL_USB_CYCLE_PORT  \
++  CTL_CODE(FILE_DEVICE_USB, USB_CYCLE_PORT, METHOD_NEITHER, FILE_ANY_ACCESS)
++#define IOCTL_INTERNAL_USB_SUBMIT_IDLE_NOTIFICATION  \
++  CTL_CODE(FILE_DEVICE_USB, USB_IDLE_NOTIFICATION, METHOD_NEITHER, FILE_ANY_ACCESS)
++
++#define USBD_PORT_ENABLED    0x00000001
++#define USBD_PORT_CONNECTED  0x00000002
+ 
+ #endif /* __DDK_USBIOCTL_H__ */
+diff --git a/include/ddk/usbiodef.h b/include/ddk/usbiodef.h
+index 5f79810..2ec25d4 100644
+--- a/include/ddk/usbiodef.h
++++ b/include/ddk/usbiodef.h
+@@ -20,6 +20,13 @@
+ #define __DDK_USBIODEF_H__
+ 
+ #define USB_SUBMIT_URB 0
++#define USB_RESET_PORT 1
++#define USB_GET_ROOTHUB_PDO 3
++#define USB_GET_PORT_STATUS 4
++#define USB_ENABLE_PORT 5
++#define USB_GET_HUB_COUNT 6
++#define USB_CYCLE_PORT 7
++#define USB_IDLE_NOTIFICATION 9
+ 
+ #define FILE_DEVICE_USB FILE_DEVICE_UNKNOWN
+ 
