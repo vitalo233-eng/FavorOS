@@ -1020,10 +1020,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
 
         if wl_pointer::ButtonState::Pressed == state && !self.pointer.is_grabbed() {
-            let super_held = self
-                .seat
-                .get_keyboard()
-                .is_some_and(|kb| kb.modifier_state().logo);
+            // The Super key itself must be down, not just the modifier flag: a release that never
+            // arrived (terminal switch, the VM host taking the key) would otherwise turn every
+            // click into a window move.
+            let super_held = self.seat.get_keyboard().is_some_and(|kb| {
+                kb.modifier_state().logo
+                    && kb.pressed_keys().iter().any(|k| matches!(k.raw(), 133 | 134))
+            });
 
             // Super + Left-drag anywhere on a window moves it; Super + Right-drag resizes it,
             // without forwarding the button press to the client.

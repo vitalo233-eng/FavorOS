@@ -1201,6 +1201,22 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Signs another person in: their name and picture become the session's, the current
     /// person's are kept for later, and the compositor exits so favor-init restarts the session
     /// as them (it reads `system/session-user`).
+    /// Releases every key the keyboard still thinks is held (their releases were lost while the
+    /// screen belonged to another desktop or terminal), for the compositor and the focused app.
+    pub fn release_stuck_keys(&mut self) {
+        let Some(kb) = self.seat.get_keyboard() else { return };
+        let keys = kb.pressed_keys();
+        if keys.is_empty() {
+            return;
+        }
+        info!(count = keys.len(), "Releasing keys held when the screen was given away");
+        let time = self.clock.now().as_millis() as u32;
+        for k in keys {
+            let (_, changed) = kb.input_intercept::<(), _>(self, k, smithay::backend::input::KeyState::Released, |_, _, _| ());
+            kb.input_forward(self, k, smithay::backend::input::KeyState::Released, smithay::utils::SERIAL_COUNTER.next_serial(), time, changed);
+        }
+    }
+
     pub fn switch_session_user(&mut self, login: Option<String>) {
         // Fast user switching: the other person gets their own desktop on another terminal;
         // this one stays as it is, locked, with all its programs.
