@@ -64,6 +64,43 @@ pub fn wire(ui: &SettingsWindow) {
     ui.set_remote_rdp(cfg.rdp_enabled);
     ui.set_remote_vnc(cfg.vnc_enabled);
     ui.set_remote_address(local_address().into());
+    ui.set_remote_has_desktop_password(!cfg.rdp_password.is_empty());
+    {
+        let weak = ui.as_weak();
+        let root = root.clone();
+        ui.on_remote_set_desktop_password(move |pw| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut cfg = remote::RemoteAccessConfig::load(&root);
+            cfg.rdp_password = pw.to_string();
+            cfg.vnc_password = pw.to_string();
+            ui.set_remote_busy(true);
+            ui.set_remote_new_desktop_password("".into());
+            ui.set_remote_has_desktop_password(!pw.is_empty());
+            let root = root.clone();
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let mut msgs = Vec::new();
+                if cfg.rdp_enabled {
+                    msgs.push(remote::apply_rdp_service(&root, &cfg).unwrap_or_else(|e| e));
+                }
+                if cfg.vnc_enabled {
+                    msgs.push(remote::apply_vnc_service(&root, &cfg).unwrap_or_else(|e| e));
+                }
+                if msgs.is_empty() {
+                    if let Err(e) = cfg.save(&root) {
+                        msgs.push(e);
+                    }
+                }
+                let text = msgs.join("\n");
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_remote_busy(false);
+                        ui.set_remote_message(text.into());
+                    }
+                });
+            });
+        });
+    }
     let weak = ui.as_weak();
     ui.on_remote_apply(move || {
         let Some(ui) = weak.upgrade() else { return };

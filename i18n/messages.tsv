@@ -102,6 +102,7 @@ Active time	favor-monitor:ui
 active via binfmt_misc	favor-exec:rust
 Adapter	favor-monitor:ui
 Add	favor-firewall:ui, favor-settings:ui
+Add a key	favor-settings:ui
 Add a layout	favor-settings:ui
 Add a printer	favor-settings:ui
 Add by address	favor-settings:ui
@@ -312,6 +313,7 @@ Compressed memory (zram)	favor-monitor:ui
 Compressing…	favor-files:ui
 Compression ratio	favor-monitor:ui
 Computer name	favor-install:ui, favor-settings:ui
+Computers with these keys sign in without a password. Keys are kept on the system drive and survive updates.	favor-settings:ui
 Confirm	favor-settings:ui
 Confirm that this code matches the one shown on {}:	favor-settings:ui
 Conflicts with system shortcut «{}» ({}). Choose another shortcut or unbind it below.	favor-settings:rust
@@ -335,6 +337,7 @@ Container {0} is no longer needed — removed	favor-box:rust
 Container {0} removed	favor-box:rust
 Content moves in the direction of your fingers	favor-settings:ui
 Contents	favor-files:ui
+Contents of id_ed25519.pub or id_rsa.pub	favor-settings:ui
 Control centre	favor-help:ui
 Controlled via ACPI platform profile	favor-settings:ui
 Controlled via CPU energy performance preference (EPP)	favor-settings:ui
@@ -780,6 +783,7 @@ Later	favor-shell:ui
 Launch preparation error: {0}	favor-exec:rust
 Layout switching	favor-settings:ui
 Layouts and keyboard shortcuts	favor-settings:ui
+Leave empty and save to remove it	favor-settings:ui
 Leave the new password empty to remove it.	favor-settings:ui
 Left	favor-settings:ui
 Left {}%	favor-settings:ui
@@ -941,6 +945,7 @@ no ExecStart=	favor-svc:rust
 No file chosen (.conf)	favor-settings:ui
 No file chosen (.ovpn)	favor-settings:ui
 No free space found.	favor-install:rust
+No keys yet	favor-settings:ui
 No Linux driver	favor-settings:ui
 No matches	favor-pdf:ui, favor-terminal:ui
 No matching files found	favor-files:ui
@@ -952,6 +957,7 @@ No open windows	favor-shell:ui
 No paired devices	favor-settings:ui, favor-shell:ui
 No partition selected for \"{}\".	favor-install:rust
 no password	favor-sys:rust
+No password is set: anyone on the network can see and control this computer.	favor-settings:ui
 No pictures here	favor-viewer:ui
 No printers are set up yet.	favor-print:ui
 No printers yet	favor-settings:ui
@@ -1085,6 +1091,7 @@ Password changed.	favor-settings:ui
 Password removed. Anyone can unlock this computer.	favor-settings:ui
 Password storage	favor-files:ui
 Paste	favor-files:ui, favor-shell:ui, favor-terminal:ui
+Paste a public key below, or run ssh-copy-id from another computer.	favor-settings:ui
 Paste a public SSH key (ssh-ed25519 or ssh-rsa)	favor-sys:rust
 Path	favor-monitor:ui
 Path copied	favor-files:ui
@@ -1197,6 +1204,7 @@ RAID 5 needs at least 3 disks (selected: {0}).	favor-install:rust
 RAID 5 · balance	favor-install:ui
 RAID array	favor-install:ui, favor-monitor:ui
 Range	favor-print:ui
+RDP and VNC ask for this password when connecting. VNC checks only the first 8 characters.	favor-settings:ui
 RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	favor-sys:rust
 RDP server (remote desktop)	favor-firewall:ui
 RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	favor-sys:rust
@@ -1237,6 +1245,7 @@ Remember forever	favor-files:ui
 Remember until you logout	favor-files:ui
 Remote access	favor-settings:ui
 Remote desktop (RDP)	favor-monitor:ui, favor-settings:ui
+Remote desktop password	favor-settings:ui
 Removable	favor-monitor:ui
 Removable disk	favor-volumed:rust
 Remove	favor-files:ui, favor-install:ui, favor-settings:ui, favor-store:ui
@@ -1431,6 +1440,7 @@ SSD	favor-monitor:ui
 SSD drive ({0})	favor-install:rust
 SSH (terminal)	favor-settings:ui
 SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	favor-sys:rust
+SSH keys	favor-settings:ui
 SSH remote access	favor-monitor:ui
 SSH server (Dropbear) running on port {}{1}	favor-sys:rust
 SSH server (remote terminal)	favor-firewall:ui
