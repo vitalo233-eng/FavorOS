@@ -4308,7 +4308,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if !self.builtin_shell.locked {
             return;
         }
-        crate::state::STARTUP_LOCK.store(false, std::sync::atomic::Ordering::Relaxed);
+        // First sign-in at this desktop: now it is someone's (listed for user switching).
+        if crate::state::STARTUP_LOCK.swap(false, std::sync::atomic::Ordering::Relaxed)
+        {
+            crate::user_sessions::register_self();
+        }
         // First sign-in of a release: the sign-in screen goes dark first, the release intro
         // starts, and the session is unlocked only once the screen is black.
         if self.welcome_pending && !crate::release_intro::unlock_held() {

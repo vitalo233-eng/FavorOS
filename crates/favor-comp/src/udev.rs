@@ -976,6 +976,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
             spawn_client_supervisor(cmd, state.socket_name.clone(), state.running.clone());
         }
         state.run_autostart_once();
+        crate::user_sessions::ON_SCREEN.store(true, std::sync::atomic::Ordering::Relaxed);
         crate::user_sessions::register_self();
         // A desktop started by a user switch comes in from black, like the one it replaced.
         if std::env::var_os("FAVOR_SESSION_VT").is_some() {

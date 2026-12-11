@@ -74,6 +74,13 @@ pub fn register_self() {
     if std::env::var_os("FAVOR_REMOTE_GREETER").is_some() {
         return;
     }
+    if !ON_SCREEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    // On the first sign-in screen nobody is signed in here yet: listed once they are.
+    if crate::state::STARTUP_LOCK.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some((login, ..)) = favor_config::session_account() else { return };
     let Some(vt) = std::env::var("FAVOR_SESSION_VT").ok().and_then(|v| v.parse().ok()).or_else(active_vt) else {
         return;
@@ -239,3 +246,6 @@ pub fn set_switch_fade(v: f32) {
 
 /// Set when someone signs out of their desktop and the screen comes back here: show everyone.
 pub static SHOW_LIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// This compositor drives a real screen (udev backend): only those are listed.
+pub static ON_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
