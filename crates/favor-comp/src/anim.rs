@@ -1194,8 +1194,8 @@ impl WindowAnim {
     }
 }
 
-/// Closing window: slides down and away (accelerating), easing very slightly smaller, and fades
-/// out a beat behind the slide so the motion reads first.
+/// Closing window: shrinks towards its centre (1.0 -> 0.86) and dissolves. The alpha lags the
+/// scale a little (1 - p^1.3), so the shrink reads before the window is gone.
 pub fn evaluate_close_transform(
     start_rect: Rectangle<f64, Logical>,
     start_alpha: f32,
@@ -1203,11 +1203,9 @@ pub fn evaluate_close_transform(
     progress: f64,
 ) -> WindowVisualTransform {
     let p = progress.clamp(0.0, 1.0);
-    let scale = 1.0 - 0.04 * p;
-    let alpha = (start_alpha * (1.0 - p.powf(1.6)) as f32).clamp(0.0, 1.0);
+    let scale = 1.0 - 0.14 * p;
+    let alpha = (start_alpha * (1.0 - p.powf(1.3)) as f32).clamp(0.0, 1.0);
     let mut tr = scaled_centered_transform(start_rect, scale, alpha);
-    let slide = 90.0 + start_rect.size.h * 0.12;
-    tr.rect.loc.y += slide * p * p;
     tr.roundness = start_roundness;
     tr.shadow_alpha = alpha * start_roundness;
     tr
@@ -1356,20 +1354,16 @@ mod tests {
     }
 
     #[test]
-    fn close_transform_slides_down_and_fades() {
+    fn close_transform_shrinks_to_centre_and_fades() {
         let rect = Rectangle::new((100.0, 100.0).into(), (800.0, 600.0).into());
         let start = evaluate_close_transform(rect, 1.0, 1.0, 0.0);
         assert!((start.alpha - 1.0).abs() < 1e-6);
         assert!((start.rect.size.w - 800.0).abs() < 1e-3);
-        assert!((start.rect.loc.y - 100.0).abs() < 1e-3);
-
-        let mid = evaluate_close_transform(rect, 1.0, 1.0, 0.5);
         let end = evaluate_close_transform(rect, 1.0, 1.0, 1.0);
-        let cy = |t: &WindowVisualTransform| t.rect.loc.y + t.rect.size.h * 0.5;
-        assert!(cy(&mid) > cy(&start) && cy(&end) > cy(&mid));
-        assert!(mid.alpha > 0.0 && mid.alpha < 1.0);
         assert!(end.alpha.abs() < 1e-6);
-        assert!(end.rect.size.w < 800.0 && end.rect.size.w > 760.0);
+        assert!((end.rect.size.w - 800.0 * 0.86).abs() < 1e-2);
+        let cy = |t: &WindowVisualTransform| t.rect.loc.y + t.rect.size.h * 0.5;
+        assert!((cy(&end) - cy(&start)).abs() < 1e-3);
     }
 
     #[test]
