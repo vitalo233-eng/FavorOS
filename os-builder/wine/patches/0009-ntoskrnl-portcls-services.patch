@@ -24,7 +24,7 @@ index 943320d..db41373 100644
  @ stub READ_PORT_BUFFER_ULONG
  @ stub READ_PORT_BUFFER_USHORT
 diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
-index c5e43a7..5c28e06 100644
+index c5e43a7..b5502f1 100644
 --- a/dlls/ntoskrnl.exe/ntoskrnl.c
 +++ b/dlls/ntoskrnl.exe/ntoskrnl.c
 @@ -3154,9 +3154,46 @@ PVOID WINAPI MmAllocateContiguousMemorySpecifyCache( SIZE_T size,

@@ -76,18 +76,9 @@ index f65b409..a27224c 100644
   *           IoFreeMdl  (NTOSKRNL.EXE.@)
   */
 diff --git a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
-index 19cf09b..814b432 100644
+index 9da0322..5d0d41b 100644
 --- a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
 +++ b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
-@@ -345,7 +345,7 @@
- @ stub IoAttachDeviceToDeviceStackSafe
- @ stdcall IoBuildAsynchronousFsdRequest(long ptr ptr long ptr ptr)
- @ stdcall IoBuildDeviceIoControlRequest(long ptr ptr long ptr long long ptr ptr)
--@ stub IoBuildPartialMdl
-+@ stdcall IoBuildPartialMdl(ptr ptr ptr long)
- @ stdcall IoBuildSynchronousFsdRequest(long ptr ptr long ptr ptr ptr)
- @ stdcall IoCallDriver(ptr ptr)
- @ stub IoCancelFileOpen
 @@ -393,7 +393,7 @@
  @ stub IoFastQueryNetworkAttributes
  @ extern IoFileObjectType
@@ -97,15 +88,6 @@ index 19cf09b..814b432 100644
  @ stub IoFreeController
  @ stub IoFreeErrorLogEntry
  @ stdcall IoFreeIrp(ptr)
-@@ -429,7 +429,7 @@
- @ stdcall IoInitializeRemoveLockEx(ptr long long long long)
- @ stdcall IoInitializeTimer(ptr ptr ptr)
- @ stdcall IoInvalidateDeviceRelations(ptr long)
--@ stub IoInvalidateDeviceState
-+@ stdcall IoInvalidateDeviceState(ptr)
- @ stdcall -arch=win64 IoIs32bitProcess(ptr)
- @ stub IoIsFileOriginRemote
- @ stub IoIsOperationSynchronous
 -- 
 2.55.0
 
