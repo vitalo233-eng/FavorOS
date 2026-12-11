@@ -8,6 +8,7 @@ set -euo pipefail
 #   usbccgp.sys  composite devices: splits a device into its functions (USB\COMPOSITE)
 #   hidusb.sys   HID minidriver under Wine's hidclass.sys (keyboards, mice, gamepads...)
 #   ndis.sys     NDIS library for network adapter drivers (Wine: stub)
+#   ndisuio.sys  NDIS protocol giving programs raw frames of an adapter (favor-netbridge.exe)
 #   ks.sys       kernel streaming library for audio / video drivers (Wine: none); portcls.sys
 #                needs g++-mingw-w64 and is built only when it is there
 # Wine patch 0008 adds the kernel services ndis.sys and ks.sys import.
@@ -29,11 +30,11 @@ CC=x86_64-w64-mingw32-gcc
 command -v "$CC" >/dev/null || { echo "ERROR: $CC missing (gcc-mingw-w64)"; exit 1; }
 
 echo "[1/3] LiberNT sources (${LNT_COMMIT:0:12})"
-if [[ ! -d "${LNT}/drivers/network/ndis" ]]; then
+if [[ ! -d "${LNT}/drivers/network/ndisuio" ]]; then
     [[ -d "${LNT}/.git" ]] || git clone -q --filter=blob:none --no-checkout https://github.com/LiberNT/LiberNT.git "${LNT}"
     git -C "${LNT}" sparse-checkout set sdk/include sdk/lib/drivers sdk/lib/pseh sdk/tools/hpp \
         drivers/usb/winusb drivers/usb/usbccgp drivers/hid/hidusb dll/win32/winusb \
-        drivers/network/ndis drivers/ksfilter/ks drivers/wdm/audio/backpln
+        drivers/network/ndis drivers/network/ndisuio drivers/ksfilter/ks drivers/wdm/audio/backpln
     git -C "${LNT}" checkout -q "${LNT_COMMIT}"
 fi
 
@@ -76,7 +77,7 @@ build hid/hidusb hidusb -lhidclass -lntoskrnl -lusbd -lhal
 # Libraries other drivers link against: built as drivers (not _NTSYSTEM_) with their exports.
 def_from_spec() { # spec module > .def
     echo "LIBRARY $2"; echo EXPORTS
-    grep -v '^#\|^\s*$' "$1" | sed -E 's/^@ +(stdcall|cdecl|fastcall|extern)( +-[a-z_=0-9,-]+)* +([A-Za-z0-9_]+).*/\3/' \
+    grep -v '^\s*#\|^\s*$' "$1" | sed -E 's/^\s*@ +(stdcall|cdecl|fastcall|extern)( +-[a-z_=0-9,-]+)* +([A-Za-z0-9_]+).*/\3/' \
         | grep -E '^[A-Za-z_][A-Za-z0-9_]*$'
 }
 library() { # srcdir name spec entry extra-flags...
@@ -94,6 +95,13 @@ mkdir -p "${OBJ}/ndis-src" && cp "${LNT}"/drivers/network/ndis/ndis/*.c "${OBJ}/
 library "${OBJ}/ndis-src" ndis "${LNT}/drivers/network/ndis/ndis.spec" DriverEntry -U_NTSYSTEM_ \
     -I"${LNT}/drivers/network/ndis/include" -I"${LNT}/drivers/network/ndis/ndis" -DNDIS_WRAPPER -DNDIS51 \
     -DNDIS51_MINIPORT -DNDIS_MINIPORT_DRIVER -DNDIS_LEGACY_DRIVER=1 -DNDIS_LEGACY_MINIPORT=1 -DNDIS_LEGACY_PROTOCOL=1
+x86_64-w64-mingw32-dlltool -d "${OBJ}/ndis.def" -l "${OBJ}/libndis.a"
+for f in "${LNT}"/drivers/network/ndisuio/*.c; do
+    $CC -c "${FLAGS[@]}" "${DEFS[@]}" -U_NTSYSTEM_ -DNDIS60 "${INC[@]}" -I"$I/libernt/drivers/ndisuio" \
+        -I"${LNT}/drivers/network/ndisuio" -o "${OBJ}/ndisuio_$(basename "$f").o" "$f"
+done
+$CC "${LDFLAGS[@]}" -o "${OUT}/ndisuio.sys" "${OBJ}"/ndisuio_*.o "${OBJ}/kcompat.o" -L"${OBJ}" -lndis -lntoskrnl -lhal -lgcc
+echo "  ndisuio.sys"
 library "${LNT}/drivers/ksfilter/ks" ks "${LNT}/drivers/ksfilter/ks/ks.spec" 0 -U_NTSYSTEM_ -DBUILDING_KS -D_COMDDK_
 if ! command -v x86_64-w64-mingw32-g++ >/dev/null; then
     echo "  ! x86_64-w64-mingw32-g++ missing (g++-mingw-w64): portcls.sys not built"

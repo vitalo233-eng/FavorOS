@@ -250,6 +250,8 @@ if command -v x86_64-w64-mingw32-gcc >/dev/null; then
         "${ROOT_DIR}/os-builder/windows-tools/favor-combridge.c"
     x86_64-w64-mingw32-gcc -municode -O2 -s -o "${ROOTFS_DIR}/usr/lib/favoros/favor-printbridge.exe" \
         "${ROOT_DIR}/os-builder/windows-tools/favor-printbridge.c" -lwinspool -lgdiplus -lgdi32
+    x86_64-w64-mingw32-gcc -municode -O2 -s -o "${ROOTFS_DIR}/usr/lib/favoros/favor-netbridge.exe" \
+        "${ROOT_DIR}/os-builder/windows-tools/favor-netbridge.c"
 fi
 # Linux programs print through Windows printer drivers (CUPS backend, task 58.6).
 if [[ -d "${ROOTFS_DIR}/usr/lib/cups/backend" ]]; then

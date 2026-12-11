@@ -1715,6 +1715,8 @@ fn spawn_usb_modes(favor_root: &Path) {
         let _ = fs::set_permissions(favor_sys::serial_links::REQUESTS, fs::Permissions::from_mode(0o1777));
         let _ = fs::create_dir_all(favor_sys::printer_queues::REQUESTS);
         let _ = fs::set_permissions(favor_sys::printer_queues::REQUESTS, fs::Permissions::from_mode(0o1777));
+        let _ = fs::create_dir_all(favor_sys::net_taps::REQUESTS);
+        let _ = fs::set_permissions(favor_sys::net_taps::REQUESTS, fs::Permissions::from_mode(0o1777));
     }
     std::thread::spawn(move || {
         let mut tick = 0u32;
@@ -1729,6 +1731,12 @@ fn spawn_usb_modes(favor_root: &Path) {
             now.sort();
             let now = now.join(" ");
             favor_sys::serial_links::sync();
+            for iface in favor_sys::net_taps::sync() {
+                if favor_sys::netconfig::dhcp_available() {
+                    favor_sys::netconfig::start_dhcp(&iface);
+                    eprintln!("[favor-init] Windows driver network adapter {iface}: DHCP");
+                }
+            }
             tick += 1;
             if tick % 5 == 0 {
                 favor_sys::printer_queues::sync();

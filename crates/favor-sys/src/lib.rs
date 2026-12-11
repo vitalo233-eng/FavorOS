@@ -15,6 +15,7 @@ pub mod sysinfo;
 pub mod timesync;
 pub mod updater;
 pub mod usb;
+pub mod net_taps;
 pub mod printer_queues;
 pub mod serial_links;
 pub mod usb_drivers;

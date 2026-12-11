@@ -240,7 +240,7 @@ fn start(runtime: &Path, prefix: &Path, port: &str) -> Option<Bridge> {
 fn kernel_libraries(runtime: &Path, prefix: &Path) {
     let std = Path::new(crate::print_bridge::STANDARD_DRIVERS);
     let drivers = prefix.join("drive_c/windows/system32/drivers");
-    for lib in ["ndis.sys", "ks.sys"] {
+    for lib in ["ndis.sys", "ks.sys", "ndisuio.sys"] {
         let src = std.join(lib);
         if !src.exists() {
             continue;
@@ -257,13 +257,32 @@ fn kernel_libraries(runtime: &Path, prefix: &Path) {
             .stderr(Stdio::null())
             .status();
     }
+    // ndisuio: NDIS protocol that favor-netbridge.exe reads adapters through, started with Wine.
+    if drivers.join("ndisuio.sys").exists() {
+        let key = r"HKLM\System\CurrentControlSet\Services\Ndisuio";
+        for (name, kind, data) in [
+            ("Type", "REG_DWORD", "1"),
+            ("Start", "REG_DWORD", "2"),
+            ("ErrorControl", "REG_DWORD", "1"),
+            ("ImagePath", "REG_EXPAND_SZ", r"System32\drivers\ndisuio.sys"),
+        ] {
+            let _ = wine(runtime, prefix)
+                .args(["reg", "add", key, "/v", name, "/t", kind, "/d", data, "/f"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
 }
 
 pub fn run(runtime: &Path, prefix: &Path) -> ! {
     kernel_libraries(runtime, prefix);
     let mut bridges: HashMap<String, Bridge> = HashMap::new();
     let mut printer_ports = Vec::new();
+    let mut nets: HashMap<String, crate::net_bridge::NetBridge> = HashMap::new();
     loop {
+        nets.retain(|_, b| b.alive());
         crate::print_bridge::sync(runtime, prefix, &mut printer_ports);
         bridges.retain(|_, b| {
             let alive = matches!(b.child.try_wait(), Ok(None));
@@ -272,6 +291,15 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
             }
             alive
         });
+        if any_windows_device() {
+            for dev in crate::net_bridge::adapters(runtime, prefix) {
+                if !nets.contains_key(&dev) {
+                    if let Some(b) = crate::net_bridge::start(runtime, prefix, &dev) {
+                        nets.insert(dev, b);
+                    }
+                }
+            }
+        }
         if any_windows_device() && Path::new(HELPER).exists() {
             for port in driver_ports(runtime, prefix) {
                 if !bridges.contains_key(&port) {
