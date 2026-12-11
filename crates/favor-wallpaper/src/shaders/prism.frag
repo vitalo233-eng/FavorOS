@@ -49,7 +49,9 @@ void main() {
     // straight back to the held level, or closes further when the bass stops.
     float kick = smoothstep(0.0, 0.04, u_beats.x) * exp(-u_beats.x * 7.0);
     float fan = ab * (1.0 + 0.5 * kick * audio_vis());
-    float spread = mix(0.044, 0.0012, m) * (1.0 + 0.14 * ub + 0.75 * fan * (1.0 - m));
+    // Lock: the beam breathes, now and then opening into a slender rainbow and closing again.
+    float breathe = smoothstep(0.15, 0.85, 0.5 - 0.5 * cos(u_time * 0.70));
+    float spread = (mix(0.044, 0.0012, m) + m * 0.0085 * breathe) * (1.0 + 0.14 * ub + 0.75 * fan * (1.0 - m));
     float al = audio_level();
     float vis = audio_vis() * (1.0 - 0.8 * m);
     float beam_s = uv.y + 0.18 * uv.x;
@@ -73,7 +75,7 @@ void main() {
         float inv_fil2 = 1.0 / (fil_w * fil_w);
         float bw = mix(0.032, 0.006, m);
         float inv_bw2 = 1.0 / (bw * bw);
-        float lock_beam_tint = m * 0.82;
+        float lock_beam_tint = m * 0.82 * (1.0 - 0.75 * breathe);
         vec3 lock_tint_col = mix(vec3(0.92, 0.96, 1.0), a_d, 0.48);
         float osc_amp = 0.015 * (1.0 - 0.85 * m);
         float soft_k = mix(0.38, 0.14, m) * (1.0 + 0.6 * flash);
@@ -125,6 +127,27 @@ void main() {
     float core_w = max(px * 1.5, 0.0011);
     float core_beam = fast_exp_neg((d_main * d_main) / (core_w * core_w)) * beam_len;
     col += mix(vec3(0.95, 0.98, 1.0), a_d, 0.30) * core_beam * (m * 0.68 + ub * 0.45);
+
+    // Lock: dust motes drifting through the beam, flaring in the colour of the band they cross.
+    if (m > 0.02 && abs(d_main) < 0.16) {
+        float cell = 0.045;
+        float al_m = along + u_time * 0.006;
+        float mid = floor(al_m / cell);
+        float hm = hash12(vec2(mid, 41.3));
+        if (hm > 0.35) {
+            float my = (mid + 0.2 + 0.6 * fract(hm * 7.7)) * cell - u_time * 0.006;
+            float mx = (hm - 0.5) * 0.22 + 0.05 * sin(u_time * (0.18 + 0.25 * fract(hm * 3.1)) + hm * 20.0);
+            vec2 dm = vec2(beam - center_off - mx, along - my);
+            float r_m = px * 1.25;
+            float dot_m = fast_exp_neg(dot(dm, dm) / (r_m * r_m));
+            float in_beam = mx / max(spread * 3.6 + 0.004, 0.001);
+            float lit = fast_exp_neg(in_beam * in_beam);
+            float hue = clamp(mx / max(spread * 7.0, 0.002) + 0.5, 0.0, 1.0);
+            vec3 hue_col = 0.5 + 0.5 * cos(6.2831853 * (hue * 0.8 + vec3(0.0, 0.33, 0.67)));
+            vec3 mote_col = mix(vec3(0.85, 0.90, 1.0), hue_col, lit * 0.85);
+            col += mote_col * dot_m * (0.22 + 1.4 * lit) * smoothstep(0.02, 0.6, m) * beam_len;
+        }
+    }
 
     // O(1) cell-grid diamond optical glints drifting along the beam corridor (replaces 12-glint loop).
     float half_corridor = 3.2 * spread + 0.03;
