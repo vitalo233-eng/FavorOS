@@ -47,17 +47,20 @@ void main() {
     }
 
     // Crisp sun / moon disc (1.2 px anti-aliased edge) gently dips lower on lock.
-    vec2 sun_pos = vec2(0.70, mix(0.31, 0.42, m) - ub * 0.035);
+    // Music: the sun bobs up and grows with the bass, its glow follows the level.
+    float al = audio_level();
+    float calm_m = 1.0 - m;
+    vec2 sun_pos = vec2(0.70, mix(0.31, 0.42, m) - ub * 0.035 - 0.07 * ab * calm_m);
     vec2 sd = vec2((uv.x - sun_pos.x) * aspect, uv.y - sun_pos.y);
     float sd2 = dot(sd, sd);
     float sdist = sqrt(sd2);
-    float srad = mix(0.056, 0.042, m);
+    float srad = mix(0.056, 0.042, m) * (1.0 + 0.30 * ab * calm_m);
     float disc = 1.0 - smoothstep(srad - px * 1.2, srad + px * 1.2, sdist);
-    float glow = fast_exp_neg(sd2 * mix(22.0, 36.0, m));
-    col += sun * (glow * mix(0.45, 0.24, dark_mix) * (1.0 - 0.35 * m + 0.40 * ub + 0.34 * am)
+    float glow = fast_exp_neg(sd2 * mix(22.0, 36.0, m) / (1.0 + 1.2 * al * calm_m));
+    col += sun * (glow * mix(0.45, 0.24, dark_mix) * (1.0 - 0.35 * m + 0.40 * ub + 1.2 * al * calm_m)
                 + disc * mix(0.82, 0.58, dark_mix) * (1.0 - 0.28 * m));
 
-    float wind = (1.0 - 0.88 * m) * (1.0 + 0.55 * ub + 0.55 * ab);
+    float wind = (1.0 - 0.88 * m) * (1.0 + 0.55 * ub);
 
     // 5 layered wind-sculpted desert dunes (coarse y-guard outside, branchless loop inside).
     if (uv.y > 0.43) {
@@ -74,7 +77,7 @@ void main() {
         vec3 cn_near = accent_deep(vec3(0.022, 0.020, 0.055), 0.42);
         float grain_base = (ign(gl_FragCoord.xy) - 0.5) * 0.014 * (1.0 - 0.5 * m);
         float wind_t = 0.25 + 0.75 * wind;
-        float rim_m = (1.0 + 0.65 * ub + 0.28 * am) * (1.0 - 0.35 * m);
+        float rim_m = (1.0 + 0.65 * ub + 0.9 * al) * (1.0 - 0.35 * m);
         float glow_m = 1.0 - 0.45 * m;
 
         for (int i = 0; i < 5; i++) {
@@ -86,7 +89,8 @@ void main() {
             float freq = i == 0 ? 3.1 : i == 1 ? 4.3 : i == 2 ? 2.7 : i == 3 ? 3.7 : 2.3;
             float speed = i == 0 ? 0.018 : i == 1 ? -0.024 : i == 2 ? 0.030 : i == 3 ? -0.036 : 0.044;
 
-            float x = uv.x * freq + t * speed * wind_t + fi * 1.7;
+            // The bass speeds the dunes along (the near ones more), without jumps.
+            float x = uv.x * freq + (t * wind_t + u_bass_time * (3.0 + 5.0 * k) * (1.0 - 0.88 * m)) * speed + fi * 1.7;
             float ridge = base + amp * (sin(x) * 0.68 + sin(x * 2.25 + 1.3) * 0.26 + sin(x * 4.8 - 0.6) * 0.06);
             float dy = uv.y - ridge;
             float cover = smoothstep(-aa, aa, dy);
@@ -117,7 +121,7 @@ void main() {
     if (wind > 0.08 && uv.y > 0.35) {
         float dust = star_layer(vec2(uv.x - t * 0.018 * wind, uv.y + sin(uv.x * 6.0 + t * 0.4) * 0.01), aspect, 48.0, 0.968, u_time * 1.4, 15.1, px);
         col += mix(vec3(1.0, 0.90, 0.74), mix(vec3(0.90, 0.92, 1.0), a_d, 0.40), u_dark)
-             * dust * (0.55 + 0.35 * ah) * wind * smoothstep(0.35, 0.78, uv.y);
+             * dust * (0.55 + 1.6 * ah) * wind * smoothstep(0.35, 0.78, uv.y);
     }
 
     float vy = abs(uv.y - 0.5) * 2.0;
