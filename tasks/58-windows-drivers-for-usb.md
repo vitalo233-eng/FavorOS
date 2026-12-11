@@ -8,16 +8,19 @@
 который выполняется изолированно (наш Wine, ядро драйверов на основе LiberNT). Результат работы
 Windows-драйвера доступен всей системе, а не только Windows-программам.
 
-## 58.1 — Ядро и система (небольшой объём)
-- Проверить и включить в `os-builder/config/favor-kernel.fragment`: `CONFIG_UNICODE` (ext4 casefold),
-  `CONFIG_SYSCALL_USER_DISPATCH`, `CONFIG_USERFAULTFD`, `CONFIG_IA32_EMULATION`, `CONFIG_MODIFY_LDT_SYSCALL`,
-  `CONFIG_BINFMT_MISC`, `CONFIG_NTFS3_FS`, `CONFIG_EXFAT_FS`, `CONFIG_UHID`, `CONFIG_INPUT_UINPUT`,
-  `CONFIG_CUSE`, `CONFIG_TUN` (NTSYNC уже включён).
-- `drive_c` в префиксах Wine — каталог с флагом casefold (`chattr +F`) на ext4 с `-O casefold`.
-- `vm.max_map_count = 1048576`.
-- Патч ядра: `driver_override` для USB-интерфейсов (по образцу PCI), чтобы устройство в
-  Windows-режиме не привязывалось к Linux-драйверу даже на мгновение. Правило udev выставляет его
-  по `Settings.devices` до привязки.
+## 58.1 — Ядро и система — СДЕЛАНО
+- В ядре уже были: casefold (`CONFIG_UNICODE`, диск C: создаётся с `+F` в `favor-sysroot`),
+  `SYSCALL_USER_DISPATCH`, `USERFAULTFD`, `IA32_EMULATION`, `MODIFY_LDT_SYSCALL`, `X86_16BIT`,
+  `BINFMT_MISC`, `NTFS3_FS`, `EXFAT_FS`, `UHID`, `INPUT_UINPUT`, `TUN`, `NTSYNC`. Добавлен `CUSE`.
+- `vm.max_map_count = 1048576` (favor-init).
+- Патч ядра `os-builder/kernel-patches/0001-usb-interfaces-left-to-userspace.patch`
+  (накладывается в `fetch-and-build-kernel.sh`):
+  - `driver_override` для USB-интерфейсов (как у PCI);
+  - `usbcore.userspace_ids=vvvv:pppp,...` — интерфейсы этих устройств не получает ни один драйвер
+    ядра с первого момента подключения (без «мигания»). Меняется на ходу записью в
+    `/sys/module/usbcore/parameters/userspace_ids`; favor-init пишет туда
+    `Settings.devices.userspace_ids()` при загрузке. Детализация — по VID:PID (серийный номер ядро
+    в этот момент не сверяет; различие по серийному — через `driver_override` в 58.2).
 
 ## 58.2 — Сервис переключения устройства (`favor-sys`)
 - Устройство в Windows-режиме: `driver_override` (или, пока нет патча, `USBDEVFS_DISCONNECT_CLAIM`),

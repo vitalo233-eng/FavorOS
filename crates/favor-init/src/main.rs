@@ -828,6 +828,8 @@ fn run_stage2() {
     // Core dumps of crashed / hung system programs (favor-comp's watchdog) for debugging.
     let _ = fs::create_dir_all("/var/log/crash");
     let _ = fs::write("/proc/sys/kernel/core_pattern", "/var/log/crash/core.%e.%p");
+    // Windows games and large programs map many regions (Proton's value).
+    let _ = fs::write("/proc/sys/vm/max_map_count", "1048576");
     // devtmpfs has no /dev/fd and the std streams: bash process substitution `<(…)`
     // (makepkg, many install scripts) and `cat /dev/stdin` need them.
     for (link, target) in [
@@ -1065,6 +1067,9 @@ fn run_stage2() {
     favor_sysroot::accounts::apply_extra(favor_root);
     apply_timezone(favor_root);
     favor_config::i18n::set_lang(&favor_config::Settings::load(favor_root).locale.language);
+    // USB devices set to their Windows driver: no Linux driver takes them, from the first moment.
+    let usb_ids = favor_config::Settings::load(favor_root).devices.userspace_ids();
+    let _ = fs::write("/sys/module/usbcore/parameters/userspace_ids", usb_ids);
     bring_up_network();
     spawn_time_sync(favor_root);
     spawn_kernel_log();

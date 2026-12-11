@@ -24,6 +24,16 @@ fi
 
 echo "[3/4] Configuring and compiling FavorOS kernel ${KERNEL_VERSION} (NTSYNC + casefold + DRM/KMS + VirtIO + 1000Hz)..."
 cd "${SRC_DIR}"
+# FavorOS kernel patches (os-builder/kernel-patches/*.patch, applied once, in name order).
+for p in "${ROOT_DIR}"/os-builder/kernel-patches/*.patch; do
+    [[ -f "$p" ]] || continue
+    if patch -p1 -R --dry-run -s -f < "$p" >/dev/null 2>&1; then
+        echo "  = $(basename "$p") (already applied)"
+    else
+        echo "  + $(basename "$p")"
+        patch -p1 -s -f < "$p"
+    fi
+done
 if [[ ! -f .config ]]; then
     make x86_64_defconfig
 fi

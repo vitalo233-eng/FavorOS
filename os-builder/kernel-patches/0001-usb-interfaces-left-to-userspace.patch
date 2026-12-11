@@ -1,0 +1,72 @@
+--- a/drivers/usb/core/driver.c
++++ b/drivers/usb/core/driver.c
+@@ -867,6 +867,38 @@
+ 	return false;
+ }
+ 
++/*
++ * FavorOS: devices whose interfaces no kernel driver may take, so they are
++ * ready for userspace (a Windows driver host) the moment they appear:
++ * "vvvv:pppp[,vvvv:pppp...]" (hex). Set at boot and changed at runtime by
++ * writing /sys/module/usbcore/parameters/userspace_ids.
++ */
++static char usb_userspace_ids[1024];
++module_param_string(userspace_ids, usb_userspace_ids, sizeof(usb_userspace_ids), 0644);
++MODULE_PARM_DESC(userspace_ids, "vid:pid list of USB devices left to userspace (no interface driver)");
++
++static bool usb_left_to_userspace(struct usb_interface *intf)
++{
++	struct usb_device *udev = interface_to_usbdev(intf);
++	const char *p = usb_userspace_ids;
++	unsigned int vid, pid;
++	int n;
++
++	while (*p) {
++		if (sscanf(p, "%x:%x%n", &vid, &pid, &n) == 2) {
++			if (vid == le16_to_cpu(udev->descriptor.idVendor) &&
++			    pid == le16_to_cpu(udev->descriptor.idProduct))
++				return true;
++			p += n;
++		}
++		p = strchr(p, ',');
++		if (!p)
++			break;
++		p++;
++	}
++	return false;
++}
++
+ static int usb_device_match(struct device *dev, const struct device_driver *drv)
+ {
+ 	/* devices and interfaces are handled separately */
+@@ -895,6 +927,7 @@
+ 		const struct usb_driver *usb_drv;
+ 		const struct usb_device_id *id;
+ 		struct usb_device_id id_copy;
++		int ret;
+ 
+ 		/* device drivers never match interfaces */
+ 		if (is_usb_device_driver(drv))
+@@ -903,6 +936,16 @@
+ 		intf = to_usb_interface(dev);
+ 		usb_drv = to_usb_driver(drv);
+ 
++		/*
++		 * driver_override: only the named driver binds. A name no driver
++		 * has (e.g. "none") keeps the interface free for userspace (usbfs).
++		 */
++		ret = device_match_driver_override(dev, drv);
++		if (ret >= 0)
++			return ret;
++		if (usb_left_to_userspace(intf))
++			return 0;
++
+ 		id = usb_match_id(intf, usb_drv->id_table);
+ 		if (id)
+ 			return 1;
+@@ -2080,4 +2123,5 @@
+ 	.name =		"usb",
+ 	.match =	usb_device_match,
+ 	.uevent =	usb_uevent,
++	.driver_override = true,
+ };

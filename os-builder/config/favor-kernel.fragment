@@ -61,6 +61,8 @@ CONFIG_PROC_FS=y
 CONFIG_SYSFS=y
 CONFIG_USER_NS=y
 CONFIG_FUSE_FS=y
+# Windows drivers in userspace: COM ports and other character devices they provide.
+CONFIG_CUSE=y
 CONFIG_UNIX=y
 CONFIG_NET=y
 CONFIG_INET=y
