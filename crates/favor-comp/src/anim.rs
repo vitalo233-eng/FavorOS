@@ -22,10 +22,6 @@ pub const WINDOW_CROSSFADE_MAX_WAIT: Duration = Duration::from_millis(320);
 pub const WINDOW_OPEN_START_SCALE: f64 = 0.94;
 /// Starting scale for a window launched directly from a dock icon.
 pub const WINDOW_DOCK_OPEN_START_SCALE: f64 = 0.42;
-/// Ending scale for a closing window.
-pub const WINDOW_CLOSE_END_SCALE: f64 = 0.86;
-/// Downward logical pixel drift during the close animation.
-pub const WINDOW_CLOSE_OFFSET_Y: f64 = 0.0;
 /// Ending scale for the fallback scale minimize animation.
 pub const WINDOW_MINIMIZE_END_SCALE: f64 = 0.16;
 
@@ -1198,8 +1194,8 @@ impl WindowAnim {
     }
 }
 
-/// Closing window: shrinks towards its centre (1.0 -> 0.86) and dissolves. The alpha lags the
-/// scale a little (1 - p^1.3), so the shrink reads before the window is gone.
+/// Closing window: slides down and away (accelerating), easing very slightly smaller, and fades
+/// out a beat behind the slide so the motion reads first.
 pub fn evaluate_close_transform(
     start_rect: Rectangle<f64, Logical>,
     start_alpha: f32,
@@ -1207,10 +1203,11 @@ pub fn evaluate_close_transform(
     progress: f64,
 ) -> WindowVisualTransform {
     let p = progress.clamp(0.0, 1.0);
-    let scale = 1.0 + (WINDOW_CLOSE_END_SCALE - 1.0) * p;
-    let alpha = (start_alpha * (1.0 - p.powf(1.3)) as f32).clamp(0.0, 1.0);
+    let scale = 1.0 - 0.04 * p;
+    let alpha = (start_alpha * (1.0 - p.powf(1.6)) as f32).clamp(0.0, 1.0);
     let mut tr = scaled_centered_transform(start_rect, scale, alpha);
-    tr.rect.loc.y += WINDOW_CLOSE_OFFSET_Y * p;
+    let slide = 90.0 + start_rect.size.h * 0.12;
+    tr.rect.loc.y += slide * p * p;
     tr.roundness = start_roundness;
     tr.shadow_alpha = alpha * start_roundness;
     tr
@@ -1359,28 +1356,20 @@ mod tests {
     }
 
     #[test]
-    fn close_transform_shrinks_to_centre_and_dissolves() {
+    fn close_transform_slides_down_and_fades() {
         let rect = Rectangle::new((100.0, 100.0).into(), (800.0, 600.0).into());
         let start = evaluate_close_transform(rect, 1.0, 1.0, 0.0);
         assert!((start.alpha - 1.0).abs() < 1e-6);
-        assert!((start.shadow_alpha - 1.0).abs() < 1e-6);
         assert!((start.rect.size.w - 800.0).abs() < 1e-3);
         assert!((start.rect.loc.y - 100.0).abs() < 1e-3);
 
         let mid = evaluate_close_transform(rect, 1.0, 1.0, 0.5);
-        let mid_alpha = 1.0 - 0.5f64.powf(1.3) as f32;
-        assert!((mid.alpha - mid_alpha).abs() < 1e-5);
-        assert!((mid.shadow_alpha - mid_alpha).abs() < 1e-5);
-        let mid_cy = mid.rect.loc.y + mid.rect.size.h * 0.5;
-        let orig_cy = rect.loc.y + rect.size.h * 0.5;
-        assert!((mid_cy - (orig_cy + WINDOW_CLOSE_OFFSET_Y * 0.5)).abs() < 1e-3);
-
         let end = evaluate_close_transform(rect, 1.0, 1.0, 1.0);
+        let cy = |t: &WindowVisualTransform| t.rect.loc.y + t.rect.size.h * 0.5;
+        assert!(cy(&mid) > cy(&start) && cy(&end) > cy(&mid));
+        assert!(mid.alpha > 0.0 && mid.alpha < 1.0);
         assert!(end.alpha.abs() < 1e-6);
-        assert!(end.shadow_alpha.abs() < 1e-6);
-        assert!((end.rect.size.w - 800.0 * WINDOW_CLOSE_END_SCALE).abs() < 1e-2);
-        let end_cy = end.rect.loc.y + end.rect.size.h * 0.5;
-        assert!((end_cy - (orig_cy + WINDOW_CLOSE_OFFSET_Y)).abs() < 1e-3);
+        assert!(end.rect.size.w < 800.0 && end.rect.size.w > 760.0);
     }
 
     #[test]
