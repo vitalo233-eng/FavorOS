@@ -122,13 +122,12 @@ pub fn activate_vt(vt: u32) {
 
 /// Opens `entry`'s lock screen (its person was checked on ours).
 pub fn unlock(entry: &Entry) {
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::os::unix::net::UnixStream;
     if let Ok(mut s) = UnixStream::connect(entry.runtime.join("favor-comp.sock")) {
-        let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+        // No waiting for the reply: the terminal switch follows right away.
         let _ = s.write_all(b"unlock\n");
-        let mut buf = [0u8; 16];
-        let _ = s.read(&mut buf);
+        let _ = s.shutdown(std::net::Shutdown::Write);
     }
 }
 
