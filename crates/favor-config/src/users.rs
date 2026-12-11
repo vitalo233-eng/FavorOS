@@ -105,6 +105,10 @@ pub fn primary_stash(root: &Path) -> Option<(String, i32)> {
 
 /// Login of the session's person; `None` = the installer's account.
 pub fn session_login(root: &Path) -> Option<String> {
+    // A desktop started for one person (fast user switching, remote sessions).
+    if let Some(l) = std::env::var("FAVOR_SESSION_USER").ok().filter(|l| !l.is_empty()) {
+        return (l != primary_login(root)).then_some(l);
+    }
     let l = fs::read_to_string(session_user_path(root)).ok()?;
     let l = l.trim().to_string();
     (!l.is_empty()).then_some(l)
