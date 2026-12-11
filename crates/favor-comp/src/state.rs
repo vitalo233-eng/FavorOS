@@ -1214,7 +1214,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         info!(%target, "user switch: moving to their desktop");
-        favor_config::sound::play(favor_config::sound::event::LOGIN);
+        // The sign-in sound comes from their desktop as it opens.
         // The screen goes dark first; the terminal changes hands behind the black.
         self.run_switch_fade(1.0, Some(Box::new(move |state: &mut Self| {
             if !crate::user_sessions::switch_to(&target, crate::user_sessions::active_vt()) {

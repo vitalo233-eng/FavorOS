@@ -4293,6 +4293,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn finish_logout(&mut self) {
         if let Some(back) = std::env::var("FAVOR_RETURN_VT").ok().and_then(|v| v.parse().ok()) {
             crate::user_sessions::EXIT_ON_PAUSE.store(true, Ordering::Relaxed);
+            // Off the list before the screen goes back (its sign-in list must not show us).
+            crate::user_sessions::unregister_self();
             // The desktop taking the screen back shows the list of people.
             let _ = std::fs::write(crate::user_sessions::SHOW_LIST_FILE, b"");
             crate::user_sessions::activate_vt(back);
