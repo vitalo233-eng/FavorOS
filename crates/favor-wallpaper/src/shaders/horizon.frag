@@ -12,6 +12,8 @@ void main() {
     float am = audio_mid();
     float ah = audio_high();
     float t = u_time + u_phase * 3.0;
+    float al = audio_level();
+    float vis = audio_vis();
     vec2 uv = (v_coords - 0.5) * (1.0 - 0.020 * ub) + 0.5;
 
     float lm = m * 0.92;
@@ -57,7 +59,7 @@ void main() {
             vec3 st_col = h_tint < 0.33 ? mix(vec3(0.78, 0.88, 1.0), a_d, 0.28)
                         : h_tint < 0.66 ? vec3(1.0, 0.98, 0.94)
                                         : vec3(1.0, 0.88, 0.74);
-            col += st_col * s_sum * dark_mix * above_limb * (0.85 + 0.35 * m + 0.32 * ah);
+            col += st_col * s_sum * dark_mix * above_limb * (0.85 + 0.35 * m + 1.2 * ah);
         }
     }
 
@@ -66,30 +68,41 @@ void main() {
     if (planet_mask > 0.001) {
         vec3 lit = mix(mix(vec3(0.28, 0.44, 0.74), accent_for_light(a_d), 0.40), accent_deep(vec3(0.014, 0.030, 0.075), 0.52), dark_mix);
         float depth = clamp(-d * 3.4, 0.0, 1.0);
-        float clouds = noise(vec2(px_c * 6.5 + t * 0.012, (-d) * 26.0)) * fast_exp_neg(max(-d, 0.0) * 14.0);
-        vec3 body = mix(lit * 1.55, lit * 0.42, depth) + atm_in * clouds * 0.14 * (1.0 - 0.5 * m);
+        // The bass speeds the cloud wisps along (no jumps); the mids brighten them.
+        float clouds = noise(vec2(px_c * 6.5 + t * 0.012 + u_bass_time * 0.30, (-d) * 26.0)) * fast_exp_neg(max(-d, 0.0) * 14.0);
+        vec3 body = mix(lit * 1.55, lit * 0.42, depth) + atm_in * clouds * 0.14 * (1.0 - 0.5 * m) * (1.0 + 2.2 * am);
         col = mix(col, body, planet_mask);
     }
 
     // Razor-sharp 1.5 px atmospheric scattering rim + layered ozone halo.
     if (d > -0.18 && d < 0.52) {
-        float breathe = 0.88 + 0.12 * sin(t * 0.25) + 0.18 * am;
+        float breathe = 0.88 + 0.12 * sin(t * 0.25);
         float rim_w = max(px * 1.55, 0.0011);
         float ad = abs(d);
         float crisp_rim = fast_exp_neg((d * d) / (rim_w * rim_w));
         float inner_rim = fast_exp_neg(ad * 95.0) * 0.45;
-        float halo = d > 0.0 ? fast_exp_neg(d * mix(9.5, 14.0, m)) : fast_exp_neg(-d * 42.0) * 0.55;
+        float halo = d > 0.0 ? fast_exp_neg(d * mix(9.5, 14.0, m) / (1.0 + 0.8 * al)) : fast_exp_neg(-d * 42.0) * 0.55;
 
         float sun_x = mix(0.28 + 0.18 * sin(t * 0.04), -0.62, m);
         float side = 0.5 + 0.5 * tanh_((px_c - sun_x) * 1.55);
         vec3 rim_col = mix(atm_out, atm_in, side);
-        float rim_gain = mix(1.0, 0.58, m) * (1.0 + 0.42 * ub) * breathe;
+        float rim_gain = mix(1.0, 0.58, m) * (1.0 + 0.42 * ub + 0.9 * al) * breathe;
+        // Bass beats flare along the limb, running both ways from under the sun.
+        float flare = 0.0;
+        for (int j = 0; j < 4; j++) {
+            float age = j == 0 ? u_beats.x : (j == 1 ? u_beats.y : (j == 2 ? u_beats.z : u_beats.w));
+            if (age > 2.0) continue;
+            float q = (abs(px_c - sun_x) - age * 1.1) / (0.07 + 0.10 * age);
+            flare += fast_exp_neg(q * q) * exp(-age * 1.4) * smoothstep(0.0, 0.05, age);
+        }
+        flare *= vis;
         col += rim_col * (crisp_rim * 0.95 + inner_rim * 0.55 + halo * 0.42) * rim_gain;
+        col += mix(rim_col, vec3(1.0), 0.45) * (crisp_rim * 1.3 + inner_rim * 0.9 + halo * 0.55) * flare;
 
         float spec_w = max(px * 1.15, 0.0008);
         float crest_spec = fast_exp_neg((d * d) / (spec_w * spec_w)) * smoothstep(0.35, 0.95, side);
         col += mix(mix(vec3(0.95, 0.99, 1.0), a_d, 0.22), vec3(1.0, 0.78, 0.52), m)
-             * crest_spec * (0.55 * (1.0 - 0.45 * m) + 0.60 * ub + 0.26 * am);
+             * crest_spec * (0.55 * (1.0 - 0.45 * m) + 0.60 * ub);
     }
 
     // Orbital sunrise diamond-ring flare along the top center of the limb during unlock breath.

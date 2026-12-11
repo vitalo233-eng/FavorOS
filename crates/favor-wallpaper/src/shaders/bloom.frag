@@ -16,9 +16,13 @@ void main() {
     float lm = m * 0.90;
     float dark_mix = clamp(u_dark + lm * (1.0 - u_dark), 0.0, 1.0);
 
-    float warp_amp = 0.044 * (1.0 - 0.65 * m) * (1.0 + 0.55 * ab);
-    float wx = uv.x + warp_amp * (0.65 * sin(uv.y * 4.2 + t * 0.14) + 0.35 * cos(uv.x * 3.1 - uv.y * 2.7 - t * 0.10));
-    float wy = uv.y + warp_amp * (0.65 * cos(uv.x * 3.8 - t * 0.12) + 0.35 * sin(uv.y * 3.5 + uv.x * 2.3 + t * 0.09));
+    float al = audio_level();
+    float vis = audio_vis();
+    // The bass speeds the colour flow up (a clock that only runs with the bass: no jumps).
+    float tf = t + u_bass_time * 6.0;
+    float warp_amp = 0.044 * (1.0 - 0.65 * m);
+    float wx = uv.x + warp_amp * (0.65 * sin(uv.y * 4.2 + tf * 0.14) + 0.35 * cos(uv.x * 3.1 - uv.y * 2.7 - tf * 0.10));
+    float wy = uv.y + warp_amp * (0.65 * cos(uv.x * 3.8 - tf * 0.12) + 0.35 * sin(uv.y * 3.5 + uv.x * 2.3 + tf * 0.09));
 
     // 5 harmonious mesh-gradient blob colours anchored on u_accent.
     vec3 a0 = accent_hi();
@@ -32,7 +36,7 @@ void main() {
     float rw = max(px * 1.45, 0.0011);
     float inv_rw2 = 1.0 / (rw * rw);
     float exp_k = mix(2.2, 3.0, m);
-    float ring_gain = (0.28 + 0.45 * ub + 0.18 * m + 0.24 * am) * mix(0.32, 0.44, dark_mix);
+    float ring_gain = (0.28 + 0.45 * ub + 0.18 * m + 0.30 * al) * mix(0.32, 0.44, dark_mix);
     float ring_ratio = mix(0.62, 0.52, m);
 
     for (int i = 0; i < 5; i++) {
@@ -43,11 +47,11 @@ void main() {
         float ph = i == 0 ? 0.0 : i == 1 ? 1.7 : i == 2 ? 3.1 : i == 3 ? 4.4 : 5.6;
         float desk_rad = i == 0 ? 0.42 : i == 1 ? 0.38 : i == 2 ? 0.34 : i == 3 ? 0.40 : 0.30;
 
-        vec2 desk_c = vec2(0.5 + 0.38 * sin(t * speed + ph), 0.5 + 0.34 * cos(t * speed * 1.31 + ph * 0.7));
+        vec2 desk_c = vec2(0.5 + 0.38 * sin(tf * speed + ph), 0.5 + 0.34 * cos(tf * speed * 1.31 + ph * 0.7));
         float lock_ang = -0.35 + fi * 0.68 + sin(t * 0.10 + fi) * 0.06;
         vec2 lock_c = vec2(0.5 + 0.26 * cos(lock_ang), 0.68 + 0.14 * sin(lock_ang * 1.3));
         vec2 c = mix(desk_c, lock_c, m);
-        float rad = mix(desk_rad, 0.105 + 0.02 * sin(fi * 2.1), m) * (1.0 + 0.16 * ub + 0.20 * ab);
+        float rad = mix(desk_rad, 0.105 + 0.02 * sin(fi * 2.1), m) * (1.0 + 0.16 * ub);
 
         vec2 d = vec2((wx - c.x) * aspect, wy - c.y);
         float d2 = dot(d, d);
@@ -77,6 +81,20 @@ void main() {
         col = mix(light_col, dark_col, dark_mix);
     }
 
+    // Louder music, richer and brighter colour.
+    col = max(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.0 + 0.40 * al * vis) * (1.0 + 0.12 * al * vis), 0.0);
+
+    // Bass beats send glowing waves out from the centre along the contour lines.
+    float rc = length(vec2((uv.x - 0.5) * aspect, uv.y - 0.5));
+    float wave = 0.0;
+    for (int j = 0; j < 4; j++) {
+        float age = j == 0 ? u_beats.x : (j == 1 ? u_beats.y : (j == 2 ? u_beats.z : u_beats.w));
+        if (age > 2.5) continue;
+        float q = (rc - age * 0.75) / 0.09;
+        wave += fast_exp_neg(q * q) * exp(-age * 1.1) * smoothstep(0.0, 0.05, age);
+    }
+    wave *= vis;
+
     // Subtle crisp iso-contour filaments tracing the smooth energy field (<= 1.5 px wide).
     float field_f = wsum * 5.2 + 0.35 * sin(t * 0.25);
     float iso_d = abs(fract(field_f) - 0.5) * (1.0 / 5.2);
@@ -84,13 +102,13 @@ void main() {
     if (iso_d < iso_w * 7.0 && wsum > 0.18) {
         float iso = exp(-(iso_d * iso_d) / (iso_w * iso_w * 3.5)) * smoothstep(0.18, 0.65, wsum);
         col += mix(accent_for_light(a0), mix(vec3(0.90, 0.95, 1.0), a0, 0.35), dark_mix)
-             * iso * (0.14 + 0.22 * ub + 0.16 * am) * (1.0 - 0.55 * m);
+             * iso * (0.14 + 0.22 * ub + 1.3 * wave) * (1.0 - 0.55 * m);
     }
 
     // Pinpoint 1-2 px sparkling light pollen motes drifting softly.
     float motes = star_layer(uv + vec2(t * 0.003, -t * 0.004), aspect, 36.0, 0.955, u_time * 1.1, 8.4, px);
     col += mix(accent_for_light(a0), mix(vec3(0.95, 0.97, 1.0), a0, 0.25), dark_mix)
-         * motes * (0.55 + 0.35 * ub + 0.36 * ah) * (0.55 + 0.45 * (1.0 - m));
+         * motes * (0.55 + 0.35 * ub + 1.5 * ah) * (0.55 + 0.45 * (1.0 - m));
 
     if (ub > 0.001) {
         float r = length(vec2((uv.x - 0.5) * aspect, uv.y - 0.54));
