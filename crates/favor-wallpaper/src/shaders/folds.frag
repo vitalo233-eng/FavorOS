@@ -55,11 +55,13 @@ void main() {
     float inv_sheen = 1.0 / (px * 14.0);
     float shadow_k = mix(34.0, 52.0, m);
     float shadow_amp = mix(0.12, 0.28, dark_mix);
-    float wave_amp = mix(1.0, 0.20, m) * (1.0 + 0.35 * ub + 0.55 * ab);
+    float wave_amp = mix(1.0, 0.20, m) * (1.0 + 0.35 * ub);
+    float al = audio_level();
     float depth_inv = 1.0 / mix(0.16, 0.085, m);
     float lit_top = mix(1.02, 0.94, dark_mix);
     float rim_fade = 1.0 - 0.25 * m;
-    float spec_gain = 0.28 + 0.24 * ub + 0.18 * am + 0.12 * ah;
+    float spec_gain = 0.28 + 0.24 * ub + 0.55 * ah;
+    shadow_amp *= 1.0 + 0.6 * al;
 
     // Branchless 8-sheet fold stack (fast on SIMD GPUs, zero wave divergence).
     for (int i = 0; i < 8; i++) {
@@ -74,6 +76,15 @@ void main() {
                    + 0.055 * wave_amp * sin(x * (1.15 + k * 0.45) + t * (1.0 + 0.35 * k) + fi * 1.9)
                    + 0.018 * wave_amp * sin(x * 3.4 - t * 0.75 + fi)
                    + ripple;
+        // Music: lower sheets follow the bass (slow, wide), middle ones the mids, upper ones the
+        // highs (quick, small); a bass beat rolls along each sheet, reaching the upper ones later.
+        float w_b = 1.0 - smoothstep(0.15, 0.5, k);
+        float w_h = smoothstep(0.5, 0.85, k);
+        float w_m = 1.0 - w_b - w_h;
+        float band = w_b * ab + w_m * am + w_h * ah;
+        float flex = sin(x * (0.9 + 1.6 * k) + t * (0.6 + 1.4 * k) + fi * 2.3);
+        edge -= (1.0 - 0.8 * m) * band * (0.030 + 0.020 * (1.0 - k) + 0.012 * flex);
+        edge -= (1.0 - 0.8 * m) * (0.045 - 0.02 * k) * beat_wave(uv.x - 0.16 * k, 0.9, 0.14);
 
         float dy = uv.y - edge;
         if (dy < -0.16) continue;
@@ -88,8 +99,8 @@ void main() {
         // Razor-sharp 1.5 px specular edge + grazing sheen strictly ON the sheet (`* inside`).
         if (dy > -hi_w * 4.5 && dy < px * 56.0) {
             float spec = exp(-min((dy * dy) * inv_hi2, 18.0));
-            float sheen = inside * fast_exp_neg(max(dy, 0.0) * inv_sheen) * (0.09 + 0.04 * ah);
-            float gleam = 0.55 + 0.45 * sin(x * 2.2 - fi * 0.9 + t * 0.8);
+            float sheen = inside * fast_exp_neg(max(dy, 0.0) * inv_sheen) * (0.09 + 0.10 * am + 0.04 * ah);
+            float gleam = 0.55 + 0.45 * sin(x * 2.2 - fi * 0.9 + t * (0.8 + 2.5 * ah));
             vec3 rim_col = mix(vec3(1.0, 0.97, 0.96), sheet * 1.35 + vec3(0.28), 0.35);
             col += rim_col * (spec * spec_gain * gleam + sheen) * rim_fade;
         }
