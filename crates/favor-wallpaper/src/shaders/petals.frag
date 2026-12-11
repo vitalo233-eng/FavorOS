@@ -35,8 +35,9 @@ void main() {
         col += mix(vec3(0.94, 0.90, 1.0), a_d, 0.30) * st * 0.45 * dark_mix * smoothstep(0.85, 0.08, uv.y);
     }
 
-    float fan_spread = mix(2.25, 0.46, m) * (1.0 + 0.10 * ub + 0.16 * ab);
-    float max_reach = mix(1.78, 1.02, m) * (1.0 + 0.05 * ub + 0.08 * ab);
+    float al = audio_level();
+    float fan_spread = mix(2.25, 0.46, m) * (1.0 + 0.10 * ub);
+    float max_reach = mix(1.78, 1.02, m) * (1.0 + 0.05 * ub);
 
     if (r > 0.21 && r < max_reach + 0.02) {
         float r_eff = max(r, 0.25);
@@ -55,14 +56,15 @@ void main() {
         float glint_r = mix(0.35, max_reach, clamp(u_burst * 1.25, 0.0, 1.0));
         float gr = (r - glint_r) * (1.0 / 0.14);
         float unlock_glint = ub * fast_exp_neg(gr * gr) * 0.55;
-        float sway_base = 0.05 * (1.0 - 0.72 * m) * (1.0 + 0.65 * ab);
+        float sway_base = 0.05 * (1.0 - 0.72 * m);
+        float kick_gain = (1.0 - 0.85 * m) * audio_vis();
         float global_ang = sin(t * 1.2) * 0.04 * (1.0 - m);
         float body_grad = 0.65 + 0.52 * (1.0 - tip_t);
         float glass_k = fade * mix(0.44, 0.38, m);
-        float dark_add = smoothstep(0.35, 0.65, dark_mix) * fade * 0.14 * (1.0 - 0.3 * m + 0.35 * ub + 0.25 * am);
+        float dark_add = smoothstep(0.35, 0.65, dark_mix) * fade * 0.14 * (1.0 - 0.3 * m + 0.35 * ub + 1.6 * al);
         float spec_fade = fade * (1.0 - 0.28 * m);
-        float rim_k = 0.34 + 0.32 * ub + 0.22 * am;
-        float vein_k = 0.28 + 0.36 * ub + 0.28 * ah;
+        float rim_k = 0.34 + 0.32 * ub + 0.75 * al;
+        float vein_k = 0.28 + 0.36 * ub + 0.70 * al;
         float curve_mag = mix(0.32, 0.12, m) * (r - 0.55);
 
         vec3 p_a = mix(mix(vec3(1.0), mix(e_d, a_d, 0.35), 0.68), mix(e_d, a_d, 0.35), dark_mix);
@@ -73,6 +75,15 @@ void main() {
             float fi = float(i);
             float k = fi * 0.125;
             float sway = sway_base * sin(t * 2.8 + fi * 1.15);
+            // Every bass beat swings each petal with its own random strength and direction: a
+            // soft push that rises and settles (zero at the beat, so nothing snaps).
+            for (int j = 0; j < 4; j++) {
+                float age = j == 0 ? u_beats.x : (j == 1 ? u_beats.y : (j == 2 ? u_beats.z : u_beats.w));
+                if (age > 3.0) continue;
+                float seed = floor((u_time - age) * 4.0);
+                float rnd = hash12(vec2(seed * 0.37 + fi * 5.1, fi * 1.7 + 2.3)) * 2.0 - 1.0;
+                sway += kick_gain * 0.075 * rnd * (age * 6.0) * exp(1.0 - age * 6.0) * exp(-age * 0.3);
+            }
             float centre = -1.5708 + (k - 0.5) * fan_spread + sway;
 
             float side_sign = k >= 0.5 ? 1.0 : -1.0;
