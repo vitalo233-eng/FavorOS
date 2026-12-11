@@ -150,7 +150,6 @@ pub fn switch_to(login: &str, own_vt: Option<u32>) -> bool {
         .map(|a| a.port())
         .unwrap_or(0);
     let token = favor_remote::new_token();
-    activate_vt(vt);
     let mut cmd = Command::new("/usr/bin/favor-comp");
     cmd.env("FAVOR_SESSION_USER", login)
         .env("FAVOR_SESSION_VT", vt.to_string())
@@ -173,16 +172,21 @@ pub fn switch_to(login: &str, own_vt: Option<u32>) -> bool {
             Ok(())
         });
     }
-    // Start once seatd has moved to the new terminal (the desktop takes the terminal shown).
-    let login = login.to_string();
+    // Started once this desktop has handed the screen over (seatd gives the new one the
+    // terminal shown when it opens the seat; earlier it would still be ours and refuse).
+    *PENDING.lock().unwrap() = Some((cmd, login.to_string(), vt, own_vt));
+    activate_vt(vt);
+    true
+}
+
+type Pending = (Command, String, u32, Option<u32>);
+static PENDING: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
+
+/// This desktop was just paused (terminal switched away): start the desktop waiting for it.
+pub fn on_paused() {
+    let Some((mut cmd, login, vt, own_vt)) = PENDING.lock().unwrap().take() else { return };
     std::thread::spawn(move || {
-        for _ in 0..50 {
-            if active_vt() == Some(vt) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(150));
         match cmd.spawn() {
             Ok(mut child) => {
                 info!(%login, vt, pid = child.id(), "Started another person's desktop");
@@ -197,5 +201,4 @@ pub fn switch_to(login: &str, own_vt: Option<u32>) -> bool {
             Err(err) => warn!(%login, %err, "Could not start the desktop"),
         }
     });
-    true
 }

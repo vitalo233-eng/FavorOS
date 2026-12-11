@@ -826,6 +826,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
         .handle()
         .insert_source(notifier, move |event, &mut (), data| match event {
             SessionEvent::PauseSession => {
+                crate::user_sessions::on_paused();
                 if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
                     tracker.set_session_active(false);
                 }
