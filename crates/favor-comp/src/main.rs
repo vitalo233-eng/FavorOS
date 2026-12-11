@@ -25,6 +25,12 @@ fn parse_args() -> Result<Option<CliOptions>, String> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--chvt" => {
+                let vt: u32 = args.next().and_then(|v| v.parse().ok()).ok_or("--chvt needs a number")?;
+                favor_comp::user_sessions::activate_vt(vt);
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                std::process::exit(0);
+            }
             "--winit" => use_winit = true,
             "--headless" => {
                 let value = args.next().ok_or("--headless needs WIDTHxHEIGHT")?;

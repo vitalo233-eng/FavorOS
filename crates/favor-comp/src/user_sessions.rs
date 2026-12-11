@@ -103,7 +103,11 @@ pub fn activate_vt(vt: u32) {
     use std::os::fd::AsRawFd;
     // SAFETY: plain VT ioctls with an integer argument on an open tty descriptor.
     unsafe {
-        libc::ioctl(tty.as_raw_fd(), VT_ACTIVATE as _, vt as libc::c_int);
+        if libc::ioctl(tty.as_raw_fd(), VT_ACTIVATE as _, vt as libc::c_int) != 0 {
+            warn!(vt, err = %std::io::Error::last_os_error(), "Terminal switch refused");
+        } else {
+            info!(vt, "Switched terminals");
+        }
     }
     let fd = tty.as_raw_fd();
     // Wait in the background: the switch completes once seatd has released this desktop.
@@ -190,7 +194,17 @@ pub fn on_paused() {
         match cmd.spawn() {
             Ok(mut child) => {
                 info!(%login, vt, pid = child.id(), "Started another person's desktop");
-                let _ = child.wait();
+                // Polled: this process may ignore SIGCHLD, and then `wait` only returns once
+                // every child is gone.
+                let pid = child.id();
+                while fs::read_to_string(format!("/proc/{pid}/stat"))
+                    .is_ok_and(|st| !st.rsplit(')').next().unwrap_or("").trim_start().starts_with('Z'))
+                {
+                    if let Ok(Some(_)) = child.try_wait() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(500));
+                }
                 // Signed out (or crashed): back to a desktop that is still there.
                 if active_vt() == Some(vt) {
                     if let Some(back) = own_vt {
