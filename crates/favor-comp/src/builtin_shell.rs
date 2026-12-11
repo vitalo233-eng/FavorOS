@@ -3958,6 +3958,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let mut ls = LockScreenLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
         ls.apply_system_status(&self.builtin_shell.system_status);
         if self.builtin_shell.locked {
+            ls.set_signed_in(!crate::state::STARTUP_LOCK.load(std::sync::atomic::Ordering::Relaxed));
             ls.open(&root, &settings, now);
         }
         let ls_phys = ls.physical_size();
@@ -4268,6 +4269,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
             ls.apply_system_status(&status);
             ls.update_layout(&layout_short);
+            ls.set_signed_in(!crate::state::STARTUP_LOCK.load(std::sync::atomic::Ordering::Relaxed));
             ls.open(&root, &settings, now);
         }
         info!("lock: lock screen open");
@@ -4289,6 +4291,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if !self.builtin_shell.locked {
             return;
         }
+        crate::state::STARTUP_LOCK.store(false, std::sync::atomic::Ordering::Relaxed);
         // First sign-in of a release: the sign-in screen goes dark first, the release intro
         // starts, and the session is unlocked only once the screen is black.
         if self.welcome_pending && !crate::release_intro::unlock_held() {

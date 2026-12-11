@@ -355,6 +355,8 @@ pub struct LockScreenLayer {
     accounts: Vec<LockAccount>,
     current: usize,
     selected: usize,
+    /// Someone signed in already in this session: locking again shows just them.
+    signed_in: bool,
     account_avatars: Vec<Option<Image>>,
     open: bool,
     needs_password: bool,
@@ -476,6 +478,7 @@ impl LockScreenLayer {
             accounts: Vec::new(),
             current: 0,
             selected: 0,
+            signed_in: false,
             account_avatars: Vec::new(),
             open: false,
             needs_password: false,
@@ -589,7 +592,7 @@ impl LockScreenLayer {
         if accounts != self.accounts || current != self.current {
             // Everyone picks themselves from the cards; a single person is picked already.
             self.component.set_picker(true);
-            self.component.set_chosen(accounts.len() <= 1);
+            self.component.set_chosen(self.signed_in || accounts.len() <= 1);
             self.accounts = accounts;
             self.current = current;
             self.selected = current;
@@ -702,6 +705,11 @@ impl LockScreenLayer {
         changed
     }
 
+    /// Whether the session was signed into already (then only the current person is shown).
+    pub fn set_signed_in(&mut self, signed_in: bool) {
+        self.signed_in = signed_in;
+    }
+
     /// Activates the lock screen, refreshing password config, clock, and lockout display.
     pub fn open(&mut self, favor_root: &Path, settings: &Settings, now: Duration) {
         self.open = true;
@@ -714,7 +722,7 @@ impl LockScreenLayer {
         self.pending_wake.set(false);
 
         self.apply_settings(settings, favor_root);
-        self.component.set_chosen(self.accounts.len() <= 1);
+        self.component.set_chosen(self.signed_in || self.accounts.len() <= 1);
         if self.selected != self.current {
             self.selected = self.current;
             self.show_selected();

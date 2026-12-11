@@ -1337,6 +1337,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     pub fn apply_startup_lock_policy(&mut self) -> bool {
         // The person just signed in on the previous session's lock screen (user switch).
         if crate::remote::is_remote_greeter() {
+            STARTUP_LOCK.store(true, std::sync::atomic::Ordering::Relaxed);
             self.lock_builtin_session();
             return true;
         }
@@ -1349,6 +1350,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if self.builtin_shell.is_enabled()
             && favor_shell::lock::should_lock_on_startup(&self.wm.settings, self.wm.config_root())
         {
+            STARTUP_LOCK.store(true, std::sync::atomic::Ordering::Relaxed);
             self.lock_builtin_session();
             true
         } else {
@@ -3253,6 +3255,9 @@ pub trait Backend {
     }
     fn apply_pointer_config(&mut self, _cfg: &favor_config::Pointer) {}
 }
+
+/// The lock screen is the session's first sign-in (nobody signed in yet): it lists everyone.
+pub static STARTUP_LOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// One-shot debounce delay after an inotify event on `<config_root>/system/`.
 const CONFIG_RELOAD_DEBOUNCE: Duration = Duration::from_millis(100);
