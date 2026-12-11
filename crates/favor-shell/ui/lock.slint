@@ -127,6 +127,13 @@ export component LockScreen inherits Rectangle {
     callback power-menu();
     in property <[LockUser]> users;
     callback pick-user(int);
+    // Remote sign-in screen: nobody is preselected, people are picked from large cards.
+    in property <bool> picker;
+    // A person was picked (set at start when there is only one).
+    in-out property <bool> chosen;
+    property <bool> cards-shown;
+    property <bool> show-account: !root.picker || root.chosen;
+    init => { root.cards-shown = true; }
     public function focus-password() {
         if root.needs-password && root.lockout-seconds <= 0 {
             pw.focus();
@@ -151,6 +158,7 @@ export component LockScreen inherits Rectangle {
     }
     TouchArea {
         clicked => {
+            if !root.show-account { return; }
             root.unlock-stage = 1;
             root.wake();
             if root.needs-password && root.lockout-seconds <= 0 {
@@ -191,11 +199,44 @@ export component LockScreen inherits Rectangle {
     // Account: avatar, name and the password capsule, low and centred.
     acct := VerticalLayout {
         x: (parent.width - self.width) / 2;
-        y: parent.height - self.preferred-height - max(96px, parent.height * 0.12) - root.unlock-stage * 14px;
+        y: parent.height - self.preferred-height - max(96px, parent.height * 0.12) - root.unlock-stage * 14px
+            + (root.show-account ? 0px : 36px);
         width: 300px;
         height: self.preferred-height;
         spacing: 12px;
-        animate y { duration: Theme.slow; easing: ease-out; }
+        opacity: root.show-account ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate y { duration: Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1.15); }
+        animate opacity { duration: Theme.slow; delay: root.show-account ? 160ms : 0ms; easing: ease-out; }
+        // Back to the people list (remote sign-in with several people).
+        if root.picker && root.users.length > 1: Rectangle {
+            height: 26px;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                width: back.preferred-width + 24px;
+                height: 26px;
+                border-radius: 13px;
+                background: bta.has-hover ? #FFFFFF33 : #FFFFFF14;
+                border-width: 1px;
+                border-color: #FFFFFF2E;
+                animate background { duration: Theme.fast; }
+                back := Text {
+                    text: "‹  " + @tr("Other users");
+                    color: #FFFFFFD9;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                bta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.chosen = false;
+                        pw.text = "";
+                    }
+                }
+            }
+        }
         Rectangle {
             height: 92px;
             // Soft halo behind the picture.
@@ -325,8 +366,110 @@ export component LockScreen inherits Rectangle {
         }
     }
 
+    // Remote sign-in: everyone as large glass cards that rise in one after another; picking
+    // one folds the cards away and brings up that person's password field.
+    if root.picker: VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        y: parent.height * 0.5 - 20px + (root.show-account ? 30px : 0px);
+        width: min(parent.width - 48px, max(200px, root.users.length * 172px));
+        height: self.preferred-height;
+        spacing: 22px;
+        opacity: root.show-account ? 0 : 1;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.normal; easing: ease-in-out; }
+        animate y { duration: Theme.slow; easing: ease-out; }
+        Text {
+            text: @tr("Choose a user");
+            color: #FFFFFFE6;
+            font-size: 20px;
+            font-weight: 650;
+            horizontal-alignment: center;
+            opacity: root.cards-shown ? 1 : 0;
+            animate opacity { duration: Theme.slow; easing: ease-out; }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 18px;
+            for u[i] in root.users: slot := Rectangle {
+                width: 154px;
+                height: 182px;
+                property <bool> on: root.cards-shown && !root.show-account;
+                card := Rectangle {
+                    y: !parent.on ? 34px : (cta.pressed ? 2px : (cta.has-hover ? -8px : 0px));
+                    width: parent.width;
+                    height: parent.height;
+                    opacity: parent.on ? 1 : 0;
+                    border-radius: 24px;
+                    background: cta.has-hover ? #FFFFFF33 : #FFFFFF17;
+                    border-width: 1px;
+                    border-color: cta.has-hover ? #FFFFFF73 : #FFFFFF2B;
+                    drop-shadow-blur: cta.has-hover ? 30px : 12px;
+                    drop-shadow-color: cta.has-hover ? Theme.accent.transparentize(0.45) : #00000040;
+                    drop-shadow-offset-y: cta.has-hover ? 10px : 4px;
+                    animate y { duration: Theme.slow; delay: parent.on && !cta.has-hover ? i * 90ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.2); }
+                    animate opacity { duration: Theme.slow; delay: parent.on ? i * 90ms : 0ms; easing: ease-out; }
+                    animate background, border-color, drop-shadow-blur, drop-shadow-color, drop-shadow-offset-y { duration: Theme.normal; easing: ease-out; }
+                    // Glass sheen.
+                    Rectangle {
+                        x: 1px;
+                        y: 1px;
+                        width: parent.width - 2px;
+                        height: parent.height * 0.45;
+                        border-radius: 23px;
+                        background: @linear-gradient(180deg, #FFFFFF1F 0%, #FFFFFF00 100%);
+                    }
+                    VerticalLayout {
+                        padding-top: 22px;
+                        spacing: 14px;
+                        alignment: start;
+                        Rectangle {
+                            height: 96px;
+                            Rectangle {
+                                width: cta.has-hover ? 100px : 92px;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                clip: true;
+                                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                                animate width { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1.3); }
+                                if u.live < 0 && u.avatar.width > 0: Image { width: parent.width; height: parent.height; source: u.avatar; image-fit: cover; }
+                                if u.live < 0 && u.avatar.width == 0: Text { text: u.initial; color: #FFFFFF; font-size: 36px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                if u.live >= 0: LiveAvatar { kind: u.live; width: parent.width; height: parent.height; }
+                                Rectangle {
+                                    border-radius: parent.width / 2;
+                                    border-width: 1.5px;
+                                    border-color: #FFFFFF59;
+                                    background: @linear-gradient(180deg, #FFFFFF24 0%, #FFFFFF00 45%);
+                                }
+                            }
+                        }
+                        Text {
+                            text: u.name;
+                            color: #FFFFFF;
+                            font-size: 15px;
+                            font-weight: 650;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    cta := TouchArea {
+                        enabled: slot.on;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.pick-user(i);
+                            root.chosen = true;
+                            root.unlock-stage = 1;
+                            root.wake();
+                            pw.text = "";
+                            pw.focus();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Bottom-left: everyone who can sign in on this computer (when there is more than one).
-    if root.users.length > 1: VerticalLayout {
+    if !root.picker && root.users.length > 1: VerticalLayout {
         x: 24px;
         y: parent.height - self.preferred-height - 24px;
         width: 230px;

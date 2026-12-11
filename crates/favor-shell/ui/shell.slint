@@ -707,6 +707,8 @@ export component LockScreenWindow inherits Window {
     in property <length> shake-x: 0px;
     in property <int> battery: -1;
     in property <[LockUser]> users;
+    in property <bool> picker;
+    in-out property <bool> chosen;
     in-out property <string> password <=> ls.password;
     in-out property <float> unlock-stage <=> ls.unlock-stage;
     callback submit(string);
@@ -735,6 +737,8 @@ export component LockScreenWindow inherits Window {
         shake-x: root.shake-x;
         battery: root.battery;
         users: root.users;
+        picker: root.picker;
+        chosen <=> root.chosen;
         submit(pw) => { root.submit(pw); }
         wake => { root.wake(); }
         power-menu => { root.power-menu(); }

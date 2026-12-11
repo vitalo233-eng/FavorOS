@@ -102,6 +102,7 @@ Active time	Активное время
 active via binfmt_misc	активен через binfmt_misc
 Adapter	Адаптер
 Add	Добавить
+Add a key	Добавить ключ
 Add a layout	Добавление раскладки
 Add a printer	Добавление принтера
 Add by address	Добавить по адресу
@@ -271,6 +272,7 @@ Checks once an hour in the background	Раз в час в фоновом реж�
 Choose a balance between performance and battery life	Выберите баланс между производительностью и временем работы
 Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	Выберите раздел для диска C: и загрузочный (EFI). В свободном месте можно создать новые.
 Choose a picture for the lock screen and the sign-in screen	Выберите картинку для экрана блокировки и входа
+Choose a user	Выберите пользователя
 Choose an icon	Выберите значок
 Choose the language of the system. You can change it later in Settings.	Выберите язык системы. Его можно изменить позже в Параметрах.
 Choose which events make a sound; the speaker button plays it.	Выберите, какие события озвучивать; кнопка с динамиком проигрывает звук.
@@ -312,6 +314,7 @@ Compressed memory (zram)	Сжатая память (zram)
 Compressing…	Сжатие…
 Compression ratio	Степень сжатия
 Computer name	Имя компьютера
+Computers with these keys sign in without a password. Keys are kept on the system drive and survive updates.	Компьютеры с этими ключами входят без пароля. Ключи хранятся на системном диске и сохраняются при обновлениях.
 Confirm	Подтвердить
 Confirm that this code matches the one shown on {}:	Подтвердите, что этот код совпадает с показанным на {}:
 Conflicts with system shortcut «{}» ({}). Choose another shortcut or unbind it below.	Конфликт с системным сочетанием «{}» ({}). Измените сочетание или освободите его в списке ниже.
@@ -335,6 +338,7 @@ Container {0} is no longer needed — removed	Контейнер {0} больш�
 Container {0} removed	Контейнер {0} удалён
 Content moves in the direction of your fingers	Содержимое движется вслед за пальцами
 Contents	Содержимое
+Contents of id_ed25519.pub or id_rsa.pub	Содержимое id_ed25519.pub или id_rsa.pub
 Control centre	Центр управления
 Controlled via ACPI platform profile	Управление через профиль платформы ACPI
 Controlled via CPU energy performance preference (EPP)	Управление через энергопрофиль процессора (EPP)
@@ -941,6 +945,7 @@ no ExecStart=	нет ExecStart=
 No file chosen (.conf)	Файл не выбран (.conf)
 No file chosen (.ovpn)	Файл не выбран (.ovpn)
 No free space found.	Свободное место не найдено.
+No keys yet	Ключей пока нет
 No Linux driver	Нет драйвера Linux
 No matches	Не найдено
 No matching files found	Ничего не найдено
@@ -1084,6 +1089,7 @@ Password changed.	Пароль изменён.
 Password removed. Anyone can unlock this computer.	Пароль удалён. Разблокировать компьютер может любой.
 Password storage	Хранение пароля
 Paste	Вставить
+Paste a public key below, or run ssh-copy-id from another computer.	Вставьте открытый ключ ниже или выполните ssh-copy-id с другого компьютера.
 Paste a public SSH key (ssh-ed25519 or ssh-rsa)	Вставьте публичный SSH-ключ (ssh-ed25519 или ssh-rsa)
 Path	Расположение
 Path copied	Путь скопирован
@@ -1430,6 +1436,7 @@ SSD	SSD
 SSD drive ({0})	SSD накопитель ({0})
 SSH (terminal)	SSH (терминал)
 SSH configured on port {} (the dropbear daemon will start in FavorOS){1}	SSH настроен на порт {} (демон dropbear запустится в среде FavorOS){1}
+SSH keys	Ключи SSH
 SSH remote access	Удалённый доступ по SSH
 SSH server (Dropbear) running on port {}{1}	SSH-сервер (Dropbear) запущен на порту {}{1}
 SSH server (remote terminal)	SSH-сервер (удалённый терминал)

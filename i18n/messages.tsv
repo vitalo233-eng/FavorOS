@@ -272,6 +272,7 @@ Checks once an hour in the background	favor-settings:ui
 Choose a balance between performance and battery life	favor-settings:ui
 Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones.	favor-install:ui
 Choose a picture for the lock screen and the sign-in screen	favor-settings:ui
+Choose a user	favor-shell:ui
 Choose an icon	favor-files:ui, favor-shell:ui
 Choose the language of the system. You can change it later in Settings.	favor-install:ui
 Choose which events make a sound; the speaker button plays it.	favor-settings:ui
@@ -1064,7 +1065,7 @@ Other application…	favor-files:ui
 Other computers can check that this one is online.	favor-firewall:ui
 Other Locations	favor-files:ui
 Other partitions left unchanged: {0}	favor-install:rust
-Other users	favor-settings:ui
+Other users	favor-settings:ui, favor-shell:ui
 Others	favor-files:ui
 Otherwise Alt+Tab shows windows from all workspaces	favor-settings:ui
 Outgoing	favor-firewall:ui
