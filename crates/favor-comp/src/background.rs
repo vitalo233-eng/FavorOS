@@ -846,10 +846,11 @@ pub struct WallpaperManager {
     /// Second-order smoother state per band (`level, bass, mid, high`): value and velocity.
     audio_pos: [f32; 4],
     audio_vel: [f32; 4],
-    /// `live_time` of the last four bass beats (newest first), a slow bass average and whether
+    /// `live_time` of the last four bass beats (newest first), the bass dip/peak around it and whether
     /// the detector is armed for the next beat.
     beat_times: [f32; 4],
-    bass_slow: f32,
+    beat_trough: f32,
+    beat_peak: f32,
     bass_time: f32,
     beat_armed: bool,
 
@@ -932,7 +933,8 @@ impl WallpaperManager {
             audio_pos: [0.0; 4],
             audio_vel: [0.0; 4],
             beat_times: [-1.0e4; 4],
-            bass_slow: 0.0,
+            beat_trough: 0.0,
+            beat_peak: 0.0,
             bass_time: 0.0,
             beat_armed: true,
             decode_gen: 0,
@@ -1429,19 +1431,26 @@ impl WallpaperManager {
                 self.live_time += dt_secs;
                 progressed = true;
             }
-            // Bass beats: a rise well above the recent bass average (armed again once it falls
-            // back), at most one per 0.16 s.
+            // Bass beats: a rise from the last dip, armed again as soon as the bass falls back a
+            // little from its peak, so hits on top of a held bass count too. At most one per 0.14 s.
             let b = next_audio.bass;
             self.bass_time += b * dt_secs;
-            self.bass_slow += (b - self.bass_slow) * (1.0 - (-dt_secs / 0.5).exp());
             let since = self.live_time - self.beat_times[0];
-            if self.beat_armed && b > 0.18 && b - self.bass_slow > 0.08 && since > 0.16 {
-                self.beat_times.rotate_right(1);
-                self.beat_times[0] = self.live_time;
-                self.beat_armed = false;
-                progressed = true;
-            } else if !self.beat_armed && b - self.bass_slow < 0.03 {
-                self.beat_armed = true;
+            if self.beat_armed {
+                self.beat_trough = self.beat_trough.min(b);
+                if b > 0.18 && b - self.beat_trough > 0.08 && since > 0.14 {
+                    self.beat_times.rotate_right(1);
+                    self.beat_times[0] = self.live_time;
+                    self.beat_armed = false;
+                    self.beat_peak = b;
+                    progressed = true;
+                }
+            } else {
+                self.beat_peak = self.beat_peak.max(b);
+                if b < self.beat_peak - 0.05 {
+                    self.beat_armed = true;
+                    self.beat_trough = b;
+                }
             }
             if next_audio != self.audio_bands {
                 self.audio_bands = next_audio;
