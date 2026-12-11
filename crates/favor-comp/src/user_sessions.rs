@@ -249,3 +249,16 @@ pub static SHOW_LIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 
 /// This compositor drives a real screen (udev backend): only those are listed.
 pub static ON_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Signed out of a desktop started by a user switch: end once the screen has been handed back.
+pub static EXIT_ON_PAUSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// This desktop's person signed out: no longer listed as signed in.
+pub fn unregister_self() {
+    if let Some((login, ..)) = favor_config::session_account() {
+        let path = Path::new(REG_DIR).join(safe(&login));
+        if fs::read_to_string(&path).is_ok_and(|r| r.split_whitespace().next() == Some(&std::process::id().to_string())) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}

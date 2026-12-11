@@ -828,6 +828,9 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
             SessionEvent::PauseSession => {
                 crate::user_sessions::on_paused();
                 crate::user_sessions::set_switch_fade(1.0);
+                if crate::user_sessions::EXIT_ON_PAUSE.load(std::sync::atomic::Ordering::Relaxed) {
+                    data.running.store(false, std::sync::atomic::Ordering::SeqCst);
+                }
                 if let Some(tracker) = data.backend_data.input_tracker.as_mut() {
                     tracker.set_session_active(false);
                 }

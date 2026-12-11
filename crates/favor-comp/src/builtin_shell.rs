@@ -4288,6 +4288,65 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Dismisses the built-in LockScreen after authentication (or passwordless unlock),
     /// restoring window focus, wallpaper, and idle timers.
     /// After a switch to someone else's desktop: this lock screen shows its own person again.
+    /// After the sign-out fade. A desktop started by a user switch hands the screen back and
+    /// ends; the first desktop stays, closes this person's programs and shows everyone.
+    fn finish_logout(&mut self) {
+        if let Some(back) = std::env::var("FAVOR_RETURN_VT").ok().and_then(|v| v.parse().ok()) {
+            crate::user_sessions::EXIT_ON_PAUSE.store(true, Ordering::Relaxed);
+            crate::user_sessions::activate_vt(back);
+            // In case the switch never comes.
+            let _ = self.handle.insert_source(
+                smithay::reexports::calloop::timer::Timer::from_duration(Duration::from_secs(3)),
+                |_, _, st| {
+                    st.running.store(false, Ordering::SeqCst);
+                    smithay::reexports::calloop::timer::TimeoutAction::Drop
+                },
+            );
+            return;
+        }
+        if !crate::user_sessions::ON_SCREEN.load(Ordering::Relaxed) {
+            self.running.store(false, Ordering::SeqCst);
+            return;
+        }
+        // Their programs: asked to close, then made to.
+        let pids: Vec<i32> = self
+            .wm
+            .windows
+            .iter()
+            .filter_map(|e| {
+                e.window
+                    .wl_surface()
+                    .and_then(|s| smithay::reexports::wayland_server::Resource::client(s.as_ref()))
+                    .and_then(|c| c.get_credentials(&self.display_handle).ok())
+                    .map(|c| c.pid)
+            })
+            .filter(|p| *p > 1 && *p != std::process::id() as i32)
+            .collect();
+        for p in &pids {
+            // SAFETY: plain signal to a process id.
+            unsafe { libc::kill(*p, libc::SIGTERM) };
+        }
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(3));
+            for p in pids {
+                // SAFETY: as above.
+                unsafe { libc::kill(p, libc::SIGKILL) };
+            }
+        });
+        crate::user_sessions::unregister_self();
+        let _ = favor_config::users::set_session_login(self.wm.config_root(), None);
+        crate::state::STARTUP_LOCK.store(true, Ordering::Relaxed);
+        self.lock_builtin_session();
+        self.reset_lock_screen(false);
+        let _ = self.handle.insert_source(
+            smithay::reexports::calloop::timer::Timer::from_duration(Duration::from_millis(300)),
+            |_, _, st| {
+                st.run_switch_fade(0.0, None);
+                smithay::reexports::calloop::timer::TimeoutAction::Drop
+            },
+        );
+    }
+
     pub fn reset_lock_screen_to_own_person(&mut self) {
         self.reset_lock_screen(true);
     }
@@ -4463,9 +4522,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             PowerAction::Logout => {
                 // Signing out returns to the installer's account's sign-in screen next time.
                 self.close_power_menu();
-                info!("PowerMenu: Log out — exiting compositor to restart session");
+                info!("PowerMenu: Log out");
                 favor_config::sound::play(favor_config::sound::event::LOGOUT);
-                self.running.store(false, Ordering::SeqCst);
+                // The screen fades to black first; what happens behind it is never seen.
+                self.run_switch_fade(1.0, Some(Box::new(|st: &mut Self| st.finish_logout())));
             }
             PowerAction::Sleep => {
                 self.close_power_menu();
