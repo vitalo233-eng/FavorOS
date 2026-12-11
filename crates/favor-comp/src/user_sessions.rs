@@ -1,0 +1,201 @@
+//! Fast user switching: every person signed in at the computer keeps their own compositor on
+//! their own virtual terminal; switching people switches terminals (seatd hands the screen and
+//! input over), so nobody's programs are closed.
+//!
+//! Running desktops are listed in `/run/favor-sessions/<login>`:
+//! `pid vt runtime_dir bridge_port bridge_token` (port/token: their loopback RFB bridge, for
+//! remote sign-in into a local desktop; `-` for the first desktop, which uses the shared one).
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use tracing::{info, warn};
+
+pub const REG_DIR: &str = "/run/favor-sessions";
+/// Terminals for people who sign in after the first one.
+const EXTRA_VTS: std::ops::RangeInclusive<u32> = 2..=6;
+
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub login: String,
+    pub pid: i32,
+    pub vt: u32,
+    pub runtime: PathBuf,
+    pub port: Option<u16>,
+    pub token: Option<String>,
+}
+
+fn alive(pid: i32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim() == "favor-comp")
+}
+
+fn safe(login: &str) -> String {
+    login.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect()
+}
+
+/// A running local desktop of `login`.
+pub fn find(login: &str) -> Option<Entry> {
+    let raw = fs::read_to_string(Path::new(REG_DIR).join(safe(login))).ok()?;
+    let f: Vec<&str> = raw.split_whitespace().collect();
+    let e = Entry {
+        login: login.to_string(),
+        pid: f.first()?.parse().ok()?,
+        vt: f.get(1)?.parse().ok()?,
+        runtime: PathBuf::from(f.get(2)?),
+        port: f.get(3).and_then(|p| p.parse().ok()),
+        token: f.get(4).filter(|t| **t != "-").map(|t| t.to_string()),
+    };
+    alive(e.pid).then_some(e)
+}
+
+fn all() -> Vec<Entry> {
+    let Ok(rd) = fs::read_dir(REG_DIR) else { return Vec::new() };
+    rd.flatten()
+        .filter_map(|e| e.file_name().to_str().and_then(find))
+        .collect()
+}
+
+/// The terminal shown right now.
+pub fn active_vt() -> Option<u32> {
+    fs::read_to_string("/sys/class/tty/tty0/active")
+        .ok()?
+        .trim()
+        .strip_prefix("tty")?
+        .parse()
+        .ok()
+}
+
+/// Lists this desktop (the compositor on a real screen) under its person.
+pub fn register_self() {
+    if std::env::var_os("FAVOR_REMOTE_GREETER").is_some() {
+        return;
+    }
+    let Some((login, ..)) = favor_config::session_account() else { return };
+    let Some(vt) = std::env::var("FAVOR_SESSION_VT").ok().and_then(|v| v.parse().ok()).or_else(active_vt) else {
+        return;
+    };
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into());
+    let port = std::env::var("FAVOR_REMOTE_BRIDGE_PORT").unwrap_or_else(|_| "-".into());
+    let token = std::env::var("FAVOR_REMOTE_BRIDGE_TOKEN").unwrap_or_else(|_| "-".into());
+    let _ = fs::create_dir_all(REG_DIR);
+    let _ = fs::set_permissions(REG_DIR, fs::Permissions::from_mode(0o700));
+    let path = Path::new(REG_DIR).join(safe(&login));
+    let tmp = path.with_extension("tmp");
+    let body = format!("{} {vt} {runtime} {port} {token}\n", std::process::id());
+    if fs::write(&tmp, body).and_then(|_| fs::rename(&tmp, &path)).is_ok() {
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+        info!(%login, vt, "Registered the desktop for fast user switching");
+    }
+}
+
+/// Shows terminal `vt` (seatd moves the screen and input to the desktop running there).
+pub fn activate_vt(vt: u32) {
+    const VT_ACTIVATE: libc::c_ulong = 0x5606;
+    const VT_WAITACTIVE: libc::c_ulong = 0x5607;
+    let Ok(tty) = fs::OpenOptions::new().read(true).write(true).open("/dev/tty0") else {
+        warn!(vt, "Cannot open /dev/tty0 to switch terminals");
+        return;
+    };
+    use std::os::fd::AsRawFd;
+    // SAFETY: plain VT ioctls with an integer argument on an open tty descriptor.
+    unsafe {
+        libc::ioctl(tty.as_raw_fd(), VT_ACTIVATE as _, vt as libc::c_int);
+    }
+    let fd = tty.as_raw_fd();
+    // Wait in the background: the switch completes once seatd has released this desktop.
+    std::thread::spawn(move || {
+        // SAFETY: as above; `tty` is kept open by moving it into the thread.
+        unsafe {
+            libc::ioctl(fd, VT_WAITACTIVE as _, vt as libc::c_int);
+        }
+        drop(tty);
+    });
+}
+
+/// Opens `entry`'s lock screen (its person was checked on ours).
+pub fn unlock(entry: &Entry) {
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
+    if let Ok(mut s) = UnixStream::connect(entry.runtime.join("favor-comp.sock")) {
+        let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+        let _ = s.write_all(b"unlock\n");
+        let mut buf = [0u8; 16];
+        let _ = s.read(&mut buf);
+    }
+}
+
+/// Moves the screen to `login`'s desktop, starting it on a free terminal when they have none.
+/// `own_vt`: this desktop's terminal (the new one returns there when it ends).
+pub fn switch_to(login: &str, own_vt: Option<u32>) -> bool {
+    if let Some(e) = find(login) {
+        unlock(&e);
+        activate_vt(e.vt);
+        return true;
+    }
+    let used: Vec<u32> = all().iter().map(|e| e.vt).collect();
+    let Some(vt) = EXTRA_VTS.clone().find(|v| !used.contains(v) && Some(*v) != own_vt) else {
+        warn!("No free terminal for another desktop");
+        return false;
+    };
+    let runtime = PathBuf::from(format!("/run/favor-session-{}", safe(login)));
+    let _ = fs::remove_dir_all(&runtime);
+    let _ = fs::create_dir_all(&runtime);
+    let _ = fs::set_permissions(&runtime, fs::Permissions::from_mode(0o711));
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port())
+        .unwrap_or(0);
+    let token = favor_remote::new_token();
+    activate_vt(vt);
+    let mut cmd = Command::new("/usr/bin/favor-comp");
+    cmd.env("FAVOR_SESSION_USER", login)
+        .env("FAVOR_SESSION_VT", vt.to_string())
+        .env("XDG_RUNTIME_DIR", &runtime)
+        .env("FAVOR_REMOTE_BRIDGE_PORT", port.to_string())
+        .env("FAVOR_REMOTE_BRIDGE_TOKEN", &token)
+        .env("FAVOR_COMP_LOG_FILE", format!("/var/log/favor-comp-{}.log", safe(login)))
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DISPLAY")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(back) = own_vt {
+        cmd.env("FAVOR_RETURN_VT", back.to_string());
+    }
+    // SAFETY: setsid only, between fork and exec: the desktop outlives this one's process group.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    // Start once seatd has moved to the new terminal (the desktop takes the terminal shown).
+    let login = login.to_string();
+    std::thread::spawn(move || {
+        for _ in 0..50 {
+            if active_vt() == Some(vt) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        match cmd.spawn() {
+            Ok(mut child) => {
+                info!(%login, vt, pid = child.id(), "Started another person's desktop");
+                let _ = child.wait();
+                // Signed out (or crashed): back to a desktop that is still there.
+                if active_vt() == Some(vt) {
+                    if let Some(back) = own_vt {
+                        activate_vt(back);
+                    }
+                }
+            }
+            Err(err) => warn!(%login, %err, "Could not start the desktop"),
+        }
+    });
+    true
+}

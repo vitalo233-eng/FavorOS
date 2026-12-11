@@ -1202,54 +1202,23 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// person's are kept for later, and the compositor exits so favor-init restarts the session
     /// as them (it reads `system/session-user`).
     pub fn switch_session_user(&mut self, login: Option<String>) {
-        use favor_config::users;
+        // Fast user switching: the other person gets their own desktop on another terminal;
+        // this one stays as it is, locked, with all its programs.
         let root = self.wm.config_root().to_path_buf();
-        let current = users::session_login(&root);
-        if current == login {
+        let target = login.unwrap_or_else(|| favor_config::users::primary_login(&root));
+        let own = favor_config::session_account().map(|a| a.0);
+        if own.as_deref() == Some(target.as_str()) {
             self.unlock_builtin_session();
             return;
         }
-        let mut s = self.wm.settings.clone();
-        match &current {
-            None => users::stash_primary(&root, &s.session.user_name, s.session.live_avatar),
-            Some(cur) => {
-                let mut list = users::load(&root);
-                if let Some(a) = list.iter_mut().find(|a| &a.login == cur) {
-                    a.live_avatar = s.session.live_avatar;
-                }
-                let _ = users::save(&root, &list);
-            }
-        }
-        match &login {
-            Some(l) => match users::load(&root).into_iter().find(|a| &a.login == l) {
-                Some(a) => {
-                    s.session.user_name = a.name;
-                    s.session.live_avatar = a.live_avatar;
-                }
-                None => {
-                    warn!(login = %l, "user switch: no such account");
-                    self.unlock_builtin_session();
-                    return;
-                }
-            },
-            None => {
-                if let Some((n, l)) = users::primary_stash(&root) {
-                    s.session.user_name = n;
-                    s.session.live_avatar = l;
-                }
-            }
-        }
-        // Everyone has their own settings file: the next session loads the new person's.
-        let _ = s;
-        if let Err(err) = users::set_session_login(&root, login.as_deref()) {
-            warn!(%err, "user switch: session-user not written");
-            self.unlock_builtin_session();
-            return;
-        }
-        let _ = std::fs::write(SIGNED_IN_MARKER, b"1");
-        info!(?login, "user switch: restarting the session");
+        info!(%target, "user switch: moving to their desktop");
         favor_config::sound::play(favor_config::sound::event::LOGIN);
-        self.running.store(false, std::sync::atomic::Ordering::SeqCst);
+        if !crate::user_sessions::switch_to(&target, crate::user_sessions::active_vt()) {
+            self.unlock_builtin_session();
+            return;
+        }
+        // Back on this lock screen, it shows this desktop's own person again.
+        self.reset_lock_screen_to_own_person();
     }
 
     /// Welcome window: festive release intro after an install or a new release, then the tour

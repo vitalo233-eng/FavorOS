@@ -963,6 +963,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
             spawn_client_supervisor(cmd, state.socket_name.clone(), state.running.clone());
         }
         state.run_autostart_once();
+        crate::user_sessions::register_self();
     }
 
     info!("Udev backend initialized, starting event loop");

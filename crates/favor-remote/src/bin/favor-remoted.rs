@@ -562,6 +562,13 @@ fn open_desktop_for(login: &str) -> Res<Desktop> {
             }
         }
     }
+    // Their desktop on another terminal of this computer (fast user switching).
+    if let Some((port, token, runtime)) = local_desktop(login) {
+        if let Ok(d) = connect_desktop(port, &token, Duration::from_secs(2)) {
+            unlock_desktop(Path::new(&runtime));
+            return Ok(d);
+        }
+    }
     let (port, token) = {
         let mut guard = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
         let map = guard.get_or_insert_with(HashMap::new);
@@ -588,6 +595,21 @@ fn open_desktop_for(login: &str) -> Res<Desktop> {
     let safe: String = login.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
     unlock_desktop(&Path::new(RUN_DIR).join(format!("session-{safe}")));
     Ok(d)
+}
+
+/// `/run/favor-sessions/<login>`: `pid vt runtime port token` of a desktop on this computer.
+fn local_desktop(login: &str) -> Option<(u16, String, String)> {
+    let safe: String = login.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
+    let raw = fs::read_to_string(Path::new("/run/favor-sessions").join(safe)).ok()?;
+    let f: Vec<&str> = raw.split_whitespace().collect();
+    let pid: i32 = f.first()?.parse().ok()?;
+    let comm = fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    if comm.trim() != "favor-comp" {
+        return None;
+    }
+    let port: u16 = f.get(3)?.parse().ok()?;
+    let token = f.get(4).filter(|t| **t != "-")?.to_string();
+    Some((port, token, f.get(2)?.to_string()))
 }
 
 fn reap_sessions() {

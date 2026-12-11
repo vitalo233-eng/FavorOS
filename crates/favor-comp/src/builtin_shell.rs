@@ -4287,6 +4287,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Dismisses the built-in LockScreen after authentication (or passwordless unlock),
     /// restoring window focus, wallpaper, and idle timers.
+    /// After a switch to someone else's desktop: this lock screen shows its own person again.
+    pub fn reset_lock_screen_to_own_person(&mut self) {
+        let root = self.wm.config_root().to_path_buf();
+        let settings = self.wm.settings.clone();
+        let now: Duration = self.clock.now().into();
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            ls.set_signed_in(true);
+            ls.open(&root, &settings, now);
+        }
+        self.mark_dirty();
+    }
+
     pub fn unlock_builtin_session(&mut self) {
         if !self.builtin_shell.locked {
             return;
