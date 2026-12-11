@@ -140,7 +140,10 @@ void main() {
             float front = age * 0.075;
             float w = 0.020 + 0.060 * age;
             float q2 = (ad - front) / w;
-            float puff = noise(vec2(along * 7.0 - age * 0.4, ad * 22.0 - age * 2.2 + float(j) * 5.3));
+            // Seeded by the beat itself, not its slot: a new beat shifts the slots, and a slot seed
+            // redrew every older puff (it looked like the smoke vanished and restarted).
+            float beat_seed = mod(floor((u_time - age) * 8.0), 61.0) * 3.17;
+            float puff = noise(vec2(along * 7.0 - age * 0.4 + beat_seed, ad * 22.0 - age * 2.2 + beat_seed * 0.71));
             smoke += fast_exp_neg(q2 * q2) * (0.55 + 1.2 * puff) * exp(-age * 0.95)
                    * smoothstep(0.0, 0.08, age);
         }
