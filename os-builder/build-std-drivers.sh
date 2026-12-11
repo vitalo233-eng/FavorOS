@@ -9,9 +9,10 @@ set -euo pipefail
 #   hidusb.sys   HID minidriver under Wine's hidclass.sys (keyboards, mice, gamepads...)
 #   ndis.sys     NDIS library for network adapter drivers (Wine: stub)
 #   ndisuio.sys  NDIS protocol giving programs raw frames of an adapter (favor-netbridge.exe)
-#   ks.sys       kernel streaming library for audio / video drivers (Wine: none); portcls.sys
-#                needs g++-mingw-w64 and is built only when it is there
-# Wine patch 0008 adds the kernel services ndis.sys and ks.sys import.
+#   ks.sys       kernel streaming library for audio / video drivers (Wine: none)
+#   portcls.sys  port class library most sound card drivers use, with drmk.sys (C++:
+#                g++-mingw-w64; skipped when missing)
+# Wine patches 0008 and 0009 add the kernel services ndis.sys and ks.sys import.
 # with their INF files from os-builder/windows-drivers/. Output in build/windows-drivers/,
 # installed by build-image.sh into /usr/share/favor/windows-drivers (Settings lists them as
 # "FavorOS" drivers; Wine copies the chosen one into drive C:).
@@ -30,11 +31,12 @@ CC=x86_64-w64-mingw32-gcc
 command -v "$CC" >/dev/null || { echo "ERROR: $CC missing (gcc-mingw-w64)"; exit 1; }
 
 echo "[1/3] LiberNT sources (${LNT_COMMIT:0:12})"
-if [[ ! -d "${LNT}/drivers/network/ndisuio" ]]; then
+if [[ ! -d "${LNT}/drivers/wdm/audio/drm/drmk" ]]; then
     [[ -d "${LNT}/.git" ]] || git clone -q --filter=blob:none --no-checkout https://github.com/LiberNT/LiberNT.git "${LNT}"
     git -C "${LNT}" sparse-checkout set sdk/include sdk/lib/drivers sdk/lib/pseh sdk/tools/hpp \
         drivers/usb/winusb drivers/usb/usbccgp drivers/hid/hidusb dll/win32/winusb \
-        drivers/network/ndis drivers/network/ndisuio drivers/ksfilter/ks drivers/wdm/audio/backpln
+        drivers/network/ndis drivers/network/ndisuio drivers/ksfilter/ks drivers/wdm/audio/backpln \
+        drivers/wdm/audio/drm
     git -C "${LNT}" checkout -q "${LNT_COMMIT}"
 fi
 
@@ -103,8 +105,32 @@ done
 $CC "${LDFLAGS[@]}" -o "${OUT}/ndisuio.sys" "${OBJ}"/ndisuio_*.o "${OBJ}/kcompat.o" -L"${OBJ}" -lndis -lntoskrnl -lhal -lgcc
 echo "  ndisuio.sys"
 library "${LNT}/drivers/ksfilter/ks" ks "${LNT}/drivers/ksfilter/ks/ks.spec" 0 -U_NTSYSTEM_ -DBUILDING_KS -D_COMDDK_
-if ! command -v x86_64-w64-mingw32-g++ >/dev/null; then
-    echo "  ! x86_64-w64-mingw32-g++ missing (g++-mingw-w64): portcls.sys not built"
+CXX=x86_64-w64-mingw32-g++
+if ! command -v "$CXX" >/dev/null; then
+    echo "  ! $CXX missing (g++-mingw-w64): portcls.sys and drmk.sys not built"
+else
+    CXXFLAGS=("${FLAGS[@]}" -nostdinc++ -fno-exceptions -fno-rtti -fno-aligned-new -fno-sized-deallocation -fpermissive)
+    CXXDEFS=()
+    for d in "${DEFS[@]}"; do [[ "$d" == -D_NTSYSTEM_ ]] || CXXDEFS+=("$d"); done
+    LIBLD=("${LDFLAGS[@]/--entry,DriverEntry/--entry,0}")
+    DRM="${LNT}/drivers/wdm/audio/drm/drmk"
+    $CXX -c "${CXXFLAGS[@]}" "${CXXDEFS[@]}" -DBUILDING_DRMK "${INC[@]}" -o "${OBJ}/drmk.o" "${DRM}/stubs.cpp"
+    def_from_spec "${DRM}/drmk.spec" drmk.sys > "${OBJ}/drmk.def"
+    $CXX "${LIBLD[@]}" -o "${OUT}/drmk.sys" "${OBJ}/drmk.o" "${OBJ}/drmk.def" -lntoskrnl -lgcc
+    echo "  drmk.sys"
+    x86_64-w64-mingw32-dlltool -d "${OBJ}/drmk.def" -l "${OBJ}/libdrmk.a"
+    x86_64-w64-mingw32-dlltool -d "${OBJ}/ks.def" -l "${OBJ}/libks.a"
+    PC="${LNT}/drivers/wdm/audio/backpln/portcls"
+    for f in "$PC"/*.cpp; do
+        extra=()
+        # kcom.h defines the pool new/delete inline; miniport.cpp has the real ones.
+        [[ "$(basename "$f")" == miniport.cpp ]] && extra=(-D_NEW_DELETE_OPERATORS_)
+        $CXX -c "${CXXFLAGS[@]}" "${CXXDEFS[@]}" "${extra[@]}" "${INC[@]}" -I"$PC" -o "${OBJ}/portcls_$(basename "$f").o" "$f"
+    done
+    def_from_spec "${PC}/portcls.spec" portcls.sys > "${OBJ}/portcls.def"
+    $CXX "${LIBLD[@]}" -o "${OUT}/portcls.sys" "${OBJ}"/portcls_*.o "${OBJ}/kcompat.o" "${OBJ}/portcls.def" \
+        -L"${OBJ}" -lks -ldrmk -lntoskrnl -lhal -lgcc
+    echo "  portcls.sys"
 fi
 cp "${ROOT_DIR}"/os-builder/windows-drivers/*.inf "${OUT}/"
 ls -la "${OUT}"

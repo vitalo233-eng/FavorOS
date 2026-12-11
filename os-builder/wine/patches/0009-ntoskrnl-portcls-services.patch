@@ -1,0 +1,100 @@
+From d5b3d506782e0b52fade0e2382560f53a8efec01 Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Sat, 12 Dec 2026 00:10:15 +0200
+Subject: [PATCH] ntoskrnl, hal: pages for MDLs and KeStallExecutionProcessor
+ for portcls.sys
+
+---
+ dlls/hal/hal.spec                   |  2 +-
+ dlls/ntoskrnl.exe/ntoskrnl.c        | 43 +++++++++++++++++++++++++++--
+ dlls/ntoskrnl.exe/ntoskrnl.exe.spec |  3 +-
+ 3 files changed, 43 insertions(+), 5 deletions(-)
+
+diff --git a/dlls/hal/hal.spec b/dlls/hal/hal.spec
+index 943320d..db41373 100644
+--- a/dlls/hal/hal.spec
++++ b/dlls/hal/hal.spec
+@@ -77,7 +77,7 @@
+ @ stub KeRaiseIrqlToDpcLevel
+ @ stub KeRaiseIrqlToSynchLevel
+ @ stdcall -arch=i386 KeReleaseSpinLock(ptr long)
+-@ stub KeStallExecutionProcessor
++@ stdcall KeStallExecutionProcessor(long) ntoskrnl.exe.KeStallExecutionProcessor
+ @ stub READ_PORT_BUFFER_UCHAR
+ @ stub READ_PORT_BUFFER_ULONG
+ @ stub READ_PORT_BUFFER_USHORT
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
+index c5e43a7..5c28e06 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -3154,9 +3154,46 @@ PVOID WINAPI MmAllocateContiguousMemorySpecifyCache( SIZE_T size,
+ PMDL WINAPI MmAllocatePagesForMdl(PHYSICAL_ADDRESS lowaddress, PHYSICAL_ADDRESS highaddress,
+                                   PHYSICAL_ADDRESS skipbytes, SIZE_T size)
+ {
+-    FIXME("%s %s %s %Iu: stub\n", wine_dbgstr_longlong(lowaddress.QuadPart), wine_dbgstr_longlong(highaddress.QuadPart),
+-                                  wine_dbgstr_longlong(skipbytes.QuadPart), size);
+-    return NULL;
++    /* FavorOS: drivers run in one address space here, so plain committed memory will do
++     * (portcls WaveRT buffers). */
++    void *va;
++    MDL *mdl;
++
++    TRACE("%s %s %s %Iu\n", wine_dbgstr_longlong(lowaddress.QuadPart), wine_dbgstr_longlong(highaddress.QuadPart),
++          wine_dbgstr_longlong(skipbytes.QuadPart), size);
++    if (!size || size > 0xffffffff) return NULL;
++    if (!(va = VirtualAlloc( NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE ))) return NULL;
++    if (!(mdl = IoAllocateMdl( va, size, FALSE, FALSE, NULL )))
++    {
++        VirtualFree( va, 0, MEM_RELEASE );
++        return NULL;
++    }
++    mdl->MdlFlags |= MDL_PAGES_LOCKED;
++    return mdl;
++}
++
++/***********************************************************************
++ *           MmFreePagesFromMdl   (NTOSKRNL.EXE.@)
++ *
++ * Frees the memory of MmAllocatePagesForMdl; the MDL itself is freed by the caller.
++ */
++void WINAPI MmFreePagesFromMdl( MDL *mdl )
++{
++    TRACE("%p\n", mdl);
++    if (mdl && mdl->StartVa) VirtualFree( mdl->StartVa, 0, MEM_RELEASE );
++}
++
++/***********************************************************************
++ *           KeStallExecutionProcessor   (NTOSKRNL.EXE.@)
++ */
++void WINAPI KeStallExecutionProcessor( ULONG usec )
++{
++    LARGE_INTEGER freq, start, now;
++
++    QueryPerformanceFrequency( &freq );
++    QueryPerformanceCounter( &start );
++    do QueryPerformanceCounter( &now );
++    while ((now.QuadPart - start.QuadPart) * 1000000 / freq.QuadPart < usec);
+ }
+ 
+ /***********************************************************************
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+index 8191158..4f1284f 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
++++ b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+@@ -727,7 +727,7 @@
+ @ stdcall MmFreeContiguousMemorySpecifyCache(ptr long long)
+ @ stub MmFreeMappingAddress
+ @ stdcall MmFreeNonCachedMemory(ptr long)
+-@ stub MmFreePagesFromMdl
++@ stdcall MmFreePagesFromMdl(ptr)
+ @ stdcall MmGetPhysicalAddress(ptr)
+ @ stdcall MmGetPhysicalMemoryRanges()
+ @ stdcall MmGetSystemRoutineAddress(ptr)
+@@ -1755,3 +1755,4 @@
+ @ stdcall PoSetSystemWake(ptr)
+ @ stdcall HalGetInterruptVector(long long long long ptr ptr)
+ @ stdcall HalSetBusDataByOffset(long long long ptr long long)
++@ stdcall KeStallExecutionProcessor(long)
+-- 
+2.55.0
+

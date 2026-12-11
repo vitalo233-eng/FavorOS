@@ -240,7 +240,7 @@ fn start(runtime: &Path, prefix: &Path, port: &str) -> Option<Bridge> {
 fn kernel_libraries(runtime: &Path, prefix: &Path) {
     let std = Path::new(crate::print_bridge::STANDARD_DRIVERS);
     let drivers = prefix.join("drive_c/windows/system32/drivers");
-    for lib in ["ndis.sys", "ks.sys", "ndisuio.sys"] {
+    for lib in ["ndis.sys", "ks.sys", "ndisuio.sys", "portcls.sys", "drmk.sys"] {
         let src = std.join(lib);
         if !src.exists() {
             continue;

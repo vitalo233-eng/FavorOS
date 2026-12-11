@@ -149,15 +149,17 @@ Windows-драйвера доступен всей системе, а не то�
 - Wi-Fi: адаптер виден как Ethernet; к сети его подключает утилита производителя в Wine
   (WLAN API Wine — заглушка), выбора сети в Настройках для него пока нет.
 
-### Звук — мост СДЕЛАН, драйверная основа ждёт компилятор
+### Звук — СДЕЛАНО (в живом Wine не проверено)
 - `favor-audiobridge.exe` (Wine): `list` — KS-фильтры `KSCATEGORY_AUDIO` с пинами
   воспроизведения и записи; `play`/`record` — создаёт пин (как `KsCreatePin`; ksuser в Wine —
   заглушка), формат s16le 48 кГц стерео, `IOCTL_KS_WRITE_STREAM`/`READ_STREAM`.
 - `favor-win device-bridge`: на каждое устройство — `pw-cat --record` с
   `media.class=Audio/Sink` → помощник `play` (выход «<имя> (Windows driver)» в PipeWire) и
   помощник `record` → `pw-cat --playback` с `media.class=Audio/Source` (вход).
-- Не собрано: `portcls.sys` и `drmk.sys` (C++, нужен `g++-mingw-w64` на машине сборки) — без
-  них драйверы звуковых карт на portcls не загрузятся; AVStream-драйверы (`ks.sys`) — уже могут.
+- `portcls.sys` и `drmk.sys` (LiberNT, C++) собираются `build-std-drivers.sh` при наличии
+  `g++-mingw-w64` (без исключений, RTTI, выровненного и размерного delete); патч Wine `0009`:
+  `MmAllocatePagesForMdl`/`MmFreePagesFromMdl` (буферы WaveRT) и `KeStallExecutionProcessor`.
+  `device-bridge` кладёт обе в префикс вместе с ndis/ks/ndisuio.
 - Формат фиксирован (48 кГц, 16 бит, 2 канала): устройство, которое его не принимает, пин не
   создаст.
 
