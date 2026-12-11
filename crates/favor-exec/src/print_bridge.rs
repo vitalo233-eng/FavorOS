@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub const HELPER: &str = "/usr/lib/favoros/favor-printbridge.exe";
+pub const STANDARD_DRIVERS: &str = "/usr/share/favor/windows-drivers";
 pub const REQUESTS: &str = "/run/favor-printers";
 const SYS_USB: &str = "/sys/bus/usb/devices";
 

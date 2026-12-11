@@ -235,7 +235,32 @@ fn start(runtime: &Path, prefix: &Path, port: &str) -> Option<Bridge> {
     Some(Bridge { child, link })
 }
 
+/// NDIS and kernel streaming from the standard driver set (task 58.6) replace Wine's stub
+/// ndis.sys and the missing ks.sys, for network and audio drivers of Windows-mode devices.
+fn kernel_libraries(runtime: &Path, prefix: &Path) {
+    let std = Path::new(crate::print_bridge::STANDARD_DRIVERS);
+    let drivers = prefix.join("drive_c/windows/system32/drivers");
+    for lib in ["ndis.sys", "ks.sys"] {
+        let src = std.join(lib);
+        if !src.exists() {
+            continue;
+        }
+        let dst = drivers.join(lib);
+        if fs::read(&src).ok() != fs::read(&dst).ok() {
+            let _ = fs::create_dir_all(&drivers);
+            let _ = fs::copy(&src, &dst);
+        }
+        let _ = wine(runtime, prefix)
+            .args(["reg", "add", r"HKCU\Software\Wine\DllOverrides", "/v", lib, "/t", "REG_SZ", "/d", "native,builtin", "/f"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
 pub fn run(runtime: &Path, prefix: &Path) -> ! {
+    kernel_libraries(runtime, prefix);
     let mut bridges: HashMap<String, Bridge> = HashMap::new();
     let mut printer_ports = Vec::new();
     loop {

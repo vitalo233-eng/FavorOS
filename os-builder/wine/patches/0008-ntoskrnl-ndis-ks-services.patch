@@ -1,0 +1,600 @@
+From 686f7514ad8b8fa8bca10a22ca715b983d5eaac1 Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Fri, 11 Dec 2026 23:57:52 +0200
+Subject: [PATCH] ntoskrnl, hal: kernel services for ndis.sys and ks.sys
+
+---
+ dlls/hal/hal.spec                   |   4 +-
+ dlls/ntoskrnl.exe/Makefile.in       |   1 +
+ dlls/ntoskrnl.exe/favor_ndisks.c    | 314 ++++++++++++++++++++++++++++
+ dlls/ntoskrnl.exe/ntoskrnl.c        |   3 +
+ dlls/ntoskrnl.exe/ntoskrnl.exe.spec |  64 +++---
+ 5 files changed, 353 insertions(+), 33 deletions(-)
+ create mode 100644 dlls/ntoskrnl.exe/favor_ndisks.c
+
+diff --git a/dlls/hal/hal.spec b/dlls/hal/hal.spec
+index d8db011..943320d 100644
+--- a/dlls/hal/hal.spec
++++ b/dlls/hal/hal.spec
+@@ -36,7 +36,7 @@
+ @ stdcall HalGetBusData(long long long ptr long)
+ @ stdcall HalGetBusDataByOffset(long long long ptr long long)
+ @ stub HalGetEnvironmentVariable
+-@ stub HalGetInterruptVector
++@ stdcall HalGetInterruptVector(long long long long ptr ptr) ntoskrnl.exe.HalGetInterruptVector
+ @ stub HalHandleNMI
+ @ stub HalInitSystem
+ @ stub HalInitializeProcessor
+@@ -49,7 +49,7 @@
+ @ stub HalRequestIpi
+ @ stub HalReturnToFirmware
+ @ stub HalSetBusData
+-@ stub HalSetBusDataByOffset
++@ stdcall HalSetBusDataByOffset(long long long ptr long long) ntoskrnl.exe.HalSetBusDataByOffset
+ @ stub HalSetDisplayParameters
+ @ stub HalSetEnvironmentVariable
+ @ stub HalSetProfileInterval
+diff --git a/dlls/ntoskrnl.exe/Makefile.in b/dlls/ntoskrnl.exe/Makefile.in
+index 954b659..a0eb130 100644
+--- a/dlls/ntoskrnl.exe/Makefile.in
++++ b/dlls/ntoskrnl.exe/Makefile.in
+@@ -7,6 +7,7 @@ VER_PRODUCTVERSION = 6,1,7601,21863
+ 
+ SOURCES = \
+ 	favor_kmdf.c \
++	favor_ndisks.c \
+ 	instr.c \
+ 	ntoskrnl.c \
+ 	plugplay.idl \
+diff --git a/dlls/ntoskrnl.exe/favor_ndisks.c b/dlls/ntoskrnl.exe/favor_ndisks.c
+new file mode 100644
+index 0000000..f1b0e46
+--- /dev/null
++++ b/dlls/ntoskrnl.exe/favor_ndisks.c
+@@ -0,0 +1,314 @@
++/*
++ * FavorOS: kernel services ndis.sys and ks.sys (built from LiberNT) import, for Windows network
++ * and audio drivers of USB devices in Windows mode (task 58.6).
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ */
++
++#include <stdarg.h>
++
++#include "ntstatus.h"
++#define WIN32_NO_STATUS
++#include "windef.h"
++#include "winbase.h"
++#include "winternl.h"
++#include "ddk/wdm.h"
++#include "ddk/ntddk.h"
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(ntoskrnl);
++
++/* Not in Wine's DDK headers. */
++typedef struct { ULONG_PTR Count; } EX_RUNDOWN_REF;
++typedef void (WINAPI *WORKER_THREAD_ROUTINE)(void *);
++typedef struct { LIST_ENTRY List; WORKER_THREAD_ROUTINE WorkerRoutine; void *Parameter; } WORK_QUEUE_ITEM;
++
++CCHAR KeNumberProcessors = 1;
++
++void favor_ndisks_init(void)
++{
++    DWORD n = GetActiveProcessorCount( ALL_PROCESSOR_GROUPS );
++    KeNumberProcessors = (CCHAR)min( n ? n : 1, 64 );
++}
++
++/* Interlocked lists and counters guarded by a spin lock. */
++
++LIST_ENTRY * WINAPI ExInterlockedInsertHeadList( LIST_ENTRY *head, LIST_ENTRY *entry, KSPIN_LOCK *lock )
++{
++    LIST_ENTRY *first;
++    KIRQL irql;
++    KeAcquireSpinLock( lock, &irql );
++    first = IsListEmpty( head ) ? NULL : head->Flink;
++    InsertHeadList( head, entry );
++    KeReleaseSpinLock( lock, irql );
++    return first;
++}
++
++LIST_ENTRY * WINAPI ExInterlockedInsertTailList( LIST_ENTRY *head, LIST_ENTRY *entry, KSPIN_LOCK *lock )
++{
++    LIST_ENTRY *last;
++    KIRQL irql;
++    KeAcquireSpinLock( lock, &irql );
++    last = IsListEmpty( head ) ? NULL : head->Blink;
++    InsertTailList( head, entry );
++    KeReleaseSpinLock( lock, irql );
++    return last;
++}
++
++SINGLE_LIST_ENTRY * WINAPI ExInterlockedPopEntryList( SINGLE_LIST_ENTRY *head, KSPIN_LOCK *lock )
++{
++    SINGLE_LIST_ENTRY *entry;
++    KIRQL irql;
++    KeAcquireSpinLock( lock, &irql );
++    if ((entry = head->Next)) head->Next = entry->Next;
++    KeReleaseSpinLock( lock, irql );
++    return entry;
++}
++
++SINGLE_LIST_ENTRY * WINAPI ExInterlockedPushEntryList( SINGLE_LIST_ENTRY *head, SINGLE_LIST_ENTRY *entry, KSPIN_LOCK *lock )
++{
++    SINGLE_LIST_ENTRY *first;
++    KIRQL irql;
++    KeAcquireSpinLock( lock, &irql );
++    first = head->Next;
++    entry->Next = first;
++    head->Next = entry;
++    KeReleaseSpinLock( lock, irql );
++    return first;
++}
++
++LARGE_INTEGER WINAPI ExInterlockedAddLargeInteger( LARGE_INTEGER *addend, LARGE_INTEGER inc, KSPIN_LOCK *lock )
++{
++    LARGE_INTEGER old;
++    KIRQL irql;
++    KeAcquireSpinLock( lock, &irql );
++    old = *addend;
++    addend->QuadPart += inc.QuadPart;
++    KeReleaseSpinLock( lock, irql );
++    return old;
++}
++
++ULONG WINAPI ExInterlockedAddUlong( ULONG *addend, ULONG inc, KSPIN_LOCK *lock )
++{
++    ULONG old;
++    KIRQL irql;
++    KeAcquireSpinLock( lock, &irql );
++    old = *addend;
++    *addend += inc;
++    KeReleaseSpinLock( lock, irql );
++    return old;
++}
++
++/* Rundown protection: Count holds 2 per reference, bit 0 = rundown started. */
++
++void WINAPI ExInitializeRundownProtection( EX_RUNDOWN_REF *ref )
++{
++    ref->Count = 0;
++}
++
++void WINAPI ExReInitializeRundownProtection( EX_RUNDOWN_REF *ref )
++{
++    InterlockedExchangePointer( (void **)&ref->Count, 0 );
++}
++
++BOOLEAN WINAPI ExAcquireRundownProtection( EX_RUNDOWN_REF *ref )
++{
++    for (;;)
++    {
++        ULONG_PTR cur = ref->Count;
++        if (cur & 1) return FALSE;
++        if (InterlockedCompareExchangePointer( (void **)&ref->Count, (void *)(cur + 2), (void *)cur ) == (void *)cur)
++            return TRUE;
++    }
++}
++
++void WINAPI ExReleaseRundownProtection( EX_RUNDOWN_REF *ref )
++{
++    for (;;)
++    {
++        ULONG_PTR cur = ref->Count;
++        if (InterlockedCompareExchangePointer( (void **)&ref->Count, (void *)(cur - 2), (void *)cur ) == (void *)cur)
++            return;
++    }
++}
++
++void WINAPI ExWaitForRundownProtectionRelease( EX_RUNDOWN_REF *ref )
++{
++    for (;;)
++    {
++        ULONG_PTR cur = ref->Count;
++        if (InterlockedCompareExchangePointer( (void **)&ref->Count, (void *)(cur | 1), (void *)cur ) == (void *)cur)
++            break;
++    }
++    while (ref->Count & ~(ULONG_PTR)1) Sleep( 1 );
++}
++
++/* Work items of the system worker threads. */
++
++static DWORD WINAPI run_work_item( void *arg )
++{
++    WORK_QUEUE_ITEM *item = arg;
++    item->WorkerRoutine( item->Parameter );
++    return 0;
++}
++
++void WINAPI ExQueueWorkItem( WORK_QUEUE_ITEM *item, WORK_QUEUE_TYPE type )
++{
++    TRACE( "%p %u\n", item, type );
++    QueueUserWorkItem( run_work_item, item, WT_EXECUTEDEFAULT );
++}
++
++void WINAPI ExRaiseStatus( NTSTATUS status )
++{
++    RtlRaiseStatus( status );
++}
++
++void WINAPI ExGetCurrentProcessorCounts( ULONG *idle, ULONG *kernel, ULONG *index )
++{
++    if (idle) *idle = 0;
++    if (kernel) *kernel = 0;
++    if (index) *index = GetCurrentProcessorNumber();
++}
++
++void WINAPI ExGetCurrentProcessorCpuUsage( ULONG *usage )
++{
++    if (usage) *usage = 0;
++}
++
++/* Hardware a USB device driver never has: interrupts, buses, DMA, contiguous memory. */
++
++ULONG WINAPI HalGetInterruptVector( INTERFACE_TYPE type, ULONG bus, ULONG level, ULONG vector, KIRQL *irql, KAFFINITY *affinity )
++{
++    FIXME( "no interrupts for user-space drivers\n" );
++    return 0;
++}
++
++ULONG WINAPI HalSetBusDataByOffset( ULONG type, ULONG bus, ULONG slot, void *buffer, ULONG offset, ULONG length )
++{
++    return 0;
++}
++
++NTSTATUS WINAPI IoConnectInterrupt( void **interrupt, void *routine, void *context, KSPIN_LOCK *lock,
++                                    ULONG vector, KIRQL irql, KIRQL sync_irql, ULONG mode, BOOLEAN shared,
++                                    KAFFINITY affinity, BOOLEAN floating )
++{
++    FIXME( "no interrupts for user-space drivers\n" );
++    return STATUS_NOT_SUPPORTED;
++}
++
++void WINAPI IoDisconnectInterrupt( void *interrupt )
++{
++}
++
++void * WINAPI IoGetDmaAdapter( DEVICE_OBJECT *device, void *desc, ULONG *count )
++{
++    FIXME( "no DMA for user-space drivers\n" );
++    return NULL;
++}
++
++void WINAPI MmFreeContiguousMemory( void *base )
++{
++    if (base) VirtualFree( base, 0, MEM_RELEASE );
++}
++
++void WINAPI MmFreeContiguousMemorySpecifyCache( void *base, SIZE_T size, MEMORY_CACHING_TYPE type )
++{
++    if (base) VirtualFree( base, 0, MEM_RELEASE );
++}
++
++BOOLEAN WINAPI KeDeregisterBugCheckCallback( void *record )
++{
++    return TRUE;
++}
++
++ULONG WINAPI KeGetRecommendedSharedDataAlignment(void)
++{
++    return 64;
++}
++
++LONG WINAPI KeReadStateMutex( PRKMUTEX mutex )
++{
++    return mutex->Header.SignalState;
++}
++
++/* Security of kernel streaming objects: one user owns everything here. */
++
++static GENERIC_MAPPING file_mapping = { FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_GENERIC_EXECUTE, FILE_ALL_ACCESS };
++
++GENERIC_MAPPING * WINAPI IoGetFileObjectGenericMapping(void)
++{
++    return &file_mapping;
++}
++
++void WINAPI SeCaptureSubjectContext( SECURITY_SUBJECT_CONTEXT *context )
++{
++    memset( context, 0, sizeof(*context) );
++}
++
++void WINAPI SeReleaseSubjectContext( SECURITY_SUBJECT_CONTEXT *context )
++{
++}
++
++static NTSTATUS empty_descriptor( PSECURITY_DESCRIPTOR *out )
++{
++    SECURITY_DESCRIPTOR_RELATIVE *sd;
++    if (!(sd = ExAllocatePool( PagedPool, sizeof(*sd) ))) return STATUS_INSUFFICIENT_RESOURCES;
++    memset( sd, 0, sizeof(*sd) );
++    sd->Revision = SECURITY_DESCRIPTOR_REVISION;
++    sd->Control = SE_SELF_RELATIVE | SE_DACL_PRESENT;
++    *out = sd;
++    return STATUS_SUCCESS;
++}
++
++NTSTATUS WINAPI SeAssignSecurity( PSECURITY_DESCRIPTOR parent, PSECURITY_DESCRIPTOR explicit, PSECURITY_DESCRIPTOR *out,
++                                  BOOLEAN dir, SECURITY_SUBJECT_CONTEXT *context, GENERIC_MAPPING *mapping, POOL_TYPE pool )
++{
++    return empty_descriptor( out );
++}
++
++NTSTATUS WINAPI SeQuerySecurityDescriptorInfo( SECURITY_INFORMATION *info, PSECURITY_DESCRIPTOR sd, ULONG *length,
++                                               PSECURITY_DESCRIPTOR *object_sd )
++{
++    SECURITY_DESCRIPTOR_RELATIVE empty = { SECURITY_DESCRIPTOR_REVISION, 0, SE_SELF_RELATIVE | SE_DACL_PRESENT };
++    if (*length < sizeof(empty))
++    {
++        *length = sizeof(empty);
++        return STATUS_BUFFER_TOO_SMALL;
++    }
++    memcpy( sd, &empty, sizeof(empty) );
++    *length = sizeof(empty);
++    return STATUS_SUCCESS;
++}
++
++NTSTATUS WINAPI SeSetSecurityDescriptorInfo( void *object, SECURITY_INFORMATION *info, PSECURITY_DESCRIPTOR sd,
++                                             PSECURITY_DESCRIPTOR *object_sd, POOL_TYPE pool, GENERIC_MAPPING *mapping )
++{
++    return STATUS_SUCCESS;
++}
++
++/* Registry key of a device interface: ...\DeviceClasses\<interface>\#\Device Parameters */
++NTSTATUS WINAPI IoOpenDeviceInterfaceRegistryKey( UNICODE_STRING *link, ACCESS_MASK access, HANDLE *key )
++{
++    static const WCHAR base[] = L"\\Registry\\Machine\\System\\CurrentControlSet\\Control\\DeviceClasses\\";
++    static const WCHAR tail[] = L"\\#\\Device Parameters";
++    OBJECT_ATTRIBUTES attr;
++    UNICODE_STRING name;
++    WCHAR *path, *p;
++    USHORT i, n = link->Length / sizeof(WCHAR);
++    NTSTATUS status;
++
++    if (!(path = malloc( sizeof(base) + link->Length + sizeof(tail) ))) return STATUS_NO_MEMORY;
++    wcscpy( path, base );
++    p = path + wcslen( path );
++    for (i = 0; i < n; i++) p[i] = link->Buffer[i] == '\\' ? '#' : link->Buffer[i];
++    p[n] = 0;
++    wcscat( path, tail );
++    RtlInitUnicodeString( &name, path );
++    InitializeObjectAttributes( &attr, &name, OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL );
++    status = ZwCreateKey( key, access, &attr, 0, NULL, 0, NULL );
++    free( path );
++    return status;
++}
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
+index a27224c..c5e43a7 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -5178,6 +5178,8 @@ PEPROCESS WINAPI IoThreadToProcess(PETHREAD thread)
+ /*****************************************************
+  *           DllMain
+  */
++void favor_ndisks_init(void);
++
+ BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, LPVOID reserved )
+ {
+     static void *handler;
+@@ -5192,6 +5194,7 @@ BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, LPVOID reserved )
+ #endif
+         KeQueryTickCount( &count );  /* initialize the global KeTickCount */
+         NtBuildNumber = NtCurrentTeb()->Peb->OSBuildNumber;
++        favor_ndisks_init();
+         ntoskrnl_heap = HeapCreate( HEAP_CREATE_ENABLE_EXECUTE, 0, 0 );
+         dpc_call_tls_index = TlsAlloc();
+         LdrRegisterDllNotification( 0, ldr_notify_callback, NULL, &ldr_notify_cookie );
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+index 5d0d41b..8191158 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
++++ b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+@@ -2,22 +2,22 @@
+ @ stdcall EtwUnregister(int64)
+ @ stdcall -arch=!i386 ExAcquireFastMutex(ptr)
+ @ stdcall -fastcall ExAcquireFastMutexUnsafe(ptr)
+-@ stub ExAcquireRundownProtection
++@ stdcall ExAcquireRundownProtection(ptr)
+ @ stub ExAcquireRundownProtectionEx
+-@ stub ExInitializeRundownProtection
++@ stdcall ExInitializeRundownProtection(ptr)
+ @ stub ExInterlockedAddLargeStatistic
+ @ stub ExInterlockedCompareExchange64
+ @ stdcall -fastcall -arch=i386 ExInterlockedFlushSList(ptr) NTOSKRNL_ExInterlockedFlushSList
+ @ stdcall -fastcall -arch=i386 ExInterlockedPopEntrySList(ptr ptr) NTOSKRNL_ExInterlockedPopEntrySList
+ @ stdcall -fastcall -arch=i386 ExInterlockedPushEntrySList (ptr ptr ptr) NTOSKRNL_ExInterlockedPushEntrySList
+-@ stub ExReInitializeRundownProtection
++@ stdcall ExReInitializeRundownProtection(ptr)
+ @ stdcall -arch=!i386 ExReleaseFastMutex(ptr)
+ @ stdcall -fastcall ExReleaseFastMutexUnsafe(ptr)
+ @ stdcall -fastcall ExReleaseResourceLite(ptr)
+-@ stub ExReleaseRundownProtection
++@ stdcall ExReleaseRundownProtection(ptr)
+ @ stub ExReleaseRundownProtectionEx
+ @ stub ExRundownCompleted
+-@ stub ExWaitForRundownProtectionRelease
++@ stdcall ExWaitForRundownProtectionRelease(ptr)
+ @ stub ExfAcquirePushLockExclusive
+ @ stub ExfAcquirePushLockShared
+ @ stub ExfInterlockedAddUlong
+@@ -158,8 +158,8 @@
+ @ stdcall ExFreePool(ptr)
+ @ stdcall ExFreePoolWithTag(ptr long)
+ @ stub ExFreeToPagedLookasideList
+-@ stub ExGetCurrentProcessorCounts
+-@ stub ExGetCurrentProcessorCpuUsage
++@ stdcall ExGetCurrentProcessorCounts(ptr ptr ptr)
++@ stdcall ExGetCurrentProcessorCpuUsage(ptr)
+ @ stdcall ExGetExclusiveWaiterCount(ptr)
+ @ stdcall ExGetPreviousMode()
+ @ stdcall ExGetSharedWaiterCount(ptr)
+@@ -167,16 +167,16 @@
+ @ stdcall ExInitializePagedLookasideList(ptr ptr ptr long long long long)
+ @ stdcall ExInitializeResourceLite(ptr)
+ @ stdcall ExInitializeZone(ptr long ptr long)
+-@ stub ExInterlockedAddLargeInteger
+-@ stub ExInterlockedAddUlong
++@ stdcall ExInterlockedAddLargeInteger(ptr int64 ptr)
++@ stdcall ExInterlockedAddUlong(ptr long ptr)
+ @ stub ExInterlockedDecrementLong
+ @ stub ExInterlockedExchangeUlong
+ @ stub ExInterlockedExtendZone
+ @ stub ExInterlockedIncrementLong
+-@ stub ExInterlockedInsertHeadList
+-@ stub ExInterlockedInsertTailList
+-@ stub ExInterlockedPopEntryList
+-@ stub ExInterlockedPushEntryList
++@ stdcall ExInterlockedInsertHeadList(ptr ptr ptr)
++@ stdcall ExInterlockedInsertTailList(ptr ptr ptr)
++@ stdcall ExInterlockedPopEntryList(ptr ptr)
++@ stdcall ExInterlockedPushEntryList(ptr ptr ptr)
+ @ stdcall ExInterlockedRemoveHeadList(ptr ptr)
+ @ stub ExIsProcessorFeaturePresent
+ @ stdcall ExIsResourceAcquiredExclusiveLite(ptr)
+@@ -184,12 +184,12 @@
+ @ stdcall ExLocalTimeToSystemTime(ptr ptr) RtlLocalTimeToSystemTime
+ @ stdcall ExNotifyCallback(ptr ptr ptr)
+ @ stub ExQueryPoolBlockSize
+-@ stub ExQueueWorkItem
++@ stdcall ExQueueWorkItem(ptr long)
+ @ stub ExRaiseAccessViolation
+ @ stub ExRaiseDatatypeMisalignment
+ @ stub ExRaiseException
+ @ stub ExRaiseHardError
+-@ stub ExRaiseStatus
++@ stdcall ExRaiseStatus(long)
+ @ stdcall ExRegisterCallback(ptr ptr ptr)
+ @ stub ExReinitializeResourceLite
+ @ stdcall ExReleaseResourceForThreadLite(ptr long)
+@@ -358,7 +358,7 @@
+ @ stub IoCheckQuotaBufferValidity
+ @ stub IoCheckShareAccess
+ @ stdcall IoCompleteRequest(ptr long)
+-@ stub IoConnectInterrupt
++@ stdcall IoConnectInterrupt(ptr ptr ptr ptr long long long long long long long)
+ @ stub IoCreateController
+ @ stdcall IoCreateDevice(ptr long ptr long long long ptr)
+ @ stdcall IoCreateDeviceSecure(ptr long ptr long long long ptr ptr ptr)
+@@ -386,7 +386,7 @@
+ @ stub IoDeviceHandlerObjectSize
+ @ stub IoDeviceHandlerObjectType
+ @ extern IoDeviceObjectType
+-@ stub IoDisconnectInterrupt
++@ stdcall IoDisconnectInterrupt(ptr)
+ @ extern IoDriverObjectType
+ @ stub IoEnqueueIrp
+ @ stub IoEnumerateDeviceObjectList
+@@ -414,9 +414,9 @@
+ @ stdcall IoGetDevicePropertyData(ptr ptr long long long ptr ptr ptr)
+ @ stub IoGetDeviceToVerify
+ @ stub IoGetDiskDeviceObject
+-@ stub IoGetDmaAdapter
++@ stdcall IoGetDmaAdapter(ptr ptr ptr)
+ @ stdcall IoGetDriverObjectExtension(ptr ptr)
+-@ stub IoGetFileObjectGenericMapping
++@ stdcall IoGetFileObjectGenericMapping()
+ @ stub IoGetInitialStack
+ @ stub IoGetLowerDeviceObject
+ @ stdcall IoGetRelatedDeviceObject(ptr)
+@@ -437,7 +437,7 @@
+ @ stub IoIsValidNameGraftingBuffer
+ @ stdcall IoIsWdmVersionAvailable(long long)
+ @ stub IoMakeAssociatedIrp
+-@ stub IoOpenDeviceInterfaceRegistryKey
++@ stdcall IoOpenDeviceInterfaceRegistryKey(ptr long ptr)
+ @ stdcall IoOpenDeviceRegistryKey(ptr long long ptr)
+ @ stub IoPageRead
+ @ stub IoPnPDeliverServicePowerNotification
+@@ -555,7 +555,7 @@
+ @ stub KeConnectInterrupt
+ @ stub KeDcacheFlushCount
+ @ stdcall KeDelayExecutionThread(long long ptr)
+-@ stub KeDeregisterBugCheckCallback
++@ stdcall KeDeregisterBugCheckCallback(ptr)
+ @ stdcall KeDeregisterBugCheckReasonCallback(ptr)
+ @ stub KeDetachProcess
+ @ stub KeDisconnectInterrupt
+@@ -570,7 +570,7 @@
+ @ stdcall KeGetCurrentProcessorNumberEx(ptr)
+ @ stdcall KeGetCurrentThread()
+ @ stub KeGetPreviousMode
+-@ stub KeGetRecommendedSharedDataAlignment
++@ stdcall KeGetRecommendedSharedDataAlignment()
+ @ stub KeI386AbiosCall
+ @ stub KeI386AllocateGdtSelectors
+ @ stub KeI386Call16BitCStyleFunction
+@@ -606,7 +606,7 @@
+ @ stdcall KeLeaveCriticalRegion()
+ @ stub KeLoaderBlock
+ @ stdcall -arch=x86_64 KeLowerIrql(long)
+-@ stub KeNumberProcessors
++@ extern KeNumberProcessors
+ @ stub KeProfileInterrupt
+ @ stub KeProfileInterruptWithSource
+ @ stub KePulseEvent
+@@ -627,7 +627,7 @@
+ @ stub KeRaiseUserException
+ @ stdcall KeReadStateEvent(ptr)
+ @ stub KeReadStateMutant
+-@ stub KeReadStateMutex
++@ stdcall KeReadStateMutex(ptr)
+ @ stub KeReadStateQueue
+ @ stub KeReadStateSemaphore
+ @ stub KeReadStateTimer
+@@ -723,8 +723,8 @@
+ @ stub MmDisableModifiedWriteOfSection
+ @ stub MmFlushImageSection
+ @ stub MmForceSectionClosed
+-@ stub MmFreeContiguousMemory
+-@ stub MmFreeContiguousMemorySpecifyCache
++@ stdcall MmFreeContiguousMemory(ptr)
++@ stdcall MmFreeContiguousMemorySpecifyCache(ptr long long)
+ @ stub MmFreeMappingAddress
+ @ stdcall MmFreeNonCachedMemory(ptr long)
+ @ stub MmFreePagesFromMdl
+@@ -1337,7 +1337,7 @@
+ @ stdcall RtlxUnicodeStringToOemSize(ptr)
+ @ stub SeAccessCheck
+ @ stub SeAppendPrivileges
+-@ stub SeAssignSecurity
++@ stdcall SeAssignSecurity(ptr ptr ptr long ptr ptr long)
+ @ stub SeAssignSecurityEx
+ @ stub SeAuditHardLinkCreation
+ @ stub SeAuditingFileEvents
+@@ -1346,7 +1346,7 @@
+ @ stub SeAuditingHardLinkEvents
+ @ stub SeAuditingHardLinkEventsWithContext
+ @ stub SeCaptureSecurityDescriptor
+-@ stub SeCaptureSubjectContext
++@ stdcall SeCaptureSubjectContext(ptr)
+ @ stub SeCloseObjectAuditAlarm
+ @ stub SeCreateAccessState
+ @ stub SeCreateClientSecurity
+@@ -1369,13 +1369,13 @@
+ @ stub SePublicDefaultDacl
+ @ stub SeQueryAuthenticationIdToken
+ @ stub SeQueryInformationToken
+-@ stub SeQuerySecurityDescriptorInfo
++@ stdcall SeQuerySecurityDescriptorInfo(ptr ptr ptr ptr)
+ @ stub SeQuerySessionIdToken
+ @ stub SeRegisterLogonSessionTerminatedRoutine
+ @ stub SeReleaseSecurityDescriptor
+-@ stub SeReleaseSubjectContext
++@ stdcall SeReleaseSubjectContext(ptr)
+ @ stub SeSetAccessStateGenericMapping
+-@ stub SeSetSecurityDescriptorInfo
++@ stdcall SeSetSecurityDescriptorInfo(ptr ptr ptr ptr long ptr)
+ @ stub SeSetSecurityDescriptorInfoEx
+ @ stdcall SeSinglePrivilegeCheck(int64 long)
+ @ stub SeSystemDefaultDacl
+@@ -1753,3 +1753,5 @@
+ @ stdcall PoFxUnregisterDevice(ptr)
+ @ stdcall PoGetSystemWake(ptr)
+ @ stdcall PoSetSystemWake(ptr)
++@ stdcall HalGetInterruptVector(long long long long ptr ptr)
++@ stdcall HalSetBusDataByOffset(long long long ptr long long)
+-- 
+2.55.0
+

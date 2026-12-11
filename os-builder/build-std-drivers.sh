@@ -7,6 +7,10 @@ set -euo pipefail
 #                Wine patch 0005)
 #   usbccgp.sys  composite devices: splits a device into its functions (USB\COMPOSITE)
 #   hidusb.sys   HID minidriver under Wine's hidclass.sys (keyboards, mice, gamepads...)
+#   ndis.sys     NDIS library for network adapter drivers (Wine: stub)
+#   ks.sys       kernel streaming library for audio / video drivers (Wine: none); portcls.sys
+#                needs g++-mingw-w64 and is built only when it is there
+# Wine patch 0008 adds the kernel services ndis.sys and ks.sys import.
 # with their INF files from os-builder/windows-drivers/. Output in build/windows-drivers/,
 # installed by build-image.sh into /usr/share/favor/windows-drivers (Settings lists them as
 # "FavorOS" drivers; Wine copies the chosen one into drive C:).
@@ -25,10 +29,11 @@ CC=x86_64-w64-mingw32-gcc
 command -v "$CC" >/dev/null || { echo "ERROR: $CC missing (gcc-mingw-w64)"; exit 1; }
 
 echo "[1/3] LiberNT sources (${LNT_COMMIT:0:12})"
-if [[ ! -d "${LNT}/drivers/usb/winusb" ]]; then
+if [[ ! -d "${LNT}/drivers/network/ndis" ]]; then
     [[ -d "${LNT}/.git" ]] || git clone -q --filter=blob:none --no-checkout https://github.com/LiberNT/LiberNT.git "${LNT}"
     git -C "${LNT}" sparse-checkout set sdk/include sdk/lib/drivers sdk/lib/pseh sdk/tools/hpp \
-        drivers/usb/winusb drivers/usb/usbccgp drivers/hid/hidusb dll/win32/winusb
+        drivers/usb/winusb drivers/usb/usbccgp drivers/hid/hidusb dll/win32/winusb \
+        drivers/network/ndis drivers/ksfilter/ks drivers/wdm/audio/backpln
     git -C "${LNT}" checkout -q "${LNT_COMMIT}"
 fi
 
@@ -43,10 +48,10 @@ gcc -O1 -o "${GEN}/hpp" "${LNT}/sdk/tools/hpp/hpp.c"
 
 I="${LNT}/sdk/include"
 INC=(-I"${GEN}/ddk" -I"${GEN}/mc" -I"${GEN}/psdk" -I"$I/ddk" -I"$I/psdk" -I"$I/crt" -I"$I/vcruntime" -I"$I"
-     -I"${LNT}/sdk/lib/pseh/include" -I"$I/ndk" -I"$I/libernt")
+     -I"${LNT}/sdk/lib/pseh/include" -I"$I/ndk" -I"$I/libernt" -I"$I/reactos" -I"$I/dxsdk")
 DEFS=(-D_AMD64_ -D_M_AMD64 -D_WIN64 -DWIN32 -D_WINDOWS -D_NTDRIVER_ -D_KERNEL_MODE -DNTDDI_VERSION=0x0A00000C
       -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -D__REACTOS__ -DUNICODE -D_UNICODE -D_NTSYSTEM_
-      -DMANUALLY_INITIATED_CRASH=0xE2)
+      -DMANUALLY_INITIATED_CRASH=0xE2 -DBUGCODE_ID_DRIVER=0xAC)
 FLAGS=(-nostdinc -O2 -mno-red-zone -fno-builtin -fno-strict-aliasing -fms-extensions -fshort-wchar
        -Wno-attributes -Wno-unknown-pragmas -Wno-write-strings -Wno-switch -Wno-multichar)
 LDFLAGS=(-shared -nostdlib -Wl,--subsystem,native -Wl,--disable-runtime-pseudo-reloc -Wl,--disable-auto-import
@@ -67,5 +72,31 @@ build() { # dir name libs...
 build usb/winusb winusb -lntoskrnl -lhal -lusbd
 build usb/usbccgp usbccgp -lntoskrnl -lhal -lusbd
 build hid/hidusb hidusb -lhidclass -lntoskrnl -lusbd -lhal
+
+# Libraries other drivers link against: built as drivers (not _NTSYSTEM_) with their exports.
+def_from_spec() { # spec module > .def
+    echo "LIBRARY $2"; echo EXPORTS
+    grep -v '^#\|^\s*$' "$1" | sed -E 's/^@ +(stdcall|cdecl|fastcall|extern)( +-[a-z_=0-9,-]+)* +([A-Za-z0-9_]+).*/\3/' \
+        | grep -E '^[A-Za-z_][A-Za-z0-9_]*$'
+}
+library() { # srcdir name spec entry extra-flags...
+    local src="$1" name="$2" spec="$3" entry="$4"; shift 4
+    for f in "$src"/*.c; do
+        $CC -c "${FLAGS[@]}" "${DEFS[@]}" "$@" "${INC[@]}" -I"$src" -o "${OBJ}/${name}_$(basename "$f").o" "$f"
+    done
+    def_from_spec "$spec" "${name}.sys" > "${OBJ}/${name}.def"
+    $CC "${LDFLAGS[@]/--entry,DriverEntry/--entry,$entry}" -o "${OUT}/${name}.sys" "${OBJ}/${name}"_*.o \
+        "${OBJ}/kcompat.o" "${OBJ}/${name}.def" -lntoskrnl -lhal -lgcc
+    echo "  ${name}.sys"
+}
+# object.c is not part of LiberNT's ndis build (NDIS 6 generic objects).
+mkdir -p "${OBJ}/ndis-src" && cp "${LNT}"/drivers/network/ndis/ndis/*.c "${OBJ}/ndis-src/" && rm -f "${OBJ}/ndis-src/object.c"
+library "${OBJ}/ndis-src" ndis "${LNT}/drivers/network/ndis/ndis.spec" DriverEntry -U_NTSYSTEM_ \
+    -I"${LNT}/drivers/network/ndis/include" -I"${LNT}/drivers/network/ndis/ndis" -DNDIS_WRAPPER -DNDIS51 \
+    -DNDIS51_MINIPORT -DNDIS_MINIPORT_DRIVER -DNDIS_LEGACY_DRIVER=1 -DNDIS_LEGACY_MINIPORT=1 -DNDIS_LEGACY_PROTOCOL=1
+library "${LNT}/drivers/ksfilter/ks" ks "${LNT}/drivers/ksfilter/ks/ks.spec" 0 -U_NTSYSTEM_ -DBUILDING_KS -D_COMDDK_
+if ! command -v x86_64-w64-mingw32-g++ >/dev/null; then
+    echo "  ! x86_64-w64-mingw32-g++ missing (g++-mingw-w64): portcls.sys not built"
+fi
 cp "${ROOT_DIR}"/os-builder/windows-drivers/*.inf "${OUT}/"
 ls -la "${OUT}"
