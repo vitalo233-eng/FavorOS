@@ -468,7 +468,7 @@ pub fn generate_xrdp_ini(cfg: &RemoteAccessConfig) -> String {
          \n\
          [Channels]\n\
          rdpdr=false\n\
-         rdpsnd=false\n\
+         rdpsnd=true\n\
          drdynvc=true\n\
          cliprdr=true\n\
          rail=false\n\
@@ -480,7 +480,8 @@ pub fn generate_xrdp_ini(cfg: &RemoteAccessConfig) -> String {
          ip=127.0.0.1\n\
          port={RDP_BRIDGE_PORT}\n\
          username=na\n\
-         password={pw_mode}\n",
+         password={pw_mode}\n\
+         chansrvport=/run/xrdp/sockdir/0/xrdp_chansrv_socket_50\n",
         cfg.rdp_port
     )
 }

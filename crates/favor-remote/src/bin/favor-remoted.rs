@@ -37,6 +37,104 @@ struct Session {
     child: Child,
     port: u16,
     token: String,
+    /// Sound server of the session (PipeWire, WirePlumber, Pulse, xrdp output module).
+    audio: Vec<Child>,
+}
+
+const CHANSRV: &str = "/usr/sbin/xrdp-chansrv";
+/// xrdp channel helper (sound, clipboard) for the virtual display number 50; xrdp reaches it
+/// through `chansrvport` in its config, sound modules through its audio socket.
+const XRDP_SOCKET_PATH: &str = "/run/xrdp/sockdir";
+const CHANSRV_DISPLAY: &str = ":50";
+
+fn ensure_chansrv(slot: &mut Option<Child>) {
+    if slot.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) || !Path::new(CHANSRV).exists() {
+        return;
+    }
+    // chansrv expects its socket dir from sesman, which FavorOS does not run.
+    let dir = format!("{XRDP_SOCKET_PATH}/0");
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::set_permissions(XRDP_SOCKET_PATH, fs::Permissions::from_mode(0o1777));
+    let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o755));
+    let mut c = Command::new(CHANSRV);
+    c.env("DISPLAY", CHANSRV_DISPLAY)
+        .env("XRDP_SOCKET_PATH", XRDP_SOCKET_PATH)
+        .env("CHANSRV_LOG_PATH", "/run/xrdp")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    *slot = c.spawn().ok();
+}
+
+/// Own sound server for a remote session in `runtime`, playing into the RDP viewer.
+fn start_session_audio(runtime: &Path) -> Vec<Child> {
+    let mut out = Vec::new();
+    if !Path::new("/usr/bin/pipewire").exists() {
+        return out;
+    }
+    // WirePlumber here must leave the real sound cards to the local desktop.
+    let conf = runtime.join("config/wireplumber/wireplumber.conf.d");
+    let _ = fs::create_dir_all(&conf);
+    let _ = fs::write(
+        conf.join("50-remote-session.conf"),
+        "wireplumber.profiles = {\n  main = {\n    monitor.alsa = disabled\n    monitor.alsa-midi = disabled\n    \
+         monitor.bluez = disabled\n    monitor.bluez-midi = disabled\n    monitor.v4l2 = disabled\n    monitor.libcamera = disabled\n  }\n}\n",
+    );
+    let spawn = |prog: &str, args: &[&str]| -> Option<Child> {
+        if !Path::new(prog).exists() {
+            return None;
+        }
+        Command::new(prog)
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+            .env("HOME", "/root")
+            .env("XDG_RUNTIME_DIR", runtime)
+            .env("XDG_CONFIG_HOME", runtime.join("config"))
+            .env("XRDP_SESSION", "1")
+            .env("XRDP_SOCKET_PATH", XRDP_SOCKET_PATH)
+            .env("DISPLAY", CHANSRV_DISPLAY)
+            .env("PIPEWIRE_LOG_SYSTEMD", "false")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()
+    };
+    out.extend(spawn("/usr/bin/pipewire", &[]));
+    thread::sleep(Duration::from_millis(400));
+    out.extend(spawn("/usr/bin/wireplumber", &[]));
+    out.extend(spawn("/usr/bin/pipewire-pulse", &[]));
+    thread::sleep(Duration::from_millis(400));
+    // The xrdp sink lives in this pw-cli process (-m), which keeps running.
+    out.extend(spawn(
+        "/usr/bin/pw-cli",
+        &["-m", "load-module", "libpipewire-module-xrdp", "sink.node.latency=2048", "sink.stream.props={node.name=xrdp-sink}"],
+    ));
+    // The session's programs run as the person: let them reach the sound sockets.
+    let rt = runtime.to_path_buf();
+    thread::spawn(move || {
+        for _ in 0..50 {
+            let pw = rt.join("pipewire-0");
+            let pulse = rt.join("pulse/native");
+            if pw.exists() && pulse.exists() {
+                let _ = fs::set_permissions(&pw, fs::Permissions::from_mode(0o666));
+                let _ = fs::set_permissions(rt.join("pulse"), fs::Permissions::from_mode(0o711));
+                let _ = fs::set_permissions(&pulse, fs::Permissions::from_mode(0o666));
+                return;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+    });
+    out
+}
+
+fn stop_children(children: &mut Vec<Child>) {
+    for c in children.iter_mut() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    children.clear();
 }
 
 static SESSIONS: Mutex<Option<HashMap<String, Session>>> = Mutex::new(None);
@@ -69,8 +167,12 @@ fn main() {
     let cfg_path = favor_config::favor_root().join("system").join("favor-remote.toml");
     let mut vnc: Option<(u16, Arc<AtomicBool>)> = None;
     let mut rdp: Option<Arc<AtomicBool>> = None;
+    let mut chansrv: Option<Child> = None;
     loop {
         reap_sessions();
+        if rdp.is_some() {
+            ensure_chansrv(&mut chansrv);
+        }
         let cfg = RemoteVncConfig::load_from_path(&cfg_path);
         if vnc.as_ref().is_some_and(|(p, _)| !cfg.vnc_enabled || *p != cfg.vnc_port) {
             if let Some((_, stop)) = vnc.take() {
@@ -88,6 +190,10 @@ fn main() {
             rdp = listen(&[format!("127.0.0.1:{RDP_BRIDGE_PORT}"), format!("[::1]:{RDP_BRIDGE_PORT}")]);
         }
         if !cfg.vnc_enabled && !cfg.rdp_enabled {
+            if let Some(mut c) = chansrv.take() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
             stop_all_sessions();
             let _ = fs::remove_file(PID_FILE);
             return;
@@ -450,10 +556,14 @@ fn open_desktop_for(login: &str) -> Res<Desktop> {
             let safe: String = login.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
             let runtime = Path::new(RUN_DIR).join(format!("session-{safe}"));
             let mut c = comp_command(&runtime, port, &token, &format!("/var/log/favor-remote-{safe}.log"));
-            c.env("FAVOR_SESSION_USER", login).stdout(Stdio::null());
+            let audio = start_session_audio(&runtime);
+            c.env("FAVOR_SESSION_USER", login)
+                .env("PIPEWIRE_REMOTE", runtime.join("pipewire-0"))
+                .env("PULSE_SERVER", format!("unix:{}", runtime.join("pulse/native").display()))
+                .stdout(Stdio::null());
             let child = io(c.spawn())?;
             log(&format!("started a desktop for {login} (pid {})", child.id()));
-            map.insert(login.to_string(), Session { child, port, token });
+            map.insert(login.to_string(), Session { child, port, token, audio });
         }
         let s = &map[login];
         (s.port, s.token.clone())
@@ -468,6 +578,7 @@ fn reap_sessions() {
             let alive = matches!(s.child.try_wait(), Ok(None));
             if !alive {
                 log(&format!("desktop of {login} ended"));
+                stop_children(&mut s.audio);
             }
             alive
         });
@@ -480,6 +591,7 @@ fn stop_all_sessions() {
         for (_, mut s) in map.drain() {
             let _ = s.child.kill();
             let _ = s.child.wait();
+            stop_children(&mut s.audio);
         }
     }
 }

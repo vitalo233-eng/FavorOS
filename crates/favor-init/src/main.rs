@@ -2183,7 +2183,7 @@ fn init_remote_services(favor_root: &Path) {
              \n\
              [Channels]\n\
              rdpdr=false\n\
-             rdpsnd=false\n\
+             rdpsnd=true\n\
              drdynvc=true\n\
              cliprdr=true\n\
              rail=false\n\
@@ -2195,7 +2195,8 @@ fn init_remote_services(favor_root: &Path) {
              ip=127.0.0.1\n\
              port=5901\n\
              username=na\n\
-             password={pw_mode}\n"
+             password={pw_mode}\n\
+         chansrvport=/run/xrdp/sockdir/0/xrdp_chansrv_socket_50\n"
         );
         let _ = fs::create_dir_all("/run/xrdp");
         let _ = fs::write("/run/favor-xrdp.ini", ini);

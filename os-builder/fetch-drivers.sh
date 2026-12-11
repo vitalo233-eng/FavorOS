@@ -21,6 +21,7 @@ PKGS=(
     libtomcrypt1
     libtommath1
     xrdp
+    libpipewire-0.3-modules-xrdp
     fonts-jetbrains-mono
     nvidia-kernel-source-620-open
     nvidia-firmware-620-620.73.04

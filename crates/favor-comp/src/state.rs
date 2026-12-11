@@ -1239,9 +1239,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
         }
-        if let Err(err) = s.save(&root) {
-            warn!(%err, "user switch: settings not saved");
-        }
+        // Everyone has their own settings file: the next session loads the new person's.
+        let _ = s;
         if let Err(err) = users::set_session_login(&root, login.as_deref()) {
             warn!(%err, "user switch: session-user not written");
             self.unlock_builtin_session();
@@ -3262,7 +3261,7 @@ fn is_watched_config_file(name: &OsStr) -> bool {
     matches!(
         name.to_str(),
         Some("favor.toml" | "input.conf" | "shortcuts.conf" | "favor-remote.toml")
-    )
+    ) || name.to_str().is_some_and(|n| n.starts_with("favor-user-") && n.ends_with(".toml"))
 }
 
 /// Non-blocking inotify watcher on the `system/` config directory (zero idle wakeups).

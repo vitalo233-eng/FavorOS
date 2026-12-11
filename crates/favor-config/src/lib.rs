@@ -61,9 +61,29 @@ pub fn session_account_for(passwd: &Path, login: Option<&str>) -> Option<(String
     text.lines().filter_map(parse).find(|a| a.1 == SESSION_UID)
 }
 
-/// Path of the settings file under `root`.
+/// Path of the settings file under `root`: the session person's own file once it exists,
+/// else the shared one (`system/favor.toml`, the starting point for everyone).
 pub fn settings_path(root: &Path) -> PathBuf {
-    root.join("system").join("favor.toml")
+    match user_settings_path(root) {
+        Some(p) if p.exists() => p,
+        _ => root.join("system").join("favor.toml"),
+    }
+}
+
+/// Where the session person's settings are saved: `system/favor-user-<login>.toml`.
+/// Only for the real data root (tests and tools on another root keep the shared file).
+pub fn user_settings_path(root: &Path) -> Option<PathBuf> {
+    if root != favor_root() {
+        return None;
+    }
+    let login = session_account()?.0;
+    let safe = users::safe_path_component(&login);
+    (!safe.is_empty()).then(|| root.join("system").join(format!("favor-user-{safe}.toml")))
+}
+
+/// Path the settings are written to (the person's own file when there is a session person).
+fn settings_write_path(root: &Path) -> PathBuf {
+    user_settings_path(root).unwrap_or_else(|| root.join("system").join("favor.toml"))
 }
 
 /// Home directory of the active desktop user (prefers `$HOME` unless it is `/root`
@@ -1408,14 +1428,31 @@ impl Settings {
     }
 
     pub fn load(root: &Path) -> Self {
-        std::fs::read_to_string(settings_path(root))
+        let own = user_settings_path(root);
+        let mut s = std::fs::read_to_string(settings_path(root))
             .map(|s| Self::from_toml(&s))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // First time for this person: start from the shared settings, with their own name.
+        if let Some(own) = own.filter(|p| !p.exists()) {
+            let login = own
+                .file_stem()
+                .and_then(|n| n.to_str())
+                .and_then(|n| n.strip_prefix("favor-user-"))
+                .unwrap_or_default()
+                .to_string();
+            if login != users::primary_login(root) {
+                if let Some(a) = users::load(root).into_iter().find(|a| a.login == login) {
+                    s.session.user_name = a.name;
+                    s.session.live_avatar = a.live_avatar;
+                }
+            }
+        }
+        s
     }
 
     /// Saves atomically (write temp file, then rename over the old one).
     pub fn save(&self, root: &Path) -> std::io::Result<()> {
-        let path = settings_path(root);
+        let path = settings_write_path(root);
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -1433,7 +1470,7 @@ pub struct Watcher {
 
 impl Watcher {
     pub fn new(root: &Path) -> Self {
-        let path = settings_path(root);
+        let path = settings_write_path(root);
         let stamp = Self::stamp_of(&path);
         Self { path, stamp }
     }

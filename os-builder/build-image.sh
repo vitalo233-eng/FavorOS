@@ -47,11 +47,11 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p favor-exec -p favor-init -p favor-fwcore -p favor-comp
 COMP_BIN="${ROOT_DIR}/target/release/favor-comp"
 # New FavorOS apps (Slint): Settings, Firewall, App Store, installer.
-FAVOR_APPS=(favor-svc favor-box favor-pkg favor-tray favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal)
+FAVOR_APPS=(favor-svc favor-box favor-pkg favor-tray favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal favor-remote)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${FAVOR_APPS[@]}") \
     || echo "  ! some FavorOS apps did not build"
 FAVOR_APP_BINS=()
-for app in "${FAVOR_APPS[@]}" favor-picker; do
+for app in "${FAVOR_APPS[@]}" favor-picker favor-remoted; do
     [[ -f "${ROOT_DIR}/target/release/${app}" ]] && FAVOR_APP_BINS+=("${ROOT_DIR}/target/release/${app}")
 done
 SEATD_BIN="$(which seatd 2>/dev/null || true)"
@@ -1066,6 +1066,18 @@ if [[ -f "${EXTRA_DRIVERS}/usr/sbin/xrdp" ]]; then
         cp -L "${EXTRA_DRIVERS}/usr/bin/xrdp-keygen" "${ROOTFS_DIR}/usr/bin/xrdp-keygen"
         chmod 0755 "${ROOTFS_DIR}/usr/bin/xrdp-keygen"
         REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/bin/xrdp-keygen")
+    fi
+    # Channel helper (sound, clipboard) and PipeWire's xrdp sound module: remote sessions
+    # play into the RDP viewer.
+    if [[ -f "${EXTRA_DRIVERS}/usr/sbin/xrdp-chansrv" ]]; then
+        cp -L "${EXTRA_DRIVERS}/usr/sbin/xrdp-chansrv" "${ROOTFS_DIR}/usr/sbin/xrdp-chansrv"
+        chmod 0755 "${ROOTFS_DIR}/usr/sbin/xrdp-chansrv"
+        REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/sbin/xrdp-chansrv")
+    fi
+    PW_XRDP="${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/pipewire-0.3/libpipewire-module-xrdp.so"
+    if [[ -f "$PW_XRDP" ]]; then
+        mkdir -p "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/pipewire-0.3"
+        cp -L "$PW_XRDP" "${ROOTFS_DIR}/usr/lib/x86_64-linux-gnu/pipewire-0.3/"
     fi
     for xso in "${EXTRA_DRIVERS}/usr/lib/x86_64-linux-gnu/xrdp"/*.so*; do
         [[ -e "$xso" ]] || continue

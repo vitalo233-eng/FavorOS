@@ -368,8 +368,9 @@ fn user_env(u: &SessionUser) -> Vec<(String, String)> {
         ("LOGNAME".to_string(), u.name.clone()),
         ("XDG_RUNTIME_DIR".to_string(), rt.clone()),
         ("DBUS_SESSION_BUS_ADDRESS".to_string(), format!("unix:path={rt}/bus")),
-        ("PULSE_SERVER".to_string(), "unix:/run/user/0/pulse/native".to_string()),
-        ("PIPEWIRE_REMOTE".to_string(), "/run/user/0/pipewire-0".to_string()),
+        // A remote desktop session has its own sound server (sent to the viewer).
+        ("PULSE_SERVER".to_string(), std::env::var("PULSE_SERVER").unwrap_or_else(|_| "unix:/run/user/0/pulse/native".to_string())),
+        ("PIPEWIRE_REMOTE".to_string(), std::env::var("PIPEWIRE_REMOTE").unwrap_or_else(|_| "/run/user/0/pipewire-0".to_string())),
     ];
     // Started outside the session (services, consoles): the system language, and the X server
     // the compositor runs for X11 programs (Wine uses X11 by default).
