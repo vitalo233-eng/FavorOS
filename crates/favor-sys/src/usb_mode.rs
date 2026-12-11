@@ -112,6 +112,18 @@ fn device_node_access(sys_root: &Path, sys_name: &str, windows: bool) {
     }
 }
 
+/// `/dev/uhid`: Wine's hidclass.sys shows HID devices run by Windows drivers to the system through
+/// it (Wine patch 0007). Open while a device is in Windows mode, root only otherwise.
+fn uhid_access(any_windows: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if any_windows { 0o666 } else { 0o600 };
+    if fs::metadata(UHID).is_ok_and(|m| m.permissions().mode() & 0o777 != mode) {
+        let _ = fs::set_permissions(UHID, fs::Permissions::from_mode(mode));
+    }
+}
+
+const UHID: &str = "/dev/uhid";
+
 /// Brings every connected device into its wanted mode. Returns the devices that changed.
 pub fn sync(devices: &Devices) -> Vec<Change> {
     sync_in(Path::new(SYS_USB), devices)
@@ -124,6 +136,7 @@ fn sync_in(sys_root: &Path, devices: &Devices) -> Vec<Change> {
         let _ = fs::write(USERSPACE_IDS, &ids);
     }
     let mut changes = Vec::new();
+    let mut any_windows = false;
     for d in list_devices(sys_root) {
         let want = if fallen_back(&fb, &d) {
             DriverStyle::Linux
@@ -131,6 +144,7 @@ fn sync_in(sys_root: &Path, devices: &Devices) -> Vec<Change> {
             devices.driver_for(d.vendor_id, d.product_id, &d.serial)
         };
         let mut changed = false;
+        any_windows |= want == DriverStyle::Windows;
         device_node_access(sys_root, &d.sys_name, want == DriverStyle::Windows);
         for iface in interfaces(sys_root, &d.sys_name) {
             let name = iface.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
@@ -164,6 +178,9 @@ fn sync_in(sys_root: &Path, devices: &Devices) -> Vec<Change> {
         if changed {
             changes.push(Change { sys_name: d.sys_name.clone(), to: want });
         }
+    }
+    if sys_root == Path::new(SYS_USB) {
+        uhid_access(any_windows);
     }
     changes
 }

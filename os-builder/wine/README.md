@@ -21,6 +21,7 @@ It installs into `build/wine-favor/opt/wine-stable` (the same place as WineHQ's 
 | `patches/0004-wineusb-favoros-usb-devices` — USB bus for Windows drivers: only devices set to Windows mode in Settings (`usbcore.userspace_ids` / `driver_override`), interfaces claimed, every control request (standard, class, vendor, raw `CONTROL_TRANSFER[_EX]`), isochronous transfers, interface/alternate setting selection, port status/reset/cycle | FavorOS | LGPL-2.1-or-later |
 | `patches/0005-winusb-libernt-library` — WinUSB library (Wine: stub) talking to `winusb.sys` of the standard driver set: pipes, policies, control and isochronous transfers, alternate settings | LiberNT `dll/win32/winusb` + `sdk/include/psdk/winusb*.h` | GPL-3.0-or-later |
 | `patches/0006-ntoskrnl-usb-driver-helpers` — `IoBuildPartialMdl`, `IoForwardIrpSynchronously`, `IoInvalidateDeviceState` (Wine: stubs), used by usbccgp.sys and hidusb.sys | FavorOS | LGPL-2.1-or-later |
+| `patches/0007-hidclass-uhid-bridge` — HID devices on the wineusb bus (Windows mode) also go to `/dev/uhid`, so the whole system sees them; output/feature reports from Linux go back to the Windows minidriver; winebus.sys skips them (`HID_PHYS=favor-windows-driver`) | FavorOS | LGPL-2.1-or-later |
 | `patches/0001-ntdll-server-file-process-ids` — which processes hold a file open (`FileProcessIdsUsingFileInformation`, used by the Restart Manager and installers) | FavorOS | LGPL-2.1-or-later |
 
 Wine's LGPL allows combining with GPL-3.0 code; the DLLs taken from LiberNT stay GPL-3.0-or-later
