@@ -9,6 +9,13 @@ REPO="${FAVOR_VERSION_REPO:-$ROOT_DIR}"
 . <(grep -E '^FAVOR_(VERSION|RELEASE_NAME)=' "$ROOT_DIR/release.env")
 export FAVOR_VERSION FAVOR_RELEASE_NAME
 echo "== FavorOS ${FAVOR_VERSION} ${FAVOR_RELEASE_NAME}"
+# The kernel is built separately; rebuild it when one of its patches is newer than the kernel
+# (0.6.22-0.6.24 shipped a kernel without kernel-patches/0001).
+KERNEL="$ROOT_DIR/build/vmlinuz-favoros"
+if [[ ! -f "$KERNEL" || -n "$(find "$ROOT_DIR/os-builder/kernel-patches" -name '*.patch' -newer "$KERNEL" 2>/dev/null)" ]]; then
+    echo "== kernel patches changed: rebuilding the kernel"
+    "$ROOT_DIR/os-builder/fetch-and-build-kernel.sh"
+fi
 "$ROOT_DIR/os-builder/build-image.sh"
 "$ROOT_DIR/os-builder/build-iso.sh"
 if git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1; then
