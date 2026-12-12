@@ -1,6 +1,7 @@
 //! Library interface for FavorOS execution planner and failure diagnostics.
 
 pub mod audio_bridge;
+pub mod autorun_sync;
 pub mod fixer;
 pub mod menu_sync;
 pub mod msix;

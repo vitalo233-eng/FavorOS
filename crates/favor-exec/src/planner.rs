@@ -243,25 +243,30 @@ pub fn build_execution_plan(
         .clone()
         .unwrap_or_else(|| target_path.to_string_lossy().into_owned());
 
+    let converted_args: Vec<String> = user_args
+        .iter()
+        .map(|a| convert_user_arg(sysroot, a))
+        .collect();
+
     match target_kind {
         TargetKind::Executable | TargetKind::MsixPackage => {
             argv.push(target_arg);
             if let Some(ref prof) = profile {
                 argv.extend(prof.extra_args.clone());
             }
-            argv.extend(user_args.iter().cloned());
+            argv.extend(converted_args);
         }
         TargetKind::MsiInstaller => {
             argv.push("msiexec".into());
             argv.push("/i".into());
             argv.push(target_arg);
-            argv.extend(user_args.iter().cloned());
+            argv.extend(converted_args);
         }
         TargetKind::BatchScript => {
             argv.push("cmd".into());
             argv.push("/c".into());
             argv.push(target_arg);
-            argv.extend(user_args.iter().cloned());
+            argv.extend(converted_args);
         }
         TargetKind::Shortcut => {
             argv.push("start".into());
@@ -318,6 +323,41 @@ pub fn diagnose_failure(stderr: &str) -> Vec<String> {
     hints.sort();
     hints.dedup();
     hints
+}
+
+/// Converts a Linux file path (or `file://` URI) passed as an argument to a Windows program
+/// into a Windows path (`C:\...` when inside `drive_c`, else `Z:\...`), leaving flags like
+/// `/S`, `/quiet`, `--fullscreen`, URLs, and existing Windows paths untouched.
+pub fn convert_user_arg(sysroot: &WinSysroot, arg: &str) -> String {
+    let candidate = if let Some(rest) = arg.strip_prefix("file://") {
+        rest.replace("%20", " ")
+    } else if arg.starts_with('/') {
+        let p = Path::new(arg);
+        // Distinguish real Unix paths from Windows `/flag` switches (e.g. `/S`, `/quiet`, `/tray`).
+        let looks_unix_dir = arg.starts_with("/home/")
+            || arg.starts_with("/mnt/")
+            || arg.starts_with("/media/")
+            || arg.starts_with("/tmp/")
+            || arg.starts_with("/var/")
+            || arg.starts_with("/run/")
+            || arg.starts_with("/opt/");
+        if p.exists() || looks_unix_dir {
+            arg.to_string()
+        } else {
+            return arg.to_string();
+        }
+    } else {
+        return arg.to_string();
+    };
+
+    let path = Path::new(&candidate);
+    if let Some(win) = sysroot.linux_to_win(path) {
+        return win;
+    }
+    if candidate.starts_with('/') {
+        return format!("Z:{}", candidate.replace('/', "\\"));
+    }
+    arg.to_string()
 }
 
 fn looks_like_windows_path(s: &str) -> bool {
@@ -459,5 +499,33 @@ mod tests {
         assert_eq!(prof.graphics_backend, GraphicsBackend::WineD3d);
         assert!(!prof.dll_overrides.contains_key("d3d11"));
         assert!(!prof.dll_overrides.contains_key("dxgi"));
+    }
+
+    #[test]
+    fn converts_linux_file_args_to_windows_paths_and_preserves_flags() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sys = WinSysroot::new(tmp.path().join("favoros"), "User");
+        sys.initialize().unwrap();
+        let doc = sys.drive_c().join("Users/User/Documents/song.flp");
+        fs::create_dir_all(doc.parent().unwrap()).unwrap();
+        fs::write(&doc, b"FLP").unwrap();
+
+        assert_eq!(
+            convert_user_arg(&sys, doc.to_str().unwrap()),
+            r"C:\Users\User\Documents\song.flp"
+        );
+        assert_eq!(
+            convert_user_arg(&sys, "/home/user/project/file.psd"),
+            r"Z:\home\user\project\file.psd"
+        );
+        assert_eq!(
+            convert_user_arg(&sys, "file:///home/user/my%20file.txt"),
+            r"Z:\home\user\my file.txt"
+        );
+        // Windows flags and URLs must stay intact.
+        assert_eq!(convert_user_arg(&sys, "/S"), "/S");
+        assert_eq!(convert_user_arg(&sys, "/quiet"), "/quiet");
+        assert_eq!(convert_user_arg(&sys, "--fullscreen"), "--fullscreen");
+        assert_eq!(convert_user_arg(&sys, "https://example.com"), "https://example.com");
     }
 }

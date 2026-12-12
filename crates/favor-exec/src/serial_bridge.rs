@@ -402,6 +402,10 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
     }
     kernel_libraries(runtime, prefix);
     crate::theme_sync::sync_if_changed(runtime, prefix);
+    if let Some(root) = prefix.parent() {
+        let sys = favor_sysroot::WinSysroot::new(root, "User");
+        let _ = crate::autorun_sync::sync_autorun(&sys);
+    }
     let mut bridges: HashMap<String, Bridge> = HashMap::new();
     let mut printer_ports = Vec::new();
     let mut nets: HashMap<String, crate::net_bridge::NetBridge> = HashMap::new();

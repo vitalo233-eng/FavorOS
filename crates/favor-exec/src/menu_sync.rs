@@ -192,7 +192,9 @@ pub fn sync_start_menu(sysroot: &WinSysroot) -> SyncReport {
         desktop_dirs.push(default_win_desktop);
     }
 
-    sync_start_menu_to(sysroot, &apps_dir, &icons_dir, &desktop_dirs)
+    let report = sync_start_menu_to(sysroot, &apps_dir, &icons_dir, &desktop_dirs);
+    let _ = crate::autorun_sync::sync_autorun(sysroot);
+    report
 }
 
 /// Testable core synchronization routine operating on explicit directories.
@@ -209,6 +211,7 @@ pub fn sync_start_menu_to(
     chown_if_root(icons_dir);
 
     let entries = sysroot.scan_start_menu_programs();
+    let exe_mimes = crate::autorun_sync::extract_exe_mime_types(&sysroot.wine_prefix());
     let mut keep_desktops: HashSet<String> = HashSet::new();
     let mut keep_icons: HashSet<String> = HashSet::new();
     let mut used_slugs: HashSet<String> = HashSet::new();
@@ -294,17 +297,27 @@ pub fn sync_start_menu_to(
             .unwrap_or_default();
 
         let exec_target = entry.path.to_string_lossy();
+        let mimes = exe_mimes.get(&wm_class);
+        let exec_line = if mimes.is_some_and(|m| !m.is_empty()) {
+            format!("favor-win {} %f", escape_desktop_exec_arg(&exec_target))
+        } else {
+            format!("favor-win {}", escape_desktop_exec_arg(&exec_target))
+        };
         let mut desktop_body = format!(
             "[Desktop Entry]\n\
              Type=Application\n\
              Name={}\n\
-             Exec=favor-win {}\n\
+             Exec={}\n\
              Icon={}\n\
              Categories=Windows;\n",
             sanitize_desktop_value(&entry.name),
-            escape_desktop_exec_arg(&exec_target),
+            exec_line,
             sanitize_desktop_value(&icon_field),
         );
+        if let Some(mset) = mimes.filter(|m| !m.is_empty()) {
+            let joined: Vec<&str> = mset.iter().map(String::as_str).collect();
+            desktop_body.push_str(&format!("MimeType={};\n", joined.join(";")));
+        }
         if !wm_class.is_empty() {
             desktop_body.push_str(&format!("StartupWMClass={wm_class}\n"));
         }
