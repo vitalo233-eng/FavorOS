@@ -237,12 +237,13 @@ cp "${ROOT_DIR}"/crates/favor-wallpaper/images/*.jpg "${ROOTFS_DIR}/usr/share/fa
 if [[ ! -f "${BUILD_DIR}/windows-drivers/usbaudio.sys" ]] && command -v x86_64-w64-mingw32-gcc >/dev/null; then
     BUILD_DIR="${BUILD_DIR}" "${ROOT_DIR}/os-builder/build-std-drivers.sh" >/dev/null
 fi
-if [[ ! -f "${BUILD_DIR}/kmdf/wdf01000.sys" ]] && command -v x86_64-w64-mingw32-g++ >/dev/null; then
+if [[ ! -f "${BUILD_DIR}/kmdf/wdf01000.sys" || ! -f "${BUILD_DIR}/kmdf/wpdmtp.sys" || ! -f "${BUILD_DIR}/kmdf/bthusb.sys" ]] && command -v x86_64-w64-mingw32-g++ >/dev/null; then
     BUILD_DIR="${BUILD_DIR}" "${ROOT_DIR}/os-builder/build-kmdf.sh" >/dev/null
 fi
 if [[ -f "${BUILD_DIR}/windows-drivers/winusb.sys" ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/favor/windows-drivers"
     cp "${BUILD_DIR}"/windows-drivers/*.{sys,inf} "${ROOTFS_DIR}/usr/share/favor/windows-drivers/"
+    cp "${ROOT_DIR}"/os-builder/windows-drivers/*.inf "${ROOTFS_DIR}/usr/share/favor/windows-drivers/" 2>/dev/null || true
     cp "${BUILD_DIR}"/kmdf/*.sys "${ROOTFS_DIR}/usr/share/favor/windows-drivers/" 2>/dev/null || true
 else
     echo "  ! standard Windows drivers not built (gcc-mingw-w64 missing)"

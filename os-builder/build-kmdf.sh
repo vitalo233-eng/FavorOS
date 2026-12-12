@@ -22,10 +22,11 @@ CXX=x86_64-w64-mingw32-g++
 command -v "$CC" >/dev/null || { echo "ERROR: $CC missing (gcc-mingw-w64)"; exit 1; }
 
 echo "[1/4] LiberNT sources (${LNT_COMMIT:0:12})"
-if [[ ! -d "${LNT}/sdk/lib/drivers/wdf" || ! -d "${LNT}/drivers/usb/wpdmtp" ]]; then
+if [[ ! -d "${LNT}/sdk/lib/drivers/wdf" || ! -d "${LNT}/drivers/usb/wpdmtp" || ! -d "${LNT}/drivers/bluetooth/bthusb" || ! -d "${LNT}/sdk/lib/drivers/rtkbtfw" ]]; then
     [[ -d "${LNT}/.git" ]] || git clone -q --filter=blob:none --no-checkout https://github.com/LiberNT/LiberNT.git "${LNT}"
     git -C "${LNT}" sparse-checkout set sdk/include sdk/lib/drivers/wdf sdk/lib/drivers/aux_klib \
-        sdk/lib/drivers/usbdex sdk/lib/drivers/wdmsec sdk/lib/pseh sdk/tools/hpp drivers/usb/wpdmtp
+        sdk/lib/drivers/usbdex sdk/lib/drivers/wdmsec sdk/lib/drivers/rtkbtfw sdk/lib/pseh \
+        sdk/tools/hpp drivers/usb/wpdmtp drivers/bluetooth/bthusb
     git -C "${LNT}" checkout -q "${LNT_COMMIT}"
 fi
 
@@ -175,14 +176,16 @@ EOF
         -L"${OBJ}" -lwdfldr -lntoskrnl_extra -lntoskrnl -lhal -lgcc
     echo "  wdf01000.sys"
 
-    # KMDF 1.33 client stub (wdfdriverentry) + MTP Android phone driver (wpdmtp.sys)
-    if [[ -d "${LNT}/drivers/usb/wpdmtp" ]]; then
+    # KMDF 1.33 client stub (wdfdriverentry) + MTP (wpdmtp.sys) and USB Bluetooth (bthusb.sys) drivers
+    if [[ -d "${LNT}/drivers/usb/wpdmtp" || -d "${LNT}/drivers/bluetooth/bthusb" ]]; then
         for f in classbind.c inittypes.c wdfdriverentry.c; do
             $CC -c "${FLAGS[@]}" "${WDF_DEFS[@]}" \
                 -DWDF_STUB -DWDF_STUB_VERSION=33 -D__WDF_MAJOR_VERSION=1 -D__WDF_MINOR_VERSION=33 -D__WDF_BUILD_NUMBER=0 \
                 -I"$W/shared/inc/private/common" -I"$W/kmdf/inc/private" "${INC[@]}" \
                 -o "${OBJ}/wdfentry_${f}.o" "$W/wdfdriverentry/$f"
         done
+    fi
+    if [[ -d "${LNT}/drivers/usb/wpdmtp" ]]; then
         for f in "${LNT}/drivers/usb/wpdmtp"/*.c; do
             $CC -c "${FLAGS[@]}" "${WDF_DEFS[@]}" "${INC[@]}" -I"${LNT}/drivers/usb/wpdmtp" \
                 -o "${OBJ}/wpdmtp_$(basename "$f").o" "$f"
@@ -191,6 +194,19 @@ EOF
             "${OBJ}"/wpdmtp_*.o "${OBJ}"/wdfentry_*.o "${OBJ}/pseh_dummy.o" "${OBJ}/kcompat.o" \
             -L"${OBJ}" -lwdfldr -lusbd -lntoskrnl_extra -lntoskrnl -lhal -lgcc
         echo "  wpdmtp.sys"
+    fi
+    if [[ -d "${LNT}/drivers/bluetooth/bthusb" && -d "${LNT}/sdk/lib/drivers/rtkbtfw" ]]; then
+        $CC -c "${FLAGS[@]}" "${WDF_DEFS[@]}" "${INC[@]}" -I"${LNT}/sdk/lib/drivers/rtkbtfw" \
+            -o "${OBJ}/rtkbtfw.o" "${LNT}/sdk/lib/drivers/rtkbtfw/rtkbtfw.c"
+        for f in "${LNT}/drivers/bluetooth/bthusb"/*.c; do
+            $CC -c "${FLAGS[@]}" "${WDF_DEFS[@]}" "${INC[@]}" \
+                -I"${LNT}/drivers/bluetooth/bthusb" -I"${LNT}/sdk/lib/drivers/rtkbtfw" \
+                -o "${OBJ}/bthusb_$(basename "$f").o" "$f"
+        done
+        $CC "${LDFLAGS[@]}" -Wl,--entry,FxDriverEntry -o "${OUT}/bthusb.sys" \
+            "${OBJ}"/bthusb_*.o "${OBJ}/rtkbtfw.o" "${OBJ}"/wdfentry_*.o "${OBJ}/pseh_dummy.o" "${OBJ}/kcompat.o" \
+            -L"${OBJ}" -lwdfldr -lusbd -lntoskrnl_extra -lntoskrnl -lhal -lgcc
+        echo "  bthusb.sys"
     fi
 fi
 ls -la "${OUT}"

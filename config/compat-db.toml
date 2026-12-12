@@ -75,3 +75,72 @@ match_imports = ["msvcr120.dll", "msvcp120.dll"]
 required_runtimes = ["vcredist-2013"]
 dll_overrides = { msvcr120 = "native,builtin", msvcp120 = "native,builtin" }
 
+[[app]]
+name = "Game Launchers (Steam / Epic / Battle.net / EA / Ubisoft)"
+match_exe = [
+    "steam.exe",
+    "epicgameslauncher.exe",
+    "battle.net.exe",
+    "battle.net launcher.exe",
+    "eadesktop.exe",
+    "upc.exe",
+    "ubisoftconnect.exe",
+    "galaxyclient.exe",
+]
+windows_version = "win10"
+graphics_backend = "dxvk"
+extra_args = ["--no-sandbox"]
+env = { DXVK_STATE_CACHE = "1", DXVK_LOG_LEVEL = "warn" }
+
+[[app]]
+name = "Digital Audio Workstations (FL Studio / Ableton / REAPER / Cubase)"
+match_exe = ["fl64.exe", "fl.exe", "ableton live*.exe", "reaper.exe", "cubase*.exe", "studio one.exe"]
+windows_version = "win11"
+env = { STAGING_RT_PRIORITY_SERVER = "60", PULSE_LATENCY_MSEC = "30" }
+
+[[app]]
+name = "Creative & Design Suites (Adobe / Affinity / Corel)"
+match_exe = [
+    "photoshop.exe",
+    "illustrator.exe",
+    "afterfx.exe",
+    "adobe premiere pro.exe",
+    "photo.exe",
+    "designer.exe",
+    "publisher.exe",
+    "coreldrw.exe",
+]
+windows_version = "win10"
+graphics_backend = "dxvk"
+
+[[app]]
+name = "Messaging & Electron Desktop Apps (Discord / Telegram / Slack / Zoom / VS Code)"
+match_exe = ["discord.exe", "telegram.exe", "slack.exe", "zoom.exe", "notion.exe", "obsidian.exe", "code.exe"]
+windows_version = "win11"
+extra_args = ["--no-sandbox"]
+
+[[app]]
+name = "1C:Enterprise & Smartcard Business Tools"
+match_exe = ["1cv8.exe", "1cv8c.exe", "1cv8s.exe", "1cestart.exe", "cpconfig.exe", "cptools.exe"]
+windows_version = "win10"
+dll_overrides = { winscard = "builtin" }
+
+[[app]]
+name = "Gaming Peripheral Utilities (Bloody / Logitech / Razer / Corsair / SteelSeries)"
+match_exe = [
+    "bloodyworkshop8.exe",
+    "bloody7.exe",
+    "lghub.exe",
+    "razer synapse*.exe",
+    "icue.exe",
+    "steelseriesgg.exe",
+]
+windows_version = "win10"
+use_wayland = false
+
+[[app]]
+name = "3D & Video Production (OBS / Blender / Unity / Unreal)"
+match_exe = ["obs64.exe", "blender.exe", "unity.exe", "unity hub.exe", "unrealeditor.exe"]
+windows_version = "win11"
+graphics_backend = "dxvk"
+

@@ -50,8 +50,8 @@ Windows-драйвера доступен всей системе, а не то�
   `SUBMIT_IDLE_NOTIFICATION` → «не поддерживается» (драйвер держит устройство включённым).
 - favor-sys: узел `/dev/bus/usb/BBB/DDD` устройства в Windows-режиме открыт (0666) — Wine работает
   от имени человека.
-- Осталось: счёт падений драйвера и возврат в Linux с уведомлением (`fall_back_to_linux` уже есть),
-  нулевое копирование буферов, сон устройства (selective suspend).
+- Счёт падений хоста драйверов (`DriverWatchdog` в `favor-sys/src/usb_mode.rs`, 3 падения `winedbg` / `winedevice.exe` за 60 с при живом `wineserver`) и автоматический возврат в Linux с уведомлением через `favor-ctl notify` реализованы в `favor-init`.
+- Осталось (оптимизации): нулевое копирование буферов, сон устройства (selective suspend).
 
 ## 58.4 — Выбор драйвера вручную — СДЕЛАНО
 - `favor-sys/src/usb_drivers.rs`: разбор INF (UTF-16/UTF-8, `[Strings]`, `[Manufacturer]` с

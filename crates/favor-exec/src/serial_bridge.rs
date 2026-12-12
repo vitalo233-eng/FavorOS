@@ -301,6 +301,7 @@ fn kernel_libraries(runtime: &Path, prefix: &Path) {
         ("usbasix.inf", "usbasix.sys"),
         ("smsc95xx.inf", "smsc95xx.sys"),
         ("wpdmtp.inf", "wpdmtp.sys"),
+        ("bthusb.inf", "bthusb.sys"),
     ] {
         if !std.join(inf).exists() || !std.join(sys).exists() {
             continue;

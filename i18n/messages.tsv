@@ -306,6 +306,7 @@ Colour	favor-print:ui
 Colour warmth	favor-settings:ui
 Combines the disks into one fast drive C:.	favor-install:rust
 Command line	favor-monitor:ui
+Compatibility	favor-settings:ui
 Compatibility for X11 programs	favor-monitor:ui
 Compatibility…	favor-files:ui
 Compatible	favor-settings:ui
@@ -445,6 +446,7 @@ Device	favor-files:ui
 Device connected	favor-settings:ui
 Device detection	favor-monitor:ui
 Device disconnected	favor-settings:ui
+Device {0} was switched back to its Linux driver after repeated crashes.	favor-init:rust
 Device {} can now be safely removed.	favor-files:ui
 Devices did not appear: {}	favor-install:rust
 Dimensions	favor-files:ui
@@ -1233,6 +1235,7 @@ Ready	favor-settings:ui
 Ready to install	favor-install:ui
 Ready — restart your computer	favor-settings:rust, favor-settings:ui
 real write	favor-install:rust
+Rebuilds Windows registry and system libraries without removing installed apps or files	favor-settings:ui
 Receive	favor-monitor:ui
 Received	favor-monitor:ui
 Recent	favor-files:ui
@@ -1271,6 +1274,9 @@ Removing…	favor-box:rust
 Rename	favor-files:ui, favor-shell:ui
 Rename bookmark	favor-files:ui
 Rename folder	favor-shell:ui
+Repair	favor-settings:ui
+Repair Windows layer	favor-settings:ui
+Repairing…	favor-settings:ui
 Repeat	favor-settings:ui
 Repeat delay	favor-settings:ui
 Repeat password	favor-settings:ui
@@ -1752,7 +1758,11 @@ Windows compatibility	favor-exec:rust
 Windows driver	favor-settings:ui
 Windows driver (.inf, folder or archive)	favor-settings:ui
 Windows driver: {}	favor-settings:ui
+Windows layer	favor-settings:ui
+Windows layer repaired (registry backup saved in backup-last).	favor-exec:rust
+Windows layer repaired.	favor-settings:rust
 Windows programs	favor-help:ui, favor-monitor:ui
+Windows USB driver stopped	favor-init:rust
 Windows version	favor-exec:rust
 Windows: {}	favor-shell:ui
 Wired	favor-shell:ui

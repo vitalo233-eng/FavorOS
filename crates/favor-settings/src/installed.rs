@@ -292,6 +292,22 @@ fn remove_windows(e: &Entry) -> Result<(), String> {
     }
 }
 
+/// Extracts the Windows executable/shortcut path from an Exec line like `favor-win "/path/app.lnk" %f`.
+fn windows_target_from_exec(exec: &str) -> Option<String> {
+    let rest = exec
+        .trim()
+        .strip_prefix("favor-win ")
+        .or_else(|| exec.trim().strip_prefix("/usr/bin/favor-win "))?
+        .trim();
+    if let Some(quoted) = rest.strip_prefix('"') {
+        let end = quoted.find('"')?;
+        let target = quoted[..end].trim();
+        return (!target.is_empty()).then(|| target.to_string());
+    }
+    let tok = rest.split_whitespace().next()?;
+    (!tok.is_empty() && !tok.starts_with('%')).then(|| tok.to_string())
+}
+
 /// Index (in the full list) of the app with desktop id `id`.
 pub fn index_of(id: &str) -> Option<i32> {
     APPS.with(|a| a.borrow().iter().position(|e| e.id == id)).and_then(|i| i32::try_from(i).ok())
@@ -312,6 +328,63 @@ pub fn wire(ui: &SettingsWindow) {
             open(&e);
         }
     });
+    ui.on_app_compat(|i| {
+        if let Some(e) = entry(i) {
+            if let Some(target) = windows_target_from_exec(&e.exec) {
+                let _ = Command::new("favor-win")
+                    .args(["compat", &target])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn();
+            }
+        }
+    });
+    {
+        let weak = ui.as_weak();
+        ui.on_repair_windows(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_win_repair_busy(true);
+            ui.set_win_repair_message("".into());
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let out = Command::new("favor-win")
+                    .arg("repair")
+                    .stdin(Stdio::null())
+                    .output();
+                let msg = match out {
+                    Ok(o) if o.status.success() => {
+                        let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                        if s.is_empty() {
+                            favor_config::i18n::pick(
+                                "Слой Windows восстановлен.",
+                                "Windows layer repaired.",
+                                "Шар Windows відновлено.",
+                            )
+                            .to_string()
+                        } else {
+                            s
+                        }
+                    }
+                    Ok(o) => {
+                        let e = String::from_utf8_lossy(&o.stderr).trim().to_string();
+                        if e.is_empty() {
+                            format!("favor-win repair exited with {:?}", o.status.code())
+                        } else {
+                            e
+                        }
+                    }
+                    Err(e) => e.to_string(),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_win_repair_busy(false);
+                        ui.set_win_repair_message(msg.into());
+                    }
+                });
+            });
+        });
+    }
     {
         let weak = ui.as_weak();
         ui.on_app_remove(move |i| {

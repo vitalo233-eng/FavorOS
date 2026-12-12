@@ -1406,8 +1406,12 @@ component DefaultAppsPage inherits VerticalLayout {
     in property <string> error;
     callback search();
     callback open(int);
+    callback compat(int);
     callback remove(int);
     in-out property <int> confirm: -1;
+    in property <bool> repair-busy: false;
+    in property <string> repair-message;
+    callback repair-windows();
     spacing: 18px;
     property <[string]> titles: [@tr("Web browser"), @tr("Mail"), @tr("Music"), @tr("Video"), @tr("Photos"), @tr("Text files"), @tr("PDF documents"), @tr("Folders")];
     property <[image]> icons: [Icons.globe, Icons.bell, Icons.file-audio, Icons.file-video, Icons.file-image, Icons.file-text, Icons.file-pdf, Icons.folder];
@@ -1474,6 +1478,7 @@ component DefaultAppsPage inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: 6px;
                         Button { text: @tr("Open"); kind: ButtonKind.flat; clicked => { root.open(a.index); } }
+                        if a.kind == 3: Button { text: @tr("Compatibility"); kind: ButtonKind.flat; clicked => { root.compat(a.index); } }
                         if a.removable: Button { text: @tr("Remove"); kind: ButtonKind.flat; clicked => { root.confirm = a.index; } }
                     }
                 }
@@ -1493,6 +1498,21 @@ component DefaultAppsPage inherits VerticalLayout {
             selected(j) => { root.chosen(i, j); }
         }
     }
+    PreferencesGroup {
+        title: @tr("Windows layer");
+        Row {
+            icon: Icons.apps;
+            title: @tr("Repair Windows layer");
+            subtitle: @tr("Rebuilds Windows registry and system libraries without removing installed apps or files");
+            divider: false;
+            Button {
+                text: root.repair-busy ? @tr("Repairing…") : @tr("Repair");
+                enabled: !root.repair-busy;
+                clicked => { root.repair-windows(); }
+            }
+        }
+    }
+    if root.repair-message != "": BannerBox { text: root.repair-message; }
 }
 
 // ---------------------------------------------------------------------------
@@ -5051,7 +5071,11 @@ export component SettingsWindow inherits Window {
     out property <string> tr-app-system: @tr("FavorOS");
     callback apps-search();
     callback app-open(int);
+    callback app-compat(int);
     callback app-remove(int);
+    in property <bool> win-repair-busy: false;
+    in property <string> win-repair-message;
+    callback repair-windows();
     in-out property <bool> hot-corner: true;
     in-out property <float> hot-corner-pressure: 40;
     in-out property <[int]> hot-corners: [1, 0, 0, 0];
@@ -5699,9 +5723,13 @@ export component SettingsWindow inherits Window {
                         busy: root.app-busy;
                         error: root.app-error;
                         confirm <=> root.app-confirm;
+                        repair-busy: root.win-repair-busy;
+                        repair-message: root.win-repair-message;
                         search => { root.apps-search(); }
                         open(i) => { root.app-open(i); }
+                        compat(i) => { root.app-compat(i); }
                         remove(i) => { root.app-error = ""; root.app-remove(i); }
+                        repair-windows => { root.repair-windows(); }
                     }
                     if root.section == 17: MultitaskingPage {
                         hot-corner <=> root.hot-corner;

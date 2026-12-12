@@ -92,6 +92,8 @@ enum Commands {
     Doctor,
     /// Готовит слой Windows заранее и без окон (после входа в систему)
     Prepare,
+    /// Безопасно восстанавливает реестр и системные библиотеки Windows без удаления программ и файлов
+    Repair,
     /// Мосты устройств Windows-драйверов: COM-порты (/dev/ttyFavorN) и принтеры (CUPS)
     #[command(alias = "serial-bridge")]
     DeviceBridge,
@@ -119,7 +121,7 @@ enum Commands {
 
 /// A path to a Windows program rather than a subcommand.
 fn is_direct_target(arg: &str) -> bool {
-    const SUBCOMMANDS: [&str; 17] = [
+    const SUBCOMMANDS: [&str; 18] = [
         "compat",
         "init",
         "drives",
@@ -129,6 +131,7 @@ fn is_direct_target(arg: &str) -> bool {
         "run",
         "doctor",
         "prepare",
+        "repair",
         "serial-bridge",
         "device-bridge",
         "usb-print",
@@ -353,6 +356,7 @@ fn main() -> ExitCode {
             compat(&sysroot, &target, windows_version, graphics, args, reset, show)
         }
         Commands::Prepare => prepare(&sysroot),
+        Commands::Repair => repair_windows_layer(&sysroot),
         Commands::DeviceBridge => serial_bridge(&sysroot),
         Commands::UsbPrint { id } => match favor_exec::print_bridge::usb_print(&id) {
             Ok(()) => ExitCode::SUCCESS,
@@ -940,6 +944,97 @@ fn prepare(sysroot: &WinSysroot) -> ExitCode {
         }
         Err(e) => {
             eprintln!("favor-win prepare: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `favor-win repair`: rebuilds the Windows registry hives and system DLLs cleanly while
+/// keeping `C:\Program Files`, `C:\Program Files (x86)`, `C:\Users`, and user data intact.
+fn repair_windows_layer(sysroot: &WinSysroot) -> ExitCode {
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() && session_user_exists() {
+        let ok = Command::new("/usr/bin/favor-box")
+            .args(["as-user", "--", "/usr/bin/favor-win", "repair"])
+            .status()
+            .is_ok_and(|s| s.success());
+        return if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
+    if !sysroot.drive_c().exists() && sysroot.initialize().is_err() {
+        return ExitCode::FAILURE;
+    }
+    let Some(runtime) = find_runtime_binary(sysroot) else {
+        eprintln!("favor-win repair: no Win32 engine");
+        return ExitCode::FAILURE;
+    };
+    let prefix = sysroot.ensure_wine_prefix().unwrap_or_else(|_| sysroot.wine_prefix());
+    let server = runtime.with_file_name("wineserver");
+    if server.exists() {
+        let _ = Command::new(&server)
+            .arg("-k")
+            .env("WINEPREFIX", &prefix)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+
+    // Back up existing registry hives before resetting them.
+    let backup = prefix.join("backup-last");
+    let _ = fs::create_dir_all(&backup);
+    for hive in ["system.reg", "user.reg", "userdef.reg"] {
+        let src = prefix.join(hive);
+        if src.is_file() {
+            let _ = fs::copy(&src, backup.join(hive));
+            let _ = fs::remove_file(&src);
+        }
+    }
+    // Clear update/tuning stamps so the launcher re-runs wineboot -u and prefix-tuning.reg cleanly.
+    for stamp in [".update-timestamp", ".favoros-tuning-2", ".favoros-tuning-3", ".favoros-theme-sync"] {
+        let _ = fs::remove_file(prefix.join(stamp));
+    }
+
+    let ok = Command::new(&runtime)
+        .args(["wineboot", "-u"])
+        .env("WINEPREFIX", &prefix)
+        .env("WINEARCH", "win64")
+        .env("WINEDEBUG", "-all")
+        .env("WINEDLLOVERRIDES", "winemenubuilder.exe=d")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if server.exists() {
+        let _ = Command::new(&server)
+            .arg("-w")
+            .env("WINEPREFIX", &prefix)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    match ok {
+        Ok(s) if s.success() => {
+            let _ = favor_exec::theme_sync::sync_if_changed(&runtime, &prefix);
+            let _ = favor_exec::menu_sync::sync_start_menu(sysroot);
+            println!(
+                "{}",
+                pick(
+                    "Слой Windows восстановлен (резервная копия реестра сохранена в backup-last).",
+                    "Windows layer repaired (registry backup saved in backup-last).",
+                    "Шар Windows відновлено (резервну копію реєстру збережено в backup-last)."
+                )
+            );
+            ExitCode::SUCCESS
+        }
+        Ok(s) => {
+            eprintln!("favor-win repair: wineboot exited with {s}");
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("favor-win repair: {e}");
             ExitCode::FAILURE
         }
     }
