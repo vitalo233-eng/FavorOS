@@ -257,6 +257,26 @@ fn kernel_libraries(runtime: &Path, prefix: &Path) {
             .stderr(Stdio::null())
             .status();
     }
+    // Standard USB class drivers (HID, composite, WinUSB). Wine's PnP looks for a device's
+    // driver only in C:\windows\inf and copies its files from the INF's own folder, so the INF
+    // goes there as favor-<name>.inf with its .sys next to it, and the .sys to drivers as well.
+    let inf_dir = prefix.join("drive_c/windows/inf");
+    for (inf, sys) in [("input.inf", "hidusb.sys"), ("usbccgp.inf", "usbccgp.sys"), ("winusb.inf", "winusb.sys")] {
+        if !std.join(inf).exists() || !std.join(sys).exists() {
+            continue;
+        }
+        let _ = fs::create_dir_all(&inf_dir);
+        let _ = fs::create_dir_all(&drivers);
+        for (src, dst) in [
+            (std.join(inf), inf_dir.join(format!("favor-{inf}"))),
+            (std.join(sys), inf_dir.join(sys)),
+            (std.join(sys), drivers.join(sys)),
+        ] {
+            if fs::read(&src).ok() != fs::read(&dst).ok() {
+                let _ = fs::copy(&src, &dst);
+            }
+        }
+    }
     // ndisuio: NDIS protocol that favor-netbridge.exe reads adapters through, started with Wine.
     if drivers.join("ndisuio.sys").exists() {
         let key = r"HKLM\System\CurrentControlSet\Services\Ndisuio";
@@ -276,7 +296,23 @@ fn kernel_libraries(runtime: &Path, prefix: &Path) {
     }
 }
 
+fn acquire_bridge_lock(prefix: &Path) -> Option<fs::File> {
+    let _ = fs::create_dir_all(prefix);
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(prefix.join(".favor-device-bridge.lock"))
+        .ok()?;
+    // SAFETY: valid open file descriptor passed to flock.
+    let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    (rc == 0).then_some(file)
+}
+
 pub fn run(runtime: &Path, prefix: &Path) -> ! {
+    let Some(_lock) = acquire_bridge_lock(prefix) else {
+        std::process::exit(0);
+    };
     kernel_libraries(runtime, prefix);
     let mut bridges: HashMap<String, Bridge> = HashMap::new();
     let mut printer_ports = Vec::new();

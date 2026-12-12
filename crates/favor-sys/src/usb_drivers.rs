@@ -286,13 +286,25 @@ fn is_from_file(inf: &Path) -> bool {
 /// Drivers in drive C: and in FavorOS that fit the device, best first.
 pub fn candidates(drive_c: &Path, standard: &Path, hw: &[String], compat: &[String]) -> Vec<WinDriver> {
     let mut out: Vec<WinDriver> = Vec::new();
-    for p in infs_in(&drive_c.join("windows/inf")) {
-        let origin = if is_from_file(&p) { Origin::FromFile } else { Origin::Installed };
-        out.extend(match_inf(&p, hw, compat, origin));
-    }
+    let mut standard_matches: Vec<WinDriver> = Vec::new();
     for p in infs_in(standard) {
-        out.extend(match_inf(&p, hw, compat, Origin::Standard));
+        standard_matches.extend(match_inf(&p, hw, compat, Origin::Standard));
     }
+    for p in infs_in(&drive_c.join("windows/inf")) {
+        let from_file = is_from_file(&p);
+        let origin = if from_file { Origin::FromFile } else { Origin::Installed };
+        if let Some(drv) = match_inf(&p, hw, compat, origin) {
+            // Wine's SetupCopyOEMInfW copies standard FavorOS drivers into C:\windows\inf\oemN.inf
+            // when PnP binds a device; don't list those copies alongside Origin::Standard.
+            let dup_of_standard = !from_file
+                && drv.provider.eq_ignore_ascii_case("FavorOS")
+                && standard_matches.iter().any(|s| s.name == drv.name);
+            if !dup_of_standard {
+                out.push(drv);
+            }
+        }
+    }
+    out.extend(standard_matches);
     out.sort_by(|a, b| a.rank.cmp(&b.rank).then_with(|| b.date.cmp(&a.date)).then_with(|| a.inf.cmp(&b.inf)));
     out
 }

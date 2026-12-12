@@ -1,0 +1,41 @@
+From fefff8f298873d196fdda0eec2d3ecb2d055f4d2 Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Sat, 12 Dec 2026 14:06:03 +0200
+Subject: [PATCH] wineusb.sys: devices whose usbfs node is 0666 are in Windows
+ mode
+
+---
+ dlls/wineusb.sys/unixlib.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/dlls/wineusb.sys/unixlib.c b/dlls/wineusb.sys/unixlib.c
+index 45ee019..09eb9a8 100644
+--- a/dlls/wineusb.sys/unixlib.c
++++ b/dlls/wineusb.sys/unixlib.c
+@@ -27,6 +27,7 @@
+ #include <stdlib.h>
+ #include <libusb.h>
+ #include <dirent.h>
++#include <sys/stat.h>
+ #include <stdio.h>
+ #include <strings.h>
+ #include <time.h>
+@@ -126,6 +127,15 @@ static BOOL favor_windows_mode(libusb_device *dev, const struct libusb_device_de
+ 
+     if (all && all[0] == '1') return TRUE;
+ 
++    /* The system gives the usbfs node of a device in Windows mode to everyone (0666, others
++     * stay 0664): works even when the kernel lacks userspace_ids / driver_override. */
++    {
++        struct stat st;
++        snprintf(path, sizeof(path), "/dev/bus/usb/%03u/%03u",
++                 libusb_get_bus_number(dev), libusb_get_device_address(dev));
++        if (!stat(path, &st) && (st.st_mode & 0777) == 0666) return TRUE;
++    }
++
+     snprintf(id, sizeof(id), "%04x:%04x", desc->idVendor, desc->idProduct);
+     if ((f = fopen("/sys/module/usbcore/parameters/userspace_ids", "r")))
+     {
+-- 
+2.55.0
+
