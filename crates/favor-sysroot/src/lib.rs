@@ -652,13 +652,18 @@ pub fn parse_lnk(bytes: &[u8]) -> Option<LnkInfo> {
 
     let mut pos = 76usize;
 
-    // 1. Optional LinkTargetIDList
+    // 1. Optional LinkTargetIDList (contains full UTF-16LE long names even when LinkInfo is ANSI-only)
+    let mut idlist_path = None;
     if (flags & HAS_LINK_TARGET_ID_LIST) != 0 && pos + 2 <= bytes.len() {
         let id_list_size = u16::from_le_bytes([bytes[pos], bytes[pos + 1]]) as usize;
+        let start = pos + 2;
+        let end = start.saturating_add(id_list_size).min(bytes.len());
+        idlist_path = parse_lnk_id_list(&bytes[start..end]);
         pos = pos.saturating_add(2).saturating_add(id_list_size);
     }
 
     // 2. Optional LinkInfo (LocalBasePath + CommonPathSuffix, Unicode preferred over ANSI)
+    let mut linkinfo_is_unicode = false;
     if (flags & HAS_LINK_INFO) != 0 && pos + 28 <= bytes.len() {
         let li_size = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
         let li_hdr_size = u32::from_le_bytes([bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]]) as usize;
@@ -674,6 +679,9 @@ pub fn parse_lnk(bytes: &[u8]) -> Option<LnkInfo> {
                     let suf_uni_off = u32::from_le_bytes([li[32], li[33], li[34], li[35]]) as usize;
                     if base_uni_off > 0 && base_uni_off < li.len() {
                         local_base = read_utf16le_z(&li[base_uni_off..]);
+                        if local_base.is_some() {
+                            linkinfo_is_unicode = true;
+                        }
                     }
                     if suf_uni_off > 0 && suf_uni_off < li.len() {
                         suffix = read_utf16le_z(&li[suf_uni_off..]);
@@ -709,6 +717,14 @@ pub fn parse_lnk(bytes: &[u8]) -> Option<LnkInfo> {
         }
     }
 
+    // Prefer Unicode LinkTargetIDList over ANSI-only LinkInfo (Wine/NSIS write ANSI LinkInfo
+    // with best-fit replacements like `(R)` for `（R）` while IDList keeps exact UTF-16LE names).
+    if !linkinfo_is_unicode {
+        if let Some(id_path) = idlist_path {
+            info.target_path = Some(id_path);
+        }
+    }
+
     // 3. Optional StringData fields in MS-SHLLINK order
     let unicode = (flags & IS_UNICODE) != 0;
     let read_string_data = |pos: &mut usize| -> Option<String> {
@@ -728,14 +744,14 @@ pub fn parse_lnk(bytes: &[u8]) -> Option<LnkInfo> {
                 .chunks_exact(2)
                 .map(|c| u16::from_le_bytes([c[0], c[1]]))
                 .collect();
-            Some(String::from_utf16_lossy(&units))
+            Some(String::from_utf16_lossy(&units).trim_end_matches('\0').to_string())
         } else {
             if *pos + count > bytes.len() {
                 return None;
             }
             let slice = &bytes[*pos..*pos + count];
             *pos += count;
-            Some(String::from_utf8_lossy(slice).into_owned())
+            Some(String::from_utf8_lossy(slice).trim_end_matches('\0').to_string())
         }
     };
 
@@ -788,6 +804,85 @@ pub fn parse_lnk(bytes: &[u8]) -> Option<LnkInfo> {
     }
 
     Some(info)
+}
+
+/// Reconstructs a Windows drive path from an MS-SHLLINK `LinkTargetIDList`, preferring UTF-16LE
+/// long names from Wine `FileStructW` or Windows `0xBEEF0004` extension blocks over ANSI short names.
+fn parse_lnk_id_list(list: &[u8]) -> Option<String> {
+    let mut pos = 0usize;
+    let mut drive: Option<String> = None;
+    let mut parts: Vec<String> = Vec::new();
+
+    while pos + 2 <= list.len() {
+        let cb = u16::from_le_bytes([list[pos], list[pos + 1]]) as usize;
+        if cb < 2 || pos + cb > list.len() {
+            break;
+        }
+        let item = &list[pos + 2..pos + cb];
+        pos += cb;
+        if item.is_empty() {
+            continue;
+        }
+        let kind = item[0];
+        if (kind & 0x70) == 0x20 && item.len() >= 3 {
+            // Volume / drive root item (e.g. 0x23 / 0x2F: "C:\")
+            if let Some(root) = read_cstr_lossy(&item[1..]) {
+                let b = root.as_bytes();
+                if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+                    drive = Some(root.trim_end_matches('\\').to_string());
+                }
+            }
+        } else if (kind & 0x70) == 0x30 && item.len() > 12 {
+            // File / directory entry (0x31 dir, 0x32 file, 0x35/0x36 Unicode)
+            let mut name: Option<String> = None;
+            if item.len() >= 24 {
+                let ext_rel = u16::from_le_bytes([item[item.len() - 2], item[item.len() - 1]]) as usize;
+                if ext_rel >= 14 && ext_rel - 2 + 20 <= item.len() {
+                    let ext = &item[ext_rel - 2..];
+                    let ext_size = u16::from_le_bytes([ext[0], ext[1]]) as usize;
+                    let ver = u16::from_le_bytes([ext[2], ext[3]]);
+                    let sig = u32::from_le_bytes([ext[4], ext[5], ext[6], ext[7]]);
+                    if ext_size == ext.len() {
+                        let name_off = if sig == 0xBEEF_0004 {
+                            match ver {
+                                0..=3 => Some(20),
+                                7 => Some(38),
+                                8 => Some(42),
+                                9.. => Some(46),
+                                _ => None,
+                            }
+                        } else if sig == 0 && ver == 0 {
+                            // Wine shell32 FileStructW extension block
+                            Some(20)
+                        } else {
+                            None
+                        };
+                        if let Some(off) = name_off {
+                            if off + 2 <= ext.len().saturating_sub(2) {
+                                name = read_utf16le_z(&ext[off..ext.len() - 2]);
+                            }
+                        }
+                    }
+                }
+            }
+            if name.is_none() {
+                if (kind & 0x04) != 0 {
+                    name = read_utf16le_z(&item[12..]);
+                } else {
+                    name = read_cstr_lossy(&item[12..]);
+                }
+            }
+            if let Some(seg) = name.filter(|s| !s.is_empty()) {
+                parts.push(seg);
+            }
+        }
+    }
+
+    let drive = drive?;
+    if parts.is_empty() {
+        return None;
+    }
+    Some(format!("{drive}\\{}", parts.join("\\")))
 }
 
 fn read_cstr_lossy(slice: &[u8]) -> Option<String> {
@@ -1305,6 +1400,76 @@ mod tests {
             items[0].target_hint.as_deref(),
             Some(r"C:\Program Files\Image-Line\FL Studio 2026\FL64.exe")
         );
+    }
+
+    #[test]
+    fn parses_unicode_idlist_over_mangled_ansi_linkinfo() {
+        let mut lnk = vec![0u8; 76];
+        lnk[0..4].copy_from_slice(&0x4Cu32.to_le_bytes());
+        let flags: u32 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 7); // IDList | LinkInfo | WorkDir | Unicode
+        lnk[20..24].copy_from_slice(&flags.to_le_bytes());
+
+        // Helper to build a Wine FileStructW ItemID with mangled ANSI + exact UTF-16LE name.
+        let make_item = |kind: u8, ansi: &str, wide: &str| -> Vec<u8> {
+            let mut item = vec![kind, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            item.extend_from_slice(ansi.as_bytes());
+            item.push(0);
+            if item.len() % 2 != 0 {
+                item.push(0);
+            }
+            let ext_rel = (item.len() + 2) as u16;
+            let mut ext = vec![0u8; 20]; // size(2) + ver(2=0) + sig(4=0) + timestamps(8) + reserved(4)
+            for u in wide.encode_utf16().chain(std::iter::once(0)) {
+                ext.extend_from_slice(&u.to_le_bytes());
+            }
+            ext.extend_from_slice(&ext_rel.to_le_bytes());
+            let ext_size = ext.len() as u16;
+            ext[0..2].copy_from_slice(&ext_size.to_le_bytes());
+            item.extend_from_slice(&ext);
+            let mut sh = Vec::with_capacity(item.len() + 2);
+            sh.extend_from_slice(&((item.len() + 2) as u16).to_le_bytes());
+            sh.extend_from_slice(&item);
+            sh
+        };
+
+        let mut idlist = Vec::new();
+        // Drive item: C:\
+        let mut drv = vec![0x23u8];
+        drv.extend_from_slice(b"C:\\\0");
+        idlist.extend_from_slice(&((drv.len() + 2) as u16).to_le_bytes());
+        idlist.extend_from_slice(&drv);
+        idlist.extend_from_slice(&make_item(0x31, "AJAZZ Driver(R)", "AJAZZ Driver（R）"));
+        idlist.extend_from_slice(&make_item(0x32, "AJAZZ Driver(R).exe", "AJAZZ Driver（R）.exe"));
+        idlist.extend_from_slice(&0u16.to_le_bytes());
+        lnk.extend_from_slice(&(idlist.len() as u16).to_le_bytes());
+        lnk.extend_from_slice(&idlist);
+
+        // ANSI-only LinkInfo (hdr=0x1c) with mangled "(R)"
+        let ansi_path = b"C:\\AJAZZ Driver(R)\\AJAZZ Driver(R).exe\0";
+        let li_hdr: u32 = 0x1c;
+        let li_sz: u32 = li_hdr + ansi_path.len() as u32;
+        lnk.extend_from_slice(&li_sz.to_le_bytes());
+        lnk.extend_from_slice(&li_hdr.to_le_bytes());
+        lnk.extend_from_slice(&1u32.to_le_bytes());
+        lnk.extend_from_slice(&0u32.to_le_bytes());
+        lnk.extend_from_slice(&li_hdr.to_le_bytes()); // LocalBasePathOffset
+        lnk.extend_from_slice(&0u32.to_le_bytes());
+        lnk.extend_from_slice(&0u32.to_le_bytes());
+        lnk.extend_from_slice(ansi_path);
+
+        // StringData: WorkingDir with trailing NUL (as Wine shell32 writes)
+        let wd: Vec<u16> = "C:\\AJAZZ Driver（R）\0".encode_utf16().collect();
+        lnk.extend_from_slice(&(wd.len() as u16).to_le_bytes());
+        for u in &wd {
+            lnk.extend_from_slice(&u.to_le_bytes());
+        }
+
+        let parsed = parse_lnk(&lnk).expect("valid lnk");
+        assert_eq!(
+            parsed.target_path.as_deref(),
+            Some("C:\\AJAZZ Driver（R）\\AJAZZ Driver（R）.exe")
+        );
+        assert_eq!(parsed.working_dir.as_deref(), Some("C:\\AJAZZ Driver（R）"));
     }
 
     #[test]

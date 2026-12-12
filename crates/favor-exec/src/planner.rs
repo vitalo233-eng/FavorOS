@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 use favor_compat::{CompatDb, LaunchProfile};
 use favor_pe::PeInfo;
-use favor_sysroot::{extract_lnk_target_hint, WinSysroot};
+use favor_sysroot::{parse_lnk, WinSysroot};
 
 #[derive(Debug, Error)]
 pub enum ExecError {
@@ -45,6 +45,28 @@ pub struct KernelCapabilities {
     pub has_wayland_session: bool,
 }
 
+fn has_matching_vulkan_icd(driver: &str) -> bool {
+    let prefixes: &[&str] = match driver {
+        "amdgpu" | "radeon" => &["radeon"],
+        "i915" | "xe" => &["intel"],
+        "nvidia" => &["nvidia"],
+        "nouveau" => &["nouveau"],
+        _ => return false,
+    };
+    let icd_dir = Path::new("/usr/share/vulkan/icd.d");
+    fs::read_dir(icd_dir)
+        .map(|rd| {
+            rd.flatten().any(|e| {
+                let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+                name.ends_with(".json")
+                    && !name.contains("lvp")
+                    && !name.contains("swiftshader")
+                    && prefixes.iter().any(|p| name.contains(p))
+            })
+        })
+        .unwrap_or(false)
+}
+
 fn detect_hardware_vulkan() -> bool {
     if let Ok(v) = std::env::var("FAVOR_DXVK") {
         let t = v.trim();
@@ -55,19 +77,25 @@ fn detect_hardware_vulkan() -> bool {
             return false;
         }
     }
-    let has_render = Path::new("/dev/dri/renderD128").exists() || Path::new("/dev/dri/renderD129").exists();
-    if !has_render {
+    let Ok(entries) = fs::read_dir("/sys/class/drm") else {
         return false;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("renderD") {
+            continue;
+        }
+        let driver_link = entry.path().join("device/driver");
+        if let Ok(target) = fs::read_link(driver_link) {
+            if let Some(driver) = target.file_name().and_then(|s| s.to_str()) {
+                if has_matching_vulkan_icd(driver) {
+                    return true;
+                }
+            }
+        }
     }
-    let icd_dir = Path::new("/usr/share/vulkan/icd.d");
-    fs::read_dir(icd_dir)
-        .map(|rd| {
-            rd.flatten().any(|e| {
-                let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-                name.ends_with(".json") && !name.contains("lvp") && !name.contains("swiftshader")
-            })
-        })
-        .unwrap_or(false)
+    false
 }
 
 impl KernelCapabilities {
@@ -150,12 +178,10 @@ pub fn build_execution_plan(
     // If it's a `.lnk` shortcut, try resolving its target transparently.
     if target_kind == TargetKind::Shortcut {
         if let Ok(bytes) = fs::read(&target_path) {
-            if let Some(hint) = extract_lnk_target_hint(&bytes) {
-                if let Ok(resolved) = sysroot.win_to_linux(&hint) {
-                    if resolved.exists() {
-                        target_path = resolved;
-                        target_kind = classify_target(&target_path);
-                    }
+            if let Some(lnk) = parse_lnk(&bytes) {
+                if let Some(resolved) = sysroot.resolve_lnk_target(&target_path, &lnk) {
+                    target_path = resolved;
+                    target_kind = classify_target(&target_path);
                 }
             }
         }

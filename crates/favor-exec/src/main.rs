@@ -687,12 +687,49 @@ fn run_target(
     // (auto-clears in favor-dwm the instant the app window maps, or on exit).
     let _busy_guard = CursorLaunchGuard::acquire(8_000);
 
-    let mut result = make_cmd(&plan.argv).stderr(Stdio::piped()).output();
+    let is_console = pe_info
+        .as_ref()
+        .is_some_and(|pe| pe.subsystem == favor_pe::PeSubsystem::WindowsCui);
+    let run_once = || -> std::io::Result<(std::process::ExitStatus, String)> {
+        let mut cmd = make_cmd(&plan.argv);
+        // Never attach Unix pipes to stdout/stderr of Wine GUI apps: libuv/Electron calls
+        // uv_pipe_open() on FILE_TYPE_PIPE handles and crashes with EINVAL on anonymous Unix pipes.
+        // Redirect stderr to an unlinked regular temp file (FILE_TYPE_DISK) so diagnostics still work.
+        if is_console {
+            cmd.stdout(Stdio::inherit());
+        } else {
+            cmd.stdout(Stdio::null());
+        }
+        let err_path = std::env::temp_dir().join(format!("favor-win-err-{}.log", std::process::id()));
+        if let Ok(mut err_file) = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&err_path)
+        {
+            let _ = std::fs::remove_file(&err_path);
+            if let Ok(err_dup) = err_file.try_clone() {
+                cmd.stderr(Stdio::from(err_dup));
+                let status = cmd.status()?;
+                use std::io::{Read, Seek, SeekFrom};
+                let _ = err_file.seek(SeekFrom::Start(0));
+                let mut buf = Vec::new();
+                let _ = err_file.take(256 * 1024).read_to_end(&mut buf);
+                return Ok((status, String::from_utf8_lossy(&buf).into_owned()));
+            }
+        }
+        cmd.stderr(Stdio::null());
+        let status = cmd.status()?;
+        Ok((status, String::new()))
+    };
+
+    let mut result = run_once();
     // Missing DLLs: install the component that brings them and start again (once); without a
     // known fix, say what is missing.
-    if let Ok(out) = &result {
-        if !out.status.success() {
-            let dlls = favor_exec::fixer::missing_dlls(&String::from_utf8_lossy(&out.stderr));
+    if let Ok((status, stderr_text)) = &result {
+        if !status.success() {
+            let dlls = favor_exec::fixer::missing_dlls(stderr_text);
             if !dlls.is_empty() {
                 let mut comps: Vec<favor_exec::fixer::Component> = Vec::new();
                 let mut unknown = Vec::new();
@@ -705,7 +742,7 @@ fn run_target(
                 }
                 if !comps.is_empty() {
                     if favor_exec::fixer::offer(&app_name, &comps, &cache, make_cmd.clone()) {
-                        result = make_cmd(&plan.argv).stderr(Stdio::piped()).output();
+                        result = run_once();
                     }
                 } else if !unknown.is_empty() {
                     favor_exec::fixer::tell(&app_name, &unknown);
@@ -715,22 +752,18 @@ fn run_target(
     }
 
     match result {
-        Ok(output) => {
+        Ok((status, stderr_text)) => {
             if is_installer {
                 let _ = favor_exec::menu_sync::sync_start_menu(sysroot);
             }
-            if !output.stdout.is_empty() {
-                let _ = std::io::Write::write_all(&mut std::io::stdout(), &output.stdout);
-            }
-            if output.status.success() {
+            if status.success() {
                 ExitCode::SUCCESS
             } else {
-                let stderr_text = String::from_utf8_lossy(&output.stderr);
-                write_failure_diag(&exe, output.status.code(), &stderr_text);
+                write_failure_diag(&exe, status.code(), &stderr_text);
                 let hints = diagnose_failure(&stderr_text);
                 eprintln!(
                     "{}",
-                    tr!("Приложение завершилось с кодом {}.", "The app exited with code {}.", "Програма завершилася з кодом {}.", format!("{:?}", output.status.code()))
+                    tr!("Приложение завершилось с кодом {}.", "The app exited with code {}.", "Програма завершилася з кодом {}.", format!("{:?}", status.code()))
                 );
                 if !hints.is_empty() {
                     eprintln!("{}", pick("Диагностика FavorOS:", "FavorOS diagnostics:", "Діагностика FavorOS:"));
