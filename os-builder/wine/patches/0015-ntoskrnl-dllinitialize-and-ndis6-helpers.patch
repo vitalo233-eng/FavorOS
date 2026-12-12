@@ -1,0 +1,170 @@
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -4158,7 +4158,7 @@
+     memcpy( name, service_name->Buffer, service_name->Length );
+     name[ service_name->Length / sizeof(WCHAR) ] = 0;
+ 
+-    if (wcsncmp( name, servicesW, lstrlenW(servicesW) ))
++    if (wcsnicmp( name, servicesW, lstrlenW(servicesW) ))
+     {
+         FIXME( "service name %s is not a keypath\n", debugstr_us(service_name) );
+         RtlFreeHeap( GetProcessHeap(), 0, name );
+@@ -4472,6 +4472,76 @@
+     return module;
+ }
+ 
++static CRITICAL_SECTION import_init_cs;
++static CRITICAL_SECTION_DEBUG import_init_cs_debug =
++{
++    0, 0, &import_init_cs,
++    { &import_init_cs_debug.ProcessLocksList, &import_init_cs_debug.ProcessLocksList },
++    0, 0, { (DWORD_PTR)(__FILE__ ": import_init_cs") }
++};
++static CRITICAL_SECTION import_init_cs = { &import_init_cs_debug, -1, 0, 0, 0, 0 };
++
++static HMODULE initialized_import_drivers[128];
++static unsigned int initialized_import_driver_count;
++
++/* Windows calls DllInitialize on imported kernel export drivers (.sys) when another driver loads them. */
++static void initialize_imported_drivers( HMODULE module, unsigned int depth )
++{
++    const IMAGE_IMPORT_DESCRIPTOR *imports;
++    ULONG size;
++
++    if (!module || depth > 16) return;
++    imports = RtlImageDirectoryEntryToData( module, TRUE, IMAGE_DIRECTORY_ENTRY_IMPORT, &size );
++    if (!imports) return;
++
++    for (; imports->Name; imports++)
++    {
++        const char *name = (const char *)module + imports->Name;
++        size_t len = strlen( name );
++        HMODULE dep;
++        NTSTATUS (WINAPI *dll_init)( UNICODE_STRING * );
++        BOOL already = FALSE;
++        unsigned int i;
++
++        if (len < 5 || _stricmp( name + len - 4, ".sys" )) continue;
++        dep = GetModuleHandleA( name );
++        if (!dep || dep == module) continue;
++
++        initialize_imported_drivers( dep, depth + 1 );
++
++        EnterCriticalSection( &import_init_cs );
++        for (i = 0; i < initialized_import_driver_count; i++)
++        {
++            if (initialized_import_drivers[i] == dep)
++            {
++                already = TRUE;
++                break;
++            }
++        }
++        if (!already && initialized_import_driver_count < ARRAY_SIZE(initialized_import_drivers))
++            initialized_import_drivers[initialized_import_driver_count++] = dep;
++        LeaveCriticalSection( &import_init_cs );
++
++        if (already) continue;
++
++        /* Skip Wine builtin drivers (their DllInitialize exports are stubs; Wine initializes them via DllMain). */
++        {
++            LDR_DATA_TABLE_ENTRY *ldr = find_ldr_module( dep );
++            if (ldr && (ldr->Flags & LDR_WINE_INTERNAL)) continue;
++        }
++
++        dll_init = (void *)GetProcAddress( dep, "DllInitialize" );
++        if (dll_init)
++        {
++            UNICODE_STRING empty = { 0, 0, NULL };
++            NTSTATUS st;
++            TRACE( "calling DllInitialize on imported driver %s (%p)\n", name, dll_init );
++            st = dll_init( &empty );
++            if (st) WARN( "DllInitialize on %s returned %#lx\n", name, st );
++        }
++    }
++}
++
+ /* call the driver init entry point */
+ static NTSTATUS WINAPI init_driver( DRIVER_OBJECT *driver_object, UNICODE_STRING *keyname )
+ {
+@@ -4489,6 +4559,8 @@
+     if (!module)
+         return STATUS_DLL_INIT_FAILED;
+ 
++    initialize_imported_drivers( module, 0 );
++
+     driver_object->DriverSection = find_ldr_module( module );
+     driver_object->DriverStart = ((LDR_DATA_TABLE_ENTRY *)driver_object->DriverSection)->DllBase;
+     driver_object->DriverSize = ((LDR_DATA_TABLE_ENTRY *)driver_object->DriverSection)->SizeOfImage;
+--- a/dlls/ntoskrnl.exe/favor_ndisks.c
++++ b/dlls/ntoskrnl.exe/favor_ndisks.c
+@@ -312,3 +312,44 @@
+     free( path );
+     return status;
+ }
++
++NTSTATUS WINAPI IoConnectInterruptEx( void *params )
++{
++    FIXME( "(%p) stub\n", params );
++    return STATUS_NOT_SUPPORTED;
++}
++
++ULONG WINAPI KeGetProcessorIndexFromNumber( PROCESSOR_NUMBER *num )
++{
++    ULONG count = KeQueryActiveProcessorCountEx( ALL_PROCESSOR_GROUPS );
++    if (!num || num->Group != 0 || num->Number >= count) return ~0u;
++    return num->Number;
++}
++
++NTSTATUS WINAPI KeGetProcessorNumberFromIndex( ULONG index, PROCESSOR_NUMBER *num )
++{
++    ULONG count = KeQueryActiveProcessorCountEx( ALL_PROCESSOR_GROUPS );
++    if (!num || index >= count) return STATUS_INVALID_PARAMETER;
++    num->Group = 0;
++    num->Number = (BYTE)index;
++    num->Reserved = 0;
++    return STATUS_SUCCESS;
++}
++
++NTSTATUS WINAPI KeQueryLogicalProcessorRelationship( PROCESSOR_NUMBER *proc,
++                                                     LOGICAL_PROCESSOR_RELATIONSHIP rel,
++                                                     SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *info,
++                                                     ULONG *len )
++{
++    DWORD size;
++    if (!len) return STATUS_INVALID_PARAMETER;
++    size = *len;
++    if (GetLogicalProcessorInformationEx( rel, info, &size ))
++    {
++        *len = size;
++        return STATUS_SUCCESS;
++    }
++    *len = size;
++    if (GetLastError() == ERROR_INSUFFICIENT_BUFFER) return STATUS_INFO_LENGTH_MISMATCH;
++    return STATUS_NOT_SUPPORTED;
++}
+--- a/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
++++ b/dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+@@ -359,6 +359,7 @@
+ @ stub IoCheckShareAccess
+ @ stdcall IoCompleteRequest(ptr long)
+ @ stdcall IoConnectInterrupt(ptr ptr ptr ptr long long long long long long long)
++@ stdcall IoConnectInterruptEx(ptr)
+ @ stub IoCreateController
+ @ stdcall IoCreateDevice(ptr long ptr long long long ptr)
+ @ stdcall IoCreateDeviceSecure(ptr long ptr long long long ptr ptr ptr)
+@@ -610,12 +611,15 @@
+ @ stub KeProfileInterrupt
+ @ stub KeProfileInterruptWithSource
+ @ stub KePulseEvent
++@ stdcall KeGetProcessorIndexFromNumber(ptr)
++@ stdcall KeGetProcessorNumberFromIndex(long ptr)
+ @ stdcall KeQueryActiveProcessors()
+ @ stdcall KeQueryActiveProcessorCountEx(long)
+ @ stdcall KeQueryActiveProcessorCount(ptr)
+ @ stdcall KeQueryActiveGroupCount() GetActiveProcessorGroupCount
+ @ stdcall KeQueryGroupAffinity(long)
+ @ stdcall KeQueryInterruptTime()
++@ stdcall KeQueryLogicalProcessorRelationship(ptr long ptr ptr)
+ @ stdcall KeQueryPriorityThread(ptr)
+ @ stub KeQueryRuntimeThread
+ @ stdcall KeQuerySystemTime(ptr)

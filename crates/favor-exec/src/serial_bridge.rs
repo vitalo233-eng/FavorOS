@@ -253,12 +253,21 @@ fn start(runtime: &Path, prefix: &Path, port: &str) -> Option<Bridge> {
     Some(Bridge { child, link })
 }
 
-/// NDIS and kernel streaming from the standard driver set (task 58.6) replace Wine's stub
-/// ndis.sys and the missing ks.sys, for network and audio drivers of Windows-mode devices.
+/// NDIS, kernel streaming, and KMDF from the standard driver set replace Wine's stubs
+/// for network, audio, video, HID, and KMDF drivers of Windows-mode devices.
 fn kernel_libraries(runtime: &Path, prefix: &Path) {
     let std = Path::new(crate::print_bridge::STANDARD_DRIVERS);
     let drivers = prefix.join("drive_c/windows/system32/drivers");
-    for lib in ["ndis.sys", "ks.sys", "ndisuio.sys", "portcls.sys", "drmk.sys"] {
+    for lib in [
+        "ndis.sys",
+        "ks.sys",
+        "ndisuio.sys",
+        "portcls.sys",
+        "drmk.sys",
+        "wdfldr.sys",
+        "wdf01000.sys",
+        "mshidkmdf.sys",
+    ] {
         let src = std.join(lib);
         if !src.exists() {
             continue;
@@ -275,11 +284,20 @@ fn kernel_libraries(runtime: &Path, prefix: &Path) {
             .stderr(Stdio::null())
             .status();
     }
-    // Standard USB class drivers (HID, composite, WinUSB). Wine's PnP looks for a device's
-    // driver only in C:\windows\inf and copies its files from the INF's own folder, so the INF
-    // goes there as favor-<name>.inf with its .sys next to it, and the .sys to drivers as well.
+    // Standard USB class drivers (HID, composite, WinUSB, USB Audio/Video, USB Ethernet).
+    // Wine's PnP looks for a device's driver only in C:\windows\inf and copies its files from
+    // the INF's own folder, so each INF goes there as favor-<name>.inf with its .sys next to it.
     let inf_dir = prefix.join("drive_c/windows/inf");
-    for (inf, sys) in [("input.inf", "hidusb.sys"), ("usbccgp.inf", "usbccgp.sys"), ("winusb.inf", "winusb.sys")] {
+    for (inf, sys) in [
+        ("input.inf", "hidusb.sys"),
+        ("usbccgp.inf", "usbccgp.sys"),
+        ("winusb.inf", "winusb.sys"),
+        ("usbaudio.inf", "usbaudio.sys"),
+        ("usbvideo.inf", "lntuvc.sys"),
+        ("usbrndis.inf", "usbrndis.sys"),
+        ("usbasix.inf", "usbasix.sys"),
+        ("smsc95xx.inf", "smsc95xx.sys"),
+    ] {
         if !std.join(inf).exists() || !std.join(sys).exists() {
             continue;
         }
@@ -295,22 +313,50 @@ fn kernel_libraries(runtime: &Path, prefix: &Path) {
             }
         }
     }
+    let reg_set = |key: &str, name: &str, kind: &str, data: &str| {
+        let _ = wine(runtime, prefix)
+            .args(["reg", "add", key, "/v", name, "/t", kind, "/d", data, "/f"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    };
     // ndisuio: NDIS protocol that favor-netbridge.exe reads adapters through, started with Wine.
     if drivers.join("ndisuio.sys").exists() {
         let key = r"HKLM\System\CurrentControlSet\Services\Ndisuio";
-        for (name, kind, data) in [
-            ("Type", "REG_DWORD", "1"),
-            ("Start", "REG_DWORD", "2"),
-            ("ErrorControl", "REG_DWORD", "1"),
-            ("ImagePath", "REG_EXPAND_SZ", r"System32\drivers\ndisuio.sys"),
-        ] {
-            let _ = wine(runtime, prefix)
-                .args(["reg", "add", key, "/v", name, "/t", kind, "/d", data, "/f"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
+        reg_set(key, "Type", "REG_DWORD", "1");
+        reg_set(key, "Start", "REG_DWORD", "2");
+        reg_set(key, "ErrorControl", "REG_DWORD", "1");
+        reg_set(key, "ImagePath", "REG_EXPAND_SZ", r"System32\drivers\ndisuio.sys");
+    }
+    // Wdf01000 (KMDF 1.33): demand-start (Start=3) so wdfldr.sys loads it via ZwLoadDriver
+    // into the same winedevice.exe process as the requesting KMDF driver.
+    if drivers.join("wdf01000.sys").exists() {
+        let svc = r"HKLM\System\CurrentControlSet\Services\Wdf01000";
+        reg_set(svc, "Type", "REG_DWORD", "1");
+        reg_set(svc, "Start", "REG_DWORD", "3");
+        reg_set(svc, "ErrorControl", "REG_DWORD", "1");
+        reg_set(svc, "DisplayName", "REG_SZ", "Kernel Mode Driver Frameworks service");
+        reg_set(svc, "ImagePath", "REG_EXPAND_SZ", r"System32\drivers\wdf01000.sys");
+        let params = r"HKLM\System\CurrentControlSet\Services\Wdf01000\Parameters";
+        reg_set(params, "MajorVersion", "REG_DWORD", "1");
+        reg_set(params, "MinorVersion", "REG_DWORD", "33");
+        reg_set(params, "BuildNumber", "REG_DWORD", "22000");
+        reg_set(r"HKLM\System\CurrentControlSet\Control\Wdf\Kmdf\1", "Version", "REG_SZ", "1.33");
+        reg_set(
+            r"HKLM\System\CurrentControlSet\Control\Wdf\Kmdf\KmdfLibrary\Versions\1",
+            "Service",
+            "REG_SZ",
+            "Wdf01000",
+        );
+    }
+    // mshidkmdf: HID-to-KMDF pass-through minidriver for modern KMDF HID drivers.
+    if drivers.join("mshidkmdf.sys").exists() {
+        let svc = r"HKLM\System\CurrentControlSet\Services\mshidkmdf";
+        reg_set(svc, "Type", "REG_DWORD", "1");
+        reg_set(svc, "Start", "REG_DWORD", "3");
+        reg_set(svc, "ErrorControl", "REG_DWORD", "1");
+        reg_set(svc, "ImagePath", "REG_EXPAND_SZ", r"System32\drivers\mshidkmdf.sys");
     }
 }
 

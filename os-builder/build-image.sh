@@ -233,13 +233,17 @@ fi
 mkdir -p "${ROOTFS_DIR}/usr/share/favor/wallpapers"
 cp "${ROOT_DIR}"/crates/favor-wallpaper/images/*.jpg "${ROOTFS_DIR}/usr/share/favor/wallpapers/" 2>/dev/null || true
 
-# Standard Windows drivers for USB devices in Windows mode (winusb, usbccgp, hidusb; task 58.5).
-if [[ ! -f "${BUILD_DIR}/windows-drivers/winusb.sys" ]] && command -v x86_64-w64-mingw32-gcc >/dev/null; then
-    "${ROOT_DIR}/os-builder/build-std-drivers.sh" >/dev/null
+# Standard Windows drivers for USB devices in Windows mode (task 58.5 + KMDF).
+if [[ ! -f "${BUILD_DIR}/windows-drivers/usbaudio.sys" ]] && command -v x86_64-w64-mingw32-gcc >/dev/null; then
+    BUILD_DIR="${BUILD_DIR}" "${ROOT_DIR}/os-builder/build-std-drivers.sh" >/dev/null
+fi
+if [[ ! -f "${BUILD_DIR}/kmdf/wdf01000.sys" ]] && command -v x86_64-w64-mingw32-g++ >/dev/null; then
+    BUILD_DIR="${BUILD_DIR}" "${ROOT_DIR}/os-builder/build-kmdf.sh" >/dev/null
 fi
 if [[ -f "${BUILD_DIR}/windows-drivers/winusb.sys" ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/favor/windows-drivers"
     cp "${BUILD_DIR}"/windows-drivers/*.{sys,inf} "${ROOTFS_DIR}/usr/share/favor/windows-drivers/"
+    cp "${BUILD_DIR}"/kmdf/*.sys "${ROOTFS_DIR}/usr/share/favor/windows-drivers/" 2>/dev/null || true
 else
     echo "  ! standard Windows drivers not built (gcc-mingw-w64 missing)"
 fi

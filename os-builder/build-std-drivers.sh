@@ -20,7 +20,7 @@ set -euo pipefail
 # Needs (once, on the build PC): sudo apt install gcc-mingw-w64
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_DIR="${ROOT_DIR}/build"
+BUILD_DIR="${BUILD_DIR:-${ROOT_DIR}/build}"
 LNT_COMMIT="${LNT_COMMIT:-37d8441069b626448d4da80ed654eb22b06b8225}"
 LNT="${LIBERNT_SRC:-${BUILD_DIR}/libernt-src}"
 OUT="${BUILD_DIR}/windows-drivers"
@@ -31,10 +31,12 @@ CC=x86_64-w64-mingw32-gcc
 command -v "$CC" >/dev/null || { echo "ERROR: $CC missing (gcc-mingw-w64)"; exit 1; }
 
 echo "[1/3] LiberNT sources (${LNT_COMMIT:0:12})"
-if [[ ! -d "${LNT}/drivers/wdm/audio/drm/drmk" ]]; then
+if [[ ! -d "${LNT}/drivers/wdm/audio/drm/drmk" || ! -d "${LNT}/drivers/usb/usbaudio" ]]; then
     [[ -d "${LNT}/.git" ]] || git clone -q --filter=blob:none --no-checkout https://github.com/LiberNT/LiberNT.git "${LNT}"
     git -C "${LNT}" sparse-checkout set sdk/include sdk/lib/drivers sdk/lib/pseh sdk/tools/hpp \
-        drivers/usb/winusb drivers/usb/usbccgp drivers/hid/hidusb dll/win32/winusb \
+        drivers/usb/winusb drivers/usb/usbccgp drivers/usb/usbaudio drivers/usb/usbrndis \
+        drivers/usb/usbasix drivers/usb/smsc95xx drivers/usb/lntuvc \
+        drivers/hid/hidusb drivers/hid/mshidkmdf dll/win32/winusb \
         drivers/network/ndis drivers/network/ndisuio drivers/ksfilter/ks drivers/wdm/audio/backpln \
         drivers/wdm/audio/drm
     git -C "${LNT}" checkout -q "${LNT_COMMIT}"
@@ -75,6 +77,7 @@ build() { # dir name libs...
 build usb/winusb winusb -lntoskrnl -lhal -lusbd
 build usb/usbccgp usbccgp -lntoskrnl -lhal -lusbd
 build hid/hidusb hidusb -lhidclass -lntoskrnl -lusbd -lhal
+build hid/mshidkmdf mshidkmdf -lhidclass -lntoskrnl -lhal
 
 # Libraries other drivers link against: built as drivers (not _NTSYSTEM_) with their exports.
 def_from_spec() { # spec module > .def
@@ -88,12 +91,111 @@ library() { # srcdir name spec entry extra-flags...
         $CC -c "${FLAGS[@]}" "${DEFS[@]}" "$@" "${INC[@]}" -I"$src" -o "${OBJ}/${name}_$(basename "$f").o" "$f"
     done
     def_from_spec "$spec" "${name}.sys" > "${OBJ}/${name}.def"
+    if [[ "$name" == ndis ]]; then
+        echo "DllInitialize" >> "${OBJ}/${name}.def"
+    fi
     $CC "${LDFLAGS[@]/--entry,DriverEntry/--entry,$entry}" -o "${OUT}/${name}.sys" "${OBJ}/${name}"_*.o \
         "${OBJ}/kcompat.o" "${OBJ}/${name}.def" -lntoskrnl -lhal -lgcc
     echo "  ${name}.sys"
 }
 # object.c is not part of LiberNT's ndis build (NDIS 6 generic objects).
+# Export DllInitialize so ntoskrnl.exe initializes NDIS lists/locks when ndis.sys is loaded as
+# an import dependency (e.g. by ndisuio.sys or an NDIS miniport) without running DriverEntry.
 mkdir -p "${OBJ}/ndis-src" && cp "${LNT}"/drivers/network/ndis/ndis/*.c "${OBJ}/ndis-src/" && rm -f "${OBJ}/ndis-src/object.c"
+python3 - "${OBJ}/ndis-src/main.c" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = """NTSTATUS
+NTAPI
+DriverEntry(
+    PDRIVER_OBJECT DriverObject,
+    PUNICODE_STRING RegistryPath)
+/*
+ * FUNCTION: Main driver entry point
+ * ARGUMENTS:
+ *     DriverObject = Pointer to a driver object for this driver
+ *     RegistryPath = Registry node for configuration parameters
+ * RETURNS:
+ *     Status of driver initialization
+ */
+{
+  NDIS_DbgPrint(MAX_TRACE, ("Called.\\n"));
+
+  InitializeListHead(&ProtocolListHead);
+  KeInitializeSpinLock(&ProtocolListLock);
+
+  InitializeListHead(&MiniportListHead);
+  KeInitializeSpinLock(&MiniportListLock);
+
+  InitializeListHead(&AdapterListHead);
+  KeInitializeSpinLock(&AdapterListLock);
+
+  Ndis6InitializeNblLookasides();
+  Ndis6RxInitializeLookasides();
+
+  DriverObject->DriverUnload = MainUnload;
+  NdisDriverObject = DriverObject;
+
+  CancelId = 0;
+
+  return STATUS_SUCCESS;
+}"""
+new = """static volatile LONG NdisCoreInitialized = 0;
+
+static VOID
+NdisInitializeCore(VOID)
+{
+  if (InterlockedCompareExchange(&NdisCoreInitialized, 1, 0) != 0)
+    return;
+
+  InitializeListHead(&ProtocolListHead);
+  KeInitializeSpinLock(&ProtocolListLock);
+
+  InitializeListHead(&MiniportListHead);
+  KeInitializeSpinLock(&MiniportListLock);
+
+  InitializeListHead(&AdapterListHead);
+  KeInitializeSpinLock(&AdapterListLock);
+
+  Ndis6InitializeNblLookasides();
+  Ndis6RxInitializeLookasides();
+
+  CancelId = 0;
+}
+
+NTSTATUS
+NTAPI
+DllInitialize(
+    PUNICODE_STRING RegistryPath)
+{
+  UNREFERENCED_PARAMETER(RegistryPath);
+  NdisInitializeCore();
+  return STATUS_SUCCESS;
+}
+
+NTSTATUS
+NTAPI
+DriverEntry(
+    PDRIVER_OBJECT DriverObject,
+    PUNICODE_STRING RegistryPath)
+{
+  UNREFERENCED_PARAMETER(RegistryPath);
+  NDIS_DbgPrint(MAX_TRACE, ("Called.\\n"));
+
+  NdisInitializeCore();
+
+  if (DriverObject)
+  {
+    DriverObject->DriverUnload = MainUnload;
+    NdisDriverObject = DriverObject;
+  }
+
+  return STATUS_SUCCESS;
+}"""
+assert old in s, "DriverEntry block not found in ndis/main.c"
+open(p, "w").write(s.replace(old, new, 1))
+PY
 library "${OBJ}/ndis-src" ndis "${LNT}/drivers/network/ndis/ndis.spec" DriverEntry -U_NTSYSTEM_ \
     -I"${LNT}/drivers/network/ndis/include" -I"${LNT}/drivers/network/ndis/ndis" -DNDIS_WRAPPER -DNDIS51 \
     -DNDIS51_MINIPORT -DNDIS_MINIPORT_DRIVER -DNDIS_LEGACY_DRIVER=1 -DNDIS_LEGACY_MINIPORT=1 -DNDIS_LEGACY_PROTOCOL=1
@@ -104,7 +206,42 @@ for f in "${LNT}"/drivers/network/ndisuio/*.c; do
 done
 $CC "${LDFLAGS[@]}" -o "${OUT}/ndisuio.sys" "${OBJ}"/ndisuio_*.o "${OBJ}/kcompat.o" -L"${OBJ}" -lndis -lntoskrnl -lhal -lgcc
 echo "  ndisuio.sys"
+
+# USB NDIS 6.20 network drivers (RNDIS / Android USB tethering, ASIX Gigabit/100M, SMSC LAN95xx)
+$CC -c "${FLAGS[@]}" "${DEFS[@]}" -DUSE_DUMMY_PSEH "${INC[@]}" -o "${OBJ}/pseh_dummy.o" "${LNT}/sdk/lib/pseh/dummy.c"
+for drv in usbrndis usbasix smsc95xx; do
+    for f in "${LNT}/drivers/usb/${drv}"/*.c; do
+        $CC -c "${FLAGS[@]}" "${DEFS[@]}" -U_NTSYSTEM_ -DUSE_DUMMY_PSEH \
+            -DNDIS620_MINIPORT -DNDIS_MINIPORT_DRIVER -DNDIS_LEGACY_DRIVER=1 \
+            "${INC[@]}" -I"${LNT}/drivers/usb/${drv}" \
+            -o "${OBJ}/${drv}_$(basename "$f").o" "$f"
+    done
+    $CC "${LDFLAGS[@]}" -o "${OUT}/${drv}.sys" "${OBJ}/${drv}"_*.o "${OBJ}/pseh_dummy.o" "${OBJ}/kcompat.o" \
+        -L"${OBJ}" -lndis -lusbd -lntoskrnl -lhal -lgcc
+    echo "  ${drv}.sys"
+done
+
 library "${LNT}/drivers/ksfilter/ks" ks "${LNT}/drivers/ksfilter/ks/ks.spec" 0 -U_NTSYSTEM_ -DBUILDING_KS -D_COMDDK_
+x86_64-w64-mingw32-dlltool -d "${OBJ}/ks.def" -l "${OBJ}/libks.a"
+
+# USB Audio Class 1.0/2.0 (usbaudio.sys) and USB Video Class webcam (lntuvc.sys)
+for f in "${LNT}/drivers/usb/usbaudio"/*.c "${LNT}/drivers/usb/usbaudio/uac"/*.c; do
+    $CC -c "${FLAGS[@]}" "${DEFS[@]}" -U_NTSYSTEM_ -DUSE_DUMMY_PSEH \
+        "${INC[@]}" -I"${LNT}/drivers/usb/usbaudio" -I"${LNT}/drivers/usb/usbaudio/uac" \
+        -o "${OBJ}/usbaudio_$(basename "$f").o" "$f"
+done
+$CC "${LDFLAGS[@]}" -o "${OUT}/usbaudio.sys" "${OBJ}"/usbaudio_*.o "${OBJ}/pseh_dummy.o" "${OBJ}/kcompat.o" \
+    -L"${OBJ}" -lks -lusbd -lntoskrnl -lhal -lgcc
+echo "  usbaudio.sys"
+
+for f in "${LNT}/drivers/usb/lntuvc"/*.c; do
+    $CC -c "${FLAGS[@]}" "${DEFS[@]}" -U_NTSYSTEM_ -DUSE_DUMMY_PSEH \
+        "${INC[@]}" -I"${LNT}/drivers/usb/lntuvc" \
+        -o "${OBJ}/lntuvc_$(basename "$f").o" "$f"
+done
+$CC "${LDFLAGS[@]}" -o "${OUT}/lntuvc.sys" "${OBJ}"/lntuvc_*.o "${OBJ}/pseh_dummy.o" "${OBJ}/kcompat.o" \
+    -L"${OBJ}" -lks -lusbd -lntoskrnl -lhal -lgcc
+echo "  lntuvc.sys"
 CXX=x86_64-w64-mingw32-g++
 if ! command -v "$CXX" >/dev/null; then
     echo "  ! $CXX missing (g++-mingw-w64): portcls.sys and drmk.sys not built"
