@@ -23,6 +23,7 @@ PACKAGES=(
     dxvk-wine64
     libvkd3d1
     libvkd3d-shader1
+    libpcsclite1
     libunwind8
     libxkbregistry0
 )

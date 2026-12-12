@@ -1,0 +1,111 @@
+--- a/include/Makefile.in
++++ b/include/Makefile.in
+@@ -1083,6 +1083,7 @@
+ 	windows.security.authorization.appcapabilityaccess.idl \
+ 	windows.security.credentials.idl \
+ 	windows.security.credentials.ui.idl \
++	windows.security.cryptography.certificates.idl \
+ 	windows.security.cryptography.core.idl \
+ 	windows.security.cryptography.idl \
+ 	windows.security.enterprisedata.idl \
+@@ -1112,6 +1113,7 @@
+ 	windows.ui.xaml.hosting.desktopwindowxamlsource.idl \
+ 	windows.ui.xaml.idl \
+ 	windows.ui.xaml.interop.idl \
++	windows.web.http.idl \
+ 	windowscontracts.idl \
+ 	windowsx.h \
+ 	wine/afd.h \
+--- a/include/windows.networking.sockets.idl
++++ b/include/windows.networking.sockets.idl
+@@ -24,6 +24,7 @@
+ 
+ namespace Windows.Networking.Sockets {
+     typedef enum SocketProtectionLevel SocketProtectionLevel;
++    typedef enum SocketSslErrorSeverity SocketSslErrorSeverity;
+ 
+     [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+     enum SocketProtectionLevel
+@@ -48,4 +49,12 @@
+         [contract(Windows.Foundation.UniversalApiContract, 16.0)]
+         Tls13 = 10,
+     };
++
++    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
++    enum SocketSslErrorSeverity
++    {
++        None = 0,
++        Ignorable = 1,
++        Fatal = 2,
++    };
+ }
+--- a/include/windows.security.credentials.idl
++++ b/include/windows.security.credentials.idl
+@@ -43,12 +43,14 @@
+     interface IKeyCredentialManagerStatics;
+     interface IKeyCredentialOperationResult;
+     interface IKeyCredentialRetrievalResult;
++    interface IPasswordCredential;
+ 
+     runtimeclass KeyCredential;
+     runtimeclass KeyCredentialAttestationResult;
+     runtimeclass KeyCredentialManager;
+     runtimeclass KeyCredentialOperationResult;
+     runtimeclass KeyCredentialRetrievalResult;
++    runtimeclass PasswordCredential;
+ 
+     declare {
+         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Security.Credentials.KeyCredentialAttestationResult *>;
+@@ -201,4 +203,32 @@
+     {
+         [default] interface Windows.Security.Credentials.IKeyCredentialRetrievalResult;
+     }
++
++    [
++        contract(Windows.Foundation.UniversalApiContract, 1.0),
++        exclusiveto(Windows.Security.Credentials.PasswordCredential),
++        uuid(6ab18989-c720-41a7-a6c1-feadb36329a0)
++    ]
++    interface IPasswordCredential : IInspectable
++    {
++        [propget] HRESULT Resource([out, retval] HSTRING *resource);
++        [propput] HRESULT Resource([in] HSTRING resource);
++        [propget] HRESULT UserName([out, retval] HSTRING *userName);
++        [propput] HRESULT UserName([in] HSTRING userName);
++        [propget] HRESULT Password([out, retval] HSTRING *password);
++        [propput] HRESULT Password([in] HSTRING password);
++        HRESULT RetrievePassword();
++        [propget] HRESULT Properties([out, retval] Windows.Foundation.Collections.IPropertySet **props);
++    }
++
++    [
++        activatable(Windows.Foundation.UniversalApiContract, 1.0),
++        contract(Windows.Foundation.UniversalApiContract, 1.0),
++        marshaling_behavior(agile),
++        threading(both)
++    ]
++    runtimeclass PasswordCredential
++    {
++        [default] interface Windows.Security.Credentials.IPasswordCredential;
++    }
+ }
+--- a/configure.ac
++++ b/configure.ac
+@@ -3332,6 +3332,7 @@
+ WINE_CONFIG_MAKEFILE(dlls/windows.ui/tests)
+ WINE_CONFIG_MAKEFILE(dlls/windows.web)
+ WINE_CONFIG_MAKEFILE(dlls/windows.web/tests)
++WINE_CONFIG_MAKEFILE(dlls/windows.web.http)
+ WINE_CONFIG_MAKEFILE(dlls/windowscodecs)
+ WINE_CONFIG_MAKEFILE(dlls/windowscodecs/tests)
+ WINE_CONFIG_MAKEFILE(dlls/windowscodecsext)
+--- a/configure
++++ b/configure
+@@ -22982,6 +22982,7 @@
+ wine_fn_config_makefile dlls/windows.ui/tests enable_tests
+ wine_fn_config_makefile dlls/windows.web enable_windows_web
+ wine_fn_config_makefile dlls/windows.web/tests enable_tests
++wine_fn_config_makefile dlls/windows.web.http enable_windows_web_http
+ wine_fn_config_makefile dlls/windowscodecs enable_windowscodecs
+ wine_fn_config_makefile dlls/windowscodecs/tests enable_tests
+ wine_fn_config_makefile dlls/windowscodecsext enable_windowscodecsext
