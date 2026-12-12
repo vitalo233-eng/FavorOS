@@ -193,6 +193,8 @@ pub fn build_execution_plan(
                 prof.graphics_backend = favor_compat::GraphicsBackend::WineD3d;
             }
         }
+        // What the user chose for this program (favor-win compat) wins over the automatic profile.
+        crate::app_overrides::apply(&crate::app_overrides::load(&sysroot.drive_c(), exe_name), &mut prof);
         Some(prof)
     } else {
         None

@@ -244,6 +244,8 @@ export component FilesWindow inherits Window {
     in property <int> selected-count;
     in property <bool> selected-is-dir;
     in property <bool> selected-is-archive;
+    // A Windows program or a shortcut to one: has compatibility settings.
+    in property <bool> selected-is-winapp;
     in property <bool> selected-can-add-to-menu;
     in property <bool> can-undo;
     in property <bool> can-redo;
@@ -602,6 +604,7 @@ export component FilesWindow inherits Window {
 
     // Open With
     callback open-with-start(bool); // default_only_mode
+    callback compat-settings();
     callback open-with-launch(string, bool);
 
     // Operations & Conflicts
@@ -1565,6 +1568,7 @@ export component FilesWindow inherits Window {
                     // --- Item Context Menu (non-trash) ---
                     if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Open"); shortcut: "Enter"; icon: Icons.folder-open; clicked => { root.menu-open = false; root.open-selected(); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && !root.selected-is-dir: MenuAction { label: @tr("Open with…"); icon: Icons.apps; clicked => { root.menu-open = false; root.open-with-start(false); } }
+                    if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-winapp: MenuAction { label: @tr("Compatibility…"); icon: Icons.settings; clicked => { root.menu-open = false; root.compat-settings(); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-can-add-to-menu: MenuAction { label: @tr("Add to apps menu"); icon: Icons.plus; clicked => { root.menu-open = false; root.add-to-apps-menu(); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Open in new tab"); icon: Icons.plus; clicked => { root.menu-open = false; root.middle-click(-1); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Open in new window"); icon: Icons.external; clicked => { root.menu-open = false; root.open-in-new-window(""); } }

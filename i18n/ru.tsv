@@ -381,6 +381,7 @@ Could not remove {}	Не удалось удалить {}
 Could not save the password: {}	Не удалось сохранить пароль: {}
 Could not save the user list	Не удалось сохранить список пользователей
 Could not save {}: {1}	Не удалось сохранить {}: {1}
+Could not save: {0}	Не удалось сохранить: {0}
 could not set up yay	не удалось подготовить yay
 Could not start curl to check GitHub Releases: {0}	Не удалось запустить curl для проверки GitHub Releases: {0}
 Could not start dropbear: {0}	Не удалось запустить dropbear: {0}
@@ -563,6 +564,7 @@ Extract here	Извлечь сюда
 Extracting…	Извлечение…
 Failed to run rfkill	Не удалось запустить rfkill
 Failed to start {0}: {1}	Не удалось запустить {0}: {1}
+Failure log	Журнал сбоя
 Fast finger movements move the pointer further	Быстрые движения пальцем сдвигают указатель дальше
 Faster than one disk and survives the failure of any one of them.	Быстрее одного диска и переживает поломку одного из них.
 favor-box as-user -- program [arguments]	favor-box as-user -- программа [аргументы]
@@ -621,6 +623,7 @@ For apps started after the change	Для программ, запущенных 
 For example, Alex	Например, Саша
 For example, Anna	Например, Анна
 For example, Game server	Например, Игровой сервер
+for example: -windowed -dx9	например: -windowed -dx9
 For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Чтобы LACT мог управлять частотами и напряжением, включите «Расширенная настройка видеокарты (разгон)» в Настройках → О системе.
 For left-handed use, choose the right button	Для левшей выберите правую кнопку
 Forget	Забыть
@@ -667,6 +670,7 @@ GPU	ГП
 GPU clock	Частота ГП
 Graphics	Видеокарта
 Graphics and photo	Графика и фото
+Graphics mode	Режим графики
 Gray	Серый
 Green	Зелёный
 Greeting	Приветствие
@@ -730,6 +734,7 @@ Install driver…	Установить драйвер…
 Install from file…	Установить из файла…
 Install now	Установить
 Install on a single disk.	Установка на один диск.
+Install runtimes	Установить библиотеки
 Install updates automatically	Устанавливать обновления автоматически
 Installation failed	Установка не удалась
 Installation failed (code {0}).	Установка не удалась (код {0}).
@@ -788,6 +793,7 @@ Last checked	Последняя проверка
 Last week	На прошлой неделе
 Late frames	Опоздавшие кадры
 Later	Позже
+Launch arguments	Параметры запуска
 Launch preparation error: {0}	Ошибка подготовки запуска: {0}
 Layout switching	Переключение раскладок
 Layouts and keyboard shortcuts	Раскладки и сочетания клавиш
@@ -949,6 +955,7 @@ no container \"{0}\"	контейнера «{0}» нет
 no container \"{0}\": favor-box create {0}	контейнера «{0}» нет: favor-box create {0}
 No emoji found	Ничего не найдено
 no ExecStart=	нет ExecStart=
+No failed start of this program has been recorded.	Сбоев при запуске этой программы не записано.
 No file chosen (.conf)	Файл не выбран (.conf)
 No file chosen (.ovpn)	Файл не выбран (.ovpn)
 No free space found.	Свободное место не найдено.
@@ -1051,6 +1058,7 @@ Open file location	Открыть расположение файла
 Open files	Открытые файлы
 Open file…	Открыть файл…
 Open Firewall	Открыть брандмауэр
+Open folder	Открыть папку
 Open in new tab	Открыть в новой вкладке
 Open in new window	Открыть в новом окне
 Open in Terminal	Открыть в терминале
@@ -1275,6 +1283,7 @@ Replaced: {}	Заменено: {}
 Require encryption (MPPE 128-bit)	Требовать шифрование (MPPE 128 бит)
 required by: {0}	нужна для: {0}
 Required network tool is missing: {}	Не найдена необходимая сетевая утилита: {}
+Reset	Сбросить
 Reset all	Сбросить все
 Reset icon	Сбросить значок
 Resolution	Разрешение
@@ -1563,6 +1572,7 @@ The printing service is not running in this system image.	Служба печа�
 the program belongs to no package	программа не принадлежит ни одному пакету
 The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	Программе не хватает файлов: {0}. Автоматически их не поставить — обычно они идут с установщиком программы или с сайта её разработчика. Скачайте и установите их, затем запустите программу снова.
 The quick brown fox jumps over the lazy dog	Съешь же ещё этих мягких французских булок, да выпей чаю
+The runtimes are installed.	Библиотеки установлены.
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Выбраны диски разного объёма ({} и {}): массив RAID выравнивается по меньшему диску ({}).
 The speed of RAID 0 and the reliability of RAID 1.	Скорость RAID 0 и надёжность RAID 1.
 The Start menu is empty ({}).	Меню «Пуск» пока пусто ({}).
@@ -1574,6 +1584,7 @@ The whole disk is erased and used for FavorOS.	Диск будет полнос�
 The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Диск будет полностью стёрт. Несколько дисков? Выберите «RAID-массив», чтобы объединить их.
 The whole disk is used for FavorOS	Весь диск отводится под FavorOS
 The whole system updates at once and can roll back if something goes wrong.	Система обновляется целиком и может откатиться, если что-то пошло не так.
+The Win32 engine was not found.	Не найден движок Win32.
 The {} container already exists	Контейнер {} уже есть
 The {} container is ready. Its programs will appear in the FavorOS menu.	Контейнер {} готов. Программы из него появятся в меню FavorOS.
 Theme	Тема
@@ -1736,10 +1747,12 @@ Window to the right half	Окно в правую половину
 Window transparency	Прозрачность окон
 Windows	Windows
 Windows and workspaces overview	Обзор окон и рабочих столов
+Windows compatibility	Совместимость с Windows
 Windows driver	Windows-драйвер
 Windows driver (.inf, folder or archive)	Windows-драйвер (.inf, папка или архив)
 Windows driver: {}	Windows-драйвер: {}
 Windows programs	Программы для Windows
+Windows version	Версия Windows
 Windows: {}	Окон: {}
 Wired	Проводная сеть
 Wired connection	Проводное подключение
@@ -1808,3 +1821,4 @@ Zombie	Зомби
 “{}” is installed	«{}» установлена
 ↑↓ choose · Enter paste · Esc close	↑↓ выбор · Enter вставить · Esc закрыть
 ↗ Link	↗ Ссылка
+Compatibility…	Совместимость…

@@ -381,6 +381,7 @@ Could not remove {}	Не вдалося видалити {}
 Could not save the password: {}	Не вдалося зберегти пароль: {}
 Could not save the user list	Не вдалося зберегти список користувачів
 Could not save {}: {1}	Не вдалося зберегти {}: {1}
+Could not save: {0}	Не вдалося зберегти: {0}
 could not set up yay	не вдалося підготувати yay
 Could not start curl to check GitHub Releases: {0}	Не вдалося запустити curl для перевірки GitHub Releases: {0}
 Could not start dropbear: {0}	Не вдалося запустити dropbear: {0}
@@ -563,6 +564,7 @@ Extract here	Видобути сюди
 Extracting…	Видобування…
 Failed to run rfkill	Не вдалося запустити rfkill
 Failed to start {0}: {1}	Не вдалося запустити {0}: {1}
+Failure log	Журнал збою
 Fast finger movements move the pointer further	Швидкі рухи пальцем зсувають вказівник далі
 Faster than one disk and survives the failure of any one of them.	Швидше за один диск і переживає поломку одного з них.
 favor-box as-user -- program [arguments]	favor-box as-user -- програма [аргументи]
@@ -621,6 +623,7 @@ For apps started after the change	Для програм, запущених пі
 For example, Alex	Наприклад, Сашко
 For example, Anna	Наприклад, Анна
 For example, Game server	Наприклад, Ігровий сервер
+for example: -windowed -dx9	наприклад: -windowed -dx9
 For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Щоб LACT міг керувати частотами й напругою, увімкніть «Розширене налаштування відеокарти (розгін)» в Налаштуваннях → Про систему.
 For left-handed use, choose the right button	Для лівш оберіть праву кнопку
 Forget	Забути
@@ -667,6 +670,7 @@ GPU	ГП
 GPU clock	Частота ГП
 Graphics	Відеокарта
 Graphics and photo	Графіка і фото
+Graphics mode	Режим графіки
 Gray	Сірий
 Green	Зелений
 Greeting	Привітання
@@ -730,6 +734,7 @@ Install driver…	Встановити драйвер…
 Install from file…	Встановити з файлу…
 Install now	Встановити
 Install on a single disk.	Встановлення на один диск.
+Install runtimes	Встановити бібліотеки
 Install updates automatically	Встановлювати оновлення автоматично
 Installation failed	Встановлення не вдалося
 Installation failed (code {0}).	Встановлення не вдалося (код {0}).
@@ -788,6 +793,7 @@ Last checked	Остання перевірка
 Last week	Минулого тижня
 Late frames	Запізнілі кадри
 Later	Пізніше
+Launch arguments	Параметри запуску
 Launch preparation error: {0}	Помилка підготовки запуску: {0}
 Layout switching	Перемикання розкладок
 Layouts and keyboard shortcuts	Розкладки та сполучення клавіш
@@ -949,6 +955,7 @@ no container \"{0}\"	контейнера «{0}» немає
 no container \"{0}\": favor-box create {0}	контейнера «{0}» немає: favor-box create {0}
 No emoji found	Нічого не знайдено
 no ExecStart=	немає ExecStart=
+No failed start of this program has been recorded.	Збоїв під час запуску цієї програми не записано.
 No file chosen (.conf)	Файл не вибрано (.conf)
 No file chosen (.ovpn)	Файл не вибрано (.ovpn)
 No free space found.	Вільне місце не знайдено.
@@ -1051,6 +1058,7 @@ Open file location	Відкрити розташування файлу
 Open files	Відкриті файли
 Open file…	Відкрити файл…
 Open Firewall	Відкрити брандмауер
+Open folder	Відкрити теку
 Open in new tab	Відкрити у новій вкладці
 Open in new window	Відкрити у новому вікні
 Open in Terminal	Відкрити в терміналі
@@ -1275,6 +1283,7 @@ Replaced: {}	Замінено: {}
 Require encryption (MPPE 128-bit)	Вимагати шифрування (MPPE 128 біт)
 required by: {0}	потрібна для: {0}
 Required network tool is missing: {}	Не знайдено потрібну мережеву утиліту: {}
+Reset	Скинути
 Reset all	Скинути все
 Reset icon	Скинути значок
 Resolution	Роздільна здатність
@@ -1563,6 +1572,7 @@ The printing service is not running in this system image.	Служба друк�
 the program belongs to no package	програма не належить жодному пакету
 The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	Програмі бракує файлів: {0}. Автоматично їх не додати — зазвичай вони йдуть з інсталятором програми або із сайту її розробника. Завантажте й встановіть їх, потім запустіть програму знову.
 The quick brown fox jumps over the lazy dog	Чуєш їх, доцю, га? Кумедна ж ти, прощайся без ґольфів!
+The runtimes are installed.	Бібліотеки встановлено.
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	Вибрано диски різного обсягу ({} і {}): масив RAID вирівнюється за меншим диском ({}).
 The speed of RAID 0 and the reliability of RAID 1.	Швидкість RAID 0 і надійність RAID 1.
 The Start menu is empty ({}).	Меню «Пуск» поки порожнє ({}).
@@ -1574,6 +1584,7 @@ The whole disk is erased and used for FavorOS.	Диск буде повніст�
 The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Диск буде повністю стерто. Кілька дисків? Оберіть «RAID-масив», щоб об'єднати їх.
 The whole disk is used for FavorOS	Увесь диск відводиться під FavorOS
 The whole system updates at once and can roll back if something goes wrong.	Система оновлюється цілком і може відкотитися, якщо щось пішло не так.
+The Win32 engine was not found.	Не знайдено рушій Win32.
 The {} container already exists	Контейнер {} уже є
 The {} container is ready. Its programs will appear in the FavorOS menu.	Контейнер {} готовий. Програми з нього зʼявляться в меню FavorOS.
 Theme	Тема
@@ -1736,10 +1747,12 @@ Window to the right half	Вікно в праву половину
 Window transparency	Прозорість вікон
 Windows	Windows
 Windows and workspaces overview	Огляд вікон і робочих столів
+Windows compatibility	Сумісність із Windows
 Windows driver	Windows-драйвер
 Windows driver (.inf, folder or archive)	Windows-драйвер (.inf, папка або архів)
 Windows driver: {}	Windows-драйвер: {}
 Windows programs	Програми для Windows
+Windows version	Версія Windows
 Windows: {}	Вікон: {}
 Wired	Дротова мережа
 Wired connection	Дротове підключення
@@ -1808,3 +1821,4 @@ Zombie	Зомбі
 “{}” is installed	«{}» встановлено
 ↑↓ choose · Enter paste · Esc close	↑↓ вибір · Enter вставити · Esc закрити
 ↗ Link	↗ Посилання
+Compatibility…	Сумісність…

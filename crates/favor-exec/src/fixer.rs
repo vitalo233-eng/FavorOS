@@ -38,7 +38,7 @@ fn dotnet(name: &str, version: &str, x86: bool) -> Component {
     }
 }
 
-fn vcredist(year: u32, x86: bool) -> Component {
+pub(crate) fn vcredist(year: u32, x86: bool) -> Component {
     let a = arch_suffix(x86);
     let (name, url, args): (&str, String, &[&str]) = match year {
         2008 => (
@@ -74,7 +74,7 @@ fn vcredist(year: u32, x86: bool) -> Component {
     Component { name: name.into(), url, args: args.iter().map(|s| s.to_string()).collect() }
 }
 
-fn webview2() -> Component {
+pub(crate) fn webview2() -> Component {
     Component {
         name: "Microsoft Edge WebView2 Runtime".into(),
         url: "https://go.microsoft.com/fwlink/p/?LinkId=2124703".into(),
@@ -82,7 +82,7 @@ fn webview2() -> Component {
     }
 }
 
-fn directx_end_user() -> Component {
+pub(crate) fn directx_end_user() -> Component {
     Component {
         name: "DirectX End-User Runtime".into(),
         url: "https://download.microsoft.com/download/1/7/1/1718CCC4-6315-4D8E-9543-8E28A4E18C4C/dxwebsetup.exe".into(),

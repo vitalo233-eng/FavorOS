@@ -1575,6 +1575,10 @@ fn push_status_bar(ui: &FilesWindow, st: &AppState) {
 
     ui.set_selected_count(sel_count as i32);
     ui.set_selected_is_dir(single_entry.is_some_and(|e| e.is_dir));
+    ui.set_selected_is_winapp(single_entry.is_some_and(|e| {
+        !e.is_dir
+            && e.path.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("exe") || x.eq_ignore_ascii_case("lnk"))
+    }));
     ui.set_selected_is_archive(
         single_entry.is_some_and(|e| archive::detect_archive_format(&e.path).is_some()),
     );
@@ -5509,6 +5513,17 @@ fn wire(ui: &FilesWindow, state: Shared) {
     });
 
     // Open With Dialog
+    on!(on_compat_settings, |_ui, state| {
+        let target = {
+            let st = state.borrow();
+            let tab = st.tab();
+            tab.selected.iter().next().and_then(|&i| tab.display_rows.get(i)).and_then(|r| r.entry.as_ref()).map(|e| e.path.clone())
+        };
+        if let Some(p) = target {
+            let _ = std::process::Command::new("favor-win").arg("compat").arg(p).spawn();
+        }
+    });
+
     on!(on_open_with_start, |ui, state, default_only| {
         open_with_dialog(&ui, &state, default_only);
     });

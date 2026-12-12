@@ -68,6 +68,26 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Настройки совместимости одной Windows-программы: без флагов открывает окно
+    Compat {
+        /// Программа (.exe или ярлык .lnk; Windows-путь или Linux-путь)
+        target: String,
+        /// Версия Windows: win11, win10, win81, win7, winxp; auto — подбирать автоматически
+        #[arg(long)]
+        windows_version: Option<String>,
+        /// Графика: dxvk, wined3d; auto — подбирать автоматически
+        #[arg(long)]
+        graphics: Option<String>,
+        /// Параметры запуска одной строкой
+        #[arg(long, allow_hyphen_values = true)]
+        args: Option<String>,
+        /// Сбросить все настройки программы
+        #[arg(long)]
+        reset: bool,
+        /// Показать текущие настройки
+        #[arg(long)]
+        show: bool,
+    },
     /// Проверяет готовность ядра Linux (ntsync, KVM, Vulkan/DRI, binfmt, casefold, runtime)
     Doctor,
     /// Готовит слой Windows заранее и без окон (после входа в систему)
@@ -99,7 +119,8 @@ enum Commands {
 
 /// A path to a Windows program rather than a subcommand.
 fn is_direct_target(arg: &str) -> bool {
-    const SUBCOMMANDS: [&str; 16] = [
+    const SUBCOMMANDS: [&str; 17] = [
+        "compat",
         "init",
         "drives",
         "apps",
@@ -328,6 +349,9 @@ fn main() -> ExitCode {
             target,
             args,
         } => run_target(&sysroot, &target, &args, dry_run),
+        Commands::Compat { target, windows_version, graphics, args, reset, show } => {
+            compat(&sysroot, &target, windows_version, graphics, args, reset, show)
+        }
         Commands::Prepare => prepare(&sysroot),
         Commands::DeviceBridge => serial_bridge(&sysroot),
         Commands::UsbPrint { id } => match favor_exec::print_bridge::usb_print(&id) {
@@ -717,6 +741,99 @@ fn run_target(
         }
         Err(e) => {
             eprintln!("{}", tr!("Ошибка запуска движка {}: {1}", "Error starting engine {}: {1}", "Помилка запуску рушія {}: {1}", runtime_bin.display(), e));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `favor-win compat`: the compatibility window of one program, or its settings from flags.
+fn compat(
+    sysroot: &WinSysroot,
+    target: &str,
+    windows_version: Option<String>,
+    graphics: Option<String>,
+    args: Option<String>,
+    reset: bool,
+    show: bool,
+) -> ExitCode {
+    use favor_exec::{app_overrides, compat_ui};
+    let caps = KernelCapabilities::detect();
+    let plan = match build_execution_plan(sysroot, target, &[], &caps) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", tr!("Ошибка подготовки запуска: {0}", "Launch preparation error: {0}", "Помилка підготовки запуску: {0}", e));
+            return ExitCode::FAILURE;
+        }
+    };
+    let exe = plan.resolved_linux_path.clone();
+    let Some(runtime) = plan.runtime_binary.clone() else {
+        eprintln!("{}", pick("Не найден движок Win32.", "The Win32 engine was not found.", "Не знайдено рушій Win32."));
+        return ExitCode::FAILURE;
+    };
+    // SAFETY: getuid is always safe.
+    let as_user = unsafe { libc::getuid() } == 0 && Path::new("/usr/bin/favor-box").exists() && session_user_exists();
+    let (env, wayland) = (plan.env.clone(), plan.wayland_active);
+    let wine: compat_ui::WineCommand = std::sync::Arc::new(move |argv: &[String]| -> Command {
+        let mut c = if as_user {
+            let mut c = Command::new("/usr/bin/favor-box");
+            c.arg("as-user").arg("--").arg(&runtime);
+            c
+        } else {
+            Command::new(&runtime)
+        };
+        c.args(argv);
+        for (k, v) in &env {
+            c.env(k, v);
+        }
+        if wayland {
+            c.env_remove("DISPLAY");
+        }
+        c
+    });
+    let x86 = PeInfo::from_file(&exe).is_ok_and(|pe| pe.arch == favor_pe::PeArch::X86);
+    let t = compat_ui::Target {
+        exe,
+        drive_c: sysroot.drive_c(),
+        x86,
+        cache: sysroot.drive_c().join("ProgramData/FavorOS/components"),
+        wine,
+    };
+    let name = t.exe_name();
+    if show {
+        let o = app_overrides::load(&t.drive_c, &name);
+        println!("{name}");
+        println!("  windows-version: {}", o.windows_version.as_deref().unwrap_or("auto"));
+        println!("  graphics       : {}", o.graphics.as_deref().unwrap_or("auto"));
+        println!("  args           : {}", app_overrides::join_args(&o.args));
+        return ExitCode::SUCCESS;
+    }
+    if !reset && windows_version.is_none() && graphics.is_none() && args.is_none() {
+        compat_ui::show(t);
+        return ExitCode::SUCCESS;
+    }
+    let mut o = if reset { app_overrides::AppOverrides::default() } else { app_overrides::load(&t.drive_c, &name) };
+    let choice = |v: String| Some(v).filter(|v| !v.is_empty() && v != "auto");
+    if let Some(v) = windows_version {
+        if v != "auto" && !compat_ui::VERSIONS.iter().any(|x| x.0 == v) {
+            eprintln!("favor-win compat: unknown Windows version {v}");
+            return ExitCode::FAILURE;
+        }
+        o.windows_version = choice(v);
+    }
+    if let Some(g) = graphics {
+        if g != "auto" && !compat_ui::GRAPHICS.contains(&g.as_str()) {
+            eprintln!("favor-win compat: unknown graphics {g}");
+            return ExitCode::FAILURE;
+        }
+        o.graphics = choice(g);
+    }
+    if let Some(a) = args {
+        o.args = app_overrides::split_args(&a);
+    }
+    match compat_ui::store(&t, &o) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("favor-win compat: {e}");
             ExitCode::FAILURE
         }
     }

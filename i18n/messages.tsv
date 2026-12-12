@@ -172,7 +172,7 @@ Audio and video server	favor-monitor:ui
 Audio device manager	favor-monitor:ui
 Aurora	favor-settings:ui
 Authentication failed. Check your username and password.	favor-files:ui
-Auto	favor-install:ui, favor-settings:ui
+Auto	favor-exec:rust, favor-install:ui, favor-settings:ui
 Auto-hide	favor-settings:ui
 Automatic	favor-settings:ui
 Automatic DNS	favor-settings:ui
@@ -234,7 +234,7 @@ cache	favor-monitor:ui
 Cached	favor-monitor:ui
 Calculating…	favor-files:ui
 Calculator	favor-calc:ui
-Cancel	favor-files:ui, favor-firewall:ui, favor-media:ui, favor-monitor:ui, favor-pdf:ui, favor-pkg:ui, favor-portal:ui, favor-print:ui, favor-settings:ui, favor-shell:ui, favor-terminal:ui, favor-text:ui
+Cancel	favor-exec:rust, favor-files:ui, favor-firewall:ui, favor-media:ui, favor-monitor:ui, favor-pdf:ui, favor-pkg:ui, favor-portal:ui, favor-print:ui, favor-settings:ui, favor-shell:ui, favor-terminal:ui, favor-text:ui
 Cancel jobs	favor-settings:ui
 Cancel the update	favor-settings:ui
 Cannot add the printer	favor-settings:ui
@@ -307,6 +307,7 @@ Colour warmth	favor-settings:ui
 Combines the disks into one fast drive C:.	favor-install:rust
 Command line	favor-monitor:ui
 Compatibility for X11 programs	favor-monitor:ui
+Compatibility…	favor-files:ui
 Compatible	favor-settings:ui
 Completed	favor-files:ui
 Compose key	favor-settings:ui
@@ -381,6 +382,7 @@ Could not remove {}	favor-settings:ui
 Could not save the password: {}	favor-settings:ui
 Could not save the user list	favor-settings:rust
 Could not save {}: {1}	favor-sys:rust
+Could not save: {0}	favor-exec:rust
 could not set up yay	favor-box:rust
 Could not start curl to check GitHub Releases: {0}	favor-sys:rust
 Could not start dropbear: {0}	favor-sys:rust
@@ -563,6 +565,7 @@ Extract here	favor-files:ui, favor-shell:ui
 Extracting…	favor-files:ui
 Failed to run rfkill	favor-comp:rust
 Failed to start {0}: {1}	favor-install:rust
+Failure log	favor-exec:rust
 Fast finger movements move the pointer further	favor-settings:ui
 Faster than one disk and survives the failure of any one of them.	favor-install:rust
 favor-box as-user -- program [arguments]	favor-box:rust
@@ -621,6 +624,7 @@ For apps started after the change	favor-settings:ui
 For example, Alex	favor-install:ui
 For example, Anna	favor-settings:ui
 For example, Game server	favor-firewall:ui
+for example: -windowed -dx9	favor-exec:rust
 For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	favor-box:rust
 For left-handed use, choose the right button	favor-settings:ui
 Forget	favor-settings:ui
@@ -667,6 +671,7 @@ GPU	favor-monitor:ui
 GPU clock	favor-monitor:ui
 Graphics	favor-settings:ui
 Graphics and photo	favor-store:ui
+Graphics mode	favor-exec:rust
 Gray	favor-files:ui
 Green	favor-files:ui
 Greeting	favor-settings:ui
@@ -730,6 +735,7 @@ Install driver…	favor-settings:ui
 Install from file…	favor-settings:ui
 Install now	favor-install:ui
 Install on a single disk.	favor-install:rust
+Install runtimes	favor-exec:rust
 Install updates automatically	favor-settings:ui
 Installation failed	favor-install:ui
 Installation failed (code {0}).	favor-box:rust
@@ -788,6 +794,7 @@ Last checked	favor-settings:rust
 Last week	favor-files:ui
 Late frames	favor-monitor:ui
 Later	favor-shell:ui
+Launch arguments	favor-exec:rust
 Launch preparation error: {0}	favor-exec:rust
 Layout switching	favor-settings:ui
 Layouts and keyboard shortcuts	favor-settings:ui
@@ -949,6 +956,7 @@ no container \"{0}\"	favor-box:rust
 no container \"{0}\": favor-box create {0}	favor-box:rust
 No emoji found	favor-clip:ui
 no ExecStart=	favor-svc:rust
+No failed start of this program has been recorded.	favor-exec:rust
 No file chosen (.conf)	favor-settings:ui
 No file chosen (.ovpn)	favor-settings:ui
 No free space found.	favor-install:rust
@@ -1051,6 +1059,7 @@ Open file location	favor-monitor:ui
 Open files	favor-monitor:ui
 Open file…	favor-media:ui
 Open Firewall	favor-settings:ui
+Open folder	favor-exec:rust
 Open in new tab	favor-files:ui
 Open in new window	favor-files:ui
 Open in Terminal	favor-files:ui
@@ -1275,6 +1284,7 @@ Replaced: {}	favor-text:ui
 Require encryption (MPPE 128-bit)	favor-settings:ui
 required by: {0}	favor-box:rust
 Required network tool is missing: {}	favor-files:ui
+Reset	favor-exec:rust
 Reset all	favor-settings:ui
 Reset icon	favor-files:ui, favor-shell:ui
 Resolution	favor-settings:ui
@@ -1311,7 +1321,7 @@ s	favor-files:ui
 Safe to remove hardware	favor-files:ui
 Safely eject	favor-files:ui
 Same as HTTP	favor-settings:ui
-Save	favor-portal:ui, favor-settings:ui, favor-text:ui
+Save	favor-exec:rust, favor-portal:ui, favor-settings:ui, favor-text:ui
 Save as	favor-text:ui
 Save as…	favor-text:ui
 Save name	favor-files:ui
@@ -1563,6 +1573,7 @@ The printing service is not running in this system image.	favor-settings:ui
 the program belongs to no package	favor-box:rust
 The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	favor-exec:rust
 The quick brown fox jumps over the lazy dog	favor-settings:ui
+The runtimes are installed.	favor-exec:rust
 The selected disks differ in size ({} and {}): the RAID array is sized to the smallest disk ({}).	favor-install:rust
 The speed of RAID 0 and the reliability of RAID 1.	favor-install:rust
 The Start menu is empty ({}).	favor-exec:rust
@@ -1574,6 +1585,7 @@ The whole disk is erased and used for FavorOS.	favor-install:ui
 The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	favor-install:ui
 The whole disk is used for FavorOS	favor-install:ui
 The whole system updates at once and can roll back if something goes wrong.	favor-help:ui
+The Win32 engine was not found.	favor-exec:rust
 The {} container already exists	favor-box:rust
 The {} container is ready. Its programs will appear in the FavorOS menu.	favor-box:rust
 Theme	favor-settings:ui
@@ -1736,10 +1748,12 @@ Window to the right half	favor-settings:ui
 Window transparency	favor-settings:ui
 Windows	favor-monitor:ui, favor-shell:ui
 Windows and workspaces overview	favor-settings:ui
+Windows compatibility	favor-exec:rust
 Windows driver	favor-settings:ui
 Windows driver (.inf, folder or archive)	favor-settings:ui
 Windows driver: {}	favor-settings:ui
 Windows programs	favor-help:ui, favor-monitor:ui
+Windows version	favor-exec:rust
 Windows: {}	favor-shell:ui
 Wired	favor-shell:ui
 Wired connection	favor-settings:ui
