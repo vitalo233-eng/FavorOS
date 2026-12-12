@@ -535,9 +535,16 @@ EOF
 if [[ -d "${WIN32_STAGE}/opt/favoros/runtime" ]]; then
     echo "  + Packing bundled Win32 Runtime ($(cat "${WIN32_STAGE}/opt/wine-stable/FAVOROS-BUILD" 2>/dev/null || echo "WineHQ Wine") + DXVK + VKD3D)..."
     cp -a "${WIN32_STAGE}/opt/favoros/runtime/." "${ROOTFS_DIR}/opt/favoros/runtime/"
-    if [[ -d "${WIN32_STAGE}/opt/wine-stable" ]]; then
+    # FavorOS's own Wine (build-wine.sh) straight from its build: the copy in win32-runtime is
+    # only refreshed by fetch-win32-runtime.sh, and 0.6.22/0.6.23 shipped a stale one.
+    WINE_SRC="${WIN32_STAGE}/opt/wine-stable"
+    [[ -x "${BUILD_DIR}/wine-favor/opt/wine-stable/bin/wine" ]] && WINE_SRC="${BUILD_DIR}/wine-favor/opt/wine-stable"
+    if [[ -d "${WINE_SRC}" ]]; then
+        echo "  + Wine: $(cat "${WINE_SRC}/FAVOROS-BUILD" 2>/dev/null || echo "WineHQ") from ${WINE_SRC}"
         mkdir -p "${ROOTFS_DIR}/opt/wine-stable"
-        cp -a "${WIN32_STAGE}/opt/wine-stable/." "${ROOTFS_DIR}/opt/wine-stable/"
+        cp -a "${WINE_SRC}/." "${ROOTFS_DIR}/opt/wine-stable/"
+        rm -f "${ROOTFS_DIR}"/opt/wine-stable/bin/{widl,winebuild,winedump,winegcc,wineg++,winecpp,winemaker,wmc,wrc,function_grep.pl}
+        rm -rf "${ROOTFS_DIR}/opt/wine-stable/include" "${ROOTFS_DIR}/opt/wine-stable/share/man"
     fi
     if [[ -d "${WIN32_STAGE}/usr/lib" ]]; then
         cp -a "${WIN32_STAGE}/usr/lib/." "${ROOTFS_DIR}/usr/lib/"
