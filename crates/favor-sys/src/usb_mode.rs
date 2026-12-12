@@ -204,6 +204,138 @@ pub fn clear_fallback(d: &UsbDevice) {
     let _ = fs::write(FALLBACK, if fb.is_empty() { String::new() } else { fb.join("\n") + "\n" });
 }
 
+/// Connected USB devices currently assigned to Windows mode (excluding ones already in fallback).
+pub fn active_windows_devices(devices: &Devices) -> Vec<UsbDevice> {
+    let fb = fallbacks();
+    list_devices(Path::new(SYS_USB))
+        .into_iter()
+        .filter(|d| {
+            let k = key(d.vendor_id, d.product_id, &d.serial);
+            !fb.contains(&k) && devices.driver_for(d.vendor_id, d.product_id, &d.serial) == DriverStyle::Windows
+        })
+        .collect()
+}
+
+/// Snapshot of Wine driver-host processes used by [`DriverWatchdog`] to detect crash loops (task 58.3).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProcSnapshot {
+    pub wineserver_pid: Option<u32>,
+    pub winedevice_pids: Vec<u32>,
+    pub winedbg_pids: Vec<u32>,
+}
+
+impl ProcSnapshot {
+    /// Reads `/proc` to collect live `wineserver`, `winedevice.exe`, and `winedbg` PIDs.
+    pub fn capture() -> Self {
+        let mut snap = Self::default();
+        let Ok(rd) = fs::read_dir("/proc") else {
+            return snap;
+        };
+        for entry in rd.flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            let dir = entry.path();
+            let Ok(comm) = fs::read_to_string(dir.join("comm")) else {
+                continue;
+            };
+            let comm = comm.trim();
+            if comm == "wineserver" {
+                snap.wineserver_pid = Some(pid);
+                continue;
+            }
+            if comm == "winedbg" {
+                snap.winedbg_pids.push(pid);
+                continue;
+            }
+            if comm.starts_with("winedevice") {
+                snap.winedevice_pids.push(pid);
+                continue;
+            }
+            if let Ok(cmd) = fs::read(dir.join("cmdline")) {
+                let text = String::from_utf8_lossy(&cmd);
+                if text.contains("winedevice.exe") {
+                    snap.winedevice_pids.push(pid);
+                } else if text.contains("winedbg") {
+                    snap.winedbg_pids.push(pid);
+                }
+            }
+        }
+        snap.winedevice_pids.sort_unstable();
+        snap.winedbg_pids.sort_unstable();
+        snap
+    }
+}
+
+/// Counts Windows driver-host crashes in a rolling window and signals fallback to Linux
+/// when a device's Windows driver keeps crashing (3 crashes within 60 seconds).
+pub struct DriverWatchdog {
+    last: ProcSnapshot,
+    crashes: Vec<std::time::Instant>,
+}
+
+impl Default for DriverWatchdog {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl DriverWatchdog {
+    pub const WINDOW_SECS: u64 = 60;
+    pub const MAX_CRASHES: usize = 3;
+
+    pub fn new() -> Self {
+        Self {
+            last: ProcSnapshot::default(),
+            crashes: Vec::new(),
+        }
+    }
+
+    /// Processes a new snapshot. Returns `true` when the crash threshold is reached
+    /// and Windows-mode USB devices should be reverted to their Linux drivers.
+    pub fn observe(
+        &mut self,
+        snap: &ProcSnapshot,
+        now: std::time::Instant,
+        has_windows_devices: bool,
+    ) -> bool {
+        if !has_windows_devices {
+            self.last = snap.clone();
+            self.crashes.clear();
+            return false;
+        }
+
+        let mut crashed = false;
+        // 1. A new winedbg instance appeared (unhandled fault in Wine / winedevice).
+        if snap.winedbg_pids.iter().any(|p| !self.last.winedbg_pids.contains(p)) {
+            crashed = true;
+        }
+        // 2. A winedevice.exe process exited unexpectedly while the same wineserver stayed up.
+        if !crashed
+            && snap.wineserver_pid.is_some()
+            && snap.wineserver_pid == self.last.wineserver_pid
+            && self.last.winedevice_pids.iter().any(|p| !snap.winedevice_pids.contains(p))
+        {
+            crashed = true;
+        }
+
+        self.last = snap.clone();
+
+        if !crashed {
+            return false;
+        }
+
+        let window = std::time::Duration::from_secs(Self::WINDOW_SECS);
+        self.crashes.retain(|t| now.saturating_duration_since(*t) <= window);
+        self.crashes.push(now);
+        if self.crashes.len() >= Self::MAX_CRASHES {
+            self.crashes.clear();
+            return true;
+        }
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,5 +350,54 @@ mod tests {
         d.set_driver(0x2341, 0x0043, "X", DriverStyle::Windows);
         let fb = vec!["0483:5740:".to_string()];
         assert_eq!(kernel_ids(&d, &fb), "1532:0084");
+    }
+
+    #[test]
+    fn watchdog_ignores_wineserver_restart_and_triggers_on_repeated_crashes() {
+        use std::time::{Duration, Instant};
+
+        let mut wd = DriverWatchdog::new();
+        let t0 = Instant::now();
+        let healthy = ProcSnapshot {
+            wineserver_pid: Some(100),
+            winedevice_pids: vec![101, 102],
+            winedbg_pids: vec![],
+        };
+        assert!(!wd.observe(&healthy, t0, true));
+
+        // Normal wineserver shutdown/restart must NOT count as a driver crash.
+        let restarted = ProcSnapshot {
+            wineserver_pid: Some(200),
+            winedevice_pids: vec![201],
+            winedbg_pids: vec![],
+        };
+        assert!(!wd.observe(&restarted, t0 + Duration::from_secs(1), true));
+
+        // Crash 1: winedevice 201 vanishes while wineserver 200 stays alive.
+        let c1 = ProcSnapshot {
+            wineserver_pid: Some(200),
+            winedevice_pids: vec![202],
+            winedbg_pids: vec![],
+        };
+        assert!(!wd.observe(&c1, t0 + Duration::from_secs(2), true));
+
+        // Crash 2: winedbg spawns.
+        let c2 = ProcSnapshot {
+            wineserver_pid: Some(200),
+            winedevice_pids: vec![202],
+            winedbg_pids: vec![250],
+        };
+        assert!(!wd.observe(&c2, t0 + Duration::from_secs(5), true));
+
+        // Crash 3 within 60s -> triggers fallback to Linux!
+        let c3 = ProcSnapshot {
+            wineserver_pid: Some(200),
+            winedevice_pids: vec![203],
+            winedbg_pids: vec![],
+        };
+        assert!(wd.observe(&c3, t0 + Duration::from_secs(10), true));
+
+        // Counter resets after fallback trigger.
+        assert!(!wd.observe(&c3, t0 + Duration::from_secs(11), true));
     }
 }

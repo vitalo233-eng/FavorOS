@@ -1722,6 +1722,7 @@ fn spawn_usb_modes(favor_root: &Path) {
         let mut tick = 0u32;
         let mut seen = String::new();
         let mut last = devices;
+        let mut watchdog = favor_sys::usb_mode::DriverWatchdog::new();
         loop {
             std::thread::sleep(std::time::Duration::from_secs(1));
             let now: Vec<String> = fs::read_dir(favor_sys::usb_mode::SYS_USB)
@@ -1747,10 +1748,70 @@ fn spawn_usb_modes(favor_root: &Path) {
                     eprintln!("[favor-init] USB {}: {:?} driver", c.sys_name, c.to);
                 }
                 seen = now;
-                last = devices;
+                last = devices.clone();
+            }
+            // Task 58.3: if the Windows driver host crashes repeatedly while Windows-mode USB
+            // devices are attached, fall back to their Linux drivers until the next boot and
+            // notify the desktop user.
+            let active_win = favor_sys::usb_mode::active_windows_devices(&devices);
+            let snap = favor_sys::usb_mode::ProcSnapshot::capture();
+            if watchdog.observe(&snap, std::time::Instant::now(), !active_win.is_empty()) {
+                let mut names = Vec::new();
+                for d in &active_win {
+                    let label = if !d.product.is_empty() {
+                        d.product.clone()
+                    } else {
+                        format!("{:04x}:{:04x}", d.vendor_id, d.product_id)
+                    };
+                    eprintln!(
+                        "[favor-init] Windows USB driver crash loop detected; falling back {} ({}) to Linux driver",
+                        d.sys_name, label
+                    );
+                    let _ = favor_sys::usb_mode::fall_back_to_linux(&devices, d);
+                    names.push(label);
+                }
+                if !names.is_empty() {
+                    notify_desktop_user(
+                        favor_config::i18n::pick(
+                            "Драйвер Windows остановлен",
+                            "Windows USB driver stopped",
+                            "Драйвер Windows зупинено",
+                        ),
+                        &favor_config::tr!(
+                            "Устройство {0} переключено обратно на драйвер Linux после повторяющихся сбоев.",
+                            "Device {0} was switched back to its Linux driver after repeated crashes.",
+                            "Пристрій {0} перемкнуто назад на драйвер Linux після повторюваних збоїв.",
+                            names.join(", ")
+                        ),
+                    );
+                }
             }
         }
     });
+}
+
+/// Sends a desktop notification to the active session user via `favor-ctl notify`.
+fn notify_desktop_user(title: &str, body: &str) {
+    if !Path::new("/usr/bin/favor-ctl").exists() {
+        return;
+    }
+    let bus = format!("unix:path=/run/user/{}/bus", favor_config::SESSION_UID);
+    let mut cmd = if Path::new("/usr/bin/favor-box").exists() {
+        let mut c = Command::new("/usr/bin/favor-box");
+        c.args(["as-user", "--", "/usr/bin/favor-ctl", "notify", title, body]);
+        c
+    } else {
+        let mut c = Command::new("/usr/bin/favor-ctl");
+        c.args(["notify", title, body]);
+        c
+    };
+    let _ = cmd
+        .env("DBUS_SESSION_BUS_ADDRESS", bus)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|mut ch| std::thread::spawn(move || ch.wait()));
 }
 
 fn spawn_cache_reaper(favor_root: &Path) {
