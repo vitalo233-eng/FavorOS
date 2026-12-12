@@ -1,0 +1,104 @@
+#!/bin/sh
+# FavorOS xdg-open: opens URLs (http/https/mailto) and local files using FavorOS defaults.
+# Also invoked by Wine's winebrowser.exe when a Windows program opens a web link.
+set -eu
+
+target="${1:-}"
+[ -n "$target" ] || exit 1
+
+launch_desktop() {
+    desktop="$1"
+    arg="$2"
+    for dir in "${HOME:-}/.local/share/applications" /usr/local/share/applications /usr/share/applications /var/lib/flatpak/exports/share/applications "${HOME:-}/.local/share/flatpak/exports/share/applications"; do
+        f="$dir/$desktop"
+        [ -f "$f" ] || continue
+        exec_line=$(awk -F= '/^Exec=/{sub(/^Exec=/,""); print; exit}' "$f")
+        [ -n "$exec_line" ] || continue
+        # Strip freedesktop field codes (%u, %U, %f, %F, %i, %c, %k)
+        cmd=$(printf '%s' "$exec_line" | sed -E 's/%[uUfFick]//g')
+        # shellcheck disable=SC2086
+        nohup $cmd "$arg" >/dev/null 2>&1 </dev/null &
+        exit 0
+    done
+    return 1
+}
+
+open_url() {
+    url="$1"
+    scheme="${url%%:*}"
+    mimeapps="${HOME:-}/.config/mimeapps.list"
+    if [ -f "$mimeapps" ]; then
+        desktop=$(awk -F= -v k="x-scheme-handler/$scheme" '$1==k {split($2,a,";"); print a[1]; exit}' "$mimeapps")
+        if [ -n "$desktop" ]; then
+            launch_desktop "$desktop" "$url" || true
+        fi
+    fi
+    for b in firefox chromium chromium-browser google-chrome brave-browser vivaldi opera falkon epiphany; do
+        if command -v "$b" >/dev/null 2>&1; then
+            nohup "$b" "$url" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+    done
+    # Fallback to Flatpak browser if installed
+    if command -v flatpak >/dev/null 2>&1; then
+        for app in org.mozilla.firefox com.google.Chrome org.chromium.Chromium com.brave.Browser io.gitlab.librewolf-community; do
+            if flatpak info "$app" >/dev/null 2>&1; then
+                nohup flatpak run "$app" "$url" >/dev/null 2>&1 </dev/null &
+                exit 0
+            fi
+        done
+    fi
+    exit 1
+}
+
+case "$target" in
+    http://*|https://*|mailto:*)
+        open_url "$target"
+        ;;
+    file://*)
+        target="${target#file://}"
+        ;;
+esac
+
+if [ -d "$target" ] && command -v favor-files >/dev/null 2>&1; then
+    nohup favor-files "$target" >/dev/null 2>&1 </dev/null &
+    exit 0
+fi
+
+lower=$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')
+case "$lower" in
+    *.exe|*.msi|*.msix|*.appx|*.bat|*.cmd|*.lnk)
+        nohup favor-win "$target" >/dev/null 2>&1 </dev/null &
+        exit 0
+        ;;
+    *.pdf)
+        if command -v favor-pdf >/dev/null 2>&1; then
+            nohup favor-pdf "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+    *.png|*.jpg|*.jpeg|*.webp|*.gif|*.bmp|*.svg)
+        if command -v favor-viewer >/dev/null 2>&1; then
+            nohup favor-viewer "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+    *.mp4|*.mkv|*.webm|*.avi|*.mov|*.mp3|*.flac|*.ogg|*.wav)
+        if command -v favor-media >/dev/null 2>&1; then
+            nohup favor-media "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+    *.txt|*.md|*.log|*.json|*.toml|*.yaml|*.yml|*.ini|*.cfg|*.conf|*.csv)
+        if command -v favor-text >/dev/null 2>&1; then
+            nohup favor-text "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+esac
+
+if command -v favor-files >/dev/null 2>&1; then
+    nohup favor-files "$(dirname "$target")" >/dev/null 2>&1 </dev/null &
+    exit 0
+fi
+exit 1

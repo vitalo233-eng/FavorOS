@@ -635,6 +635,12 @@ fn run_target(
         c
     });
 
+    // Keep Windows dark/light theme and DPI synced with FavorOS Settings (zero-cost when unchanged).
+    let prefix = sysroot.ensure_wine_prefix().unwrap_or_else(|_| sysroot.wine_prefix());
+    if !as_user {
+        let _ = favor_exec::theme_sync::sync_if_changed(&runtime_bin, &prefix);
+    }
+
     // Components the program needs that the Windows layer lacks (.NET 5+ …): offered before it
     // starts, installed silently from Microsoft.
     let exe = plan.resolved_linux_path.clone();

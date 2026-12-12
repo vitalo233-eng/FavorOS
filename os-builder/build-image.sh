@@ -569,8 +569,9 @@ if [[ -d "${WIN32_STAGE}/opt/favoros/runtime" ]]; then
     for d in "${WIN32_STAGE}"/usr/*-w64-mingw32*; do
         [[ -d "$d" ]] && cp -a "$d" "${ROOTFS_DIR}/usr/"
     done
-    # Our launcher (one-time prefix tuning: Windows font replacements, ClearType).
+    # Our launcher (one-time prefix tuning: Windows font replacements, ClearType) and xdg-open.
     install -m 0755 "${ROOT_DIR}/os-builder/config/wine/wine" "${ROOTFS_DIR}/opt/favoros/runtime/bin/wine"
+    install -m 0755 "${ROOT_DIR}/os-builder/config/xdg-open" "${ROOTFS_DIR}/usr/bin/xdg-open"
     ln -sf wine "${ROOTFS_DIR}/opt/favoros/runtime/bin/wine64"
     mkdir -p "${ROOTFS_DIR}/usr/share/favoros/wine"
     cp "${ROOT_DIR}/os-builder/config/wine/prefix-tuning.reg" "${ROOTFS_DIR}/usr/share/favoros/wine/"

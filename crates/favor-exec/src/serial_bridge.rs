@@ -108,24 +108,27 @@ fn any_windows_device() -> bool {
 }
 
 fn apply_session_display(c: &mut Command) {
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        c.env_remove("DISPLAY");
-        return;
-    }
     // SAFETY: getuid is always safe.
     let uid = unsafe { libc::getuid() };
     let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
         .unwrap_or_else(|_| format!("/run/user/{uid}"));
-    if Path::new(&runtime_dir).join("wayland-0").exists() {
-        c.env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("WAYLAND_DISPLAY", "wayland-0")
-            .env_remove("DISPLAY");
+    if Path::new(&runtime_dir).exists() {
+        c.env("XDG_RUNTIME_DIR", &runtime_dir);
+    }
+    // Prefer XWayland (DISPLAY=:0) when available so Wine's explorer.exe uses winex11.drv,
+    // matching compat-db.toml (use_wayland = false) and bridging Windows tray icons through
+    // favor-tray's XEmbed systray (_NET_SYSTEM_TRAY_S0). Keep WAYLAND_DISPLAY as fallback.
+    if std::env::var_os("DISPLAY").is_none() && Path::new("/tmp/.X11-unix/X0").exists() {
+        c.env("DISPLAY", ":0");
+    }
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() && Path::new(&runtime_dir).join("wayland-0").exists() {
+        c.env("WAYLAND_DISPLAY", "wayland-0");
     }
 }
 
-/// Wine command for background device-bridge helpers. Keeps the Wayland session display so
-/// `explorer.exe /desktop` initializes `winewayland.drv` instead of `nulldrv` (which would
-/// otherwise block every Windows GUI app in the same wineserver with `nodrv_CreateWindow`).
+/// Wine command for background device-bridge helpers. Keeps the session display (XWayland
+/// `DISPLAY=:0` with Wayland fallback) so `explorer.exe /desktop` initializes a real display
+/// driver + system tray instead of `nulldrv`.
 pub fn wine(runtime: &Path, prefix: &Path) -> Command {
     let mut c = Command::new(runtime);
     apply_session_display(&mut c);
@@ -398,11 +401,13 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
         start_persistent_server(runtime, prefix);
     }
     kernel_libraries(runtime, prefix);
+    crate::theme_sync::sync_if_changed(runtime, prefix);
     let mut bridges: HashMap<String, Bridge> = HashMap::new();
     let mut printer_ports = Vec::new();
     let mut nets: HashMap<String, crate::net_bridge::NetBridge> = HashMap::new();
     let mut sounds: HashMap<String, crate::audio_bridge::AudioBridge> = HashMap::new();
     loop {
+        crate::theme_sync::sync_if_changed(runtime, prefix);
         nets.retain(|_, b| b.alive());
         sounds.retain(|_, b| b.alive());
         crate::print_bridge::sync(runtime, prefix, &mut printer_ports);

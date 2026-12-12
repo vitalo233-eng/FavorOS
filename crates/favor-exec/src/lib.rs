@@ -8,3 +8,4 @@ pub mod net_bridge;
 pub mod planner;
 pub mod print_bridge;
 pub mod serial_bridge;
+pub mod theme_sync;

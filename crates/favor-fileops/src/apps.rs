@@ -163,7 +163,7 @@ pub fn is_favor_executable(path: &Path) -> bool {
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    matches!(ext.as_str(), "exe" | "msi" | "bat" | "cmd" | "lnk")
+    matches!(ext.as_str(), "exe" | "msi" | "msix" | "appx" | "bat" | "cmd" | "lnk")
 }
 
 /// Computes the MIME type for a path (more detailed than `Kind::mime_guess` for `.desktop` matching).
