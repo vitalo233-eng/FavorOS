@@ -41,6 +41,15 @@ fn dotnet(name: &str, version: &str, x86: bool) -> Component {
 fn vcredist(year: u32, x86: bool) -> Component {
     let a = arch_suffix(x86);
     let (name, url, args): (&str, String, &[&str]) = match year {
+        2008 => (
+            "Microsoft Visual C++ 2008",
+            if x86 {
+                "https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x86.exe".into()
+            } else {
+                "https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x64.exe".into()
+            },
+            &["/q"],
+        ),
         2010 => (
             "Microsoft Visual C++ 2010",
             if x86 {
@@ -50,10 +59,62 @@ fn vcredist(year: u32, x86: bool) -> Component {
             },
             &["/q", "/norestart"],
         ),
+        2012 => (
+            "Microsoft Visual C++ 2012",
+            if x86 {
+                "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x86.exe".into()
+            } else {
+                "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x64.exe".into()
+            },
+            &["/install", "/quiet", "/norestart"],
+        ),
         2013 => ("Microsoft Visual C++ 2013", format!("https://aka.ms/highdpimfc2013{a}enu"), &["/install", "/quiet", "/norestart"]),
         _ => ("Microsoft Visual C++ 2015–2022", format!("https://aka.ms/vs/17/release/vc_redist.{a}.exe"), &["/install", "/quiet", "/norestart"]),
     };
     Component { name: name.into(), url, args: args.iter().map(|s| s.to_string()).collect() }
+}
+
+fn webview2() -> Component {
+    Component {
+        name: "Microsoft Edge WebView2 Runtime".into(),
+        url: "https://go.microsoft.com/fwlink/p/?LinkId=2124703".into(),
+        args: vec!["/silent".into(), "/install".into()],
+    }
+}
+
+fn directx_end_user() -> Component {
+    Component {
+        name: "DirectX End-User Runtime".into(),
+        url: "https://download.microsoft.com/download/1/7/1/1718CCC4-6315-4D8E-9543-8E28A4E18C4C/dxwebsetup.exe".into(),
+        args: vec!["/Q".into()],
+    }
+}
+
+fn webview2_installed(drive_c: &Path) -> bool {
+    let dir = drive_c.join("Program Files (x86)/Microsoft/EdgeWebView/Application");
+    std::fs::read_dir(dir)
+        .map(|rd| rd.flatten().any(|e| e.path().join("msedgewebview2.exe").is_file()))
+        .unwrap_or(false)
+}
+
+fn exe_uses_webview2(exe: &Path) -> bool {
+    if let Some(parent) = exe.parent() {
+        let has_loader = std::fs::read_dir(parent)
+            .map(|rd| {
+                rd.flatten().any(|e| {
+                    e.file_name()
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case("WebView2Loader.dll")
+                })
+            })
+            .unwrap_or(false);
+        if has_loader {
+            return true;
+        }
+    }
+    favor_pe::PeInfo::from_file(exe)
+        .map(|pe| pe.imported_dlls_lower().iter().any(|d| d == "webview2loader.dll"))
+        .unwrap_or(false)
 }
 
 /// What a .NET 5+ program declares in `<program>.runtimeconfig.json` next to it:
@@ -100,6 +161,12 @@ pub fn missing_before_launch(exe: &Path, drive_c: &Path, x86: bool) -> Vec<Compo
             }
         }
     }
+    if exe_uses_webview2(exe) && !webview2_installed(drive_c) {
+        let c = webview2();
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
     out
 }
 
@@ -126,8 +193,16 @@ pub fn component_for_dll(dll: &str, x86: bool) -> Option<Component> {
         Some(vcredist(2015, x86))
     } else if vc("msvcr120") || vc("msvcp120") || vc("mfc120") || vc("vcomp120") {
         Some(vcredist(2013, x86))
+    } else if vc("msvcr110") || vc("msvcp110") || vc("mfc110") || vc("vcomp110") {
+        Some(vcredist(2012, x86))
     } else if vc("msvcr100") || vc("msvcp100") || vc("mfc100") {
         Some(vcredist(2010, x86))
+    } else if vc("msvcr90") || vc("msvcp90") || vc("mfc90") {
+        Some(vcredist(2008, x86))
+    } else if vc("d3dx9_") || vc("d3dx10_") || vc("d3dx11_") || vc("d3dcompiler_") || vc("xaudio2_") || vc("xinput1_") || vc("xapofx") {
+        Some(directx_end_user())
+    } else if d == "webview2loader" || d == "embeddedbrowserwebview" {
+        Some(webview2())
     } else if d == "hostfxr" {
         Some(dotnet("Microsoft.WindowsDesktop.App", "8.0", x86))
     } else {
@@ -139,9 +214,16 @@ pub fn component_for_dll(dll: &str, x86: bool) -> Option<Component> {
 /// the program's environment and as its user). `progress` gets short status lines.
 pub fn install(c: &Component, cache: &Path, run: &dyn Fn(&[String]) -> Command, progress: &dyn Fn(&str)) -> Result<(), String> {
     let _ = std::fs::create_dir_all(cache);
-    let file: PathBuf = cache.join(
-        c.url.rsplit('/').next().map(|n| if n.ends_with(".exe") { n.to_string() } else { format!("{n}.exe") }).unwrap_or("setup.exe".into()),
-    );
+    let raw_name = c.url.rsplit('/').next().unwrap_or("setup.exe");
+    let clean_name: String = raw_name
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') { ch } else { '_' })
+        .collect();
+    let file: PathBuf = cache.join(if clean_name.ends_with(".exe") {
+        clean_name
+    } else {
+        format!("{clean_name}.exe")
+    });
     progress(&tr!("Скачивание: {0}…", "Downloading {0}…", "Завантаження: {0}…", c.name));
     let ok = Command::new("curl")
         .args(["-fL", "--retry", "3", "--connect-timeout", "20", "-o"])
@@ -406,8 +488,24 @@ mod tests {
         let d = missing_dlls(log);
         assert_eq!(d, vec!["foo.dll", "msvcp140.dll", "vcruntime140_1.dll"]);
         assert_eq!(component_for_dll("msvcp140.dll", false).unwrap().name, "Microsoft Visual C++ 2015–2022");
+        assert_eq!(component_for_dll("msvcr110.dll", false).unwrap().name, "Microsoft Visual C++ 2012");
+        assert_eq!(component_for_dll("msvcr90.dll", true).unwrap().name, "Microsoft Visual C++ 2008");
+        assert_eq!(component_for_dll("d3dx9_43.dll", false).unwrap().name, "DirectX End-User Runtime");
+        assert_eq!(component_for_dll("xaudio2_7.dll", false).unwrap().name, "DirectX End-User Runtime");
+        assert_eq!(component_for_dll("WebView2Loader.dll".to_ascii_lowercase().as_str(), false).unwrap().name, "Microsoft Edge WebView2 Runtime");
         assert!(component_for_dll("foo.dll", false).is_none());
         assert!(component_for_dll("msvcr120.dll", true).unwrap().url.contains("x86"));
+    }
+
+    #[test]
+    fn webview2_proactive_detection() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("EdgeApp.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        std::fs::write(dir.path().join("WebView2Loader.dll"), b"MZ").unwrap();
+        let miss = missing_before_launch(&exe, dir.path(), false);
+        assert_eq!(miss.len(), 1);
+        assert_eq!(miss[0].name, "Microsoft Edge WebView2 Runtime");
     }
 
     #[test]

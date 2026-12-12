@@ -6,7 +6,7 @@ set -euo pipefail
 # unprivileged (no sudo / no host system pollution) into build/win32-runtime.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_DIR="${ROOT_DIR}/build"
+BUILD_DIR="${BUILD_DIR:-${ROOT_DIR}/build}"
 DEB_DIR="${BUILD_DIR}/deb-cache"
 STAGE_DIR="${BUILD_DIR}/win32-runtime"
 
@@ -18,9 +18,18 @@ WINE_DEB="wine-stable_${WINE_VER}_amd64.deb"
 WINE_URL="https://dl.winehq.org/wine-builds/ubuntu/pool/main/w/wine/${WINE_DEB}"
 WINE_SHA256="a5d6dcd5695bf62adb3685e1193fb1e7ab3d743b8304134ee0e0aa21b7c0868d"
 
+# Official native Windows PE DXVK (both 64-bit and 32-bit for new WoW64) and vkd3d-proton.
+DXVK_VER="3.2.1"
+DXVK_TAR="dxvk-${DXVK_VER}.tar.gz"
+DXVK_URL="https://github.com/doitsujin/dxvk/releases/download/v${DXVK_VER}/${DXVK_TAR}"
+DXVK_SHA256="18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c"
+
+VKD3D_VER="3.2"
+VKD3D_TAR="vkd3d-proton-${VKD3D_VER}.tar.zst"
+VKD3D_URL="https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v${VKD3D_VER}/${VKD3D_TAR}"
+VKD3D_SHA256="48c7bec7ce0846d045d97998a66a9d1a34bc7643ef6dae75a3cb81e810d08d9b"
+
 PACKAGES=(
-    dxvk
-    dxvk-wine64
     libvkd3d1
     libvkd3d-shader1
     libpcsclite1
@@ -28,17 +37,23 @@ PACKAGES=(
     libxkbregistry0
 )
 
-echo "[1/3] Downloading Win32 runtime packages (Wine 11.0 + DXVK + VKD3D)..."
+echo "[1/3] Downloading Win32 runtime packages (Wine + DXVK ${DXVK_VER} + vkd3d-proton ${VKD3D_VER})..."
 (
     cd "${DEB_DIR}"
-    # Older Ubuntu Wine 10 packages must not be extracted over WineHQ's Wine.
-    rm -f wine64_*.deb wine64-preloader_*.deb wine-common_*.deb libwine_*.deb
-    if [[ ! -f "${WINE_DEB}" ]] || ! echo "${WINE_SHA256}  ${WINE_DEB}" | sha256sum -c --quiet - 2>/dev/null; then
-        echo "  -> ${WINE_URL}"
-        curl -fL --proto =https --tlsv1.2 --retry 3 -o "${WINE_DEB}.part" "${WINE_URL}"
-        echo "${WINE_SHA256}  ${WINE_DEB}.part" | sha256sum -c --quiet - || { echo "ERROR: ${WINE_DEB}: checksum mismatch"; exit 1; }
-        mv "${WINE_DEB}.part" "${WINE_DEB}"
-    fi
+    # Older Ubuntu Wine 10 and Winelib DXVK packages must not be extracted over WineHQ/FavorOS Wine.
+    rm -f wine64_*.deb wine64-preloader_*.deb wine-common_*.deb libwine_*.deb dxvk_*.deb dxvk-wine64_*.deb
+    download_pinned() {
+        local file="$1" url="$2" sha="$3"
+        if [[ ! -f "${file}" ]] || ! echo "${sha}  ${file}" | sha256sum -c --quiet - 2>/dev/null; then
+            echo "  -> ${url}"
+            curl -fL --proto =https --tlsv1.2 --retry 3 -o "${file}.part" "${url}"
+            echo "${sha}  ${file}.part" | sha256sum -c --quiet - || { echo "ERROR: ${file}: checksum mismatch"; exit 1; }
+            mv "${file}.part" "${file}"
+        fi
+    }
+    download_pinned "${WINE_DEB}" "${WINE_URL}" "${WINE_SHA256}"
+    download_pinned "${DXVK_TAR}" "${DXVK_URL}" "${DXVK_SHA256}"
+    download_pinned "${VKD3D_TAR}" "${VKD3D_URL}" "${VKD3D_SHA256}"
     for pkg in "${PACKAGES[@]}"; do
         if ! ls "${pkg}_"*.deb >/dev/null 2>&1; then
             echo "  -> apt-get download ${pkg}"
@@ -66,7 +81,8 @@ fi
 
 echo "[3/3] Creating normalized /opt/favoros/runtime layout..."
 RUNTIME_DIR="${STAGE_DIR}/opt/favoros/runtime"
-mkdir -p "${RUNTIME_DIR}/bin" "${RUNTIME_DIR}/dxvk"
+mkdir -p "${RUNTIME_DIR}/bin" "${RUNTIME_DIR}/dxvk/x64" "${RUNTIME_DIR}/dxvk/x32" \
+         "${RUNTIME_DIR}/vkd3d/x64" "${RUNTIME_DIR}/vkd3d/x32"
 
 # WineHQ layout: /opt/wine-stable/{bin,lib/wine/{x86_64-unix,x86_64-windows,i386-windows}}.
 WINE_BIN="${STAGE_DIR}/opt/wine-stable/bin/wine"
@@ -115,12 +131,20 @@ if [[ -f "${STAGE_DIR}/usr/i686-w64-mingw32/lib/zlib1.dll" && -d "${STAGE_DIR}/o
           "${STAGE_DIR}/opt/wine-stable/lib/wine/i386-windows/zlib1.dll"
 fi
 
-# Collect DXVK x86_64 DLLs (.dll or .dll.so) into /opt/favoros/runtime/dxvk
-find "${STAGE_DIR}/usr/lib/dxvk" -type f \( -name '*.dll' -o -name '*.dll.so' \) -exec cp -f {} "${RUNTIME_DIR}/dxvk/" \; 2>/dev/null || true
+# Extract official native Windows PE DXVK (64-bit & 32-bit) and vkd3d-proton (64-bit & 32-bit).
+DXVK_TMP="$(mktemp -d)"
+VKD3D_TMP="$(mktemp -d)"
+trap 'rm -rf "${DXVK_TMP}" "${VKD3D_TMP}"' EXIT
+tar -xzf "${DEB_DIR}/${DXVK_TAR}" -C "${DXVK_TMP}"
+cp -f "${DXVK_TMP}/dxvk-${DXVK_VER}/x64"/*.dll "${RUNTIME_DIR}/dxvk/x64/"
+cp -f "${DXVK_TMP}/dxvk-${DXVK_VER}/x32"/*.dll "${RUNTIME_DIR}/dxvk/x32/"
+tar --zstd -xf "${DEB_DIR}/${VKD3D_TAR}" -C "${VKD3D_TMP}"
+cp -f "${VKD3D_TMP}/vkd3d-proton-${VKD3D_VER}/x64"/*.dll "${RUNTIME_DIR}/vkd3d/x64/"
+cp -f "${VKD3D_TMP}/vkd3d-proton-${VKD3D_VER}/x86"/*.dll "${RUNTIME_DIR}/vkd3d/x32/"
 
 # Strip man/doc/lintian to keep FavorOS rootfs lean and fast
 rm -rf "${STAGE_DIR}/usr/share/doc" "${STAGE_DIR}/usr/share/man" "${STAGE_DIR}/usr/share/bug" "${STAGE_DIR}/usr/share/lintian"
 
 echo "=== Win32 Runtime staged ==="
 du -sh "${STAGE_DIR}"
-ls -lh "${RUNTIME_DIR}/bin" "${RUNTIME_DIR}/dxvk"
+ls -lh "${RUNTIME_DIR}/bin" "${RUNTIME_DIR}/dxvk/x64" "${RUNTIME_DIR}/dxvk/x32" "${RUNTIME_DIR}/vkd3d/x64" "${RUNTIME_DIR}/vkd3d/x32"

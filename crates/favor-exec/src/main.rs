@@ -121,7 +121,9 @@ fn is_direct_target(arg: &str) -> bool {
         return false;
     }
     let lower = arg.to_ascii_lowercase();
-    let windows_ext = [".exe", ".msi", ".bat", ".cmd", ".lnk", ".com"].iter().any(|e| lower.ends_with(e));
+    let windows_ext = [".exe", ".msi", ".msix", ".appx", ".bat", ".cmd", ".lnk", ".com"]
+        .iter()
+        .any(|e| lower.ends_with(e));
     windows_ext || std::path::Path::new(arg).is_file()
 }
 
@@ -690,6 +692,7 @@ fn run_target(
                 ExitCode::SUCCESS
             } else {
                 let stderr_text = String::from_utf8_lossy(&output.stderr);
+                write_failure_diag(&exe, output.status.code(), &stderr_text);
                 let hints = diagnose_failure(&stderr_text);
                 eprintln!(
                     "{}",
@@ -711,6 +714,26 @@ fn run_target(
             ExitCode::FAILURE
         }
     }
+}
+
+/// Persists the last non-zero exit diagnostics to `~/.local/share/favoros/win-diag.log`.
+fn write_failure_diag(exe: &Path, code: Option<i32>, stderr: &str) {
+    let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) else {
+        return;
+    };
+    let dir = PathBuf::from(home).join(".local/share/favoros");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let tail: Vec<&str> = stderr.lines().rev().take(80).collect::<Vec<_>>().into_iter().rev().collect();
+    let content = format!(
+        "target: {}\nexit_code: {:?}\n--- stderr (last {} lines) ---\n{}\n",
+        exe.display(),
+        code,
+        tail.len(),
+        tail.join("\n")
+    );
+    let _ = std::fs::write(dir.join("win-diag.log"), content);
 }
 
 /// `favor-win serial-bridge`: runs as the session user (started by the compositor after sign-in).

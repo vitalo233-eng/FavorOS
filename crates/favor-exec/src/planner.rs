@@ -20,12 +20,15 @@ pub enum ExecError {
     Sysroot(#[from] favor_sysroot::SysrootError),
     #[error("target file not found: {0}")]
     TargetNotFound(PathBuf),
+    #[error("MSIX/APPX package error: {0}")]
+    Msix(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetKind {
     Executable,
     MsiInstaller,
+    MsixPackage,
     BatchScript,
     Shortcut,
 }
@@ -37,8 +40,34 @@ pub struct KernelCapabilities {
     pub has_binfmt_pe_kmod: bool,
     pub has_kvm: bool,
     pub has_dri_gpu: bool,
+    pub has_hardware_vulkan: bool,
     pub has_binfmt_misc: bool,
     pub has_wayland_session: bool,
+}
+
+fn detect_hardware_vulkan() -> bool {
+    if let Ok(v) = std::env::var("FAVOR_DXVK") {
+        let t = v.trim();
+        if t == "1" || t.eq_ignore_ascii_case("true") {
+            return true;
+        }
+        if t == "0" || t.eq_ignore_ascii_case("false") {
+            return false;
+        }
+    }
+    let has_render = Path::new("/dev/dri/renderD128").exists() || Path::new("/dev/dri/renderD129").exists();
+    if !has_render {
+        return false;
+    }
+    let icd_dir = Path::new("/usr/share/vulkan/icd.d");
+    fs::read_dir(icd_dir)
+        .map(|rd| {
+            rd.flatten().any(|e| {
+                let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+                name.ends_with(".json") && !name.contains("lvp") && !name.contains("swiftshader")
+            })
+        })
+        .unwrap_or(false)
 }
 
 impl KernelCapabilities {
@@ -51,6 +80,7 @@ impl KernelCapabilities {
             has_dri_gpu: Path::new("/dev/dri/renderD128").exists()
                 || Path::new("/dev/dri/card0").exists()
                 || Path::new("/dev/dri/card1").exists(),
+            has_hardware_vulkan: detect_hardware_vulkan(),
             has_binfmt_misc: Path::new("/proc/sys/fs/binfmt_misc/status").exists(),
             has_wayland_session: std::env::var_os("WAYLAND_DISPLAY").is_some(),
         }
@@ -131,6 +161,14 @@ pub fn build_execution_plan(
         }
     }
 
+    // If it's an `.msix`/`.appx` package, unpack into C:\Program Files\WindowsApps and launch its .exe.
+    if target_kind == TargetKind::MsixPackage {
+        let (_manifest, unpacked_exe) = crate::msix::unpack_package(&target_path, &sysroot.drive_c())
+            .map_err(ExecError::Msix)?;
+        target_path = unpacked_exe;
+        target_kind = TargetKind::Executable;
+    }
+
     let windows_path = sysroot.linux_to_win(&target_path);
     let runtime_binary = find_runtime_binary(sysroot);
 
@@ -142,7 +180,20 @@ pub fn build_execution_plan(
 
     let profile = if target_kind == TargetKind::Executable {
         let pe = PeInfo::from_file(&target_path)?;
-        Some(db.build_profile(exe_name, &pe))
+        let mut prof = db.build_profile(exe_name, &pe);
+        if !caps.has_hardware_vulkan {
+            // Avoid activating Vulkan-based DXVK/vkd3d-proton on VMs or software-only GPUs.
+            for dll in ["d3d8", "d3d9", "d3d10core", "d3d11", "d3d12", "d3d12core", "dxgi"] {
+                prof.dll_overrides.remove(dll);
+            }
+            if matches!(
+                prof.graphics_backend,
+                favor_compat::GraphicsBackend::Dxvk | favor_compat::GraphicsBackend::Vkd3d
+            ) {
+                prof.graphics_backend = favor_compat::GraphicsBackend::WineD3d;
+            }
+        }
+        Some(prof)
     } else {
         None
     };
@@ -193,7 +244,7 @@ pub fn build_execution_plan(
         .unwrap_or_else(|| target_path.to_string_lossy().into_owned());
 
     match target_kind {
-        TargetKind::Executable => {
+        TargetKind::Executable | TargetKind::MsixPackage => {
             argv.push(target_arg);
             if let Some(ref prof) = profile {
                 argv.extend(prof.extra_args.clone());
@@ -281,6 +332,7 @@ fn classify_target(path: &Path) -> TargetKind {
         .map(|e| e.to_ascii_lowercase());
     match ext.as_deref() {
         Some("msi") => TargetKind::MsiInstaller,
+        Some("msix") | Some("appx") => TargetKind::MsixPackage,
         Some("bat") | Some("cmd") => TargetKind::BatchScript,
         Some("lnk") => TargetKind::Shortcut,
         _ => TargetKind::Executable,
@@ -314,6 +366,7 @@ mod tests {
             has_binfmt_pe_kmod: true,
             has_kvm: true,
             has_dri_gpu: true,
+            has_hardware_vulkan: true,
             has_binfmt_misc: true,
             has_wayland_session: true,
         };
@@ -359,6 +412,7 @@ mod tests {
             has_binfmt_pe_kmod: false,
             has_kvm: false,
             has_dri_gpu: false,
+            has_hardware_vulkan: false,
             has_binfmt_misc: false,
             has_wayland_session: false,
         };
@@ -375,5 +429,35 @@ mod tests {
         let hints = diagnose_failure(stderr);
         assert_eq!(hints.len(), 1);
         assert!(hints[0].contains("MSVCP140_1.dll"));
+    }
+
+    #[test]
+    fn falls_back_to_wined3d_without_hardware_vulkan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sys = WinSysroot::new(tmp.path().join("favoros"), "User");
+        sys.initialize().unwrap();
+
+        let exe_path = sys.drive_c().join("Program Files/Game.exe");
+        let pe_bytes = PeBuilder::new_x64_gui()
+            .add_import("d3d11.dll", &["D3D11CreateDevice"])
+            .build();
+        fs::write(&exe_path, pe_bytes).unwrap();
+
+        let caps = KernelCapabilities {
+            has_ntsync_device: false,
+            has_favor_nt: false,
+            has_binfmt_pe_kmod: false,
+            has_kvm: false,
+            has_dri_gpu: true,
+            has_hardware_vulkan: false,
+            has_binfmt_misc: false,
+            has_wayland_session: true,
+        };
+
+        let plan = build_execution_plan(&sys, exe_path.to_str().unwrap(), &[], &caps).unwrap();
+        let prof = plan.profile.unwrap();
+        assert_eq!(prof.graphics_backend, GraphicsBackend::WineD3d);
+        assert!(!prof.dll_overrides.contains_key("d3d11"));
+        assert!(!prof.dll_overrides.contains_key("dxgi"));
     }
 }

@@ -14,7 +14,28 @@ put_zlib() {
         [ -f "$src" ] && [ -d "$dst" ] && [ ! -f "$dst/zlib1.dll" ] && cp "$src" "$dst/zlib1.dll"
     done
 }
+# Stage native Windows PE DXVK (64-bit + 32-bit) and vkd3d-proton (64-bit + 32-bit) into the
+# prefix. Default DllOverrides in prefix-tuning.reg keep WineD3D ("builtin") active so VMs
+# without hardware Vulkan never crash; favor-win activates native DXVK/vkd3d-proton via
+# WINEDLLOVERRIDES whenever a hardware Vulkan GPU is detected.
+put_graphics_dlls() {
+    for kind in dxvk vkd3d; do
+        for pair in x64:system32 x32:syswow64; do
+            src_dir="/opt/favoros/runtime/$kind/${pair%%:*}"
+            dst_dir="$prefix/drive_c/windows/${pair##*:}"
+            [ -d "$src_dir" ] && [ -d "$dst_dir" ] || continue
+            for f in "$src_dir"/*.dll; do
+                [ -f "$f" ] || continue
+                base="$(basename "$f")"
+                if [ ! -f "$dst_dir/$base" ] || [ "$f" -nt "$dst_dir/$base" ]; then
+                    cp -f "$f" "$dst_dir/$base"
+                fi
+            done
+        done
+    done
+}
 put_zlib
+put_graphics_dlls
 # The prefix is created / updated (after a Wine update) without a screen: no «Wine configuration
 # is being updated» window and no add-on offers in front of the program. favor-init also does
 # this in the background right after sign-in, so a program normally starts at once.
@@ -27,14 +48,16 @@ if [ "${1:-}" != "wineboot" ] && { [ ! -f "$prefix/system.reg" ] || { [ -f "$inf
         "$WINELOADER" wineboot -u >/dev/null 2>&1
     "$WINESERVER" -w 2>/dev/null
     put_zlib
+    put_graphics_dlls
 fi
 tune="/usr/share/favoros/wine/prefix-tuning.reg"
-mark="$prefix/.favoros-tuning-2"  # bumped when prefix-tuning.reg changes
+mark="$prefix/.favoros-tuning-3"  # bumped when prefix-tuning.reg changes
 if [ -f "$tune" ] && [ ! -e "$mark" ] && [ "${1:-}" != "regedit" ] && [ "${1:-}" != "wineboot" ]; then
     # Creates the prefix if needed (wine-mono / wine-gecko come from /usr/share/wine).
     env DISPLAY= WAYLAND_DISPLAY=favor-no-display "$WINELOADER" wineboot -u >/dev/null 2>&1
     put_zlib
     env DISPLAY= WAYLAND_DISPLAY=favor-no-display "$WINELOADER" wineboot -u >/dev/null 2>&1   # second pass completes what needed user32
+    put_graphics_dlls
     # Without a screen too (a prefix update it might start must not show windows); the mark is
     # written either way, otherwise every start would run wineboot again.
     env DISPLAY= WAYLAND_DISPLAY=favor-no-display "$WINELOADER" regedit /S "$tune" >/dev/null 2>&1
