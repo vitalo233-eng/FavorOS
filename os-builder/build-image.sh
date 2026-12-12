@@ -281,6 +281,8 @@ if [[ -x /usr/bin/udevadm ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/lib/systemd" "${ROOTFS_DIR}/usr/lib/udev" "${ROOTFS_DIR}/etc/udev"
     ln -sf ../../bin/udevadm "${ROOTFS_DIR}/usr/lib/systemd/systemd-udevd"
     cp -a /usr/lib/udev/rules.d /usr/lib/udev/hwdb.bin "${ROOTFS_DIR}/usr/lib/udev/"
+    mkdir -p "${ROOTFS_DIR}/etc/udev/rules.d"
+    cp -a "${ROOT_DIR}"/os-builder/config/udev/*.rules "${ROOTFS_DIR}/etc/udev/rules.d/" 2>/dev/null || true
     for helper in ata_id cdrom_id scsi_id mtd_probe libinput-device-group; do
         [[ -e /usr/lib/udev/$helper ]] && cp -a /usr/lib/udev/$helper "${ROOTFS_DIR}/usr/lib/udev/"
     done

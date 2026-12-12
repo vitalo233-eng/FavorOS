@@ -1,0 +1,6 @@
+MODULE    = windows.data.pdf.dll
+IMPORTLIB = windows.data.pdf
+IMPORTS   = uuid
+
+SOURCES = \
+	renderer.c
