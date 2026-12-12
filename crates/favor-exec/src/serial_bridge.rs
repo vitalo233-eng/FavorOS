@@ -107,13 +107,31 @@ fn any_windows_device() -> bool {
     })
 }
 
-fn wine(runtime: &Path, prefix: &Path) -> Command {
+fn apply_session_display(c: &mut Command) {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        c.env_remove("DISPLAY");
+        return;
+    }
+    // SAFETY: getuid is always safe.
+    let uid = unsafe { libc::getuid() };
+    let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
+        .unwrap_or_else(|_| format!("/run/user/{uid}"));
+    if Path::new(&runtime_dir).join("wayland-0").exists() {
+        c.env("XDG_RUNTIME_DIR", &runtime_dir)
+            .env("WAYLAND_DISPLAY", "wayland-0")
+            .env_remove("DISPLAY");
+    }
+}
+
+/// Wine command for background device-bridge helpers. Keeps the Wayland session display so
+/// `explorer.exe /desktop` initializes `winewayland.drv` instead of `nulldrv` (which would
+/// otherwise block every Windows GUI app in the same wineserver with `nodrv_CreateWindow`).
+pub fn wine(runtime: &Path, prefix: &Path) -> Command {
     let mut c = Command::new(runtime);
+    apply_session_display(&mut c);
     c.env("WINEPREFIX", prefix)
         .env("WINEARCH", "win64")
-        .env("WINEDEBUG", "-all")
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY");
+        .env("WINEDEBUG", "-all");
     c
 }
 
@@ -309,19 +327,35 @@ fn acquire_bridge_lock(prefix: &Path) -> Option<fs::File> {
     (rc == 0).then_some(file)
 }
 
+fn start_persistent_server(runtime: &Path, prefix: &Path) {
+    let server = runtime.with_file_name("wineserver");
+    if !server.exists() {
+        return;
+    }
+    let mut s = Command::new(&server);
+    apply_session_display(&mut s);
+    let _ = s
+        .arg("-p=15")
+        .env("WINEPREFIX", prefix)
+        .env("WINEARCH", "win64")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 pub fn run(runtime: &Path, prefix: &Path) -> ! {
     let Some(_lock) = acquire_bridge_lock(prefix) else {
         std::process::exit(0);
     };
+    if any_windows_device() {
+        start_persistent_server(runtime, prefix);
+    }
     kernel_libraries(runtime, prefix);
     let mut bridges: HashMap<String, Bridge> = HashMap::new();
     let mut printer_ports = Vec::new();
     let mut nets: HashMap<String, crate::net_bridge::NetBridge> = HashMap::new();
     let mut sounds: HashMap<String, crate::audio_bridge::AudioBridge> = HashMap::new();
-    // Keeps wineserver + winedevice.exe alive while any USB device is in Windows mode, so
-    // Windows HID/USB drivers (and their /dev/uhid bridges) keep working even with no Windows
-    // app open.
-    let mut wine_keeper: Option<Child> = None;
     loop {
         nets.retain(|_, b| b.alive());
         sounds.retain(|_, b| b.alive());
@@ -333,18 +367,11 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
             }
             alive
         });
-        let has_win_dev = any_windows_device();
-        if has_win_dev {
-            let alive = wine_keeper.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
-            if !alive {
-                wine_keeper = wine(runtime, prefix)
-                    .arg("cmd.exe")
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                    .ok();
-            }
+        if any_windows_device() {
+            // Keep wineserver alive for 15s after each client exits (refreshed every 5s loop),
+            // so winedevice.exe and its /dev/uhid bridges stay up continuously even with no
+            // Windows GUI app open, without spawning a console window.
+            start_persistent_server(runtime, prefix);
             for (i, dev) in crate::audio_bridge::devices(runtime, prefix).into_iter().enumerate() {
                 if !sounds.contains_key(&dev.path) {
                     if let Some(b) = crate::audio_bridge::start(runtime, prefix, i, &dev) {
@@ -368,9 +395,6 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
                     }
                 }
             }
-        } else if let Some(mut keeper) = wine_keeper.take() {
-            let _ = keeper.kill();
-            let _ = keeper.wait();
         }
         thread::sleep(Duration::from_secs(5));
     }

@@ -1182,8 +1182,6 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             if std::path::Path::new("/usr/lib/favoros/favor-combridge.exe").exists() {
                 let _ = std::process::Command::new("/usr/bin/favor-win")
                     .arg("device-bridge")
-                    .env_remove("DISPLAY")
-                    .env_remove("WAYLAND_DISPLAY")
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())

@@ -736,15 +736,10 @@ fn print_pages(sysroot: &WinSysroot, printer: &str, title: &str, copies: u32, pa
         eprintln!("favor-win print-pages: no Win32 engine");
         return ExitCode::FAILURE;
     };
-    let ok = Command::new(&runtime)
+    let ok = favor_exec::serial_bridge::wine(&runtime, &sysroot.wine_prefix())
         .arg(favor_exec::print_bridge::HELPER)
         .args(["print", printer, title, &copies.max(1).to_string()])
         .args(pages)
-        .env("WINEPREFIX", sysroot.wine_prefix())
-        .env("WINEARCH", "win64")
-        .env("WINEDEBUG", "-all")
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
         .status()
         .is_ok_and(|s| s.success());
     if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }

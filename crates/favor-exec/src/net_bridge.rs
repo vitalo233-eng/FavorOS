@@ -39,9 +39,7 @@ pub fn mac_text(mac: &[u8]) -> String {
 }
 
 fn wine(runtime: &Path, prefix: &Path) -> Command {
-    let mut c = Command::new(runtime);
-    c.env("WINEPREFIX", prefix).env("WINEARCH", "win64").env("WINEDEBUG", "-all").env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY");
-    c
+    crate::serial_bridge::wine(runtime, prefix)
 }
 
 /// Adapters of Windows drivers: device names (`\DEVICE\{GUID}`).

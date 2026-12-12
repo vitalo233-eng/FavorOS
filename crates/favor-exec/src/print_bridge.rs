@@ -146,8 +146,7 @@ pub fn queue_name(printer: &str) -> String {
 }
 
 fn wine(runtime: &Path, prefix: &Path) -> Command {
-    let mut c = Command::new(runtime);
-    c.env("WINEPREFIX", prefix).env("WINEARCH", "win64").env("WINEDEBUG", "-all").env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY");
+    let mut c = crate::serial_bridge::wine(runtime, prefix);
     c.stdin(Stdio::null()).stderr(Stdio::null());
     c
 }
