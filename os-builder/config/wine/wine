@@ -46,7 +46,6 @@ stamp=$(tr -d '\r' < "$prefix/.update-timestamp" 2>/dev/null | cut -d' ' -f1)
 if [ "${1:-}" != "wineboot" ] && { [ ! -f "$prefix/system.reg" ] || { [ -f "$inf" ] && [ "$stamp" != "$(stat -c %Y "$inf")" ]; }; }; then
     env DISPLAY= WAYLAND_DISPLAY=favor-no-display WINEDLLOVERRIDES="winemenubuilder.exe=d" \
         "$WINELOADER" wineboot -u >/dev/null 2>&1
-    "$WINESERVER" -w 2>/dev/null
     put_zlib
     put_graphics_dlls
 fi
