@@ -35,7 +35,7 @@ use smithay::{
     delegate_primary_selection, delegate_relative_pointer, delegate_seat,
     delegate_security_context, delegate_session_lock, delegate_shm, delegate_tablet_manager,
     delegate_text_input_manager, delegate_viewporter, delegate_virtual_keyboard_manager,
-    delegate_xdg_decoration, delegate_xdg_shell, delegate_xdg_toplevel_icon,
+    delegate_xdg_decoration, delegate_xdg_shell,
     desktop::{
         space::SpaceElement,
         utils::{
@@ -113,7 +113,6 @@ use smithay::{
         viewporter::ViewporterState,
         virtual_keyboard::VirtualKeyboardManagerState,
         xdg_foreign::XdgForeignState,
-        xdg_toplevel_icon::XdgToplevelIconManager,
     },
 };
 
@@ -138,6 +137,7 @@ use crate::{
         session_lock::SessionLock,
         xdg_extras::{
             init_content_type, init_xdg_toplevel_icon, ActivationState, XdgDialogState,
+            XdgToplevelIconState,
         },
     },
     remote::RemoteState,
@@ -209,7 +209,7 @@ pub struct FavorState<BackendData: Backend + 'static> {
     pub xwm: Option<smithay::xwayland::X11Wm>,
     pub xdisplay: Option<u32>,
     pub xdg_dialog_state: XdgDialogState,
-    _xdg_toplevel_icon_state: XdgToplevelIconManager,
+    _xdg_toplevel_icon_state: XdgToplevelIconState,
     _content_type_state: ContentTypeState,
     _cursor_shape_state: CursorShapeManagerState,
     _presentation_state: PresentationState,
@@ -636,7 +636,6 @@ delegate_idle_notify!(@<BackendData: Backend + 'static> FavorState<BackendData>)
 delegate_idle_inhibit!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 delegate_session_lock!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 delegate_foreign_toplevel_list!(@<BackendData: Backend + 'static> FavorState<BackendData>);
-delegate_xdg_toplevel_icon!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 
 /// `app_id` of an xdg toplevel surface ("" if not set yet).
 fn toplevel_app_id(surface: &WlSurface) -> String {

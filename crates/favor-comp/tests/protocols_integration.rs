@@ -341,3 +341,102 @@ fn headless_session_lock_stays_locked_when_locker_client_crashes() {
         "session must remain locked after locker client crashes"
     );
 }
+
+#[test]
+fn headless_xdg_toplevel_icon_client_disconnect_with_live_shm_buffer_does_not_panic() {
+    use std::os::fd::AsFd;
+
+    let mut event_loop: EventLoop<'static, FavorState<HeadlessBackend>> =
+        EventLoop::try_new().expect("create event loop");
+    let display: Display<FavorState<HeadlessBackend>> =
+        Display::new().expect("create wayland display");
+    let mut state = FavorState::init_headless(
+        display,
+        event_loop.handle(),
+        HeadlessBackend,
+        BackendKind::Pixman,
+    );
+
+    let (_client_id, mut client_sock, globals) =
+        fetch_registry_globals(&mut event_loop, &mut state, ClientState::default());
+
+    let &(shm_name, shm_ver) = globals.get("wl_shm").expect("wl_shm global");
+    let &(icon_name, icon_ver) = globals
+        .get("xdg_toplevel_icon_manager_v1")
+        .expect("xdg_toplevel_icon_manager_v1 global");
+
+    // Bind wl_shm (id=4) and xdg_toplevel_icon_manager_v1 (id=5)
+    let mut bind_shm = vec![shm_name];
+    bind_shm.extend(encode_wl_string("wl_shm"));
+    bind_shm.push(shm_ver.min(1));
+    bind_shm.push(4);
+    write_wl_msg(&mut client_sock, 2, 0, &bind_shm);
+
+    let mut bind_icon = vec![icon_name];
+    bind_icon.extend(encode_wl_string("xdg_toplevel_icon_manager_v1"));
+    bind_icon.push(icon_ver.min(1));
+    bind_icon.push(5);
+    write_wl_msg(&mut client_sock, 2, 0, &bind_icon);
+
+    // Create a 32x32 ARGB8888 memfd for wl_shm.create_pool(id=6, fd, size=4096)
+    let memfd = smithay::reexports::rustix::fs::memfd_create(
+        c"icon-test",
+        smithay::reexports::rustix::fs::MemfdFlags::CLOEXEC,
+    )
+    .expect("memfd_create");
+    smithay::reexports::rustix::fs::ftruncate(&memfd, 4096).expect("ftruncate");
+
+    // Send wl_shm.create_pool (object=4, opcode=0, payload=[new_id=6, size=4096]) with SCM_RIGHTS fd
+    {
+        let payload = [6u32, 4096u32];
+        let total_bytes = (8 + payload.len() * 4) as u16;
+        let size_and_op = ((total_bytes as u32) << 16) | 0u32;
+        let mut bytes = Vec::with_capacity(total_bytes as usize);
+        bytes.extend_from_slice(&4u32.to_ne_bytes());
+        bytes.extend_from_slice(&size_and_op.to_ne_bytes());
+        for w in payload {
+            bytes.extend_from_slice(&w.to_ne_bytes());
+        }
+        let iov = [smithay::reexports::rustix::io::IoSlice::new(&bytes)];
+        let fds = [memfd.as_fd()];
+        let mut cmsg_space = [std::mem::MaybeUninit::uninit();
+            smithay::reexports::rustix::cmsg_space!(ScmRights(1))];
+        let mut cmsg_buf = smithay::reexports::rustix::net::SendAncillaryBuffer::new(&mut cmsg_space);
+        assert!(cmsg_buf.push(smithay::reexports::rustix::net::SendAncillaryMessage::ScmRights(&fds)));
+        smithay::reexports::rustix::net::sendmsg(
+            &client_sock,
+            &iov,
+            &mut cmsg_buf,
+            smithay::reexports::rustix::net::SendFlags::empty(),
+        )
+        .expect("sendmsg create_pool");
+    }
+
+    // wl_shm_pool.create_buffer (object=6, opcode=0):
+    // new_id=7 (lower ID than icon id=8!), offset=0, width=32, height=32, stride=128, format=0 (ARGB8888)
+    write_wl_msg(&mut client_sock, 6, 0, &[7, 0, 32, 32, 128, 0]);
+
+    // xdg_toplevel_icon_manager_v1.create_icon (object=5, opcode=1): new_id=8
+    write_wl_msg(&mut client_sock, 5, 1, &[8]);
+    // xdg_toplevel_icon_v1.add_buffer (object=8, opcode=2): buffer=7, scale=1
+    write_wl_msg(&mut client_sock, 8, 2, &[7, 1]);
+    // wl_display.sync(callback=9)
+    write_wl_msg(&mut client_sock, 1, 0, &[9]);
+
+    for _ in 0..16 {
+        event_loop
+            .dispatch(Some(Duration::from_millis(5)), &mut state)
+            .expect("dispatch icon setup");
+        state.display_handle.flush_clients().expect("flush");
+    }
+
+    // Abruptly disconnect client with buffer (id=7) still attached to icon (id=8).
+    // Previously Smithay's ShmBufferUserData destruction hook called icon.post_error()
+    // during wl_client_destroy, panicking in wayland-backend.
+    drop(client_sock);
+    for _ in 0..8 {
+        event_loop
+            .dispatch(Some(Duration::from_millis(5)), &mut state)
+            .expect("dispatch after client disconnect");
+    }
+}

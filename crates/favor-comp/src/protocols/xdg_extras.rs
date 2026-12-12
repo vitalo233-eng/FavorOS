@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Mutex,
+        Mutex, OnceLock,
     },
     time::{Duration, Instant},
 };
@@ -21,7 +21,10 @@ use smithay::{
                     xdg_dialog_v1::{self, XdgDialogV1},
                     xdg_wm_dialog_v1::{self, XdgWmDialogV1},
                 },
-                shell::server::xdg_toplevel::XdgToplevel,
+                toplevel_icon::v1::server::{
+                    xdg_toplevel_icon_manager_v1::{self, XdgToplevelIconManagerV1},
+                    xdg_toplevel_icon_v1::{self, XdgToplevelIconV1},
+                },
             },
         },
         wayland_server::{
@@ -32,12 +35,10 @@ use smithay::{
     },
     utils::Serial,
     wayland::{
-        compositor::with_states,
+        compositor::{with_states, Cacheable},
         content_type::{ContentTypeState, ContentTypeSurfaceCachedState},
+        shm::with_buffer_contents,
         xdg_foreign::{XdgForeignHandler, XdgForeignState},
-        xdg_toplevel_icon::{
-            ToplevelIconCachedState, XdgToplevelIconHandler, XdgToplevelIconManager,
-        },
     },
 };
 use tracing::debug;
@@ -84,6 +85,14 @@ pub fn init_content_type<BackendData: Backend + 'static>(dh: &DisplayHandle) -> 
 // ---------------------------------------------------------------------------
 // xdg-toplevel-icon-v1
 // ---------------------------------------------------------------------------
+//
+// Custom implementation replacing Smithay's `XdgToplevelIconManager`: Smithay 0.7 registers a
+// `ShmBufferUserData` destruction hook that calls `icon.post_error(NoBuffer, ...)` when an icon
+// buffer is destroyed before the `xdg_toplevel_icon_v1` object. During `wl_client_destroy`
+// (client disconnect), libwayland clears the client's user data before tearing down remaining
+// resources in ID order, so `wayland-backend::post_error` unwraps `None` and aborts the server.
+
+const TOPLEVEL_ICON_SIZES: [i32; 4] = [24, 32, 48, 64];
 
 /// Stored metadata from `xdg_toplevel_icon_v1` for docks and task switchers.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -92,34 +101,191 @@ pub struct ToplevelIconInfo {
     pub buffer_count: usize,
 }
 
+#[derive(Debug, Default)]
+struct IconBuildData {
+    icon_name: Option<String>,
+    buffer_dims: Vec<(i32, i32)>,
+}
+
+/// Per-resource user data for `xdg_toplevel_icon_v1`.
+#[derive(Debug, Default)]
+pub struct XdgToplevelIconUserData {
+    builder: Mutex<IconBuildData>,
+    frozen: OnceLock<ToplevelIconInfo>,
+}
+
+impl XdgToplevelIconUserData {
+    fn freeze(&self) -> ToplevelIconInfo {
+        self.frozen
+            .get_or_init(|| {
+                let data = std::mem::take(&mut *self.builder.lock().unwrap());
+                ToplevelIconInfo {
+                    name: data.icon_name,
+                    buffer_count: data.buffer_dims.len(),
+                }
+            })
+            .clone()
+    }
+
+    fn is_immutable(&self) -> bool {
+        self.frozen.get().is_some()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct FavorToplevelIconCachedState {
+    info: Option<ToplevelIconInfo>,
+}
+
+impl Cacheable for FavorToplevelIconCachedState {
+    fn commit(&mut self, _dh: &DisplayHandle) -> Self {
+        self.clone()
+    }
+
+    fn merge_into(self, into: &mut Self, _dh: &DisplayHandle) {
+        *into = self;
+    }
+}
+
 /// Read the committed `xdg_toplevel_icon_v1` metadata from `surface`.
 pub fn read_surface_icon(surface: &WlSurface) -> Option<ToplevelIconInfo> {
     with_states(surface, |states| {
-        let mut guard = states.cached_state.get::<ToplevelIconCachedState>();
-        let current = guard.current();
-        let name = current.icon_name().map(ToOwned::to_owned);
-        let buffer_count = current.buffers().len();
-        if name.is_some() || buffer_count > 0 {
-            Some(ToplevelIconInfo { name, buffer_count })
-        } else {
-            None
-        }
+        let mut guard = states.cached_state.get::<FavorToplevelIconCachedState>();
+        guard.current().info.clone().filter(|info| {
+            info.name.is_some() || info.buffer_count > 0
+        })
     })
+}
+
+/// State holding the `xdg_toplevel_icon_manager_v1` global.
+#[derive(Debug)]
+pub struct XdgToplevelIconState {
+    _global: GlobalId,
 }
 
 pub fn init_xdg_toplevel_icon<BackendData: Backend + 'static>(
     dh: &DisplayHandle,
-) -> XdgToplevelIconManager {
-    let mut mgr = XdgToplevelIconManager::new::<FavorState<BackendData>>(dh);
-    for size in [24, 32, 48, 64] {
-        mgr.add_icon_size(size);
-    }
-    mgr
+) -> XdgToplevelIconState {
+    let global = dh.create_global::<FavorState<BackendData>, XdgToplevelIconManagerV1, _>(1, ());
+    XdgToplevelIconState { _global: global }
 }
 
-impl<BackendData: Backend + 'static> XdgToplevelIconHandler for FavorState<BackendData> {
-    fn set_icon(&mut self, _toplevel: XdgToplevel, _wl_surface: WlSurface) {
-        // Committed icon data is read from `ToplevelIconCachedState` in `wm_on_toplevel_commit`.
+impl<BackendData: Backend + 'static> GlobalDispatch<XdgToplevelIconManagerV1, ()>
+    for FavorState<BackendData>
+{
+    fn bind(
+        _state: &mut Self,
+        _dh: &DisplayHandle,
+        _client: &Client,
+        resource: New<XdgToplevelIconManagerV1>,
+        _global_data: &(),
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        let manager = data_init.init(resource, ());
+        for size in TOPLEVEL_ICON_SIZES {
+            manager.icon_size(size);
+        }
+        manager.done();
+    }
+}
+
+impl<BackendData: Backend + 'static> Dispatch<XdgToplevelIconManagerV1, ()>
+    for FavorState<BackendData>
+{
+    fn request(
+        state: &mut Self,
+        _client: &Client,
+        _resource: &XdgToplevelIconManagerV1,
+        request: xdg_toplevel_icon_manager_v1::Request,
+        _data: &(),
+        _dh: &DisplayHandle,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        match request {
+            xdg_toplevel_icon_manager_v1::Request::CreateIcon { id } => {
+                data_init.init(id, XdgToplevelIconUserData::default());
+            }
+            xdg_toplevel_icon_manager_v1::Request::SetIcon { toplevel, icon } => {
+                let Some(tl) = state.xdg_shell_state.get_toplevel(&toplevel) else {
+                    return;
+                };
+                with_states(tl.wl_surface(), |states| {
+                    let mut cached = states.cached_state.get::<FavorToplevelIconCachedState>();
+                    cached.pending().info = icon.and_then(|ic| {
+                        ic.data::<XdgToplevelIconUserData>().map(XdgToplevelIconUserData::freeze)
+                    });
+                });
+            }
+            xdg_toplevel_icon_manager_v1::Request::Destroy => {}
+            _ => {}
+        }
+    }
+}
+
+impl<BackendData: Backend + 'static> Dispatch<XdgToplevelIconV1, XdgToplevelIconUserData>
+    for FavorState<BackendData>
+{
+    fn request(
+        _state: &mut Self,
+        _client: &Client,
+        icon: &XdgToplevelIconV1,
+        request: xdg_toplevel_icon_v1::Request,
+        data: &XdgToplevelIconUserData,
+        _dh: &DisplayHandle,
+        _data_init: &mut DataInit<'_, Self>,
+    ) {
+        match request {
+            xdg_toplevel_icon_v1::Request::SetName { icon_name } => {
+                if data.is_immutable() {
+                    if icon.client().is_some() {
+                        icon.post_error(
+                            xdg_toplevel_icon_v1::Error::Immutable,
+                            "Request made after the icon has been assigned via 'set_icon'",
+                        );
+                    }
+                    return;
+                }
+                data.builder.lock().unwrap().icon_name = Some(icon_name);
+            }
+            xdg_toplevel_icon_v1::Request::AddBuffer { buffer, scale } => {
+                if data.is_immutable() {
+                    if icon.client().is_some() {
+                        icon.post_error(
+                            xdg_toplevel_icon_v1::Error::Immutable,
+                            "Request made after the icon has been assigned via 'set_icon'",
+                        );
+                    }
+                    return;
+                }
+                let Ok((width, height)) =
+                    with_buffer_contents(&buffer, |_, _, spec| (spec.width, spec.height))
+                else {
+                    if icon.client().is_some() {
+                        icon.post_error(
+                            xdg_toplevel_icon_v1::Error::InvalidBuffer,
+                            "The wl_buffer must be backed by wl_shm",
+                        );
+                    }
+                    return;
+                };
+                if width != height {
+                    if icon.client().is_some() {
+                        icon.post_error(
+                            xdg_toplevel_icon_v1::Error::InvalidBuffer,
+                            "The wl_buffer must be a square",
+                        );
+                    }
+                    return;
+                }
+                let mut guard = data.builder.lock().unwrap();
+                let key = (width, scale);
+                if !guard.buffer_dims.contains(&key) {
+                    guard.buffer_dims.push(key);
+                }
+            }
+            xdg_toplevel_icon_v1::Request::Destroy => {}
+            _ => {}
+        }
     }
 }
 
