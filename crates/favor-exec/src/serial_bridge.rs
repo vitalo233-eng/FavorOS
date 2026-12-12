@@ -318,6 +318,10 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
     let mut printer_ports = Vec::new();
     let mut nets: HashMap<String, crate::net_bridge::NetBridge> = HashMap::new();
     let mut sounds: HashMap<String, crate::audio_bridge::AudioBridge> = HashMap::new();
+    // Keeps wineserver + winedevice.exe alive while any USB device is in Windows mode, so
+    // Windows HID/USB drivers (and their /dev/uhid bridges) keep working even with no Windows
+    // app open.
+    let mut wine_keeper: Option<Child> = None;
     loop {
         nets.retain(|_, b| b.alive());
         sounds.retain(|_, b| b.alive());
@@ -329,7 +333,18 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
             }
             alive
         });
-        if any_windows_device() {
+        let has_win_dev = any_windows_device();
+        if has_win_dev {
+            let alive = wine_keeper.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+            if !alive {
+                wine_keeper = wine(runtime, prefix)
+                    .arg("cmd.exe")
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .ok();
+            }
             for (i, dev) in crate::audio_bridge::devices(runtime, prefix).into_iter().enumerate() {
                 if !sounds.contains_key(&dev.path) {
                     if let Some(b) = crate::audio_bridge::start(runtime, prefix, i, &dev) {
@@ -344,15 +359,18 @@ pub fn run(runtime: &Path, prefix: &Path) -> ! {
                     }
                 }
             }
-        }
-        if any_windows_device() && Path::new(HELPER).exists() {
-            for port in driver_ports(runtime, prefix) {
-                if !bridges.contains_key(&port) {
-                    if let Some(b) = start(runtime, prefix, &port) {
-                        bridges.insert(port, b);
+            if Path::new(HELPER).exists() {
+                for port in driver_ports(runtime, prefix) {
+                    if !bridges.contains_key(&port) {
+                        if let Some(b) = start(runtime, prefix, &port) {
+                            bridges.insert(port, b);
+                        }
                     }
                 }
             }
+        } else if let Some(mut keeper) = wine_keeper.take() {
+            let _ = keeper.kill();
+            let _ = keeper.wait();
         }
         thread::sleep(Duration::from_secs(5));
     }
