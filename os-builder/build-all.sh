@@ -9,12 +9,15 @@ REPO="${FAVOR_VERSION_REPO:-$ROOT_DIR}"
 . <(grep -E '^FAVOR_(VERSION|RELEASE_NAME)=' "$ROOT_DIR/release.env")
 export FAVOR_VERSION FAVOR_RELEASE_NAME
 echo "== FavorOS ${FAVOR_VERSION} ${FAVOR_RELEASE_NAME}"
-# The kernel is built separately; rebuild it when one of its patches is newer than the kernel
-# (0.6.22-0.6.24 shipped a kernel without kernel-patches/0001).
+# The kernel is built separately; rebuild it when its patches changed (0.6.22-0.6.24 shipped a
+# kernel without kernel-patches/0001). A checksum, not mtimes: git archive resets those.
 KERNEL="$ROOT_DIR/build/vmlinuz-favoros"
-if [[ ! -f "$KERNEL" || -n "$(find "$ROOT_DIR/os-builder/kernel-patches" -name '*.patch' -newer "$KERNEL" 2>/dev/null)" ]]; then
+STAMP="$ROOT_DIR/build/.kernel-patches.sha256"
+SUM="$(cat "$ROOT_DIR"/os-builder/kernel-patches/*.patch "$ROOT_DIR/os-builder/fetch-and-build-kernel.sh" | sha256sum | cut -d' ' -f1)"
+if [[ ! -f "$KERNEL" || "$(cat "$STAMP" 2>/dev/null)" != "$SUM" ]]; then
     echo "== kernel patches changed: rebuilding the kernel"
     "$ROOT_DIR/os-builder/fetch-and-build-kernel.sh"
+    echo "$SUM" > "$STAMP"
 fi
 "$ROOT_DIR/os-builder/build-image.sh"
 "$ROOT_DIR/os-builder/build-iso.sh"
