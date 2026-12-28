@@ -6,7 +6,6 @@
 
 An operating system on the Linux kernel that runs Windows and Linux applications side by side.
 
-[![CI](https://github.com/vitalo233-eng/FavorOS/actions/workflows/ci.yml/badge.svg)](https://github.com/vitalo233-eng/FavorOS/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0-0ea5e9)](LICENSE)
 
 Current release: **0.7 "Uno"** · [Download](https://favoros.pp.ua)
@@ -70,7 +69,7 @@ number increments with every image build (`release.env`, `tools/version.sh`).
 ## Building
 
 Requirements: Rust (stable), `pkg-config`, Wayland, libinput, libseat, GBM, DRM and pixman
-development packages (see [`ci.yml`](.github/workflows/ci.yml)), `mmdebstrap`, `bubblewrap`, `gcc-mingw-w64`.
+development packages (xkbcommon, wayland, fontconfig, freetype, x11, xcursor, xrandr, xi, udev, input, gbm, drm, seat, systemd, pixman), `mmdebstrap`, `bubblewrap`, `gcc-mingw-w64`.
 Programs and libraries of the image come from an Ubuntu root made from
 [`packages.txt`](os-builder/packages.txt), not from the build machine; the arm64 image
 (`os-builder/arm64/build.sh`) uses the same scripts and the same list.
