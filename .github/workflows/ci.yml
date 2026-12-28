@@ -8,6 +8,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Several Slint programs at once with debug information do not fit in the memory of the runner.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_BUILD_JOBS: 2
 
 jobs:
   workspace-tests:
