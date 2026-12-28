@@ -1,0 +1,3433 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 83dbc7b..e98446c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -7314,20 +7314,26 @@ version = "0.1.0"
+ dependencies = [
+  "async-trait",
+  "base64 0.23.1",
++ "binrw",
++ "bytes",
+  "chrono",
+  "clap",
+  "console-subscriber",
+  "ctrlc",
+  "eappx",
++ "flate2",
+  "fs2",
+  "futures-util",
++ "hex",
+  "indicatif",
+  "inquire",
+  "msixvc",
+  "nix",
+  "reqwest 0.13.5",
+  "rustix",
++ "serde",
+  "serde_json",
++ "sha2 0.10.9",
+  "tao",
+  "tempfile",
+  "tokio",
+@@ -7335,6 +7341,7 @@ dependencies = [
+  "tracing-subscriber",
+  "uuid",
+  "wry",
++ "xmlserde",
+  "xodus",
+ ]
+ 
+diff --git a/crates/xodus-cli/Cargo.toml b/crates/xodus-cli/Cargo.toml
+index 16a923e..e923a67 100644
+--- a/crates/xodus-cli/Cargo.toml
++++ b/crates/xodus-cli/Cargo.toml
+@@ -8,6 +8,13 @@ default-run = "xodus-cli"
+ xodus = { path = "../xodus" }
+ msixvc = { path = "../msixvc" }
+ eappx = { git = "https://github.com/tuxuser/eappx-rs" }
++binrw = "0.13.3"
++bytes = "1"
++flate2 = "1.0.28"
++hex = "0.4.3"
++serde = { version = "1.0", features = ["derive"] }
++sha2 = "0.10.8"
++xmlserde = "0.7"
+ base64 = { workspace = true }
+ tokio = { workspace = true }
+ reqwest = { workspace = true }
+diff --git a/crates/xodus-cli/src/commands.rs b/crates/xodus-cli/src/commands.rs
+index dc75156..242f16c 100644
+--- a/crates/xodus-cli/src/commands.rs
++++ b/crates/xodus-cli/src/commands.rs
+@@ -1,7 +1,9 @@
+ pub mod clep;
+ pub mod download;
++pub mod eappx_streaming;
+ pub mod extract;
+ pub mod extract_eappx;
++pub mod fe3;
+ pub mod license;
+ pub mod login;
+ pub mod logout;
+diff --git a/crates/xodus-cli/src/commands/eappx_streaming.rs b/crates/xodus-cli/src/commands/eappx_streaming.rs
+new file mode 100644
+index 0000000..47e13a3
+--- /dev/null
++++ b/crates/xodus-cli/src/commands/eappx_streaming.rs
+@@ -0,0 +1,1554 @@
++use std::collections::HashMap;
++use std::io::{self, Cursor, Read, Write};
++use std::path::Path;
++use std::process::ExitCode;
++
++use binrw::BinRead;
++use bytes::Bytes;
++use eappx::blockmap::AppxBlockMap;
++use eappx::bundle_manifest::AppxBundleManifest;
++use eappx::crypto::{AesXtsReader, CryptoFileContext, create_cipher, get_tweak_for_file};
++use eappx::keys::{KeyCollection, KeyId};
++use eappx::utils::{BLOCK_SIZE, align_to_sector};
++use eappx::{EAppxFooter, EAppxHeader, EAppxMagic, FileInfo};
++use flate2::read::DeflateDecoder;
++use fs2::available_space;
++use futures_util::{StreamExt, stream};
++use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
++use reqwest::header::RANGE;
++use serde::{Deserialize, Serialize};
++use sha2::{Digest, Sha256};
++use tokio::sync::mpsc::{self, Receiver, Sender};
++use tokio::time::{Duration, sleep, timeout};
++use uuid::Uuid;
++use xmlserde::xml_deserialize_from_reader;
++use xodus::licensing::splicense::{DeviceKey, SPLicense};
++use xodus::models::packagespc::PackageFile;
++use xodus::tokens::TokenManager;
++
++use crate::commands::fe3::{Fe3File, extract_framework_appx_dlls};
++use crate::license::get_license;
++
++pub const EAPPX_MANIFEST_FILENAME: &str = ".xodus-eappx.json";
++const SHORT_KEY_GUID_PREFIX: Uuid = Uuid::from_u128(0xbb1755db_5052_4b10_b2ab_f3abf5ca5b41);
++const HTTP_STALL_TIMEOUT: Duration = Duration::from_secs(15);
++const MAX_HTTP_RETRIES: usize = 8;
++
++#[derive(Debug, Clone, Serialize, Deserialize)]
++pub struct EAppxInstallManifest {
++    pub version: u32,
++    pub content_id: String,
++    pub package_full_name: String,
++    pub app_name: String,
++    pub publisher_id: String,
++    /// Required key IDs from the EAppx header, stored as pairs of standard hyphenated UUIDs
++    /// matching `eappx::keys::KeyId::Guid((u0, u1))`.
++    pub key_ids: Vec<(String, String)>,
++    /// Files kept encrypted on disk (executables) that must be decrypted into memory at launch.
++    pub encrypted_files: Vec<EAppxEncryptedFile>,
++}
++
++#[derive(Debug, Clone, Serialize, Deserialize)]
++pub struct EAppxEncryptedFile {
++    /// Original Windows-style path from AppxBlockMap (used for AES-XTS tweak derivation).
++    pub name: String,
++    pub key_id_index: u16,
++    pub compression_type: u16,
++    pub uncompressed_length: u64,
++    pub compressed_length: u64,
++    pub file_hash: Option<String>,
++}
++
++/// Checks if a package filename is an EAppx / EMSIX (or bundle) container.
++pub fn is_eappx_filename(name: &str) -> bool {
++    let lower = name.to_ascii_lowercase();
++    lower.ends_with(".eappx")
++        || lower.ends_with(".emsix")
++        || lower.ends_with(".eappxbundle")
++        || lower.ends_with(".emsixbundle")
++}
++
++/// Selects the best EAppx/EMSIX package file from a `GetBasePackage` response.
++pub fn select_eappx_package_file(files: &[PackageFile]) -> Option<&PackageFile> {
++    let candidates: Vec<&PackageFile> = files
++        .iter()
++        .filter(|p| is_eappx_filename(&p.file_name))
++        .collect();
++    if candidates.is_empty() {
++        return None;
++    }
++    // Prefer x64 single/bundle packages over x86/arm64, then larger files.
++    candidates
++        .into_iter()
++        .max_by_key(|p| {
++            let lower = p.file_name.to_ascii_lowercase();
++            let arch_score: i32 = if lower.contains("x64") || lower.contains("amd64") {
++                3
++            } else if lower.contains("neutral") || lower.ends_with("bundle") {
++                2
++            } else if lower.contains("x86") {
++                1
++            } else {
++                0
++            };
++            (arch_score, p.file_size)
++        })
++}
++
++/// Builds an `eappx::keys::KeyCollection` from a genuine Microsoft `SPLicense`
++/// unpacked using the provisioned `DeviceKey`.
++pub fn build_key_collection_from_splicense(
++    device_key: &DeviceKey,
++    splicense: &SPLicense,
++) -> Result<KeyCollection, String> {
++    let mut collection = KeyCollection::default();
++
++    for (raw_id, packed_key) in &splicense.raw_content_keys {
++        let unpacked = packed_key
++            .unpack(device_key)
++            .map_err(|e| format!("failed to unpack content key from SPLicense: {e}"))?;
++
++        match raw_id.len() {
++            16 => {
++                let u = Uuid::from_bytes_le(raw_id[..16].try_into().unwrap());
++                collection.add(
++                    KeyId::Guid((SHORT_KEY_GUID_PREFIX, u)),
++                    unpacked.to_vec(),
++                );
++            }
++            32 => {
++                let u0 = Uuid::from_bytes_le(raw_id[..16].try_into().unwrap());
++                let u1 = Uuid::from_bytes_le(raw_id[16..32].try_into().unwrap());
++                collection.add(KeyId::Guid((u0, u1)), unpacked.to_vec());
++            }
++            other => {
++                // Keep compatibility with longer/unexpected key IDs by indexing prefix UUIDs
++                // if at least 16 bytes.
++                if other >= 16 {
++                    let u = Uuid::from_bytes_le(raw_id[..16].try_into().unwrap());
++                    collection.add(
++                        KeyId::Guid((SHORT_KEY_GUID_PREFIX, u)),
++                        unpacked.to_vec(),
++                    );
++                }
++            }
++        }
++    }
++
++    Ok(collection)
++}
++
++pub fn key_id_to_pair(key_id: &KeyId) -> Option<(String, String)> {
++    match key_id {
++        KeyId::Guid((u0, u1)) => Some((u0.to_string(), u1.to_string())),
++        KeyId::Numeric(_) => None,
++    }
++}
++
++pub fn key_id_from_pair(pair: &(String, String)) -> Result<KeyId, String> {
++    let u0 = Uuid::parse_str(&pair.0).map_err(|e| format!("invalid key_id[0]: {e}"))?;
++    let u1 = Uuid::parse_str(&pair.1).map_err(|e| format!("invalid key_id[1]: {e}"))?;
++    Ok(KeyId::Guid((u0, u1)))
++}
++
++/// Decrypts an encrypted EAppx file slice (compressed or stored) from `reader` into `writer`.
++/// Used both during streaming install (for non-executable assets) and during `xodus-cli run`
++/// (to decrypt executables strictly into an in-memory `memfd`).
++pub fn decrypt_eappx_stream<R: Read, W: Write>(
++    reader: R,
++    writer: &mut W,
++    compression_type: u16,
++    uncompressed_length: u64,
++    crypto: Option<CryptoFileContext>,
++    expected_file_hash: Option<&[u8]>,
++) -> Result<(), String> {
++    if uncompressed_length == 0 {
++        if let Some(expected) = expected_file_hash {
++            let actual = Sha256::digest([]);
++            if actual.as_slice() != expected {
++                return Err(format!(
++                    "SHA-256 mismatch for empty file: expected {}, got {}",
++                    hex::encode(expected),
++                    hex::encode(actual)
++                ));
++            }
++        }
++        return Ok(());
++    }
++
++    let mut boxed: Box<dyn Read> = Box::new(reader);
++    if compression_type == 1 {
++        boxed = Box::new(DeflateDecoder::new(boxed));
++    } else if compression_type != 0 {
++        return Err(format!("unsupported EAppx compression_type {compression_type}"));
++    }
++
++    if let Some(ctx) = crypto {
++        boxed = Box::new(AesXtsReader::new(boxed, ctx));
++    }
++
++    let mut buf = vec![0u8; BLOCK_SIZE];
++    let mut pos: u64 = 0;
++    let mut hasher = expected_file_hash.map(|_| Sha256::new());
++
++    while pos < uncompressed_length {
++        let to_read = (uncompressed_length - pos).min(BLOCK_SIZE as u64) as usize;
++        boxed
++            .read_exact(&mut buf[..to_read])
++            .map_err(|e| format!("read/decrypt failed at byte {pos}/{uncompressed_length}: {e}"))?;
++        writer
++            .write_all(&buf[..to_read])
++            .map_err(|e| format!("write failed at byte {pos}: {e}"))?;
++        if let Some(h) = hasher.as_mut() {
++            h.update(&buf[..to_read]);
++        }
++        pos += to_read as u64;
++    }
++
++    if let (Some(expected), Some(h)) = (expected_file_hash, hasher) {
++        let actual = h.finalize();
++        if actual.as_slice() != expected {
++            return Err(format!(
++                "SHA-256 mismatch: expected {}, got {}",
++                hex::encode(expected),
++                hex::encode(actual)
++            ));
++        }
++    }
++
++    Ok(())
++}
++
++/// Source abstraction supporting both HTTP Range URLs and local files, with an optional
++/// base offset for inner packages inside an `.eappxbundle`.
++#[derive(Clone)]
++enum RangeSource {
++    Http {
++        client: reqwest::Client,
++        url: String,
++        base_offset: u64,
++    },
++    File {
++        path: String,
++        base_offset: u64,
++    },
++}
++
++impl RangeSource {
++    fn sub_slice(&self, rel_offset: u64) -> Self {
++        match self {
++            Self::Http {
++                client,
++                url,
++                base_offset,
++            } => Self::Http {
++                client: client.clone(),
++                url: url.clone(),
++                base_offset: base_offset + rel_offset,
++            },
++            Self::File { path, base_offset } => Self::File {
++                path: path.clone(),
++                base_offset: base_offset + rel_offset,
++            },
++        }
++    }
++
++    async fn read_range(&self, offset: u64, len: u64) -> Result<Vec<u8>, String> {
++        if len == 0 {
++            return Ok(Vec::new());
++        }
++        match self {
++            Self::File { path, base_offset } => {
++                let p = path.clone();
++                let abs = *base_offset + offset;
++                let len_usize = usize::try_from(len).map_err(|_| "range too large".to_string())?;
++                tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
++                    use std::io::Seek;
++                    let mut f = std::fs::File::open(&p).map_err(|e| format!("open {p}: {e}"))?;
++                    f.seek(io::SeekFrom::Start(abs))
++                        .map_err(|e| format!("seek {p}: {e}"))?;
++                    let mut buf = vec![0u8; len_usize];
++                    f.read_exact(&mut buf)
++                        .map_err(|e| format!("read {p} at {abs} ({len_usize}B): {e}"))?;
++                    Ok(buf)
++                })
++                .await
++                .map_err(|e| format!("join error: {e}"))?
++            }
++            Self::Http {
++                client,
++                url,
++                base_offset,
++            } => {
++                let abs = *base_offset + offset;
++                let end = abs + len - 1;
++                let mut last_err = String::new();
++                for attempt in 0..MAX_HTTP_RETRIES {
++                    let res = timeout(
++                        HTTP_STALL_TIMEOUT,
++                        client
++                            .get(url)
++                            .header(RANGE, format!("bytes={abs}-{end}"))
++                            .send(),
++                    )
++                    .await;
++                    match res {
++                        Ok(Ok(resp)) if resp.status().is_success() => {
++                            match timeout(HTTP_STALL_TIMEOUT, resp.bytes()).await {
++                                Ok(Ok(b)) if b.len() as u64 == len => return Ok(b.to_vec()),
++                                Ok(Ok(b)) => {
++                                    last_err = format!(
++                                        "short range body: got {} expected {}",
++                                        b.len(),
++                                        len
++                                    );
++                                }
++                                Ok(Err(e)) => last_err = format!("range body error: {e}"),
++                                Err(_) => last_err = "range body timeout".to_string(),
++                            }
++                        }
++                        Ok(Ok(resp)) => {
++                            last_err = format!("HTTP {}", resp.status());
++                        }
++                        Ok(Err(e)) => last_err = format!("HTTP request error: {e}"),
++                        Err(_) => last_err = "HTTP request timeout".to_string(),
++                    }
++                    sleep(Duration::from_millis(300 * (attempt as u64 + 1))).await;
++                }
++                Err(format!(
++                    "failed to fetch range {abs}..={end} after {MAX_HTTP_RETRIES} retries: {last_err}"
++                ))
++            }
++        }
++    }
++}
++
++struct ChannelReader {
++    rx: Receiver<Result<Bytes, String>>,
++    buf: Bytes,
++    pos: usize,
++}
++
++impl ChannelReader {
++    fn new(rx: Receiver<Result<Bytes, String>>) -> Self {
++        Self {
++            rx,
++            buf: Bytes::new(),
++            pos: 0,
++        }
++    }
++}
++
++impl Read for ChannelReader {
++    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
++        while self.pos >= self.buf.len() {
++            match self.rx.blocking_recv() {
++                Some(Ok(chunk)) => {
++                    self.buf = chunk;
++                    self.pos = 0;
++                }
++                Some(Err(err)) => {
++                    return Err(io::Error::other(err));
++                }
++                None => return Ok(0),
++            }
++        }
++        let avail = self.buf.len() - self.pos;
++        let n = avail.min(out.len());
++        out[..n].copy_from_slice(&self.buf[self.pos..self.pos + n]);
++        self.pos += n;
++        Ok(n)
++    }
++}
++
++/// Streams a byte range from `source` into `chunk_tx` with automatic stall recovery and retries.
++async fn pump_range_to_channel<F>(
++    source: RangeSource,
++    offset: u64,
++    len: u64,
++    chunk_tx: Sender<Result<Bytes, String>>,
++    mut on_progress: F,
++) -> Result<(), String>
++where
++    F: FnMut(u64),
++{
++    if len == 0 {
++        return Ok(());
++    }
++    match source {
++        RangeSource::File { path, base_offset } => {
++            let abs = base_offset + offset;
++            let res = tokio::task::spawn_blocking(move || -> Result<(), String> {
++                use std::io::Seek;
++                let mut f = std::fs::File::open(&path).map_err(|e| format!("open {path}: {e}"))?;
++                f.seek(io::SeekFrom::Start(abs))
++                    .map_err(|e| format!("seek {path}: {e}"))?;
++                let mut remaining = len;
++                let mut buf = vec![0u8; 64 * 1024];
++                while remaining > 0 {
++                    let want = (remaining as usize).min(buf.len());
++                    let n = f
++                        .read(&mut buf[..want])
++                        .map_err(|e| format!("read {path}: {e}"))?;
++                    if n == 0 {
++                        return Err(format!("unexpected EOF in {path}"));
++                    }
++                    if chunk_tx.blocking_send(Ok(Bytes::copy_from_slice(&buf[..n]))).is_err() {
++                        return Ok(());
++                    }
++                    remaining -= n as u64;
++                }
++                Ok(())
++            })
++            .await
++            .map_err(|e| format!("join error: {e}"))?;
++            on_progress(len);
++            res
++        }
++        RangeSource::Http {
++            client,
++            url,
++            base_offset,
++        } => {
++            let abs_start = base_offset + offset;
++            let abs_end = abs_start + len - 1;
++            let mut downloaded: u64 = 0;
++            let mut retries: usize = 0;
++
++            while downloaded < len {
++                let req = client
++                    .get(&url)
++                    .header(RANGE, format!("bytes={}-{}", abs_start + downloaded, abs_end))
++                    .send();
++
++                let resp = match timeout(HTTP_STALL_TIMEOUT, req).await {
++                    Ok(Ok(r)) if r.status().is_success() => r,
++                    Ok(Ok(r)) => {
++                        retries += 1;
++                        if retries > MAX_HTTP_RETRIES {
++                            let err = format!("HTTP {} streaming range", r.status());
++                            let _ = chunk_tx.send(Err(err.clone())).await;
++                            return Err(err);
++                        }
++                        sleep(Duration::from_millis(400 * retries as u64)).await;
++                        continue;
++                    }
++                    Ok(Err(e)) => {
++                        retries += 1;
++                        if retries > MAX_HTTP_RETRIES {
++                            let err = format!("HTTP error streaming range: {e}");
++                            let _ = chunk_tx.send(Err(err.clone())).await;
++                            return Err(err);
++                        }
++                        sleep(Duration::from_millis(400 * retries as u64)).await;
++                        continue;
++                    }
++                    Err(_) => {
++                        retries += 1;
++                        if retries > MAX_HTTP_RETRIES {
++                            let err = "HTTP timeout streaming range".to_string();
++                            let _ = chunk_tx.send(Err(err.clone())).await;
++                            return Err(err);
++                        }
++                        sleep(Duration::from_millis(400 * retries as u64)).await;
++                        continue;
++                    }
++                };
++
++                let mut body = resp.bytes_stream();
++                let mut stream_ok = true;
++                while downloaded < len {
++                    match timeout(HTTP_STALL_TIMEOUT, body.next()).await {
++                        Ok(Some(Ok(chunk))) => {
++                            let need = (len - downloaded) as usize;
++                            let slice = if chunk.len() > need {
++                                chunk.slice(..need)
++                            } else {
++                                chunk
++                            };
++                            let n = slice.len() as u64;
++                            downloaded += n;
++                            on_progress(n);
++                            if chunk_tx.send(Ok(slice)).await.is_err() {
++                                return Ok(());
++                            }
++                        }
++                        Ok(Some(Err(_))) | Err(_) => {
++                            stream_ok = false;
++                            break;
++                        }
++                        Ok(None) => {
++                            if downloaded < len {
++                                stream_ok = false;
++                            }
++                            break;
++                        }
++                    }
++                }
++                if !stream_ok {
++                    retries += 1;
++                    if retries > MAX_HTTP_RETRIES {
++                        let err = format!(
++                            "stream interrupted after {downloaded}/{len} bytes ({MAX_HTTP_RETRIES} retries)"
++                        );
++                        let _ = chunk_tx.send(Err(err.clone())).await;
++                        return Err(err);
++                    }
++                    sleep(Duration::from_millis(400 * retries as u64)).await;
++                }
++            }
++            Ok(())
++        }
++    }
++}
++
++struct ParsedRemoteEAppx {
++    header: EAppxHeader,
++    footers: Vec<EAppxFooter>,
++    blockmap: AppxBlockMap,
++    raw_blockmap: Vec<u8>,
++}
++
++impl ParsedRemoteEAppx {
++    fn find_footer(&self, file_id: u64) -> Option<&EAppxFooter> {
++        self.footers
++            .iter()
++            .find(|f| f.file_id == file_id)
++            .or_else(|| self.footers.get(file_id as usize))
++    }
++}
++
++async fn parse_remote_eappx(source: &RangeSource) -> Result<ParsedRemoteEAppx, String> {
++    // EAppx headers are typically a few hundred bytes; read 8 KiB first and expand if needed.
++    let initial = source.read_range(0, 8192).await?;
++    if initial.len() < 6 {
++        return Err("EAppx header truncated".to_string());
++    }
++    let header_size = u16::from_le_bytes([initial[4], initial[5]]) as u64;
++    let hdr_bytes = if header_size as usize > initial.len() {
++        source.read_range(0, header_size).await?
++    } else {
++        initial
++    };
++
++    let header = EAppxHeader::read(&mut Cursor::new(&hdr_bytes))
++        .map_err(|e| format!("failed to parse EAppxHeader: {e}"))?;
++
++    if !header.has_footer() {
++        return Err("EAppx container has no footer table".to_string());
++    }
++
++    let footer_bytes = source
++        .read_range(header.footer_offset, header.footer_length)
++        .await?;
++    let footer_count = header.footer_count();
++    let mut fcur = Cursor::new(&footer_bytes);
++    let mut footers = Vec::with_capacity(footer_count);
++    for idx in 0..footer_count {
++        let f = EAppxFooter::read(&mut fcur)
++            .map_err(|e| format!("failed to parse EAppxFooter[{idx}]: {e}"))?;
++        footers.push(f);
++    }
++
++    let bm_footer = footers
++        .iter()
++        .find(|f| f.file_id == header.block_map_file_id)
++        .or_else(|| footers.get(header.block_map_file_id as usize))
++        .ok_or_else(|| {
++            format!(
++                "blockmap footer not found for file_id={}",
++                header.block_map_file_id
++            )
++        })?;
++
++    let bm_compressed = source
++        .read_range(bm_footer.offset_to_file, bm_footer.compressed_length)
++        .await?;
++    let mut raw_blockmap = Vec::with_capacity(bm_footer.uncompressed_length as usize);
++    let expected_hash = if header.block_map_hash.is_empty() {
++        None
++    } else {
++        Some(header.block_map_hash.as_slice())
++    };
++    decrypt_eappx_stream(
++        Cursor::new(&bm_compressed),
++        &mut raw_blockmap,
++        bm_footer.compression_type,
++        bm_footer.uncompressed_length,
++        None,
++        expected_hash,
++    )
++    .map_err(|e| format!("failed to decode AppxBlockMap.xml: {e}"))?;
++
++    let blockmap: AppxBlockMap = xml_deserialize_from_reader(Cursor::new(&raw_blockmap))
++        .map_err(|e| format!("failed to parse AppxBlockMap.xml: {e}"))?;
++
++    Ok(ParsedRemoteEAppx {
++        header,
++        footers,
++        blockmap,
++        raw_blockmap,
++    })
++}
++
++fn should_keep_encrypted(name: &str, is_encrypted: bool) -> bool {
++    is_encrypted && name.to_ascii_lowercase().ends_with(".exe")
++}
++
++/// Computes the exact number of ciphertext/payload bytes stored in the EAppx container for a file.
++/// For uncompressed encrypted files (`compression_type == 0`), EAppx pads the payload to a
++/// 512-byte AES-XTS sector boundary even though `footer.compressed_length` stores the unpadded size.
++fn payload_byte_len(ft: &EAppxFooter, is_encrypted: bool) -> u64 {
++    if ft.uncompressed_length == 0 {
++        0
++    } else if is_encrypted && ft.compression_type == 0 {
++        align_to_sector(ft.uncompressed_length as usize) as u64
++    } else {
++        ft.compressed_length
++    }
++}
++
++enum ProgressEvent {
++    Started { id: usize, name: String, total: u64 },
++    Advanced { id: usize, delta: u64 },
++    Finished { id: usize },
++    UpdateStatus { name: String },
++    SetTotal { total: u64 },
++}
++
++struct ExtractJob {
++    /// Original Windows-style path inside the package
++    name: String,
++    source: RangeSource,
++    file_info: FileInfo,
++    app_name: String,
++    publisher_id: String,
++    key_id: Option<KeyId>,
++    keep_encrypted: bool,
++}
++
++fn select_bundle_packages(bundle_manifest: &AppxBundleManifest) -> Vec<(usize, String, u64, u64)> {
++    let mut selected_app: Option<(usize, &eappx::manifest::Package)> = None;
++    let mut best_arch_score = -1i32;
++    let mut resources = Vec::new();
++
++    for (idx, pkg) in bundle_manifest.packages.package.iter().enumerate() {
++        if pkg.typ.eq_ignore_ascii_case("application") {
++            let arch = pkg.arch.as_deref().unwrap_or("").to_ascii_lowercase();
++            let score = match arch.as_str() {
++                "x64" => 3,
++                "neutral" | "" => 2,
++                "x86" => 1,
++                _ => 0,
++            };
++            if score > best_arch_score {
++                best_arch_score = score;
++                selected_app = Some((idx, pkg));
++            }
++        } else if pkg.typ.eq_ignore_ascii_case("resource") {
++            let arch = pkg.arch.as_deref().unwrap_or("").to_ascii_lowercase();
++            if arch.is_empty() || arch == "neutral" || arch == "x64" {
++                resources.push((idx, pkg.filename.clone(), pkg.offset, pkg.size));
++            }
++        }
++    }
++
++    let mut out = Vec::new();
++    if let Some((idx, pkg)) = selected_app {
++        out.push((idx, pkg.filename.clone(), pkg.offset, pkg.size));
++    }
++    out.extend(resources);
++    out
++}
++
++/// Diagnostic probe mode (`XODUS_EAPPX_PROBE=1`): inspects the remote EAppx container,
++/// verifies the genuine Microsoft SPLicense key matches the EAppx header, and decrypts
++/// one small encrypted file in memory (without writing anything to disk) to confirm
++/// end-to-end cryptographic compatibility.
++async fn run_probe(
++    source: &RangeSource,
++    parsed: &ParsedRemoteEAppx,
++    device_key: &DeviceKey,
++    splicense: &SPLicense,
++    keys: &KeyCollection,
++) -> ExitCode {
++    println!("=== EAppx Probe ===");
++    println!("Magic: {:?}", parsed.header.magic);
++    println!("IsBundle: {}", parsed.header.is_bundle());
++    println!("PackageFullName: {}", parsed.header.package_full_name());
++    println!(
++        "AppName: {} | PublisherId: {}",
++        parsed.header.app_name(),
++        parsed.header.publisher_id()
++    );
++    println!("CryptoAlgo: {}", parsed.header.crypto_algo());
++    println!("FileCount: {} | Footers: {} | BlockMapFiles: {}",
++        parsed.header.file_count,
++        parsed.footers.len(),
++        parsed.blockmap.files.len()
++    );
++    println!("Header KeyIds ({}):", parsed.header.key_ids.len());
++    for (i, kid) in parsed.header.key_ids.iter().enumerate() {
++        println!("  [{i}] {kid}");
++    }
++    println!(
++        "SPLicense raw_content_keys ({}) (package_name={:?}):",
++        splicense.raw_content_keys.len(),
++        splicense.package_name.trim_end_matches('\0')
++    );
++    for (i, (raw_id, packed)) in splicense.raw_content_keys.iter().enumerate() {
++        let unpack_ok = packed.unpack(device_key).is_ok();
++        let u0 = Uuid::from_bytes_le(raw_id[..16].try_into().unwrap());
++        let extra = if raw_id.len() == 32 {
++            format!(" u1={}", Uuid::from_bytes_le(raw_id[16..32].try_into().unwrap()))
++        } else {
++            String::new()
++        };
++        println!(
++            "  [{i}] id_len={} u0={}{extra} unpack_ok={unpack_ok}",
++            raw_id.len(),
++            u0
++        );
++    }
++    let has_keys = keys.has_required_keys(&parsed.header.key_ids);
++    println!("KeyCollection has_required_keys: {has_keys}");
++
++    let enc_count = parsed.blockmap.files.iter().filter(|f| f.is_encrypted()).count();
++    let exe_files: Vec<_> = parsed
++        .blockmap
++        .files
++        .iter()
++        .filter(|f| f.name.to_ascii_lowercase().ends_with(".exe"))
++        .collect();
++    println!(
++        "BlockMap summary: total={} encrypted={} exes={}",
++        parsed.blockmap.files.len(),
++        enc_count,
++        exe_files.len()
++    );
++    for f in &exe_files {
++        println!("  EXE: {} (size={}, encrypted={})", f.name, f.size, f.is_encrypted());
++    }
++    for f in parsed.blockmap.files.iter().take(15) {
++        let ft = parsed.find_footer(f.id());
++        println!(
++            "  FILE: {} (size={}, enc={}, comp={:?}, key_idx={:?})",
++            f.name,
++            f.size,
++            f.is_encrypted(),
++            ft.map(|x| x.compression_type),
++            ft.map(|x| x.key_id_index)
++        );
++    }
++
++    // If first file is AppxManifest.xml or AppxBundleManifest.xml, print its first 2 KB
++    if let Some(first) = parsed.blockmap.files.first() {
++        if let Some(ft) = parsed.find_footer(first.id()) {
++            if let Ok(raw) = source.read_range(ft.offset_to_file, ft.compressed_length).await {
++                let mut decoded = Vec::new();
++                if decrypt_eappx_stream(
++                    Cursor::new(&raw),
++                    &mut decoded,
++                    ft.compression_type,
++                    ft.uncompressed_length,
++                    None,
++                    first.filehash_bytes().as_deref(),
++                )
++                .is_ok()
++                {
++                    let text = String::from_utf8_lossy(&decoded);
++                    println!("--- First file ({}) ---", first.name);
++                    println!("{}", &text[..text.len().min(2000)]);
++                }
++            }
++        }
++    }
++
++    // Decrypt two encrypted files in memory (one small <512B if present, and one >512B like a DLL)
++    if has_keys && !parsed.header.is_bundle() {
++        let mut samples = Vec::new();
++        if let Some(small) = parsed
++            .blockmap
++            .files
++            .iter()
++            .filter(|f| f.is_encrypted() && f.size > 0 && f.size < 512)
++            .min_by_key(|f| f.size)
++        {
++            samples.push(small);
++        }
++        if let Some(med) = parsed
++            .blockmap
++            .files
++            .iter()
++            .filter(|f| f.is_encrypted() && f.size >= 512 && f.size <= 2 * 1024 * 1024)
++            .min_by_key(|f| f.size)
++        {
++            samples.push(med);
++        }
++        if let Some(non_aligned) = parsed
++            .blockmap
++            .files
++            .iter()
++            .filter(|f| f.is_encrypted() && f.size > 512 && f.size % 512 != 0 && f.size <= 2 * 1024 * 1024)
++            .min_by_key(|f| f.size)
++        {
++            samples.push(non_aligned);
++        }
++        for sample in samples {
++            if let Some(ft) = parsed.find_footer(sample.id()) {
++                let next_off = parsed
++                    .footers
++                    .iter()
++                    .map(|x| x.offset_to_file)
++                    .filter(|&o| o > ft.offset_to_file)
++                    .min();
++                let gap = next_off.map(|n| n - ft.offset_to_file);
++                println!(
++                    "Testing sample '{}': size={} uncomp={} comp={} comp_type={} key_idx={} gap={:?}",
++                    sample.name,
++                    sample.size,
++                    ft.uncompressed_length,
++                    ft.compressed_length,
++                    ft.compression_type,
++                    ft.key_id_index,
++                    gap
++                );
++                let kid = parsed.header.key_ids.get(ft.key_id_index as usize);
++                let key_bytes = kid.and_then(|k| keys.keys.get(k));
++                if let Some(kb) = key_bytes {
++                    let key_arr: [u8; 32] = kb.as_slice().try_into().unwrap();
++                    let expected_hash = sample.filehash_bytes();
++                    let tweak = get_tweak_for_file(
++                        &parsed.header.app_name(),
++                        &parsed.header.publisher_id(),
++                        &sample.name,
++                    );
++                    let fetch_len = if ft.compression_type == 0 {
++                        let aligned = align_to_sector(ft.uncompressed_length as usize) as u64;
++                        if gap.map(|g| g >= aligned).unwrap_or(false) {
++                            aligned
++                        } else {
++                            ft.compressed_length
++                        }
++                    } else {
++                        ft.compressed_length
++                    };
++                    match source.read_range(ft.offset_to_file, fetch_len).await {
++                        Ok(raw) => {
++                            // Try A: standard sector-aligned decrypt if raw.len() >= align_to_sector
++                            let ctx = CryptoFileContext {
++                                cipher: create_cipher(&key_arr),
++                                tweak,
++                            };
++                            let mut out = Vec::with_capacity(sample.size as usize);
++                            match decrypt_eappx_stream(
++                                Cursor::new(&raw),
++                                &mut out,
++                                ft.compression_type,
++                                ft.uncompressed_length,
++                                Some(ctx),
++                                expected_hash.as_deref(),
++                            ) {
++                                Ok(()) => {
++                                    let head = hex::encode(&out[..out.len().min(16)]);
++                                    println!(
++                                        "DECRYPT + SHA256 VERIFY OK (fetch_len={fetch_len}) for '{}' ({} bytes, head={head})!",
++                                        sample.name,
++                                        out.len()
++                                    );
++                                }
++                                Err(e) => {
++                                    eprintln!("DECRYPT TEST A (fetch_len={fetch_len}) FAILED for '{}': {e}", sample.name);
++                                    // Try B: exact-length AES-XTS CTS decrypt on compressed_length bytes
++                                    let mut cts_buf = raw[..(ft.compressed_length as usize).min(raw.len())].to_vec();
++                                    let ctx_b = CryptoFileContext {
++                                        cipher: create_cipher(&key_arr),
++                                        tweak,
++                                    };
++                                    ctx_b.cipher.0.decrypt_area(&mut cts_buf, 512, 0, |s| ctx_b.for_sector(s));
++                                    let h_cts = Sha256::digest(&cts_buf);
++                                    let ok_cts = expected_hash.as_deref() == Some(h_cts.as_slice());
++                                    println!("  Try B (CTS exact {}B): sha256_match={ok_cts} head={}", cts_buf.len(), hex::encode(&cts_buf[..cts_buf.len().min(16)]));
++                                    // Try C: maybe unencrypted?
++                                    let h_plain = Sha256::digest(&raw[..(ft.uncompressed_length as usize).min(raw.len())]);
++                                    let ok_plain = expected_hash.as_deref() == Some(h_plain.as_slice());
++                                    println!("  Try C (plaintext): sha256_match={ok_plain}");
++                                }
++                            }
++                        }
++                        Err(e) => {
++                            eprintln!("Range fetch failed for sample '{}': {e}", sample.name);
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    if has_keys {
++        ExitCode::SUCCESS
++    } else {
++        ExitCode::FAILURE
++    }
++}
++
++/// Streams and extracts an EAppx/EMSIX package (or bundle) using a genuine Microsoft account
++/// license. Encrypted executables are kept encrypted on disk and decrypted strictly into
++/// in-memory `memfd`s during `xodus-cli run`.
++pub async fn run_eappx_streaming(
++    client: &reqwest::Client,
++    tokens: &TokenManager,
++    content_id: String,
++    url_or_file: String,
++    destination: String,
++    parallel: Option<usize>,
++    market: Option<String>,
++    frameworks: Vec<Fe3File>,
++) -> ExitCode {
++    let source = if let Some(path) = url_or_file.strip_prefix("file://") {
++        RangeSource::File {
++            path: path.to_string(),
++            base_offset: 0,
++        }
++    } else {
++        RangeSource::Http {
++            client: client.clone(),
++            url: url_or_file.clone(),
++            base_offset: 0,
++        }
++    };
++
++    let parsed = match parse_remote_eappx(&source).await {
++        Ok(p) => p,
++        Err(e) => {
++            eprintln!("Failed to parse EAppx metadata: {e}");
++            return ExitCode::FAILURE;
++        }
++    };
++
++    // Always obtain a genuine Microsoft account SPLicense for this ContentId.
++    let (device_key, game_splicense) = match get_license(
++        client,
++        tokens,
++        content_id.clone(),
++        market.unwrap_or_else(|| "neutral".to_string()),
++    )
++    .await
++    {
++        Ok(pair) => pair,
++        Err(err) => {
++            eprintln!("Failed to obtain content license for {content_id}: {err}");
++            return ExitCode::FAILURE;
++        }
++    };
++
++    let key_collection = match build_key_collection_from_splicense(&device_key, &game_splicense) {
++        Ok(k) => k,
++        Err(e) => {
++            eprintln!("{e}");
++            return ExitCode::FAILURE;
++        }
++    };
++
++    if std::env::var_os("XODUS_EAPPX_PROBE").is_some() {
++        return run_probe(&source, &parsed, &device_key, &game_splicense, &key_collection).await;
++    }
++
++    // Collect extraction jobs (supporting both single EXPH and EXBH bundles).
++    let mut jobs: Vec<ExtractJob> = Vec::new();
++    let mut manifest_key_ids: Vec<(String, String)> = Vec::new();
++    let mut manifest_key_index_map: HashMap<KeyId, u16> = HashMap::new();
++    let mut encrypted_manifest_files: Vec<EAppxEncryptedFile> = Vec::new();
++    let mut primary_full_name = parsed.header.package_full_name();
++    let mut primary_app_name = parsed.header.app_name();
++    let mut primary_publisher_id = parsed.header.publisher_id();
++    let mut raw_blockmap_to_write = parsed.raw_blockmap.clone();
++
++    let mut register_key_id = |kid: &KeyId| -> Result<u16, String> {
++        if let Some(&idx) = manifest_key_index_map.get(kid) {
++            return Ok(idx);
++        }
++        let pair = key_id_to_pair(kid)
++            .ok_or_else(|| format!("unsupported non-GUID EAppx KeyId: {kid}"))?;
++        let idx = u16::try_from(manifest_key_ids.len())
++            .map_err(|_| "too many key IDs".to_string())?;
++        manifest_key_ids.push(pair);
++        manifest_key_index_map.insert(kid.clone(), idx);
++        Ok(idx)
++    };
++
++    if parsed.header.magic == EAppxMagic::EXBH {
++        // Parse AppxBundleManifest.xml (first file in bundle blockmap)
++        let Some(first) = parsed.blockmap.files.first() else {
++            eprintln!("Bundle AppxBlockMap has no files");
++            return ExitCode::FAILURE;
++        };
++        let Some(ft) = parsed.find_footer(first.id()) else {
++            eprintln!("Bundle manifest footer missing");
++            return ExitCode::FAILURE;
++        };
++        let raw_mf = match source.read_range(ft.offset_to_file, ft.compressed_length).await {
++            Ok(b) => b,
++            Err(e) => {
++                eprintln!("Failed to read AppxBundleManifest.xml: {e}");
++                return ExitCode::FAILURE;
++            }
++        };
++        let mut decoded_mf = Vec::new();
++        if let Err(e) = decrypt_eappx_stream(
++            Cursor::new(&raw_mf),
++            &mut decoded_mf,
++            ft.compression_type,
++            ft.uncompressed_length,
++            None,
++            first.filehash_bytes().as_deref(),
++        ) {
++            eprintln!("Failed to decode AppxBundleManifest.xml: {e}");
++            return ExitCode::FAILURE;
++        }
++        let bundle_manifest: AppxBundleManifest =
++            match xml_deserialize_from_reader(Cursor::new(&decoded_mf)) {
++                Ok(m) => m,
++                Err(e) => {
++                    eprintln!("Failed to parse AppxBundleManifest.xml: {e}");
++                    return ExitCode::FAILURE;
++                }
++            };
++
++        let selected = select_bundle_packages(&bundle_manifest);
++        if selected.is_empty() {
++            eprintln!("No compatible x64/neutral package found in EAppx bundle");
++            return ExitCode::FAILURE;
++        }
++
++        for (pkg_order, (bundle_idx, pkg_name, pkg_offset, _pkg_size)) in
++            selected.into_iter().enumerate()
++        {
++            let offset = parsed
++                .find_footer(bundle_idx as u64)
++                .map(|f| f.offset_to_file)
++                .unwrap_or(pkg_offset);
++            let inner_source = source.sub_slice(offset);
++            let inner = match parse_remote_eappx(&inner_source).await {
++                Ok(p) => p,
++                Err(e) => {
++                    eprintln!("Failed to parse inner bundle package {pkg_name}: {e}");
++                    return ExitCode::FAILURE;
++                }
++            };
++            if !key_collection.has_required_keys(&inner.header.key_ids) {
++                eprintln!(
++                    "Account license does not contain required decryption keys for inner package {pkg_name}"
++                );
++                return ExitCode::FAILURE;
++            }
++            if pkg_order == 0 {
++                primary_full_name = inner.header.package_full_name();
++                primary_app_name = inner.header.app_name();
++                primary_publisher_id = inner.header.publisher_id();
++                raw_blockmap_to_write = inner.raw_blockmap.clone();
++            }
++            if let Err(e) = collect_jobs_from_eappx(
++                &inner_source,
++                &inner,
++                &mut jobs,
++                &mut register_key_id,
++                &mut encrypted_manifest_files,
++            ) {
++                eprintln!("{e}");
++                return ExitCode::FAILURE;
++            }
++        }
++    } else {
++        if !key_collection.has_required_keys(&parsed.header.key_ids) {
++            eprintln!(
++                "Account license does not contain required decryption keys for {}",
++                parsed.header.package_full_name()
++            );
++            return ExitCode::FAILURE;
++        }
++        if let Err(e) = collect_jobs_from_eappx(
++            &source,
++            &parsed,
++            &mut jobs,
++            &mut register_key_id,
++            &mut encrypted_manifest_files,
++        ) {
++            eprintln!("{e}");
++            return ExitCode::FAILURE;
++        }
++    }
++
++    let out = Path::new(&destination);
++    if let Err(e) = std::fs::create_dir_all(out) {
++        eprintln!("Failed to create destination {}: {e}", out.display());
++        return ExitCode::FAILURE;
++    }
++
++    let total_uncompressed: u64 = jobs.iter().map(|j| j.file_info.uncompressed_length).sum();
++    let total_download: u64 = jobs.iter().map(|j| j.file_info.compressed_length).sum();
++
++    match available_space(out) {
++        Ok(avail) if avail < total_uncompressed => {
++            eprintln!(
++                "Not enough free disk space on {}: need {} bytes, have {} bytes",
++                out.display(),
++                total_uncompressed,
++                avail
++            );
++            return ExitCode::FAILURE;
++        }
++        Err(e) => {
++            eprintln!(
++                "Failed to determine available space for {}: {e}",
++                out.display()
++            );
++            return ExitCode::FAILURE;
++        }
++        _ => {}
++    }
++
++    // Write AppxBlockMap.xml footprint file
++    let _ = std::fs::write(out.join("AppxBlockMap.xml"), &raw_blockmap_to_write);
++
++    let (tx, mut rx) = mpsc::channel::<ProgressEvent>(256);
++    let progress_task = tokio::spawn(async move {
++        let multi = MultiProgress::new();
++        let total_bar = multi.add(
++            ProgressBar::new(total_download).with_style(
++                ProgressStyle::with_template(
++                    "{msg:30!} {bytes:>12}/{total_bytes:>12} {bytes_per_sec:>12} [{bar:40.cyan/blue}] {percent:>3}%",
++                )
++                .unwrap()
++                .progress_chars("#>-"),
++            ),
++        );
++        total_bar.set_message("Downloading EAppx");
++        let mut bars: HashMap<usize, ProgressBar> = HashMap::new();
++
++        while let Some(ev) = rx.recv().await {
++            match ev {
++                ProgressEvent::Started { id, name, total } => {
++                    let b = multi.add(
++                        ProgressBar::new(total).with_style(
++                            ProgressStyle::with_template(
++                                "{msg:30!} {bytes:>12}/{total_bytes:>12} {bytes_per_sec:>12} [{bar:40.cyan/blue}] {percent:>3}%",
++                            )
++                            .unwrap()
++                            .progress_chars("#>-"),
++                        ),
++                    );
++                    b.set_message(name);
++                    bars.insert(id, b);
++                }
++                ProgressEvent::Advanced { id, delta } => {
++                    if let Some(b) = bars.get(&id) {
++                        b.inc(delta);
++                    }
++                    total_bar.inc(delta);
++                }
++                ProgressEvent::Finished { id } => {
++                    if let Some(b) = bars.remove(&id) {
++                        b.finish_and_clear();
++                    }
++                }
++                ProgressEvent::UpdateStatus { name } => total_bar.set_message(name),
++                ProgressEvent::SetTotal { total } => total_bar.set_length(total),
++            }
++        }
++        total_bar.finish_with_message("Done");
++    });
++
++    let _ = tx
++        .send(ProgressEvent::SetTotal {
++            total: total_download,
++        })
++        .await;
++    let _ = tx
++        .send(ProgressEvent::UpdateStatus {
++            name: "Downloading".to_string(),
++        })
++        .await;
++
++    let keys_map = std::sync::Arc::new(key_collection.keys);
++    let out_buf = out.to_path_buf();
++    let failed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
++    let first_error = std::sync::Arc::new(tokio::sync::Mutex::new(None::<String>));
++
++    let concurrency = parallel.unwrap_or(4).max(1);
++    stream::iter(jobs.into_iter().enumerate())
++        .for_each_concurrent(concurrency, |(id, job)| {
++            let tx = tx.clone();
++            let keys_map = std::sync::Arc::clone(&keys_map);
++            let out_buf = out_buf.clone();
++            let failed = std::sync::Arc::clone(&failed);
++            let first_error = std::sync::Arc::clone(&first_error);
++            async move {
++                if failed.load(std::sync::atomic::Ordering::Relaxed) {
++                    return;
++                }
++                let rel_unix = job.name.replace('\\', "/");
++                let target_file = out_buf.join(&rel_unix);
++                if let Some(parent) = target_file.parent() {
++                    if let Err(e) = std::fs::create_dir_all(parent) {
++                        let msg = format!("mkdir {}: {e}", parent.display());
++                        failed.store(true, std::sync::atomic::Ordering::Relaxed);
++                        let mut g = first_error.lock().await;
++                        if g.is_none() {
++                            *g = Some(msg);
++                        }
++                        return;
++                    }
++                }
++
++                let shown = if job.name.len() > 30 {
++                    format!("...{}", &job.name[job.name.len() - 27..])
++                } else {
++                    job.name.clone()
++                };
++                let _ = tx
++                    .send(ProgressEvent::Started {
++                        id,
++                        name: shown,
++                        total: job.file_info.compressed_length,
++                    })
++                    .await;
++
++                let res = extract_single_job(&job, &target_file, &keys_map, &tx, id).await;
++                let _ = tx.send(ProgressEvent::Finished { id }).await;
++
++                if let Err(err) = res {
++                    failed.store(true, std::sync::atomic::Ordering::Relaxed);
++                    let mut g = first_error.lock().await;
++                    if g.is_none() {
++                        *g = Some(format!("{}: {err}", job.name));
++                    }
++                }
++            }
++        })
++        .await;
++
++    drop(tx);
++    let _ = progress_task.await;
++
++    if failed.load(std::sync::atomic::Ordering::Relaxed) {
++        let err = first_error.lock().await.clone().unwrap_or_default();
++        eprintln!("EAppx streaming extraction failed: {err}");
++        return ExitCode::FAILURE;
++    }
++
++    // Download and extract x64 UWP framework dependencies (VCLibs, .NET Native, etc.)
++    // without overwriting any DLLs shipped directly by the game.
++    for fw in &frameworks {
++        tracing::info!(
++            "Installing UWP framework dependency {} ({} bytes)",
++            fw.package_full_name,
++            fw.size
++        );
++        match client.get(&fw.url).send().await {
++            Ok(resp) if resp.status().is_success() => match resp.bytes().await {
++                Ok(bytes) => match extract_framework_appx_dlls(&bytes, out) {
++                    Ok(files) => {
++                        tracing::info!(
++                            "Extracted {} framework runtime files from {}: {:?}",
++                            files.len(),
++                            fw.package_full_name,
++                            files
++                        );
++                    }
++                    Err(e) => {
++                        tracing::warn!(
++                            "Failed extracting framework {}: {e}",
++                            fw.package_full_name
++                        );
++                    }
++                },
++                Err(e) => {
++                    tracing::warn!("Failed reading framework {}: {e}", fw.package_full_name);
++                }
++            },
++            Ok(resp) => {
++                tracing::warn!(
++                    "HTTP {} downloading framework {}",
++                    resp.status(),
++                    fw.package_full_name
++                );
++            }
++            Err(e) => {
++                tracing::warn!("Failed downloading framework {}: {e}", fw.package_full_name);
++            }
++        }
++    }
++
++    let manifest = EAppxInstallManifest {
++        version: 1,
++        content_id,
++        package_full_name: primary_full_name,
++        app_name: primary_app_name,
++        publisher_id: primary_publisher_id,
++        key_ids: manifest_key_ids,
++        encrypted_files: encrypted_manifest_files,
++    };
++
++    let tmp_manifest = out.join(format!("{EAPPX_MANIFEST_FILENAME}.tmp"));
++    let final_manifest = out.join(EAPPX_MANIFEST_FILENAME);
++    match serde_json::to_vec_pretty(&manifest) {
++        Ok(bytes) => {
++            if let Err(e) = std::fs::write(&tmp_manifest, bytes) {
++                eprintln!("Failed to write EAppx manifest: {e}");
++                return ExitCode::FAILURE;
++            }
++            if let Err(e) = std::fs::rename(&tmp_manifest, &final_manifest) {
++                eprintln!("Failed to finalize EAppx manifest: {e}");
++                return ExitCode::FAILURE;
++            }
++        }
++        Err(e) => {
++            eprintln!("Failed to serialize EAppx manifest: {e}");
++            return ExitCode::FAILURE;
++        }
++    }
++
++    ExitCode::SUCCESS
++}
++
++fn collect_jobs_from_eappx<F>(
++    source: &RangeSource,
++    parsed: &ParsedRemoteEAppx,
++    jobs: &mut Vec<ExtractJob>,
++    register_key_id: &mut F,
++    encrypted_manifest_files: &mut Vec<EAppxEncryptedFile>,
++) -> Result<(), String>
++where
++    F: FnMut(&KeyId) -> Result<u16, String>,
++{
++    let app_name = parsed.header.app_name();
++    let publisher_id = parsed.header.publisher_id();
++
++    for bm_file in &parsed.blockmap.files {
++        let footer = parsed
++            .find_footer(bm_file.id())
++            .ok_or_else(|| format!("missing footer for blockmap file {}", bm_file.name))?;
++
++        let mut file_info: FileInfo = footer.into();
++        let is_encrypted = file_info.key_id_index != 0xFFFF;
++        file_info.compressed_length = payload_byte_len(footer, is_encrypted);
++        file_info.filehash = bm_file.filehash_bytes();
++        file_info.block_hashes = Some(bm_file.block_hashes());
++        let key_id = if is_encrypted {
++            let kid = parsed
++                .header
++                .key_ids
++                .get(file_info.key_id_index as usize)
++                .ok_or_else(|| {
++                    format!(
++                        "invalid key_id_index {} for {}",
++                        file_info.key_id_index, bm_file.name
++                    )
++                })?
++                .clone();
++            Some(kid)
++        } else {
++            None
++        };
++
++        let keep_encrypted = should_keep_encrypted(&bm_file.name, is_encrypted);
++        if keep_encrypted {
++            let kid = key_id.as_ref().unwrap();
++            let manifest_key_idx = register_key_id(kid)?;
++            encrypted_manifest_files.push(EAppxEncryptedFile {
++                name: bm_file.name.clone(),
++                key_id_index: manifest_key_idx,
++                compression_type: file_info.compression_type,
++                uncompressed_length: file_info.uncompressed_length,
++                compressed_length: file_info.compressed_length,
++                file_hash: file_info.filehash.as_ref().map(hex::encode),
++            });
++        }
++
++        jobs.push(ExtractJob {
++            name: bm_file.name.clone(),
++            source: source.clone(),
++            file_info,
++            app_name: app_name.clone(),
++            publisher_id: publisher_id.clone(),
++            key_id,
++            keep_encrypted,
++        });
++    }
++
++    Ok(())
++}
++
++async fn extract_single_job(
++    job: &ExtractJob,
++    target_file: &Path,
++    keys_map: &HashMap<KeyId, Vec<u8>>,
++    tx: &Sender<ProgressEvent>,
++    id: usize,
++) -> Result<(), String> {
++    if job.file_info.uncompressed_length == 0 {
++        std::fs::File::create(target_file)
++            .map_err(|e| format!("create {}: {e}", target_file.display()))?;
++        return Ok(());
++    }
++
++    let (chunk_tx, chunk_rx) = mpsc::channel::<Result<Bytes, String>>(32);
++    let target_owned = target_file.to_path_buf();
++    let keep_encrypted = job.keep_encrypted;
++    let compression_type = job.file_info.compression_type;
++    let uncompressed_length = job.file_info.uncompressed_length;
++    let compressed_length = job.file_info.compressed_length;
++    let filehash = job.file_info.filehash.clone();
++    let block_hashes = job.file_info.block_hashes.clone();
++    let is_encrypted = job.key_id.is_some();
++
++    let key_arr: Option<[u8; 32]> = if !keep_encrypted {
++        if let Some(kid) = &job.key_id {
++            let kb = keys_map
++                .get(kid)
++                .ok_or_else(|| format!("missing key {kid}"))?;
++            let arr: [u8; 32] = kb
++                .as_slice()
++                .try_into()
++                .map_err(|_| "invalid 32-byte key length".to_string())?;
++            Some(arr)
++        } else {
++            None
++        }
++    } else {
++        None
++    };
++
++    let app_name = job.app_name.clone();
++    let publisher_id = job.publisher_id.clone();
++    let orig_name = job.name.clone();
++
++    let consumer = tokio::task::spawn_blocking(move || -> Result<(), String> {
++        let mut reader = ChannelReader::new(chunk_rx);
++        let mut fout = std::fs::File::create(&target_owned)
++            .map_err(|e| format!("create {}: {e}", target_owned.display()))?;
++
++        if keep_encrypted {
++            // Keep encrypted executable ciphertext verbatim on disk (never plaintext .exe).
++            let mut copied: u64 = 0;
++            let mut buf = vec![0u8; 64 * 1024];
++            loop {
++                let n = reader
++                    .read(&mut buf)
++                    .map_err(|e| format!("read stream: {e}"))?;
++                if n == 0 {
++                    break;
++                }
++                fout.write_all(&buf[..n])
++                    .map_err(|e| format!("write {}: {e}", target_owned.display()))?;
++                copied += n as u64;
++            }
++            if copied != compressed_length {
++                return Err(format!(
++                    "encrypted payload size mismatch: expected {compressed_length}, wrote {copied}"
++                ));
++            }
++            // Verify encrypted block hashes without ever writing plaintext to disk.
++            if let Some(ref bhashes) = block_hashes {
++                if !bhashes.is_empty() && is_encrypted {
++                    let f = std::fs::File::open(&target_owned)
++                        .map_err(|e| format!("reopen for verify: {e}"))?;
++                    let mut vreader: Box<dyn Read> = if compression_type == 1 {
++                        Box::new(DeflateDecoder::new(f))
++                    } else {
++                        Box::new(f)
++                    };
++                    let mut pos = 0usize;
++                    let mut block_idx = 0usize;
++                    let mut vbuf = vec![0u8; BLOCK_SIZE];
++                    while (pos as u64) < uncompressed_length {
++                        let raw_chunk =
++                            std::cmp::min(BLOCK_SIZE, (uncompressed_length as usize) - pos);
++                        let aligned = align_to_sector(raw_chunk);
++                        vreader
++                            .read_exact(&mut vbuf[..aligned])
++                            .map_err(|e| format!("verify read failed at block {block_idx}: {e}"))?;
++                        if let Some(expected_bh) = bhashes.get(block_idx) {
++                            let actual_bh = Sha256::digest(&vbuf[..aligned]);
++                            if actual_bh.as_slice() != expected_bh.as_slice() {
++                                return Err(format!(
++                                    "encrypted block {block_idx} hash mismatch"
++                                ));
++                            }
++                        }
++                        pos += aligned;
++                        block_idx += 1;
++                    }
++                }
++            }
++            Ok(())
++        } else {
++            let crypto = key_arr.map(|k| CryptoFileContext {
++                cipher: create_cipher(&k),
++                tweak: get_tweak_for_file(&app_name, &publisher_id, &orig_name),
++            });
++            decrypt_eappx_stream(
++                reader,
++                &mut fout,
++                compression_type,
++                uncompressed_length,
++                crypto,
++                filehash.as_deref(),
++            )
++        }
++    });
++
++    let tx_prog = tx.clone();
++    let producer_res = pump_range_to_channel(
++        job.source.clone(),
++        job.file_info.offset_to_file,
++        job.file_info.compressed_length,
++        chunk_tx,
++        move |delta| {
++            let _ = tx_prog.try_send(ProgressEvent::Advanced { id, delta });
++        },
++    )
++    .await;
++
++    let consumer_res = consumer
++        .await
++        .map_err(|e| format!("consumer join error: {e}"))?;
++
++    producer_res?;
++    consumer_res?;
++    Ok(())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn test_is_eappx_filename() {
++        assert!(is_eappx_filename("Cuphead_1.3.8.2_x64.EAppx"));
++        assert!(is_eappx_filename("game.eappxbundle"));
++        assert!(is_eappx_filename("game.emsix"));
++        assert!(is_eappx_filename("game.emsixbundle"));
++        assert!(!is_eappx_filename("game.msixvc"));
++        assert!(!is_eappx_filename("game.xsp"));
++    }
++
++    #[test]
++    fn test_should_keep_encrypted() {
++        assert!(should_keep_encrypted("Cuphead.exe", true));
++        assert!(should_keep_encrypted("Bin\\Game.EXE", true));
++        assert!(!should_keep_encrypted("Cuphead.exe", false));
++        assert!(!should_keep_encrypted("UnityPlayer.dll", true));
++        assert!(!should_keep_encrypted("AppxManifest.xml", false));
++    }
++
++    #[test]
++    fn test_key_id_pair_roundtrip() {
++        let u0 = SHORT_KEY_GUID_PREFIX;
++        let u1 = Uuid::parse_str("373f0265-3be9-fbb3-95c3-1164039b6e4d").unwrap();
++        let kid = KeyId::Guid((u0, u1));
++        let pair = key_id_to_pair(&kid).unwrap();
++        assert_eq!(key_id_from_pair(&pair).unwrap(), kid);
++    }
++}
+diff --git a/crates/xodus-cli/src/commands/extract.rs b/crates/xodus-cli/src/commands/extract.rs
+index 7d6264d..c36eb92 100644
+--- a/crates/xodus-cli/src/commands/extract.rs
++++ b/crates/xodus-cli/src/commands/extract.rs
+@@ -19,6 +19,7 @@ pub async fn run(
+         false,
+         None,
+         Some(market),
++        None,
+     )
+     .await
+ }
+diff --git a/crates/xodus-cli/src/commands/fe3.rs b/crates/xodus-cli/src/commands/fe3.rs
+new file mode 100644
+index 0000000..9c035ad
+--- /dev/null
++++ b/crates/xodus-cli/src/commands/fe3.rs
+@@ -0,0 +1,846 @@
++use std::collections::HashMap;
++use std::io::{Cursor, Read};
++use std::path::Path;
++
++use chrono::{Duration as ChronoDuration, Utc};
++use flate2::read::DeflateDecoder;
++use reqwest::Certificate;
++use uuid::Uuid;
++
++const FE3_ENDPOINT: &str = "https://fe3.delivery.mp.microsoft.com/ClientWebService/client.asmx";
++const FE3_SECURED_ENDPOINT: &str =
++    "https://fe3.delivery.mp.microsoft.com/ClientWebService/client.asmx/secured";
++
++/// Official Microsoft Root Certificate Authority 2011 (valid until 2036-03-22),
++/// issuer of `Microsoft Update Secure Server CA 2.1` used by `fe3.delivery.mp.microsoft.com`.
++const MICROSOFT_ROOT_CA_2011_PEM: &[u8] = b"\
++-----BEGIN CERTIFICATE-----\n\
++MIIF7TCCA9WgAwIBAgIQP4vItfyfspZDtWnWbELhRDANBgkqhkiG9w0BAQsFADCB\n\
++iDELMAkGA1UEBhMCVVMxEzARBgNVBAgTCldhc2hpbmd0b24xEDAOBgNVBAcTB1Jl\n\
++ZG1vbmQxHjAcBgNVBAoTFU1pY3Jvc29mdCBDb3Jwb3JhdGlvbjEyMDAGA1UEAxMp\n\
++TWljcm9zb2Z0IFJvb3QgQ2VydGlmaWNhdGUgQXV0aG9yaXR5IDIwMTEwHhcNMTEw\n\
++MzIyMjIwNTI4WhcNMzYwMzIyMjIxMzA0WjCBiDELMAkGA1UEBhMCVVMxEzARBgNV\n\
++BAgTCldhc2hpbmd0b24xEDAOBgNVBAcTB1JlZG1vbmQxHjAcBgNVBAoTFU1pY3Jv\n\
++c29mdCBDb3Jwb3JhdGlvbjEyMDAGA1UEAxMpTWljcm9zb2Z0IFJvb3QgQ2VydGlm\n\
++aWNhdGUgQXV0aG9yaXR5IDIwMTEwggIiMA0GCSqGSIb3DQEBAQUAA4ICDwAwggIK\n\
++AoICAQCygEGqNThNE3IyaCJNuLLx/9VSvGzH9dJKjDbu0cJcfoyKrq8TKG/Ac+M6\n\
++ztAlqFo6be+ouFmrEyNozQwph9FvgFyPRH9dkAFSWKxRxV8qh9zc2AodwQO5e7BW\n\
++6KPeZGHCnvjzfLnsDbVU/ky2ZU+I8JxImQxCCwl8MVkXeQZ4KI2JOkwDJb5xalwL\n\
++54RgpJki49KvhKSn+9GY7Qyp3pSJ4Q6g3MDOmT3qCFK7VnnkH4S6Hri0xElcTzFL\n\
++h93dBWcmmYDgcRGjuKVB4qRTufcyKYMME782XgSzS0NHL2vikR7TmE/dQgfI6B0S\n\
++/Jmpaz6SfsjWaTr8ZL22CZ3K/QwLopt3YEsDlKQwaRLWQi3BQUzK3Kr9j1uDRprZ\n\
++/LHR47PJf0h6zSTwQY9cdNCssBAgBkm3xy0hyFfj0IbzA2j70M5xwYmZSmQBbP3s\n\
++MJHPQTySx+W6hh1hhMdfgzlirrSSL0fzC/hV66AfWdC7dJse0Hbm8ukG1xDo+mTe\n\
++acY1logC8Ea4PyeZb8txiSk190gWAjWP1Xl8TQLPX+uKg09FcYj5qQ1OcunCnAfP\n\
++SRtOBA5jUYxe2ADBVSy2xuDCZU7JNDn1nLPEfuhhbhNfFcRf2X7tHc7uROzLLoax\n\
++7Dj2cO2rXBPB2Q8Nx4CyVe0096yb5MPa50c8prWPMd/FS6/r8QIDAQABo1EwTzAL\n\
++BgNVHQ8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUci06AjGQQ7kU\n\
++BU7h6qfHMdEjiTQwEAYJKwYBBAGCNxUBBAMCAQAwDQYJKoZIhvcNAQELBQADggIB\n\
++AH9yzw+3xRXbm8BJyiZb/p4T5tPw0tuXX/JLP02zrhmu7deXoKzvqTqjwkGw5biR\n\
++nhOBJAPmCf0/V0A5ISRW0RAvS0CpNoZLtFNXmvvxfomPEf4YbFGq6O0JlbXlccmh\n\
++6Yd1phV/yX43VF50k8XDZ8wNT2uoFwxtCJJ+i92Bqi1wIcM9BhS7vyRep4TXPw8h\n\
++Ir1LAAbblxzYXtTFC1yHblCk6MM4pPvLLMWSZpuFXst6bJN8gClYW1e1QGm6CHmm\n\
++ZGIVnYeWRbVmIyADixxzoNOieTPgUFmG2y/lAiXqcyqfABTINseSO+lOAOzYVgm5\n\
++M0kS0lQLAausR7aRKX1MtHWAUgHoyoL2n8ysnI8X6i8msKtyrAv+nlEex0NVZ09R\n\
++s1fWtuzuUrc66U7h14GIvE+OdbtLqPA1qibUZ2dJsnBMO5PcHd94kIZysjik0dyS\n\
++TclY6ysSXNQ7roxrsIPlAT/4CTL2kzU0Iq/dNw13CYArzUgA8YyZGUcFAenRv9FO\n\
++0OYoQzeZpApKCNmacXPSqs0xE2N2oTdvkjgefRI8ZjLny23h/FKJ3crWZgWalmG+\n\
++oijHHKOnNlA8OqTfSm7mhzvO6/DggTedEzxSjr25HTTGHdUKaj2YKXCMiSrRq4IQ\n\
++SB/c9O+lxbtVGjhjhE63bK2VVOxlIhBJF7jAHscPrFRH\n\
++-----END CERTIFICATE-----\n";
++
++#[derive(Debug, Clone)]
++pub struct DisplayCatalogEAppxInfo {
++    pub content_id: String,
++    pub wu_category_id: String,
++    pub package_full_name: Option<String>,
++    #[allow(dead_code)]
++    pub package_format: String,
++}
++
++#[derive(Debug, Clone)]
++pub struct Fe3File {
++    #[allow(dead_code)]
++    pub file_name: String,
++    pub package_full_name: String,
++    pub size: u64,
++    pub url: String,
++}
++
++#[derive(Debug, Clone)]
++pub struct Fe3DeliveryPlan {
++    pub primary: Fe3File,
++    pub frameworks: Vec<Fe3File>,
++}
++
++fn build_fe3_client() -> Result<reqwest::Client, String> {
++    let cert = Certificate::from_pem(MICROSOFT_ROOT_CA_2011_PEM)
++        .map_err(|e| format!("failed to parse Microsoft Root CA 2011 PEM: {e}"))?;
++    reqwest::Client::builder()
++        .add_root_certificate(cert)
++        .user_agent("Windows-Update-Agent/10.0.10011.16384 Client-Protocol/1.40")
++        .build()
++        .map_err(|e| format!("failed to build FE3 HTTP client: {e}"))
++}
++
++fn unescape_xml(s: &str) -> String {
++    s.replace("&lt;", "<")
++        .replace("&gt;", ">")
++        .replace("&quot;", "\"")
++        .replace("&apos;", "'")
++        .replace("&amp;", "&")
++}
++
++fn extract_tag_text(xml: &str, tag: &str) -> Option<String> {
++    let open = format!("<{tag}>");
++    let close = format!("</{tag}>");
++    let start = xml.find(&open)? + open.len();
++    let end = xml[start..].find(&close)?;
++    Some(xml[start..start + end].to_string())
++}
++
++fn extract_attr(tag_body: &str, attr: &str) -> Option<String> {
++    let pat = format!("{attr}=\"");
++    let pos = tag_body.find(&pat)? + pat.len();
++    let end = tag_body[pos..].find('"')?;
++    Some(unescape_xml(&tag_body[pos..pos + end]))
++}
++
++fn iter_elements<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
++    let open = format!("<{tag}>");
++    let open_sp = format!("<{tag} ");
++    let close = format!("</{tag}>");
++    let mut out = Vec::new();
++    let mut rest = xml;
++    loop {
++        let p1 = rest.find(&open);
++        let p2 = rest.find(&open_sp);
++        let pos = match (p1, p2) {
++            (Some(a), Some(b)) => a.min(b),
++            (Some(a), None) => a,
++            (None, Some(b)) => b,
++            (None, None) => break,
++        };
++        let after = &rest[pos..];
++        let Some(gt) = after.find('>') else {
++            break;
++        };
++        let inner_start = gt + 1;
++        let Some(end) = after[inner_start..].find(&close) else {
++            break;
++        };
++        out.push(&after[inner_start..inner_start + end]);
++        rest = &after[inner_start + end + close.len()..];
++    }
++    out
++}
++
++fn iter_open_tags<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
++    let pat = format!("<{tag} ");
++    let mut out = Vec::new();
++    let mut rest = xml;
++    while let Some(pos) = rest.find(&pat) {
++        let after = &rest[pos + pat.len()..];
++        let Some(gt) = after.find('>') else {
++            break;
++        };
++        out.push(&after[..gt]);
++        rest = &after[gt + 1..];
++    }
++    out
++}
++
++/// Queries Microsoft DisplayCatalog for a Store product ID (`9...`) to resolve its
++/// Windows Desktop `ContentId` and `WuCategoryId` (used for FE3 Store delivery of EAppx games).
++pub async fn lookup_displaycatalog_eappx(
++    client: &reqwest::Client,
++    store_id: &str,
++    market: Option<&str>,
++) -> Result<Option<DisplayCatalogEAppxInfo>, String> {
++    let mkt = market
++        .filter(|m| !m.is_empty() && !m.eq_ignore_ascii_case("neutral"))
++        .unwrap_or("US");
++    let url = format!(
++        "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={store_id}&market={mkt}&languages=en-us&MS-CV=FavorOS.1"
++    );
++    let resp = client
++        .get(&url)
++        .send()
++        .await
++        .map_err(|e| format!("displaycatalog request failed: {e}"))?;
++    if !resp.status().is_success() {
++        return Err(format!("displaycatalog returned HTTP {}", resp.status()));
++    }
++    let root: serde_json::Value = resp
++        .json()
++        .await
++        .map_err(|e| format!("displaycatalog JSON decode failed: {e}"))?;
++
++    let Some(prod) = root
++        .get("Products")
++        .and_then(|v| v.as_array())
++        .and_then(|a| a.first())
++    else {
++        return Ok(None);
++    };
++
++    let Some(dsas) = prod
++        .get("DisplaySkuAvailabilities")
++        .and_then(|v| v.as_array())
++    else {
++        return Ok(None);
++    };
++
++    for dsa in dsas {
++        let Some(props) = dsa.pointer("/Sku/Properties") else {
++            continue;
++        };
++        let sku_wu_cat = extract_wu_category_from_fulfillment(props.get("FulfillmentData"));
++        if let Some(pkgs) = props.get("Packages").and_then(|v| v.as_array()) {
++            for pkg in pkgs {
++                let pf = pkg
++                    .get("PackageFormat")
++                    .and_then(|v| v.as_str())
++                    .unwrap_or("");
++                if pf.eq_ignore_ascii_case("XVC") {
++                    continue;
++                }
++                let desktop = pkg
++                    .get("PlatformDependencies")
++                    .and_then(|v| v.as_array())
++                    .map(|arr| {
++                        arr.iter().any(|p| {
++                            p.get("PlatformName")
++                                .and_then(|n| n.as_str())
++                                .map(|n| n.eq_ignore_ascii_case("Windows.Desktop"))
++                                .unwrap_or(false)
++                        })
++                    })
++                    .unwrap_or(false);
++                if !desktop {
++                    continue;
++                }
++                let wu_cat = extract_wu_category_from_fulfillment(pkg.get("FulfillmentData"))
++                    .or_else(|| sku_wu_cat.clone());
++                let cid = pkg
++                    .get("ContentId")
++                    .and_then(|v| v.as_str())
++                    .unwrap_or("")
++                    .to_string();
++                let full_name = pkg
++                    .get("PackageFullName")
++                    .and_then(|v| v.as_str())
++                    .map(|s| s.to_string());
++                if !cid.is_empty() && wu_cat.is_some() {
++                    return Ok(Some(DisplayCatalogEAppxInfo {
++                        content_id: cid,
++                        wu_category_id: wu_cat.unwrap(),
++                        package_full_name: full_name,
++                        package_format: pf.to_string(),
++                    }));
++                }
++            }
++        }
++    }
++
++    Ok(None)
++}
++
++fn extract_wu_category_from_fulfillment(val: Option<&serde_json::Value>) -> Option<String> {
++    let val = val?;
++    if let Some(obj) = val.as_object() {
++        return obj
++            .get("WuCategoryId")
++            .and_then(|v| v.as_str())
++            .filter(|s| !s.is_empty())
++            .map(|s| s.to_string());
++    }
++    if let Some(s) = val.as_str() {
++        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(s) {
++            return parsed
++                .get("WuCategoryId")
++                .and_then(|v| v.as_str())
++                .filter(|s| !s.is_empty())
++                .map(|s| s.to_string());
++        }
++    }
++    None
++}
++
++async fn soap_post(client: &reqwest::Client, url: &str, body: String) -> Result<String, String> {
++    let resp = client
++        .post(url)
++        .header("Content-Type", "application/soap+xml; charset=utf-8")
++        .body(body)
++        .send()
++        .await
++        .map_err(|e| format!("FE3 SOAP POST failed: {e}"))?;
++    let status = resp.status();
++    let text = resp
++        .text()
++        .await
++        .map_err(|e| format!("FE3 SOAP response read failed: {e}"))?;
++    if !status.is_success() {
++        return Err(format!("FE3 SOAP returned HTTP {status}"));
++    }
++    Ok(text)
++}
++
++fn is_eappx_or_appx(name: &str) -> bool {
++    let l = name.to_ascii_lowercase();
++    l.ends_with(".eappx")
++        || l.ends_with(".eappxbundle")
++        || l.ends_with(".emsix")
++        || l.ends_with(".emsixbundle")
++        || l.ends_with(".appx")
++        || l.ends_with(".appxbundle")
++        || l.ends_with(".msix")
++        || l.ends_with(".msixbundle")
++}
++
++fn is_encrypted_pkg(name: &str) -> bool {
++    let l = name.to_ascii_lowercase();
++    l.ends_with(".eappx")
++        || l.ends_with(".eappxbundle")
++        || l.ends_with(".emsix")
++        || l.ends_with(".emsixbundle")
++}
++
++fn is_x64_or_neutral(pfn: &str) -> bool {
++    let l = pfn.to_ascii_lowercase();
++    l.contains("_x64_") || l.contains("_neutral_")
++}
++
++/// Resolves the official Microsoft CDN download URLs for an EAppx package and its x64 UWP
++/// framework dependencies via `fe3.delivery.mp.microsoft.com`.
++pub async fn resolve_fe3_delivery(
++    wu_category_id: &str,
++    preferred_full_name: Option<&str>,
++) -> Result<Fe3DeliveryPlan, String> {
++    let client = build_fe3_client()?;
++    let now = Utc::now();
++    let created = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
++    let expires = (now + ChronoDuration::minutes(5))
++        .format("%Y-%m-%dT%H:%M:%SZ")
++        .to_string();
++
++    // 1. GetCookie
++    let cookie_body = format!(
++        r#"<s:Envelope xmlns:a="http://www.w3.org/2005/08/addressing" xmlns:s="http://www.w3.org/2003/05/soap-envelope">
++  <s:Header>
++    <a:Action s:mustUnderstand="1">http://www.microsoft.com/SoftwareDistribution/Server/ClientWebService/GetCookie</a:Action>
++    <a:MessageID>urn:uuid:{msg_id}</a:MessageID>
++    <a:To s:mustUnderstand="1">{FE3_ENDPOINT}</a:To>
++    <o:Security s:mustUnderstand="1" xmlns:o="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
++      <Timestamp xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">
++        <Created>{created}</Created><Expires>{expires}</Expires>
++      </Timestamp>
++      <wuws:WindowsUpdateTicketsToken wsu:id="ClientMSA" xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" xmlns:wuws="http://schemas.microsoft.com/msus/2014/10/WindowsUpdateAuthorization">
++        <TicketType Name="MSA" Version="1.0" Policy="MBI_SSL"><user/></TicketType>
++      </wuws:WindowsUpdateTicketsToken>
++    </o:Security>
++  </s:Header>
++  <s:Body><GetCookie xmlns="http://www.microsoft.com/SoftwareDistribution/Server/ClientWebService"><oldCookie><Expiration>{created}</Expiration></oldCookie><lastChange>{created}</lastChange><currentTime>{created}</currentTime><protocolVersion>1.81</protocolVersion></GetCookie></s:Body>
++</s:Envelope>"#,
++        msg_id = Uuid::new_v4()
++    );
++    let cookie_xml = soap_post(&client, FE3_ENDPOINT, cookie_body).await?;
++    let cookie_enc = extract_tag_text(&cookie_xml, "EncryptedData")
++        .ok_or_else(|| "FE3 GetCookie response missing EncryptedData".to_string())?;
++    let cookie_exp = extract_tag_text(&cookie_xml, "Expiration")
++        .ok_or_else(|| "FE3 GetCookie response missing Expiration".to_string())?;
++
++    // 2. SyncUpdates
++    let sync_body = format!(
++        r#"<s:Envelope xmlns:a="http://www.w3.org/2005/08/addressing" xmlns:s="http://www.w3.org/2003/05/soap-envelope">
++  <s:Header>
++    <a:Action s:mustUnderstand="1">http://www.microsoft.com/SoftwareDistribution/Server/ClientWebService/SyncUpdates</a:Action>
++    <a:MessageID>urn:uuid:{msg_id}</a:MessageID>
++    <a:To s:mustUnderstand="1">{FE3_ENDPOINT}</a:To>
++    <o:Security s:mustUnderstand="1" xmlns:o="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
++      <Timestamp xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">
++        <Created>{created}</Created><Expires>{expires}</Expires>
++      </Timestamp>
++      <wuws:WindowsUpdateTicketsToken wsu:id="ClientMSA" xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" xmlns:wuws="http://schemas.microsoft.com/msus/2014/10/WindowsUpdateAuthorization">
++        <TicketType Name="MSA" Version="1.0" Policy="MBI_SSL"><user/></TicketType>
++      </wuws:WindowsUpdateTicketsToken>
++    </o:Security>
++  </s:Header>
++  <s:Body>
++    <SyncUpdates xmlns="http://www.microsoft.com/SoftwareDistribution/Server/ClientWebService">
++      <cookie><Expiration>{cookie_exp}</Expiration><EncryptedData>{cookie_enc}</EncryptedData></cookie>
++      <parameters>
++        <ExpressQuery>false</ExpressQuery>
++        <InstalledNonLeafUpdateIDs><int>1</int><int>2</int><int>3</int><int>11</int><int>19</int><int>2359974</int><int>5169044</int><int>8788830</int><int>23110993</int><int>23110994</int><int>59830006</int><int>59830007</int><int>59830008</int><int>60484010</int><int>62450018</int><int>62450019</int><int>62450020</int><int>98959022</int><int>98959023</int><int>98959024</int><int>98959025</int><int>98959026</int><int>129905029</int><int>130040030</int><int>130040031</int><int>130040032</int><int>130040033</int><int>138372035</int><int>138372036</int><int>139536037</int><int>158941041</int><int>158941042</int><int>158941043</int><int>158941044</int></InstalledNonLeafUpdateIDs>
++        <SkipSoftwareSync>false</SkipSoftwareSync>
++        <NeedTwoGroupOutOfScopeUpdates>true</NeedTwoGroupOutOfScopeUpdates>
++        <FilterAppCategoryIds><CategoryIdentifier><Id>{wu_category_id}</Id></CategoryIdentifier></FilterAppCategoryIds>
++        <TreatAppCategoryIdsAsInstalled>true</TreatAppCategoryIdsAsInstalled>
++        <AlsoPerformRegularSync>false</AlsoPerformRegularSync>
++        <ComputerSpec/>
++        <ExtendedUpdateInfoParameters><XmlUpdateFragmentTypes><XmlUpdateFragmentType>Extended</XmlUpdateFragmentType><XmlUpdateFragmentType>LocalizedProperties</XmlUpdateFragmentType></XmlUpdateFragmentTypes><Locales><string>en-US</string><string>en</string></Locales></ExtendedUpdateInfoParameters>
++        <ClientPreferredLanguages><string>en-US</string></ClientPreferredLanguages>
++        <ProductsParameters><SyncCurrentVersionOnly>false</SyncCurrentVersionOnly><DeviceAttributes>E:BranchReadinessLevel=CBB&amp;DchuNvidiaGrfxExists=1&amp;CurrentBranch=rs4_release&amp;DataVer_RS5=1942&amp;FlightRing=Retail&amp;InstallLanguage=en-US&amp;OSUILocale=en-US&amp;InstallationType=Client&amp;OSSkuId=48&amp;App=WU&amp;AppVer=10.0.19041.1&amp;OSArchitecture=AMD64&amp;UpdateManagementGroup=2&amp;IsFlightingEnabled=0&amp;TelemetryLevel=1&amp;DefaultUserRegion=244&amp;WuClientVer=10.0.19041.1&amp;OSVersion=10.0.19041.1&amp;DeviceFamily=Windows.Desktop</DeviceAttributes><CallerAttributes>E:Interactive=1&amp;IsSeeker=1&amp;Acquisition=1&amp;SheddingSequenceNumber=1&amp;Id=Acquisition%3BMicrosoft.WindowsStore_8wekyb3d8bbwe&amp;</CallerAttributes><Products/></ProductsParameters>
++      </parameters>
++    </SyncUpdates>
++  </s:Body>
++</s:Envelope>"#,
++        msg_id = Uuid::new_v4()
++    );
++    let sync_xml = soap_post(&client, FE3_ENDPOINT, sync_body).await?;
++
++    // Map numeric update ID -> (UpdateID GUID, RevisionNumber)
++    let mut identities: HashMap<String, (String, String)> = HashMap::new();
++    for ui in iter_elements(&sync_xml, "UpdateInfo") {
++        let Some(id) = extract_tag_text(ui, "ID") else {
++            continue;
++        };
++        let Some(inner_esc) = extract_tag_text(ui, "Xml") else {
++            continue;
++        };
++        let inner = unescape_xml(&inner_esc);
++        for tag in iter_open_tags(&inner, "UpdateIdentity") {
++            if let (Some(upd_id), Some(rev)) =
++                (extract_attr(tag, "UpdateID"), extract_attr(tag, "RevisionNumber"))
++            {
++                identities.insert(id.clone(), (upd_id, rev));
++            }
++        }
++    }
++
++    #[derive(Clone)]
++    struct Candidate {
++        update_id: String,
++        revision: String,
++        file_name: String,
++        package_full_name: String,
++        size: u64,
++        digest: String,
++    }
++
++    let mut candidates: Vec<Candidate> = Vec::new();
++    for upd in iter_elements(&sync_xml, "Update") {
++        let Some(id) = extract_tag_text(upd, "ID") else {
++            continue;
++        };
++        let Some((update_id, revision)) = identities.get(&id).cloned() else {
++            continue;
++        };
++        let Some(inner_esc) = extract_tag_text(upd, "Xml") else {
++            continue;
++        };
++        let inner = unescape_xml(&inner_esc);
++        for ftag in iter_open_tags(&inner, "File") {
++            let Some(file_name) = extract_attr(ftag, "FileName") else {
++                continue;
++            };
++            if !is_eappx_or_appx(&file_name) {
++                continue;
++            }
++            let pfn = extract_attr(ftag, "InstallerSpecificIdentifier").unwrap_or_default();
++            let size = extract_attr(ftag, "Size")
++                .and_then(|s| s.parse::<u64>().ok())
++                .unwrap_or(0);
++            let digest = extract_attr(ftag, "Digest").unwrap_or_default();
++            candidates.push(Candidate {
++                update_id: update_id.clone(),
++                revision: revision.clone(),
++                file_name,
++                package_full_name: pfn,
++                size,
++                digest,
++            });
++        }
++    }
++
++    if candidates.is_empty() {
++        return Err(format!(
++            "FE3 SyncUpdates returned no Appx/EAppx packages for WuCategoryId {wu_category_id}"
++        ));
++    }
++
++    // Select primary package
++    let primary_idx = candidates
++        .iter()
++        .enumerate()
++        .max_by_key(|(_, c)| {
++            let exact_pfn = preferred_full_name
++                .map(|p| c.package_full_name.eq_ignore_ascii_case(p))
++                .unwrap_or(false);
++            let enc = is_encrypted_pkg(&c.file_name);
++            let arch_ok = is_x64_or_neutral(&c.package_full_name);
++            (exact_pfn, enc, arch_ok, c.size)
++        })
++        .map(|(i, _)| i)
++        .unwrap();
++
++    let primary_cand = candidates[primary_idx].clone();
++
++    // Select x64/neutral unencrypted framework dependencies (VCLibs, .NET Native, etc.)
++    let mut selected: Vec<(bool, Candidate)> = vec![(true, primary_cand.clone())];
++    for (idx, c) in candidates.into_iter().enumerate() {
++        if idx == primary_idx {
++            continue;
++        }
++        if !is_encrypted_pkg(&c.file_name)
++            && is_x64_or_neutral(&c.package_full_name)
++            && c.package_full_name
++                .to_ascii_lowercase()
++                .starts_with("microsoft.")
++        {
++            selected.push((false, c));
++        }
++    }
++
++    // 3. GetExtendedUpdateInfo2 to obtain signed CDN download URLs
++    let mut update_ids_xml = String::new();
++    for (_, c) in &selected {
++        update_ids_xml.push_str(&format!(
++            "<UpdateIdentity><UpdateID>{}</UpdateID><RevisionNumber>{}</RevisionNumber></UpdateIdentity>",
++            c.update_id, c.revision
++        ));
++    }
++
++    let ext_body = format!(
++        r#"<s:Envelope xmlns:a="http://www.w3.org/2005/08/addressing" xmlns:s="http://www.w3.org/2003/05/soap-envelope">
++  <s:Header>
++    <a:Action s:mustUnderstand="1">http://www.microsoft.com/SoftwareDistribution/Server/ClientWebService/GetExtendedUpdateInfo2</a:Action>
++    <a:MessageID>urn:uuid:{msg_id}</a:MessageID>
++    <a:To s:mustUnderstand="1">{FE3_SECURED_ENDPOINT}</a:To>
++    <o:Security s:mustUnderstand="1" xmlns:o="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
++      <Timestamp xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">
++        <Created>{created}</Created><Expires>{expires}</Expires>
++      </Timestamp>
++      <wuws:WindowsUpdateTicketsToken wsu:id="ClientMSA" xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" xmlns:wuws="http://schemas.microsoft.com/msus/2014/10/WindowsUpdateAuthorization">
++        <TicketType Name="MSA" Version="1.0" Policy="MBI_SSL"><user/></TicketType>
++      </wuws:WindowsUpdateTicketsToken>
++    </o:Security>
++  </s:Header>
++  <s:Body>
++    <GetExtendedUpdateInfo2 xmlns="http://www.microsoft.com/SoftwareDistribution/Server/ClientWebService">
++      <updateIDs>{update_ids_xml}</updateIDs>
++      <infoTypes><XmlUpdateFragmentType>FileUrl</XmlUpdateFragmentType></infoTypes>
++      <deviceAttributes>E:BranchReadinessLevel=CBB&amp;CurrentBranch=rs4_release&amp;FlightRing=Retail&amp;OSArchitecture=AMD64&amp;OSVersion=10.0.19041.1&amp;DeviceFamily=Windows.Desktop</deviceAttributes>
++    </GetExtendedUpdateInfo2>
++  </s:Body>
++</s:Envelope>"#,
++        msg_id = Uuid::new_v4()
++    );
++    let ext_xml = soap_post(&client, FE3_SECURED_ENDPOINT, ext_body).await?;
++
++    // Map FileDigest -> Url (and also collect URLs containing file stem)
++    let mut url_by_digest: HashMap<String, String> = HashMap::new();
++    let mut all_urls: Vec<String> = Vec::new();
++    for fl in iter_elements(&ext_xml, "FileLocation") {
++        let Some(url) = extract_tag_text(fl, "Url").map(|s| unescape_xml(&s)) else {
++            continue;
++        };
++        if let Some(digest) = extract_tag_text(fl, "FileDigest") {
++            url_by_digest.insert(digest, url.clone());
++        }
++        all_urls.push(url);
++    }
++
++    let find_url = |c: &Candidate| -> Option<String> {
++        if !c.digest.is_empty() {
++            if let Some(u) = url_by_digest.get(&c.digest) {
++                return Some(u.clone());
++            }
++        }
++        let stem = c
++            .file_name
++            .split('.')
++            .next()
++            .unwrap_or(&c.file_name);
++        all_urls
++            .iter()
++            .find(|u| u.contains(stem))
++            .cloned()
++    };
++
++    let primary_url = find_url(&primary_cand).ok_or_else(|| {
++        format!(
++            "FE3 GetExtendedUpdateInfo2 returned no CDN URL for primary package {}",
++            primary_cand.file_name
++        )
++    })?;
++
++    let primary = Fe3File {
++        file_name: primary_cand.file_name,
++        package_full_name: primary_cand.package_full_name,
++        size: primary_cand.size,
++        url: primary_url,
++    };
++
++    let mut frameworks = Vec::new();
++    for (is_primary, c) in selected {
++        if is_primary {
++            continue;
++        }
++        if let Some(url) = find_url(&c) {
++            frameworks.push(Fe3File {
++                file_name: c.file_name,
++                package_full_name: c.package_full_name,
++                size: c.size,
++                url,
++            });
++        }
++    }
++
++    Ok(Fe3DeliveryPlan {
++        primary,
++        frameworks,
++    })
++}
++
++/// Extracts `.dll` and `.winmd` runtime files from an unencrypted `.appx` (ZIP/ZIP64) framework
++/// package into `target_dir` without overwriting any files shipped by the game itself.
++pub fn extract_framework_appx_dlls(zip_data: &[u8], target_dir: &Path) -> Result<Vec<String>, String> {
++    // Locate End of Central Directory (PK\x05\x06)
++    let min_eocd = 22usize;
++    if zip_data.len() < min_eocd {
++        return Err("framework appx too small to be a ZIP".to_string());
++    }
++    let search_start = zip_data.len().saturating_sub(65535 + min_eocd);
++    let mut eocd_pos = None;
++    for i in (search_start..=zip_data.len() - min_eocd).rev() {
++        if &zip_data[i..i + 4] == b"PK\x05\x06" {
++            eocd_pos = Some(i);
++            break;
++        }
++    }
++    let eocd = eocd_pos.ok_or_else(|| "ZIP EOCD signature not found".to_string())?;
++    let mut total_entries =
++        u16::from_le_bytes([zip_data[eocd + 10], zip_data[eocd + 11]]) as usize;
++    let mut cd_offset = u32::from_le_bytes([
++        zip_data[eocd + 16],
++        zip_data[eocd + 17],
++        zip_data[eocd + 18],
++        zip_data[eocd + 19],
++    ]) as usize;
++
++    // MakeAppx packages commonly use ZIP64 EOCD (PK\x06\x07 locator + PK\x06\x06 record).
++    if (total_entries == 0xFFFF || cd_offset == 0xFFFF_FFFF) && eocd >= 20 {
++        let loc = eocd - 20;
++        if &zip_data[loc..loc + 4] == b"PK\x06\x07" {
++            let z64_off = u64::from_le_bytes(zip_data[loc + 8..loc + 16].try_into().unwrap())
++                as usize;
++            if z64_off + 56 <= zip_data.len() && &zip_data[z64_off..z64_off + 4] == b"PK\x06\x06" {
++                total_entries =
++                    u64::from_le_bytes(zip_data[z64_off + 32..z64_off + 40].try_into().unwrap())
++                        as usize;
++                cd_offset =
++                    u64::from_le_bytes(zip_data[z64_off + 48..z64_off + 56].try_into().unwrap())
++                        as usize;
++            }
++        }
++    }
++
++    // Track existing filenames case-insensitively so e.g. ClrCompression.dll isn't duplicated.
++    let existing_ci: std::collections::HashSet<String> = std::fs::read_dir(target_dir)
++        .ok()
++        .into_iter()
++        .flatten()
++        .flatten()
++        .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
++        .collect();
++
++    let mut extracted = Vec::new();
++    let mut pos = cd_offset;
++    for _ in 0..total_entries {
++        if pos + 46 > zip_data.len() || &zip_data[pos..pos + 4] != b"PK\x01\x02" {
++            break;
++        }
++        let method = u16::from_le_bytes([zip_data[pos + 10], zip_data[pos + 11]]);
++        let mut comp_size = u32::from_le_bytes([
++            zip_data[pos + 20],
++            zip_data[pos + 21],
++            zip_data[pos + 22],
++            zip_data[pos + 23],
++        ]) as u64;
++        let uncomp_size_raw = u32::from_le_bytes([
++            zip_data[pos + 24],
++            zip_data[pos + 25],
++            zip_data[pos + 26],
++            zip_data[pos + 27],
++        ]);
++        let name_len = u16::from_le_bytes([zip_data[pos + 28], zip_data[pos + 29]]) as usize;
++        let extra_len = u16::from_le_bytes([zip_data[pos + 30], zip_data[pos + 31]]) as usize;
++        let comment_len = u16::from_le_bytes([zip_data[pos + 32], zip_data[pos + 33]]) as usize;
++        let mut local_hdr_off = u32::from_le_bytes([
++            zip_data[pos + 42],
++            zip_data[pos + 43],
++            zip_data[pos + 44],
++            zip_data[pos + 45],
++        ]) as u64;
++
++        let name_start = pos + 46;
++        let name_end = name_start + name_len;
++        let extra_end = name_end + extra_len;
++        if extra_end > zip_data.len() {
++            break;
++        }
++        let name = String::from_utf8_lossy(&zip_data[name_start..name_end]).to_string();
++
++        // Parse ZIP64 extra field (header ID 0x0001) if any 32-bit field overflowed.
++        if comp_size == 0xFFFF_FFFF || uncomp_size_raw == 0xFFFF_FFFF || local_hdr_off == 0xFFFF_FFFF {
++            let mut ep = name_end;
++            while ep + 4 <= extra_end {
++                let tag = u16::from_le_bytes([zip_data[ep], zip_data[ep + 1]]);
++                let sz = u16::from_le_bytes([zip_data[ep + 2], zip_data[ep + 3]]) as usize;
++                ep += 4;
++                if tag == 0x0001 && ep + sz <= extra_end {
++                    let mut fp = ep;
++                    if uncomp_size_raw == 0xFFFF_FFFF && fp + 8 <= ep + sz {
++                        fp += 8;
++                    }
++                    if comp_size == 0xFFFF_FFFF && fp + 8 <= ep + sz {
++                        comp_size = u64::from_le_bytes(zip_data[fp..fp + 8].try_into().unwrap());
++                        fp += 8;
++                    }
++                    if local_hdr_off == 0xFFFF_FFFF && fp + 8 <= ep + sz {
++                        local_hdr_off = u64::from_le_bytes(zip_data[fp..fp + 8].try_into().unwrap());
++                    }
++                    break;
++                }
++                ep += sz;
++            }
++        }
++
++        pos = extra_end + comment_len;
++
++        let lower = name.to_ascii_lowercase();
++        if !(lower.ends_with(".dll") || lower.ends_with(".winmd"))
++            || name.contains('/')
++            || name.contains('\\')
++        {
++            continue;
++        }
++        if existing_ci.contains(&lower) {
++            continue;
++        }
++        let dest = target_dir.join(&name);
++
++        let lh = local_hdr_off as usize;
++        if lh + 30 > zip_data.len() || &zip_data[lh..lh + 4] != b"PK\x03\x04" {
++            continue;
++        }
++        let l_name_len = u16::from_le_bytes([zip_data[lh + 26], zip_data[lh + 27]]) as usize;
++        let l_extra_len = u16::from_le_bytes([zip_data[lh + 28], zip_data[lh + 29]]) as usize;
++        let data_start = lh + 30 + l_name_len + l_extra_len;
++        let data_end = data_start.saturating_add(comp_size as usize);
++        if data_end > zip_data.len() {
++            continue;
++        }
++        let raw = &zip_data[data_start..data_end];
++        let payload = match method {
++            0 => raw.to_vec(),
++            8 => {
++                let mut dec = DeflateDecoder::new(Cursor::new(raw));
++                let mut out = Vec::new();
++                dec.read_to_end(&mut out)
++                    .map_err(|e| format!("deflate {name}: {e}"))?;
++                out
++            }
++            _ => continue,
++        };
++        std::fs::write(&dest, &payload)
++            .map_err(|e| format!("write framework file {}: {e}", dest.display()))?;
++        extracted.push(name);
++    }
++
++    Ok(extracted)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn test_extract_wu_category_from_object_and_string() {
++        let obj = serde_json::json!({
++            "WuCategoryId": "94a93d82-6f98-4876-9225-2df5e7f87849",
++            "ProductId": "9NJRX71M5X9P"
++        });
++        assert_eq!(
++            extract_wu_category_from_fulfillment(Some(&obj)).as_deref(),
++            Some("94a93d82-6f98-4876-9225-2df5e7f87849")
++        );
++        let as_str = serde_json::Value::String(obj.to_string());
++        assert_eq!(
++            extract_wu_category_from_fulfillment(Some(&as_str)).as_deref(),
++            Some("94a93d82-6f98-4876-9225-2df5e7f87849")
++        );
++    }
++
++    #[test]
++    fn test_extract_framework_appx_dlls_stored_and_no_overwrite() {
++        // Minimal valid ZIP containing two stored entries: test.dll and skip.txt
++        let mut zip = Vec::new();
++        let entries: &[(&str, &[u8])] = &[
++            ("test.dll", b"FAKE_DLL_BYTES"),
++            ("existing.dll", b"SHOULD_NOT_OVERWRITE"),
++            ("AppxManifest.xml", b"<xml/>"),
++        ];
++        let mut cd = Vec::new();
++        for (name, data) in entries {
++            let local_off = zip.len() as u32;
++            let nlen = name.len() as u16;
++            let dlen = data.len() as u32;
++            zip.extend_from_slice(b"PK\x03\x04");
++            zip.extend_from_slice(&20u16.to_le_bytes()); // version
++            zip.extend_from_slice(&0u16.to_le_bytes()); // flags
++            zip.extend_from_slice(&0u16.to_le_bytes()); // stored
++            zip.extend_from_slice(&0u16.to_le_bytes()); // time
++            zip.extend_from_slice(&0u16.to_le_bytes()); // date
++            zip.extend_from_slice(&0u32.to_le_bytes()); // crc
++            zip.extend_from_slice(&dlen.to_le_bytes()); // comp
++            zip.extend_from_slice(&dlen.to_le_bytes()); // uncomp
++            zip.extend_from_slice(&nlen.to_le_bytes());
++            zip.extend_from_slice(&0u16.to_le_bytes());
++            zip.extend_from_slice(name.as_bytes());
++            zip.extend_from_slice(data);
++
++            cd.extend_from_slice(b"PK\x01\x02");
++            cd.extend_from_slice(&20u16.to_le_bytes());
++            cd.extend_from_slice(&20u16.to_le_bytes());
++            cd.extend_from_slice(&0u16.to_le_bytes());
++            cd.extend_from_slice(&0u16.to_le_bytes()); // stored
++            cd.extend_from_slice(&0u16.to_le_bytes());
++            cd.extend_from_slice(&0u16.to_le_bytes());
++            cd.extend_from_slice(&0u32.to_le_bytes());
++            cd.extend_from_slice(&dlen.to_le_bytes());
++            cd.extend_from_slice(&dlen.to_le_bytes());
++            cd.extend_from_slice(&nlen.to_le_bytes());
++            cd.extend_from_slice(&0u16.to_le_bytes());
++            cd.extend_from_slice(&0u16.to_le_bytes());
++            cd.extend_from_slice(&0u16.to_le_bytes());
++            cd.extend_from_slice(&0u16.to_le_bytes());
++            cd.extend_from_slice(&0u32.to_le_bytes());
++            cd.extend_from_slice(&local_off.to_le_bytes());
++            cd.extend_from_slice(name.as_bytes());
++        }
++        let cd_off = zip.len() as u32;
++        let cd_len = cd.len() as u32;
++        zip.extend_from_slice(&cd);
++        zip.extend_from_slice(b"PK\x05\x06");
++        zip.extend_from_slice(&0u16.to_le_bytes());
++        zip.extend_from_slice(&0u16.to_le_bytes());
++        zip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
++        zip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
++        zip.extend_from_slice(&cd_len.to_le_bytes());
++        zip.extend_from_slice(&cd_off.to_le_bytes());
++        zip.extend_from_slice(&0u16.to_le_bytes());
++
++        let tmp = std::env::temp_dir().join(format!("xodus-fe3-test-{}", Uuid::new_v4()));
++        std::fs::create_dir_all(&tmp).unwrap();
++        std::fs::write(tmp.join("existing.dll"), b"KEEP_ME").unwrap();
++
++        let extracted = extract_framework_appx_dlls(&zip, &tmp).unwrap();
++        assert_eq!(extracted, vec!["test.dll".to_string()]);
++        assert_eq!(std::fs::read(tmp.join("test.dll")).unwrap(), b"FAKE_DLL_BYTES");
++        assert_eq!(std::fs::read(tmp.join("existing.dll")).unwrap(), b"KEEP_ME");
++        assert!(!tmp.join("AppxManifest.xml").exists());
++        let _ = std::fs::remove_dir_all(&tmp);
++    }
++}
+diff --git a/crates/xodus-cli/src/commands/run.rs b/crates/xodus-cli/src/commands/run.rs
+index e84b02b..ec4b7a3 100644
+--- a/crates/xodus-cli/src/commands/run.rs
++++ b/crates/xodus-cli/src/commands/run.rs
+@@ -1,8 +1,10 @@
+ use std::collections::HashMap;
++use std::io::{Seek, SeekFrom};
+ use std::os::fd::{AsFd, IntoRawFd};
+ use std::path::Path;
+ use std::process::ExitCode;
+ 
++use eappx::crypto::{CryptoFileContext, create_cipher, get_tweak_for_file};
+ use msixvc::layout::PAGE_SIZE;
+ use msixvc::xvd::{SegmentFile, XvdFile};
+ use nix::sys::signal::{Signal, kill};
+@@ -16,6 +18,10 @@ use tokio::fs::{File, OpenOptions};
+ use tokio::process::Command;
+ use xodus::tokens::TokenManager;
+ 
++use crate::commands::eappx_streaming::{
++    EAPPX_MANIFEST_FILENAME, EAppxInstallManifest, build_key_collection_from_splicense,
++    decrypt_eappx_stream, key_id_from_pair,
++};
+ use crate::license::get_license;
+ 
+ #[cfg(target_os = "linux")]
+@@ -112,6 +118,240 @@ async fn prepare(_lfiles: &HashMap<String, SegmentFile>) -> (impl AsyncFnOnce(),
+     (async || {}, "".to_owned())
+ }
+ 
++fn compute_drive_prefix(out: &Path, out_absolute: &Path) -> String {
++    // Prefer C:\... when the game lives inside WINEPREFIX/drive_c (e.g. FavorOS
++    // system prefix which intentionally has no Z: drive), falling back to Z:\...
++    let mut mapped = None;
++    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
++    if let Ok(wp) = std::env::var("WINEPREFIX") {
++        let dc = std::path::PathBuf::from(wp).join("drive_c");
++        if let Ok(c) = std::fs::canonicalize(&dc) {
++            candidates.push(c);
++        }
++        candidates.push(dc);
++    }
++    let sys_dc = std::path::PathBuf::from("/var/lib/favoros/drive_c");
++    if sys_dc.exists() {
++        if let Ok(c) = std::fs::canonicalize(&sys_dc) {
++            candidates.push(c);
++        }
++        candidates.push(sys_dc);
++    }
++    for dc in &candidates {
++        if let Ok(rel) = out.strip_prefix(dc) {
++            let s = rel.to_string_lossy().replace("/", "\\");
++            let s = s.trim_matches('\\');
++            mapped = Some(if s.is_empty() {
++                "C:".to_string()
++            } else {
++                format!("C:\\{}", s)
++            });
++            break;
++        }
++        if let Ok(rel) = out_absolute.strip_prefix(dc) {
++            let s = rel.to_string_lossy().replace("/", "\\");
++            let s = s.trim_matches('\\');
++            mapped = Some(if s.is_empty() {
++                "C:".to_string()
++            } else {
++                format!("C:\\{}", s)
++            });
++            break;
++        }
++    }
++    mapped.unwrap_or_else(|| {
++        let nt = out_absolute.to_string_lossy().replace("/", "\\");
++        format!("Z:{}", nt.trim_end_matches('\\'))
++    })
++}
++
++async fn run_eappx(
++    client: &reqwest::Client,
++    tokens: &TokenManager,
++    out: &Path,
++    out_absolute: &Path,
++    manifest_path: &Path,
++    wine: String,
++    exe: Option<String>,
++    market: Option<String>,
++) -> ExitCode {
++    let manifest_bytes = match std::fs::read(manifest_path) {
++        Ok(b) => b,
++        Err(e) => {
++            eprintln!("Failed to read {}: {e}", manifest_path.display());
++            return ExitCode::FAILURE;
++        }
++    };
++    let manifest: EAppxInstallManifest = match serde_json::from_slice(&manifest_bytes) {
++        Ok(m) => m,
++        Err(e) => {
++            eprintln!("Failed to parse {}: {e}", manifest_path.display());
++            return ExitCode::FAILURE;
++        }
++    };
++
++    // Re-fetch a fresh genuine Microsoft content license on every launch.
++    let (device_key, game_splicense) = match get_license(
++        client,
++        tokens,
++        manifest.content_id.clone(),
++        market.unwrap_or_else(|| "neutral".to_string()),
++    )
++    .await
++    {
++        Ok(pair) => pair,
++        Err(err) => {
++            eprintln!("Failed to verify EAppx license: {err}");
++            return ExitCode::FAILURE;
++        }
++    };
++
++    let key_collection = match build_key_collection_from_splicense(&device_key, &game_splicense) {
++        Ok(k) => k,
++        Err(err) => {
++            eprintln!("{err}");
++            return ExitCode::FAILURE;
++        }
++    };
++
++    let mut resolved_keys: Vec<[u8; 32]> = Vec::with_capacity(manifest.key_ids.len());
++    for pair in &manifest.key_ids {
++        let kid = match key_id_from_pair(pair) {
++            Ok(k) => k,
++            Err(e) => {
++                eprintln!("{e}");
++                return ExitCode::FAILURE;
++            }
++        };
++        let Some(kb) = key_collection.keys.get(&kid) else {
++            eprintln!("Account license does not provide required key {kid}");
++            return ExitCode::FAILURE;
++        };
++        let Ok(arr) = <[u8; 32]>::try_from(kb.as_slice()) else {
++            eprintln!("Invalid 32-byte key length for {kid}");
++            return ExitCode::FAILURE;
++        };
++        resolved_keys.push(arr);
++    }
++
++    let mut fds: Vec<(String, i32)> = Vec::new();
++    for ef in &manifest.encrypted_files {
++        let Some(&key_arr) = resolved_keys.get(ef.key_id_index as usize) else {
++            eprintln!(
++                "Invalid key_id_index {} for encrypted file {}",
++                ef.key_id_index, ef.name
++            );
++            return ExitCode::FAILURE;
++        };
++        let mut mem_file = match make_temp_file("") {
++            Ok(f) => f,
++            Err(e) => {
++                eprintln!("Failed to create memfd for {}: {e}", ef.name);
++                return ExitCode::FAILURE;
++            }
++        };
++        let source_path = out.join(ef.name.replace('\\', "/"));
++        let disk_file = match std::fs::File::open(&source_path) {
++            Ok(f) => f,
++            Err(e) => {
++                eprintln!("Failed to open encrypted file {}: {e}", source_path.display());
++                return ExitCode::FAILURE;
++            }
++        };
++        let expected_hash = ef
++            .file_hash
++            .as_deref()
++            .and_then(|h| hex::decode(h).ok());
++        let ctx = CryptoFileContext {
++            cipher: create_cipher(&key_arr),
++            tweak: get_tweak_for_file(&manifest.app_name, &manifest.publisher_id, &ef.name),
++        };
++        if let Err(e) = decrypt_eappx_stream(
++            disk_file,
++            &mut mem_file,
++            ef.compression_type,
++            ef.uncompressed_length,
++            Some(ctx),
++            expected_hash.as_deref(),
++        ) {
++            eprintln!("Failed to decrypt {} into memory: {e}", ef.name);
++            return ExitCode::FAILURE;
++        }
++        if let Err(e) = mem_file.seek(SeekFrom::Start(0)) {
++            eprintln!("Failed to rewind memfd for {}: {e}", ef.name);
++            return ExitCode::FAILURE;
++        }
++        let mut flags = fcntl_getfd(mem_file.as_fd()).unwrap();
++        flags.remove(FdFlags::CLOEXEC);
++        fcntl_setfd(mem_file.as_fd(), flags).unwrap();
++
++        fds.push((ef.name.clone(), mem_file.into_raw_fd()));
++    }
++
++    let drive_prefix = compute_drive_prefix(out, out_absolute);
++    let mut env_value = String::new();
++    let mut nt_entry = None;
++    let normalized_exe = exe
++        .as_deref()
++        .map(|s| s.replace('/', "\\").trim_start_matches('\\').to_string());
++
++    for (name, raw_fd) in &fds {
++        if !env_value.is_empty() {
++            env_value.push('|');
++        }
++        let nt_suffix = name.trim_start_matches('\\');
++        let nt_path = format!("\\??\\{}\\{}", drive_prefix, nt_suffix);
++        if let Some(ref wanted) = normalized_exe {
++            if wanted.eq_ignore_ascii_case(nt_suffix) {
++                nt_entry = Some(nt_path);
++            }
++        } else if nt_entry.is_none() {
++            nt_entry = Some(nt_path);
++        }
++        env_value.push_str(&format!("{}:\\??\\{}\\{}", raw_fd, drive_prefix, nt_suffix));
++    }
++
++    if nt_entry.is_none() {
++        if let Some(ref wanted) = normalized_exe {
++            let disk_exe = out.join(wanted.replace('\\', "/"));
++            if disk_exe.exists() {
++                nt_entry = Some(format!("\\??\\{}\\{}", drive_prefix, wanted));
++            }
++        }
++    }
++
++    let Some(nt_entry) = nt_entry else {
++        eprintln!("Could not find .exe to launch in EAppx directory");
++        return ExitCode::FAILURE;
++    };
++
++    let mut cmd = Command::new(wine);
++    cmd.arg(nt_entry)
++        .current_dir(out_absolute)
++        .env("XODUS_LICENSE_VERIFIED", "1");
++    if !env_value.is_empty() {
++        cmd.env("WINE_DLL_FILE_MAP", env_value);
++    }
++
++    let mut wn = match cmd.spawn() {
++        Ok(c) => c,
++        Err(e) => {
++            eprintln!("Failed to spawn Wine: {e}");
++            return ExitCode::FAILURE;
++        }
++    };
++
++    let pid = wn.id().unwrap_or(0);
++    let _ = ctrlc::set_handler(move || {
++        if pid > 0 {
++            let _ = kill(Pid::from_raw(pid as i32), Signal::SIGINT);
++        }
++    });
++
++    let status = wn.wait().await.unwrap();
++    ExitCode::from(status.code().map(|c| c as u8).unwrap_or(0))
++}
++
+ pub async fn run(
+     client: &reqwest::Client,
+     tokens: &TokenManager,
+@@ -125,6 +365,20 @@ pub async fn run(
+     let out: &Path = Path::new(&source);
+     let out_absolute = std::fs::canonicalize(out).unwrap();
+     let final_path = out.join(".xodus-streaming.msixvc");
++    let eappx_manifest = out.join(EAPPX_MANIFEST_FILENAME);
++    if !final_path.exists() && eappx_manifest.exists() {
++        return run_eappx(
++            client,
++            tokens,
++            out,
++            &out_absolute,
++            &eappx_manifest,
++            wine,
++            exe,
++            market,
++        )
++        .await;
++    }
+ 
+     let mut file = OpenOptions::new()
+         .read(true)
+diff --git a/crates/xodus-cli/src/commands/streaming.rs b/crates/xodus-cli/src/commands/streaming.rs
+index 6d6640c..c8d6abc 100644
+--- a/crates/xodus-cli/src/commands/streaming.rs
++++ b/crates/xodus-cli/src/commands/streaming.rs
+@@ -38,6 +38,7 @@ pub async fn run(
+     try_skip_ntfs: bool,
+     parallel: Option<usize>,
+     market: Option<String>,
++    wu_category_id: Option<String>,
+ ) -> ExitCode {
+     let (tx, rx) = tokio::sync::mpsc::channel::<ProgressEvent>(256);
+     if source.starts_with("file://") {
+@@ -72,37 +73,124 @@ pub async fn run(
+         .await;
+     } else {
+         let vurl = if source.starts_with("http://") || source.starts_with("https://") {
++            if let Ok(cid) = std::env::var("XODUS_EAPPX_CONTENT_ID") {
++                return crate::commands::eappx_streaming::run_eappx_streaming(
++                    client,
++                    tokens,
++                    cid,
++                    source,
++                    destination,
++                    parallel,
++                    market,
++                    Vec::new(),
++                )
++                .await;
++            }
+             source
+         } else {
++            let mut resolved_wu_cat = wu_category_id;
++            let mut preferred_pfn: Option<String> = None;
+             let content_id = if Uuid::try_parse(&source).is_err() {
+-                let content_id_task = get_content_id(client, source, market.clone()).await;
+-                let Ok(content_id) = content_id_task else {
+-                    let Err(err) = content_id_task else {
+-                        eprintln!("Unknown Error");
++                // Also inspect DisplayCatalog for EAppx/Store FE3 WuCategoryId when given a StoreId.
++                if let Ok(Some(dc_info)) = crate::commands::fe3::lookup_displaycatalog_eappx(
++                    client,
++                    &source,
++                    market.as_deref(),
++                )
++                .await
++                {
++                    if resolved_wu_cat.is_none() {
++                        resolved_wu_cat = Some(dc_info.wu_category_id);
++                    }
++                    preferred_pfn = dc_info.package_full_name;
++                    dc_info.content_id
++                } else {
++                    let content_id_task = get_content_id(client, source, market.clone()).await;
++                    let Ok(content_id) = content_id_task else {
++                        let Err(err) = content_id_task else {
++                            eprintln!("Unknown Error");
++                            return ExitCode::FAILURE;
++                        };
++                        eprintln!("{}", err);
+                         return ExitCode::FAILURE;
+                     };
+-                    eprintln!("{}", err);
+-                    return ExitCode::FAILURE;
+-                };
+-                content_id
++                    content_id
++                }
+             } else {
+                 source
+             };
+             let package_result = get_packages(client, tokens, content_id.clone()).await;
+-            let Ok(package) = package_result else {
+-                let Err(err) = package_result else {
+-                    eprintln!("Unknown Error");
+-                    return ExitCode::FAILURE;
+-                };
+-                eprintln!("{}", err);
+-                return ExitCode::FAILURE;
+-            };
+-            let Some(file) = package
+-                .package_files
+-                .iter()
+-                .find(|p| p.file_name.ends_with(".msixvc"))
+-            else {
+-                eprintln!("No .msixvc file found");
++            let msixvc_file = package_result.as_ref().ok().and_then(|pkg| {
++                pkg.package_files
++                    .iter()
++                    .find(|p| p.file_name.ends_with(".msixvc"))
++                    .cloned()
++            });
++            let Some(file) = msixvc_file else {
++                // First check if GetBasePackage returned an EAppx file directly.
++                if let Ok(ref pkg) = package_result {
++                    if let Some(eappx_file) =
++                        crate::commands::eappx_streaming::select_eappx_package_file(
++                            &pkg.package_files,
++                        )
++                    {
++                        if let Some(cdn_root) = eappx_file.cdn_root_paths.first() {
++                            let eappx_url = format!("{cdn_root}{}", eappx_file.relative_url);
++                            return crate::commands::eappx_streaming::run_eappx_streaming(
++                                client,
++                                tokens,
++                                content_id,
++                                eappx_url,
++                                destination,
++                                parallel,
++                                market,
++                                Vec::new(),
++                            )
++                            .await;
++                        }
++                    }
++                }
++                // Otherwise resolve EAppx + UWP framework dependencies via Microsoft Store FE3 delivery.
++                if let Some(ref wu_cat) = resolved_wu_cat {
++                    tracing::info!(
++                        "No .msixvc in GetBasePackage; resolving EAppx via FE3 for WuCategoryId={wu_cat}"
++                    );
++                    match crate::commands::fe3::resolve_fe3_delivery(
++                        wu_cat,
++                        preferred_pfn.as_deref(),
++                    )
++                    .await
++                    {
++                        Ok(plan) => {
++                            tracing::info!(
++                                "FE3 resolved primary {} ({} bytes) + {} framework deps",
++                                plan.primary.package_full_name,
++                                plan.primary.size,
++                                plan.frameworks.len()
++                            );
++                            return crate::commands::eappx_streaming::run_eappx_streaming(
++                                client,
++                                tokens,
++                                content_id,
++                                plan.primary.url,
++                                destination,
++                                parallel,
++                                market,
++                                plan.frameworks,
++                            )
++                            .await;
++                        }
++                        Err(e) => {
++                            eprintln!("Failed to resolve EAppx via FE3 delivery: {e}");
++                            return ExitCode::FAILURE;
++                        }
++                    }
++                }
++                if let Err(err) = package_result {
++                    eprintln!("{err}");
++                } else {
++                    eprintln!("No .msixvc file found and no WuCategoryId provided for EAppx delivery");
++                }
+                 return ExitCode::FAILURE;
+             };
+             format!(
+diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
+index 3781121..4a34f98 100644
+--- a/crates/xodus-cli/src/main.rs
++++ b/crates/xodus-cli/src/main.rs
+@@ -66,6 +66,9 @@ enum SubCommand {
+         parallel: Option<usize>,
+         #[arg(short, long)]
+         market: Option<String>,
++        /// Optional Windows Update category ID (for Store FE3 delivery of EAppx packages)
++        #[arg(long)]
++        wu_category_id: Option<String>,
+     },
+     #[cfg(unix)]
+     /// Run a Game with xodus wine
+@@ -205,6 +208,7 @@ async fn main() -> ExitCode {
+             try_skip_ntfs,
+             market,
+             parallel,
++            wu_category_id,
+         } => {
+             commands::streaming::run(
+                 &client,
+@@ -214,6 +218,7 @@ async fn main() -> ExitCode {
+                 try_skip_ntfs,
+                 parallel,
+                 market,
++                wu_category_id,
+             )
+             .await
+         }
+diff --git a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+index 22062f9..11326c8 100644
+--- a/crates/xodus-service/src/connection/games.rs
++++ b/crates/xodus-service/src/connection/games.rs
+@@ -20,6 +20,7 @@ pub struct SharedGameState {
+     pub installs: Mutex<HashMap<String, InstallJob>>,
+     pub running: Mutex<HashMap<String, u32>>,
+     pub products: Mutex<HashMap<String, StoreProductQueryResponse>>,
++    pub wu_categories: Mutex<HashMap<String, String>>,
+ }
+ 
+ pub struct InstallJob {
+@@ -230,11 +231,33 @@ fn find_file_ci(dir: &Path, name: &str) -> Option<PathBuf> {
+     None
+ }
+ 
++fn resolve_uwp_asset_rel(dir: &Path, rel: String) -> String {
++    let unix = rel.replace('\\', "/");
++    if dir.join(&unix).exists() {
++        return rel;
++    }
++    if let Some(stem) = unix.strip_suffix(".png") {
++        for suffix in [".scale-200.png", ".scale-100.png", ".scale-150.png", ".targetsize-256.png"] {
++            let cand = format!("{stem}{suffix}");
++            if dir.join(&cand).exists() {
++                return cand.replace('/', "\\");
++            }
++        }
++    }
++    rel
++}
++
+ fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Option<InstalledGameInfo> {
+     let msixvc = dir.join(".xodus-streaming.msixvc");
++    let eappx_path = dir.join(".xodus-eappx.json");
+     let game_cfg_path = find_file_ci(dir, "MicrosoftGame.config");
++    let appx_manifest_path = find_file_ci(dir, "AppxManifest.xml");
+     let meta_path = dir.join(".xodus-meta.json");
+-    if !msixvc.exists() && game_cfg_path.is_none() && !meta_path.exists() {
++    if !msixvc.exists()
++        && !eappx_path.exists()
++        && game_cfg_path.is_none()
++        && !meta_path.exists()
++    {
+         return None;
+     }
+ 
+@@ -243,13 +266,29 @@ fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Optio
+         .as_ref()
+         .and_then(|p| std::fs::read_to_string(p).ok())
+         .unwrap_or_default();
++    let appx_xml = appx_manifest_path
++        .as_ref()
++        .and_then(|p| std::fs::read_to_string(p).ok())
++        .unwrap_or_default();
++    let xml_for_identity = if !cfg.is_empty() { &cfg } else { &appx_xml };
++    let eappx_meta: Value = std::fs::read_to_string(&eappx_path)
++        .ok()
++        .and_then(|s| serde_json::from_str(&s).ok())
++        .unwrap_or(Value::Null);
+     let meta: Value = std::fs::read_to_string(&meta_path)
+         .ok()
+         .and_then(|s| serde_json::from_str(&s).ok())
+         .unwrap_or(Value::Null);
+ 
+-    let id_name = extract_xml_attr(&cfg, "Identity", "Name").unwrap_or_default();
+-    let id_ver = extract_xml_attr(&cfg, "Identity", "Version")
++    let id_name = extract_xml_attr(xml_for_identity, "Identity", "Name")
++        .or_else(|| {
++            eappx_meta
++                .get("app_name")
++                .and_then(|v| v.as_str())
++                .map(|s| s.to_string())
++        })
++        .unwrap_or_default();
++    let id_ver = extract_xml_attr(xml_for_identity, "Identity", "Version")
+         .unwrap_or_else(|| "1.0.0.0".to_string());
+ 
+     let store_id = meta
+@@ -265,6 +304,13 @@ fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Optio
+         .and_then(|v| v.as_str())
+         .filter(|s| !s.is_empty())
+         .map(|s| s.to_string())
++        .or_else(|| {
++            eappx_meta
++                .get("content_id")
++                .and_then(|v| v.as_str())
++                .filter(|s| !s.is_empty())
++                .map(|s| s.to_string())
++        })
+         .unwrap_or_else(|| make_deterministic_guid(&store_id));
+ 
+     let family_name = meta
+@@ -273,10 +319,15 @@ fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Optio
+         .filter(|s| !s.is_empty())
+         .map(|s| s.to_string())
+         .unwrap_or_else(|| {
++            let pub_from_eappx = eappx_meta
++                .get("publisher_id")
++                .and_then(|v| v.as_str())
++                .filter(|s| !s.is_empty())
++                .unwrap_or("8wekyb3d8bbwe");
+             if !id_name.is_empty() {
+-                format!("{id_name}_8wekyb3d8bbwe")
++                format!("{id_name}_{pub_from_eappx}")
+             } else {
+-                format!("FavorOS.{store_id}_8wekyb3d8bbwe")
++                format!("FavorOS.{store_id}_{pub_from_eappx}")
+             }
+         });
+ 
+@@ -287,6 +338,12 @@ fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Optio
+         .unwrap_or("8wekyb3d8bbwe");
+     let package_full_name = if !id_name.is_empty() {
+         format!("{id_name}_{id_ver}_x64__{pub_id}")
++    } else if let Some(pfn) = eappx_meta
++        .get("package_full_name")
++        .and_then(|v| v.as_str())
++        .filter(|s| !s.is_empty())
++    {
++        pfn.to_string()
+     } else {
+         format!("FavorOS.{store_id}_{id_ver}_x64__{pub_id}")
+     };
+@@ -297,6 +354,8 @@ fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Optio
+         .filter(|s| !s.is_empty())
+         .map(|s| s.to_string())
+         .or_else(|| extract_xml_attr(&cfg, "ShellVisuals", "DefaultDisplayName"))
++        .or_else(|| extract_xml_tag(&appx_xml, "DisplayName"))
++        .or_else(|| extract_xml_attr(&appx_xml, "uap:VisualElements", "DisplayName"))
+         .unwrap_or_else(|| folder_name.clone());
+ 
+     let title_id = extract_xml_tag(&cfg, "TitleId")
+@@ -304,21 +363,44 @@ fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Optio
+         .unwrap_or(0);
+ 
+     let executable = extract_xml_attr(&cfg, "Executable", "Name")
++        .or_else(|| extract_xml_attr(&appx_xml, "Application", "Executable"))
++        .or_else(|| {
++            eappx_meta
++                .get("encrypted_files")
++                .and_then(|v| v.as_array())
++                .and_then(|arr| arr.first())
++                .and_then(|f| f.get("name"))
++                .and_then(|v| v.as_str())
++                .map(|s| s.to_string())
++        })
+         .or_else(|| meta.get("executable").and_then(|v| v.as_str()).map(|s| s.to_string()))
+         .unwrap_or_default();
+     let executable_id = extract_xml_attr(&cfg, "Executable", "Id")
++        .or_else(|| extract_xml_attr(&appx_xml, "Application", "Id"))
+         .unwrap_or_else(|| "Game".to_string());
+ 
+     let install_path = unix_to_win_path(dir);
+     let join_win = |rel: Option<String>| -> String {
+         match rel {
+-            Some(r) if !r.is_empty() => format!("{install_path}\\{}", r.replace('/', "\\")),
++            Some(r) if !r.is_empty() => {
++                let resolved = resolve_uwp_asset_rel(dir, r);
++                format!("{install_path}\\{}", resolved.replace('/', "\\"))
++            }
+             _ => String::new(),
+         }
+     };
+-    let logo44 = join_win(extract_xml_attr(&cfg, "ShellVisuals", "Square44x44Logo"));
+-    let logo150 = join_win(extract_xml_attr(&cfg, "ShellVisuals", "Square150x150Logo"));
+-    let splash = join_win(extract_xml_attr(&cfg, "ShellVisuals", "SplashScreenImage"));
++    let logo44 = join_win(
++        extract_xml_attr(&cfg, "ShellVisuals", "Square44x44Logo")
++            .or_else(|| extract_xml_attr(&appx_xml, "uap:VisualElements", "Square44x44Logo")),
++    );
++    let logo150 = join_win(
++        extract_xml_attr(&cfg, "ShellVisuals", "Square150x150Logo")
++            .or_else(|| extract_xml_attr(&appx_xml, "uap:VisualElements", "Square150x150Logo")),
++    );
++    let splash = join_win(
++        extract_xml_attr(&cfg, "ShellVisuals", "SplashScreenImage")
++            .or_else(|| extract_xml_attr(&appx_xml, "uap:SplashScreen", "Image")),
++    );
+ 
+     let total_size = meta
+         .get("total_size")
+@@ -352,7 +434,7 @@ fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Optio
+         total_size,
+         running_pid: pid,
+     };
+-    register_windowsapps_package(dir, &info, &cfg);
++    register_windowsapps_package(dir, &info, xml_for_identity);
+     Some(info)
+ }
+ 
+@@ -435,11 +517,45 @@ pub async fn query_store_product(
+         .unwrap_or("Game");
+ 
+     let mut content_id = String::new();
++    let mut wu_category_id = String::new();
+     let mut family_name = String::new();
+     let mut total_size = 0u64;
+     let mut is_uwp = false;
+     let mut bundle_children: Vec<String> = Vec::new();
+ 
++    let parse_fulfillment = |val: Option<&Value>, cid: &mut String, wu: &mut String| {
++        let Some(v) = val else { return };
++        let parsed_owned;
++        let obj = if let Some(o) = v.as_object() {
++            o
++        } else if let Some(s) = v.as_str() {
++            let Ok(p) = serde_json::from_str::<Value>(s) else { return };
++            parsed_owned = p;
++            let Some(o) = parsed_owned.as_object() else { return };
++            o
++        } else {
++            return;
++        };
++        if wu.is_empty() {
++            if let Some(w) = obj.get("WuCategoryId").and_then(|x| x.as_str()) {
++                if !w.is_empty() {
++                    *wu = w.to_string();
++                }
++            }
++        }
++        if cid.is_empty() {
++            if let Some(c) = obj.get("ContentId").and_then(|x| x.as_str()) {
++                if !c.is_empty() {
++                    *cid = c.to_string();
++                }
++            } else if let Some(w) = obj.get("WuCategoryId").and_then(|x| x.as_str()) {
++                if !w.is_empty() {
++                    *cid = w.to_string();
++                }
++            }
++        }
++    };
++
+     if let Some(dsas) = prod.get("DisplaySkuAvailabilities").and_then(|v| v.as_array()) {
+         for dsa in dsas {
+             let Some(props) = dsa.pointer("/Sku/Properties") else {
+@@ -491,36 +607,32 @@ pub async fn query_store_product(
+                             total_size = sz;
+                         }
+                     }
+-                    if let Some(fd) = pkg.get("FulfillmentData").and_then(|v| v.as_str()) {
+-                        if let Ok(fdj) = serde_json::from_str::<Value>(fd) {
+-                            if content_id.is_empty() {
+-                                if let Some(cid) = fdj.get("ContentId").and_then(|v| v.as_str()) {
+-                                    content_id = cid.to_string();
+-                                } else if let Some(wu) = fdj.get("WuCategoryId").and_then(|v| v.as_str()) {
+-                                    content_id = wu.to_string();
+-                                }
+-                            }
+-                        }
+-                    }
+-                    if pf.eq_ignore_ascii_case("Uwp") || pf.eq_ignore_ascii_case("Appx") {
++                    parse_fulfillment(pkg.get("FulfillmentData"), &mut content_id, &mut wu_category_id);
++                    if pf.eq_ignore_ascii_case("Uwp")
++                        || pf.eq_ignore_ascii_case("Appx")
++                        || pf.eq_ignore_ascii_case("EAppx")
++                        || pf.eq_ignore_ascii_case("EMsix")
++                        || pf.eq_ignore_ascii_case("EAppxBundle")
++                        || pf.eq_ignore_ascii_case("EMsixBundle")
++                    {
+                         is_uwp = true;
+                     }
+                 }
+             }
+-            if content_id.is_empty() {
+-                if let Some(fd) = props.get("FulfillmentData").and_then(|v| v.as_str()) {
+-                    if let Ok(fdj) = serde_json::from_str::<Value>(fd) {
+-                        if let Some(cid) = fdj.get("ContentId").and_then(|v| v.as_str()) {
+-                            content_id = cid.to_string();
+-                        } else if let Some(wu) = fdj.get("WuCategoryId").and_then(|v| v.as_str()) {
+-                            content_id = wu.to_string();
+-                        }
+-                    }
+-                }
+-            }
++            parse_fulfillment(props.get("FulfillmentData"), &mut content_id, &mut wu_category_id);
+         }
+     }
+ 
++    if !wu_category_id.is_empty() {
++        context
++            .xbl_state
++            .games
++            .wu_categories
++            .lock()
++            .await
++            .insert(sid.clone(), wu_category_id);
++    }
++
+     let product_type = if !bundle_children.is_empty() && content_id.is_empty() {
+         3 // StoreProductType::Bundle
+     } else if product_kind.eq_ignore_ascii_case("Game") {
+@@ -696,13 +808,34 @@ pub async fn start_game_install(
+     let key_bg = key.clone();
+     let cid_bg = content_id.clone();
+ 
++    let wu_cat_bg = if !store_id.is_empty() {
++        context
++            .xbl_state
++            .games
++            .wu_categories
++            .lock()
++            .await
++            .get(&store_id)
++            .cloned()
++    } else {
++        None
++    };
++
+     tokio::spawn(async move {
+         let cli = find_xodus_cli();
+-        tracing::info!("Starting xodus-cli streaming {} -> {}", source_arg, target_bg.display());
++        tracing::info!(
++            "Starting xodus-cli streaming {} (wu_cat={:?}) -> {}",
++            source_arg,
++            wu_cat_bg,
++            target_bg.display()
++        );
+         let mut cmd = Command::new(&cli);
+         cmd.arg("streaming")
+             .arg(&source_arg)
+             .arg(&target_bg);
++        if let Some(ref wu) = wu_cat_bg {
++            cmd.arg("--wu-category-id").arg(wu);
++        }
+ 
+         let Ok(mut child) = cmd.spawn() else {
+             tracing::error!("Failed to spawn {}", cli.display());
+@@ -1012,3 +1145,74 @@ pub async fn launch_game(
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn test_parse_installed_eappx_game_dir() {
++        let dir = std::env::temp_dir().join(format!(
++            "xodus-eappx-games-test-{}",
++            std::process::id()
++        ));
++        let _ = std::fs::remove_dir_all(&dir);
++        std::fs::create_dir_all(dir.join("Assets")).unwrap();
++        std::fs::write(dir.join("Assets/Square44x44Logo.scale-200.png"), b"png").unwrap();
++        std::fs::write(
++            dir.join(".xodus-eappx.json"),
++            serde_json::json!({
++                "version": 1,
++                "content_id": "6359cea7-c103-b06c-431b-93c88cdc9c99",
++                "package_full_name": "StudioMDHR.20872A364DAA1_1.3.8.2_x64__tm1s6a95559gt",
++                "app_name": "StudioMDHR.20872A364DAA1",
++                "publisher_id": "tm1s6a95559gt",
++                "key_ids": [],
++                "encrypted_files": [{
++                    "name": "Cuphead.exe",
++                    "key_id_index": 0,
++                    "compression_type": 0,
++                    "uncompressed_length": 18944,
++                    "compressed_length": 18944,
++                    "file_hash": null
++                }]
++            })
++            .to_string(),
++        )
++        .unwrap();
++        std::fs::write(
++            dir.join("AppxManifest.xml"),
++            r#"<?xml version="1.0" encoding="utf-8"?>
++<Package>
++  <Identity Name="StudioMDHR.20872A364DAA1" Publisher="CN=TEST" Version="1.3.8.2" ProcessorArchitecture="x64" />
++  <Properties><DisplayName>Cuphead</DisplayName></Properties>
++  <Applications>
++    <Application Id="App" Executable="Cuphead.exe" EntryPoint="cuphead.App">
++      <uap:VisualElements DisplayName="Cuphead" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
++        <uap:SplashScreen Image="Assets\SplashScreen.png" />
++      </uap:VisualElements>
++    </Application>
++  </Applications>
++</Package>"#,
++        )
++        .unwrap();
++
++        let info = parse_installed_game_dir(&dir, &HashMap::new())
++            .expect("should detect installed EAppx game");
++        assert_eq!(info.display_name, "Cuphead");
++        assert_eq!(info.executable, "Cuphead.exe");
++        assert_eq!(info.executable_id, "App");
++        assert_eq!(info.content_id, "6359cea7-c103-b06c-431b-93c88cdc9c99");
++        assert_eq!(
++            info.package_family_name,
++            "StudioMDHR.20872A364DAA1_tm1s6a95559gt"
++        );
++        assert_eq!(
++            info.package_full_name,
++            "StudioMDHR.20872A364DAA1_1.3.8.2_x64__tm1s6a95559gt"
++        );
++        assert!(info.logo44.ends_with("Assets\\Square44x44Logo.scale-200.png"));
++
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++}
+diff --git a/crates/xodus/src/licensing/splicense.rs b/crates/xodus/src/licensing/splicense.rs
+index 45852b8..9b71be0 100644
+--- a/crates/xodus/src/licensing/splicense.rs
++++ b/crates/xodus/src/licensing/splicense.rs
+@@ -79,6 +79,9 @@ pub struct SPLicense {
+     pub clep_sign_state: Option<Box<ClepSignState>>,
+     pub encrypted_device_key: Option<Box<EncryptedDeviceKey>>,
+     pub content_keys: HashMap<uuid::Uuid, PackedContentKey>,
++    /// Preserves the raw key ID bytes (16 bytes for MSIXVC, 16 or 32 bytes for EAppx)
++    /// alongside each packed content key.
++    pub raw_content_keys: Vec<(Vec<u8>, PackedContentKey)>,
+     pub keyholder_public_key: Vec<u8>,
+     pub keyholder_policies: Vec<u8>,
+     pub license_policies: Vec<u8>,
+@@ -275,11 +278,12 @@ impl SPLicense {
+                         });
+                     }
+ 
+-                    let key_id = read_uuid(&mut reader)?;
+-                    let _unknown = read_vec(&mut reader, id_len - 16)?;
++                    let raw_id = read_vec(&mut reader, id_len)?;
++                    let key_id = uuid::Uuid::from_bytes_le(raw_id[..16].try_into().unwrap());
+                     let key = PackedContentKey(read_array(&mut reader)?);
+ 
+                     self.content_keys.insert(key_id, key);
++                    self.raw_content_keys.push((raw_id, key));
+                     offset += 4 + id_len + 40;
+                 }
+             }
+@@ -547,4 +551,27 @@ mod tests {
+             SPLicense::decode(Cursor::new(data)).expect("Valid UTF-16 package name should decode");
+         assert_eq!(license.package_name, test_name);
+     }
++
++    #[test]
++    fn test_packed_content_keys_32_byte_eappx_id() {
++        let mut data = make_test_header();
++        data.extend_from_slice(&0xca_u32.to_le_bytes());
++        let block_size = 4 + 32 + 40;
++        data.extend_from_slice(&(block_size as u32).to_le_bytes());
++
++        data.extend_from_slice(&32_u16.to_le_bytes());
++        data.extend_from_slice(&40_u16.to_le_bytes());
++        let mut raw_id = [0u8; 32];
++        for (i, b) in raw_id.iter_mut().enumerate() {
++            *b = (i as u8) + 1;
++        }
++        data.extend_from_slice(&raw_id);
++        data.extend_from_slice(&[0xAAu8; 40]);
++
++        let license =
++            SPLicense::decode(Cursor::new(data)).expect("32-byte EAppx key ID should decode");
++        assert_eq!(license.raw_content_keys.len(), 1);
++        assert_eq!(license.raw_content_keys[0].0, raw_id.to_vec());
++        assert_eq!(license.content_keys.len(), 1);
++    }
+ }

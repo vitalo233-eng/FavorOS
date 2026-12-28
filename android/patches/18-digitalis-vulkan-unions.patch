@@ -1,0 +1,153 @@
+# Target AOSP sub-repo: frameworks/libs/native_bridge_support
+diff --git a/android_api/libvulkan/proxy/gen_vulkan.go b/android_api/libvulkan/proxy/gen_vulkan.go
+index 12d6d11..eb366ec 100644
+--- a/android_api/libvulkan/proxy/gen_vulkan.go
++++ b/android_api/libvulkan/proxy/gen_vulkan.go
+@@ -1660,7 +1660,8 @@ inline GuestType<const VkAccelerationStructureBuildGeometryInfoKHR*>::GuestType(
+                                                                         new_value->geometryCount,
+                                                                         out_of_memory),
+         .ppGeometries =
+-            GuestType<const struct VkAccelerationStructureGeometryKHR* const*>(nullptr)};
++            GuestType<const struct VkAccelerationStructureGeometryKHR* const*>(nullptr),
++        .scratchData = std::bit_cast<GuestType<VkDeviceOrHostAddressKHR>>(new_value->scratchData)};
+   }
+ }
+ 
+@@ -1722,7 +1723,10 @@ inline const VkAccelerationStructureBuildGeometryInfoKHR* ToHostType(
+           ToHostAddr<GuestType<VkAccelerationStructureBuildGeometryInfoKHR>>(ToGuestAddr(new_value))
+               ->geometryCount,
+           out_of_memory),
+-      .ppGeometries = nullptr};
++      .ppGeometries = nullptr,
++      .scratchData = std::bit_cast<VkDeviceOrHostAddressKHR>(
++          ToHostAddr<GuestType<VkAccelerationStructureBuildGeometryInfoKHR>>(ToGuestAddr(new_value))
++              ->scratchData)};
+   return &holder.data_;
+ }
+ 
+@@ -2145,6 +2149,7 @@ inline GuestType<const VkAccelerationStructureGeometryKHR*>::GuestType(
+           .sType = GuestType<VkStructureType>(new_value[index].sType),
+           .pNext = ConvertOptionalStructures(new_value[index].pNext, holder.extensions_, out_of_memory),
+           .geometryType = GuestType<VkGeometryTypeKHR>(new_value[index].geometryType),
++          .geometry = std::bit_cast<GuestType<VkAccelerationStructureGeometryDataKHR>>(new_value[index].geometry),
+           .flags = GuestType<VkGeometryFlagsKHR>(new_value[index].flags)};
+     }
+   } else {
+@@ -2153,6 +2158,7 @@ inline GuestType<const VkAccelerationStructureGeometryKHR*>::GuestType(
+           .sType = GuestType<VkStructureType>(new_value_ptr[index]->sType),
+           .pNext = ConvertOptionalStructures(new_value_ptr[index]->pNext, holder.extensions_, out_of_memory),
+           .geometryType = GuestType<VkGeometryTypeKHR>(new_value_ptr[index]->geometryType),
++          .geometry = std::bit_cast<GuestType<VkAccelerationStructureGeometryDataKHR>>(new_value_ptr[index]->geometry),
+           .flags = GuestType<VkGeometryFlagsKHR>(new_value_ptr[index]->flags)};
+     }
+   }
+@@ -2209,6 +2215,8 @@ inline const VkAccelerationStructureGeometryKHR* ToHostType(
+               VkGeometryTypeKHR(ToHostAddr<GuestType<VkAccelerationStructureGeometryKHR>>(
+                                     ToGuestAddr(new_value))[index]
+                                     .geometryType),
++          .geometry = std::bit_cast<VkAccelerationStructureGeometryDataKHR>(
++              ToHostAddr<GuestType<VkAccelerationStructureGeometryKHR>>(ToGuestAddr(new_value))[index].geometry),
+           .flags = VkGeometryFlagsKHR(ToHostAddr<GuestType<VkAccelerationStructureGeometryKHR>>(
+                                           ToGuestAddr(new_value))[index]
+                                           .flags)};
+@@ -2220,16 +2228,18 @@ inline const VkAccelerationStructureGeometryKHR* ToHostType(
+                                        ToGuestAddr(new_value_ptr))[index]
+                                        ->sType),
+           .pNext = ConvertOptionalStructures(ToHostAddr<GuestType<VkAccelerationStructureGeometryKHR>*>(
+-                                                 ToGuestAddr(new_value))[index]
++                                                 ToGuestAddr(new_value_ptr))[index]
+                                                  ->pNext,
+                                                  holder.extensions_,
+                                                  out_of_memory),
+           .geometryType =
+               VkGeometryTypeKHR(ToHostAddr<GuestType<VkAccelerationStructureGeometryKHR>*>(
+-                                    ToGuestAddr(new_value))[index]
++                                    ToGuestAddr(new_value_ptr))[index]
+                                     ->geometryType),
++          .geometry = std::bit_cast<VkAccelerationStructureGeometryDataKHR>(
++              ToHostAddr<GuestType<VkAccelerationStructureGeometryKHR>*>(ToGuestAddr(new_value_ptr))[index]->geometry),
+           .flags = VkGeometryFlagsKHR(ToHostAddr<GuestType<VkAccelerationStructureGeometryKHR>*>(
+-                                          ToGuestAddr(new_value))[index]
++                                          ToGuestAddr(new_value_ptr))[index]
+                                           ->flags)};
+     }
+   }
+@@ -2320,7 +2330,7 @@ inline GuestType<const VkAccelerationStructureBuildGeometryInfoKHR*>::GuestType(
+                  : ToGuestAddr(
+                        holder.data_ = new (std::nothrow)
+                            GuestType<const VkAccelerationStructureBuildGeometryInfoKHR>[size])) {
+-  if (new_value == nullptr) {
++  if (new_value != nullptr) {
+     holder.pGeometries_holder_ = new (std::nothrow)
+         GuestType<const struct VkAccelerationStructureGeometryKHR*>::GuestArrayHolder[size];
+   }
+@@ -2348,7 +2358,8 @@ inline GuestType<const VkAccelerationStructureBuildGeometryInfoKHR*>::GuestType(
+             new_value[index].geometryCount,
+             out_of_memory),
+         .ppGeometries =
+-            GuestType<const struct VkAccelerationStructureGeometryKHR* const*>(nullptr)};
++            GuestType<const struct VkAccelerationStructureGeometryKHR* const*>(nullptr),
++        .scratchData = std::bit_cast<GuestType<VkDeviceOrHostAddressKHR>>(new_value[index].scratchData)};
+   }
+ }
+ 
+@@ -2368,11 +2379,13 @@ class GuestType<const VkAccelerationStructureBuildGeometryInfoKHR*>::HostArrayHo
+   std::unique_ptr<HostHolderBase> extensions_;
+   GuestType<const VkAccelerationStructureBuildGeometryInfoKHR>* origin_ = nullptr;
+   VkAccelerationStructureBuildGeometryInfoKHR* data_ = nullptr;
+-  GuestType<const struct VkAccelerationStructureGeometryKHR*>::HostArrayHolder pGeometries_holder_;
++  GuestType<const struct VkAccelerationStructureGeometryKHR*>::HostArrayHolder*
++      pGeometries_holder_ = nullptr;
+ };
+ 
+ inline GuestType<
+     const VkAccelerationStructureBuildGeometryInfoKHR*>::HostArrayHolder::~HostArrayHolder() {
++  delete[] pGeometries_holder_;
+   delete[] data_;
+ }
+ 
+@@ -2389,6 +2402,12 @@ inline const VkAccelerationStructureBuildGeometryInfoKHR* ToHostType(
+     out_of_memory = true;
+     return nullptr;
+   }
++  if ((holder.pGeometries_holder_ = new (std::nothrow)
++           GuestType<const struct VkAccelerationStructureGeometryKHR*>::HostArrayHolder[size]) ==
++      nullptr) {
++    out_of_memory = true;
++    return nullptr;
++  }
+   holder.size_ = size;
+   holder.origin_ = ToHostAddr<GuestType<const VkAccelerationStructureBuildGeometryInfoKHR>>(
+       ToGuestAddr(new_value));
+@@ -2433,12 +2452,16 @@ inline const VkAccelerationStructureBuildGeometryInfoKHR* ToHostType(
+                        ToHostAddr<GuestType<VkAccelerationStructureBuildGeometryInfoKHR>>(
+                            ToGuestAddr(new_value))[index]
+                            .ppGeometries,
+-                       holder.pGeometries_holder_,
++                       holder.pGeometries_holder_[index],
+                        ToHostAddr<GuestType<VkAccelerationStructureBuildGeometryInfoKHR>>(
+                            ToGuestAddr(new_value))[index]
+                            .geometryCount,
+                        out_of_memory),
+-        .ppGeometries = nullptr};
++        .ppGeometries = nullptr,
++        .scratchData = std::bit_cast<VkDeviceOrHostAddressKHR>(
++            ToHostAddr<GuestType<VkAccelerationStructureBuildGeometryInfoKHR>>(
++                ToGuestAddr(new_value))[index]
++                .scratchData)};
+   }
+   return holder.data_;
+ }
+@@ -3092,6 +3115,12 @@ func makeInitializerList(initializer_list []string, mode initializeStructMode, c
+ 		case cpp_types.Union:
+ 			// Temprorary kludge.
+ 			if field_type.BaseName(cpp_types.FirstArch) == "VkDescriptorDataEXT" {
++				// The union holds pointers and handles only: on 64-bit guests its layout is the host's.
++				if guest_arch != cpp_types.Arm64 && guest_arch != cpp_types.Riscv64 {
++					continue
++				}
++				initializer_list = append(initializer_list, fmt.Sprintf(
++					".%[1]s = std::bit_cast<%[2]s>(%[3]s%[1]s)%[4]s", field_name, field_type_name, prefix, comma))
+ 				continue
+ 			}
+ 			if !isInputCompatible(field_type, cpp_types.X86, cpp_types.Arm) ||

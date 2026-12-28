@@ -1,0 +1,571 @@
+--- a/dlls/comdlg32/Makefile.in
++++ b/dlls/comdlg32/Makefile.in
+@@ -12,6 +12,7 @@
+ 	colordlg.c \
+ 	comdlg32.rc \
+ 	comdlg32_classes.idl \
++	favor_picker.c \
+ 	filedlg.c \
+ 	filedlg31.c \
+ 	filedlgbrowser.c \
+--- a/dlls/comdlg32/filedlg.c
++++ b/dlls/comdlg32/filedlg.c
+@@ -67,6 +67,7 @@
+ #include "shlobj.h"
+ #include "filedlgbrowser.h"
+ #include "shlwapi.h"
++#include "favor_picker.h"
+ 
+ #include "wine/debug.h"
+ 
+@@ -4333,6 +4334,11 @@
+     if (ofn->Flags & OFN_FILEMUSTEXIST)
+         ofn->Flags |= OFN_PATHMUSTEXIST;
+ 
++    {
++        int favor = favor_get_file_nameA( ofn, FALSE );
++        if (favor >= 0) return favor;
++    }
++
+     if (is_win16_looks(ofn->Flags))
+         return GetFileName31A(ofn, OPEN_DIALOG);
+     else
+@@ -4368,6 +4374,11 @@
+     if (ofn->Flags & OFN_FILEMUSTEXIST)
+         ofn->Flags |= OFN_PATHMUSTEXIST;
+ 
++    {
++        int favor = favor_get_file_name( ofn, FALSE );
++        if (favor >= 0) return favor;
++    }
++
+     if (is_win16_looks(ofn->Flags))
+         return GetFileName31W(ofn, OPEN_DIALOG);
+     else
+@@ -4398,6 +4409,11 @@
+         return FALSE;
+     }
+ 
++    {
++        int favor = favor_get_file_nameA( ofn, TRUE );
++        if (favor >= 0) return favor;
++    }
++
+     if (is_win16_looks(ofn->Flags))
+         return GetFileName31A(ofn, SAVE_DIALOG);
+     else
+@@ -4428,6 +4444,11 @@
+         return FALSE;
+     }
+ 
++    {
++        int favor = favor_get_file_name( ofn, TRUE );
++        if (favor >= 0) return favor;
++    }
++
+     if (is_win16_looks(ofn->Flags))
+         return GetFileName31W(ofn, SAVE_DIALOG);
+     else
+--- a/dlls/comdlg32/itemdlg.c
++++ b/dlls/comdlg32/itemdlg.c
+@@ -31,6 +31,7 @@
+ #include "commdlg.h"
+ #include "cdlg.h"
+ #include "filedlgbrowser.h"
++#include "favor_picker.h"
+ 
+ #include "wine/debug.h"
+ #include "wine/list.h"
+@@ -2524,6 +2525,99 @@
+     return ref;
+ }
+ 
++/* FavorOS: show the FavorOS file chooser (favor-picker) instead of Wine's dialog.
++ * S_FALSE when it is not available. */
++static HRESULT favor_show(FileDialogImpl *This)
++{
++    IShellItem *folder = This->psi_setfolder ? This->psi_setfolder : This->psi_defaultfolder;
++    const WCHAR *spec = NULL;
++    WCHAR *folder_path = NULL, **paths;
++    PIDLIST_ABSOLUTE *pidls;
++    BOOL save = This->dlg_type == ITEMDLG_TYPE_SAVE;
++    HRESULT hr;
++    int n, i, valid = 0;
++
++    if (folder) IShellItem_GetDisplayName(folder, SIGDN_FILESYSPATH, &folder_path);
++    if (This->filterspecs && This->filetypeindex < This->filterspec_count)
++        spec = This->filterspecs[This->filetypeindex].pszSpec;
++
++    n = favor_pick(save, (This->options & FOS_PICKFOLDERS) != 0,
++                   !save && (This->options & FOS_ALLOWMULTISELECT),
++                   This->custom_title, This->set_filename, folder_path, spec, &paths);
++    CoTaskMemFree(folder_path);
++    if (n < 0) return S_FALSE;
++    if (n == 0) return HRESULT_FROM_WIN32(ERROR_CANCELLED);
++
++    if (save && This->default_ext && *This->default_ext)
++    {
++        const WCHAR *base = wcsrchr(paths[0], '\\');
++        base = base ? base + 1 : paths[0];
++        if (!wcschr(base, '.'))
++        {
++            size_t len = lstrlenW(paths[0]) + lstrlenW(This->default_ext) + 2;
++            WCHAR *full = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
++            if (full)
++            {
++                lstrcpyW(full, paths[0]);
++                lstrcatW(full, L".");
++                lstrcatW(full, This->default_ext);
++                HeapFree(GetProcessHeap(), 0, paths[0]);
++                paths[0] = full;
++            }
++        }
++    }
++
++    pidls = calloc(n, sizeof(*pidls));
++    for (i = 0; pidls && i < n; i++)
++    {
++        PIDLIST_ABSOLUTE pidl = NULL;
++        if (SUCCEEDED(SHParseDisplayName(paths[i], NULL, &pidl, 0, NULL)) && pidl)
++            pidls[valid++] = pidl;
++        else if (save)
++        {
++            /* the file to save does not exist yet: a simple pidl of its path */
++            pidl = ILCreateFromPathW(paths[i]);
++            if (!pidl)
++            {
++                /* create the file name in its folder */
++                HANDLE f = CreateFileW(paths[i], GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
++                if (f != INVALID_HANDLE_VALUE)
++                {
++                    CloseHandle(f);
++                    if (SUCCEEDED(SHParseDisplayName(paths[i], NULL, &pidl, 0, NULL)) && pidl)
++                        pidls[valid++] = pidl;
++                    DeleteFileW(paths[i]);
++                }
++            }
++            else pidls[valid++] = pidl;
++        }
++    }
++    favor_free_paths(paths);
++    if (!valid)
++    {
++        free(pidls);
++        return HRESULT_FROM_WIN32(ERROR_CANCELLED);
++    }
++
++    if (This->psia_results)
++    {
++        IShellItemArray_Release(This->psia_results);
++        This->psia_results = NULL;
++    }
++    hr = SHCreateShellItemArrayFromIDLists(valid, (PCIDLIST_ABSOLUTE_ARRAY)pidls, &This->psia_results);
++    for (i = 0; i < valid; i++) ILFree(pidls[i]);
++    free(pidls);
++    if (FAILED(hr)) return hr;
++
++    if (events_OnFileOk(This) != S_OK)
++    {
++        IShellItemArray_Release(This->psia_results);
++        This->psia_results = NULL;
++        return HRESULT_FROM_WIN32(ERROR_CANCELLED);
++    }
++    return S_OK;
++}
++
+ static HRESULT WINAPI IFileDialog2_fnShow(IFileDialog2 *iface, HWND hwndOwner)
+ {
+     FileDialogImpl *This = impl_from_IFileDialog2(iface);
+@@ -2531,6 +2625,12 @@
+ 
+     This->opendropdown_has_selection = FALSE;
+ 
++    if (list_empty(&This->cctrls))
++    {
++        HRESULT hr = favor_show(This);
++        if (hr != S_FALSE) return hr;
++    }
++
+     return create_dialog(This, hwndOwner);
+ }
+ 
+--- /dev/null
++++ b/dlls/comdlg32/favor_picker.c
+@@ -0,0 +1,357 @@
++/*
++ * FavorOS native file dialogs: Open / Save / folder dialogs of Windows programs are shown with
++ * the FavorOS file chooser (/usr/bin/favor-picker) instead of Wine's own window.
++ * Set FAVOROS_NATIVE_DIALOGS=0 to get Wine's dialogs back. Programs that customize the dialog
++ * (hook procedures, templates, IFileDialogCustomize controls) keep Wine's dialog.
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ */
++
++#include <stdarg.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "windef.h"
++#include "winbase.h"
++#include "winternl.h"
++#include "winnls.h"
++#include "wingdi.h"
++#include "winuser.h"
++#include "commdlg.h"
++#include "cderr.h"
++#include "wine/debug.h"
++
++#include "favor_picker.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(commdlg);
++
++static const char picker_path[] = "/usr/bin/favor-picker";
++
++static char *to_utf8( const WCHAR *s )
++{
++    int len;
++    char *r;
++    if (!s) return NULL;
++    len = WideCharToMultiByte( CP_UTF8, 0, s, -1, NULL, 0, NULL, NULL );
++    if (!(r = malloc( len ))) return NULL;
++    WideCharToMultiByte( CP_UTF8, 0, s, -1, r, len, NULL, NULL );
++    return r;
++}
++
++static BOOL picker_available(void)
++{
++    char buf[8];
++    WCHAR *dos;
++    DWORD attr;
++
++    if (GetEnvironmentVariableA( "FAVOROS_NATIVE_DIALOGS", buf, sizeof(buf) ) && buf[0] == '0')
++        return FALSE;
++    if (!(dos = wine_get_dos_file_name( picker_path ))) return FALSE;
++    attr = GetFileAttributesW( dos );
++    HeapFree( GetProcessHeap(), 0, dos );
++    return attr != INVALID_FILE_ATTRIBUTES;
++}
++
++/* "*.png;*.JPG" -> "png,jpg"; NULL when the spec accepts every file. */
++static char *exts_from_spec( const WCHAR *spec )
++{
++    char *utf, *out, *p, *tok, *ctx = NULL;
++    size_t n = 0;
++
++    if (!spec || !*spec || !(utf = to_utf8( spec ))) return NULL;
++    if (!(out = calloc( 1, strlen( utf ) + 1 ))) { free( utf ); return NULL; }
++    for (tok = strtok_s( utf, "; ", &ctx ); tok; tok = strtok_s( NULL, "; ", &ctx ))
++    {
++        if (!strcmp( tok, "*" ) || !strcmp( tok, "*.*" )) { free( utf ); free( out ); return NULL; }
++        if (!strncmp( tok, "*.", 2 )) tok += 2;
++        if (!*tok || strchr( tok, '*' ) || strchr( tok, '?' )) continue;
++        if (n) out[n++] = ',';
++        for (p = tok; *p; p++) out[n++] = (*p >= 'A' && *p <= 'Z') ? *p + 32 : *p;
++    }
++    free( utf );
++    if (!n) { free( out ); return NULL; }
++    return out;
++}
++
++int favor_pick( BOOL save, BOOL directory, BOOL multiple, const WCHAR *title, const WCHAR *name,
++                const WCHAR *initial_dir, const WCHAR *filter_spec, WCHAR ***paths )
++{
++    char outfile[64], *argv[20], *title8 = NULL, *name8 = NULL, *dir8 = NULL, *exts = NULL;
++    char *data = NULL, *line, *ctx = NULL;
++    WCHAR *dos_out;
++    HANDLE file;
++    DWORD size, got = 0;
++    int argc = 0, count = 0;
++
++    *paths = NULL;
++    if (!picker_available()) return -1;
++
++    snprintf( outfile, sizeof(outfile), "/tmp/favor-pick-%lu-%lu",
++              GetCurrentProcessId(), GetTickCount() );
++
++    argv[argc++] = (char *)"/bin/sh";
++    argv[argc++] = (char *)"-c";
++    argv[argc++] = (char *)"exec /usr/bin/favor-picker \"$@\" > \"$0\"";
++    argv[argc++] = outfile;
++    if (save) argv[argc++] = (char *)"--save";
++    if (directory) argv[argc++] = (char *)"--directory";
++    if (multiple) argv[argc++] = (char *)"--multiple";
++    if (title && *title && (title8 = to_utf8( title )))
++    {
++        argv[argc++] = (char *)"--title";
++        argv[argc++] = title8;
++    }
++    if (name && *name && (name8 = to_utf8( name )))
++    {
++        argv[argc++] = (char *)"--name";
++        argv[argc++] = name8;
++    }
++    if (initial_dir && *initial_dir && (dir8 = wine_get_unix_file_name( initial_dir )))
++    {
++        argv[argc++] = (char *)"--folder";
++        argv[argc++] = dir8;
++    }
++    if (!directory && (exts = exts_from_spec( filter_spec )))
++    {
++        argv[argc++] = (char *)"--ext";
++        argv[argc++] = exts;
++    }
++    argv[argc] = NULL;
++
++    __wine_unix_spawnvp( argv, TRUE );
++
++    free( title8 );
++    free( name8 );
++    free( exts );
++    if (dir8) HeapFree( GetProcessHeap(), 0, dir8 );
++
++    if (!(dos_out = wine_get_dos_file_name( outfile ))) return -1;
++    file = CreateFileW( dos_out, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL,
++                        OPEN_EXISTING, 0, NULL );
++    if (file == INVALID_HANDLE_VALUE)
++    {
++        /* the shell could not start: fall back to Wine's dialog */
++        HeapFree( GetProcessHeap(), 0, dos_out );
++        return -1;
++    }
++    size = GetFileSize( file, NULL );
++    if (size != INVALID_FILE_SIZE && (data = malloc( size + 1 )))
++    {
++        if (!ReadFile( file, data, size, &got, NULL )) got = 0;
++        data[got] = 0;
++    }
++    CloseHandle( file );
++    DeleteFileW( dos_out );
++    HeapFree( GetProcessHeap(), 0, dos_out );
++    if (!data) return 0;
++
++    for (line = strtok_s( data, "\r\n", &ctx ); line; line = strtok_s( NULL, "\r\n", &ctx ))
++    {
++        WCHAR *dos, **grown;
++        if (!*line || !(dos = wine_get_dos_file_name( line ))) continue;
++        if (!(grown = realloc( *paths, (count + 2) * sizeof(WCHAR *) )))
++        {
++            HeapFree( GetProcessHeap(), 0, dos );
++            break;
++        }
++        *paths = grown;
++        (*paths)[count++] = dos;
++        (*paths)[count] = NULL;
++        if (!multiple) break;
++    }
++    free( data );
++    TRACE( "favor-picker returned %d path(s)\n", count );
++    return count;
++}
++
++void favor_free_paths( WCHAR **paths )
++{
++    WCHAR **p;
++    if (!paths) return;
++    for (p = paths; *p; p++) HeapFree( GetProcessHeap(), 0, *p );
++    free( paths );
++}
++
++/* Filter spec selected in an OPENFILENAME filter list ("desc\0spec\0...\0\0"). */
++static const WCHAR *ofn_filter_spec( const OPENFILENAMEW *ofn )
++{
++    const WCHAR *s = ofn->lpstrFilter;
++    DWORD idx = ofn->nFilterIndex ? ofn->nFilterIndex : 1, i;
++
++    if (!s) return NULL;
++    for (i = 1; *s; i++)
++    {
++        const WCHAR *spec = s + lstrlenW( s ) + 1;
++        if (!*spec) return NULL;
++        if (i == idx) return spec;
++        s = spec + lstrlenW( spec ) + 1;
++    }
++    return NULL;
++}
++
++int favor_get_file_name( OPENFILENAMEW *ofn, BOOL save )
++{
++    WCHAR **paths, *initial_dir = NULL, *name = NULL, *buf = NULL;
++    const WCHAR *slash;
++    BOOL multiple = !save && (ofn->Flags & OFN_ALLOWMULTISELECT) && (ofn->Flags & OFN_EXPLORER);
++    DWORD need, len;
++    int n, i;
++
++    if (ofn->Flags & (OFN_ENABLEHOOK | OFN_ENABLETEMPLATE | OFN_ENABLETEMPLATEHANDLE)) return -1;
++    if (!ofn->lpstrFile || !ofn->nMaxFile) return -1;
++
++    /* A preset file name may carry a folder ("C:\dir\name.txt"). */
++    if (ofn->lpstrFile[0])
++    {
++        slash = wcsrchr( ofn->lpstrFile, '\\' );
++        if (slash)
++        {
++            initial_dir = calloc( slash - ofn->lpstrFile + 1, sizeof(WCHAR) );
++            if (initial_dir) memcpy( initial_dir, ofn->lpstrFile, (slash - ofn->lpstrFile) * sizeof(WCHAR) );
++            name = _wcsdup( slash + 1 );
++        }
++        else name = _wcsdup( ofn->lpstrFile );
++    }
++
++    n = favor_pick( save, FALSE, multiple, ofn->lpstrTitle, save ? name : NULL,
++                    initial_dir ? initial_dir : ofn->lpstrInitialDir, ofn_filter_spec( ofn ), &paths );
++    free( initial_dir );
++    free( name );
++    if (n < 0) return -1;
++    if (n == 0)
++    {
++        COMDLG32_SetCommDlgExtendedError( 0 );
++        return FALSE;
++    }
++
++    if (n == 1)
++    {
++        const WCHAR *base = wcsrchr( paths[0], '\\' );
++        base = base ? base + 1 : paths[0];
++        len = lstrlenW( paths[0] );
++        /* Save dialogs append the default extension when the name has none. */
++        if (save && ofn->lpstrDefExt && *ofn->lpstrDefExt && !wcschr( base, '.' ))
++            len += 1 + lstrlenW( ofn->lpstrDefExt );
++        need = len + 2;
++        if (need > ofn->nMaxFile)
++        {
++            if (ofn->nMaxFile >= 2) *(WORD *)ofn->lpstrFile = (WORD)need;
++            COMDLG32_SetCommDlgExtendedError( FNERR_BUFFERTOOSMALL );
++            favor_free_paths( paths );
++            return FALSE;
++        }
++        lstrcpyW( ofn->lpstrFile, paths[0] );
++        if (len > (DWORD)lstrlenW( paths[0] ))
++        {
++            lstrcatW( ofn->lpstrFile, L"." );
++            lstrcatW( ofn->lpstrFile, ofn->lpstrDefExt );
++        }
++        ofn->lpstrFile[len + 1] = 0;
++        base = wcsrchr( ofn->lpstrFile, '\\' );
++        ofn->nFileOffset = base ? base - ofn->lpstrFile + 1 : 0;
++        base = wcsrchr( ofn->lpstrFile + ofn->nFileOffset, '.' );
++        ofn->nFileExtension = base ? base - ofn->lpstrFile + 1 : 0;
++        if (ofn->lpstrFileTitle && ofn->nMaxFileTitle)
++            lstrcpynW( ofn->lpstrFileTitle, ofn->lpstrFile + ofn->nFileOffset, ofn->nMaxFileTitle );
++    }
++    else
++    {
++        /* "folder\0name1\0name2\0\0" */
++        const WCHAR *base = wcsrchr( paths[0], '\\' );
++        DWORD dirlen = base ? base - paths[0] : 0, pos;
++        need = dirlen + 2;
++        for (i = 0; i < n; i++)
++        {
++            const WCHAR *b = wcsrchr( paths[i], '\\' );
++            need += lstrlenW( b ? b + 1 : paths[i] ) + 1;
++        }
++        if (need > ofn->nMaxFile)
++        {
++            if (ofn->nMaxFile >= 2) *(WORD *)ofn->lpstrFile = (WORD)need;
++            COMDLG32_SetCommDlgExtendedError( FNERR_BUFFERTOOSMALL );
++            favor_free_paths( paths );
++            return FALSE;
++        }
++        buf = ofn->lpstrFile;
++        memcpy( buf, paths[0], dirlen * sizeof(WCHAR) );
++        if (dirlen == 2) buf[dirlen++] = '\\'; /* "C:" -> "C:\" */
++        buf[dirlen] = 0;
++        pos = dirlen + 1;
++        for (i = 0; i < n; i++)
++        {
++            const WCHAR *b = wcsrchr( paths[i], '\\' );
++            b = b ? b + 1 : paths[i];
++            lstrcpyW( buf + pos, b );
++            pos += lstrlenW( b ) + 1;
++        }
++        buf[pos] = 0;
++        ofn->nFileOffset = dirlen + 1;
++        ofn->nFileExtension = 0;
++    }
++    favor_free_paths( paths );
++    return TRUE;
++}
++
++int favor_get_file_nameA( OPENFILENAMEA *ofn, BOOL save )
++{
++    OPENFILENAMEW w;
++    WCHAR *file, *title = NULL, *dir = NULL, *defext = NULL, *filter = NULL;
++    int ret, len;
++    const char *s;
++
++    if (ofn->Flags & (OFN_ENABLEHOOK | OFN_ENABLETEMPLATE | OFN_ENABLETEMPLATEHANDLE)) return -1;
++    if (!ofn->lpstrFile || !ofn->nMaxFile) return -1;
++
++    memcpy( &w, ofn, min( sizeof(w), ofn->lStructSize ) );
++    w.lStructSize = sizeof(w);
++    w.nMaxFile = ofn->nMaxFile;
++    if (!(file = calloc( w.nMaxFile, sizeof(WCHAR) ))) return -1;
++    MultiByteToWideChar( CP_ACP, 0, ofn->lpstrFile, -1, file, w.nMaxFile );
++    w.lpstrFile = file;
++    w.lpstrFileTitle = NULL;
++    w.nMaxFileTitle = 0;
++#define DUPW(src, dst) if (src) { len = MultiByteToWideChar( CP_ACP, 0, src, -1, NULL, 0 ); \
++        if ((dst = malloc( len * sizeof(WCHAR) ))) MultiByteToWideChar( CP_ACP, 0, src, -1, dst, len ); }
++    DUPW( ofn->lpstrTitle, title );
++    DUPW( ofn->lpstrInitialDir, dir );
++    DUPW( ofn->lpstrDefExt, defext );
++#undef DUPW
++    if (ofn->lpstrFilter)
++    {
++        for (s = ofn->lpstrFilter; *s; s += strlen( s ) + 1) ;
++        len = MultiByteToWideChar( CP_ACP, 0, ofn->lpstrFilter, s - ofn->lpstrFilter + 1, NULL, 0 );
++        if ((filter = malloc( len * sizeof(WCHAR) )))
++            MultiByteToWideChar( CP_ACP, 0, ofn->lpstrFilter, s - ofn->lpstrFilter + 1, filter, len );
++    }
++    w.lpstrTitle = title;
++    w.lpstrInitialDir = dir;
++    w.lpstrDefExt = defext;
++    w.lpstrFilter = filter;
++
++    ret = favor_get_file_name( &w, save );
++    if (ret == TRUE)
++    {
++        const WCHAR *p = file;
++        DWORD total;
++        /* copy the (possibly multi-string) result back as ANSI */
++        while (*p) p += lstrlenW( p ) + 1;
++        total = p - file + 1;
++        WideCharToMultiByte( CP_ACP, 0, file, total, ofn->lpstrFile, ofn->nMaxFile, NULL, NULL );
++        ofn->nFileOffset = w.nFileOffset ? WideCharToMultiByte( CP_ACP, 0, file, w.nFileOffset, NULL, 0, NULL, NULL ) : 0;
++        ofn->nFileExtension = w.nFileExtension ? WideCharToMultiByte( CP_ACP, 0, file, w.nFileExtension, NULL, 0, NULL, NULL ) : 0;
++        if (ofn->lpstrFileTitle && ofn->nMaxFileTitle)
++            lstrcpynA( ofn->lpstrFileTitle, ofn->lpstrFile + ofn->nFileOffset, ofn->nMaxFileTitle );
++    }
++    else if (ret == FALSE && ofn->nMaxFile >= 2 && CommDlgExtendedError() == FNERR_BUFFERTOOSMALL)
++        *(WORD *)ofn->lpstrFile = *(WORD *)file;
++
++    free( file );
++    free( title );
++    free( dir );
++    free( defext );
++    free( filter );
++    return ret;
++}
+--- /dev/null
++++ b/dlls/comdlg32/favor_picker.h
+@@ -0,0 +1,17 @@
++/* FavorOS native file dialogs (favor-picker) for comdlg32. */
++#ifndef __FAVOR_PICKER_H
++#define __FAVOR_PICKER_H
++
++/* Returns the number of chosen paths (DOS form, NULL-terminated array to free with
++ * favor_free_paths), 0 when cancelled, -1 when the FavorOS chooser is not available. */
++int favor_pick( BOOL save, BOOL directory, BOOL multiple, const WCHAR *title, const WCHAR *name,
++                const WCHAR *initial_dir, const WCHAR *filter_spec, WCHAR ***paths );
++void favor_free_paths( WCHAR **paths );
++
++/* GetOpen/SaveFileName through favor-picker: TRUE/FALSE as the API, -1 to use Wine's dialog. */
++int favor_get_file_name( OPENFILENAMEW *ofn, BOOL save );
++int favor_get_file_nameA( OPENFILENAMEA *ofn, BOOL save );
++
++void COMDLG32_SetCommDlgExtendedError( DWORD err );
++
++#endif

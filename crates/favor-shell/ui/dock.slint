@@ -1,0 +1,743 @@
+// Dock: pinned + running apps, magnification under the pointer, running indicators, tooltips.
+import { Theme, Icons } from "@favor";
+import { DockApp, AppTile, Glass, TrayIcon, ShellBox } from "common.slint";
+import { DockStatus } from "status.slint";
+
+// A small arrow at an end of the dock behind which there are more icons.
+component MoreMark inherits Image {
+    width: 13px;
+    height: 13px;
+    colorize: Theme.text;
+    animate opacity { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+}
+
+export component Dock inherits Rectangle {
+    in property <[DockApp]> apps;
+    in property <length> icon-size: 52px;
+    in property <bool> magnify: true;
+    in property <float> magnification: 1.55;
+    // 0 = bottom, 1 = left, 2 = right.
+    in property <int> position: 0;
+    // The bottom dock as a bar across the screen: its length (0 = sized to the icons).
+    in property <length> full-span: 0px;
+    // «Панель» style: a thin bar along the bottom edge, icons in tiles (no magnification).
+    in property <bool> panel: false;
+    // The top bar is off: its status area (tray, quick settings, clock, power) is in the dock.
+    in property <bool> status: false;
+    // More icons than the screen has room for: the length they are seen in (0 = all fit) and how
+    // far they are scrolled. The button of all programs stays at the start (`lead` = its slot).
+    in property <length> view: 0px;
+    in property <length> scroll: 0px;
+    in property <length> scroll-max: 0px;
+    in property <length> lead: 0px;
+    // Length of all slots now (those opening or closing count partly).
+    in property <length> content: 0px;
+    // «Панель»: the icons step aside from the middle to leave room for the status area.
+    in property <length> shift: 0px;
+    // The window the dock is drawn in: name tips stay inside.
+    in property <length> window-width: 0px;
+    // Icons and the status area while copies of them fly to their new places (the dock changing
+    // style, the top bar going away or coming back).
+    in property <float> reveal: 1;
+    // Drawn without its glass (a capture of the icons alone, which then fly).
+    in property <bool> items-only;
+    in property <float> status-reveal: 1;
+    // The dock of another monitor.
+    in property <bool> aside;
+    out property <[ShellBox]> status-boxes: root.vertical ? vst.boxes : root.panel ? pst.boxes : hst.boxes;
+    // Where the first icon's slot starts at rest (window coordinates along the dock): the row
+    // of icons and the status area after them are centred together.
+    out property <length> rest-start: (root.vertical ? self.absolute-position.y : self.absolute-position.x) + root.zone-start - root.scroll;
+    in property <[TrayIcon]> tray;
+    in property <bool> calendar-open;
+    in property <bool> control-open;
+    in property <bool> power-open;
+    callback toggle-calendar();
+    callback toggle-control();
+    callback power-menu();
+    callback stop-recording();
+    callback end-help();
+    callback open-game-bar();
+    callback switch-layout();
+    callback tray-click(string, int, length, length);
+    callback tray-scroll(string, int);
+    // Length the status area adds to a floating dock (the compositor's geometry follows it).
+    out property <length> status-span: !root.status || root.panel ? 0px
+        : root.vertical ? vstat.height : hstat.width;
+    // «Панель»: how much of the bar's right end the status area takes.
+    out property <length> panel-status: root.panel && root.status ? pst.width + 10px : 0px;
+    private property <length> panel-h: root.icon-size + 22px;
+    in property <bool> external-pointer: false;
+    in property <bool> pointer-hover: false;
+    in property <length> pointer-pos: 0px;
+    in property <string> preview-app-id;
+    in-out property <string> hovered-app-id;
+    callback launch(string);
+    callback context(string, length, length);
+    // Rearranging: an icon dragged along the dock (dock-local position), then dropped.
+    callback drag-move(string, length, length);
+    callback drag-end(string, length, length);
+    in-out property <string> drag-id;
+    // The icon whose menu was opened: no name tip over the menu until the pointer leaves it.
+    private property <string> menu-app-id;
+    private property <bool> suppress-click;
+    private property <length> press-x;
+    private property <length> press-y;
+
+    private property <length> gap: root.panel ? 20px : 10px;
+    private property <length> pad: 10px;
+    private property <bool> vertical: position == 1 || position == 2;
+    private property <bool> hovering: external-pointer ? pointer-hover : ta.has-hover;
+    private property <bool> overfull: root.view > 0px;
+    private property <length> slot-size: root.icon-size + root.gap;
+    // The slots at rest, half a gap on both sides of each icon, and where they start.
+    private property <length> rest-len: root.overfull ? root.view : root.apps.length * root.slot-size;
+    private property <length> base-span: max(0px, root.rest-len - root.gap);
+    private property <length> zone-start: ((root.vertical ? root.height : root.width) - root.rest-len - root.status-span) / 2 + root.shift;
+    // Pointer position along the main axis relative to the first icon's start edge (unmagnified
+    // layout). The icons and the status area after them are centred together: the icons start
+    // half the status area earlier.
+    private property <length> axis-pointer: (external-pointer ? pointer-pos : root.vertical ? ta.mouse-y : ta.mouse-x)
+        - root.zone-start - root.gap / 2 + root.scroll;
+    // Scrolling, the icon under the pointer keeps its place while its neighbours grow: how much
+    // of the growth goes to the left of it (all to the right of the first icon, half in the
+    // middle).
+    private property <length> grow-reach: root.icon-size * 4.8;
+    private property <float> grow-left: min(0.5, max(0, root.axis-pointer / root.grow-reach))
+        + 0.5 - min(0.5, max(0, (root.content - root.gap - root.axis-pointer) / root.grow-reach));
+
+    // How well an icon with its middle at `c` in the seen stretch is seen: it fades and shrinks
+    // while it goes over an end.
+    pure function seen-at(c: length) -> float {
+        if !root.overfull { return 1; }
+        return max(0, min(1, min(c - root.lead, root.view - c) / (root.slot-size / 2)));
+    }
+
+    pure function size-of(i: int) -> length {
+        if root.panel || !root.magnify || !root.hovering { return root.icon-size; }
+        // Icons that went under the button of all programs do not grow there, nor does it.
+        if root.lead > 0px && root.scroll > 1px && (i == 0 || root.axis-pointer - root.scroll < root.lead - root.gap) {
+            return root.icon-size;
+        }
+        let centre = i * (root.icon-size + root.gap) + root.icon-size / 2;
+        let d = abs(root.axis-pointer - centre) / (root.icon-size * 2.4);
+        let k = max(0, 1 - d * d);
+        root.icon-size * (1 + (root.magnification - 1) * k)
+    }
+
+    // Main-axis length of the glass as drawn now (it grows with magnified icons); the
+    // compositor's frosted underlay follows it.
+    private property <bool> full: !root.vertical && root.full-span > 0;
+    out property <length> glass-span: root.vertical
+        ? (root.overfull ? root.base-span + root.status-span : max(0px, col.preferred-height - root.gap)) + 2 * root.pad
+        : root.full ? root.full-span
+        : (root.overfull ? root.base-span + root.status-span : max(0px, row.preferred-width - root.gap)) + 2 * root.pad;
+
+    // Fixed outer size (room for magnified icons); the glass follows the row/column.
+    width: root.vertical ? (icon-size * magnification + 2 * pad + 6px) : root.full ? root.full-span : (base-span + 2 * pad + icon-size * 2);
+    height: root.vertical ? (base-span + 2 * pad + icon-size * 2) : root.panel ? root.panel-h : (icon-size * magnification + 2 * pad + 6px);
+
+    // The bar: frosted glass from edge to edge with a fine light line on top.
+    if root.panel: Glass {
+        opacity: root.items-only ? 0 : 1;
+        follow-transparency: true;
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: 0px;
+        border-width: 0px;
+        Rectangle {
+            y: 0px;
+            height: 1px;
+            background: Theme.dark ? #FFFFFF1F : #0F172A1A;
+        }
+    }
+
+    if !root.vertical && !root.panel: Glass {
+        opacity: root.items-only ? 0 : 1;
+        follow-transparency: true;
+        x: (parent.width - self.width) / 2;
+        width: root.glass-span;
+        animate width { duration: Theme.animations ? 220ms : 0ms; easing: ease-out; }
+        y: parent.height - self.height;
+        height: root.icon-size + 2 * root.pad + 6px;
+        border-radius: 22px;
+    }
+    if root.vertical: Glass {
+        opacity: root.items-only ? 0 : 1;
+        follow-transparency: true;
+        x: root.position == 1 ? 0px : parent.width - self.width;
+        width: root.icon-size + 2 * root.pad + 6px;
+        y: (parent.height - self.height) / 2;
+        height: root.glass-span;
+        border-radius: 22px;
+    }
+    ta := TouchArea { enabled: !root.external-pointer; }
+
+    row := HorizontalLayout {
+        visible: !root.vertical;
+        x: root.overfull
+            ? root.zone-start - root.scroll - max(0px, self.preferred-width - hstat.width - root.content) * root.grow-left
+            : (parent.width - self.preferred-width) / 2 + root.shift;
+        width: self.preferred-width;
+        y: root.panel ? 11px : parent.height - root.icon-size - root.pad - 6px;
+        height: root.icon-size;
+        spacing: 0px;
+        // Each slot carries half a gap on both sides, so a slot opening or closing (`shrink`)
+        // moves its neighbours smoothly and the glass follows.
+        for app[i] in root.apps: slot := Rectangle {
+            private property <length> s: root.size-of(i);
+            animate s { duration: Theme.animations ? 90ms : 0ms; }
+            private property <bool> stays: root.lead > 0px && i == 0;
+            private property <float> seen: slot.stays ? 1 : root.seen-at(row.x + slot.x + slot.width / 2 - root.zone-start);
+            width: (s + root.gap) * (1 - app.shrink);
+          Rectangle {
+            x: (parent.width - s) / 2 + (slot.stays ? root.zone-start - row.x - slot.x : 0px);
+            width: s;
+            visible: slot.seen > 0 || root.drag-id == app.id;
+            opacity: (1 - app.fade) * root.reveal * slot.seen;
+            private property <bool> is-drop-slot: app.drop-kind == 1 || app.id == "__favor_drop__";
+            private property <bool> is-spacer: app.drop-kind == 2;
+            private property <bool> is-drop-moving: app.drop-kind == 3;
+            private property <length> sz: s * (1 + app.scale-delta) * (0.7 + 0.3 * slot.seen);
+            Rectangle {
+                y: -app.bounce;
+                width: parent.width;
+                height: parent.height;
+                opacity: root.drag-id == app.id ? 0.35 : 1;
+                animate opacity { duration: Theme.fast; }
+                // The program asks for attention: a warm light behind the icon.
+                if app.urgent && !is-drop-slot && !is-spacer: Rectangle {
+                    x: -6px;
+                    y: root.icon-size - s - 6px;
+                    width: s + 12px;
+                    height: s + 12px;
+                    border-radius: (s + 12px) * 0.3;
+                    background: @linear-gradient(160deg, Theme.warn.transparentize(0.45) 0%, Theme.warn.transparentize(0.78) 100%);
+                    border-width: 1.5px;
+                    border-color: Theme.warn.transparentize(0.15);
+                    drop-shadow-blur: 20px;
+                    drop-shadow-color: Theme.warn.transparentize(0.3);
+                }
+                // «Панель»: a tile under the icon, lit on hover and for the active program.
+                if root.panel && !is-drop-slot && !is-spacer: Rectangle {
+                    x: -8px;
+                    y: root.icon-size - s - 8px;
+                    width: s + 16px;
+                    height: s + 16px;
+                    border-radius: 7px;
+                    background: Theme.dark
+                        ? (#FFFFFF).transparentize(app.focused ? (item-ta.has-hover ? 0.84 : 0.88) : item-ta.has-hover ? 0.91 : 1.0)
+                        : (#FFFFFF).transparentize(app.focused ? (item-ta.has-hover ? 0.2 : 0.35) : item-ta.has-hover ? 0.5 : 1.0);
+                    border-width: app.focused ? 1px : 0px;
+                    border-color: Theme.dark ? #FFFFFF14 : #0F172A12;
+                    animate background { duration: Theme.animations ? 120ms : 0ms; }
+                }
+                // Hover or drop-reorder glow: a soft accent halo behind the icon.
+                if !root.panel && !is-drop-slot && !is-spacer: Rectangle {
+                    x: -5px;
+                    y: root.icon-size - s - 5px;
+                    width: s + 10px;
+                    height: s + 10px;
+                    border-radius: (s + 10px) * 0.3;
+                    background: Theme.accent.transparentize(is-drop-moving ? (Theme.dark ? 0.72 : 0.78) : (Theme.dark ? 0.8 : 0.84));
+                    border-width: is-drop-moving ? 1.5px : 1px;
+                    border-color: Theme.accent.transparentize(is-drop-moving ? 0.25 : 0.6);
+                    drop-shadow-blur: is-drop-moving ? 18px : 14px;
+                    drop-shadow-color: Theme.accent.transparentize(is-drop-moving ? 0.42 : 0.55);
+                    opacity: (item-ta.has-hover || is-drop-moving) ? 1 : 0;
+                    animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+                    animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
+                }
+                if !is-drop-slot && !is-spacer && app.icon.width > 0: Image {
+                    width: sz;
+                    height: sz;
+                    x: (s - sz) / 2;
+                    y: root.icon-size - sz;
+                    source: app.icon;
+                    image-fit: contain;
+                }
+                if !is-drop-slot && !is-spacer && app.icon.width == 0: AppTile {
+                    width: sz;
+                    height: sz;
+                    x: (s - sz) / 2;
+                    y: root.icon-size - sz;
+                    glyph: app.glyph;
+                    color-a: app.color-a;
+                    color-b: app.color-b;
+                }
+                // Unread messages: a red counter on the icon's top right corner.
+                if app.badge > 0 && !is-drop-slot && !is-spacer: Rectangle {
+                    private property <length> h: root.panel ? 15px : max(16px, s * 0.34);
+                    height: h;
+                    width: max(h, count.preferred-width + h * 0.6);
+                    x: (s + sz) / 2 - self.width * 0.72;
+                    y: root.icon-size - sz - h * 0.28;
+                    border-radius: h / 2;
+                    background: @linear-gradient(160deg, #FF5A63 0%, #E11D48 100%);
+                    border-width: 1.5px;
+                    border-color: Theme.dark ? #0F172AE6 : #FFFFFFF2;
+                    drop-shadow-blur: 8px;
+                    drop-shadow-offset-y: 1px;
+                    drop-shadow-color: #E11D4873;
+                    count := Text {
+                        text: app.badge > 99 ? "99+" : "\{app.badge}";
+                        color: #FFFFFF;
+                        font-size: h * 0.6;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                if is-drop-slot: Rectangle {
+                    width: sz;
+                    height: sz;
+                    x: (s - sz) / 2;
+                    y: root.icon-size - sz;
+                    border-radius: sz * 0.26;
+                    background: @linear-gradient(180deg,
+                        Theme.accent.transparentize(Theme.dark ? 0.72 : 0.78) 0%,
+                        Theme.accent.transparentize(Theme.dark ? 0.86 : 0.90) 100%);
+                    border-width: 1.8px;
+                    border-color: Theme.accent.transparentize(Theme.dark ? 0.18 : 0.22);
+                    drop-shadow-blur: 18px;
+                    drop-shadow-color: Theme.accent.transparentize(Theme.dark ? 0.42 : 0.50);
+                    Rectangle {
+                        x: 2px;
+                        y: 2px;
+                        width: max(0px, parent.width - 4px);
+                        height: max(0px, parent.height - 4px);
+                        border-radius: max(0px, parent.border-radius - 2px);
+                        border-width: 1px;
+                        border-color: Theme.dark ? #FFFFFF28 : #FFFFFF80;
+                        background: transparent;
+                    }
+                    Image {
+                        source: Icons.plus;
+                        width: sz * 0.34;
+                        height: sz * 0.34;
+                        colorize: Theme.accent;
+                    }
+                }
+            }
+            // Running indicator (wider for the focused app); several windows show one dot each.
+            // «Панель»: a line under the tile, long and coloured for the active program.
+            if root.panel && app.running: Rectangle {
+                y: root.icon-size + 5px;
+                x: (parent.width - self.width) / 2;
+                width: app.focused ? 16px : 6px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: app.urgent ? Theme.warn : app.focused ? Theme.accent : Theme.text-faint;
+                animate width, background { duration: Theme.normal; easing: ease-out; }
+            }
+            if !root.panel && app.running && app.windows <= 1: Rectangle {
+                y: root.icon-size + 4px;
+                x: (parent.width - self.width) / 2;
+                width: app.focused ? 14px : 5px;
+                height: 4px;
+                border-radius: 2px;
+                background: app.urgent ? Theme.warn : app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
+                animate width, background { duration: Theme.normal; }
+            }
+            if !root.panel && app.running && app.windows > 1: Rectangle {
+                property <int> n: min(app.windows, 4);
+                y: root.icon-size + 4px;
+                width: self.n * 5px + (self.n - 1) * 3px;
+                x: (parent.width - self.width) / 2;
+                height: 4px;
+                for d in self.n: Rectangle {
+                    x: d * 8px;
+                    width: 5px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: app.urgent ? Theme.warn : app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
+                    animate background { duration: Theme.normal; }
+                }
+            }
+            item-ta := TouchArea {
+                enabled: !root.vertical && !is-drop-slot && !is-spacer && (slot.seen > 0.35 || root.drag-id == app.id);
+                x: -root.gap / 2;
+                y: root.icon-size - s - app.bounce;
+                width: parent.width + root.gap;
+                height: s + app.bounce + root.pad + 16px;
+                changed has-hover => {
+                    if root.menu-app-id == app.id { root.menu-app-id = ""; }
+                    if self.has-hover {
+                        root.hovered-app-id = app.id;
+                    } else if root.hovered-app-id == app.id {
+                        root.hovered-app-id = "";
+                    }
+                }
+                clicked => {
+                    if root.drag-id == "" && !root.suppress-click { root.launch(app.id); }
+                }
+                moved => {
+                    if self.pressed {
+                        if !root.aside && root.drag-id == "" && (abs(self.mouse-x - root.press-x) > 10px || abs(self.mouse-y - root.press-y) > 10px) {
+                            root.drag-id = app.id;
+                        }
+                        if root.drag-id == app.id {
+                            root.drag-move(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                }
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.suppress-click = false;
+                        root.press-x = self.mouse-x;
+                        root.press-y = self.mouse-y;
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.drag-id == app.id {
+                        root.suppress-click = true;
+                        root.drag-end(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        root.drag-id = "";
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                        root.menu-app-id = app.id;
+                        root.context(app.id, self.absolute-position.x + self.width / 2, self.absolute-position.y);
+                    }
+                }
+            }
+            if item-ta.has-hover && !is-drop-slot && !is-spacer && root.preview-app-id != app.id && root.menu-app-id != app.id && app.title != "": Rectangle {
+                y: root.icon-size - s - app.bounce - 40px;
+                private property <length> left: parent.absolute-position.x;
+                x: root.window-width <= 0px ? (parent.width - self.width) / 2
+                    : max(6px - self.left, min(root.window-width - 6px - self.width - self.left, (parent.width - self.width) / 2));
+                width: tip.preferred-width + 22px;
+                height: 28px;
+                border-radius: 9px;
+                background: Theme.dark ? #0B1222F0 : #FFFFFFF2;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #00000040;
+                tip := Text { text: app.title; color: Theme.text; font-size: Theme.font-s; font-weight: 600; }
+            }
+          }
+        }
+        // Status area after a divider (top bar off).
+        hstat := Rectangle {
+            width: root.status && !root.panel && hst.width > 0px ? hst.width + root.gap * 1.5 + 1px : 0px;
+            visible: root.status && !root.panel && hst.width > 0px;
+            // It does not scroll with the icons.
+            private property <length> back: root.overfull ? root.zone-start + root.view - row.x - self.x : 0px;
+            Rectangle {
+                x: hstat.back + root.gap / 2;
+                y: 6px;
+                width: 1px;
+                height: parent.height - 12px;
+                background: Theme.dark ? #FFFFFF26 : #0F172A1F;
+            }
+            hst := DockStatus {
+                opacity: root.status-reveal;
+                aside: root.aside;
+                x: hstat.back + root.gap + 1px;
+                height: parent.height;
+                thickness: root.icon-size;
+                tray: root.tray;
+                calendar-open: root.calendar-open;
+                control-open: root.control-open;
+                power-open: root.power-open;
+                toggle-calendar => { root.toggle-calendar(); }
+                toggle-control => { root.toggle-control(); }
+                power-menu => { root.power-menu(); }
+                stop-recording => { root.stop-recording(); }
+                end-help => { root.end-help(); }
+                open-game-bar => { root.open-game-bar(); }
+                switch-layout => { root.switch-layout(); }
+                tray-click(k, b, x, y) => { root.tray-click(k, b, x, y); }
+                tray-scroll(k, d) => { root.tray-scroll(k, d); }
+            }
+        }
+    }
+
+    col := VerticalLayout {
+        visible: root.vertical;
+        y: root.overfull
+            ? root.zone-start - root.scroll - max(0px, self.preferred-height - vstat.height - root.content) * root.grow-left
+            : (parent.height - self.preferred-height) / 2;
+        height: self.preferred-height;
+        x: root.position == 1 ? (root.pad + 6px) : (parent.width - root.icon-size - root.pad - 6px);
+        width: root.icon-size;
+        spacing: 0px;
+        for app[i] in root.apps: vslot := Rectangle {
+            private property <length> s: root.size-of(i);
+            animate s { duration: Theme.animations ? 90ms : 0ms; }
+            private property <bool> stays: root.lead > 0px && i == 0;
+            private property <float> seen: vslot.stays ? 1 : root.seen-at(col.y + vslot.y + vslot.height / 2 - root.zone-start);
+            height: (s + root.gap) * (1 - app.shrink);
+          Rectangle {
+            y: (parent.height - s) / 2 + (vslot.stays ? root.zone-start - col.y - vslot.y : 0px);
+            height: s;
+            visible: vslot.seen > 0 || root.drag-id == app.id;
+            opacity: (1 - app.fade) * root.reveal * vslot.seen;
+            private property <bool> is-drop-slot: app.drop-kind == 1 || app.id == "__favor_drop__";
+            private property <bool> is-spacer: app.drop-kind == 2;
+            private property <bool> is-drop-moving: app.drop-kind == 3;
+            private property <length> sz: s * (1 + app.scale-delta) * (0.7 + 0.3 * vslot.seen);
+            Rectangle {
+                x: root.position == 1 ? app.bounce : -app.bounce;
+                width: parent.width;
+                height: parent.height;
+                opacity: root.drag-id == app.id ? 0.35 : 1;
+                animate opacity { duration: Theme.fast; }
+                // The program asks for attention: a warm light behind the icon.
+                if app.urgent && !is-drop-slot && !is-spacer: Rectangle {
+                    x: (root.position == 1 ? 0px : (root.icon-size - s)) - 6px;
+                    y: -6px;
+                    width: s + 12px;
+                    height: s + 12px;
+                    border-radius: (s + 12px) * 0.3;
+                    background: @linear-gradient(160deg, Theme.warn.transparentize(0.45) 0%, Theme.warn.transparentize(0.78) 100%);
+                    border-width: 1.5px;
+                    border-color: Theme.warn.transparentize(0.15);
+                    drop-shadow-blur: 20px;
+                    drop-shadow-color: Theme.warn.transparentize(0.3);
+                }
+                if !is-drop-slot && !is-spacer: Rectangle {
+                    x: (root.position == 1 ? 0px : (root.icon-size - s)) - 5px;
+                    y: -5px;
+                    width: s + 10px;
+                    height: s + 10px;
+                    border-radius: (s + 10px) * 0.3;
+                    background: Theme.accent.transparentize(is-drop-moving ? (Theme.dark ? 0.72 : 0.78) : (Theme.dark ? 0.8 : 0.84));
+                    border-width: is-drop-moving ? 1.5px : 1px;
+                    border-color: Theme.accent.transparentize(is-drop-moving ? 0.25 : 0.6);
+                    drop-shadow-blur: is-drop-moving ? 18px : 14px;
+                    drop-shadow-color: Theme.accent.transparentize(is-drop-moving ? 0.42 : 0.55);
+                    opacity: (vitem-ta.has-hover || is-drop-moving) ? 1 : 0;
+                    animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+                    animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
+                }
+                if !is-drop-slot && !is-spacer && app.icon.width > 0: Image {
+                    width: sz;
+                    height: sz;
+                    x: root.position == 1 ? 0px : (root.icon-size - sz);
+                    y: (s - sz) / 2;
+                    source: app.icon;
+                    image-fit: contain;
+                }
+                if !is-drop-slot && !is-spacer && app.icon.width == 0: AppTile {
+                    width: sz;
+                    height: sz;
+                    x: root.position == 1 ? 0px : (root.icon-size - sz);
+                    y: (s - sz) / 2;
+                    glyph: app.glyph;
+                    color-a: app.color-a;
+                    color-b: app.color-b;
+                }
+                // Unread messages: a red counter on the icon's top right corner.
+                if app.badge > 0 && !is-drop-slot && !is-spacer: Rectangle {
+                    private property <length> h: root.panel ? 15px : max(16px, s * 0.34);
+                    height: h;
+                    width: max(h, count2.preferred-width + h * 0.6);
+                    x: (s + sz) / 2 - self.width * 0.72;
+                    y: root.icon-size - sz - h * 0.28;
+                    border-radius: h / 2;
+                    background: @linear-gradient(160deg, #FF5A63 0%, #E11D48 100%);
+                    border-width: 1.5px;
+                    border-color: Theme.dark ? #0F172AE6 : #FFFFFFF2;
+                    drop-shadow-blur: 8px;
+                    drop-shadow-offset-y: 1px;
+                    drop-shadow-color: #E11D4873;
+                    count2 := Text {
+                        text: app.badge > 99 ? "99+" : "\{app.badge}";
+                        color: #FFFFFF;
+                        font-size: h * 0.6;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                if is-drop-slot: Rectangle {
+                    width: sz;
+                    height: sz;
+                    x: root.position == 1 ? ((s - sz) / 2) : (root.icon-size - sz - (s - sz) / 2);
+                    y: (s - sz) / 2;
+                    border-radius: sz * 0.26;
+                    background: @linear-gradient(180deg,
+                        Theme.accent.transparentize(Theme.dark ? 0.72 : 0.78) 0%,
+                        Theme.accent.transparentize(Theme.dark ? 0.86 : 0.90) 100%);
+                    border-width: 1.8px;
+                    border-color: Theme.accent.transparentize(Theme.dark ? 0.18 : 0.22);
+                    drop-shadow-blur: 18px;
+                    drop-shadow-color: Theme.accent.transparentize(Theme.dark ? 0.42 : 0.50);
+                    Rectangle {
+                        x: 2px;
+                        y: 2px;
+                        width: max(0px, parent.width - 4px);
+                        height: max(0px, parent.height - 4px);
+                        border-radius: max(0px, parent.border-radius - 2px);
+                        border-width: 1px;
+                        border-color: Theme.dark ? #FFFFFF28 : #FFFFFF80;
+                        background: transparent;
+                    }
+                    Image {
+                        source: Icons.plus;
+                        width: sz * 0.34;
+                        height: sz * 0.34;
+                        colorize: Theme.accent;
+                    }
+                }
+            }
+            if app.running && app.windows <= 1: Rectangle {
+                x: root.position == 1 ? -8px : (root.icon-size + 4px);
+                y: (parent.height - self.height) / 2;
+                width: 4px;
+                height: app.focused ? 14px : 5px;
+                border-radius: 2px;
+                background: app.urgent ? Theme.warn : app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
+                animate height, background { duration: Theme.normal; }
+            }
+            if app.running && app.windows > 1: Rectangle {
+                property <int> n: min(app.windows, 4);
+                x: root.position == 1 ? -8px : (root.icon-size + 4px);
+                height: self.n * 5px + (self.n - 1) * 3px;
+                y: (parent.height - self.height) / 2;
+                width: 4px;
+                for d in self.n: Rectangle {
+                    y: d * 8px;
+                    width: 4px;
+                    height: 5px;
+                    border-radius: 2px;
+                    background: app.urgent ? Theme.warn : app.focused ? Theme.accent : Theme.accent.transparentize(0.45);
+                    animate background { duration: Theme.normal; }
+                }
+            }
+            vitem-ta := TouchArea {
+                enabled: root.vertical && !is-drop-slot && !is-spacer && (vslot.seen > 0.35 || root.drag-id == app.id);
+                x: root.position == 1 ? -(root.pad + 16px) : (root.icon-size - s - app.bounce);
+                y: -root.gap / 2;
+                width: s + app.bounce + root.pad + 16px;
+                height: parent.height + root.gap;
+                changed has-hover => {
+                    if root.menu-app-id == app.id { root.menu-app-id = ""; }
+                    if self.has-hover {
+                        root.hovered-app-id = app.id;
+                    } else if root.hovered-app-id == app.id {
+                        root.hovered-app-id = "";
+                    }
+                }
+                clicked => {
+                    if root.drag-id == "" && !root.suppress-click { root.launch(app.id); }
+                }
+                moved => {
+                    if self.pressed {
+                        if !root.aside && root.drag-id == "" && (abs(self.mouse-x - root.press-x) > 10px || abs(self.mouse-y - root.press-y) > 10px) {
+                            root.drag-id = app.id;
+                        }
+                        if root.drag-id == app.id {
+                            root.drag-move(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                }
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.suppress-click = false;
+                        root.press-x = self.mouse-x;
+                        root.press-y = self.mouse-y;
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.drag-id == app.id {
+                        root.suppress-click = true;
+                        root.drag-end(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        root.drag-id = "";
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                        root.menu-app-id = app.id;
+                        root.context(
+                            app.id,
+                            root.position == 1 ? (self.absolute-position.x + self.width) : self.absolute-position.x,
+                            self.absolute-position.y + self.height / 2,
+                        );
+                    }
+                }
+            }
+            if vitem-ta.has-hover && !is-drop-slot && !is-spacer && root.preview-app-id != app.id && root.menu-app-id != app.id && app.title != "": Rectangle {
+                y: (parent.height - self.height) / 2;
+                x: root.position == 1 ? (s + app.bounce + 12px) : (root.icon-size - s - app.bounce - self.width - 12px);
+                width: vtip.preferred-width + 22px;
+                height: 28px;
+                border-radius: 9px;
+                background: Theme.dark ? #0B1222F0 : #FFFFFFF2;
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #00000040;
+                vtip := Text { text: app.title; color: Theme.text; font-size: Theme.font-s; font-weight: 600; }
+            }
+          }
+        }
+        vstat := Rectangle {
+            height: root.status && vst.height > 0px ? vst.height + root.gap * 1.5 + 1px : 0px;
+            visible: root.status && vst.height > 0px;
+            private property <length> back: root.overfull ? root.zone-start + root.view - col.y - self.y : 0px;
+            Rectangle {
+                y: vstat.back + root.gap / 2;
+                x: 6px;
+                height: 1px;
+                width: parent.width - 12px;
+                background: Theme.dark ? #FFFFFF26 : #0F172A1F;
+            }
+            vst := DockStatus {
+                opacity: root.status-reveal;
+                aside: root.aside;
+                y: vstat.back + root.gap + 1px;
+                vertical: true;
+                width: parent.width;
+                thickness: root.icon-size;
+                tray: root.tray;
+                calendar-open: root.calendar-open;
+                control-open: root.control-open;
+                power-open: root.power-open;
+                toggle-calendar => { root.toggle-calendar(); }
+                toggle-control => { root.toggle-control(); }
+                power-menu => { root.power-menu(); }
+                stop-recording => { root.stop-recording(); }
+                end-help => { root.end-help(); }
+                open-game-bar => { root.open-game-bar(); }
+                switch-layout => { root.switch-layout(); }
+                tray-click(k, b, x, y) => { root.tray-click(k, b, x, y); }
+                tray-scroll(k, d) => { root.tray-scroll(k, d); }
+            }
+        }
+    }
+
+    // More icons that way.
+    if root.overfull: MoreMark {
+        opacity: root.scroll > 4px ? root.reveal : 0;
+        source: root.vertical ? Icons.chevron-up : Icons.chevron-left;
+        x: root.vertical ? col.x + (root.icon-size - self.width) / 2 : root.zone-start + root.lead - self.width / 2;
+        y: root.vertical ? root.zone-start + root.lead - self.height / 2 : row.y + (root.icon-size - self.height) / 2;
+    }
+    if root.overfull: MoreMark {
+        opacity: root.scroll < root.scroll-max - 4px ? root.reveal : 0;
+        source: root.vertical ? Icons.chevron-down : Icons.chevron-right;
+        x: root.vertical ? col.x + (root.icon-size - self.width) / 2 : root.zone-start + root.view - self.width / 2;
+        y: root.vertical ? root.zone-start + root.view - self.height / 2 : row.y + (root.icon-size - self.height) / 2;
+    }
+
+    // «Панель»: the status area at the right edge of the bar.
+    pst := DockStatus {
+        visible: root.status && root.panel;
+        opacity: root.status-reveal;
+        aside: root.aside;
+        x: parent.width - self.width - 10px;
+        y: 0px;
+        thickness: root.panel-h;
+        tray: root.tray;
+        calendar-open: root.calendar-open;
+        control-open: root.control-open;
+        power-open: root.power-open;
+        toggle-calendar => { root.toggle-calendar(); }
+        toggle-control => { root.toggle-control(); }
+        power-menu => { root.power-menu(); }
+        stop-recording => { root.stop-recording(); }
+        end-help => { root.end-help(); }
+        open-game-bar => { root.open-game-bar(); }
+        switch-layout => { root.switch-layout(); }
+        tray-click(k, b, x, y) => { root.tray-click(k, b, x, y); }
+        tray-scroll(k, d) => { root.tray-scroll(k, d); }
+    }
+}

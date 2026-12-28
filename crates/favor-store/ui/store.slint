@@ -1,0 +1,657 @@
+// FavorOS Store: Flathub apps through Flatpak. Source strings are English; ru/uk in po/.
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Spinner, GlassBackdrop, ScrollBar, BottomBar } from "@favor";
+import { OwnApp, Hero, Shot, Shots } from "own.slint";
+export { Theme, OwnApp }
+
+export struct AppCard {
+    id: string,
+    name: string,
+    summary: string,
+    developer: string,
+    icon: image,
+    verified: bool,
+    installed: bool,
+    update: bool,
+    queued: bool,
+}
+
+export struct AppDetail {
+    id: string,
+    /// The name the program has in its own system.
+    package: string,
+    name: string,
+    summary: string,
+    description: string,
+    developer: string,
+    license: string,
+    version: string,
+    size: string,
+    icon: image,
+    verified: bool,
+    installed: bool,
+    update: bool,
+    is-win: bool,
+    is-android: bool,
+    /// Made by FavorOS, from our own server.
+    is-own: bool,
+    site: bool,
+    /// Part of the system: opens, but is not removed here.
+    builtin: bool,
+}
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <bool> selected;
+    in property <int> badge;
+    callback clicked();
+    height: Theme.tall(36px, 48px);
+    border-radius: Theme.radius-m;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Image { source: root.icon; width: Theme.icon-l; height: Theme.icon-l; y: (parent.height - self.height) / 2; colorize: root.selected ? Theme.accent : Theme.text-dim; }
+        Text { text: root.title; color: Theme.text; vertical-alignment: center; font-weight: root.selected ? 600 : 400; horizontal-stretch: 1; overflow: elide; }
+        if root.badge > 0: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: max(20px, bt.preferred-width + 10px);
+            height: 20px;
+            border-radius: 10px;
+            background: Theme.accent;
+            bt := Text { text: root.badge; color: Theme.text-on-accent; font-size: Theme.font-xs; font-weight: 700; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component AppIcon inherits Rectangle {
+    in property <image> source;
+    in property <string> name;
+    border-radius: self.width * 0.22;
+    clip: true;
+    background: source.width > 0 ? transparent : @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+    if root.source.width > 0: Image { width: parent.width; height: parent.height; source: root.source; image-fit: contain; }
+    if root.source.width == 0: Image { source: Icons.apps; width: parent.width * 0.5; height: self.width; colorize: #FFFFFF; }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: Theme.tall(32px, 40px);
+    width: ct.preferred-width + 28px;
+    border-radius: self.height / 2;
+    background: root.selected ? Theme.accent : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: root.selected ? 0px : 1px;
+    border-color: Theme.border;
+    animate background { duration: Theme.fast; }
+    ct := Text {
+        text: root.text;
+        color: root.selected ? Theme.text-on-accent : Theme.text;
+        font-size: Theme.font-s;
+        font-weight: root.selected ? 600 : 400;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Card inherits Rectangle {
+    in property <AppCard> app;
+    in property <bool> busy;
+    callback open();
+    callback install();
+    callback launch();
+    height: 108px;
+    border-radius: Theme.radius-l;
+    background: ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    animate background { duration: Theme.fast; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    HorizontalLayout {
+        padding: Theme.narrow ? 12px : 14px;
+        spacing: Theme.narrow ? 12px : 14px;
+        AppIcon { width: Theme.narrow ? 54px : 64px; height: self.width; y: (parent.height - self.height) / 2; source: root.app.icon; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 6px;
+                Text { text: root.app.name; color: Theme.text; font-size: Theme.font-m; font-weight: 700; overflow: elide; }
+                if root.app.verified: Image { source: Icons.check; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.accent; y: (parent.height - self.height) / 2; }
+            }
+            Text { text: root.app.summary; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; wrap: word-wrap; max-height: 32px; }
+            Text { text: root.app.developer; color: Theme.text-faint; font-size: Theme.font-xs; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.busy: Spinner { }
+            if !root.busy && root.app.queued: Text { text: @tr("Queued"); color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; }
+            if !root.busy && !root.app.queued && !root.app.installed: Button { text: @tr("Install"); kind: ButtonKind.primary; clicked => { root.install(); } }
+            if !root.busy && !root.app.queued && root.app.installed && root.app.update: Button { text: @tr("Update"); kind: ButtonKind.primary; clicked => { root.install(); } }
+            if !root.busy && root.app.installed && !root.app.update: Button { text: @tr("Open"); clicked => { root.launch(); } }
+        }
+    }
+}
+
+export component StoreWindow inherits Window {
+    title: @tr("App Store");
+    // Size units in the UI language (free space), as in Files.
+    out property <string> t-unit-b: @tr("B");
+    out property <string> t-unit-kb: @tr("KB");
+    out property <string> t-unit-mb: @tr("MB");
+    out property <string> t-unit-gb: @tr("GB");
+    out property <string> t-unit-tb: @tr("TB");
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 320px;
+    min-height: 420px;
+    background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <int> section: 12;   // 0..7 Flathub sections, 8 Windows apps, 9 Android apps, 10 installed, 11 updates, 12 our own
+    // Our own programs, shown first. Without them (first start without a network) there is no such place.
+    in property <[OwnApp]> own;
+    in property <bool> has-own: true;
+    in property <[image]> detail-shots;
+    property <string> own-title: @tr("By FavorOS");
+    in-out property <string> query;
+    in property <[AppCard]> apps;
+    in property <bool> loading;
+    // 0 ok, 1 no flatpak, 2 no catalogue yet (refreshing), 3 refresh failed, 4 RAM disk (live system)
+    in property <int> notice;
+    in property <string> notice-detail;
+    in property <string> free-space;
+    in property <int> updates-count;
+    in property <string> busy-id;
+    in property <float> busy-progress;  // 0..1, negative = indeterminate
+    in property <string> busy-text;
+    // The open app waits in the install queue (installs run one after another).
+    in property <bool> detail-queued;
+    in property <string> error;
+    in-out property <bool> detail-open;
+    // Scroll position of the app list (restored when coming back from an app page).
+    in-out property <length> list-scroll;
+    in property <AppDetail> detail;
+
+    callback search(string);
+    callback open-site(string);
+    callback select-section(int);
+    callback open-app(string);
+    callback install(string);
+    callback remove(string);
+    callback launch(string);
+    callback update-all();
+    callback refresh();
+
+    // Android: 0 ready, 1 the catalogue is on its way, 2 it could not be downloaded.
+    in property <int> android-notice;
+    in property <string> android-error;
+    in property <float> android-progress;
+    // Android is not on the drive yet: it comes with the first program.
+    in property <bool> android-missing;
+    in-out property <int> android-part;
+    callback select-android-part(int);
+    callback load-android();
+
+    private property <[{icon: image, title: string}]> sections: [
+        { icon: Icons.star, title: @tr("Explore") },
+        { icon: Icons.globe, title: @tr("Internet") },
+        { icon: Icons.gamepad, title: @tr("Games") },
+        { icon: Icons.palette, title: @tr("Graphics and photo") },
+        { icon: Icons.music, title: @tr("Music and video") },
+        { icon: Icons.file-text, title: @tr("Office") },
+        { icon: Icons.terminal, title: @tr("Developer tools") },
+        { icon: Icons.settings, title: @tr("Utilities") },
+        { icon: Icons.grid, title: @tr("Windows apps") },
+        { icon: Icons.phone, title: @tr("Android apps") },
+    ];
+
+    function go(section: int) {
+        root.query = "";
+        root.detail-open = false;
+        root.list-scroll = 0;
+        root.section = section;
+        root.select-section(section);
+    }
+
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height - bar.room;
+        // Sidebar
+        if !Theme.narrow: Rectangle {
+            width: Theme.wide(240px, 264px);
+            background: Theme.surface;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-bottom: 10px;
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 10px;
+                        background: @linear-gradient(160deg, #22D3EE 0%, #6366F1 100%);
+                        Image { source: Icons.store; width: Theme.icon-l; height: Theme.icon-l; colorize: #FFFFFF; }
+                    }
+                    Text { text: @tr("App Store"); color: Theme.text; font-size: min(Theme.font-m, (Theme.wide(240px, 264px) - 74px) / (0.62 * max(1, self.text.character-count))); font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+                SearchField {
+                    placeholder: @tr("Search programs");
+                    text <=> root.query;
+                    edited(t) => { root.detail-open = false; root.list-scroll = 0; root.search(t); }
+                }
+                // A low window scrolls the sections; what is free stays in sight.
+                Flickable {
+                    mouse-drag-pan-enabled: Theme.touch;
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: places.preferred-height;
+                    places := VerticalLayout {
+                        spacing: Theme.sized(4px, 0px);
+                        alignment: start;
+                        if root.has-own: NavItem {
+                            icon: Icons.star-full;
+                            title: root.own-title;
+                            selected: root.section == 12 && root.query == "" && !root.detail-open;
+                            clicked => { root.go(12); }
+                        }
+                        for s[i] in root.sections: NavItem {
+                            icon: s.icon;
+                            title: s.title;
+                            selected: root.section == i && root.query == "" && !root.detail-open;
+                            clicked => { root.go(i); }
+                        }
+                        Rectangle { height: 10px; }
+                        NavItem {
+                            icon: Icons.download;
+                            title: @tr("Installed");
+                            selected: root.section == 10 && root.query == "" && !root.detail-open;
+                            clicked => { root.go(10); }
+                        }
+                        NavItem {
+                            icon: Icons.update;
+                            title: @tr("Updates");
+                            badge: root.updates-count;
+                            selected: root.section == 11 && root.query == "" && !root.detail-open;
+                            clicked => { root.go(11); }
+                        }
+                    }
+                }
+                if root.free-space != "": Text {
+                    text: @tr("Free space: {}", root.free-space);
+                    color: Theme.text-faint;
+                    font-size: Theme.font-xs;
+                }
+            }
+        }
+        // Content
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: Theme.narrow ? 14px : 24px;
+            padding-bottom: Theme.narrow ? 0px : 24px;
+            spacing: Theme.narrow ? 12px : 16px;
+            if Theme.narrow && !root.detail-open: SearchField {
+                placeholder: @tr("Search programs");
+                text <=> root.query;
+                edited(t) => { root.list-scroll = 0; root.search(t); }
+            }
+            if Theme.narrow && !root.detail-open && (root.section < 10 || root.section == 12) && root.query == "": Flickable {
+                height: parts.preferred-height;
+                content-width: parts.preferred-width;
+                content-height: self.height;
+                parts := HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    if root.has-own: Chip { text: root.own-title; selected: root.section == 12; clicked => { root.go(12); } }
+                    for s[i] in root.sections: Chip { text: s.title; selected: root.section == i; clicked => { root.go(i); } }
+                }
+            }
+            // Notices
+            if root.notice != 0: Rectangle {
+                border-radius: Theme.radius-l;
+                background: root.notice == 2 ? Theme.accent-soft : Theme.warn.transparentize(0.85);
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    if root.notice == 2: Spinner { y: (parent.height - self.height) / 2; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.notice == 1 ? @tr("Flatpak is not installed in this system.")
+                                : root.notice == 2 ? @tr("Downloading the Flathub catalogue…")
+                                : root.notice == 3 ? @tr("Could not download the Flathub catalogue. Check the internet connection.")
+                                : @tr("FavorOS is running from the USB drive: apps are kept in memory and big ones will not fit. Install FavorOS to use the store fully.");
+                            color: Theme.text;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        if root.notice-detail != "": Caption { text: root.notice-detail; }
+                    }
+                    if root.notice == 3: Button { text: @tr("Try again"); clicked => { root.refresh(); } }
+                }
+            }
+            if root.error != "": Rectangle {
+                border-radius: Theme.radius-l;
+                background: Theme.danger.transparentize(0.85);
+                HorizontalLayout {
+                    padding: 14px;
+                    Text { text: root.error; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+            }
+            // Detail page
+            if root.detail-open: Flickable {
+                mouse-drag-pan-enabled: Theme.touch;
+                vertical-stretch: 1;
+                content-width: self.width;
+                content-height: det.preferred-height;
+                det := VerticalLayout {
+                    width: parent.width;
+                    spacing: 18px;
+                    alignment: start;
+                    HorizontalLayout {
+                        alignment: start;
+                        Button { text: @tr("Back"); icon: Icons.chevron-left; kind: ButtonKind.flat; clicked => { root.detail-open = false; } }
+                    }
+                    GridLayout {
+                        spacing: Theme.narrow ? 14px : 20px;
+                        AppIcon { row: 0; col: 0; width: Theme.narrow ? 76px : 112px; height: self.width; source: root.detail.icon; }
+                        VerticalLayout {
+                            row: 0;
+                            col: 1;
+                            alignment: center;
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: root.detail.name; color: Theme.text; font-size: Theme.narrow ? Theme.font-h : Theme.font-d; font-weight: 750; wrap: root.detail.name.character-count > (Theme.text-scale > 1.15 ? 12 : 20) ? char-wrap : word-wrap; }
+                                if root.detail.verified: Image { source: Icons.check; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.accent; y: (parent.height - self.height) / 2; }
+                            }
+                            Text { text: root.detail.developer; color: Theme.accent; font-weight: 600; }
+                            Text { text: root.detail.summary; color: Theme.text-dim; wrap: word-wrap; }
+                        }
+                        VerticalLayout {
+                            row: Theme.narrow ? 1 : 0;
+                            col: Theme.narrow ? 0 : 2;
+                            colspan: Theme.narrow ? 2 : 1;
+                            alignment: center;
+                            spacing: 8px;
+                            width: Theme.narrow ? root.width - 28px : 200px;
+                            if root.busy-id == root.detail.id: VerticalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: Theme.surface-press;
+                                    clip: true;
+                                    Rectangle {
+                                        x: root.busy-progress < 0 ? (parent.width - self.width) * (0.5 + 0.5 * sin(animation-tick() * 360deg / 1.4s)) : 0;
+                                        width: root.busy-progress < 0 ? parent.width * 0.3 : parent.width * root.busy-progress;
+                                        border-radius: 4px;
+                                        background: Theme.accent;
+                                        animate width { duration: Theme.normal; }
+                                    }
+                                }
+                                Text { text: root.busy-text; color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; wrap: word-wrap; }
+                            }
+                            if root.busy-id != root.detail.id && root.detail-queued: Button {
+                                text: @tr("Queued");
+                                enabled: false;
+                            }
+                            if root.busy-id != root.detail.id && !root.detail-queued && !root.detail.installed: Button {
+                                text: @tr("Install");
+                                kind: ButtonKind.primary;
+                                clicked => { root.install(root.detail.id); }
+                            }
+                            if root.busy-id != root.detail.id && root.detail.installed: Button { text: @tr("Open"); kind: ButtonKind.primary; clicked => { root.launch(root.detail.id); } }
+                            if root.busy-id != root.detail.id && root.detail.installed && root.detail.update: Button { text: @tr("Update"); enabled: root.busy-id == ""; clicked => { root.install(root.detail.id); } }
+                            if root.busy-id != root.detail.id && root.detail.installed && !root.detail.builtin: Button { text: @tr("Remove"); kind: ButtonKind.flat; enabled: root.busy-id == ""; clicked => { root.remove(root.detail.id); } }
+                            if root.detail.site: Button { text: @tr("Website"); kind: ButtonKind.flat; clicked => { root.open-site(root.detail.id); } }
+                        }
+                    }
+                    if root.detail-shots.length > 0: Flickable {
+                        height: Theme.narrow ? 190px : 270px;
+                        content-width: pictures.preferred-width;
+                        content-height: self.height;
+                        pictures := HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            for p in root.detail-shots: Shot { source: p; height: Theme.narrow ? 190px : 270px; width: self.height * p.width / max(1, p.height); }
+                        }
+                    }
+                    FlexboxLayout {
+                        // The gaps are inside: a fact that is not known leaves none.
+                        for f in [
+                            { k: @tr("Version"), v: root.detail.version },
+                            { k: @tr("License"), v: root.detail.license },
+                            { k: @tr("Size"), v: root.detail.size },
+                            { k: "ID", v: root.detail.package },
+                        ]: Rectangle {
+                            visible: f.v != "";
+                            width: self.visible ? min(root.width - 28px, max(130px, fv.preferred-width + 28px) + 10px) : 0px;
+                            height: self.visible ? Theme.tall(58px, 58px) + 10px : 0px;
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: max(0px, parent.width - 10px);
+                                height: max(0px, parent.height - 10px);
+                                border-radius: Theme.radius-m;
+                                background: Theme.surface-2;
+                            }
+                            VerticalLayout {
+                                x: 0px;
+                                y: 0px;
+                                width: max(0px, parent.width - 10px);
+                                height: max(0px, parent.height - 10px);
+                                padding: 10px;
+                                padding-left: 14px;
+                                spacing: 2px;
+                                Text { text: f.k; color: Theme.text-faint; font-size: Theme.font-xs; }
+                                fv := Text { text: f.v; color: Theme.text; font-weight: 600; overflow: elide; }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        border-radius: Theme.radius-l;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 18px;
+                            Text { text: root.detail.description != "" ? root.detail.description : root.detail.summary; color: Theme.text; wrap: word-wrap; }
+                        }
+                    }
+                    Caption {
+                        text: root.detail.is-own
+                            ? @tr("Made for FavorOS: installed from our server and updated there, separately from the system.")
+                            : root.detail.is-win
+                            ? @tr("Windows programs run through the FavorOS compatibility layer.")
+                            : root.detail.is-android
+                            ? @tr("Android programs come from F-Droid and open in windows of their own, like the others.")
+                            : @tr("Apps from Flathub run in a sandbox and are updated separately from FavorOS.");
+                    }
+                }
+            }
+            // Lists
+            if !root.detail-open: VerticalLayout {
+                spacing: 14px;
+                vertical-stretch: 1;
+                if !Theme.narrow || root.section == 10 || root.section == 11 || root.query != "" || (root.loading && root.section != 12): HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.query != "" ? @tr("Results for “{}”", root.query)
+                            : root.section == 10 ? @tr("Installed")
+                            : root.section == 11 ? @tr("Updates")
+                            : root.section == 12 ? root.own-title
+                            : root.sections[root.section].title;
+                        color: Theme.text;
+                        font-size: Theme.font-xl;
+                        font-weight: 750;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.section == 11 && root.updates-count > 0 && root.query == "": Button {
+                        text: @tr("Update all");
+                        kind: ButtonKind.primary;
+                        enabled: root.busy-id == "";
+                        clicked => { root.update-all(); }
+                    }
+                    if root.loading && root.section != 12: Spinner { }
+                }
+                if root.section == 9 && root.query == "": Flickable {
+                    height: android-parts.preferred-height;
+                    content-width: android-parts.preferred-width;
+                    content-height: self.height;
+                    android-parts := HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    for t[i] in [
+                        @tr("All"), root.sections[1].title, root.sections[2].title, root.sections[3].title,
+                        root.sections[4].title, root.sections[5].title, root.sections[6].title, root.sections[7].title,
+                    ]: Chip {
+                        text: t;
+                        selected: root.android-part == i;
+                        clicked => { root.android-part = i; root.list-scroll = 0; root.select-android-part(i); }
+                    }
+                    }
+                }
+                if root.section == 9 && root.query == "" && (root.android-notice != 0 || root.android-missing): Rectangle {
+                    border-radius: Theme.radius-l;
+                    background: root.android-notice == 2 ? Theme.warn.transparentize(0.85) : Theme.accent-soft;
+                    HorizontalLayout {
+                        padding: 14px;
+                        spacing: 12px;
+                        if root.android-notice == 1: Spinner { y: (parent.height - self.height) / 2; }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: root.android-notice == 1 ? @tr("Downloading the catalogue of Android programs…")
+                                    : root.android-notice == 2 ? @tr("Could not download the catalogue of Android programs.")
+                                    : @tr("With the first program FavorOS also downloads Android itself: the first install takes longer.");
+                                color: Theme.text;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                            if root.android-notice == 2 && root.android-error != "": Caption { text: root.android-error; }
+                        }
+                        if root.android-notice == 1 && root.android-progress > 0: Text {
+                            text: "\{round(root.android-progress * 100)} %";
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        if root.android-notice == 2: Button { text: @tr("Try again"); clicked => { root.refresh(); } }
+                    }
+                }
+                if root.section == 11 && root.busy-id == "*": Caption { text: root.busy-text; }
+                if root.section == 12 && root.query == "": Flickable {
+                    mouse-drag-pan-enabled: Theme.touch;
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: heroes.preferred-height;
+                    heroes := VerticalLayout {
+                        width: parent.width;
+                        spacing: 18px;
+                        alignment: start;
+                        if root.own.length == 0: Rectangle { height: 200px; Spinner { } }
+                        for a in root.own: VerticalLayout {
+                            spacing: 14px;
+                            Hero {
+                                app: a;
+                                busy: root.busy-id == a.id;
+                                progress: root.busy-progress;
+                                progress-text: root.busy-text;
+                                open => { root.open-app(a.id); }
+                                install => { root.install(a.id); }
+                                launch => { root.launch(a.id); }
+                                site => { root.open-site(a.id); }
+                            }
+                            if a.more.length > 0: Shots { pictures: a.more; open => { root.open-app(a.id); } }
+                        }
+                        if root.own.length > 0: Caption { text: @tr("Made for FavorOS: installed from our server and updated there, separately from the system."); }
+                        Rectangle { height: 4px; }
+                    }
+                }
+                if !(root.section == 12 && root.query == "") && root.apps.length == 0 && !root.loading && !(root.section == 9 && root.query == "" && root.android-notice != 0): Rectangle {
+                    height: 200px;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        // Fixed-width image in its own row: it must not cap the column width.
+                        HorizontalLayout {
+                            alignment: center;
+                            Image { source: root.section == 11 ? Icons.check : Icons.search; width: 44px; height: 44px; colorize: Theme.text-faint; }
+                        }
+                        Text {
+                            text: root.query != "" ? @tr("Nothing found")
+                                : root.section == 10 ? @tr("No apps installed yet")
+                                : root.section == 11 ? @tr("All apps are up to date")
+                                : @tr("The catalogue is empty");
+                            color: Theme.text-faint;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+                if !(root.section == 12 && root.query == ""): list := Flickable {
+                    mouse-drag-pan-enabled: Theme.touch;
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: grid.height;
+                    // Kept outside this view (it is rebuilt after an app page): back from an
+                    // app, the list is where it was.
+                    viewport-y <=> root.list-scroll;
+                    grid := Rectangle {
+                        property <int> cols: self.width > 1100px ? 3 : self.width > 560px ? 2 : 1;
+                        property <length> cw: (self.width - (cols - 1) * 12px) / cols;
+                        width: parent.width;
+                        height: ceil(root.apps.length / cols) * 120px;
+                        for a[i] in root.apps: Card {
+                            x: mod(i, parent.cols) * (parent.cw + 12px);
+                            y: floor(i / parent.cols) * 120px;
+                            width: parent.cw;
+                            app: a;
+                            busy: root.busy-id == a.id || (root.busy-id == "*" && a.update);
+                            open => { root.open-app(a.id); }
+                            install => { root.install(a.id); }
+                            launch => { root.launch(a.id); }
+                        }
+                    }
+                    // Overlay bar: placed inside the scrolled content, so it follows the scroll
+                    // back to stay put on the right edge.
+                    ScrollBar {
+                        x: list.width - self.width;
+                        y: -root.list-scroll;
+                        height: list.height;
+                        viewport-y <=> root.list-scroll;
+                        content-height: grid.height;
+                        visible-height: list.height;
+                    }
+                }
+            }
+        }
+    }
+
+    bar := BottomBar {
+        y: root.height - self.height;
+        width: root.width;
+        items: [
+            { icon: Icons.store, title: @tr("App Store") },
+            { icon: Icons.download, title: @tr("Installed") },
+            { icon: Icons.update, title: @tr("Updates") },
+        ];
+        current: root.section == 10 ? 1 : root.section == 11 ? 2 : 0;
+        picked(i) => { root.go(i > 0 ? 9 + i : root.has-own ? 12 : 0); }
+    }
+}

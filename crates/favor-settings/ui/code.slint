@@ -1,0 +1,205 @@
+// Settings → Users → Unlocking the screen: a PIN or a pattern in place of the password.
+// Filled from `src/code.rs`, which alone knows the digits.
+import { Theme, Icons, Button, ButtonKind, Caption, SearchField, Spinner, PreferencesGroup, Row, ComboRow, PinDots, PinPad, PatternPad } from "@favor";
+
+export enum CodeStep { closed, ask, first, again, done }
+
+export global CodeUi {
+    in property <bool> has-password;
+    // The password, a PIN, a pattern.
+    in-out property <int> way;
+
+    in property <CodeStep> step;
+    // The one being set.
+    in property <int> wanted: 1;
+    in-out property <string> password;
+    in property <bool> wrong;
+    in property <bool> busy;
+    in property <int> count;
+    // Too short, or not the same as the first time.
+    in property <bool> short;
+    in property <bool> differs;
+    in property <int> cleared;
+    in property <string> error;
+
+    callback look();
+    callback choose(int);
+    callback go();
+    // 0 to 9 a digit, 10 one back, 11 all back, 12 that is all.
+    callback key(int);
+    callback drawn(string);
+    callback cancel();
+}
+
+export component CodeGroup inherits VerticalLayout {
+    init => { CodeUi.look(); }
+    PreferencesGroup {
+        title: @tr("Unlock the screen");
+        description: @tr("A PIN or a pattern in place of the password at sign-in and on the lock screen. After ten wrong tries, and to run programs as the administrator, the password is asked for.");
+        if !CodeUi.has-password: Row {
+            icon: Icons.lock;
+            title: @tr("Set a password first");
+            divider: false;
+        }
+        if CodeUi.has-password: ComboRow {
+            icon: Icons.lock;
+            title: @tr("Unlock with");
+            items: [@tr("Password"), @tr("PIN"), @tr("Pattern lock")];
+            current <=> CodeUi.way;
+            popup-width: 220px;
+            divider: CodeUi.way > 0;
+            selected(i) => { CodeUi.choose(i); }
+        }
+        if CodeUi.has-password && CodeUi.way > 0: Row {
+            icon: Icons.edit;
+            title: @tr("Change…");
+            clickable: true;
+            show-chevron: true;
+            divider: false;
+            clicked => { CodeUi.choose(CodeUi.way); }
+        }
+    }
+}
+
+export component CodeDialog inherits Rectangle {
+    property <CodeStep> step: CodeUi.step;
+    property <bool> enters: root.step == CodeStep.first || root.step == CodeStep.again;
+    property <length> key: clamp((root.height - 330px) / 4.2, 44px, 68px);
+    if root.step != CodeStep.closed: Rectangle {
+        background: Theme.scrim;
+        TouchArea { }
+        keys := FocusScope {
+            init => { if root.step != CodeStep.ask { self.focus(); } }
+            property <bool> enters: root.enters;
+            changed enters => { if self.enters { self.focus(); } }
+            key-pressed(e) => {
+                if e.text == Key.Escape || e.text == Key.Back { CodeUi.cancel(); return accept; }
+                if root.enters && CodeUi.wanted == 1 {
+                    if e.text == Key.Backspace { CodeUi.key(10); return accept; }
+                    if e.text == Key.Return { CodeUi.key(12); return accept; }
+                    if e.text.is-float() && e.text.character-count == 1 { CodeUi.key(e.text.to-float()); return accept; }
+                }
+                reject
+            }
+        }
+        card := Rectangle {
+            property <bool> up;
+            property <float> t: self.up || !Theme.animations ? 1 : 0;
+            animate t { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+            init => { self.up = true; }
+            y: (parent.height - self.height) / 2 + (1 - self.t) * 18px;
+            width: min(380px, parent.width - 32px);
+            height: body.preferred-height;
+            animate height { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+            opacity: min(1, self.t);
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 40px;
+            drop-shadow-offset-y: 14px;
+            drop-shadow-color: #00000066;
+            clip: true;
+            TouchArea { }
+            body := VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                alignment: start;
+                Text {
+                    text: root.step == CodeStep.done && CodeUi.error != "" ? CodeUi.error
+                        : root.step == CodeStep.done ? @tr("Saved")
+                        : root.step == CodeStep.again ? @tr("Once again")
+                        : root.step == CodeStep.first ? (CodeUi.wanted == 1 ? @tr("Choose a PIN") : @tr("Draw a pattern"))
+                        : CodeUi.wanted == 1 ? @tr("PIN") : @tr("Pattern lock");
+                    font-size: Theme.font-l;
+                    font-weight: 650;
+                    color: Theme.text;
+                    horizontal-alignment: root.step == CodeStep.ask ? left : center;
+                    wrap: word-wrap;
+                }
+                if root.step == CodeStep.ask: VerticalLayout {
+                    spacing: 6px;
+                    Caption { text: @tr("Current password"); }
+                    SearchField {
+                        password: true;
+                        text <=> CodeUi.password;
+                        init => { self.focus-input(); }
+                        accepted => { CodeUi.go(); }
+                    }
+                    if CodeUi.wrong: Text { text: @tr("Wrong password. Try again."); font-size: Theme.font-s; color: Theme.danger; wrap: word-wrap; }
+                }
+                if root.enters: Text {
+                    min-height: 34px;
+                    text: CodeUi.differs ? @tr("Not the same as the first time. Start again.")
+                        : CodeUi.short ? @tr("Join at least 4 dots")
+                        : CodeUi.wanted == 1 ? @tr("From 4 to 16 digits") : @tr("Join at least 4 dots");
+                    color: CodeUi.differs || CodeUi.short ? Theme.danger : Theme.text-dim;
+                    font-size: Theme.font-m;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    animate color { duration: Theme.fast; }
+                }
+                if root.enters && CodeUi.wanted == 1: HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        spacing: 12px;
+                        PinDots { width: 3 * root.key + 28px; count: CodeUi.count; ink: Theme.text; }
+                        PinPad { size: root.key; ink: Theme.text; count: CodeUi.count; key(k) => { CodeUi.key(k); } }
+                    }
+                }
+                if root.enters && CodeUi.wanted == 2: HorizontalLayout {
+                    alignment: center;
+                    PatternPad {
+                        property <int> cleared: CodeUi.cleared;
+                        changed cleared => { self.away(); }
+                        width: min(270px, 4 * root.key);
+                        ink: Theme.text;
+                        bad: CodeUi.short || CodeUi.differs;
+                        drawn(s) => { CodeUi.drawn(s); }
+                    }
+                }
+                if root.step == CodeStep.done: VerticalLayout {
+                    spacing: 14px;
+                    if CodeUi.error == "": HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            property <bool> here;
+                            property <float> t: self.here ? 1 : 0;
+                            animate t { duration: Theme.animations ? 420ms : 0ms; easing: cubic-bezier(0.3, 1.6, 0.5, 1.0); }
+                            init => { self.here = true; }
+                            width: 84px;
+                            height: 84px;
+                            Rectangle {
+                                width: 84px * parent.t;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                background: Theme.ok.with-alpha(0.16);
+                                Image { width: parent.width * 0.5; height: self.width; source: Icons.check; colorize: Theme.ok; }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    padding-top: 4px;
+                    if CodeUi.busy: VerticalLayout { alignment: center; Spinner { } }
+                    if root.step != CodeStep.done: Button { text: @tr("Cancel"); clicked => { CodeUi.cancel(); } }
+                    if root.step == CodeStep.ask: Button {
+                        text: @tr("Next");
+                        kind: ButtonKind.primary;
+                        enabled: !CodeUi.busy && CodeUi.password != "";
+                        clicked => { CodeUi.go(); }
+                    }
+                    if root.step == CodeStep.first && CodeUi.wanted == 1: Button {
+                        text: @tr("Next");
+                        kind: ButtonKind.primary;
+                        enabled: CodeUi.count >= 4;
+                        clicked => { CodeUi.key(12); }
+                    }
+                    if root.step == CodeStep.done: Button { text: @tr("Done"); kind: ButtonKind.primary; clicked => { CodeUi.cancel(); } }
+                }
+            }
+        }
+    }
+}

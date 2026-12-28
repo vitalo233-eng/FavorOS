@@ -1,0 +1,136 @@
+import { PhoneCamera } from "usbcam.slint";
+// Settings → Device Link (page 27): the switches of the service and the devices it knows.
+import { Theme, Icons, PreferencesGroup, SwitchRow, Row, Button, ButtonKind } from "@favor";
+
+export struct LinkDeviceRow {
+    name: string,
+    kind: string,
+    note: string,
+    connected: bool,
+}
+
+export component DeviceLinkPage inherits VerticalLayout {
+    in-out property <bool> link-enabled;
+    in-out property <bool> auto-accept-mine;
+    in-out property <bool> clipboard-sync;
+    in-out property <bool> notifications-sync;
+    in-out property <bool> relay-enabled;
+    in-out property <bool> sound-effects;
+    in property <string> state;
+    in property <bool> trouble;
+    in property <[LinkDeviceRow]> devices;
+
+    callback changed();
+    callback power(bool);
+    callback open-app();
+    callback open-privacy();
+
+    spacing: 18px;
+    alignment: start;
+
+    Rectangle {
+        border-radius: Theme.radius-l;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: root.link-enabled ? Theme.accent.with-alpha(0.45) : Theme.border;
+        animate border-color { duration: Theme.normal; }
+        clip: true;
+        Rectangle {
+            opacity: root.link-enabled ? 1 : 0;
+            animate opacity { duration: Theme.slow; easing: ease-out; }
+            background: @linear-gradient(135deg, Theme.accent.with-alpha(0.20) 0%, #8B5CF6.with-alpha(0.12) 55%, transparent 100%);
+        }
+        FlexboxLayout {
+            padding: 18px;
+            spacing: 16px;
+            alignment: stretch;
+            HorizontalLayout {
+            horizontal-stretch: 1;
+            min-width: 240px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 16px;
+                    background: root.link-enabled ? @linear-gradient(135deg, Theme.accent 0%, Theme.accent.mix(#8B5CF6, 0.45) 100%) : Theme.surface-press;
+                    Image { source: Icons.phone; width: Theme.icon-xl; height: Theme.icon-xl; colorize: root.link-enabled ? Theme.text-on-accent : Theme.text-dim; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Text { text: @tr("Device Link"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; }
+                Text { text: root.state; font-size: Theme.font-s; color: root.trouble ? Theme.warn : Theme.text-dim; wrap: word-wrap; }
+            }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { text: @tr("Open Device Link"); kind: ButtonKind.primary; clicked => { root.open-app(); } }
+            }
+        }
+    }
+
+    PreferencesGroup {
+        SwitchRow {
+            title: @tr("Device Link");
+            subtitle: @tr("Files, clipboard, notifications and calls between this computer and your phone, tablet and other computers. When it is off, the port is closed.");
+            divider: false;
+            checked <=> root.link-enabled;
+            toggled(v) => { root.changed(); root.power(v); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("With all my devices");
+        description: @tr("What a single device may do is chosen in the Device Link window.");
+        SwitchRow {
+            title: @tr("Receive files without a question");
+            subtitle: @tr("From your own devices, into Downloads. About files from other people you are always asked.");
+            checked <=> root.auto-accept-mine;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Shared clipboard");
+            subtitle: @tr("Copied text is on all devices. Passwords from password managers are not shared.");
+            checked <=> root.clipboard-sync;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Notifications of the phone");
+            subtitle: @tr("You can answer them and close them here.");
+            checked <=> root.notifications-sync;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Over the Internet");
+            subtitle: @tr("Devices in different networks meet at the FavorOS server, which cannot read what they send. An account is needed.");
+            checked <=> root.relay-enabled;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Sounds");
+            subtitle: @tr("When a device is connected and when files have arrived.");
+            divider: false;
+            checked <=> root.sound-effects;
+            toggled => { root.changed(); }
+        }
+    }
+
+    if root.link-enabled && root.devices.length > 0: PreferencesGroup {
+        title: @tr("Devices");
+        for d[i] in root.devices: Row {
+            title: d.name;
+            subtitle: d.note;
+            icon: d.kind == "phone" ? Icons.phone : d.kind == "tablet" ? Icons.tablet : Icons.display;
+            clickable: true;
+            show-chevron: true;
+            divider: i < root.devices.length - 1;
+            clicked => { root.open-app(); }
+        }
+    }
+
+    PhoneCamera { open-privacy => { root.open-privacy(); } }
+}

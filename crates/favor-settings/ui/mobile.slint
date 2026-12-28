@@ -1,0 +1,230 @@
+// Settings → Network: the mobile network and NFC. Filled from `src/mobile.rs`; the work is done by
+// `favor-celld` and `favor-nfcd`.
+import { Theme, Icons, PreferencesGroup, Row, SwitchRow, ComboRow, SearchField, Button, ButtonKind, IconButton, Toggle } from "@favor";
+import { Reveal, Hint } from "hotspot.slint";
+
+export global MobileUi {
+    in property <bool> shown;
+    in-out property <bool> on;
+    // A card that works.
+    in property <bool> ready;
+    in property <string> operator;
+    in property <string> status;
+    // 0 to 4.
+    in property <int> bars;
+    in property <string> action;
+    in property <string> message;
+    in-out property <bool> internet;
+    in-out property <bool> roaming;
+    in property <[string]> limits;
+    in-out property <int> limit;
+    in property <string> apn;
+    in property <string> apn-user;
+    in property <string> apn-password;
+    in-out property <bool> editing;
+    in property <string> used;
+    callback toggle(bool);
+    callback act();
+    callback choose-internet(bool);
+    callback choose-roaming(bool);
+    callback choose-limit(int);
+    callback save-apn(string, string, string);
+
+    in property <bool> nfc-shown;
+    in-out property <bool> nfc-on;
+    in property <string> nfc-status;
+    callback toggle-nfc(bool);
+    callback open-nfc();
+}
+
+// The strength of the network, growing and falling with it.
+component Bars inherits Rectangle {
+    in property <int> bars;
+    in property <bool> on;
+    width: 22px;
+    height: 18px;
+    for i in 4: Rectangle {
+        property <float> lit: root.on && i < root.bars ? 1 : 0;
+        animate lit { duration: Theme.slow; delay: i * 50ms; easing: ease-out; }
+        x: i * 6px;
+        width: 4px;
+        height: 6px + i * 4px;
+        y: root.height - self.height;
+        border-radius: 1.5px;
+        background: Theme.border-strong;
+        Rectangle {
+            width: 100%;
+            height: parent.height * parent.lit;
+            y: parent.height - self.height;
+            border-radius: 1.5px;
+            background: Theme.text-on-accent;
+        }
+    }
+}
+
+component Master inherits Rectangle {
+    min-height: max(Theme.tall(60px, 72px), body.preferred-height);
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    property <bool> lit: MobileUi.on && MobileUi.ready;
+
+    function flip() {
+        Theme.feel("toggle");
+        MobileUi.toggle(!MobileUi.on);
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.flip(); }
+    }
+
+    body := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: root.lit ? Theme.accent : Theme.accent-soft;
+                animate background { duration: Theme.slow; easing: ease-out; }
+                Bars { bars: MobileUi.bars; on: root.lit; opacity: root.lit ? 1 : 0; animate opacity { duration: Theme.normal; } }
+                Image {
+                    source: Icons.sim;
+                    width: 20px;
+                    height: 20px;
+                    colorize: Theme.accent;
+                    opacity: root.lit ? 0 : 1;
+                    animate opacity { duration: Theme.normal; }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: MobileUi.operator != "" ? MobileUi.operator : @tr("Mobile network"); font-size: Theme.font-m; font-weight: 500; color: Theme.text; wrap: word-wrap; }
+            Text { text: MobileUi.status; font-size: Theme.font-s; color: root.lit ? Theme.accent : Theme.text-dim; wrap: word-wrap; }
+        }
+        if MobileUi.action != "": VerticalLayout {
+            alignment: center;
+            Button { text: MobileUi.action; kind: ButtonKind.primary; clicked => { MobileUi.act(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: knob.width;
+                height: knob.height;
+                knob := Toggle { checked: MobileUi.on; }
+                // The switch shows what the service says, not the press.
+                TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
+            }
+        }
+    }
+    Rectangle { x: 16px; y: parent.height - 1px; width: max(0px, parent.width - 32px); height: 1px; background: Theme.border; }
+}
+
+component ApnEditor inherits Rectangle {
+    public function begin() {
+        name.text = MobileUi.apn;
+        user.text = MobileUi.apn-user;
+        password.text = MobileUi.apn-password;
+        name.focus-input();
+    }
+    background: Theme.surface-2;
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        name := SearchField { placeholder: @tr("Access point"); }
+        user := SearchField { placeholder: @tr("User name"); }
+        password := SearchField { placeholder: @tr("Password"); password: true; }
+        Text { text: @tr("Empty: found by the operator. Change it only if the operator says so."); font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { MobileUi.editing = false; } }
+            Button { text: @tr("Save"); kind: ButtonKind.primary; clicked => { MobileUi.save-apn(name.text, user.text, password.text); } }
+        }
+    }
+}
+
+export component MobileGroup inherits VerticalLayout {
+    property <bool> editing: MobileUi.editing;
+    changed editing => { if root.editing { editor.begin(); } }
+
+    PreferencesGroup {
+        title: @tr("Mobile network");
+        Master { }
+        Reveal {
+            open: MobileUi.message != "";
+            Hint { text: MobileUi.message; icon: Icons.warning; tone: Theme.warn; }
+        }
+        SwitchRow {
+            title: @tr("Mobile data");
+            subtitle: @tr("Internet over the SIM card when there is no Wi-Fi");
+            enabled: MobileUi.on;
+            checked <=> MobileUi.internet;
+            toggled(v) => { MobileUi.choose-internet(v); }
+        }
+        SwitchRow {
+            title: @tr("Mobile data when roaming");
+            subtitle: @tr("In the networks of other operators the internet may cost a lot");
+            enabled: MobileUi.on && MobileUi.internet;
+            checked <=> MobileUi.roaming;
+            toggled(v) => { MobileUi.choose-roaming(v); }
+        }
+        if MobileUi.limits.length > 1: ComboRow {
+            title: @tr("Network type");
+            subtitle: @tr("Older networks are used where newer ones do not reach");
+            enabled: MobileUi.on;
+            items: MobileUi.limits;
+            current <=> MobileUi.limit;
+            selected(i) => { MobileUi.choose-limit(i); }
+        }
+        Row {
+            title: @tr("Access point");
+            subtitle: MobileUi.apn != "" ? MobileUi.apn : @tr("Automatic");
+            divider: !MobileUi.editing;
+            VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.edit; active: MobileUi.editing; clicked => { MobileUi.editing = !MobileUi.editing; } }
+            }
+        }
+        Reveal {
+            open: MobileUi.editing;
+            editor := ApnEditor { }
+        }
+        Row {
+            title: @tr("Used this month");
+            value: MobileUi.used;
+            divider: false;
+        }
+    }
+}
+
+export component NfcGroup inherits PreferencesGroup {
+    title: @tr("NFC");
+    SwitchRow {
+        icon: Icons.nfc;
+        title: @tr("Read tags");
+        subtitle: MobileUi.nfc-status;
+        checked <=> MobileUi.nfc-on;
+        toggled(v) => { MobileUi.toggle-nfc(v); }
+    }
+    Row {
+        title: @tr("Tags and history");
+        subtitle: @tr("Write a tag, look at what was read");
+        clickable: true;
+        show-chevron: true;
+        divider: false;
+        clicked => { MobileUi.open-nfc(); }
+    }
+}

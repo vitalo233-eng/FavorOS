@@ -1,0 +1,369 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 00:48:15 +0200
+Subject: [PATCH] Phone layout of a normal browser window
+
+
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 147d152e51..7116597adb 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1043,6 +1043,7 @@ source_set("core") {
+   }
+ 
+   deps = [
++    "//favor/browser",
+     ":active_use_util",
+     ":after_startup_task_utils",
+     ":bad_message",
+diff --git a/chrome/browser/chrome_browser_main_linux.cc b/chrome/browser/chrome_browser_main_linux.cc
+index 2eba856cf1..bf6d401376 100644
+--- a/chrome/browser/chrome_browser_main_linux.cc
++++ b/chrome/browser/chrome_browser_main_linux.cc
+@@ -51,6 +51,7 @@
+ #include "base/linux_util.h"
+ #include "chrome/common/chrome_paths_internal.h"
+ #include "chrome/common/chrome_switches.h"
++#include "favor/browser/system_state.h"
+ #endif
+ 
+ ChromeBrowserMainPartsLinux::ChromeBrowserMainPartsLinux(
+@@ -105,6 +106,9 @@ void ChromeBrowserMainPartsLinux::PostMainMessageLoopRun() {
+ #endif
+ 
+ void ChromeBrowserMainPartsLinux::PreProfileInit() {
++  // Known before the first window is drawn.
++  favor::SystemState::Get()->Start();
++
+ #if !BUILDFLAG(IS_CHROMEOS)
+   // Needs to be called after we have chrome::DIR_USER_DATA and
+   // g_browser_process.  This happens in PreCreateThreads.
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 1289aceab0..c3dad3f529 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -409,6 +409,7 @@
+ #include "device/vr/buildflags/buildflags.h"
+ #include "extensions/browser/browser_frame_context_data.h"
+ #include "extensions/buildflags/buildflags.h"
++#include "favor/browser/mobile_site.h"
+ #include "extensions/common/extension_features.h"
+ #include "extensions/common/switches.h"
+ #include "google_apis/gaia/gaia_urls.h"
+@@ -1611,6 +1612,8 @@ ChromeContentBrowserClient::ChromeContentBrowserClient() {
+ 
+   extra_parts_.push_back(
+       std::make_unique<ChromeContentBrowserClientPerformanceManagerPart>());
++
++  extra_parts_.push_back(std::make_unique<favor::MobileSitePreferences>());
+ }
+ 
+ ChromeContentBrowserClient::~ChromeContentBrowserClient() {
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index f36f7bd328..c8ceb28704 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -446,6 +446,10 @@ int BrowserWebContentsDelegate::GetTopControlsHeight() {
+   return window_->GetTopControlsHeight();
+ }
+ 
++int BrowserWebContentsDelegate::GetBottomControlsHeight() {
++  return window_->GetBottomControlsHeight();
++}
++
+ bool BrowserWebContentsDelegate::DoBrowserControlsShrinkRendererSize(
+     content::WebContents* contents) {
+   return window_->DoBrowserControlsShrinkRendererSize(contents);
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
+index e472bcf216..51a320488f 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
+@@ -72,6 +72,7 @@ class BrowserWebContentsDelegate : public content::WebContentsDelegate {
+   void SetTopControlsShownRatio(content::WebContents* web_contents,
+                                 float ratio) override;
+   int GetTopControlsHeight() override;
++  int GetBottomControlsHeight() override;
+   bool DoBrowserControlsShrinkRendererSize(
+       content::WebContents* contents) override;
+   int GetVirtualKeyboardHeight(content::WebContents* contents) override;
+diff --git a/chrome/browser/ui/browser_window.h b/chrome/browser/ui/browser_window.h
+index aa181bda23..306c9d7cab 100644
+--- a/chrome/browser/ui/browser_window.h
++++ b/chrome/browser/ui/browser_window.h
+@@ -212,6 +212,9 @@ class BrowserWindow : public ui::BaseWindow {
+   // and the page's top edge are moving.
+   virtual int GetTopControlsHeight() const = 0;
+ 
++  // The same for a bar at the bottom of the window.
++  virtual int GetBottomControlsHeight() const = 0;
++
+   // Propagates to the browser that gesture scrolling has changed state.
+   virtual void SetTopControlsGestureScrollInProgress(bool in_progress) = 0;
+ 
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 70eb3d5ac8..76dbd53094 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -753,6 +753,7 @@ source_set("browser_view") {
+   sources = [ "browser_view.cc" ]
+   public_deps = [ ":browser_view_header" ]
+   deps = [
++    "//favor/browser/ui",
+     ":app_menu_button",
+     ":browser_frame_view",
+     ":browser_native_widget",
+@@ -2781,6 +2782,7 @@ if (!is_chromeos) {
+     sources = [ "opaque_browser_frame_view.cc" ]
+     public_deps = [ ":opaque_browser_frame_view" ]
+     deps = [
++      "//favor/browser",
+       ":browser_native_widget",
+       ":browser_view_header",
+       ":browser_widget",
+@@ -2891,6 +2893,7 @@ source_set("browser_view_layout_core_impl") {
+   sources = [ "layout/browser_view_layout.cc" ]
+   public_deps = [ ":browser_view_layout" ]
+   deps = [
++    "//favor/browser/ui",
+     ":browser_view_app_layout_impl",
+     ":browser_view_layout_delegate",
+     ":browser_view_popup_layout_impl",
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index bac0151e61..40bd1c166b 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -257,6 +257,7 @@
+ #include "chrome/grit/branded_strings.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "chrome/grit/theme_resources.h"
++#include "favor/browser/ui/phone_ui.h"
+ #include "components/autofill/core/common/autofill_payments_features.h"
+ #include "components/browser_apis/ui_controllers/bookmark_bar/bookmark_bar_ui_controller.h"
+ #include "components/collaboration/public/messaging/message.h"
+@@ -1132,6 +1133,7 @@ BrowserView::~BrowserView() {
+ 
+   // Destroy the top controls slide controller first as it depends on the
+   // tabstrip model and the browser frame.
++  phone_ui_ = nullptr;
+   top_controls_slide_controller_.reset();
+ 
+   // All the tabs should have been destroyed already. If we were closed by the
+@@ -1238,6 +1240,10 @@ void BrowserView::SetDisableRevealerDelayForTesting(bool disable) {
+ gfx::Rect BrowserView::GetFindBarBoundingBox() const {
+   gfx::Rect contents_bounds = multi_contents_view_->ConvertRectToWidget(
+       multi_contents_view_->GetLocalBounds());
++  if (phone_ui_ && phone_ui_->active()) {
++    // The location bar is at the other end of the window.
++    return contents_bounds;
++  }
+ 
+   // If the location bar is visible use it to position the bounding box,
+   // otherwise use the contents container.
+@@ -1909,6 +1915,10 @@ int BrowserView::GetTopControlsHeight() const {
+   return 0.f;
+ }
+ 
++int BrowserView::GetBottomControlsHeight() const {
++  return phone_ui_ ? phone_ui_->GetBottomControlsHeight() : 0;
++}
++
+ void BrowserView::SetTopControlsGestureScrollInProgress(bool in_progress) {
+   if (top_controls_slide_controller_) {
+     top_controls_slide_controller_->SetTopControlsGestureScrollInProgress(
+@@ -5157,6 +5167,12 @@ void BrowserView::AddedToWidget() {
+     top_controls_slide_controller_ =
+         std::make_unique<TopControlsSlideControllerChromeOS>(this);
+   }
++#else
++  if (GetIsNormalType()) {
++    auto phone_ui = std::make_unique<favor::PhoneUi>(this);
++    phone_ui_ = phone_ui.get();
++    top_controls_slide_controller_ = std::move(phone_ui);
++  }
+ #endif
+ 
+   LoadAccelerators();
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 39f1b1c431..93d4f1b2e5 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -79,6 +79,9 @@ class BookmarkBarController;
+ class BookmarkBarView;
+ class BrowserWindowInterface;
+ class BrowserViewLayout;
++namespace favor {
++class PhoneUi;
++}
+ class ContentsContainerView;
+ class ContentsWebView;
+ class CustomFloatingCorner;
+@@ -191,6 +194,8 @@ class BrowserView : public BrowserWindow,
+ 
+   Profile* GetProfile() const;
+ 
++  favor::PhoneUi* phone_ui() const { return phone_ui_; }
++
+   const TopControlsSlideController* top_controls_slide_controller() const {
+     return top_controls_slide_controller_.get();
+   }
+@@ -538,6 +543,7 @@ class BrowserView : public BrowserWindow,
+   const ui::ThemeProvider* GetThemeProvider() const override;
+   const ui::ColorProvider* GetColorProvider() const override;
+   int GetTopControlsHeight() const override;
++  int GetBottomControlsHeight() const override;
+   void SetTopControlsGestureScrollInProgress(bool in_progress) override;
+   std::vector<StatusBubble*> GetStatusBubbles() override;
+   void UpdateTitleBar() override;
+@@ -1334,8 +1340,9 @@ class BrowserView : public BrowserWindow,
+   // happens for very first Show() calls.
+   std::optional<bool> restore_focus_on_activation_;
+ 
+-  // This is non-null on Chrome OS only.
++  // The phone look of a normal window, or the controller of Chrome OS.
+   std::unique_ptr<TopControlsSlideController> top_controls_slide_controller_;
++  raw_ptr<favor::PhoneUi> phone_ui_ = nullptr;
+ 
+   // Used to allow a single layout operation once the top controls slide
+   // behavior starts. This needed since sliding the top controls and the page
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_layout.cc b/chrome/browser/ui/views/frame/layout/browser_view_layout.cc
+index 08df6d9f55..73a0b77f27 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_layout.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_layout.cc
+@@ -16,10 +16,10 @@
+ #include "chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.h"
+ #include "chrome/browser/ui/views/frame/layout/browser_view_layout_delegate.h"
+ #include "chrome/browser/ui/views/frame/layout/browser_view_popup_layout_impl.h"
+-#include "chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.h"
+ #include "chrome/browser/ui/views/frame/multi_contents_view.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "components/web_modal/web_contents_modal_dialog_host.h"
++#include "favor/browser/ui/phone_layout.h"
+ #include "ui/views/view.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/widget/widget_observer.h"
+@@ -142,7 +142,7 @@ std::unique_ptr<BrowserViewLayout> BrowserViewLayout::CreateLayout(
+   if (browser) {
+     switch (browser->GetType()) {
+       case BrowserWindowInterface::Type::TYPE_NORMAL:
+-        return std::make_unique<BrowserViewTabbedLayoutImpl>(
++        return std::make_unique<favor::PhoneLayout>(
+             std::move(delegate), std::move(views));
+       case BrowserWindowInterface::Type::TYPE_APP:
+       case BrowserWindowInterface::Type::TYPE_APP_POPUP: {
+diff --git a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+index f826f627b2..742f0232de 100644
+--- a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
++++ b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+@@ -26,6 +26,7 @@
+ #include "chrome/grit/generated_resources.h"
+ #include "chrome/grit/theme_resources.h"
+ #include "components/strings/grit/components_strings.h"
++#include "favor/browser/system_state.h"
+ #include "content/public/browser/web_contents.h"
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "ui/accessibility/ax_enums.mojom.h"
+@@ -531,6 +532,10 @@ gfx::Size OpaqueBrowserFrameView::GetBrowserViewMinimumSize() const {
+ }
+ 
+ bool OpaqueBrowserFrameView::ShouldShowCaptionButtons() const {
++  // Fingers move windows with the gestures of the system.
++  if (favor::SystemState::Get()->tablet_mode() && IsMaximized()) {
++    return false;
++  }
+   return GetShowWindowTitleBar();
+ }
+ 
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index 92f0a46aa4..670e576a8b 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -1494,6 +1494,10 @@ void ToolbarView::Layout(PassKey) {
+     return;
+   }
+ 
++  if (layout_override_ && layout_override_.Run()) {
++    return;
++  }
++
+   if (display_mode_ == DisplayMode::kNormal) {
+     LayoutCommon();
+   }
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.h b/chrome/browser/ui/views/toolbar/toolbar_view.h
+index be2907861d..6ff9824aa7 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.h
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.h
+@@ -120,6 +120,11 @@ class ToolbarView : public views::AccessiblePaneView,
+   ToolbarView& operator=(const ToolbarView&) = delete;
+   ~ToolbarView() override;
+ 
++  // Places the children instead of the toolbar while it returns true.
++  void SetLayoutOverride(base::RepeatingCallback<bool()> layout_override) {
++    layout_override_ = std::move(layout_override);
++  }
++
+   // Create the contents of the Browser Toolbar.
+   void Init();
+ 
+@@ -383,6 +388,8 @@ class ToolbarView : public views::AccessiblePaneView,
+   void SetLockedExpansionMode(ExpansionMode mode,
+                               glic::GlicButtonInterface* button);
+ 
++  base::RepeatingCallback<bool()> layout_override_;
++
+   gfx::SlideAnimation size_animation_{this};
+ 
+   // Controls. Most of these can be null, e.g. in popup windows. Only
+diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
+index f62a8f30e5..d09c983abe 100644
+--- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
++++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
+@@ -742,6 +742,10 @@ bool WebUIBrowserWindow::CanHandleAccelerators() const {
+   return true;
+ }
+ 
++int WebUIBrowserWindow::GetBottomControlsHeight() const {
++  return 0;
++}
++
+ int WebUIBrowserWindow::GetTopControlsHeight() const {
+   NOTIMPLEMENTED_LOG_ONCE();
+   return 0;
+diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
+index e2491b11d4..fe38f77c50 100644
+--- a/chrome/browser/ui/webui_browser/webui_browser_window.h
++++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
+@@ -78,6 +78,7 @@ class WebUIBrowserWindow : public BrowserWindow,
+   ui::NativeTheme* GetNativeTheme() override;
+   const ui::ThemeProvider* GetThemeProvider() const override;
+   int GetTopControlsHeight() const override;
++  int GetBottomControlsHeight() const override;
+   void SetTopControlsGestureScrollInProgress(bool in_progress) override;
+   std::vector<StatusBubble*> GetStatusBubbles() override;
+   void UpdateTitleBar() override;
+diff --git a/chrome/test/base/test_browser_window.cc b/chrome/test/base/test_browser_window.cc
+index 57738397bb..95ce0bc59a 100644
+--- a/chrome/test/base/test_browser_window.cc
++++ b/chrome/test/base/test_browser_window.cc
+@@ -213,6 +213,10 @@ const ui::ColorProvider* TestBrowserWindow::GetColorProvider() const {
+       ui::ColorProviderKey());
+ }
+ 
++int TestBrowserWindow::GetBottomControlsHeight() const {
++  return 0;
++}
++
+ int TestBrowserWindow::GetTopControlsHeight() const {
+   return 0;
+ }
+diff --git a/chrome/test/base/test_browser_window.h b/chrome/test/base/test_browser_window.h
+index 563a115efd..a13504b996 100644
+--- a/chrome/test/base/test_browser_window.h
++++ b/chrome/test/base/test_browser_window.h
+@@ -78,6 +78,7 @@ class TestBrowserWindow : public BrowserWindow,
+   const ui::ThemeProvider* GetThemeProvider() const override;
+   const ui::ColorProvider* GetColorProvider() const override;
+   int GetTopControlsHeight() const override;
++  int GetBottomControlsHeight() const override;
+   void SetTopControlsGestureScrollInProgress(bool in_progress) override;
+   std::vector<StatusBubble*> GetStatusBubbles() override;
+   void UpdateTitleBar() override {}

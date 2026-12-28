@@ -1,0 +1,18 @@
+#!/bin/sh
+# Starts Flatpak. While something is blocked in Favor Trust, `flatpak run` asks there first, whoever
+# calls it: a menu, a link, D-Bus or another program. A running program is not disturbed: its own
+# further processes (`--parent-pid`, from the portal) go on.
+real=/usr/libexec/favoros/flatpak
+if [ "${1:-}" = run ]; then
+    if [ -e "${HOME:-}/.local/share/favoros/trust/blocked" ] || [ -e /var/lib/favoros/system/trust.json ]; then
+        case " $* " in
+            *" --parent-pid="*) ;;
+            *)
+                favor-win may-start -- /usr/bin/flatpak "$@" </dev/null
+                # Only a clear answer stops it: without one (no favor-win, a crash) the program starts.
+                [ $? -ne 126 ] || exit 126
+                ;;
+        esac
+    fi
+fi
+exec "$real" "$@"

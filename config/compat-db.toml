@@ -1,0 +1,192 @@
+# FavorOS Compatibility Database
+# Автоматические правила совместимости для бесшовного запуска Windows-приложений
+# без ручных настроек Wine / winetricks.
+
+# Every program sees the Windows of the system (Windows 11, set in Wine). A rule may give another
+# one with `windows_version = "win7"`: only for a program that is known to need it, the choice is
+# real and not a remark.
+[defaults]
+use_ntsync = true
+# Wine is the exception to "native Wayland first": its X11 driver (through XWayland) is the
+# mature path (Proton uses it), has the system tray (favor-tray's XEmbed bridge) and FavorOS
+# window frames. Wine picks one driver for its whole session, so a per-program choice cannot
+# work reliably. A program may still ask for Wayland with `use_wayland = true` in its [[app]] rule.
+use_wayland = false
+enable_dxvk = true
+enable_vkd3d = true
+large_address_aware = true
+shader_cache = true
+
+# Правила для конкретных приложений (совпадение по имени исполняемого файла или шаблону).
+[[app]]
+name = "Legacy DirectX 9 32-bit Installer/Game"
+match_exe = ["setup_dx9.exe", "dxdiag.exe"]
+graphics_backend = "dxvk"
+dll_overrides = { d3d9 = "native,builtin", d3dcompiler_43 = "native,builtin" }
+
+[[app]]
+name = "Modern DirectX 12 Applications"
+match_imports = ["d3d12.dll"]
+graphics_backend = "vkd3d"
+dll_overrides = { d3d12 = "native,builtin", d3d12core = "native,builtin", dxgi = "native,builtin" }
+# The feature level is never forced: the card says itself what it can do.
+env = { VKD3D_CONFIG = "force_static_cbv" }
+
+[[app]]
+name = "DirectX 10/11 Applications"
+match_imports = ["d3d11.dll", "d3d10.dll", "d3d10_1.dll"]
+graphics_backend = "dxvk"
+dll_overrides = { d3d11 = "native,builtin", d3d10core = "native,builtin", dxgi = "native,builtin" }
+env = { DXVK_LOG_LEVEL = "warn" }
+
+[[app]]
+name = "DirectX 8/9 Applications"
+match_imports = ["d3d9.dll", "d3d8.dll"]
+graphics_backend = "dxvk"
+dll_overrides = { d3d9 = "native,builtin", d3d8 = "native,builtin" }
+
+[[app]]
+name = "WebView2 Applications"
+match_imports = ["webview2loader.dll"]
+env = { FAVOR_GPU_SANDBOX_COMPAT = "1", WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--no-sandbox" }
+
+[[app]]
+name = "Electron / CEF Applications"
+match_imports = ["libcef.dll"]
+env = { FAVOR_GPU_SANDBOX_COMPAT = "1" }
+extra_args = ["--no-sandbox"]
+
+[[app]]
+name = "Adobe / Creative Media Foundation Apps"
+match_imports = ["mfplat.dll", "mfreadwrite.dll"]
+dll_overrides = { mfplat = "native,builtin", mfreadwrite = "native,builtin" }
+required_runtimes = ["media-foundation"]
+
+[[app]]
+name = ".NET Framework / CLR Applications"
+match_imports = ["mscoree.dll"]
+required_runtimes = ["dotnet-mono"]
+
+[[app]]
+name = "Visual C++ 2015-2022 Runtime Apps"
+match_imports = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]
+required_runtimes = ["vcredist-2022"]
+dll_overrides = { vcruntime140 = "native,builtin", vcruntime140_1 = "native,builtin", msvcp140 = "native,builtin", ucrtbase = "native,builtin" }
+
+[[app]]
+name = "Visual C++ 2013 Runtime Apps"
+match_imports = ["msvcr120.dll", "msvcp120.dll"]
+required_runtimes = ["vcredist-2013"]
+dll_overrides = { msvcr120 = "native,builtin", msvcp120 = "native,builtin" }
+
+[[app]]
+name = "Game Launchers (Steam / Epic / Battle.net / EA / Ubisoft)"
+match_exe = [
+    "steam.exe",
+    "epicgameslauncher.exe",
+    "battle.net.exe",
+    "battle.net launcher.exe",
+    "eadesktop.exe",
+    "upc.exe",
+    "ubisoftconnect.exe",
+    "galaxyclient.exe",
+]
+graphics_backend = "dxvk"
+extra_args = ["--no-sandbox"]
+env = { DXVK_LOG_LEVEL = "warn" }
+
+# Electron with its graphics in a process of their own: a white window in Wine. Wine adds the same
+# option when the installer or the updater starts the launcher (kernelbase, patch 0151).
+[[app]]
+name = "EVE Online Launcher"
+match_exe = ["eve-online.exe"]
+extra_args = ["--in-process-gpu"]
+
+[[app]]
+name = "Digital Audio Workstations (FL Studio / Ableton / REAPER / Cubase)"
+match_exe = ["fl64.exe", "fl.exe", "ableton live*.exe", "reaper.exe", "cubase*.exe", "studio one.exe"]
+env = { STAGING_RT_PRIORITY_SERVER = "60", PULSE_LATENCY_MSEC = "30", JACK_NO_START_SERVER = "1", PIPEWIRE_LATENCY = "256/48000" }
+
+[[app]]
+name = "Creative & Design Suites (Adobe / Affinity / Corel)"
+match_exe = [
+    "photoshop.exe",
+    "illustrator.exe",
+    "afterfx.exe",
+    "adobe premiere pro.exe",
+    "photo.exe",
+    "designer.exe",
+    "publisher.exe",
+    "coreldrw.exe",
+]
+graphics_backend = "dxvk"
+
+[[app]]
+name = "Messaging & Electron Desktop Apps (Discord / Telegram / Slack / Zoom / VS Code)"
+match_exe = ["discord.exe", "telegram.exe", "slack.exe", "zoom.exe", "notion.exe", "obsidian.exe", "code.exe"]
+extra_args = ["--no-sandbox"]
+
+[[app]]
+name = "1C:Enterprise & Smartcard Business Tools"
+match_exe = ["1cv8.exe", "1cv8c.exe", "1cv8s.exe", "1cestart.exe", "cpconfig.exe", "cptools.exe"]
+dll_overrides = { winscard = "builtin" }
+
+[[app]]
+name = "Gaming Peripheral Utilities (Bloody / Logitech / Razer / Corsair / SteelSeries)"
+match_exe = [
+    "bloodyworkshop8.exe",
+    "bloody7.exe",
+    "lghub.exe",
+    "razer synapse*.exe",
+    "icue.exe",
+    "steelseriesgg.exe",
+]
+use_wayland = false
+
+[[app]]
+name = "3D & Video Production (OBS / Blender / Unity / Unreal)"
+match_exe = ["obs64.exe", "blender.exe", "unity.exe", "unity hub.exe", "unrealeditor.exe"]
+graphics_backend = "dxvk"
+
+[[app]]
+name = "DirectStorage Games"
+match_imports = ["dstorage.dll", "dstoragecore.dll"]
+graphics_backend = "vkd3d"
+dll_overrides = { dstorage = "native,builtin", dstoragecore = "native,builtin", d3d12 = "native,builtin", d3d12core = "native,builtin", dxgi = "native,builtin" }
+env = { VKD3D_CONFIG = "force_static_cbv" }
+
+[[app]]
+name = "Unity Engine Games"
+match_imports = ["unityplayer.dll"]
+graphics_backend = "dxvk"
+
+[[app]]
+name = "Unreal Engine 4/5 Games"
+match_exe = ["*-win64-shipping.exe", "*-wingdk-shipping.exe"]
+graphics_backend = "vkd3d"
+env = { VKD3D_CONFIG = "force_static_cbv" }
+
+[[app]]
+name = "Legacy High-Core-Count Games (CPU Topology Cap)"
+match_exe = [
+    "prototypef.exe",
+    "prototype2.exe",
+    "farcry2.exe",
+    "farcry3.exe",
+    "farcry3_d3d11.exe",
+    "crysis.exe",
+    "crysis64.exe",
+    "fallout3.exe",
+    "falloutnv.exe",
+    "shippingpc-bmgame.exe",
+    "batmanac.exe",
+]
+graphics_backend = "dxvk"
+env = { WINE_CPU_TOPOLOGY = "8", WINE_LARGE_ADDRESS_AWARE = "1" }
+
+[[app]]
+name = "Rockstar Games Launcher & Titles"
+match_exe = ["launcher.exe", "launcherpatcher.exe", "playgtav.exe", "gta5.exe", "rdr2.exe"]
+graphics_backend = "dxvk"
+extra_args = ["--no-sandbox"]
+

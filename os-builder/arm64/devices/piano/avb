@@ -1,0 +1,5 @@
+# The boot loader verifies these partitions one by one: they need a record of their own (../../avb.py).
+# Partition of board.toml, the rollback index of its maker's record, and what that says about the partition.
+boot 1769904000 os_version=15 security_patch=2026-02-01
+init_boot 0 os_version=15 security_patch=2026-02-01
+vendor_boot 0

@@ -1,0 +1,44 @@
+--- a/src/dxgi/dxgi_factory.cpp
++++ b/src/dxgi/dxgi_factory.cpp
+@@ -323,6 +323,26 @@
+   }
+   
+   
++  // The window of an application with a XAML user interface. Its SwapChainPanel
++  // fills the window, so the swap chain of the panel presents to the window itself.
++  static HWND findXamlWindow() {
++    if (!::GetModuleHandleA("windows.ui.xaml.dll"))
++      return nullptr;
++
++    HWND hWnd = nullptr;
++
++    while ((hWnd = ::FindWindowExA(nullptr, hWnd, "FavorOSCoreWindow", nullptr))) {
++      DWORD processId = 0;
++      ::GetWindowThreadProcessId(hWnd, &processId);
++
++      if (processId == ::GetCurrentProcessId())
++        break;
++    }
++
++    return hWnd;
++  }
++
++
+   HRESULT STDMETHODCALLTYPE DxgiFactory::CreateSwapChainForComposition(
+           IUnknown*             pDevice,
+     const DXGI_SWAP_CHAIN_DESC1* pDesc,
+@@ -330,6 +350,14 @@
+           IDXGISwapChain1**     ppSwapChain) {
+     InitReturnPtr(ppSwapChain);
+ 
++    if (HWND hWnd = findXamlWindow()) {
++      if (!ppSwapChain || !pDesc || !pDevice)
++        return DXGI_ERROR_INVALID_CALL;
++
++      return CreateSwapChainBase(pDevice, hWnd,
++        pDesc, nullptr, pRestrictToOutput, ppSwapChain);
++    }
++
+     if (!m_options->enableDummyCompositionSwapchain) {
+       Logger::err("DxgiFactory::CreateSwapChainForComposition: Not implemented");
+       return E_NOTIMPL;

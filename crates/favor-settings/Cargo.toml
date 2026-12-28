@@ -1,0 +1,48 @@
+[package]
+name = "favor-settings"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Settings app"
+
+[[bin]]
+name = "favor-settings"
+path = "src/main.rs"
+
+[dependencies]
+qrcode = { version = "0.14", default-features = false }
+slint = { workspace = true, features = ["renderer-software", "software-renderer-path"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+libc.workspace = true
+favor-sys.workspace = true
+favor-sysroot.workspace = true
+favor-fileops.workspace = true
+favor-input.workspace = true
+favor-bio.workspace = true
+favor-install = { path = "../favor-install" }
+favor-fwcore.workspace = true
+favor-hotspot.workspace = true
+favor-cell.workspace = true
+favor-nfcore.workspace = true
+favor-sound = { path = "../favor-sound" }
+favor-dsp = { path = "../favor-dsp" }
+favor-power = { path = "../favor-power" }
+favor-fans = { path = "../favor-fans" }
+favor-privacy = { path = "../favor-privacy" }
+favor-place = { path = "../favor-place" }
+favor-profiles = { path = "../favor-profiles" }
+favor-sync = { path = "../favor-sync" }
+favor-vault = { path = "../favor-vault" }
+favor-captions = { path = "../favor-captions" }
+zeroize = "1"
+serde.workspace = true
+serde_json = "1"
+xkbcommon = "0.9"
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

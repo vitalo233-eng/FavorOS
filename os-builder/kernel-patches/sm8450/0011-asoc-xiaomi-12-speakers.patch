@@ -1,0 +1,545 @@
+ASoC: qcom: speakers of the Xiaomi 12 (two CS35L41 on TDM)
+
+For the Xiaomi 12 (cupid). Source: https://github.com/PerQ4/cupid-linux, made of:
+
+== 0035-asoc-qcom-common-tdm-codec-slot-via-channel-map.patch
+From: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
+Date: Mon, 16 Nov 2026 16:59:19 +0100
+Subject: [PATCH] ASoC: qcom: common: give TDM codecs without set_tdm_slot
+ their slot
+
+Speaker amplifiers like the CS35L41 have no set_tdm_slot operation; they
+take their slot through set_channel_map. When a TDM link applies its
+dai-tdm-slot layout to such a codec DAI, snd_soc_dai_set_tdm_slot() only
+translates the masks and returns 0, so every amplifier stays on its reset
+slot (slot 0 on the CS35L41) and plays the same channel. Use the channel
+map for codec DAIs without the operation: the n-th codec DAI of the link
+gets the n-th active slot of the link's mask, one slot each way, so two
+amplifiers on one link with dai-tdm-slot-rx-mask = <1 1 0 0> play slots 0
+and 1.
+
+Signed-off-by: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
+
+== 0036-asoc-qcom-sc8280xp-xiaomi-12-speaker-tdm-card.patch
+From: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
+Date: Mon, 16 Nov 2026 16:59:20 +0100
+Subject: [PATCH] ASoC: qcom: sc8280xp: add the Xiaomi 12 speaker TDM card
+
+The Xiaomi 12 (cupid) has two CS35L41 speaker amplifiers on the tertiary
+TDM interface. Stock Android runs it at 96 kHz with 24-bit samples in four
+32-bit slots, short frame sync, SoC clock provider, and holds an LPASS
+core vote while it is active ("qcom,mi2s-tdm-is-hw-vote-needed").
+
+Add a "xiaomi,cupid-sndcard" card with the SM8450 card settings (the
+"sm8450" driver name keeps the qcom/sm8450 topology and UCM paths) plus
+board fields:
+
+- the TDM backend rate, sample format and channel count, applied in the
+  backend fixup;
+- a TDM codec DAI format (DSP A for the CS35L41) when it differs from the
+  I2S one;
+- the bit clock as component and DAI sysclk of the TDM codecs, for the
+  CS35L41 PLL, which runs from SCLK;
+- the "tdm-vote" (LPASS MACRO) and optional "tdm-dcodec-vote" clocks,
+  held from backend startup to shutdown for every backend, and the
+  optional "tdm-bclk" clock for TDM backends. On 7.3 the DSP also refuses
+  to open the headphone codec DMA graph ("DSP returned error[1001000]")
+  unless these votes are held, which the runtime PM LPASS macros do not
+  guarantee at prepare() time.
+
+The clock handling follows dianqk's Xiaomi Poco F5 (marble) speaker card
+in github.com/dianqk/nixos-android-devices (0054, 0064), which needs the
+same votes on the same ADSP generation: since 7.3 the LPASS macros only
+hold the MACRO/DCODEC votes while runtime active, and the bit clock has to
+run before the DSP graph opens.
+
+Signed-off-by: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
+
+== 0038-asoc-cs35l41-asp-width-from-physical-width.patch
+From: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
+Date: Mon, 16 Nov 2026 18:46:04 +0100
+Subject: [PATCH] ASoC: cs35l41: set the ASP width from the physical sample
+ width
+
+The ASP width is the slot the sample sits in, the word length the
+sample itself. hw_params set both from params_width(), so 24-bit samples
+in 32-bit slots (S24_LE, as the Xiaomi 12 speaker TDM backend runs like
+stock) programmed 24-bit slots on a 32-bit-slot interface. Use
+params_physical_width() for the width.
+
+Signed-off-by: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
+
+== 0039-asoc-wcd-common-handle-alerts-without-a-regmap.patch
+From: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
+Subject: [PATCH] ASoC: codecs: wcd-common: handle alerts from the device without a regmap
+
+wcd938x (and wcd937x/wcd939x) create the regmap on the TX SoundWire device
+only, while both devices share the interrupt domain. An alert on the RX
+device reached wcd_interrupt_callback() with dev_get_regmap() returning
+NULL, and regmap_read(NULL) oopsed in the SoundWire IRQ thread, which then
+exited with the IRQ still active (seen on a Xiaomi 12 when a phone call
+started). Run the nested handler once in that case; it reads the status
+through the codec's own regmap.
+
+FavorOS: volume limits of the board (the amplifiers run without speaker protection).
+
+---
+--- a/sound/soc/codecs/cs35l41.c
++++ b/sound/soc/codecs/cs35l41.c
+@@ -758,7 +758,7 @@
+ {
+ 	struct cs35l41_private *cs35l41 = snd_soc_component_get_drvdata(dai->component);
+ 	unsigned int rate = params_rate(params);
+-	u8 asp_wl;
++	u8 asp_wl, asp_width;
+ 	int i;
+ 
+ 	for (i = 0; i < ARRAY_SIZE(cs35l41_fs_rates); i++) {
+@@ -771,7 +771,12 @@
+ 		return -EINVAL;
+ 	}
+ 
++	/*
++	 * The ASP width is the slot, the word length the sample in it: 24-bit
++	 * samples in 32-bit slots (S24_LE) need width 32, word length 24.
++	 */
+ 	asp_wl = params_width(params);
++	asp_width = params_physical_width(params);
+ 
+ 	regmap_update_bits(cs35l41->regmap, CS35L41_GLOBAL_CLK_CTRL,
+ 			   CS35L41_GLOBAL_FS_MASK,
+@@ -780,14 +785,14 @@
+ 	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
+ 		regmap_update_bits(cs35l41->regmap, CS35L41_SP_FORMAT,
+ 				   CS35L41_ASP_WIDTH_RX_MASK,
+-				   asp_wl << CS35L41_ASP_WIDTH_RX_SHIFT);
++				   asp_width << CS35L41_ASP_WIDTH_RX_SHIFT);
+ 		regmap_update_bits(cs35l41->regmap, CS35L41_SP_RX_WL,
+ 				   CS35L41_ASP_RX_WL_MASK,
+ 				   asp_wl << CS35L41_ASP_RX_WL_SHIFT);
+ 	} else {
+ 		regmap_update_bits(cs35l41->regmap, CS35L41_SP_FORMAT,
+ 				   CS35L41_ASP_WIDTH_TX_MASK,
+-				   asp_wl << CS35L41_ASP_WIDTH_TX_SHIFT);
++				   asp_width << CS35L41_ASP_WIDTH_TX_SHIFT);
+ 		regmap_update_bits(cs35l41->regmap, CS35L41_SP_TX_WL,
+ 				   CS35L41_ASP_TX_WL_MASK,
+ 				   asp_wl << CS35L41_ASP_TX_WL_SHIFT);
+--- a/sound/soc/codecs/wcd-common.c
++++ b/sound/soc/codecs/wcd-common.c
+@@ -128,6 +128,19 @@
+ 	struct regmap *regmap = dev_get_regmap(&slave->dev, NULL);
+ 	u32 sts1, sts2, sts3;
+ 
++	/*
++	 * The codecs register their regmap on the TX SoundWire device only,
++	 * but the RX device shares the interrupt domain and can alert too.
++	 * The nested handler reads the status through the codec's own
++	 * regmap; without one here, run it once instead of polling a NULL
++	 * regmap (which oopsed in the IRQ thread on SM8450 when a call
++	 * started and left the codec without interrupts).
++	 */
++	if (!regmap) {
++		handle_nested_irq(irq_find_mapping(slave_irq, 0));
++		return IRQ_HANDLED;
++	}
++
+ 	do {
+ 		handle_nested_irq(irq_find_mapping(slave_irq, 0));
+ 		regmap_read(regmap, wcd_intr_status0, &sts1);
+--- a/sound/soc/qcom/common.c
++++ b/sound/soc/qcom/common.c
+@@ -3,6 +3,7 @@
+ // Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
++#include <linux/bitops.h>
+ #include <linux/module.h>
+ #include <sound/jack.h>
+ #include <linux/input-event-codes.h>
+@@ -133,6 +134,32 @@
+ }
+ EXPORT_SYMBOL_GPL(qcom_snd_get_dai_tdm_slots);
+ 
++/*
++ * Codecs without set_tdm_slot (CS35L41) take their slot through the channel
++ * map: the n-th codec DAI of a link with several amplifiers gets the n-th
++ * active slot of the link's mask, one slot each way.
++ */
++static int qcom_snd_set_codec_slot(struct snd_soc_dai *codec_dai, int n,
++				   const struct qcom_snd_tdm_slot_cfg *cfg)
++{
++	unsigned long rx_mask = cfg->rx_mask, tx_mask = cfg->tx_mask;
++	unsigned int rx_slot, tx_slot;
++	unsigned int rx_n = 0, tx_n = 0;
++	int ret;
++
++	rx_slot = find_nth_bit(&rx_mask, 32, n);
++	if (rx_slot < 32)
++		rx_n = 1;
++	tx_slot = find_nth_bit(&tx_mask, 32, n);
++	if (tx_slot < 32)
++		tx_n = 1;
++	if (!rx_n && !tx_n)
++		return 0;
++
++	ret = snd_soc_dai_set_channel_map(codec_dai, tx_n, &tx_slot, rx_n, &rx_slot);
++	return ret == -ENOTSUPP ? 0 : ret;
++}
++
+ int qcom_snd_apply_dai_tdm_slots_cfg(struct snd_soc_pcm_runtime *rtd,
+ 				     const struct qcom_snd_tdm_slot_cfg *cpu_cfg,
+ 				     const struct qcom_snd_tdm_slot_cfg *codec_cfg)
+@@ -151,11 +178,19 @@
+ 		return ret;
+ 
+ 	for_each_rtd_codec_dais(rtd, i, codec_dai) {
+-		ret = snd_soc_dai_set_tdm_slot(codec_dai,
+-					       codec_cfg->tx_mask,
+-					       codec_cfg->rx_mask,
+-					       codec_cfg->slots,
+-					       codec_cfg->slot_width);
++		/*
++		 * snd_soc_dai_set_tdm_slot() returns 0 for a DAI without the
++		 * operation (only the slot mask translation runs), so check
++		 * for it here.
++		 */
++		if (!codec_dai->driver->ops || !codec_dai->driver->ops->set_tdm_slot)
++			ret = qcom_snd_set_codec_slot(codec_dai, i, codec_cfg);
++		else
++			ret = snd_soc_dai_set_tdm_slot(codec_dai,
++						       codec_cfg->tx_mask,
++						       codec_cfg->rx_mask,
++						       codec_cfg->slots,
++						       codec_cfg->slot_width);
+ 		if (ret)
+ 			return ret;
+ 	}
+--- a/sound/soc/qcom/sc8280xp.c
++++ b/sound/soc/qcom/sc8280xp.c
+@@ -2,6 +2,7 @@
+ // Copyright (c) 2022, Linaro Limited
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
++#include <linux/clk.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
+ #include <sound/soc.h>
+@@ -71,7 +72,28 @@
+ 	bool mi2s_mclk_enable;
+ 	bool mi2s_bclk_enable;
+ 	bool wcd_jack;
++	/* TDM backend channels and sample format, if not stereo S16_LE */
++	unsigned int tdm_channels;
++	snd_pcm_format_t tdm_format;
++	/* TDM backend rate, if not 48 kHz */
++	unsigned int tdm_rate;
++	/* TDM codec DAI format, if it differs from codec_dai_fmt */
++	unsigned int tdm_codec_dai_fmt;
++	/*
++	 * TDM codecs that run their PLL from the bit clock (CS35L41): pass
++	 * the bit clock rate as component and DAI sysclk, clock ID 0.
++	 */
++	bool tdm_codec_sclk;
++	/*
++	 * Boards whose backends need the LPASS core held: the "tdm-vote"
++	 * (MACRO) clock and the optional "tdm-dcodec-vote" clock for every
++	 * backend session, the optional "tdm-bclk" clock for TDM ones, from
++	 * backend startup to shutdown.
++	 */
++	bool tdm_hw_vote;
+ 	int (*snd_prepare)(struct snd_pcm_substream *substream);
++	/* The board's own part of the backend init, e.g. volume limits */
++	int (*snd_init)(struct snd_soc_pcm_runtime *rtd);
+ };
+ 
+ struct sc8280xp_snd_data {
+@@ -80,6 +102,9 @@
+ 	struct snd_soc_jack jack;
+ 	struct snd_soc_jack dp_jack[8];
+ 	const struct qcom_snd_soc_common *priv;
++	struct clk *tdm_vote;
++	struct clk *tdm_dcodec_vote;
++	struct clk *tdm_bclk;
+ 	bool jack_setup;
+ };
+ 
+@@ -130,10 +155,12 @@
+ 	if (ret && ret != -ENOTSUPP)
+ 		return ret;
+ 
+-	if (data->priv->codec_dai_fmt) {
++	if (data->priv->tdm_codec_dai_fmt || data->priv->codec_dai_fmt) {
++		unsigned int fmt = data->priv->tdm_codec_dai_fmt ?:
++				   data->priv->codec_dai_fmt;
++
+ 		for_each_rtd_codec_dais(rtd, i, codec_dai) {
+-			ret = snd_soc_dai_set_fmt(codec_dai,
+-						  data->priv->codec_dai_fmt);
++			ret = snd_soc_dai_set_fmt(codec_dai, fmt);
+ 			if (ret && ret != -ENOTSUPP)
+ 				return ret;
+ 		}
+@@ -169,6 +196,21 @@
+ 		}
+ 	}
+ 
++	if (data->priv->tdm_codec_sclk) {
++		for_each_rtd_codec_dais(rtd, i, codec_dai) {
++			ret = snd_soc_component_set_sysclk(codec_dai->component, 0, 0,
++							   bclk_freq, SND_SOC_CLOCK_IN);
++			if (!ret)
++				ret = snd_soc_dai_set_sysclk(codec_dai, 0, bclk_freq,
++							     SND_SOC_CLOCK_IN);
++			if (ret && ret != -ENOTSUPP) {
++				dev_err(rtd->dev, "%s: failed to set the %u Hz bit clock on %s: %d\n",
++					__func__, bclk_freq, codec_dai->name, ret);
++				return ret;
++			}
++		}
++	}
++
+ 	return 0;
+ }
+ 
+@@ -179,6 +221,13 @@
+ 	struct snd_soc_card *card = rtd->card;
+ 	struct snd_soc_jack *dp_jack  = NULL;
+ 	int dp_pcm_id = 0;
++	int ret;
++
++	if (data->priv->snd_init) {
++		ret = data->priv->snd_init(rtd);
++		if (ret)
++			return ret;
++	}
+ 
+ 	switch (cpu_dai->id) {
+ 	case WSA_CODEC_DMA_RX_0:
+@@ -218,6 +267,7 @@
+ static int sc8280xp_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 				     struct snd_pcm_hw_params *params)
+ {
++	struct sc8280xp_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct snd_interval *rate = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_RATE);
+@@ -236,11 +286,20 @@
+ 	case TX_CODEC_DMA_TX_3:
+ 		channels->min = 1;
+ 		break;
++	case PRIMARY_TDM_RX_0 ... QUINARY_TDM_TX_7:
++		if (data->priv->tdm_rate)
++			rate->min = rate->max = data->priv->tdm_rate;
++		if (data->priv->tdm_channels) {
++			channels->min = data->priv->tdm_channels;
++			channels->max = data->priv->tdm_channels;
++			snd_mask_none(fmt);
++			snd_mask_set_format(fmt, data->priv->tdm_format);
++		}
++		break;
+ 	default:
+ 		break;
+ 	}
+ 
+-
+ 	return 0;
+ }
+ 
+@@ -368,9 +427,109 @@
+ 	return qcom_snd_sdw_hw_free(substream, &data->stream_prepared[cpu_dai->id]);
+ }
+ 
++static bool sc8280xp_is_tdm(struct snd_soc_dai *cpu_dai)
++{
++	return cpu_dai->id >= PRIMARY_TDM_RX_0 && cpu_dai->id <= QUINARY_TDM_TX_7;
++}
++
++/*
++ * Card-held TDM bit clock: set to the backend rate times the DAI-node slot
++ * layout and running from backend startup, before the DSP graph is opened,
++ * until shutdown, before the graph is torn down.
++ */
++static int sc8280xp_tdm_bclk_enable(struct snd_soc_pcm_runtime *rtd)
++{
++	struct sc8280xp_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
++	struct qcom_snd_tdm_slot_cfg cpu_cfg, codec_cfg;
++	int ret;
++
++	if (!data->tdm_bclk)
++		return 0;
++
++	ret = qcom_snd_get_dai_tdm_slots(rtd, &cpu_cfg, &codec_cfg);
++	if (ret)
++		return ret;
++
++	if (!data->priv->tdm_rate || !cpu_cfg.slots || !cpu_cfg.slot_width)
++		return -EINVAL;
++
++	ret = clk_set_rate(data->tdm_bclk,
++			   data->priv->tdm_rate * cpu_cfg.slots * cpu_cfg.slot_width);
++	if (ret)
++		return ret;
++
++	return clk_prepare_enable(data->tdm_bclk);
++}
++
++static int sc8280xp_snd_startup(struct snd_pcm_substream *substream)
++{
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++	struct sc8280xp_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
++	bool votes = data->tdm_vote;
++	bool tdm = sc8280xp_is_tdm(cpu_dai) && votes;
++	int ret;
++
++	/*
++	 * The DSP only opens a codec DMA or TDM graph while the LPASS MACRO
++	 * and DCODEC blocks are voted. Since the LPASS macros hold their
++	 * votes only while runtime active, the graph open in prepare() can
++	 * come before any macro resumes ("DSP returned error[1001000]").
++	 */
++	if (votes) {
++		ret = clk_prepare_enable(data->tdm_vote);
++		if (ret)
++			return ret;
++
++		ret = clk_prepare_enable(data->tdm_dcodec_vote);
++		if (ret)
++			goto err_vote;
++	}
++
++	if (tdm) {
++		ret = sc8280xp_tdm_bclk_enable(rtd);
++		if (ret) {
++			dev_err(rtd->dev, "failed to enable the TDM bit clock: %d\n", ret);
++			goto err_dcodec;
++		}
++	}
++
++	ret = qcom_snd_sdw_startup(substream);
++	if (ret && votes)
++		goto err_bclk;
++
++	return ret;
++
++err_bclk:
++	if (tdm)
++		clk_disable_unprepare(data->tdm_bclk);
++err_dcodec:
++	clk_disable_unprepare(data->tdm_dcodec_vote);
++err_vote:
++	clk_disable_unprepare(data->tdm_vote);
++	return ret;
++}
++
++static void sc8280xp_snd_shutdown(struct snd_pcm_substream *substream)
++{
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++	struct sc8280xp_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
++
++	qcom_snd_sdw_shutdown(substream);
++
++	if (!data->tdm_vote)
++		return;
++
++	if (sc8280xp_is_tdm(cpu_dai))
++		clk_disable_unprepare(data->tdm_bclk);
++	clk_disable_unprepare(data->tdm_dcodec_vote);
++	clk_disable_unprepare(data->tdm_vote);
++}
++
+ static const struct snd_soc_ops sc8280xp_be_ops = {
+-	.startup = qcom_snd_sdw_startup,
+-	.shutdown = qcom_snd_sdw_shutdown,
++	.startup = sc8280xp_snd_startup,
++	.shutdown = sc8280xp_snd_shutdown,
+ 	.hw_params = sc8280xp_snd_hw_params,
+ 	.hw_free = sc8280xp_snd_hw_free,
+ 	.prepare = sc8280xp_snd_prepare,
+@@ -410,6 +569,23 @@
+ 	if (!data->priv)
+ 		return -ENODEV;
+ 
++	if (data->priv->tdm_hw_vote) {
++		data->tdm_vote = devm_clk_get(dev, "tdm-vote");
++		if (IS_ERR(data->tdm_vote))
++			return dev_err_probe(dev, PTR_ERR(data->tdm_vote),
++					     "failed to get tdm-vote clock\n");
++
++		data->tdm_dcodec_vote = devm_clk_get_optional(dev, "tdm-dcodec-vote");
++		if (IS_ERR(data->tdm_dcodec_vote))
++			return dev_err_probe(dev, PTR_ERR(data->tdm_dcodec_vote),
++					     "failed to get tdm-dcodec-vote clock\n");
++
++		data->tdm_bclk = devm_clk_get_optional(dev, "tdm-bclk");
++		if (IS_ERR(data->tdm_bclk))
++			return dev_err_probe(dev, PTR_ERR(data->tdm_bclk),
++					     "failed to get tdm-bclk clock\n");
++	}
++
+ 	card->owner = THIS_MODULE;
+ 	card->dev = dev;
+ 	dev_set_drvdata(dev, card);
+@@ -518,6 +694,52 @@
+ 			 SND_SOC_DAIFMT_I2S,
+ };
+ 
++/*
++ * The amplifiers run without speaker protection: no program may go above
++ * 1.5 dB of analogue gain and 0 dB of digital volume.
++ */
++static int xiaomi_cupid_snd_init(struct snd_soc_pcm_runtime *rtd)
++{
++	snd_soc_limit_volume(rtd->card, "SpkrLeft Analog PCM Volume", 1);
++	snd_soc_limit_volume(rtd->card, "SpkrRight Analog PCM Volume", 1);
++	snd_soc_limit_volume(rtd->card, "SpkrLeft Digital PCM Volume", 817);
++	snd_soc_limit_volume(rtd->card, "SpkrRight Digital PCM Volume", 817);
++
++	return 0;
++}
++
++/*
++ * Xiaomi 12 (cupid): two CS35L41 speaker amplifiers on the tertiary TDM
++ * interface, run like stock at 96 kHz with 24-bit samples in four 32-bit
++ * slots (top amplifier slot 0, bottom slot 1), short frame sync with a
++ * one bit delay (DSP A), SoC clock provider. The amplifiers run their PLL
++ * from the bit clock. The interface needs the LPASS core votes of stock
++ * "qcom,mi2s-tdm-is-hw-vote-needed"; on this kernel the headphone codec DMA
++ * graph needs them too. The SM8450 driver name keeps the qcom/sm8450
++ * topology and UCM directories.
++ */
++static const struct qcom_snd_soc_common xiaomi_cupid_priv_data = {
++	.snd_init = xiaomi_cupid_snd_init,
++	.driver_name = "sm8450",
++	.dapm_widgets = sc8280xp_dapm_widgets,
++	.num_dapm_widgets = ARRAY_SIZE(sc8280xp_dapm_widgets),
++	.wcd_jack = true,
++	.mi2s_mclk_enable = true,
++	.mi2s_bclk_enable = true,
++	.codec_dai_fmt = SND_SOC_DAIFMT_BC_FC |
++			 SND_SOC_DAIFMT_NB_NF |
++			 SND_SOC_DAIFMT_I2S,
++	.tdm_rate = 96000,
++	/* Stock: 24-bit samples in 32-bit slots; frame sync arrives inverted. */
++	.tdm_format = SNDRV_PCM_FORMAT_S24_LE,
++	.tdm_channels = 2,
++	.tdm_codec_dai_fmt = SND_SOC_DAIFMT_BC_FC |
++			     SND_SOC_DAIFMT_NB_IF |
++			     SND_SOC_DAIFMT_DSP_A,
++	.tdm_codec_sclk = true,
++	.tdm_hw_vote = true,
++};
++
+ static const struct qcom_snd_soc_common sm8475_priv_data = {
+ 	.driver_name = "sm8475",
+ 	.dapm_widgets = sc8280xp_dapm_widgets,
+@@ -576,6 +798,7 @@
+ 	{ .compatible = "qcom,sm8550-sndcard", .data = &sm8550_priv_data },
+ 	{ .compatible = "qcom,sm8650-sndcard", .data = &sm8650_priv_data },
+ 	{ .compatible = "qcom,sm8750-sndcard", .data = &sm8750_priv_data },
++	{ .compatible = "xiaomi,cupid-sndcard", .data = &xiaomi_cupid_priv_data },
+ 	{}
+ };
+ 

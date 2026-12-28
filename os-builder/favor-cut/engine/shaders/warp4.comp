@@ -1,0 +1,28 @@
+#version 450
+// Moves an image along the flow. After rife-ncnn-vulkan (MIT, nihui); positions are counted in full precision: half precision is off by a pixel at the right side of a wide frame.
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+layout (binding = 0) readonly buffer image_blob { sfpvec4 image[]; };
+layout (binding = 1) readonly buffer flow_blob { sfp flow[]; };
+layout (binding = 2) writeonly buffer top_blob { sfpvec4 top[]; };
+layout (push_constant) uniform parameter { int w; int h; int c; int cstep; int fcstep; } p;
+void main()
+{
+    ivec3 g = ivec3(gl_GlobalInvocationID.xyz);
+    if (g.x >= p.w || g.y >= p.h || g.z >= p.c) return;
+    int i = g.y * p.w + g.x;
+    vec2 q = vec2(g.xy) + vec2(float(buffer_ld1(flow, i)), float(buffer_ld1(flow, p.fcstep + i)));
+    ivec2 a = ivec2(floor(q));
+    vec2 f = q - vec2(a);
+    ivec2 hi = ivec2(p.w - 1, p.h - 1);
+    ivec2 b = clamp(a + 1, ivec2(0), hi);
+    a = clamp(a, ivec2(0), hi);
+    int z = g.z * p.cstep;
+#define AT(x, y) buffer_ld4(image, z + (y) * p.w + (x))
+    afpvec4 v = mix(mix(AT(a.x, a.y), AT(b.x, a.y), afp(f.x)), mix(AT(a.x, b.y), AT(b.x, b.y), afp(f.x)), afp(f.y));
+    buffer_st4(top, z + i, v);
+}

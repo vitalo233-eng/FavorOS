@@ -1,0 +1,84 @@
+win32u: a fullscreen game that is moved to another monitor fills it and keeps the mouse.
+
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -2267,6 +2267,38 @@
+     return FALSE;
+ }
+ 
++/* A fullscreen swapchain names the place on the screen it presents to. When the user or the window
++ * manager puts its window on another monitor, that place goes along: otherwise the window is still
++ * at the old one for the server, and the pointer never reaches it. */
++static void move_present_rect( HWND hwnd, const RECT *window_rect )
++{
++    UINT dpi = get_dpi_for_window( hwnd );
++    MONITORINFO from, to, present;
++    RECT rect, old_rect;
++    WND *win;
++
++    if (!(win = get_win_ptr( hwnd )) || win == WND_OTHER_PROCESS || win == WND_DESKTOP) return;
++    rect = win->present_rect;
++    old_rect = win->rects.window;
++    release_win_ptr( win );
++    if (IsRectEmpty( &rect ) || IsRectEmpty( &old_rect ) || IsRectEmpty( window_rect )) return;
++
++    from = monitor_info_from_rect( old_rect, dpi );
++    to = monitor_info_from_rect( map_dpi_rect( *window_rect, get_thread_dpi(), dpi ), dpi );
++    present = monitor_info_from_rect( rect, dpi );
++    if (EqualRect( &from.rcMonitor, &to.rcMonitor )) return;
++    /* the swapchain has chosen another monitor, its window is on the way there */
++    if (!EqualRect( &from.rcMonitor, &present.rcMonitor )) return;
++
++    if (EqualRect( &rect, &from.rcMonitor )) rect = to.rcMonitor;
++    else OffsetRect( &rect, to.rcMonitor.left - from.rcMonitor.left, to.rcMonitor.top - from.rcMonitor.top );
++    TRACE( "hwnd %p, now at %s\n", hwnd, wine_dbgstr_rect( &rect ) );
++
++    if (!(win = get_win_ptr( hwnd )) || win == WND_OTHER_PROCESS || win == WND_DESKTOP) return;
++    win->present_rect = rect;
++    release_win_ptr( win );
++}
++
+ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOOL create_layered,
+                                                   struct window_rects *rects, RECT *surface_rect )
+ {
+@@ -2289,6 +2321,7 @@
+     if (get_window_region( hwnd, FALSE, &shape, &dummy )) shaped = FALSE;
+     else if ((shaped = !!shape)) NtGdiDeleteObjectApp( shape );
+ 
++    if (!is_child) move_present_rect( hwnd, &rects->window );
+     if (!get_present_rect( hwnd, &rects->visible, get_thread_dpi() )) rects->visible = rects->window;
+     if (is_child) monitor_rects = map_dpi_window_rects( *rects, get_thread_dpi() * scale.den, scale.num );
+     else monitor_rects = map_window_rects_virt_to_raw( *rects, get_thread_dpi() );
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -2173,6 +2173,22 @@
+     return TRUE;
+ }
+ 
++/* The host put a window that fills its monitor on another one. The game may have changed the mode of
++ * the first monitor and not that of the second: the window fills the new one in its own mode. */
++static void fill_new_monitor( HWND hwnd, RECT *rect, UINT *swp_flags )
++{
++    UINT dpi = get_thread_dpi();
++    MONITORINFO from, to;
++    RECT current;
++
++    if (!get_window_rect( hwnd, &current, dpi )) return;
++    from = monitor_info_from_rect( current, dpi );
++    to = monitor_info_from_rect( *rect, dpi );
++    if (!EqualRect( &current, &from.rcMonitor ) || EqualRect( &from.rcMonitor, &to.rcMonitor )) return;
++    *rect = to.rcMonitor;
++    *swp_flags &= ~SWP_NOSIZE;
++}
++
+ /***********************************************************************
+  *           handle_internal_message
+  *
+@@ -2251,6 +2267,7 @@
+             break;
+         case 0:
+             if (!swp_flags) break;
++            if (!(swp_flags & SWP_NOMOVE)) fill_new_monitor( hwnd, &window_rect, &swp_flags );
+             NtUserSetWindowPos( hwnd, 0, window_rect.left, window_rect.top, window_rect.right - window_rect.left,
+                                 window_rect.bottom - window_rect.top, swp_flags );
+             break;

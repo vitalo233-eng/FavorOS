@@ -1,0 +1,84 @@
+# Copyright 2026 The FavorOS Authors
+
+source_set("ui") {
+  sources = [
+    "menu_sheet_view.cc",
+    "menu_sheet_view.h",
+    "phone_buttons.cc",
+    "phone_buttons.h",
+    "phone_layout.cc",
+    "phone_layout.h",
+    "phone_ui.cc",
+    "phone_ui.h",
+    "spring.cc",
+    "spring.h",
+    "tab_grid_view.cc",
+    "tab_grid_view.h",
+  ]
+  public_deps = [
+    "//base",
+    "//chrome/browser/ui/location_bar",
+    "//chrome/browser/ui/tabs:tab_strip_model_observer",
+    "//chrome/browser/ui/views/frame:browser_view_tabbed_layout_impl",
+    "//chrome/browser/ui/views/frame:top_controls_slide_controller",
+    "//content/public/browser",
+    "//favor/common",
+    "//ui/base",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/views",
+  ]
+  deps = [
+    "//cc",
+    "//chrome/app:branded_strings",
+    "//chrome/app:command_ids",
+    "//chrome/app:generated_resources",
+    "//chrome/app/vector_icons",
+    "//chrome/browser/ui:browser_commands",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_enums",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/thumbnails",
+    "//chrome/browser/ui/views/bookmarks",
+    "//chrome/browser/ui/views/frame:browser_view_header",
+    "//chrome/browser/ui/views/frame:horizontal_tab_strip_region_view",
+    "//chrome/browser/ui/views/frame:multi_contents_view",
+    "//chrome/browser/ui/views/frame:toolbar_button_provider",
+    "//chrome/browser/ui/views/frame:top_container_view",
+    "//chrome/browser/ui/views/frame:vertical_tab_strip_region_view",
+    "//chrome/browser/ui/views/infobars",
+    "//chrome/browser/ui/views/location_bar",
+    "//chrome/browser/ui/views/side_panel",
+    "//chrome/browser/ui/views/toolbar",
+    "//chrome/browser/ui/views/tabs/organizer",
+    "//components/omnibox/browser:vector_icons",
+    "//components/strings:components_strings",
+    "//components/tabs:public",
+    "//components/vector_icons",
+    "//components/viz/common",
+    "//components/zoom",
+    "//favor/browser",
+    "//ui/aura",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/views/controls/webview",
+  ]
+}
+
+source_set("window_button") {
+  sources = [
+    "window_button.cc",
+    "window_button.h",
+  ]
+  public_deps = [
+    "//ui/base",
+    "//ui/views",
+  ]
+  deps = [
+    "//cc/paint",
+    "//skia",
+    "//ui/gfx",
+    "//ui/gfx/animation",
+    "//ui/native_theme",
+  ]
+}

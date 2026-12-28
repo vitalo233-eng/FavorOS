@@ -1,0 +1,201 @@
+import { Theme, Icons, Button, ButtonKind, IconButton, SearchField, Segmented, Caption, GlassBackdrop, ScrollBar } from "@favor";
+export { Theme, Icons }
+
+export struct GameRow {
+    id: string,
+    title: string,
+    source: string,
+    detail: string,
+    favorite: bool,
+    letter: string,
+    art: image,
+    has-art: bool,
+    // A tall cover fills the tile; a header or an icon is shown whole.
+    cover: bool,
+}
+
+component Tile inherits Rectangle {
+    in property <GameRow> game;
+    in property <bool> focused;
+    callback play();
+    callback star();
+    property <bool> hot: touch.has-hover || root.focused;
+
+    card := Rectangle {
+        x: 0px; width: parent.width; height: parent.height;
+        y: root.hot ? -3px : 0px;
+        animate y { duration: Theme.fast; easing: ease-out; }
+
+        art := Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: self.width * 1.4;
+            border-radius: Theme.radius-m;
+            background: Theme.accent-soft;
+            border-width: root.focused ? 2px : 1px;
+            border-color: root.focused || touch.has-hover ? Theme.accent : Theme.border;
+            animate border-color { duration: Theme.fast; }
+            clip: true;
+            if !root.game.has-art: Text {
+                text: root.game.letter; color: Theme.accent; font-size: Theme.font-hero; font-weight: 700;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            if root.game.has-art: Image {
+                x: root.game.cover ? 0px : parent.width * 0.12; y: root.game.cover ? 0px : parent.height * 0.12;
+                width: root.game.cover ? parent.width : parent.width * 0.76;
+                height: root.game.cover ? parent.height : parent.height * 0.76;
+                source: root.game.art;
+                image-fit: root.game.cover ? ImageFit.cover : ImageFit.contain;
+            }
+            // Shown when the pointer is over the tile or the tile is chosen by keys.
+            Rectangle {
+                x: 0px; width: parent.width; height: 44px;
+                y: root.hot ? parent.height - self.height : parent.height;
+                animate y { duration: Theme.fast; easing: ease-out; }
+                background: Theme.accent;
+                Text { text: @tr("Play"); color: Theme.text-on-accent; font-size: Theme.font-m; font-weight: 650; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        VerticalLayout {
+            x: 0px; y: art.height + 6px; width: parent.width; height: 40px;
+            alignment: start;
+            spacing: 1px;
+            Text { text: root.game.title; font-size: Theme.font-m; font-weight: 650; color: Theme.text; overflow: elide; }
+            Text { text: root.game.source + (root.game.detail != "" ? " · " + root.game.detail : ""); font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.play(); } }
+        // The star is above the tile's touch area.
+        if root.game.favorite || root.hot || Theme.touch: Rectangle {
+            x: parent.width - self.width - 6px; y: 6px;
+            width: Theme.sized(32px, 44px); height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.dark ? #0b1220b3 : #ffffffcc;
+            Image { source: Icons.star; width: Theme.icon-m; height: Theme.icon-m; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; colorize: root.game.favorite ? Theme.accent : Theme.text-dim; }
+            TouchArea { mouse-cursor: pointer; clicked => { root.star(); } }
+        }
+    }
+}
+
+export component GameHubWindow inherits Window {
+    title: @tr("Games");
+    preferred-width: 860px;
+    preferred-height: 600px;
+    min-width: 320px;
+    background: Theme.window-bg;
+
+    in-out property <int> tab: 0; // 0 All, 1 Steam, 2 Windows, 3 Linux, 4 Android
+    in-out property <string> query: "";
+    in-out property <int> focus-index: -1;
+    in-out property <int> columns: 1;
+    in property <[GameRow]> games;
+    in property <string> status;
+    in property <bool> status-error;
+    in property <bool> loading: true;
+    in property <string> gpu-text;
+    in property <bool> has-gpu-choice;
+    in property <string> empty-text;
+    property <bool> narrow: root.width < 640px;
+
+    callback filter-changed(int, string);
+    callback play(string);
+    callback star(string);
+    callback cycle-gpu();
+    callback rescan();
+
+    GlassBackdrop {}
+    fs := FocusScope {
+        key-pressed(e) => {
+            if root.games.length == 0 { return reject; }
+            if e.text == Key.RightArrow { root.focus-index = min(root.focus-index + 1, root.games.length - 1); return accept; }
+            if e.text == Key.LeftArrow { root.focus-index = max(root.focus-index - 1, 0); return accept; }
+            if e.text == Key.DownArrow { root.focus-index = root.focus-index < 0 ? 0 : min(root.focus-index + root.columns, root.games.length - 1); return accept; }
+            if e.text == Key.UpArrow { root.focus-index = max(root.focus-index - root.columns, 0); return accept; }
+            if e.text == Key.Home { root.focus-index = 0; return accept; }
+            if e.text == Key.End { root.focus-index = root.games.length - 1; return accept; }
+            if (e.text == Key.Return || e.text == " ") && root.focus-index >= 0 && root.focus-index < root.games.length {
+                root.play(root.games[root.focus-index].id);
+                return accept;
+            }
+            reject
+        }
+        init => { self.focus(); }
+    VerticalLayout {
+        x: 0px; y: 0px;
+        padding: 16px; spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: @tr("Games"); font-size: Theme.font-xl; font-weight: 750; color: Theme.text; vertical-alignment: center; }
+            SearchField {
+                horizontal-stretch: 1;
+                placeholder: @tr("Search games");
+                edited(t) => { root.query = t; root.filter-changed(root.tab, t); }
+            }
+            IconButton { icon: Icons.refresh; size: Theme.sized(36px, 44px); clicked => { root.rescan(); } }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Segmented {
+                horizontal-stretch: 1;
+                items: [@tr("All"), "Steam", "Windows", "Linux", "Android"];
+                current <=> root.tab;
+                changed current => { root.filter-changed(root.tab, root.query); }
+            }
+        }
+        if root.has-gpu-choice: HorizontalLayout {
+            alignment: start; spacing: 8px;
+            Button { text: root.gpu-text; clicked => { root.cycle-gpu(); } }
+        }
+
+        gridbox := Rectangle {
+            vertical-stretch: 1;
+            property <length> gap: 14px;
+            property <length> min-tile: Theme.sized(150px, 170px);
+            property <length> avail: self.width - 12px;
+            property <int> cols: max(1, floor((self.avail + self.gap) / (self.min-tile + self.gap)));
+            property <length> tw: (self.avail - self.gap * (self.cols - 1)) / self.cols;
+            property <length> th: self.tw * 1.4 + 52px;
+            out property <int> columns: self.cols;
+            list := Flickable {
+                x: 0px; y: 0px;
+                width: parent.width; height: parent.height;
+                content-width: self.width;
+                content-height: ceil(root.games.length / gridbox.cols) * (gridbox.th + gridbox.gap) + 8px;
+                mouse-drag-pan-enabled: Theme.touch;
+                for g[i] in root.games: Tile {
+                    x: mod(i, gridbox.cols) * (gridbox.tw + gridbox.gap);
+                    y: floor(i / gridbox.cols) * (gridbox.th + gridbox.gap) + 4px;
+                    width: gridbox.tw; height: gridbox.th;
+                    game: g;
+                    focused: root.focus-index == i && fs.has-focus;
+                    play => { root.focus-index = i; root.play(g.id); }
+                    star => { root.star(g.id); }
+                }
+                if root.games.length == 0: Text {
+                    y: 40px; width: parent.width;
+                    text: root.loading ? @tr("Looking for games…") : root.empty-text;
+                    color: Theme.text-faint; font-size: Theme.font-m; wrap: word-wrap; horizontal-alignment: center;
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                viewport-y <=> list.content-y;
+                content-height: list.content-height;
+                visible-height: list.height;
+            }
+            changed columns => { root.columns = self.columns; }
+            property <int> fi: root.focus-index;
+            // A tile chosen by the keys is brought into view.
+            changed fi => {
+                if root.focus-index >= 0 {
+                    if floor(root.focus-index / self.cols) * (self.th + self.gap) < -list.content-y {
+                        list.content-y = -floor(root.focus-index / self.cols) * (self.th + self.gap);
+                    } else if floor(root.focus-index / self.cols) * (self.th + self.gap) + self.th + 8px > -list.content-y + list.height {
+                        list.content-y = list.height - floor(root.focus-index / self.cols) * (self.th + self.gap) - self.th - 8px;
+                    }
+                }
+            }
+        }
+        if root.status != "": Text { text: root.status; font-size: Theme.font-s; color: root.status-error ? Theme.danger : Theme.accent; wrap: word-wrap; }
+    }
+    }
+}

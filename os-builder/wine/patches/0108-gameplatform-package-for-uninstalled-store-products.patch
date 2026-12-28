@@ -1,0 +1,76 @@
+From: FavorOS
+Subject: windows.applicationmodel: return Package objects for uninstalled store products
+
+Gaming Services creates a Microsoft.GamePlatform.Services.Package for any store
+product id; only the installation queries of a product that is not installed
+(Package::QueryDetails, PackageQueue::QueryInstallationInfo) fail with
+ERROR_NOT_FOUND, which the Xbox app expects and catches. Package.CreateFromSource
+failed for every product that xodus-service had not installed, so the app's
+GameCatalog.getItemIdentifier failed and the store page hid the Install button.
+
+Fall back to the store product query and return a store-only package for
+products the store knows.
+
+--- a/dlls/windows.applicationmodel/main.c	2026-12-14 18:06:06.004099617 +0200
++++ b/dlls/windows.applicationmodel/main.c	2026-12-14 18:06:06.007099619 +0200
+@@ -4574,6 +4574,7 @@
+     UINT64 total_size;
+     UINT32 title_id;
+     UINT32 running_pid;
++    BOOL store_only; /* store product that is not installed */
+ };
+ static inline struct gps_pkg_obj *gps_pkg_from_wrs(void *p) { return CONTAINING_RECORD(p, struct gps_pkg_obj, wrs_vtbl); }
+ 
+@@ -4643,7 +4644,10 @@
+ static HRESULT WINAPI gps_pkg_Det(void *i, void **out)
+ {
+     struct gps_pkg_obj *o = i;
+-    struct gps_pdet_obj *d = calloc(1, sizeof(*d));
++    struct gps_pdet_obj *d;
++    *out = NULL;
++    if (o->store_only) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    d = calloc(1, sizeof(*d));
+     if (!d) return E_OUTOFMEMORY;
+     d->vtbl = &gps_pdet_v; d->ref = 1; d->title_id = o->title_id;
+     WindowsDuplicateString(o->instance_id, &d->instance_id);
+@@ -4759,6 +4763,15 @@
+     gpspq_add_InstChanged, gpspq_rem_InstChanged
+ };
+ 
++static BOOL appm_xml_tag_to_hstring(const char *xml, const char *tag, HSTRING *out)
++{
++    char *s = appm_xml_tag(xml, tag);
++    BOOL ok = s && *s;
++    if (ok) appm_utf8_to_hstring(s, out);
++    free(s);
++    return ok;
++}
++
+ static HRESULT gps_lookup_package(HSTRING filter, void **out)
+ {
+     char *u = appm_hstring_to_utf8(filter), *esc = appm_xml_escape(u);
+@@ -4810,6 +4823,24 @@
+         free(xml);
+     }
+     free(esc); free(u);
++    /* Gaming Services hands out Package objects for store products that are
++     * not installed; only their installation queries fail with NOT_FOUND. */
++    if (!o && (resp = gps_query_store_xml(filter)))
++    {
++        if ((s = appm_xml_tag(resp, "ContentId")) && *s && (o = calloc(1, sizeof(*o))))
++        {
++            o->vtbl = &gps_pkg_v; o->wrs_vtbl = &gps_pkg_wrs_v; o->ref = 1; o->store_only = TRUE;
++            gps_parse_guid(s, &o->content_id);
++            if (!appm_xml_tag_to_hstring(resp, "StoreId", &o->store_id)) WindowsDuplicateString(filter, &o->store_id);
++            appm_xml_tag_to_hstring(resp, "FamilyName", &o->family_name);
++            appm_xml_tag_to_hstring(resp, "DisplayName", &o->display_name);
++            free(s);
++            if ((s = appm_xml_tag(resp, "TotalSize"))) o->total_size = strtoull(s, NULL, 10);
++            TRACE("store-only package for %s\n", debugstr_hstring(filter));
++        }
++        free(s);
++        free(resp);
++    }
+     if (!o) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+     *out = o;
+     return S_OK;

@@ -1,0 +1,110 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
+index 55db71b47..a6ad39d70 100644
+--- a/core/jni/com_android_internal_os_Zygote.cpp
++++ b/core/jni/com_android_internal_os_Zygote.cpp
+@@ -21,8 +21,10 @@
+ 
+ #include <android-base/file.h>
+ #include <android-base/logging.h>
++#include <android-base/parseint.h>
+ #include <android-base/properties.h>
+ #include <android-base/stringprintf.h>
++#include <android-base/strings.h>
+ #include <android-base/unique_fd.h>
+ #include <android/fdsan.h>
+ #include <arpa/inet.h>
+@@ -1920,6 +1922,82 @@ static void BindMountStorageDirs(JNIEnv* env, jobjectArray pkg_data_info_list,
+   }
+ }
+ 
++// FavorOS: the desktop can let a program see fewer processor cores, in favor.cpu.u<uid>. Programs
++// count them by files, so a program gets its own /sys/devices/system/cpu and /proc/cpuinfo; its
++// threads still run on all cores. A program that cannot have them sees all cores.
++static void ShowFewerCores(uid_t uid) {
++    const int cores = android::base::GetIntProperty(StringPrintf("favor.cpu.u%u", uid), 0);
++    if (cores <= 0) {
++        return;
++    }
++    static const std::string kDir = "/sys/devices/system/cpu";
++    static const std::string kInfo = "/proc/cpuinfo";
++    // What tmpfs hides stays reachable through the open directory.
++    android::base::unique_fd real(open(kDir.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
++    std::string info;
++    if (real == -1 || !android::base::ReadFileToString(kInfo, &info)) {
++        PLOG(ERROR) << "favor: cores of " << uid;
++        return;
++    }
++    const std::string source = StringPrintf("/proc/self/fd/%d/", real.get());
++    std::vector<std::string> dirs;
++    int present = 0;
++    std::unique_ptr<DIR, decltype(&closedir)> list(opendir(kDir.c_str()), closedir);
++    while (dirent* entry = list ? readdir(list.get()) : nullptr) {
++        const std::string name = entry->d_name;
++        if (entry->d_type != DT_DIR || name[0] == '.') continue;
++        int number;
++        if (android::base::StartsWith(name, "cpu") &&
++            android::base::ParseInt(name.substr(3), &number)) {
++            ++present;
++            if (number >= cores) continue;
++        }
++        dirs.push_back(name);
++    }
++    if (present <= cores) {
++        return;
++    }
++    if (mount("tmpfs", kDir.c_str(), "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755") == -1) {
++        PLOG(ERROR) << "favor: cores of " << uid;
++        return;
++    }
++    for (const std::string& name : dirs) {
++        const std::string target = kDir + "/" + name;
++        if (mkdir(target.c_str(), 0755) == -1 ||
++            mount((source + name).c_str(), target.c_str(), nullptr, MS_BIND | MS_REC, nullptr) == -1) {
++            PLOG(ERROR) << "favor: " << target;
++        }
++    }
++    const auto write = [](const std::string& path, const std::string& text) {
++        if (!android::base::WriteStringToFile(text, path, 0444, 0, 0, false)) {
++            PLOG(ERROR) << "favor: " << path;
++            return false;
++        }
++        return true;
++    };
++    const std::string range = cores == 1 ? "0\n" : StringPrintf("0-%d\n", cores - 1);
++    for (const char* name : {"possible", "present", "online"}) {
++        write(kDir + "/" + name, range);
++    }
++    write(kDir + "/offline", "\n");
++    write(kDir + "/isolated", "\n");
++    write(kDir + "/kernel_max", StringPrintf("%d\n", cores - 1));
++
++    // One block of text per core.
++    size_t end = 0;
++    for (int i = 0; i < cores && end != std::string::npos; ++i) {
++        end = info.find("\n\n", end);
++        if (end != std::string::npos) end += 2;
++    }
++    const std::string shown = kDir + "/.cpuinfo";
++    if (write(shown, info.substr(0, end))) {
++        if (mount(shown.c_str(), kInfo.c_str(), nullptr, MS_BIND, nullptr) == -1) {
++            PLOG(ERROR) << "favor: " << kInfo;
++        }
++        unlink(shown.c_str());
++    }
++}
++
+ // Utility routine to specialize a zygote child process.
+ static void SpecializeCommon(JNIEnv* env, uid_t uid, uid_t cgroup_uid, gid_t gid,
+                              jintArray gids, jint runtime_flags,
+@@ -1987,6 +2065,10 @@ static void SpecializeCommon(JNIEnv* env, uid_t uid, uid_t cgroup_uid, gid_t gid
+                              fail_fn);
+     }
+ 
++    if (!is_system_server && getuid() == 0) {
++        ShowFewerCores(uid);
++    }
++
+     if (mount_sysprop_overrides) {
+         BindMountSyspropOverride(fail_fn, env);
+         MountInitOverride(fail_fn, env);

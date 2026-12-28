@@ -1,0 +1,189 @@
+// FavorOS's own programs: large cards in the colours of the program, with its pictures.
+import { Theme, Icons, Spinner } from "@favor";
+
+export struct OwnApp {
+    id: string,
+    name: string,
+    summary: string,
+    version: string,
+    size: string,
+    icon: image,
+    shot: image,
+    more: [image],
+    top: color,
+    bottom: color,
+    installed: bool,
+    update: bool,
+    queued: bool,
+    site: bool,
+}
+
+// A button on the picture: its colours do not follow the theme.
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> quiet;
+    in property <color> ink;
+    callback clicked();
+    height: Theme.tall(42px, 50px);
+    width: words.preferred-width + (root.icon.width > 0 ? Theme.icon-m + 8px : 0px) + 44px;
+    border-radius: self.height / 2;
+    background: root.quiet ? (ta.has-hover ? #FFFFFF3D : #FFFFFF26) : ta.pressed ? #E2E8F0 : #FFFFFF;
+    border-width: root.quiet ? 1px : 0px;
+    border-color: #FFFFFF40;
+    animate background { duration: Theme.fast; }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if root.icon.width > 0: Image { source: root.icon; width: Theme.icon-m; height: self.width; y: (parent.height - self.height) / 2; colorize: words.color; }
+        words := Text { text: root.text; color: root.quiet ? #FFFFFF : root.ink; font-size: Theme.font-m; font-weight: 700; vertical-alignment: center; }
+    }
+    // The light that runs over it when the pointer comes.
+    if !root.quiet && Theme.animations: Rectangle {
+        x: ta.has-hover ? root.width : -self.width;
+        width: 60px;
+        height: root.height;
+        background: @linear-gradient(100deg, transparent 0%, root.ink.with-alpha(0.16) 50%, transparent 100%);
+        animate x { duration: ta.has-hover ? 520ms : 0ms; easing: ease-out; }
+    }
+    clip: true;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A picture of a program in a frame.
+export component Shot inherits Rectangle {
+    in property <image> source;
+    border-radius: Theme.radius-m;
+    clip: true;
+    background: #0B1020;
+    Image { width: 100%; height: 100%; source: root.source; image-fit: cover; }
+    Rectangle { border-radius: root.border-radius; border-width: 1px; border-color: #FFFFFF2E; }
+}
+
+// The other pictures: side by side, on a phone a row to swipe.
+export component Shots inherits Rectangle {
+    in property <[image]> pictures;
+    callback open();
+    property <length> gap: 12px;
+    property <length> w: Theme.narrow ? min(root.width * 0.72, 300px) : (root.width - (root.pictures.length - 1) * root.gap) / max(1, root.pictures.length);
+    height: self.w * 9 / 16;
+    Flickable {
+        content-width: max(root.width, root.pictures.length * (root.w + root.gap) - root.gap);
+        content-height: self.height;
+        for p[i] in root.pictures: Shot {
+            property <float> come: 0;
+            animate come { duration: Theme.animations ? 520ms : 0ms; delay: Theme.animations ? 160ms + i * 80ms : 0ms; easing: ease-out-quint; }
+            init => { self.come = 1; }
+            x: i * (root.w + root.gap);
+            y: (1 - self.come) * 24px + (look.has-hover ? -4px : 0px);
+            width: root.w;
+            height: root.height;
+            opacity: self.come;
+            source: p;
+            look := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+        }
+    }
+}
+
+export component Hero inherits Rectangle {
+    in property <OwnApp> app;
+    in property <bool> busy;
+    in property <float> progress;
+    in property <string> progress-text;
+    callback open();
+    callback install();
+    callback launch();
+    callback site();
+    property <bool> tall: root.width < 720px;
+    // It comes in: the words rise, the picture slides in from the side.
+    property <float> come: 0;
+    animate come { duration: Theme.animations ? 720ms : 0ms; easing: ease-out-quint; }
+    init => { root.come = 1; }
+    property <length> pad: root.tall ? 20px : 34px;
+
+    height: root.tall ? words.preferred-height + 2 * root.pad + self.width * 0.52 : max(340px, words.preferred-height + 2 * root.pad);
+    border-radius: Theme.radius-l * 1.25;
+    clip: true;
+    background: @linear-gradient(118deg, root.app.top 0%, root.app.bottom 78%);
+
+    // Light behind the picture and a shade under the words.
+    Rectangle {
+        x: root.width * (hover.has-hover ? 0.42 : 0.52);
+        y: -root.height * 0.45;
+        width: max(root.width * 0.7, root.height * 1.3);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, #FFFFFF52 0%, #FFFFFF00 68%);
+        animate x { duration: Theme.animations ? 1400ms : 0ms; easing: ease-out-quint; }
+    }
+    Rectangle {
+        x: -self.width * 0.35;
+        y: root.height - self.height * 0.55;
+        width: max(root.width * 0.55, 420px);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, root.app.bottom.darker(0.6).with-alpha(0.55) 0%, root.app.bottom.with-alpha(0) 70%);
+    }
+    hover := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+
+    if root.app.shot.width > 0: Shot {
+        property <length> w: root.tall ? root.width - 2 * root.pad + 40px : root.width * 0.60;
+        width: self.w * (hover.has-hover ? 1.025 : 1.0);
+        height: self.width * root.app.shot.height / root.app.shot.width;
+        x: (root.tall ? root.pad : root.width * 0.47) + (1 - root.come) * 90px;
+        y: (root.tall ? words.y + words.preferred-height + 22px : 46px) + (hover.has-hover ? -6px : 0px);
+        source: root.app.shot;
+        opacity: root.come;
+        animate width, y { duration: Theme.slow; easing: ease-out-quint; }
+    }
+
+    words := VerticalLayout {
+        x: root.pad;
+        y: (root.tall ? root.pad : (root.height - self.preferred-height) / 2) + (1 - root.come) * 26px;
+        width: root.tall ? root.width - 2 * root.pad : root.width * 0.47 - root.pad - 26px;
+        height: self.preferred-height;
+        spacing: 12px;
+        opacity: root.come;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 14px;
+            Image { source: root.app.icon; width: root.tall ? 60px : 72px; height: self.width; y: (parent.height - self.height) / 2; }
+            VerticalLayout {
+                alignment: center;
+                Text { text: root.app.name; color: #FFFFFF; font-size: min(Theme.font-hero, root.tall ? 32px : 40px); font-weight: 800; }
+                Text { text: "\{root.app.version}  ·  \{root.app.size}"; color: #FFFFFFC7; font-size: Theme.font-s; }
+            }
+        }
+        Text { text: root.app.summary; color: #FFFFFF; font-size: Theme.font-l; wrap: word-wrap; }
+        if root.busy: VerticalLayout {
+            spacing: 8px;
+            Rectangle {
+                height: 10px;
+                border-radius: 5px;
+                background: #FFFFFF33;
+                clip: true;
+                Rectangle {
+                    x: root.progress < 0 ? (parent.width - self.width) * (0.5 + 0.5 * sin(animation-tick() * 360deg / 1.6s)) : 0px;
+                    width: root.progress < 0 ? parent.width * 0.3 : parent.width * root.progress;
+                    border-radius: 5px;
+                    background: @linear-gradient(90deg, #FFFFFFB3 0%, #FFFFFF 100%);
+                    animate width { duration: Theme.normal; }
+                }
+            }
+            HorizontalLayout {
+                Text { text: root.progress-text; color: #FFFFFFD9; font-size: Theme.font-s; overflow: elide; horizontal-stretch: 1; }
+                if root.progress >= 0: Text { text: "\{round(root.progress * 100)} %"; color: #FFFFFF; font-size: Theme.font-s; font-weight: 700; }
+            }
+        }
+        if !root.busy: HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            if root.app.queued: Pill { text: @tr("Queued"); quiet: true; }
+            if !root.app.queued && !root.app.installed: Pill { text: @tr("Install"); icon: Icons.download; ink: root.app.bottom; clicked => { root.install(); } }
+            if !root.app.queued && root.app.update: Pill { text: @tr("Update"); icon: Icons.update; ink: root.app.bottom; clicked => { root.install(); } }
+            if !root.app.queued && root.app.installed: Pill { text: @tr("Open"); quiet: root.app.update; ink: root.app.bottom; clicked => { root.launch(); } }
+            // Three do not fit on a phone; the page of the program has it too.
+            if root.app.site && !(root.tall && root.app.update): Pill { text: @tr("Website"); quiet: true; clicked => { root.site(); } }
+        }
+    }
+}

@@ -1,0 +1,168 @@
+schannel: the certificate of a server is checked unless the program does it itself
+(SCH_CRED_MANUAL_CRED_VALIDATION, ISC_REQ_MANUAL_CRED_VALIDATION). It was accepted unseen.
+
+--- a/dlls/secur32/schannel.c
++++ b/dlls/secur32/schannel.c
+@@ -67,6 +67,8 @@ struct schan_context
+     enum control_token control_token;
+     unsigned int alert_type;
+     unsigned int alert_number;
++    DWORD cred_flags;
++    WCHAR *target_name;
+ };
+ 
+ static struct schan_handle *schan_handle_table;
+@@ -461,6 +463,23 @@ static DWORD get_enabled_protocols(const void *credentials)
+     }
+ }
+ 
++static DWORD get_credential_flags(const void *credentials)
++{
++    const SCHANNEL_CRED *cred_old = credentials;
++    const SCH_CREDENTIALS *cred = credentials;
++
++    switch (cred->dwVersion)
++    {
++    case SCH_CRED_V3:
++    case SCHANNEL_CRED_VERSION:
++        return cred_old->dwFlags;
++    case SCH_CREDENTIALS_VERSION:
++        return cred->dwFlags;
++    default:
++        return 0;
++    }
++}
++
+ static WCHAR *get_key_container_path(const CERT_CONTEXT *ctx)
+ {
+     CERT_KEY_CONTEXT keyctx;
+@@ -727,6 +746,7 @@ static SECURITY_STATUS acquire_credentials_handle(ULONG fCredentialUse,
+     if (!(creds = malloc(sizeof(*creds)))) return SEC_E_INSUFFICIENT_MEMORY;
+     creds->credential_use = fCredentialUse;
+     creds->enabled_protocols = enabled_protocols;
++    creds->flags = schanCred ? get_credential_flags(schanCred) : 0;
+ 
+     if (cert && !(key_blob = get_key_blob(cert, &key_size))
+              && !(key_blob = get_key_blob_ncrypt(cert, &key_size))) goto fail;
+@@ -894,6 +914,74 @@ static BOOL validate_input_buffers(SecBufferDesc *desc)
+     return TRUE;
+ }
+ 
++static SECURITY_STATUS ensure_remote_cert(struct schan_context *ctx);
++
++/* The certificate of the server, unless the program checks it itself: trusted, valid now, issued
++ * for the name the program gave. */
++static SECURITY_STATUS validate_server_cert(struct schan_context *ctx)
++{
++    CERT_CHAIN_PARA chain_para = { sizeof(chain_para) };
++    SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl_para = {{ sizeof(ssl_para) }};
++    CERT_CHAIN_POLICY_PARA policy_para = { sizeof(policy_para) };
++    CERT_CHAIN_POLICY_STATUS policy_status = { sizeof(policy_status) };
++    static char server_auth[] = szOID_PKIX_KP_SERVER_AUTH;
++    char *usage = server_auth;
++    const CERT_CHAIN_CONTEXT *chain;
++    SECURITY_STATUS status;
++    DWORD flags = 0;
++
++    if ((status = ensure_remote_cert(ctx)) || !ctx->cert)
++    {
++        WARN("no certificate of the server, status %#lx\n", status);
++        return SEC_E_CERT_UNKNOWN;
++    }
++
++    if (ctx->cred_flags & SCH_CRED_REVOCATION_CHECK_CHAIN_END_CERT) flags |= CERT_CHAIN_REVOCATION_CHECK_END_CERT;
++    if (ctx->cred_flags & SCH_CRED_REVOCATION_CHECK_CHAIN) flags |= CERT_CHAIN_REVOCATION_CHECK_CHAIN;
++    if (ctx->cred_flags & SCH_CRED_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT) flags |= CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT;
++
++    chain_para.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
++    chain_para.RequestedUsage.Usage.cUsageIdentifier = 1;
++    chain_para.RequestedUsage.Usage.rgpszUsageIdentifier = &usage;
++    if (!CertGetCertificateChain(NULL, ctx->cert, NULL, ctx->cert->hCertStore, &chain_para, flags, NULL, &chain))
++        return SEC_E_CERT_UNKNOWN;
++
++    ssl_para.dwAuthType = AUTHTYPE_SERVER;
++    if (!(ctx->cred_flags & SCH_CRED_NO_SERVERNAME_CHECK)) ssl_para.pwszServerName = ctx->target_name;
++    policy_para.pvExtraPolicyPara = &ssl_para;
++    /* our cryptnet knows fewer ways to ask than Windows: not knowing is no reason to refuse */
++    policy_para.dwFlags = CERT_CHAIN_POLICY_IGNORE_ALL_REV_UNKNOWN_FLAGS;
++    if (!CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy_para, &policy_status))
++        policy_status.dwError = SEC_E_CERT_UNKNOWN;
++    else if (!policy_status.dwError && (chain->TrustStatus.dwErrorStatus & CERT_TRUST_IS_REVOKED))
++        policy_status.dwError = CRYPT_E_REVOKED;
++    CertFreeCertificateChain(chain);
++
++    switch (policy_status.dwError)
++    {
++    case 0:
++        return SEC_E_OK;
++    case CERT_E_EXPIRED:
++        status = SEC_E_CERT_EXPIRED;
++        break;
++    case CERT_E_UNTRUSTEDROOT:
++    case CERT_E_CHAINING:
++        status = SEC_E_UNTRUSTED_ROOT;
++        break;
++    case CERT_E_CN_NO_MATCH:
++        status = SEC_E_WRONG_PRINCIPAL;
++        break;
++    case CRYPT_E_REVOKED:
++        status = CRYPT_E_REVOKED;
++        break;
++    default:
++        status = SEC_E_CERT_UNKNOWN;
++        break;
++    }
++    WARN("certificate of %s refused: %#lx, %#lx\n", debugstr_w(ctx->target_name), policy_status.dwError, status);
++    return status;
++}
++
+ static SECURITY_STATUS establish_context(
+  PCredHandle phCredential, PCtxtHandle phContext, SEC_WCHAR *pszTargetName,
+  PSecBufferDesc pInput, ULONG fContextReq, ULONG TargetDataRep,
+@@ -970,11 +1058,13 @@ static SECURITY_STATUS establish_context(
+         else
+             ctx->header_size = HEADER_SIZE_TLS;
+ 
++        ctx->cred_flags = cred->flags;
+         if (pszTargetName && *pszTargetName)
+         {
+             UINT len = WideCharToMultiByte( CP_UNIXCP, 0, pszTargetName, -1, NULL, 0, NULL, NULL );
+             char *target = malloc( len );
+ 
++            ctx->target_name = wcsdup( pszTargetName );
+             if (target)
+             {
+                 struct set_session_target_params params = { ctx->session, target };
+@@ -1157,6 +1247,14 @@ static SECURITY_STATUS establish_context(
+         if (ctx->req_ctx_attr & ISC_REQ_ALLOCATE_MEMORY) *pfContextAttr |= ISC_RET_ALLOCATED_MEMORY;
+         if (ctx->req_ctx_attr & ISC_REQ_USE_SUPPLIED_CREDS) *pfContextAttr |= ISC_RET_USED_SUPPLIED_CREDS;
+         if (ctx->req_ctx_attr & ISC_REQ_MANUAL_CRED_VALIDATION) *pfContextAttr |= ISC_RET_MANUAL_CRED_VALIDATION;
++
++        if (ret == SEC_E_OK && !(ctx->req_ctx_attr & ISC_REQ_MANUAL_CRED_VALIDATION) &&
++            !(ctx->cred_flags & SCH_CRED_MANUAL_CRED_VALIDATION) && (ret = validate_server_cert(ctx)))
++        {
++            /* nothing more is sent to this server */
++            for (i = 0; i < pOutput->cBuffers; i++)
++                if (pOutput->pBuffers[i].BufferType == SECBUFFER_TOKEN) pOutput->pBuffers[i].cbBuffer = 0;
++        }
+     }
+ 
+     return ret;
+@@ -1752,6 +1850,7 @@ static SECURITY_STATUS SEC_ENTRY schan_DeleteSecurityContext(PCtxtHandle context
+     if (!ctx) return SEC_E_INVALID_HANDLE;
+ 
+     if (ctx->cert) CertFreeCertificateContext(ctx->cert);
++    free(ctx->target_name);
+     params.session = ctx->session;
+     GNUTLS_CALL( dispose_session, &params );
+     free(ctx);
+--- a/dlls/secur32/secur32_priv.h
++++ b/dlls/secur32/secur32_priv.h
+@@ -86,6 +86,7 @@ typedef struct schan_credentials
+ {
+     ULONG credential_use;
+     DWORD enabled_protocols;
++    DWORD flags;
+     UINT64 credentials;
+ } schan_credentials;
+ 

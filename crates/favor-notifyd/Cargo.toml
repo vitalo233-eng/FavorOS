@@ -1,0 +1,16 @@
+[package]
+name = "favor-notifyd"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS notification server (org.freedesktop.Notifications)"
+
+[[bin]]
+name = "favor-notifyd"
+path = "src/main.rs"
+
+[dependencies]
+favor-config.workspace = true
+zbus = "5"
+libc.workspace = true
+png = "0.17"

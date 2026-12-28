@@ -1,0 +1,96 @@
+windows.applicationmodel: a package request of type Repair ("Verify and repair" in the Xbox app) is
+passed to xodus-service instead of being taken for an install.
+
+diff -urN a/dlls/windows.applicationmodel/main.c b/dlls/windows.applicationmodel/main.c
+--- a/dlls/windows.applicationmodel/main.c	2026-12-16 20:21:25.359750116 +0200
++++ b/dlls/windows.applicationmodel/main.c	2026-12-16 20:21:25.363750123 +0200
+@@ -4282,6 +4282,8 @@
+ static HRESULT WINAPI gpspprev_s_QI(void *i, REFIID iid, void **out) { return gpspprev_af_QI(&gps_pprev_factory.af, iid, out); }
+ 
+ /* --- PackageQueue implementations --- */
++static HRESULT gps_control_started(const char *action, const char *inst, GUID *id);
++enum gps_request_type { GPS_REQUEST_REPAIR = 4 };
+ static HRESULT gps_submit_single_req(struct gps_preq_obj *req, GUID *out_id)
+ {
+     char *sid = appm_hstring_to_utf8(req->store_id ? req->store_id : req->source);
+@@ -4291,6 +4293,13 @@
+     HRESULT hr = E_FAIL;
+ 
+     memset(out_id, 0, sizeof(*out_id));
++    TRACE("%s type %d source %d options %#x\n", debugstr_a(sid), (int)req->req_type, (int)req->source_type, (unsigned int)req->options);
++    if (req->req_type == GPS_REQUEST_REPAIR)
++    {
++        hr = gps_control_started("repair", sid, out_id);
++        free(esc); free(sid);
++        return hr;
++    }
+     xml = malloc(xlen);
+     if (xml)
+     {
+@@ -4591,38 +4600,43 @@
+     return S_OK;
+ }
+ 
+-struct gps_upd_start { struct gps_async_guid_op *op; char *inst; };
+-static DWORD WINAPI gps_upd_start_thread(void *arg)
++/* An update or a repair of an installed game; id: of the new queue item. */
++static HRESULT gps_control_started(const char *action, const char *inst, GUID *id)
+ {
+-    struct gps_upd_start *c = arg;
+-    char *esc = appm_xml_escape(c->inst), *resp = NULL, *s, xml[512];
++    char *esc, *resp = NULL, *s, xml[512];
+     struct gps_pqi_args *added;
+-    HRESULT hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+     boolean ok = FALSE;
+-    GUID id = {0};
+ 
+-    gpspq_control("update", c->inst, NULL, FALSE, &ok);
+-    if (ok)
++    gpspq_control(action, inst, NULL, FALSE, &ok);
++    if (!ok) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    esc = appm_xml_escape(inst);
++    snprintf(xml, sizeof(xml), "<GameQueueStatusRequest><InstanceId>%s</InstanceId></GameQueueStatusRequest>", esc);
++    if (SUCCEEDED(appm_xodus_request(17, xml, &resp)) && resp && (s = appm_xml_tag(resp, "InstallationId")))
++    { gps_parse_guid(s, id); free(s); }
++    free(resp); free(esc);
++    if ((added = calloc(1, sizeof(*added))))
+     {
+-        hr = S_OK;
+-        snprintf(xml, sizeof(xml), "<GameQueueStatusRequest><InstanceId>%s</InstanceId></GameQueueStatusRequest>", esc);
+-        if (SUCCEEDED(appm_xodus_request(17, xml, &resp)) && resp && (s = appm_xml_tag(resp, "InstallationId")))
+-        { gps_parse_guid(s, &id); free(s); }
+-        free(resp);
+-        if ((added = calloc(1, sizeof(*added))))
+-        {
+-            added->vtbl = &gps_pqia_vtbl; added->ref = 1;
+-            appm_utf8_to_hstring(c->inst, &added->inst);
+-            gps_ev_fire(&gps_ev_item_added, added);
+-            gps_pqia_Release(added);
+-        }
+-        gps_ev_fire(&gps_ev_queue_changed, NULL);
+-        gps_ensure_poller();
++        added->vtbl = &gps_pqia_vtbl; added->ref = 1;
++        appm_utf8_to_hstring(inst, &added->inst);
++        gps_ev_fire(&gps_ev_item_added, added);
++        gps_pqia_Release(added);
+     }
++    gps_ev_fire(&gps_ev_queue_changed, NULL);
++    gps_ensure_poller();
++    return S_OK;
++}
++
++struct gps_upd_start { struct gps_async_guid_op *op; char *inst; };
++static DWORD WINAPI gps_upd_start_thread(void *arg)
++{
++    struct gps_upd_start *c = arg;
++    GUID id = {0};
++    HRESULT hr = gps_control_started("update", c->inst, &id);
++
+     TRACE("update of %s: %#lx\n", debugstr_a(c->inst), hr);
+     gps_async_guid_end(c->op, id, hr);
+     gpsag_Release(c->op);
+-    free(esc); free(c->inst); free(c);
++    free(c->inst); free(c);
+     return 0;
+ }
+ static HRESULT WINAPI gps_upd_Start(void *i, INT32 prio, HSTRING cv, void **op)

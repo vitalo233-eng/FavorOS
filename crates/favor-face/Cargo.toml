@@ -1,0 +1,26 @@
+[package]
+name = "favor-face"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS face unlock: finds a face, tells whose it is and whether it is a live one"
+
+[lib]
+name = "favor_face"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-face"
+path = "src/main.rs"
+
+[dependencies]
+libc.workspace = true
+favor-bio.workspace = true
+favor-camera.workspace = true
+favor-config.workspace = true
+rten = { version = "0.28", features = ["random"] }
+rten-tensor = "0.28"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+tempfile.workspace = true

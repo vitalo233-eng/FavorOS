@@ -1,0 +1,286 @@
+// Settings → Users → Face: the faces kept, what they may do, and adding one. Filled from
+// `src/face.rs`.
+import { Theme, Icons, Button, ButtonKind, IconButton, Caption, SearchField, Spinner, PreferencesGroup, Row, SwitchRow } from "@favor";
+
+export enum FaceStep { closed, ask, look, done, failed, rename }
+// What the dialog asks about.
+export enum FaceTask { add, remove, unlock }
+
+export global FaceUi {
+    in property <bool> has-camera;
+    in property <bool> has-password;
+    in property <[string]> looks;
+    in property <bool> room: true;
+    in-out property <bool> unlock;
+
+    in-out property <FaceStep> step;
+    in-out property <FaceTask> task;
+    in-out property <int> target;
+    in property <bool> need-password: true;
+    in-out property <string> password;
+    in-out property <string> name;
+    in property <bool> wrong;
+    in property <bool> busy;
+    // Adding: the live picture as a mirror, the parts of the ring from the top clockwise.
+    in property <image> view;
+    in property <[bool]> parts;
+    in property <bool> round;
+    in property <string> hint;
+    in property <string> error;
+
+    callback look();
+    callback ask(FaceTask, int);
+    callback go();
+    callback cancel();
+    callback save-name();
+}
+
+export component FaceGroup inherits VerticalLayout {
+    init => { FaceUi.look(); }
+    if FaceUi.has-camera || FaceUi.looks.length > 0: PreferencesGroup {
+        title: @tr("Face");
+        description: @tr("A look at the camera unlocks the screen and nothing else.") + (FaceUi.looks.length > 0 ? "" : " " + @tr("Weaker than the password or a fingerprint: a good photo, a mask or a person who looks like you can deceive it") + ".");
+        if !FaceUi.has-password: Row {
+            icon: Icons.face;
+            title: @tr("Set a password first");
+            subtitle: @tr("A face only stands in for the password of this account");
+            divider: false;
+        }
+        for look[i] in FaceUi.looks: Row {
+            icon: Icons.face;
+            title: look;
+            IconButton {
+                icon: Icons.edit;
+                clicked => {
+                    FaceUi.target = i;
+                    FaceUi.name = look;
+                    FaceUi.step = FaceStep.rename;
+                }
+            }
+            IconButton { icon: Icons.trash; clicked => { FaceUi.ask(FaceTask.remove, i); } }
+        }
+        if FaceUi.has-password && FaceUi.has-camera && FaceUi.room: Row {
+            icon: Icons.plus;
+            title: FaceUi.looks.length > 0 ? @tr("Add another appearance") : @tr("Add a face");
+            subtitle: FaceUi.looks.length > 0 ? @tr("With glasses or a beard, for example") : "";
+            clickable: true;
+            show-chevron: true;
+            divider: FaceUi.looks.length > 0;
+            clicked => { FaceUi.ask(FaceTask.add, 0); }
+        }
+        if FaceUi.has-password && FaceUi.looks.length > 0: SwitchRow {
+            title: @tr("Unlock the screen");
+            // Said where it is turned on.
+            subtitle: @tr("Weaker than the password or a fingerprint: a good photo, a mask or a person who looks like you can deceive it");
+            checked <=> FaceUi.unlock;
+            divider: false;
+            toggled => { FaceUi.ask(FaceTask.unlock, 0); }
+        }
+    }
+}
+
+component RingPart inherits Rectangle {
+    in property <angle> at;
+    in property <bool> on;
+    in property <bool> done;
+    in property <bool> wanted;
+    property <float> t: root.on || root.done ? 1 : 0;
+    animate t { duration: Theme.slow; easing: cubic-bezier(0.3, 1.6, 0.5, 1.0); }
+    // The parts still wanted breathe while the head goes round.
+    property <float> breath: root.wanted && !root.on && Theme.animations ? 0.5 + 0.5 * sin(mod(animation-tick() / 1ms, 1800) / 1800 * 360deg + root.at) : 0;
+    property <float> r: 98 + 5 * root.t;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 216;
+        viewbox-height: 216;
+        fill: transparent;
+        stroke: root.done ? Theme.ok : root.on ? Theme.accent : Theme.text-faint.with-alpha(0.35 + 0.35 * root.breath);
+        stroke-width: 4px + 3px * root.t;
+        stroke-line-cap: round;
+        animate stroke { duration: Theme.slow; }
+        MoveTo { x: 108 + r * sin(at - 17deg); y: 108 - r * cos(at - 17deg); }
+        ArcTo { radius-x: r; radius-y: r; sweep: true; x: 108 + r * sin(at + 17deg); y: 108 - r * cos(at + 17deg); }
+    }
+}
+
+// The live picture in a circle; around it a ring whose parts fill as the head goes round.
+component FaceRing inherits Rectangle {
+    property <bool> done: FaceUi.step == FaceStep.done;
+    property <float> over: root.done ? 1 : 0;
+    animate over { duration: Theme.slow; easing: cubic-bezier(0.3, 1.6, 0.5, 1.0); }
+    property <bool> live: FaceUi.view.width > 0;
+    width: 216px;
+    height: 216px;
+    Rectangle {
+        background: @radial-gradient(circle, (root.done ? Theme.ok : Theme.accent).with-alpha(0.22) 0%, (root.done ? Theme.ok : Theme.accent).with-alpha(0) 72%);
+    }
+    Rectangle {
+        x: 18px;
+        y: 18px;
+        width: 180px;
+        height: 180px;
+        border-radius: 90px;
+        background: Theme.surface-2;
+        Image { source: Icons.face; width: 84px; height: 84px; colorize: Theme.text-faint.with-alpha(0.5); opacity: root.live || root.done ? 0 : 1; animate opacity { duration: Theme.normal; } }
+        Image { source: FaceUi.view; width: 100%; height: 100%; opacity: root.live ? 1 : 0; animate opacity { duration: Theme.slow; easing: ease-out; } }
+    }
+    for part[i] in FaceUi.parts: RingPart {
+        at: i * 45deg;
+        on: part;
+        done: root.done;
+        wanted: FaceUi.round;
+        width: 100%;
+        height: 100%;
+    }
+    if root.over > 0.01: Image {
+        width: 84px * root.over;
+        height: self.width;
+        source: Icons.check;
+        colorize: Theme.ok;
+    }
+}
+
+export component FaceDialog inherits Rectangle {
+    property <FaceStep> step: FaceUi.step;
+    property <bool> asks: root.step == FaceStep.ask;
+    if root.step != FaceStep.closed: Rectangle {
+        background: Theme.scrim;
+        TouchArea { }
+        FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape || e.text == Key.Back { FaceUi.cancel(); return accept; }
+                reject
+            }
+        }
+        card := Rectangle {
+            property <bool> up;
+            property <float> t: self.up || !Theme.animations ? 1 : 0;
+            animate t { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+            init => { self.up = true; }
+            y: (parent.height - self.height) / 2 + (1 - self.t) * 18px;
+            width: min(400px, parent.width - 32px);
+            height: body.preferred-height;
+            opacity: min(1, self.t);
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 40px;
+            drop-shadow-offset-y: 14px;
+            drop-shadow-color: #00000066;
+            clip: true;
+            TouchArea { }
+            body := VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+
+                if root.asks || root.step == FaceStep.rename: VerticalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.step == FaceStep.rename ? @tr("Name of the face")
+                            : FaceUi.task == FaceTask.add ? @tr("Add a face")
+                            : FaceUi.task == FaceTask.remove ? @tr("Delete “{}”?", FaceUi.name)
+                            : @tr("Unlock the screen");
+                        font-size: Theme.font-l;
+                        font-weight: 650;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    if root.asks && FaceUi.need-password: VerticalLayout {
+                        spacing: 6px;
+                        Caption { text: @tr("Current password"); }
+                        pw := SearchField {
+                            password: true;
+                            text <=> FaceUi.password;
+                            init => { self.focus-input(); }
+                            accepted => { FaceUi.go(); }
+                        }
+                        if FaceUi.wrong: Text { text: @tr("Wrong password. Try again."); font-size: Theme.font-s; color: Theme.danger; wrap: word-wrap; }
+                    }
+                    if root.step == FaceStep.rename: SearchField {
+                        text <=> FaceUi.name;
+                        init => { self.focus-input(); self.select-all(); }
+                        accepted => { FaceUi.save-name(); }
+                    }
+                }
+
+                if root.asks && FaceUi.task != FaceTask.remove: Text {
+                    text: @tr("Weaker than the password or a fingerprint: a good photo, a mask or a person who looks like you can deceive it");
+                    font-size: Theme.font-s;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+
+                if root.step == FaceStep.look || root.step == FaceStep.done: VerticalLayout {
+                    spacing: 14px;
+                    HorizontalLayout { alignment: center; FaceRing { } }
+                    Text {
+                        text: root.step == FaceStep.done ? @tr("The face is added")
+                            : FaceUi.round ? @tr("Slowly turn your head in a circle")
+                            : @tr("Look straight at the screen");
+                        font-size: Theme.font-l;
+                        font-weight: 650;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.step == FaceStep.look: Text {
+                        min-height: 34px;
+                        text: FaceUi.hint != "" ? FaceUi.hint : @tr("The pictures are not kept, only a numeric description of the face on this computer");
+                        font-size: Theme.font-m;
+                        color: FaceUi.hint != "" ? Theme.warn : Theme.text-dim;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                        animate color { duration: Theme.fast; }
+                    }
+                    if root.step == FaceStep.done: VerticalLayout {
+                        spacing: 6px;
+                        Caption { text: @tr("Name of the face"); }
+                        SearchField { text <=> FaceUi.name; accepted => { FaceUi.save-name(); } }
+                    }
+                }
+
+                if root.step == FaceStep.failed: VerticalLayout {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 72px;
+                            height: 72px;
+                            border-radius: 36px;
+                            background: Theme.danger.with-alpha(0.16);
+                            Image { source: Icons.face; width: 38px; height: 38px; colorize: Theme.danger; }
+                        }
+                    }
+                    Text { text: FaceUi.error; font-size: Theme.font-m; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    padding-top: 4px;
+                    if FaceUi.busy: VerticalLayout { alignment: center; Spinner { } }
+                    if root.step != FaceStep.done: Button { text: @tr("Cancel"); clicked => { FaceUi.cancel(); } }
+                    if root.asks: Button {
+                        text: FaceUi.task == FaceTask.remove ? @tr("Delete") : @tr("Next");
+                        kind: FaceUi.task == FaceTask.remove ? ButtonKind.danger : ButtonKind.primary;
+                        enabled: !FaceUi.busy && (!FaceUi.need-password || FaceUi.password != "");
+                        clicked => { FaceUi.go(); }
+                    }
+                    if root.step == FaceStep.failed: Button {
+                        text: @tr("Try again");
+                        kind: ButtonKind.primary;
+                        clicked => { FaceUi.ask(FaceUi.task, FaceUi.target); }
+                    }
+                    if root.step == FaceStep.done || root.step == FaceStep.rename: Button {
+                        text: root.step == FaceStep.done ? @tr("Done") : @tr("Save");
+                        kind: ButtonKind.primary;
+                        enabled: FaceUi.name != "";
+                        clicked => { FaceUi.save-name(); }
+                    }
+                }
+            }
+        }
+    }
+}

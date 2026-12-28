@@ -1,0 +1,199 @@
+// Settings → Privacy: who uses the camera, the microphone and the screen, now and before.
+import { Theme, Icons, Button, ButtonKind, PreferencesGroup } from "@favor";
+
+export struct UseRow {
+    kind: int,
+    app: string,
+    detail: string,
+}
+
+component Sign inherits Rectangle {
+    in property <int> kind;
+    in property <color> tint;
+    in property <length> side: 34px;
+    width: side;
+    height: side;
+    border-radius: side * 0.32;
+    background: root.tint.with-alpha(0.16);
+    Image {
+        source: root.kind == 0 ? Icons.camera : root.kind == 1 ? Icons.microphone : Icons.monitor;
+        width: root.side * 0.53;
+        height: self.width;
+        colorize: root.tint;
+    }
+}
+
+// One of the three: calm when nobody uses it, coloured when somebody does.
+component Tile inherits Rectangle {
+    in property <int> kind;
+    in property <string> title;
+    in property <string> state;
+    in property <bool> active;
+    in property <bool> off;
+    in property <color> tint;
+    property <color> now: root.active ? root.tint : root.off ? Theme.danger : Theme.text-dim;
+    horizontal-stretch: 1;
+    min-width: Theme.narrow ? 80px : 150px;
+    preferred-width: self.min-width;
+    border-radius: Theme.radius-l;
+    background: root.active ? root.tint.with-alpha(0.13) : Theme.surface;
+    border-width: 1px;
+    border-color: root.active ? root.tint.with-alpha(0.5) : Theme.border;
+    animate background, border-color { duration: Theme.normal; easing: ease-out; }
+    VerticalLayout {
+        padding: Theme.narrow ? 12px : 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            Sign { kind: root.kind; tint: root.now; side: 40px; }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: start;
+                Rectangle {
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 4.5px;
+                    background: root.tint;
+                    opacity: root.active ? 1 : 0;
+                    animate opacity { duration: Theme.normal; easing: ease-out; }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            // Three in a row also on a phone: their words do not grow past the room.
+            Text { text: root.title; font-size: Theme.narrow ? min(Theme.font-m, 15px) : Theme.font-m; font-weight: 650; color: Theme.text; overflow: elide; }
+            Text { text: root.state; font-size: Theme.narrow ? min(Theme.font-s, 15px) : Theme.font-s; color: root.active || root.off ? root.now : Theme.text-dim; wrap: word-wrap; }
+        }
+    }
+}
+
+component UseRows inherits VerticalLayout {
+    in property <[UseRow]> rows;
+    in property <string> empty;
+    VerticalLayout {
+        if root.rows.length == 0: Text {
+            height: 52px;
+            text: root.empty;
+            color: Theme.text-dim;
+            font-size: Theme.font-m;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        for r[i] in root.rows: Rectangle {
+            height: Theme.tall(52px, 60px);
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 16px;
+                spacing: 12px;
+                VerticalLayout { alignment: center; Sign { kind: r.kind; tint: r.kind == 0 ? Theme.ok : r.kind == 1 ? Theme.warn : Theme.accent; } }
+                Text { text: r.app; font-size: Theme.font-m; font-weight: 550; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Text { text: r.detail; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; }
+            }
+            if i > 0: Rectangle { x: 60px; y: 0; width: parent.width - 76px; height: 1px; background: Theme.border; }
+        }
+    }
+}
+
+export global SensorsUi {
+    // The service answers; without it nothing can be told.
+    in-out property <bool> running: true;
+    in-out property <bool> starting;
+    in-out property <bool> sound-system: true;
+    in-out property <bool> camera-active;
+    in-out property <bool> mic-active;
+    in-out property <bool> screen-active;
+    in-out property <string> camera-state;
+    in-out property <string> mic-state;
+    in-out property <string> screen-state;
+    in-out property <[UseRow]> uses;
+    in-out property <[UseRow]> history;
+    in-out property <string> problem;
+    in-out property <bool> has-switchable-camera;
+    in-out property <string> camera-note;
+    in-out property <bool> asking;
+    callback clear-history();
+}
+
+export component SensorsNow inherits VerticalLayout {
+    in property <bool> camera-off;
+    in property <bool> mic-off;
+    spacing: Theme.gap-l;
+    alignment: start;
+    if !SensorsUi.running || !SensorsUi.sound-system || SensorsUi.problem != "": Rectangle {
+        border-radius: Theme.radius-m;
+        background: Theme.warn.with-alpha(0.12);
+        border-width: 1px;
+        border-color: Theme.warn.with-alpha(0.4);
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Image { source: SensorsUi.starting ? Icons.time : Icons.warning; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.warn; } }
+            Text {
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+                color: Theme.text;
+                font-size: Theme.font-m;
+                vertical-alignment: center;
+                text: SensorsUi.starting ? @tr("Just a moment…")
+                    : !SensorsUi.running ? @tr("The privacy service is not running. Nothing is known about the devices and nothing can be turned off.")
+                    : SensorsUi.problem != "" ? SensorsUi.problem
+                    : @tr("The sound system does not answer. Only programs that open a device directly are seen.");
+            }
+        }
+    }
+    if SensorsUi.running: HorizontalLayout {
+        spacing: 12px;
+        Tile { kind: 0; title: @tr("Camera"); state: SensorsUi.camera-state; active: SensorsUi.camera-active; off: root.camera-off && !SensorsUi.camera-active && SensorsUi.has-switchable-camera; tint: Theme.ok; }
+        Tile { kind: 1; title: @tr("Microphone"); state: SensorsUi.mic-state; active: SensorsUi.mic-active && !root.mic-off; off: root.mic-off; tint: Theme.warn; }
+        Tile { kind: 2; title: @tr("Screen"); state: SensorsUi.screen-state; active: SensorsUi.screen-active; tint: Theme.accent; }
+    }
+    if SensorsUi.running && SensorsUi.uses.length > 0: PreferencesGroup {
+        title: @tr("In use now");
+        UseRows { rows: SensorsUi.uses; }
+    }
+}
+
+export component SensorsHistory inherits PreferencesGroup {
+    in property <bool> keep-history;
+    title: @tr("Earlier");
+    action-text: SensorsUi.history.length > 0 ? @tr("Clear…") : "";
+    action-clicked => { SensorsUi.asking = true; }
+    UseRows { rows: SensorsUi.history; empty: root.keep-history ? @tr("Nobody has used them yet") : @tr("The history is off"); }
+}
+
+// Over the whole window.
+export component AskClearHistory inherits Rectangle {
+    if SensorsUi.asking: over := Rectangle {
+        property <bool> shown: !Theme.animations;
+        init => { over.shown = true; }
+        background: Theme.scrim.with-alpha(self.shown ? 0.55 : 0);
+        animate background { duration: Theme.normal; easing: ease-out; }
+        TouchArea { clicked => { SensorsUi.asking = false; } }
+        Rectangle {
+            width: min(400px, parent.width - 32px);
+            height: ask.preferred-height;
+            opacity: over.shown ? 1 : 0;
+            animate opacity { duration: Theme.normal; easing: ease-out; }
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 30px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: Theme.dark ? #00000080 : #0F172A2E;
+            TouchArea { }
+            ask := VerticalLayout {
+                padding: 22px;
+                spacing: 16px;
+                Text { text: @tr("Clear the history?"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                Text { text: @tr("It cannot be brought back."); font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: @tr("Cancel"); clicked => { SensorsUi.asking = false; } }
+                    Button { text: @tr("Clear"); kind: ButtonKind.danger; clicked => { SensorsUi.asking = false; SensorsUi.clear-history(); } }
+                }
+            }
+        }
+    }
+}

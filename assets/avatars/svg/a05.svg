@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="24" y1="0" x2="232" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="48%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0C4A6E"/>
+    </linearGradient>
+    <radialGradient id="sky-glow" cx="144" cy="108" r="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.46"/>
+      <stop offset="60%" stop-color="#0EA5E9" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0C4A6E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="56" cy="48" r="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="plane-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0B1220" stop-opacity="0.40"/>
+      <stop offset="62%" stop-color="#0C4A6E" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0C4A6E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trail" x1="104" y1="154" x2="54" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="60%" stop-color="#BAE6FD" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wing-left" x1="192" y1="72" x2="62" y2="136" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F0F9FF"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <linearGradient id="wing-right" x1="192" y1="72" x2="148" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0F9FF"/>
+      <stop offset="55%" stop-color="#BAE6FD"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+    <linearGradient id="fold-valley" x1="192" y1="72" x2="100" y2="182" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="56%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="fold-keel" x1="100" y1="182" x2="128" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#sky)"/>
+  <circle cx="144" cy="108" r="108" fill="url(#sky-glow)"/>
+  <ellipse cx="122" cy="166" rx="64" ry="38" transform="rotate(-24 122 166)" fill="url(#plane-shadow)"/>
+  <path d="M 96 154 C 82 164, 68 176, 56 190 C 74 182, 88 172, 102 162 Z" fill="url(#trail)"/>
+  <path d="M 192 72 L 48 120 L 96 146 Z" fill="url(#wing-left)"/>
+  <path d="M 192 72 L 96 146 L 100 182 Z" fill="url(#fold-valley)"/>
+  <path d="M 192 72 L 100 182 L 120 166 Z" fill="url(#fold-keel)"/>
+  <path d="M 192 72 L 120 166 L 152 190 Z" fill="url(#wing-right)"/>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>

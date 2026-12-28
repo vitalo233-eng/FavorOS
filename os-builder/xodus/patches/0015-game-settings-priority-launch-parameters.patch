@@ -1,0 +1,354 @@
+Game settings of the Xbox app: priority of updates and launch parameters, kept per game in
+~/.config/favor/xbox-games; urgent updates are downloaded first.
+
+diff -urN -x '*.orig' a/crates/xodus/proto/xodus/common.proto b/crates/xodus/proto/xodus/common.proto
+--- a/crates/xodus/proto/xodus/common.proto	2026-12-16 14:02:18.665729942 +0200
++++ b/crates/xodus/proto/xodus/common.proto	2026-12-16 17:31:47.305150509 +0200
+@@ -32,4 +32,6 @@
+     STORE_PRODUCT_QUERY_RESPONSE=26;
+     SAVE_SYNC_REQUEST=27;
+     SAVE_SYNC_RESPONSE=28;
++    GAME_SETTINGS_REQUEST=29;
++    GAME_SETTINGS_RESPONSE=30;
+ }
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+--- a/crates/xodus-service/src/connection/games.rs	2026-12-16 14:02:18.701195874 +0200
++++ b/crates/xodus-service/src/connection/games.rs	2026-12-16 17:31:47.305293302 +0200
+@@ -13,7 +13,7 @@
+     StoreProductQueryRequest, StoreProductQueryResponse,
+ };
+ 
+-use super::updates;
++use super::{settings, updates};
+ use crate::simple_context::SimpleContext;
+ 
+ #[derive(Default)]
+@@ -1363,12 +1363,47 @@
+         .filter(|g| only.is_none_or(|id| g.instance_id.eq_ignore_ascii_case(id) || g.store_id.eq_ignore_ascii_case(id)))
+         .map(|g| PathBuf::from(&g.unix_path))
+         .collect();
+-    let mut started = 0;
++    let mut turns: std::collections::BTreeMap<u8, Vec<updates::Update>> = Default::default();
+     for update in updates::check(&dirs).await {
+-        started += usize::from(start_update(xbl_state, &update).await);
++        let id = parse_installed_game_dir(&update.dir, &HashMap::new()).map(|g| g.store_id).unwrap_or_default();
++        turns.entry(settings::load(&id).turn()).or_default().push(update);
++    }
++    let mut started = 0;
++    if let Some((_, first)) = turns.pop_first() {
++        for update in &first {
++            started += usize::from(start_update(xbl_state, update).await);
++        }
++    }
++    // The less urgent ones do not take the network from the others.
++    let later: usize = turns.values().map(Vec::len).sum();
++    if later > 0 {
++        let xbl_state = Arc::clone(xbl_state);
++        tokio::spawn(async move {
++            for turn in turns.into_values() {
++                while updates_download(&xbl_state).await {
++                    tokio::time::sleep(Duration::from_secs(5)).await;
++                }
++                for update in &turn {
++                    start_update(&xbl_state, update).await;
++                }
++            }
++        });
+     }
+-    tracing::info!("updates of games: {} checked, {started} to install", dirs.len());
+-    started
++    tracing::info!("updates of games: {} checked, {started} to install, {later} later", dirs.len());
++    started + later
++}
++
++async fn updates_download(xbl_state: &Arc<crate::simple_context::SharedXblState>) -> bool {
++    let installs = xbl_state.games.installs.lock().await;
++    installs.values().any(|j| j.item.state == 2 && updates::is_stage(&j.target_dir) && !updates::is_ready(&j.target_dir))
++}
++
++/// The Store ID of an installed game, by any of its ids.
++pub fn store_id_of(id: &str) -> Option<String> {
++    scan_installed_games(&HashMap::new())
++        .into_iter()
++        .find(|g| [&g.store_id, &g.instance_id, &g.content_id, &g.package_full_name, &g.package_family_name].iter().any(|v| v.eq_ignore_ascii_case(id)))
++        .map(|g| g.store_id)
+ }
+ 
+ async fn start_update(xbl_state: &Arc<crate::simple_context::SharedXblState>, update: &updates::Update) -> bool {
+@@ -1511,6 +1546,9 @@
+             installs.remove(&g.instance_id);
+         }
+         drop(installs);
++        if ok {
++            settings::forget(&game.store_id);
++        }
+         games_changed();
+         return Ok(GameQueueControlResponse { ok });
+     }
+@@ -1700,7 +1738,7 @@
+     if !exe.is_empty() {
+         cmd.arg("-e").arg(&exe);
+     }
+-    let params = split_args(&req.parameters);
++    let params = split_args(&settings::load(&game.store_id).command_line(&req.parameters));
+     if !params.is_empty() {
+         tracing::info!("with parameters {params:?}");
+         cmd.env("XODUS_GAME_ARGS", json!(params).to_string());
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/mod.rs b/crates/xodus-service/src/connection/mod.rs
+--- a/crates/xodus-service/src/connection/mod.rs	2026-12-16 14:02:18.701787635 +0200
++++ b/crates/xodus-service/src/connection/mod.rs	2026-12-16 17:31:47.305282847 +0200
+@@ -2,6 +2,7 @@
+ pub mod games;
+ pub mod proto;
+ pub mod router;
++pub mod settings;
+ mod shortcuts;
+ pub mod updates;
+ mod windows;
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/settings.rs b/crates/xodus-service/src/connection/settings.rs
+--- a/crates/xodus-service/src/connection/settings.rs	1970-01-01 03:00:00.000000000 +0300
++++ b/crates/xodus-service/src/connection/settings.rs	2026-12-16 17:31:47.305248769 +0200
+@@ -0,0 +1,196 @@
++//! What the user sets for a game in its "Manage" window: how urgent its updates are and the
++//! parameters it starts with. Kept in `~/.config/favor/xbox-games/<Store ID>.json`.
++
++use std::path::{Path, PathBuf};
++
++use serde::{Deserialize, Serialize};
++
++use super::{games, updates};
++
++const MAX_ARGS: usize = 4096;
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase", default)]
++pub struct GameSettingsRequest {
++    /// Any id of the game; empty for the settings of all games.
++    pub id: String,
++    pub priority: Option<i32>,
++    pub game_args: Option<String>,
++    pub user_args: Option<String>,
++    pub automatic_updates: Option<bool>,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameSettingsResponse {
++    pub ok: bool,
++    pub priority: i32,
++    pub game_args: String,
++    pub user_args: String,
++    pub automatic_updates: bool,
++}
++
++#[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
++#[serde(default)]
++pub struct GameSettings {
++    /// 0 standard, 1 low, 2 high.
++    pub priority: i32,
++    pub game_args: String,
++    pub user_args: String,
++}
++
++impl GameSettings {
++    /// Updates with a smaller number go first.
++    pub fn turn(&self) -> u8 {
++        match self.priority {
++            2 => 0,
++            1 => 2,
++            _ => 1,
++        }
++    }
++
++    /// The saved parameters after those of this start; the app may pass the saved ones itself.
++    pub fn command_line(&self, given: &str) -> String {
++        let mut line = given.trim().to_string();
++        for saved in [self.game_args.trim(), self.user_args.trim()] {
++            if !saved.is_empty() && !line.contains(saved) {
++                if !line.is_empty() {
++                    line.push(' ');
++                }
++                line.push_str(saved);
++            }
++        }
++        line
++    }
++}
++
++fn dir() -> PathBuf {
++    Path::new(&std::env::var("HOME").unwrap_or_default()).join(".config/favor/xbox-games")
++}
++
++fn file(dir: &Path, store_id: &str) -> Option<PathBuf> {
++    let plain = !store_id.is_empty() && store_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
++    plain.then(|| dir.join(format!("{}.json", store_id.to_uppercase())))
++}
++
++fn load_from(dir: &Path, store_id: &str) -> GameSettings {
++    file(dir, store_id)
++        .and_then(|p| std::fs::read_to_string(p).ok())
++        .and_then(|s| serde_json::from_str(&s).ok())
++        .unwrap_or_default()
++}
++
++fn save_to(dir: &Path, store_id: &str, settings: &GameSettings) -> std::io::Result<()> {
++    let path = file(dir, store_id).ok_or_else(|| std::io::Error::other("no Store ID"))?;
++    if *settings == GameSettings::default() {
++        return match std::fs::remove_file(path) {
++            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
++            _ => Ok(()),
++        };
++    }
++    std::fs::create_dir_all(dir)?;
++    let new = path.with_extension("new");
++    std::fs::write(&new, serde_json::to_string_pretty(settings)?)?;
++    std::fs::rename(new, path)
++}
++
++pub fn load(store_id: &str) -> GameSettings {
++    load_from(&dir(), store_id)
++}
++
++pub fn forget(store_id: &str) {
++    if let Some(p) = file(&dir(), store_id) {
++        let _ = std::fs::remove_file(p);
++    }
++}
++
++fn change(settings: &mut GameSettings, req: &GameSettingsRequest) {
++    let clean = |s: &String| -> String {
++        s.chars().map(|c| if c.is_control() { ' ' } else { c }).take(MAX_ARGS).collect::<String>().trim().to_string()
++    };
++    if let Some(p) = req.priority {
++        settings.priority = if (0..=2).contains(&p) { p } else { 0 };
++    }
++    if let Some(a) = &req.game_args {
++        settings.game_args = clean(a);
++    }
++    if let Some(a) = &req.user_args {
++        settings.user_args = clean(a);
++    }
++}
++
++pub fn handle(req: GameSettingsRequest) -> GameSettingsResponse {
++    let mut ok = true;
++    if let Some(on) = req.automatic_updates {
++        ok = updates::set_automatic(on).inspect_err(|e| tracing::error!("automatic updates: {e}")).is_ok();
++    }
++    let mut settings = GameSettings::default();
++    if !req.id.trim().is_empty() {
++        let Some(store_id) = games::store_id_of(req.id.trim()) else {
++            tracing::warn!("settings: no installed game matches '{}'", req.id);
++            return GameSettingsResponse::default();
++        };
++        settings = load(&store_id);
++        let before = settings.clone();
++        change(&mut settings, &req);
++        if settings != before {
++            match save_to(&dir(), &store_id, &settings) {
++                Ok(()) => tracing::info!("settings of {store_id}: priority {}, parameters {:?}", settings.priority, settings.command_line("")),
++                Err(e) => {
++                    tracing::error!("settings of {store_id}: {e}");
++                    ok = false;
++                }
++            }
++        }
++    }
++    GameSettingsResponse {
++        ok,
++        priority: settings.priority,
++        game_args: settings.game_args,
++        user_args: settings.user_args,
++        automatic_updates: updates::automatic(),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn settings_are_kept_and_changed_one_by_one() {
++        let dir = std::env::temp_dir().join(format!("xodus-settings-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        let req: GameSettingsRequest = quick_xml::de::from_str(
++            "<GameSettingsRequest><Id>9a</Id><Priority>2</Priority><GameArgs>-a &quot;b c&quot;</GameArgs></GameSettingsRequest>",
++        )
++        .unwrap();
++        let mut s = load_from(&dir, "9a");
++        change(&mut s, &req);
++        save_to(&dir, "9a", &s).unwrap();
++        let mut s = load_from(&dir, "9A");
++        assert_eq!((s.priority, s.game_args.as_str(), s.user_args.as_str()), (2, "-a \"b c\"", ""));
++        change(&mut s, &GameSettingsRequest { user_args: Some("-x\n-y".into()), ..Default::default() });
++        assert_eq!((s.priority, s.user_args.as_str()), (2, "-x -y"));
++        let empty: GameSettingsRequest = quick_xml::de::from_str("<GameSettingsRequest><Id></Id><GameArgs></GameArgs></GameSettingsRequest>").unwrap();
++        change(&mut s, &empty);
++        assert_eq!((s.priority, s.game_args.as_str()), (2, ""));
++        save_to(&dir, "9a", &GameSettings::default()).unwrap();
++        assert!(std::fs::read_dir(&dir).unwrap().next().is_none(), "defaults need no file");
++        assert!(save_to(&dir, "../x", &s).is_err());
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
++    #[test]
++    fn saved_parameters_are_added_once() {
++        let s = GameSettings { game_args: "-a".into(), user_args: "-windowed".into(), ..Default::default() };
++        assert_eq!(s.command_line(""), "-a -windowed");
++        assert_eq!(s.command_line("-windowed"), "-windowed -a");
++        assert_eq!(GameSettings::default().command_line(" -x "), "-x");
++    }
++
++    #[test]
++    fn high_goes_first_and_low_last() {
++        let turn = |priority| GameSettings { priority, ..Default::default() }.turn();
++        assert!(turn(2) < turn(0) && turn(0) < turn(1));
++    }
++}
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/updates.rs b/crates/xodus-service/src/connection/updates.rs
+--- a/crates/xodus-service/src/connection/updates.rs	2026-12-16 14:02:18.701857234 +0200
++++ b/crates/xodus-service/src/connection/updates.rs	2026-12-16 17:31:47.305270915 +0200
+@@ -130,9 +130,24 @@
+ }
+ 
+ /// Switched off in Settings: games are updated only when asked to.
+-fn automatic() -> bool {
+-    let home = std::env::var("HOME").unwrap_or_default();
+-    !Path::new(&home).join(".config/favor/xbox-updates-off").exists()
++pub fn automatic() -> bool {
++    !switch_file().exists()
++}
++
++fn switch_file() -> PathBuf {
++    Path::new(&std::env::var("HOME").unwrap_or_default()).join(".config/favor/xbox-updates-off")
++}
++
++pub fn set_automatic(on: bool) -> std::io::Result<()> {
++    let file = switch_file();
++    if on == automatic() {
++        return Ok(());
++    }
++    if on {
++        return std::fs::remove_file(file);
++    }
++    std::fs::create_dir_all(file.parent().unwrap_or(Path::new("/")))?;
++    std::fs::write(file, "")
+ }
+ 
+ /// Looks for updates after the start and then a few times a day; waits while a game is played.
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/xml.rs b/crates/xodus-service/src/connection/xml.rs
+--- a/crates/xodus-service/src/connection/xml.rs	2026-12-16 14:02:18.673191927 +0200
++++ b/crates/xodus-service/src/connection/xml.rs	2026-12-16 17:31:47.305367197 +0200
+@@ -220,6 +220,12 @@
+             let resp = super::saves::handle(context, req).await?;
+             Ok(quick_xml::se::to_string(&resp)?.into_bytes())
+         }
++        XodusMessageType::GameSettingsRequest => {
++            let req = quick_xml::de::from_str::<super::settings::GameSettingsRequest>(
++                std::str::from_utf8(&buffer)?,
++            )?;
++            Ok(quick_xml::se::to_string(&super::settings::handle(req))?.into_bytes())
++        }
+         _ => Err("Unimplemented".into()),
+     }
+ }

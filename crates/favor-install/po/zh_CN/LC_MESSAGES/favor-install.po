@@ -1,0 +1,448 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh_CN\n"
+
+msgid "One disk"
+msgstr "单块磁盘"
+
+msgid "RAID 0 · speed"
+msgstr "RAID 0 · 高速"
+
+msgid "RAID 1 · mirror"
+msgstr "RAID 1 · 镜像"
+
+msgid "RAID 5 · balance"
+msgstr "RAID 5 · 均衡"
+
+msgid "RAID 10 · speed and safety"
+msgstr "RAID 10 · 高速与安全"
+
+msgid "The whole disk is used for FavorOS"
+msgstr "整块磁盘将用于 FavorOS"
+
+msgid "Disks work together, no protection from a disk failure"
+msgstr "多块磁盘协同工作，但不提供磁盘故障保护"
+
+msgid "Every disk holds a full copy; survives a failed disk"
+msgstr "每块磁盘都保存完整副本，可容忍单块磁盘故障"
+
+msgid "Three or more disks; survives one failed disk"
+msgstr "三块及以上磁盘；可容忍单块磁盘故障"
+
+msgid "Four or more disks; fast and survives a failed disk"
+msgstr "四块及以上磁盘；速度快且可容忍单块磁盘故障"
+
+msgid "Boot (EFI)"
+msgstr "引导 (EFI)"
+
+msgid "Drive C:"
+msgstr "C: 盘"
+
+msgid "FavorOS installation"
+msgstr "FavorOS 安装"
+
+msgid "Language"
+msgstr "语言"
+
+msgid "Disk"
+msgstr "磁盘"
+
+msgid "User"
+msgstr "用户"
+
+msgid "Review"
+msgstr "检查"
+
+msgid "Update"
+msgstr "更新"
+
+msgid "Install"
+msgstr "安装"
+
+msgid "Welcome to FavorOS"
+msgstr "欢迎使用 FavorOS"
+
+msgid "Update {}"
+msgstr "更新 {}"
+
+msgid "Choose the language of the system. You can change it later in Settings."
+msgstr "选择系统语言。您可以稍后在“设置”中更改。"
+
+msgid "Search languages"
+msgstr "搜索语言"
+
+msgid "Nothing found"
+msgstr "未找到任何内容"
+
+msgid "Appearance"
+msgstr "外观"
+
+msgid "Dark"
+msgstr "深色"
+
+msgid "Light"
+msgstr "浅色"
+
+msgid "Auto"
+msgstr "自动"
+
+msgid "Where to install"
+msgstr "安装位置"
+
+msgid "RAID array"
+msgstr "RAID 阵列"
+
+msgid "Manual partitioning"
+msgstr "手动分区"
+
+msgid "Tick two or more disks — they become one drive C:. Everything on them will be erased."
+msgstr "勾选两块或更多磁盘，它们将合并为一个 C: 盘。磁盘上的所有数据都将被抹除。"
+
+msgid "The whole disk is erased. Have several disks? Choose «RAID array» to combine them."
+msgstr "整块磁盘将被抹除。有多块磁盘？选择“RAID 阵列”以合并使用。"
+
+msgid "The whole disk is erased and used for FavorOS."
+msgstr "整块磁盘将被抹除并用于安装 FavorOS。"
+
+msgid "Disks"
+msgstr "磁盘"
+
+msgid "Array type"
+msgstr "阵列类型"
+
+msgid "Needs {} disks"
+msgstr "需要 {} 块磁盘"
+
+msgid "Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones."
+msgstr "选择 C: 盘分区和引导 (EFI) 分区。可用空间可用于创建新分区。"
+
+msgid "Size, GB"
+msgstr "大小 (GB)"
+
+msgid "all"
+msgstr "全部"
+
+msgid "Keep partitions"
+msgstr "保留分区"
+
+msgid "Erase disk"
+msgstr "抹除磁盘"
+
+msgid "Free space"
+msgstr "可用空间"
+
+msgid "New partition"
+msgstr "新建分区"
+
+msgid "Will be deleted"
+msgstr "将被删除"
+
+msgid "Clear"
+msgstr "清除"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Restore"
+msgstr "还原"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "+ Drive C:"
+msgstr "+ C: 盘"
+
+msgid "+ EFI"
+msgstr "+ EFI"
+
+msgid "About you"
+msgstr "关于您"
+
+msgid "Live pictures"
+msgstr "动态图片"
+
+msgid "Pictures"
+msgstr "图片"
+
+msgid "Your name"
+msgstr "您的姓名"
+
+msgid "For example, Alex"
+msgstr "例如：小明"
+
+msgid "Computer name"
+msgstr "计算机名称"
+
+msgid "Password"
+msgstr "密码"
+
+msgid "Repeat the password"
+msgstr "再次输入密码"
+
+msgid "The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password."
+msgstr "密码用于保护锁屏和远程登录 (SSH)。留空则可无密码登录。"
+
+msgid "Sign in automatically"
+msgstr "自动登录"
+
+msgid "Skip the lock screen when the computer starts"
+msgstr "启动计算机时跳过锁屏界面"
+
+msgid "Time zone"
+msgstr "时区"
+
+msgid "City, country or UTC offset"
+msgstr "城市、国家/地区或 UTC 偏移"
+
+msgid "Enter your name."
+msgstr "请输入您的姓名。"
+
+msgid "The password must have at least 4 characters."
+msgstr "密码必须至少包含 4 个字符。"
+
+msgid "The passwords do not match."
+msgstr "两次输入的密码不一致。"
+
+msgid "Ready to install"
+msgstr "准备安装"
+
+msgid "drive C: {}"
+msgstr "C: 盘 {}"
+
+msgid "Preview mode: disks will not be changed."
+msgstr "预览模式：不会更改磁盘。"
+
+msgid "All data on the selected disks or partitions marked for erasing will be lost."
+msgstr "所选磁盘或标记为抹除的分区上的所有数据都将丢失。"
+
+msgid "Update failed"
+msgstr "更新失败"
+
+msgid "FavorOS is updated"
+msgstr "FavorOS 已更新"
+
+msgid "Updating FavorOS…"
+msgstr "正在更新 FavorOS…"
+
+msgid "Installation failed"
+msgstr "安装失败"
+
+msgid "FavorOS is installed"
+msgstr "FavorOS 已安装"
+
+msgid "Installing FavorOS…"
+msgstr "正在安装 FavorOS…"
+
+msgid "Remove the installation media and restart the computer."
+msgstr "请移除安装介质并重启计算机。"
+
+msgid "Copying the new system…"
+msgstr "正在复制新系统…"
+
+msgid "Updating the kernel and boot loader…"
+msgstr "正在更新内核和引导加载程序…"
+
+msgid "Preparing the disks…"
+msgstr "正在准备磁盘…"
+
+msgid "Creating drive C:…"
+msgstr "正在创建 C: 盘…"
+
+msgid "Copying the system…"
+msgstr "正在复制系统…"
+
+msgid "Finishing the setup…"
+msgstr "正在完成设置…"
+
+msgid "Restart now"
+msgstr "立即重启"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Try FavorOS without installing"
+msgstr "无需安装即可试用 FavorOS"
+
+msgid "Install now"
+msgstr "立即安装"
+
+msgid "Next"
+msgstr "下一步"
+
+msgid "Hide the password"
+msgstr "隐藏密码"
+
+msgid "Show the password"
+msgstr "显示密码"
+
+msgid "Added"
+msgstr "已添加"
+
+msgid "Thank you for choosing FavorOS"
+msgstr "感谢您选择 FavorOS"
+
+msgid "A premium system that is free and works for you, not for corporations."
+msgstr "高端系统，完全免费，为您工作，而不是为企业巨头。"
+
+msgid "You are online"
+msgstr "您已联网"
+
+msgid "Connect to Wi-Fi"
+msgstr "连接到 Wi-Fi"
+
+msgid "The network is ready."
+msgstr "网络已就绪。"
+
+msgid "The device is connected to “{}”."
+msgstr "设备已连接到“{}”。"
+
+msgid "Updates, the account and the right time need a network."
+msgstr "更新、帐户和准确时间都需要网络。"
+
+msgid "Looking for networks…"
+msgstr "正在查找网络…"
+
+msgid "No networks are in sight"
+msgstr "附近没有网络"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Connect"
+msgstr "连接"
+
+msgid "Skip"
+msgstr "跳过"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Welcome, {}"
+msgstr "欢迎，{}"
+
+msgid "Sign in"
+msgstr "登录"
+
+msgid "New FavorOS account"
+msgstr "新建 FavorOS 帐户"
+
+msgid "FavorOS account"
+msgstr "FavorOS 账户"
+
+msgid "You are signed in to all FavorOS services on this device."
+msgstr "您已在本设备上登录所有 FavorOS 服务。"
+
+msgid "A login and a password are enough. No phone number and no mail are asked for."
+msgstr "只需用户名和密码。不索要电话号码，也不索要邮箱。"
+
+msgid "Sign in once, and all FavorOS services are yours."
+msgstr "登录一次，所有 FavorOS 服务都归您使用。"
+
+msgid "Your devices together"
+msgstr "您的设备，融为一体"
+
+msgid "Files, the clipboard and notifications pass between them, wherever they are."
+msgstr "文件、剪贴板和通知在它们之间流转，无论它们在哪里。"
+
+msgid "Your settings with you"
+msgstr "您的设置，随您而行"
+
+msgid "Move them to a new device from one you already have."
+msgstr "从您已有的设备把它们搬到新设备。"
+
+msgid "Help from people"
+msgstr "来自真人的帮助"
+
+msgid "Ask the developers and get remote help right in the system."
+msgstr "直接在系统中向开发者提问，并获得远程帮助。"
+
+msgid "Login"
+msgstr "登录名"
+
+msgid "Login: 3 to 32 Latin letters, digits, dots, hyphens and underscores. Password: at least 8 characters."
+msgstr "用户名：3 到 32 个拉丁字母、数字、点、连字符和下划线。密码：至少 8 个字符。"
+
+msgid "Create an account"
+msgstr "创建账号"
+
+msgid "Create and sign in"
+msgstr "创建并登录"
+
+msgid "What is your name?"
+msgstr "您叫什么名字？"
+
+msgid "This is how the system will address you."
+msgstr "系统将这样称呼您。"
+
+msgid "Name of the device"
+msgstr "设备名称"
+
+msgid "Your reflection"
+msgstr "您的化身"
+
+msgid "The picture that meets you at every sign-in and speaks for you to others."
+msgstr "每次登录时迎接您、并向他人代表您的图像。"
+
+msgid "Protect what is yours"
+msgstr "保护属于您的一切"
+
+msgid "The password guards the lock screen, your files and the changes to the system."
+msgstr "密码守护锁屏、您的文件以及对系统的更改。"
+
+msgid "Without a password"
+msgstr "不使用密码"
+
+msgid "Once more"
+msgstr "再输一次"
+
+msgid "A quick PIN code"
+msgstr "快捷 PIN 码"
+
+msgid "Repeat the same digits."
+msgstr "再次输入相同的数字。"
+
+msgid "4 to 8 digits instead of the password on the lock screen. You can do without it."
+msgstr "在锁屏上用 4 到 8 位数字代替密码。不设置也可以。"
+
+msgid "Let it recognise you"
+msgstr "让系统认出您"
+
+msgid "The screen unlocks by itself, and only for you. Everything stays on this device."
+msgstr "屏幕自动解锁，而且只为您解锁。一切都留在本设备上。"
+
+msgid "Fingerprint"
+msgstr "指纹"
+
+msgid "One touch, and you are in"
+msgstr "轻触一下，即可进入"
+
+msgid "Face"
+msgstr "人脸"
+
+msgid "A look is enough, but a good photo may deceive it"
+msgstr "看一眼就够，但清晰的照片可能骗过它"
+
+msgid "The face is added"
+msgstr "人脸已添加"
+
+msgid "The finger is added"
+msgstr "指纹已添加"
+
+msgid "Touch the reader and lift the finger, again and again"
+msgstr "反复触碰指纹传感器并抬起手指"
+
+msgid "Slowly turn your head in a circle"
+msgstr "请缓慢地转动头部一圈"
+
+msgid "Look straight at the screen"
+msgstr "请正视屏幕"
+
+msgid "Your system is ready to serve only you"
+msgstr "您的系统已准备好只为您服务"
+
+msgid "Start using it"
+msgstr "开始使用"
+
+msgid "Welcome to the family"
+msgstr "欢迎加入大家庭"

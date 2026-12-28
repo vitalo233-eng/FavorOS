@@ -1,0 +1,256 @@
+// A question of Android in a window of the desktop: permissions, installs, "Share".
+import { Theme, Icons, Button, ButtonKind, GlassBackdrop, Spinner } from "@favor";
+
+export struct AskButton { key: string, label: string, primary: bool }
+export struct AskChoice { key: string, label: string, detail: string }
+export struct AskTarget { key: string, label: string, icon: image, glyph: string }
+
+component Glyph inherits Image {
+    in property <string> name;
+    image-fit: contain;
+    source: root.name == "camera" ? Icons.camera
+        : root.name == "microphone" ? Icons.microphone
+        : root.name == "location" ? Icons.pin
+        : root.name == "contacts" ? Icons.users
+        : root.name == "calendar" ? Icons.calendar
+        : root.name == "pictures" ? Icons.pictures
+        : root.name == "music" ? Icons.music
+        : root.name == "notifications" ? Icons.bell
+        : root.name == "bluetooth" ? Icons.bluetooth
+        : root.name == "phone" ? Icons.phone
+        : root.name == "messages" ? Icons.file-text
+        : root.name == "activity" ? Icons.activity
+        : root.name == "folder" ? Icons.folder
+        : root.name == "download" ? Icons.download
+        : root.name == "trash" ? Icons.trash
+        : root.name == "share" ? Icons.share
+        : root.name == "copy" ? Icons.copy
+        : root.name == "globe" ? Icons.globe
+        : root.name == "check" ? Icons.check
+        : root.name == "error" ? Icons.close
+        : Icons.shield;
+}
+
+// Exact or approximate: a map with a dot or with a wide circle.
+component ChoiceCard inherits Rectangle {
+    in property <AskChoice> choice;
+    in property <bool> selected;
+    callback clicked();
+    height: 138px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-l;
+    background: root.selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.accent : Theme.border;
+    animate background, border-color { duration: Theme.fast; }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 74px;
+                height: 74px;
+                border-radius: 37px;
+                clip: true;
+                background: Theme.surface-press;
+                Rectangle { x: 0; y: 24px; height: 3px; background: Theme.border; }
+                Rectangle { x: 0; y: 52px; height: 2px; background: Theme.border; }
+                Rectangle { x: 28px; y: 0; width: 3px; background: Theme.border; }
+                Rectangle { x: 54px; y: 0; width: 2px; background: Theme.border; }
+                Rectangle {
+                    property <length> size: root.choice.key == "precise" ? 14px : 48px;
+                    width: self.size;
+                    height: self.size;
+                    border-radius: self.size / 2;
+                    background: root.choice.key == "precise" ? Theme.accent : Theme.accent.transparentize(0.65);
+                    border-width: root.choice.key == "precise" ? 3px : 2px;
+                    border-color: root.choice.key == "precise" ? #FFFFFF : Theme.accent;
+                }
+            }
+        }
+        Text { text: root.choice.label; color: Theme.text; font-weight: 600; horizontal-alignment: center; overflow: elide; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component TargetCell inherits Rectangle {
+    in property <AskTarget> target;
+    callback clicked();
+    width: 104px;
+    height: 104px;
+    border-radius: Theme.radius-l;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            if root.target.glyph == "": Image { width: 52px; height: 52px; source: root.target.icon; image-fit: contain; }
+            if root.target.glyph != "": Rectangle {
+                width: 52px;
+                height: 52px;
+                border-radius: 16px;
+                background: @linear-gradient(145deg, Theme.accent 0%, #6366F1 100%);
+                Glyph { name: root.target.glyph; width: 24px; height: 24px; colorize: #FFFFFF; }
+            }
+        }
+        Text {
+            text: root.target.label;
+            color: Theme.text;
+            font-size: Theme.font-s;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component AskWindow inherits Window {
+    in property <string> heading;
+    in property <image> app-icon;
+    in property <string> glyph;
+    in property <string> message;
+    in property <string> detail;
+    in property <[AskButton]> buttons;
+    in property <[AskChoice]> choices;
+    in-out property <string> choice;
+    in property <[AskTarget]> targets;
+    in-out property <bool> busy;
+    callback answer(string);
+    // As tall as this question needs, whatever the one before took.
+    out property <length> fit-width: self.preferred-width;
+    out property <length> fit-height: page.preferred-height;
+
+    title: root.heading;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+    preferred-width: root.targets.length > 0 ? 500px : 440px;
+    min-width: 320px;
+    forward-focus: keys;
+    GlassBackdrop { width: parent.width; height: parent.height; }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: -150px;
+        width: 420px;
+        height: 320px;
+        border-radius: 210px;
+        background: @radial-gradient(circle, Theme.accent.transparentize(0.76) 0%, Theme.accent.transparentize(1) 70%);
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Back) {
+                root.answer("");
+                return accept;
+            }
+            reject
+        }
+    }
+
+    page := VerticalLayout {
+        padding: Theme.narrow ? 18px : 26px;
+        spacing: 0px;
+
+        // The program, with what it asks for in the corner.
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 84px;
+                height: 84px;
+                if root.app-icon.width > 0: Image { width: 84px; height: 84px; source: root.app-icon; image-fit: contain; }
+                if root.app-icon.width == 0: Rectangle {
+                    border-radius: 24px;
+                    background: @linear-gradient(145deg, Theme.accent 0%, #6366F1 55%, #A855F7 100%);
+                    drop-shadow-blur: 24px;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-color: Theme.accent.transparentize(0.55);
+                    Glyph { name: root.glyph; width: 40px; height: 40px; colorize: #FFFFFF; }
+                }
+                if root.app-icon.width > 0 && root.glyph != "": Rectangle {
+                    x: parent.width - 30px;
+                    y: parent.height - 30px;
+                    width: 38px;
+                    height: 38px;
+                    border-radius: 19px;
+                    border-width: 3px;
+                    border-color: Theme.window-bg;
+                    background: root.glyph == "error" || root.glyph == "trash" ? Theme.danger
+                        : root.glyph == "check" ? #22C55E : Theme.accent;
+                    animate background { duration: Theme.normal; }
+                    Glyph { name: root.glyph; width: 18px; height: 18px; colorize: root.glyph == "check" || root.glyph == "error" || root.glyph == "trash" ? #FFFFFF : Theme.text-on-accent; }
+                }
+            }
+        }
+        Rectangle { height: 18px; }
+        Text {
+            text: root.message;
+            color: Theme.text;
+            font-size: Theme.font-l;
+            font-weight: 600;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.detail != "": Rectangle { height: 8px; }
+        if root.detail != "": Text {
+            text: root.detail;
+            color: Theme.text-dim;
+            font-size: Theme.font-m;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.choices.length > 0: Rectangle { height: 18px; }
+        if root.choices.length > 0: HorizontalLayout {
+            spacing: 12px;
+            for c in root.choices: ChoiceCard {
+                choice: c;
+                selected: root.choice == c.key;
+                clicked => { root.choice = c.key; }
+            }
+        }
+
+        if root.targets.length > 0: Rectangle { height: 14px; }
+        if root.targets.length > 0: Flickable {
+            property <int> columns: Theme.narrow ? 3 : 4;
+            property <int> rows: Math.ceil(root.targets.length / self.columns);
+            height: Math.min(self.rows, 3) * 108px + (self.rows > 3 ? 40px : 0px);
+            viewport-height: self.rows * 108px;
+            for t[i] in root.targets: TargetCell {
+                x: (parent.width - columns * 108px) / 2 + Math.mod(i, columns) * 108px;
+                y: Math.floor(i / columns) * 108px;
+                target: t;
+                clicked => { root.answer(t.key); }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; min-height: 20px; }
+        if root.busy: HorizontalLayout {
+            alignment: center;
+            padding-bottom: 8px;
+            Spinner { width: 28px; height: 28px; }
+        }
+        // Two answers side by side, more of them one under another.
+        if !root.busy && root.buttons.length <= 2: HorizontalLayout {
+            spacing: 10px;
+            for b in root.buttons: Button {
+                horizontal-stretch: 1;
+                text: b.label;
+                kind: b.primary ? ButtonKind.primary : ButtonKind.secondary;
+                clicked => { root.answer(b.key); }
+            }
+        }
+        if !root.busy && root.buttons.length > 2: VerticalLayout {
+            spacing: 8px;
+            for b in root.buttons: Button {
+                text: b.label;
+                kind: b.primary ? ButtonKind.primary : ButtonKind.secondary;
+                clicked => { root.answer(b.key); }
+            }
+        }
+    }
+}

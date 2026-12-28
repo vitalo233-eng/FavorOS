@@ -1,0 +1,745 @@
+From: FavorOS
+Subject: winewayland: show windows of other processes (favor_embed_v1)
+
+On X11 a process can draw into a window whose top-level belongs to another
+process (WebView2 in the Xbox app: the browser owns the web view window, its
+GPU process presents into it) because every X window is global. A Wayland
+client can only nest its own surfaces, so winewayland exports every top-level
+surface through favor-comp's favor_embed_v1 and shows there:
+- a child window whose parent belongs to another process (win32u gives it a
+  surface of its own when the driver asks for it);
+- GDI drawing into another process's window (a per-window surface in the
+  drawing process);
+- Vulkan/OpenGL client surfaces of another process's window.
+---
+diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
+--- a/dlls/win32u/dce.c
++++ b/dlls/win32u/dce.c
+@@ -751,6 +751,85 @@
+     pthread_mutex_unlock( &surfaces_lock );
+ }
+ 
++/* Surfaces this process draws into windows of other processes (foreign_child_surfaces). */
++struct foreign_surface
++{
++    struct list entry;
++    HWND hwnd;
++    struct window_surface *surface;
++};
++static struct list foreign_surfaces = LIST_INIT( foreign_surfaces );
++static pthread_mutex_t foreign_surfaces_lock = PTHREAD_MUTEX_INITIALIZER;
++
++static void free_foreign_surface( struct foreign_surface *entry )
++{
++    list_remove( &entry->entry );
++    register_window_surface( entry->surface, NULL );
++    window_surface_release( entry->surface );
++    user_driver->pDestroyWindow( entry->hwnd );
++    free( entry );
++}
++
++/* drop the surfaces of windows that are gone or hidden */
++static void prune_foreign_surfaces(void)
++{
++    struct foreign_surface *entry, *next;
++
++    if (list_empty( &foreign_surfaces )) return;
++    pthread_mutex_lock( &foreign_surfaces_lock );
++    LIST_FOR_EACH_ENTRY_SAFE( entry, next, &foreign_surfaces, struct foreign_surface, entry )
++        if (!is_window( entry->hwnd ) || !is_window_visible( entry->hwnd )) free_foreign_surface( entry );
++    pthread_mutex_unlock( &foreign_surfaces_lock );
++}
++
++/***********************************************************************
++ *           get_foreign_window_surface
++ *
++ * A surface of this process for drawing into a window of another process that has its
++ * own surface there (Wayland can't draw into another client's surface: the driver shows
++ * this one on top of it).
++ */
++static struct window_surface *get_foreign_window_surface( HWND hwnd, const RECT *top_rect )
++{
++    RECT rect = {0, 0, top_rect->right - top_rect->left, top_rect->bottom - top_rect->top};
++    struct window_surface *surface = NULL;
++    struct foreign_surface *entry;
++
++    if (IsRectEmpty( &rect )) return NULL;
++    prune_foreign_surfaces();
++
++    pthread_mutex_lock( &foreign_surfaces_lock );
++    LIST_FOR_EACH_ENTRY( entry, &foreign_surfaces, struct foreign_surface, entry )
++    {
++        if (entry->hwnd != hwnd) continue;
++        if (EqualRect( &entry->surface->rect, &rect ))
++        {
++            window_surface_add_ref( (surface = entry->surface) );
++            goto done;
++        }
++        free_foreign_surface( entry );
++        break;
++    }
++
++    if (!user_driver->pCreateWindowSurface( hwnd, FALSE, &rect, &surface ) || !surface) goto done;
++    if (!(entry = malloc( sizeof(*entry) )))
++    {
++        window_surface_release( surface );
++        surface = NULL;
++        goto done;
++    }
++    TRACE( "hwnd %p surface %p rect %s\n", hwnd, surface, wine_dbgstr_rect( &rect ) );
++    entry->hwnd = hwnd;
++    entry->surface = surface;
++    list_add_tail( &foreign_surfaces, &entry->entry );
++    register_window_surface( NULL, surface );
++    window_surface_add_ref( surface );
++
++done:
++    pthread_mutex_unlock( &foreign_surfaces_lock );
++    return surface;
++}
++
+ /*******************************************************************
+  *           flush_window_surfaces
+  *
+@@ -762,6 +841,7 @@
+     DWORD now;
+     struct window_surface *surface;
+ 
++    if (idle) prune_foreign_surfaces();
+     pthread_mutex_lock( &surfaces_lock );
+     now = NtGetTickCount();
+     if (idle) last_idle = now;
+@@ -878,6 +958,9 @@
+             if (surface) window_surface_add_ref( surface );
+             release_win_ptr( win );
+         }
++        else if (win == WND_OTHER_PROCESS && foreign_child_surfaces &&
++                 NtUserGetAncestor( top_win, GA_PARENT ) != get_desktop_window())
++            surface = get_foreign_window_surface( top_win, &top_rect );
+     }
+ 
+     if (surface)
+diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -322,6 +322,7 @@
+ extern BOOL is_window_enabled( HWND hwnd );
+ extern BOOL is_window_unicode( HWND hwnd );
+ extern BOOL is_window_visible( HWND hwnd );
++extern BOOL foreign_child_surfaces;
+ extern BOOL is_zoomed( HWND hwnd );
+ extern BOOL set_window_pixel_format( HWND hwnd, int format, BOOL internal );
+ extern int get_window_pixel_format( HWND hwnd );
+diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -2245,6 +2245,28 @@
+     return TRUE;
+ }
+ 
++BOOL foreign_child_surfaces;
++
++/***********************************************************************
++ *           __wine_set_foreign_child_surfaces   (win32u.so)
++ *
++ * Set by drivers that can't draw into windows of other processes (Wayland): a child window
++ * whose parent belongs to another process then gets a surface of its own, which the driver
++ * shows inside the other process's window.
++ */
++void __wine_set_foreign_child_surfaces( BOOL enable )
++{
++    foreign_child_surfaces = enable;
++}
++
++static BOOL is_other_process_window( HWND hwnd )
++{
++    WND *win = get_win_ptr( hwnd );
++    if (win == WND_OTHER_PROCESS) return TRUE;
++    if (win && win != WND_DESKTOP) release_win_ptr( win );
++    return FALSE;
++}
++
+ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOOL create_layered,
+                                                   struct window_rects *rects, RECT *surface_rect )
+ {
+@@ -2272,7 +2294,7 @@
+     else monitor_rects = map_window_rects_virt_to_raw( *rects, get_thread_dpi() );
+ 
+     if (!user_driver->pWindowPosChanging( hwnd, swp_flags, shaped, &monitor_rects )) needs_surface = FALSE;
+-    else if (is_child) needs_surface = FALSE;
++    else if (is_child && !(foreign_child_surfaces && is_other_process_window( parent ))) needs_surface = FALSE;
+     else if (swp_flags & SWP_HIDEWINDOW) needs_surface = FALSE;
+     else if (swp_flags & SWP_SHOWWINDOW) needs_surface = TRUE;
+     else needs_surface = !!(style & WS_VISIBLE);
+diff --git a/dlls/winewayland.drv/favor-embed-v1.xml b/dlls/winewayland.drv/favor-embed-v1.xml
+--- a/dlls/winewayland.drv/favor-embed-v1.xml
++++ b/dlls/winewayland.drv/favor-embed-v1.xml
+@@ -0,0 +1,65 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="favor_embed_v1">
++  <copyright>
++    Copyright 2026 FavorOS. Permission is hereby granted, free of charge, to any person
++    obtaining a copy of this software, to deal in it without restriction (MIT license).
++  </copyright>
++
++  <description summary="show one client's surface inside another client's window">
++    Windows lets a process draw into a child window whose top-level window belongs to
++    another process (web views, plug-ins, out-of-process renderers). Wayland subsurfaces
++    only work inside one client, so this protocol lets a client publish its window surface
++    under a name it chooses, and another client place its own surface inside it.
++
++    The embedded surface is drawn on top of the parent surface, at a position relative to
++    the parent surface's origin, clipped to the parent. It never takes input: input goes to
++    the parent window, whose client forwards it.
++  </description>
++
++  <interface name="favor_embed_manager_v1" version="1">
++    <request name="destroy" type="destructor"/>
++
++    <request name="export">
++      <description summary="publish a surface under a name">
++        Makes the surface available as a parent under the given name until the returned
++        object is destroyed. A later export with the same name replaces the earlier one.
++      </description>
++      <arg name="id" type="new_id" interface="favor_embed_export_v1"/>
++      <arg name="surface" type="object" interface="wl_surface"/>
++      <arg name="name" type="string"/>
++    </request>
++
++    <request name="get_embedded_surface">
++      <description summary="place a surface inside an exported surface">
++        The surface must not have a role. If no surface is exported under the name (now
++        or later), the surface stays hidden until one is.
++      </description>
++      <arg name="id" type="new_id" interface="favor_embedded_surface_v1"/>
++      <arg name="surface" type="object" interface="wl_surface"/>
++      <arg name="parent_name" type="string"/>
++    </request>
++  </interface>
++
++  <interface name="favor_embed_export_v1" version="1">
++    <request name="destroy" type="destructor"/>
++  </interface>
++
++  <interface name="favor_embedded_surface_v1" version="1">
++    <request name="destroy" type="destructor"/>
++
++    <request name="set_position">
++      <description summary="position relative to the parent surface origin">
++        In the parent surface's coordinates (logical pixels). Takes effect at once.
++      </description>
++      <arg name="x" type="int"/>
++      <arg name="y" type="int"/>
++    </request>
++
++    <request name="set_z">
++      <description summary="stacking among surfaces embedded in the same parent">
++        Higher values are drawn above lower ones. Default 0; equal values keep creation order.
++      </description>
++      <arg name="z" type="int"/>
++    </request>
++  </interface>
++</protocol>
+diff --git a/dlls/winewayland.drv/Makefile.in b/dlls/winewayland.drv/Makefile.in
+--- a/dlls/winewayland.drv/Makefile.in
++++ b/dlls/winewayland.drv/Makefile.in
+@@ -11,6 +11,7 @@
+ 	color-management-v1.xml \
+ 	cursor-shape-v1.xml \
+ 	display.c \
++	favor-embed-v1.xml \
+ 	dllmain.c \
+ 	fractional-scale-v1.xml \
+ 	opengl.c \
+diff --git a/dlls/winewayland.drv/wayland.c b/dlls/winewayland.drv/wayland.c
+--- a/dlls/winewayland.drv/wayland.c
++++ b/dlls/winewayland.drv/wayland.c
+@@ -113,6 +113,11 @@
+         wl_list_for_each(output, &process_wayland.output_list, link)
+             wayland_output_use_xdg_extension(output);
+     }
++    else if (strcmp(interface, "favor_embed_manager_v1") == 0)
++    {
++        process_wayland.favor_embed_manager_v1 =
++            wl_registry_bind(registry, id, &favor_embed_manager_v1_interface, 1);
++    }
+     else if (strcmp(interface, "wl_compositor") == 0)
+     {
+         process_wayland.wl_compositor =
+diff --git a/dlls/winewayland.drv/waylanddrv.h b/dlls/winewayland.drv/waylanddrv.h
+--- a/dlls/winewayland.drv/waylanddrv.h
++++ b/dlls/winewayland.drv/waylanddrv.h
+@@ -36,6 +36,7 @@
+ #include "viewporter-client-protocol.h"
+ #include "xdg-output-unstable-v1-client-protocol.h"
+ #include "xdg-shell-client-protocol.h"
++#include "favor-embed-v1-client-protocol.h"
+ #include "wlr-data-control-unstable-v1-client-protocol.h"
+ #include "xdg-toplevel-icon-v1-client-protocol.h"
+ #include "pointer-warp-v1-client-protocol.h"
+@@ -86,6 +87,7 @@
+     WAYLAND_SURFACE_ROLE_NONE,
+     WAYLAND_SURFACE_ROLE_TOPLEVEL,
+     WAYLAND_SURFACE_ROLE_SUBSURFACE,
++    WAYLAND_SURFACE_ROLE_EMBEDDED,
+ };
+ 
+ struct wayland_keyboard
+@@ -176,6 +178,7 @@
+     struct wl_shm *wl_shm;
+     struct wp_viewporter *wp_viewporter;
+     struct wl_subcompositor *wl_subcompositor;
++    struct favor_embed_manager_v1 *favor_embed_manager_v1;
+     struct wp_fractional_scale_manager_v1 *wp_fractional_scale_manager_v1;
+     struct zwp_pointer_constraints_v1 *zwp_pointer_constraints_v1;
+     struct zwp_relative_pointer_manager_v1 *zwp_relative_pointer_manager_v1;
+@@ -259,6 +262,9 @@
+     struct wl_subsurface *wl_subsurface;
+     struct wp_viewport *wp_viewport;
+     struct wp_color_management_surface_v1 *color_management;
++    /* shown in a top-level window of another process (favor_embed_v1) */
++    struct favor_embedded_surface_v1 *embedded;
++    POINT embed_pos;
+ };
+ 
+ extern struct wayland_client_surface *impl_from_client_surface(struct client_surface *client);
+@@ -294,12 +300,19 @@
+             struct xdg_surface *xdg_surface;
+             struct xdg_toplevel *xdg_toplevel;
+             struct xdg_toplevel_icon_v1 *xdg_toplevel_icon;
++            struct favor_embed_export_v1 *embed_export;
+         };
+         struct
+         {
+             struct wl_subsurface *wl_subsurface;
+             HWND owner_hwnd;
+         };
++        struct
++        {
++            struct favor_embedded_surface_v1 *embedded;
++            HWND embed_root;  /* top-level window of the other process */
++            POINT embed_pos;
++        };
+     };
+     struct wp_alpha_modifier_surface_v1 *wp_alpha_modifier_surface_v1;
+ 
+@@ -341,6 +354,7 @@
+                                 struct wayland_shm_buffer *shm_buffer,
+                                 HRGN surface_damage_region);
+ BOOL wayland_surface_reconfigure(struct wayland_surface *surface);
++void wayland_surface_make_embedded(struct wayland_surface *surface, HWND root);
+ BOOL wayland_surface_config_is_compatible(struct wayland_surface_config *conf, RECT rect,
+                                           enum wayland_surface_config_state state);
+ RECT map_rect_to_surface(struct wayland_surface *surface, RECT rect);
+@@ -395,6 +409,7 @@
+ };
+ 
+ struct wayland_win_data *wayland_win_data_get(HWND hwnd);
++BOOL wayland_win_data_create_foreign(HWND hwnd, const RECT *surface_rect);
+ void wayland_win_data_release(struct wayland_win_data *data);
+ 
+ struct wayland_client_surface *get_client_surface(HWND hwnd);
+diff --git a/dlls/winewayland.drv/waylanddrv_main.c b/dlls/winewayland.drv/waylanddrv_main.c
+--- a/dlls/winewayland.drv/waylanddrv_main.c
++++ b/dlls/winewayland.drv/waylanddrv_main.c
+@@ -96,6 +96,7 @@
+     wayland_init_process_name();
+ 
+     if (!wayland_process_init()) goto err;
++    if (process_wayland.favor_embed_manager_v1) __wine_set_foreign_child_surfaces(TRUE);
+ 
+     return 0;
+ 
+diff --git a/dlls/winewayland.drv/wayland_surface.c b/dlls/winewayland.drv/wayland_surface.c
+--- a/dlls/winewayland.drv/wayland_surface.c
++++ b/dlls/winewayland.drv/wayland_surface.c
+@@ -25,6 +25,8 @@
+ #include "config.h"
+ 
+ #include <assert.h>
++#include <limits.h>
++#include <stdio.h>
+ #include <stdlib.h>
+ #include <unistd.h>
+ 
+@@ -410,6 +412,22 @@
+ }
+ 
+ /**********************************************************************
++ *          wayland_embed_name
++ *
++ * Name under which a top-level window's surface is exported (favor_embed_v1), the same in
++ * every process of the prefix.
++ */
++static void wayland_embed_name(HWND hwnd, char *buf, size_t size)
++{
++    const char *prefix = getenv("WINEPREFIX"), *p;
++    unsigned int hash = 2166136261u;
++
++    if (!prefix) prefix = getenv("HOME");
++    for (p = prefix ? prefix : ""; *p; p++) hash = (hash ^ (unsigned char)*p) * 16777619u;
++    snprintf(buf, size, "wine-%08x-%lx", hash, (unsigned long)HandleToUlong(hwnd));
++}
++
++/**********************************************************************
+  *          wayland_surface_make_toplevel
+  *
+  * Gives the toplevel role to a plain wayland surface.
+@@ -446,6 +464,15 @@
+ 
+     wayland_surface_init_fractional_scale(surface, 1.0);
+ 
++    /* Let child windows of other processes show inside this window. */
++    if (process_wayland.favor_embed_manager_v1)
++    {
++        char name[64];
++        wayland_embed_name(surface->hwnd, name, sizeof(name));
++        surface->embed_export = favor_embed_manager_v1_export(
++            process_wayland.favor_embed_manager_v1, surface->wl_surface, name);
++    }
++
+     wl_surface_commit(surface->wl_surface);
+     wl_display_flush(process_wayland.wl_display);
+ 
+@@ -457,6 +484,40 @@
+ }
+ 
+ /**********************************************************************
++ *          wayland_surface_make_embedded
++ *
++ * Shows a plain wayland surface inside the top-level window of another
++ * process (favor_embed_v1): Wayland can't nest surfaces of different clients.
++ */
++void wayland_surface_make_embedded(struct wayland_surface *surface, HWND root)
++{
++    char name[64];
++
++    assert(!surface->role || surface->role == WAYLAND_SURFACE_ROLE_EMBEDDED);
++    if (surface->embedded && surface->embed_root == root) return;
++
++    wayland_surface_clear_role(surface);
++    if (!process_wayland.favor_embed_manager_v1) return;
++
++    TRACE("surface=%p root=%p\n", surface, root);
++
++    wayland_embed_name(root, name, sizeof(name));
++    surface->embedded = favor_embed_manager_v1_get_embedded_surface(
++        process_wayland.favor_embed_manager_v1, surface->wl_surface, name);
++    if (!surface->embedded)
++    {
++        ERR("Failed to embed wayland surface\n");
++        return;
++    }
++    surface->role = WAYLAND_SURFACE_ROLE_EMBEDDED;
++    surface->embed_root = root;
++    surface->embed_pos.x = surface->embed_pos.y = INT_MIN;
++
++    wayland_surface_init_fractional_scale(surface, 1.0);
++    wl_display_flush(process_wayland.wl_display);
++}
++
++/**********************************************************************
+  *          wayland_surface_make_subsurface
+  *
+  * Gives the subsurface role to a plain wayland surface.
+@@ -533,6 +594,12 @@
+             surface->xdg_toplevel_icon = NULL;
+         }
+ 
++        if (surface->embed_export)
++        {
++            favor_embed_export_v1_destroy(surface->embed_export);
++            surface->embed_export = NULL;
++        }
++
+         if (surface->xdg_toplevel)
+         {
+             xdg_toplevel_destroy(surface->xdg_toplevel);
+@@ -555,6 +622,15 @@
+ 
+         surface->owner_hwnd = NULL;
+         break;
++
++    case WAYLAND_SURFACE_ROLE_EMBEDDED:
++        if (surface->embedded)
++        {
++            favor_embedded_surface_v1_destroy(surface->embedded);
++            surface->embedded = NULL;
++        }
++        surface->embed_root = NULL;
++        break;
+     }
+ 
+     memset(&surface->pending, 0, sizeof(surface->pending));
+@@ -878,6 +954,35 @@
+ }
+ 
+ /**********************************************************************
++ *          wayland_surface_reconfigure_embedded
++ *
++ * Keeps an embedded surface where its window is inside the other process's
++ * top-level window (that process may move the windows in between).
++ */
++static void wayland_surface_reconfigure_embedded(struct wayland_surface *surface)
++{
++    RECT root_rect, rect;
++    POINT pos;
++    UINT context;
++    BOOL ok;
++
++    context = NtUserSetThreadDpiAwarenessContext(NTUSER_DPI_PER_MONITOR_AWARE);
++    ok = NtUserGetWindowRect(surface->embed_root, &root_rect, 0) &&
++         NtUserGetWindowRect(surface->hwnd, &rect, 0);
++    NtUserSetThreadDpiAwarenessContext(context);
++    if (!ok) return;
++
++    pos.x = rect.left - root_rect.left;
++    pos.y = rect.top - root_rect.top;
++    pos = map_point_to_surface(surface, pos);
++    if (pos.x == surface->embed_pos.x && pos.y == surface->embed_pos.y) return;
++
++    TRACE("hwnd=%p root=%p pos=%d,%d\n", surface->hwnd, surface->embed_root, (int)pos.x, (int)pos.y);
++    favor_embedded_surface_v1_set_position(surface->embedded, pos.x, pos.y);
++    surface->embed_pos = pos;
++}
++
++/**********************************************************************
+  *          wayland_surface_reconfigure
+  *
+  * Reconfigures the wayland surface as needed to match the latest requested
+@@ -905,6 +1010,10 @@
+         if (!surface->wl_subsurface) break; /* surface role has been cleared */
+         wayland_surface_reconfigure_subsurface(surface);
+         break;
++    case WAYLAND_SURFACE_ROLE_EMBEDDED:
++        if (!surface->embedded) break; /* surface role has been cleared */
++        wayland_surface_reconfigure_embedded(surface);
++        break;
+     }
+ 
+     wayland_surface_reconfigure_size(surface, rect.right - rect.left, rect.bottom - rect.top);
+@@ -1249,6 +1358,8 @@
+         wp_color_management_surface_v1_destroy(surface->color_management);
+     if (surface->wp_viewport)
+         wp_viewport_destroy(surface->wp_viewport);
++    if (surface->embedded)
++        favor_embedded_surface_v1_destroy(surface->embedded);
+     if (surface->wl_subsurface)
+         wl_subsurface_destroy(surface->wl_subsurface);
+     if (surface->wl_surface)
+@@ -1291,7 +1402,12 @@
+     struct wayland_surface *wayland_surface;
+     struct wayland_win_data *data;
+ 
+-    if (!(data = wayland_win_data_get(toplevel))) return;
++    if (!(data = wayland_win_data_get(toplevel)))
++    {
++        /* drawing into a window of another process */
++        set_client_surface(hwnd, surface);
++        return;
++    }
+ 
+     if ((wayland_surface = data->wayland_surface))
+     {
+@@ -1409,6 +1525,45 @@
+     return NULL;
+ }
+ 
++static BOOL is_other_process_window(HWND hwnd)
++{
++    DWORD pid;
++    return NtUserGetWindowThread(hwnd, &pid) && pid != GetCurrentProcessId();
++}
++
++/* A client surface of a window whose top-level belongs to another process
++ * (e.g. a GPU process presenting into a web view): show it inside that
++ * process's top-level surface. */
++static void wayland_client_surface_attach_embedded(struct wayland_client_surface *client, HWND toplevel, const RECT *rect)
++{
++    char name[64];
++
++    if (client->toplevel != toplevel || !client->embedded)
++    {
++        wayland_client_surface_attach(client, NULL, NULL);
++        wayland_embed_name(toplevel, name, sizeof(name));
++        client->embedded = favor_embed_manager_v1_get_embedded_surface(
++            process_wayland.favor_embed_manager_v1, client->wl_surface, name);
++        if (!client->embedded) return;
++        client->embed_pos.x = client->embed_pos.y = INT_MIN;
++        client->toplevel = toplevel;
++        TRACE("client %p embedded in %p\n", client, toplevel);
++    }
++
++    if (rect->left != client->embed_pos.x || rect->top != client->embed_pos.y)
++    {
++        favor_embedded_surface_v1_set_position(client->embedded, rect->left, rect->top);
++        client->embed_pos.x = rect->left;
++        client->embed_pos.y = rect->top;
++    }
++    if (rect->left != rect->right && rect->top != rect->bottom)
++        wp_viewport_set_destination(client->wp_viewport, rect->right - rect->left, rect->bottom - rect->top);
++    else
++        wp_viewport_set_destination(client->wp_viewport, 1, 1);
++    client->rect = *rect;
++    wl_display_flush(process_wayland.wl_display);
++}
++
+ void wayland_client_surface_attach(struct wayland_client_surface *client, HWND toplevel, const RECT *rect)
+ {
+     struct wayland_win_data *toplevel_data;
+@@ -1421,6 +1576,11 @@
+             wl_subsurface_destroy(client->wl_subsurface);
+             client->wl_subsurface = NULL;
+         }
++        if (client->embedded)
++        {
++            favor_embedded_surface_v1_destroy(client->embedded);
++            client->embedded = NULL;
++        }
+ 
+         client->toplevel = 0;
+         return;
+@@ -1429,9 +1589,13 @@
+     if (!(toplevel_data = wayland_win_data_get(toplevel)) || !(surface = toplevel_data->wayland_surface))
+     {
+         if (toplevel_data) wayland_win_data_release(toplevel_data);
++        else if (rect && process_wayland.favor_embed_manager_v1 && is_other_process_window(toplevel))
++            return wayland_client_surface_attach_embedded(client, toplevel, rect);
+         return wayland_client_surface_attach(client, NULL, NULL);
+     }
+ 
++    if (client->embedded) wayland_client_surface_attach(client, NULL, NULL);
++
+     if (client->toplevel != toplevel)
+     {
+         wayland_client_surface_attach(client, NULL, NULL);
+diff --git a/dlls/winewayland.drv/window.c b/dlls/winewayland.drv/window.c
+--- a/dlls/winewayland.drv/window.c
++++ b/dlls/winewayland.drv/window.c
+@@ -172,8 +172,21 @@
+     NtUserSetThreadDpiAwarenessContext(context);
+ }
+ 
++/* The top-level window of another process a child window is shown in, if any. */
++static HWND get_embed_root(HWND hwnd)
++{
++    HWND parent;
++    DWORD pid;
++
++    if ((NtUserGetWindowLongW(hwnd, GWL_STYLE) & (WS_CHILD | WS_POPUP)) != WS_CHILD) return 0;
++    if (!(parent = NtUserGetAncestor(hwnd, GA_PARENT))) return 0;
++    if (!NtUserGetWindowThread(parent, &pid) || pid == GetCurrentProcessId()) return 0;
++    return NtUserGetAncestor(hwnd, GA_ROOT);
++}
++
+ static BOOL wayland_win_data_create_wayland_surface(struct wayland_win_data *data, struct wayland_surface *owner_surface)
+ {
++    HWND embed_root = 0;
+     struct wayland_surface *surface;
+     enum wayland_surface_role role;
+     BOOL visible;
+@@ -186,6 +199,7 @@
+                (!(exstyle & WS_EX_LAYERED) || data->layered_attribs_set);
+ 
+     if (!visible) role = WAYLAND_SURFACE_ROLE_NONE;
++    else if ((embed_root = get_embed_root(data->hwnd))) role = WAYLAND_SURFACE_ROLE_EMBEDDED;
+     else if (owner_surface) role = WAYLAND_SURFACE_ROLE_SUBSURFACE;
+     else role = WAYLAND_SURFACE_ROLE_TOPLEVEL;
+ 
+@@ -224,6 +238,9 @@
+     case WAYLAND_SURFACE_ROLE_SUBSURFACE:
+         wayland_surface_make_subsurface(surface, owner_surface);
+         break;
++    case WAYLAND_SURFACE_ROLE_EMBEDDED:
++        wayland_surface_make_embedded(surface, embed_root);
++        break;
+     }
+ 
+     wayland_win_data_get_config(data, &surface->window);
+@@ -309,6 +326,8 @@
+         surface->processing.serial = 1;
+         surface->processing.processed = TRUE;
+         break;
++    case WAYLAND_SURFACE_ROLE_EMBEDDED:
++        break;
+     }
+ 
+     wl_display_flush(process_wayland.wl_display);
+@@ -400,6 +419,33 @@
+ }
+ 
+ /***********************************************************************
++ *           wayland_win_data_create_foreign
++ *
++ * Win data for a window of another process this process draws into: its
++ * surface is shown inside that process's top-level window.
++ */
++BOOL wayland_win_data_create_foreign(HWND hwnd, const RECT *surface_rect)
++{
++    struct window_rects rects = {.window = *surface_rect, .client = *surface_rect, .visible = *surface_rect};
++    struct wayland_win_data *data;
++    HWND root;
++    DWORD pid;
++
++    if (!process_wayland.favor_embed_manager_v1) return FALSE;
++    if (!NtUserGetWindowThread(hwnd, &pid) || pid == GetCurrentProcessId()) return FALSE;
++    if (!(root = NtUserGetAncestor(hwnd, GA_ROOT)) || root == hwnd) return FALSE;
++    if (!(data = wayland_win_data_create(hwnd, &rects))) return FALSE;
++
++    TRACE("hwnd=%p root=%p\n", hwnd, root);
++
++    if (!data->wayland_surface && (data->wayland_surface = wayland_surface_create(hwnd)))
++        wayland_surface_make_embedded(data->wayland_surface, root);
++    if (data->wayland_surface) wayland_win_data_get_config(data, &data->wayland_surface->window);
++    wayland_win_data_release(data);
++    return TRUE;
++}
++
++/***********************************************************************
+  *           WAYLAND_DestroyWindow
+  */
+ void WAYLAND_DestroyWindow(HWND hwnd)
+@@ -818,7 +864,14 @@
+     /* ownership is shared with the callers, the last caller to release
+      * its reference will also destroy it and clear our pointer. */
+     if(toplevel) visible = NtUserIsWindowVisible(hwnd);
+-    if (!(data = wayland_win_data_get(hwnd))) return;
++    if (!(data = wayland_win_data_get(hwnd)))
++    {
++        DWORD pid;
++        /* a window of another process: nothing tracks it here, attach directly */
++        if (toplevel && NtUserGetWindowThread(hwnd, &pid) && pid != GetCurrentProcessId())
++            wayland_client_surface_attach(new_client, visible ? toplevel : NULL, &rect);
++        return;
++    }
+ 
+     if (new_client != data->client_surface)
+     {
+diff --git a/dlls/winewayland.drv/window_surface.c b/dlls/winewayland.drv/window_surface.c
+--- a/dlls/winewayland.drv/window_surface.c
++++ b/dlls/winewayland.drv/window_surface.c
+@@ -520,7 +520,12 @@
+     TRACE("hwnd %p, layered %u, surface_rect %s, surface %p\n", hwnd, layered, wine_dbgstr_rect(surface_rect), surface);
+ 
+     if ((previous = *surface) && previous->funcs == &wayland_window_surface_funcs) return TRUE;
+-    if (!(data = wayland_win_data_get(hwnd))) return TRUE; /* use default surface */
++    if (!(data = wayland_win_data_get(hwnd)))
++    {
++        /* a window of another process this process draws into */
++        if (previous || !wayland_win_data_create_foreign(hwnd, surface_rect)) return TRUE;
++        if (!(data = wayland_win_data_get(hwnd))) return TRUE;
++    }
+     if (previous) window_surface_release(previous);
+ 
+     if (layered) data->layered_attribs_set = TRUE;
+diff --git a/include/wine/gdi_driver.h b/include/wine/gdi_driver.h
+--- a/include/wine/gdi_driver.h
++++ b/include/wine/gdi_driver.h
+@@ -452,5 +452,7 @@
+ };
+ 
+ W32KAPI void __wine_set_user_driver( const struct user_driver_funcs *funcs, UINT version );
++/* FavorOS: the driver can show a child window's own surface inside another process's window */
++W32KAPI void __wine_set_foreign_child_surfaces( BOOL enable );
+ 
+ #endif /* __WINE_WINE_GDI_DRIVER_H */

@@ -1,0 +1,197 @@
+#!/bin/sh
+# FavorOS xdg-open: opens links (any scheme a program registered) and local files with FavorOS defaults.
+# Also invoked by Wine's winebrowser.exe when a Windows program opens a web link.
+set -eu
+
+target="${1:-}"
+[ -n "$target" ] || exit 1
+
+# Application folders: the person's own, then every data dir of the session (Flatpak's exported
+# apps included, also when started with a shorter XDG_DATA_DIRS).
+app_dirs() {
+    printf '%s\n' "${XDG_DATA_HOME:-${HOME:-}/.local/share}/applications"
+    printf '%s\n' "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" | tr ':' '\n' | sed '/^$/d; s|$|/applications|'
+    printf '%s\n' /var/lib/favoros/flatpak/exports/share/applications "${HOME:-}/.local/share/flatpak/exports/share/applications"
+}
+
+desktop_exists() {
+    for dir in $(app_dirs); do
+        [ -f "$dir/$1" ] && return 0
+    done
+    return 1
+}
+
+# The application for a MIME type or `x-scheme-handler/<scheme>`, as GIO finds it: the default
+# in mimeapps.list, else the first one the mimeinfo.cache indexes list, else any desktop file
+# that names the type.
+handler_for() {
+    type="$1"
+    for list in "${XDG_CONFIG_HOME:-${HOME:-}/.config}/mimeapps.list" /etc/xdg/mimeapps.list /usr/share/applications/mimeapps.list; do
+        [ -f "$list" ] || continue
+        for d in $(awk -F= -v k="$type" '/^\[/{s=($0=="[Default Applications]")} s && $1==k {gsub(/;/," ",$2); print $2; exit}' "$list"); do
+            desktop_exists "$d" && { printf '%s\n' "$d"; return 0; }
+        done
+    done
+    for dir in $(app_dirs); do
+        [ -f "$dir/mimeinfo.cache" ] || continue
+        for d in $(awk -F= -v k="$type" '$1==k {gsub(/;/," ",$2); print $2; exit}' "$dir/mimeinfo.cache"); do
+            [ -f "$dir/$d" ] && { printf '%s\n' "$d"; return 0; }
+        done
+    done
+    for dir in $(app_dirs); do
+        re=$(printf '%s' "$type" | sed 's/[.+]/\\&/g')
+        f=$(grep -lE "^MimeType=(.*;)?${re}(;|$)" "$dir"/*.desktop 2>/dev/null | head -n 1)
+        [ -n "$f" ] && { basename "$f"; return 0; }
+    done
+    return 1
+}
+
+# Runs a desktop entry with one file or URL: put where its Exec line asks (%u, %f, …), so Flatpak's
+# `@@u %u @@` forwarding works; at the end when it asks for none.
+launch_desktop() {
+    desktop="$1"
+    arg="$2"
+    for dir in $(app_dirs); do
+        f="$dir/$desktop"
+        [ -f "$f" ] || continue
+        exec_line=$(awk '/^\[/{s=($0=="[Desktop Entry]")} s && /^Exec=/{sub(/^Exec=/,""); print; exit}' "$f")
+        [ -n "$exec_line" ] || continue
+        set -f
+        # shellcheck disable=SC2086
+        set -- $exec_line
+        set +f
+        used=0
+        n=$#
+        while [ "$n" -gt 0 ]; do
+            t="$1"
+            shift
+            n=$((n - 1))
+            case "$t" in
+                %[uUfF]) [ "$used" = 1 ] || set -- "$@" "$arg"; used=1 ;;
+                %[ick]) ;;
+                *) set -- "$@" "$t" ;;
+            esac
+        done
+        [ "$used" = 1 ] || set -- "$@" "$arg"
+        # Something is blocked in Favor Trust: perhaps this program.
+        if [ -e "${HOME:-}/.local/share/favoros/trust/blocked" ] || [ -e /var/lib/favoros/system/trust.json ]; then
+            # Only a clear answer (126) stops it: without one the program starts.
+            (
+                trap '' HUP
+                code=0
+                favor-win may-start -- "$@" || code=$?
+                [ "$code" = 126 ] || exec "$@"
+            ) >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        nohup "$@" >/dev/null 2>&1 </dev/null &
+        exit 0
+    done
+    return 1
+}
+
+# Any link: web pages and also `tg:`, `discord:`, `steam:`, `mailto:` — the program that
+# registered the scheme opens it; web pages fall back to the first browser found.
+open_url() {
+    url="$1"
+    scheme=$(printf '%s' "${url%%:*}" | tr '[:upper:]' '[:lower:]')
+    if desktop=$(handler_for "x-scheme-handler/$scheme"); then
+        launch_desktop "$desktop" "$url" || true
+    fi
+    case "$scheme" in
+        http|https) ;;
+        *) exit 1 ;;
+    esac
+    for b in favor-browser firefox chromium chromium-browser google-chrome brave-browser vivaldi opera falkon epiphany; do
+        if command -v "$b" >/dev/null 2>&1; then
+            nohup "$b" "$url" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+    done
+    # Fallback to Flatpak browser if installed
+    if command -v flatpak >/dev/null 2>&1; then
+        for app in org.mozilla.firefox com.google.Chrome org.chromium.Chromium com.brave.Browser io.gitlab.librewolf-community; do
+            if flatpak info "$app" >/dev/null 2>&1; then
+                nohup flatpak run "$app" "$url" >/dev/null 2>&1 </dev/null &
+                exit 0
+            fi
+        done
+    fi
+    exit 1
+}
+
+case "$target" in
+    market://*|intent://*)
+        # Android links, once Android is set up on this computer.
+        if command -v favor-droid >/dev/null 2>&1; then
+            nohup favor-droid open-uri "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        open_url "$target"
+        ;;
+    file://*)
+        target="${target#file://}"
+        ;;
+    /*|./*|../*|~*) ;;
+    *:*)
+        # A scheme has two letters or more (`C:` is a Windows drive).
+        if printf '%s' "${target%%:*}" | grep -Eq '^[A-Za-z][A-Za-z0-9+.-]+$'; then
+            open_url "$target"
+        fi
+        ;;
+esac
+
+if [ -d "$target" ] && command -v favor-files >/dev/null 2>&1; then
+    nohup favor-files "$target" >/dev/null 2>&1 </dev/null &
+    exit 0
+fi
+
+lower=$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')
+case "$lower" in
+    *.exe|*.msi|*.msix|*.appx|*.bat|*.cmd|*.lnk)
+        nohup favor-win "$target" >/dev/null 2>&1 </dev/null &
+        exit 0
+        ;;
+    *.deb|*.rpm|*.pkg.tar.zst|*.pkg.tar.xz|*.apk|*.apks|*.xapk)
+        if command -v favor-pkg >/dev/null 2>&1; then
+            nohup favor-pkg "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+    *.flatpakref|*.flatpak)
+        if command -v favor-store >/dev/null 2>&1; then
+            nohup favor-store "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+    *.pdf)
+        if command -v favor-pdf >/dev/null 2>&1; then
+            nohup favor-pdf "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+    *.png|*.jpg|*.jpeg|*.webp|*.gif|*.bmp|*.svg)
+        if command -v favor-viewer >/dev/null 2>&1; then
+            nohup favor-viewer "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+    *.mp4|*.mkv|*.webm|*.avi|*.mov|*.mp3|*.flac|*.ogg|*.wav)
+        if command -v favor-media >/dev/null 2>&1; then
+            nohup favor-media "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+    *.txt|*.md|*.log|*.json|*.toml|*.yaml|*.yml|*.ini|*.cfg|*.conf|*.csv)
+        if command -v favor-text >/dev/null 2>&1; then
+            nohup favor-text "$target" >/dev/null 2>&1 </dev/null &
+            exit 0
+        fi
+        ;;
+esac
+
+if command -v favor-files >/dev/null 2>&1; then
+    nohup favor-files "$(dirname "$target")" >/dev/null 2>&1 </dev/null &
+    exit 0
+fi
+exit 1

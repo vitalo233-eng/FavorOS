@@ -1,0 +1,43 @@
+; FavorOS standard Windows driver (task 58.5), built from LiberNT by build-std-drivers.sh.
+
+[Version]
+Signature = "$Windows NT$"
+Class     = USB
+ClassGuid = {36FC9E60-C465-11CF-8056-444553540000}
+Provider  = %FavorOS%
+DriverVer = 12/11/2026,10.0.26100.1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %Disk%,,,
+
+[SourceDisksFiles]
+usbccgp.sys = 1
+
+[Manufacturer]
+%FavorOS% = Models,NTamd64
+
+[Models.NTamd64]
+%Composite% = USBCCGP, USB\COMPOSITE
+
+[USBCCGP.NT]
+CopyFiles = USBCCGP_Files
+
+[USBCCGP_Files]
+usbccgp.sys
+
+[USBCCGP.NT.Services]
+AddService = usbccgp, 0x00000002, USBCCGP_Service
+
+[USBCCGP_Service]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\usbccgp.sys
+
+[Strings]
+FavorOS   = "FavorOS"
+Disk      = "FavorOS standard drivers"
+Composite = "USB Composite Device"

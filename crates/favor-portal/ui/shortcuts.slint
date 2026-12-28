@@ -1,0 +1,149 @@
+// «Chat wants keys that work in any window»: the person chooses them here.
+import { Theme, Icons, GlassBackdrop, Button, ButtonKind } from "@favor";
+
+export struct KeyRow {
+    title: string,
+    combo: string,
+    label: string,
+    // 0 fine, 1 the system's own keys, 2 two shortcuts with the same keys.
+    trouble: int,
+    used-by-shell: bool,
+}
+
+export component ShortcutsWindow inherits Window {
+    in property <string> program;
+    in property <[KeyRow]> rows;
+    in-out property <int> recording: -1;
+    in-out property <string> so-far;
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    callback record(int);
+    callback chosen(int, string, bool);
+    callback answer(bool);
+
+    private property <bool> shown: !Theme.animations;
+    init => { root.shown = true; keys.focus(); }
+
+    title: @tr("Keyboard shortcuts");
+    no-frame: true;
+    width: 420px;
+    height: min(640px, 184px + root.rows.length * 62px);
+    background: Theme.window-solid;
+    default-font-size: Theme.font-m;
+    GlassBackdrop { width: parent.width; height: parent.height; }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: -110px;
+        width: 340px;
+        height: 320px;
+        border-radius: 160px;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: Theme.slow; easing: ease-out; }
+        background: @radial-gradient(circle, Theme.accent.with-alpha(0.24) 0%, Theme.accent.with-alpha(0) 70%);
+    }
+    keys := FocusScope {
+        key-pressed(e) => {
+            // While keys are chosen the shell keeps them; these are for the window itself.
+            if root.recording >= 0 { return accept; }
+            if e.text == Key.Escape || e.text == Key.Back { root.answer(false); return accept; }
+            if e.text == Key.Return { root.answer(true); return accept; }
+            reject
+        }
+    }
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 16px;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 18px;
+                background: @linear-gradient(150deg, Theme.accent.brighter(0.18) 0%, Theme.accent 45%, Theme.accent.darker(0.22) 100%);
+                drop-shadow-blur: 16px;
+                drop-shadow-offset-y: 5px;
+                drop-shadow-color: Theme.accent.with-alpha(0.30);
+                Image { source: Icons.keyboard; width: 28px; height: 28px; colorize: Theme.text-on-accent; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+                Text { text: @tr("Shortcuts of “{}”", root.program); font-size: Theme.font-l; font-weight: 700; color: Theme.text; overflow: elide; }
+                Text { text: @tr("They will work whatever window is in front. Click one and press the keys or a side button of the mouse."); wrap: word-wrap; color: Theme.text-dim; }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-m;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+            Flickable {
+                content-width: self.width;
+                content-height: root.rows.length * 62px;
+                for r[i] in root.rows: Rectangle {
+                    property <bool> rec: root.recording == i;
+                    y: i * 62px;
+                    height: 62px;
+                    background: self.rec ? Theme.accent.with-alpha(0.08) : transparent;
+                    animate background { duration: Theme.normal; }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 14px;
+                        spacing: 14px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            horizontal-stretch: 1;
+                            Text { text: r.title; font-weight: 500; color: Theme.text; overflow: elide; }
+                            if rec || r.trouble != 0: Text {
+                                text: rec ? @tr("Esc cancels, Backspace turns it off")
+                                    : r.trouble == 1 ? @tr("The system uses these keys itself, choose others")
+                                    : @tr("Another shortcut here has the same keys");
+                                font-size: Theme.font-s;
+                                color: rec ? Theme.text-dim : Theme.danger;
+                                overflow: elide;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: max(96px, chip.preferred-width + 28px);
+                                height: Theme.tall(34px, 48px);
+                                border-radius: 10px;
+                                background: rec ? Theme.accent-soft : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                                border-width: rec ? 1.5px : 1px;
+                                border-color: rec ? Theme.accent : r.trouble == 1 ? Theme.danger : ta.has-hover ? Theme.border-strong : Theme.border;
+                                animate background, border-color { duration: Theme.fast; }
+                                animate width { duration: Theme.normal; easing: ease-out; }
+                                chip := Text {
+                                    text: rec ? (root.so-far != "" ? root.so-far + "…" : @tr("Press keys…")) : r.combo == "" ? @tr("Choose") : r.label;
+                                    font-weight: rec || r.combo != "" ? 600 : 400;
+                                    color: rec ? (Theme.dark ? Theme.accent : Theme.accent.darker(0.32)) : r.combo == "" ? Theme.text-dim : Theme.text;
+                                }
+                                ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.so-far = "";
+                                        root.recording = rec ? -1 : i;
+                                        keys.focus();
+                                        if root.recording == i { root.record(i); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if i < root.rows.length - 1: Rectangle { x: 16px; y: parent.height - 1px; width: parent.width - 32px; height: 1px; background: Theme.border; }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            Button { text: @tr("Not now"); clicked => { root.answer(false); } }
+            Button { text: @tr("Use"); kind: ButtonKind.primary; clicked => { root.answer(true); } }
+        }
+    }
+}

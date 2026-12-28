@@ -1,0 +1,16 @@
+#version 450
+// A plane with one value: the moment between two frames.
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+layout (binding = 0) writeonly buffer top_blob { sfp top[]; };
+layout (push_constant) uniform parameter { int w; int h; float value; } p;
+void main()
+{
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (g.x >= p.w || g.y >= p.h) return;
+    buffer_st1(top, g.y * p.w + g.x, afp(p.value));
+}

@@ -1,0 +1,440 @@
+--- a/dlls/winex11.drv/Makefile.in
++++ b/dlls/winex11.drv/Makefile.in
+@@ -16,6 +16,7 @@
+ 	graphics.c \
+ 	init.c \
+ 	keyboard.c \
++	late_present.c \
+ 	mouse.c \
+ 	opengl.c \
+ 	palette.c \
+--- a/dlls/winex11.drv/init.c
++++ b/dlls/winex11.drv/init.c
+@@ -266,7 +266,11 @@
+     TRACE( "%s\n", debugstr_client_surface( client ) );
+ 
+     if (surface->colormap != default_colormap) XFreeColormap( gdi_display, surface->colormap );
+-    if (surface->window) destroy_client_window( hwnd, surface->window );
++    if (surface->window)
++    {
++        late_present_release( surface->window );
++        destroy_client_window( hwnd, surface->window );
++    }
+     if (surface->hdc_dst) NtGdiDeleteObjectApp( surface->hdc_dst );
+     if (surface->hdc_src) NtGdiDeleteObjectApp( surface->hdc_src );
+ }
+@@ -331,6 +335,7 @@
+ 
+     if (!offscreen)
+     {
++        late_present_release( surface->window );
+ #ifdef SONAME_LIBXCOMPOSITE
+         if (usexcomposite) pXCompositeUnredirectWindow( gdi_display, surface->window, CompositeRedirectManual );
+ #endif
+@@ -405,6 +410,9 @@
+                      surface->hdc_src, 0, 0, rect_src.right - rect_src.left, rect_src.bottom - rect_src.top, SRCCOPY, 0 );
+     XFlush( gdi_display );
+ 
++    /* the X server may not have executed the present yet, copy again when it has */
++    late_present_surface( surface->window, window, &rect_src, &rect_dst, region );
++
+     if (region) NtGdiDeleteObjectApp( region );
+ }
+ 
+--- /dev/null
++++ b/dlls/winex11.drv/late_present.c
+@@ -0,0 +1,369 @@
++/*
++ * Copying of off-screen client surfaces once their picture has arrived
++ *
++ * Copyright 2026 FavorOS
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++/* A child window that a program draws with Vulkan or OpenGL is redirected, and every present is
++ * followed by a copy of it into the top-level window. The X server however executes a present
++ * later, on the next frame (always so in XWayland), and the copy takes the picture before it. A
++ * program that draws all the time is one frame late; one that draws only when something changes
++ * (the pages of Electron and Chromium programs) shows the state before the last input until the
++ * next one: buttons light up where the pointer was, a pressed one seems not to react.
++ *
++ * XDamage tells when the picture is really there. The copy is then repeated by a thread with an
++ * X connection of its own: it has no TEB, so nothing in it may call Wine functions, traces
++ * included. */
++
++#if 0
++#pragma makedep unix
++#endif
++
++#include "config.h"
++
++#include <dlfcn.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <poll.h>
++#include <pthread.h>
++#include <signal.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++#include "x11drv.h"
++
++#ifdef HAVE_X11_EXTENSIONS_XRENDER_H
++#include <X11/extensions/Xrender.h>
++#endif
++
++#include "wine/list.h"
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(x11drv);
++
++#if defined(HAVE_X11_EXTENSIONS_XRENDER_H) && defined(SONAME_LIBXRENDER)
++
++/* from X11/extensions/Xdamage.h, libXdamage is only loaded at run time */
++typedef XID Damage;
++#define XDamageReportNonEmpty 3
++#define XDamageNotify 0
++
++typedef struct
++{
++    int type;
++    unsigned long serial;
++    Bool send_event;
++    Display *display;
++    Drawable drawable;
++    Damage damage;
++    int level;
++    Bool more;
++    Time timestamp;
++    XRectangle area;
++    XRectangle geometry;
++} XDamageNotifyEvent;
++
++struct late_surface
++{
++    struct list entry;
++    Window window;              /* redirected client window */
++    Window target;              /* top-level window its picture goes to, 0 before the first present */
++    RECT src, dst;
++    XRectangle *clip;           /* relative to dst, NULL if not clipped */
++    int clip_count;
++    BOOL changed;               /* presented since the thread last looked */
++    BOOL released;
++
++    /* only used by the thread */
++    Damage damage;
++    Window dst_window;
++    Picture src_pict, dst_pict;
++};
++
++static pthread_mutex_t late_mutex = PTHREAD_MUTEX_INITIALIZER;
++static struct list late_surfaces = LIST_INIT( late_surfaces );
++static Display *late_display;
++static int late_pipe[2] = {-1, -1};
++static int damage_event_base;
++
++#define MAKE_FUNCPTR(f) static typeof(f) * p##f;
++MAKE_FUNCPTR(XRenderComposite)
++MAKE_FUNCPTR(XRenderCreatePicture)
++MAKE_FUNCPTR(XRenderFindVisualFormat)
++MAKE_FUNCPTR(XRenderFreePicture)
++MAKE_FUNCPTR(XRenderChangePicture)
++MAKE_FUNCPTR(XRenderQueryExtension)
++MAKE_FUNCPTR(XRenderSetPictureClipRectangles)
++MAKE_FUNCPTR(XRenderSetPictureFilter)
++MAKE_FUNCPTR(XRenderSetPictureTransform)
++#undef MAKE_FUNCPTR
++
++static Bool (*pXDamageQueryExtension)( Display *, int *, int * );
++static Status (*pXDamageQueryVersion)( Display *, int *, int * );
++static Damage (*pXDamageCreate)( Display *, Drawable, int );
++static void (*pXDamageDestroy)( Display *, Damage );
++static void (*pXDamageSubtract)( Display *, Damage, XID, XID );
++
++/* the windows belong to other connections and may go away at any time */
++BOOL is_late_present_display( Display *display )
++{
++    return display && display == late_display;
++}
++
++static Picture create_picture( Window window )
++{
++    XRenderPictureAttributes attr = {.subwindow_mode = IncludeInferiors};
++    XRenderPictFormat *format;
++    XWindowAttributes win;
++
++    if (!XGetWindowAttributes( late_display, window, &win )) return 0;
++    if (!(format = pXRenderFindVisualFormat( late_display, win.visual ))) return 0;
++    return pXRenderCreatePicture( late_display, window, format, CPSubwindowMode, &attr );
++}
++
++static void copy_surface( struct late_surface *surface )
++{
++    int src_width = surface->src.right - surface->src.left, src_height = surface->src.bottom - surface->src.top;
++    int dst_width = surface->dst.right - surface->dst.left, dst_height = surface->dst.bottom - surface->dst.top;
++    XTransform transform = {{{0}}};
++
++    if (!surface->target || src_width <= 0 || src_height <= 0 || dst_width <= 0 || dst_height <= 0) return;
++
++    if (surface->dst_window != surface->target)
++    {
++        if (surface->dst_pict) pXRenderFreePicture( late_display, surface->dst_pict );
++        surface->dst_pict = create_picture( surface->target );
++        surface->dst_window = surface->target;
++    }
++    if (!surface->src_pict) surface->src_pict = create_picture( surface->window );
++    if (!surface->src_pict || !surface->dst_pict) return;
++
++    if (surface->clip)
++        pXRenderSetPictureClipRectangles( late_display, surface->dst_pict, surface->dst.left, surface->dst.top,
++                                          surface->clip, surface->clip_count );
++    else
++    {
++        XRenderPictureAttributes attr = {.clip_mask = None};
++        pXRenderChangePicture( late_display, surface->dst_pict, CPClipMask, &attr );
++    }
++
++    transform.matrix[0][0] = XDoubleToFixed( (double)src_width / dst_width );
++    transform.matrix[1][1] = XDoubleToFixed( (double)src_height / dst_height );
++    transform.matrix[2][2] = XDoubleToFixed( 1 );
++    pXRenderSetPictureTransform( late_display, surface->src_pict, &transform );
++    pXRenderSetPictureFilter( late_display, surface->src_pict,
++                              src_width == dst_width && src_height == dst_height ? FilterNearest : FilterBilinear, 0, 0 );
++
++    pXRenderComposite( late_display, PictOpSrc, surface->src_pict, 0, surface->dst_pict, 0, 0, 0, 0,
++                       surface->dst.left, surface->dst.top, dst_width, dst_height );
++}
++
++static void free_surface( struct late_surface *surface )
++{
++    if (surface->damage) pXDamageDestroy( late_display, surface->damage );
++    if (surface->src_pict) pXRenderFreePicture( late_display, surface->src_pict );
++    if (surface->dst_pict) pXRenderFreePicture( late_display, surface->dst_pict );
++    list_remove( &surface->entry );
++    free( surface->clip );
++    free( surface );
++}
++
++static void *late_present_thread( void *arg )
++{
++    struct pollfd fds[2] = {{.fd = ConnectionNumber( late_display ), .events = POLLIN}, {.fd = late_pipe[0], .events = POLLIN}};
++    struct late_surface *surface, *next;
++    char buffer[64];
++    XEvent event;
++
++    for (;;)
++    {
++        pthread_mutex_lock( &late_mutex );
++        LIST_FOR_EACH_ENTRY_SAFE( surface, next, &late_surfaces, struct late_surface, entry )
++        {
++            if (surface->released) free_surface( surface );
++            else if (surface->changed)
++            {
++                surface->changed = FALSE;
++                if (surface->damage) continue;
++                surface->damage = pXDamageCreate( late_display, surface->window, XDamageReportNonEmpty );
++                /* the picture may have come before anyone watched */
++                copy_surface( surface );
++            }
++        }
++        while (XPending( late_display ))
++        {
++            XNextEvent( late_display, &event );
++            if (event.type != damage_event_base + XDamageNotify) continue;
++            LIST_FOR_EACH_ENTRY( surface, &late_surfaces, struct late_surface, entry )
++            {
++                if (surface->released || surface->damage != ((XDamageNotifyEvent *)&event)->damage) continue;
++                pXDamageSubtract( late_display, surface->damage, None, None );
++                copy_surface( surface );
++                break;
++            }
++        }
++        XFlush( late_display );
++        pthread_mutex_unlock( &late_mutex );
++
++        if (poll( fds, 2, -1 ) < 0 && errno != EINTR) break;
++        if (fds[0].revents & (POLLERR | POLLHUP)) break;
++        if (fds[1].revents) while (read( late_pipe[0], buffer, sizeof(buffer) ) == sizeof(buffer)) {}
++    }
++    return NULL;
++}
++
++static BOOL start_late_present(void)
++{
++    void *xrender, *xdamage;
++    int error_base, major = 1, minor = 1;
++    sigset_t all, old;
++    pthread_t thread;
++    BOOL ret;
++
++    if (!(xrender = dlopen( SONAME_LIBXRENDER, RTLD_NOW ))) return FALSE;
++    if (!(xdamage = dlopen( "libXdamage.so.1", RTLD_NOW )))
++    {
++        WARN( "no libXdamage, content of child windows may be one frame late\n" );
++        return FALSE;
++    }
++#define LOAD_FUNCPTR(lib,f) if (!(p##f = dlsym( lib, #f ))) return FALSE
++    LOAD_FUNCPTR( xrender, XRenderComposite );
++    LOAD_FUNCPTR( xrender, XRenderCreatePicture );
++    LOAD_FUNCPTR( xrender, XRenderFindVisualFormat );
++    LOAD_FUNCPTR( xrender, XRenderFreePicture );
++    LOAD_FUNCPTR( xrender, XRenderChangePicture );
++    LOAD_FUNCPTR( xrender, XRenderQueryExtension );
++    LOAD_FUNCPTR( xrender, XRenderSetPictureClipRectangles );
++    LOAD_FUNCPTR( xrender, XRenderSetPictureFilter );
++    LOAD_FUNCPTR( xrender, XRenderSetPictureTransform );
++    LOAD_FUNCPTR( xdamage, XDamageQueryExtension );
++    LOAD_FUNCPTR( xdamage, XDamageQueryVersion );
++    LOAD_FUNCPTR( xdamage, XDamageCreate );
++    LOAD_FUNCPTR( xdamage, XDamageDestroy );
++    LOAD_FUNCPTR( xdamage, XDamageSubtract );
++#undef LOAD_FUNCPTR
++
++    if (!(late_display = XOpenDisplay( DisplayString( gdi_display ) ))) return FALSE;
++    fcntl( ConnectionNumber( late_display ), F_SETFD, FD_CLOEXEC );
++    if (!pXRenderQueryExtension( late_display, &major, &error_base ) ||
++        !pXDamageQueryExtension( late_display, &damage_event_base, &error_base )) return FALSE;
++    major = minor = 1;
++    pXDamageQueryVersion( late_display, &major, &minor );
++    if (pipe2( late_pipe, O_CLOEXEC | O_NONBLOCK )) return FALSE;
++
++    /* signal handlers expect a TEB */
++    sigfillset( &all );
++    pthread_sigmask( SIG_BLOCK, &all, &old );
++    if ((ret = !pthread_create( &thread, NULL, late_present_thread, NULL ))) pthread_detach( thread );
++    pthread_sigmask( SIG_SETMASK, &old, NULL );
++    return ret;
++}
++
++static BOOL late_present_available(void)
++{
++    static int state;  /* protected by late_mutex */
++
++    if (!state) state = start_late_present() ? 1 : -1;
++    return state > 0;
++}
++
++static struct late_surface *find_surface( Window window )
++{
++    struct late_surface *surface;
++
++    LIST_FOR_EACH_ENTRY( surface, &late_surfaces, struct late_surface, entry )
++        if (surface->window == window && !surface->released) return surface;
++    return NULL;
++}
++
++static void wake_thread(void)
++{
++    char c = 0;
++    if (write( late_pipe[1], &c, 1 ) < 0 && errno != EAGAIN) ERR( "cannot wake the thread: %s\n", strerror( errno ) );
++}
++
++/* window's picture has been presented and goes to dst in target, clipped by region (relative to dst) */
++void late_present_surface( Window window, Window target, const RECT *src, const RECT *dst, HRGN region )
++{
++    struct late_surface *surface;
++    XRectangle *clip = NULL;
++    RGNDATA *data = NULL;
++
++    if (region && !(data = X11DRV_GetRegionData( region, 0 ))) return;
++
++    pthread_mutex_lock( &late_mutex );
++    if (late_present_available())
++    {
++        if (!(surface = find_surface( window )) && (surface = calloc( 1, sizeof(*surface) )))
++        {
++            surface->window = window;
++            list_add_tail( &late_surfaces, &surface->entry );
++            /* the other connection has to find the window */
++            XSync( gdi_display, False );
++        }
++        if (surface && data && !(clip = malloc( max( 1, data->rdh.nCount ) * sizeof(*clip) )))
++        {
++            surface->target = 0;
++        }
++        else if (surface)
++        {
++            if (data) memcpy( clip, data->Buffer, data->rdh.nCount * sizeof(*clip) );
++            free( surface->clip );
++            surface->clip = clip;
++            surface->clip_count = data ? data->rdh.nCount : 0;
++            surface->target = target;
++            surface->src = *src;
++            surface->dst = *dst;
++            surface->changed = TRUE;
++            if (!surface->damage) wake_thread();
++        }
++    }
++    pthread_mutex_unlock( &late_mutex );
++    free( data );
++}
++
++/* window is shown by the X server itself again, or is about to be destroyed */
++void late_present_release( Window window )
++{
++    struct late_surface *surface;
++
++    pthread_mutex_lock( &late_mutex );
++    if ((surface = find_surface( window )))
++    {
++        surface->released = TRUE;
++        wake_thread();
++    }
++    pthread_mutex_unlock( &late_mutex );
++}
++
++#else
++
++BOOL is_late_present_display( Display *display )
++{
++    return FALSE;
++}
++
++void late_present_surface( Window window, Window target, const RECT *src, const RECT *dst, HRGN region )
++{
++}
++
++void late_present_release( Window window )
++{
++}
++
++#endif
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -382,6 +382,10 @@
+ extern Drawable get_dc_drawable( HDC hdc, RECT *rect );
+ extern HRGN get_dc_monitor_region( HWND hwnd, HDC hdc );
+ 
++extern BOOL is_late_present_display( Display *display );
++extern void late_present_surface( Window window, Window target, const RECT *src, const RECT *dst, HRGN region );
++extern void late_present_release( Window window );
++
+ /**************************************************************************
+  * X11 USER driver
+  */
+--- a/dlls/winex11.drv/x11drv_main.c
++++ b/dlls/winex11.drv/x11drv_main.c
+@@ -213,6 +213,9 @@
+     /* the clipboard display interacts with external windows, ignore all errors */
+     if (display == clipboard_display) return TRUE;
+ 
++    /* and so does the one copying off-screen pictures, on a thread without a TEB */
++    if (is_late_present_display( display )) return TRUE;
++
+     /* ignore a number of errors on gdi display caused by creating/destroying windows */
+     if (display == gdi_display)
+     {

@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 01:09:12 +0200
+Subject: [PATCH] Window buttons of FavorOS
+
+
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 76dbd53094..72b6ec4755 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -2783,6 +2783,7 @@ if (!is_chromeos) {
+     public_deps = [ ":opaque_browser_frame_view" ]
+     deps = [
+       "//favor/browser",
++      "//favor/browser/ui:window_button",
+       ":browser_native_widget",
+       ":browser_view_header",
+       ":browser_widget",
+diff --git a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+index 742f0232de..14599086ae 100644
+--- a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
++++ b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+@@ -27,6 +27,7 @@
+ #include "chrome/grit/theme_resources.h"
+ #include "components/strings/grit/components_strings.h"
+ #include "favor/browser/system_state.h"
++#include "favor/browser/ui/window_button.h"
+ #include "content/public/browser/web_contents.h"
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "ui/accessibility/ax_enums.mojom.h"
+@@ -167,25 +168,11 @@ void OpaqueBrowserFrameView::InitViews() {
+   }
+ 
+   if (GetFrameButtonStyle() == FrameButtonStyle::kMdButton) {
+-    minimize_button_ = CreateFrameCaptionButton(
+-        views::CAPTION_BUTTON_ICON_MINIMIZE, HTMINBUTTON,
+-        features::IsRoundedIconsEnabled()
+-            ? views::kChromeMinimizeIcon
+-            : views::kWindowControlMinimizeOldIcon);
+-    maximize_button_ = CreateFrameCaptionButton(
+-        views::CAPTION_BUTTON_ICON_MAXIMIZE_RESTORE, HTMAXBUTTON,
+-        features::IsRoundedIconsEnabled()
+-            ? views::kChromeMaximizeIcon
+-            : views::kWindowControlMaximizeOldIcon);
+-    restore_button_ = CreateFrameCaptionButton(
+-        views::CAPTION_BUTTON_ICON_MAXIMIZE_RESTORE, HTMAXBUTTON,
+-        features::IsRoundedIconsEnabled()
+-            ? views::kChromeRestoreIcon
+-            : views::kWindowControlRestoreOldIcon);
+-    close_button_ = CreateFrameCaptionButton(
+-        views::CAPTION_BUTTON_ICON_CLOSE, HTMAXBUTTON,
+-        features::IsRoundedIconsEnabled() ? views::kCloseIcon
+-                                          : views::kWindowControlCloseOldIcon);
++    using Kind = favor::WindowButton::Kind;
++    minimize_button_ = new favor::WindowButton(Kind::kMinimize, HTMINBUTTON);
++    maximize_button_ = new favor::WindowButton(Kind::kMaximize, HTMAXBUTTON);
++    restore_button_ = new favor::WindowButton(Kind::kRestore, HTMAXBUTTON);
++    close_button_ = new favor::WindowButton(Kind::kClose, HTCLOSE);
+   } else if (GetFrameButtonStyle() == FrameButtonStyle::kImageButton) {
+     minimize_button_ =
+         CreateImageButton(IDR_MINIMIZE, IDR_MINIMIZE_H, IDR_MINIMIZE_P,
+diff --git a/chrome/browser/ui/views/frame/opaque_browser_frame_view_layout.cc b/chrome/browser/ui/views/frame/opaque_browser_frame_view_layout.cc
+index 56d1635045..19adb96dcc 100644
+--- a/chrome/browser/ui/views/frame/opaque_browser_frame_view_layout.cc
++++ b/chrome/browser/ui/views/frame/opaque_browser_frame_view_layout.cc
+@@ -450,8 +450,7 @@ void OpaqueBrowserFrameViewLayout::SetBoundsForButton(
+   gfx::Size button_size = button->GetPreferredSize();
+   if (delegate_->GetFrameButtonStyle() ==
+       OpaqueBrowserFrameViewLayoutDelegate::FrameButtonStyle::kMdButton) {
+-    CHECK_EQ(views::FrameCaptionButton::kViewClassName, button->GetClassName(),
+-             base::NotFatalUntil::M162);
++    CHECK(views::IsViewClass<views::FrameCaptionButton>(button));
+     const int caption_button_center_size =
+         button_width - 2 * views::kCaptionButtonInkDropDefaultCornerRadius;
+     const int height =

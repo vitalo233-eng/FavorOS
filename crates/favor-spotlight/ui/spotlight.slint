@@ -1,0 +1,475 @@
+// The quick bar: a frameless card with one field, found programs, windows, files, pages…
+// It closes when something is started, on Esc and when it loses focus.
+import { Theme, Icons, GlassBackdrop, ScrollBar } from "@favor";
+export { Theme }
+
+export struct HitRow {
+    kind: int,          // 0 calculation, 1 window, 2 program, 3 setting, 4 profile, 5 file, 6 clipboard
+    title: string,
+    subtitle: string,
+    picture: image,
+    has-picture: bool,
+    glyph: string,
+    // First row of its group: the group's name stands above it.
+    heading: bool,
+}
+
+global Names {
+    // The accent as the colour of small text and marks: darker on light glass, to be read easily.
+    public pure function tint() -> color {
+        return Theme.accent-is-dark ? Theme.text : Theme.dark ? Theme.accent : Theme.accent.mix(#000000, 0.68);
+    }
+    public pure function group(kind: int) -> string {
+        if kind == 0 { return @tr("Calculator"); }
+        if kind == 1 { return @tr("Open windows"); }
+        if kind == 2 { return @tr("Programs"); }
+        if kind == 3 { return @tr("Settings"); }
+        if kind == 4 { return @tr("Profiles"); }
+        if kind == 5 { return @tr("Files"); }
+        return @tr("Clipboard");
+    }
+    public pure function action(kind: int) -> string {
+        if kind == 0 || kind == 6 { return @tr("Paste"); }
+        if kind == 1 { return @tr("Switch"); }
+        if kind == 2 { return @tr("Start"); }
+        if kind == 4 { return @tr("Turn on"); }
+        return @tr("Open");
+    }
+    public pure function glyph(name: string) -> image {
+        if name == "window" { return Icons.multitask; }
+        if name == "appearance" { return Icons.palette; }
+        if name == "desktop" { return Icons.desktop; }
+        if name == "dock" { return Icons.dock; }
+        if name == "language" { return Icons.language; }
+        if name == "keyboard" { return Icons.keyboard; }
+        if name == "network" { return Icons.wifi; }
+        if name == "bluetooth" { return Icons.bluetooth; }
+        if name == "sound" { return Icons.volume; }
+        if name == "equalizer" { return Icons.equalizer; }
+        if name == "microphone" { return Icons.microphone; }
+        if name == "mixer" { return Icons.music; }
+        if name == "display" { return Icons.monitor; }
+        if name == "graphics" { return Icons.gpu; }
+        if name == "power" { return Icons.battery; }
+        if name == "notifications" { return Icons.bell; }
+        if name == "multitasking" { return Icons.multitask; }
+        if name == "mouse" { return Icons.mouse; }
+        if name == "graphics-tablet" { return Icons.edit; }
+        if name == "apps" { return Icons.apps; }
+        if name == "environments" { return Icons.developer; }
+        if name == "gaming" { return Icons.gamepad; }
+        if name == "link" { return Icons.phone; }
+        if name == "remote" { return Icons.remote; }
+        if name == "firewall" { return Icons.firewall; }
+        if name == "users" { return Icons.users; }
+        if name == "printers" { return Icons.printer; }
+        if name == "usb" { return Icons.usb; }
+        if name == "disks" { return Icons.storage; }
+        if name == "accessibility" { return Icons.accessibility; }
+        if name == "updates" { return Icons.update; }
+        if name == "about" { return Icons.info; }
+        if name == "profile" { return Icons.modes; }
+        if name == "folder" { return Icons.folder; }
+        if name == "image" { return Icons.file-image; }
+        if name == "video" { return Icons.file-video; }
+        if name == "audio" { return Icons.file-audio; }
+        if name == "archive" { return Icons.file-archive; }
+        if name == "pdf" { return Icons.file-pdf; }
+        if name == "clip" { return Icons.paste; }
+        if name == "app" { return Icons.apps; }
+        return Icons.file;
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    height: Theme.tall(28px, 44px);
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    background: selected ? Theme.accent-soft : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 13px;
+        Text {
+            text: root.text;
+            font-size: Theme.font-s;
+            font-weight: root.selected ? 650 : 500;
+            color: root.selected ? (Names.tint()) : Theme.text-dim;
+            vertical-alignment: center;
+            animate color { duration: Theme.fast; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component KeyCap inherits Rectangle {
+    in property <string> key;
+    in property <string> label;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 19px;
+                border-radius: 5px;
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text { text: root.key; font-size: 10.5px * Theme.text-scale; font-weight: 600; color: Theme.text-dim; vertical-alignment: center; }
+                }
+            }
+        }
+        Text { text: root.label; font-size: Theme.font-s; color: Theme.text-faint; vertical-alignment: center; }
+    }
+}
+
+component ResultRow inherits Rectangle {
+    in property <HitRow> hit;
+    in property <bool> current;
+    in property <length> row-h;
+    callback picked();
+    callback pointed();
+
+    accessible-role: list-item;
+    accessible-label: hit.title;
+    accessible-item-selected: root.current;
+
+    if hit.heading: Text {
+        x: 14px;
+        y: 0;
+        height: parent.height - root.row-h;
+        text: Names.group(root.hit.kind);
+        font-size: Theme.font-s;
+        font-weight: 650;
+        color: Theme.text-faint;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        y: parent.height - root.row-h;
+        height: root.row-h - 2px;
+        border-radius: Theme.radius-m;
+        background: ta.pressed ? Theme.surface-press : root.current ? Theme.accent-soft : transparent;
+        animate background { duration: 90ms; }
+
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            // Only a real movement chooses: a list that scrolls under the pointer does not.
+            moved => { root.pointed(); }
+            pointer-event(e) => { if e.kind == PointerEventKind.move { root.pointed(); } }
+            clicked => { root.picked(); }
+        }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 14px;
+            spacing: 13px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    if root.hit.has-picture: Image {
+                        width: 34px;
+                        height: 34px;
+                        source: root.hit.picture;
+                        image-fit: contain;
+                    }
+                    if !root.hit.has-picture: Rectangle {
+                        border-radius: 10px;
+                        background: root.hit.kind == 0 ? Theme.accent : Theme.accent-soft;
+                        if root.hit.kind == 0: Text { text: "="; font-size: Theme.font-h; font-weight: 650; color: Theme.text-on-accent; }
+                        if root.hit.kind != 0: Image {
+                            width: Theme.icon-l;
+                            height: Theme.icon-l;
+                            source: Names.glyph(root.hit.glyph);
+                            colorize: Names.tint();
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 1px;
+                Text {
+                    text: root.hit.title;
+                    font-size: root.hit.kind == 0 ? Theme.font-h : Theme.font-m;
+                    font-weight: root.hit.kind == 0 ? 650 : 550;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                if root.hit.subtitle != "": Text {
+                    text: root.hit.subtitle;
+                    font-size: Theme.font-s;
+                    color: Theme.text-dim;
+                    overflow: elide;
+                }
+            }
+            if root.current: Text {
+                text: Names.action(root.hit.kind);
+                font-size: Theme.font-s;
+                font-weight: 600;
+                color: Names.tint();
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+export component SpotlightWindow inherits Window {
+    in property <[HitRow]> rows;
+    in-out property <int> current;
+    in-out property <int> scope;
+    in-out property <string> query;
+    in property <bool> reading: false;
+    // What went wrong, in the place of the hints.
+    in-out property <string> problem;
+    callback search();
+    callback run(int);
+    callback show-folder(int);
+    callback leave();
+
+    title: @tr("Quick bar");
+    no-frame: true;
+    background: transparent;
+    preferred-width: 700px;
+    preferred-height: 520px;
+    min-width: 340px;
+    min-height: 300px;
+    forward-focus: field;
+
+    property <length> row-h: Theme.tall(54px, 62px);
+    property <length> head-h: 26px * max(1, Theme.text-scale);
+    property <bool> shown: false;
+    init => { shown = true; }
+
+    // Rows with a heading are taller; how many of them stand above each row is counted by Rust.
+    pure function top-of(i: int) -> length {
+        return i < 0 || i >= root.heads.length ? 0px : i * root.row-h + root.heads[i] * root.head-h + 6px;
+    }
+    function keep-in-sight() {
+        let top = root.top-of(root.current);
+        let h = root.row-h + (root.rows[root.current].heading ? root.head-h : 0px);
+        if top + list.content-y < 6px { list.content-y = min(0px, 6px - top); }
+        else if top + h + list.content-y > list.height - 6px { list.content-y = list.height - 6px - top - h; }
+    }
+
+    function move-to(i: int) {
+        if root.rows.length == 0 { return; }
+        root.current = clamp(i, 0, root.rows.length - 1);
+        root.keep-in-sight();
+    }
+    function choose-scope(i: int) {
+        root.scope = i < 0 ? 5 : i > 5 ? 0 : i;
+        root.current = 0;
+        list.content-y = 0;
+        root.search();
+    }
+
+    card := Rectangle {
+        y: root.shown ? 0px : 10px;
+        opacity: root.shown ? 1 : 0;
+        animate y, opacity { duration: Theme.normal; easing: ease-out; }
+        width: parent.width;
+        height: parent.height - self.y;
+        border-radius: 22px;
+        background: Theme.window-solid;
+        clip: true;
+
+        GlassBackdrop { width: parent.width; height: parent.height; opacity: 0.8; }
+
+        FocusScope {
+            capture-key-pressed(e) => {
+                if e.text == Key.Escape || e.text == Key.Back {
+                    if root.query != "" { root.query = ""; field.text = ""; root.current = 0; root.search(); } else { root.leave(); }
+                    return accept;
+                }
+                if e.text == Key.DownArrow { root.move-to(root.current >= root.rows.length - 1 ? 0 : root.current + 1); return accept; }
+                if e.text == Key.UpArrow { root.move-to(root.current <= 0 ? root.rows.length - 1 : root.current - 1); return accept; }
+                if e.text == Key.PageDown { root.move-to(root.current + 6); return accept; }
+                if e.text == Key.PageUp { root.move-to(root.current - 6); return accept; }
+                if e.text == Key.Backtab { root.choose-scope(root.scope - 1); return accept; }
+                if e.text == Key.Tab { root.choose-scope(e.modifiers.shift ? root.scope - 1 : root.scope + 1); return accept; }
+                if e.text == Key.Return {
+                    if root.current < root.rows.length && root.rows.length > 0 {
+                        if e.modifiers.control && root.rows[root.current].kind == 5 { root.show-folder(root.current); } else { root.run(root.current); }
+                    }
+                    return accept;
+                }
+                reject
+            }
+
+            VerticalLayout {
+                // The field
+                Rectangle {
+                    height: Theme.tall(64px, 72px);
+                    HorizontalLayout {
+                        padding-left: 22px;
+                        padding-right: 14px;
+                        spacing: 14px;
+                        VerticalLayout {
+                            alignment: center;
+                            Image { width: Theme.icon-xl; height: Theme.icon-xl; source: Icons.search; colorize: Names.tint(); }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            clip: true;
+                            field := TextInput {
+                                text: root.query;
+                                font-size: 21px * Theme.text-scale;
+                                color: Theme.text;
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
+                                single-line: true;
+                                vertical-alignment: center;
+                                accessible-label: @tr("Find programs, windows, files, settings or count");
+                                edited => { root.query = self.text; root.problem = ""; root.current = 0; list.content-y = 0; root.search(); }
+                            }
+                            if field.text == "" && field.preedit-text == "": Text {
+                                x: 0;
+                                width: parent.width;
+                                text: @tr("Find programs, windows, files, settings or count");
+                                font-size: 21px * Theme.text-scale;
+                                color: Theme.text-faint;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        if field.text != "": VerticalLayout {
+                            alignment: center;
+                            clear := Rectangle {
+                                width: Theme.sized(30px, 44px);
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                background: clear-ta.pressed ? Theme.surface-press : clear-ta.has-hover ? Theme.surface-hover : transparent;
+                                animate background { duration: Theme.fast; }
+                                Image { width: Theme.icon-s; height: Theme.icon-s; source: Icons.close; colorize: Theme.text-dim; }
+                                clear-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    accessible-role: button;
+                                    accessible-label: @tr("Clear");
+                                    clicked => { root.query = ""; field.text = ""; root.current = 0; root.search(); field.focus(); }
+                                }
+                            }
+                        }
+                    }
+                }
+                chips := Flickable {
+                    height: Theme.tall(38px, 52px);
+                    content-width: max(self.width, chip-row.preferred-width);
+                    content-height: self.height;
+                    mouse-drag-pan-enabled: Theme.touch;
+                    chip-row := HorizontalLayout {
+                        x: 0;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-bottom: 8px;
+                        spacing: 4px;
+                        alignment: start;
+                        for label[i] in [@tr("Everything"), @tr("Programs"), @tr("Windows"), @tr("Files"), @tr("Settings"), @tr("Clipboard")]: Chip {
+                            text: label;
+                            selected: root.scope == i;
+                            clicked => { root.choose-scope(i); field.focus(); }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    clip: true;
+                    list := Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: self.width;
+                        content-height: rows-box.preferred-height;
+                        mouse-drag-pan-enabled: Theme.touch;
+                        rows-box := VerticalLayout {
+                            padding: 8px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+                            alignment: start;
+                            for hit[i] in root.rows: ResultRow {
+                                hit: hit;
+                                row-h: root.row-h;
+                                height: root.row-h + (hit.heading ? root.head-h : 0px);
+                                current: root.current == i;
+                                pointed => { root.current = i; }
+                                picked => { root.current = i; root.run(i); }
+                            }
+                        }
+                    }
+                    ScrollBar {
+                        x: parent.width - self.width;
+                        height: parent.height;
+                        viewport-y <=> list.content-y;
+                        content-height: list.content-height;
+                        visible-height: list.height;
+                    }
+                    if root.rows.length == 0: VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Image { width: 40px; height: 40px; source: Icons.search; colorize: Theme.text-faint; opacity: 0.6; }
+                        }
+                        Text {
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                            font-size: Theme.font-m;
+                            color: Theme.text-dim;
+                            text: root.reading ? @tr("Reading the list of files…")
+                                : root.query == "" ? (root.scope == 3 ? @tr("Type a part of a file name") : root.scope == 5 ? @tr("The clipboard history is empty") : root.scope == 2 ? @tr("No windows are open") : @tr("Type a name, a word or a calculation"))
+                                : @tr("Nothing was found");
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+                Rectangle {
+                    height: root.problem != "" ? max(40px, problem-text.preferred-height + 18px) : Theme.touch ? 0px : Theme.tall(40px, 40px);
+                    background: root.problem != "" ? Theme.danger.with-alpha(0.12) : transparent;
+                    clip: true;
+                    if root.problem == "" && !Theme.touch: HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 18px;
+                        alignment: start;
+                        property <bool> in-files: root.rows.length > root.current && root.current >= 0 && root.rows[root.current].kind == 5;
+                        if !Theme.big-text || !in-files: KeyCap { key: "↑↓"; label: @tr("choose"); }
+                        KeyCap { key: "Enter"; label: @tr("open"); }
+                        if !Theme.big-text || !in-files: KeyCap { key: "Tab"; label: @tr("where to look"); }
+                        if in-files: KeyCap { key: "Ctrl Enter"; label: @tr("show in folder"); }
+                        KeyCap { key: "Esc"; label: @tr("close"); }
+                    }
+                    problem-text := Text {
+                        visible: root.problem != "";
+                        x: 20px;
+                        width: parent.width - 40px;
+                        text: root.problem;
+                        font-size: Theme.font-s;
+                        color: Theme.danger;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            border-radius: parent.border-radius;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+        }
+    }
+
+    // Headings above each row.
+    in property <[int]> heads;
+}

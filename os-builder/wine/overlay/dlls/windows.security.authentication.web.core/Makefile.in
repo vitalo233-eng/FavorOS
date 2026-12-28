@@ -1,0 +1,8 @@
+MODULE  = windows.security.authentication.web.core.dll
+UNIXLIB = windows.security.authentication.web.core.so
+IMPORTS = combase advapi32 uuid
+
+SOURCES = \
+	classes.idl \
+	main.c \
+	unixlib.c

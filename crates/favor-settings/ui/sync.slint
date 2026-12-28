@@ -1,0 +1,246 @@
+// Settings → Settings on other devices: the look, lists and passwords in an encrypted file.
+import { Theme, Icons, Button, ButtonKind, IconButton, SwitchRow, PreferencesGroup, Row, Spinner, FilePicker, PickerPlace, PickerEntry } from "@favor";
+import { Field, Strength, Dialog, Centered } from "@parts";
+import { PageHeader } from "header.slint";
+
+export struct SyncDevice { name: string, fingerprint: string }
+
+// One of the two ways, as a large button.
+component Way inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    callback clicked();
+    min-height: max(Theme.narrow ? 150px : 196px, words.preferred-height);
+    border-radius: 22px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover || fs.has-focus ? Theme.surface-hover : Theme.surface;
+    border-width: fs.has-focus ? 2px : 1px;
+    border-color: fs.has-focus || ta.has-hover ? Theme.accent.with-alpha(0.7) : Theme.border;
+    animate background, border-color { duration: Theme.fast; easing: ease-out; }
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.dark ? #00000038 : #0F172A10;
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { root.clicked(); return accept; }
+            reject
+        }
+    }
+    words := VerticalLayout {
+        padding: 22px;
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 52px;
+                height: 52px;
+                border-radius: 17px;
+                background: @linear-gradient(145deg, Theme.accent.with-alpha(0.36) 0%, Theme.accent.with-alpha(0.12) 100%);
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.35);
+                Image {
+                    y: (parent.height - self.height) / 2 + (ta.has-hover ? -2px : 0px);
+                    animate y { duration: Theme.normal; easing: ease-out; }
+                    source: root.icon;
+                    width: 25px;
+                    height: 25px;
+                    colorize: Theme.accent;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            spacing: 5px;
+            Text { text: root.title; font-size: Theme.font-l; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+            Text { text: root.text; font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.clicked(); } }
+}
+
+component Message inherits Rectangle {
+    in property <string> text;
+    in property <int> kind; // 0 works, 1 done, 2 failed
+    property <color> tint: kind == 2 ? Theme.danger : kind == 1 ? Theme.ok : Theme.accent;
+    border-radius: Theme.radius-m;
+    background: root.tint.with-alpha(0.12);
+    border-width: 1px;
+    border-color: root.tint.with-alpha(0.4);
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+        if root.kind == 0: Centered { Spinner { width: 20px; height: 20px; } }
+        if root.kind != 0: Centered { Image { source: root.kind == 1 ? Icons.check : Icons.warning; width: Theme.icon-l; height: Theme.icon-l; colorize: root.tint; } }
+        Text { text: root.text; horizontal-stretch: 1; wrap: word-wrap; font-size: Theme.font-m; color: Theme.text; vertical-alignment: center; }
+    }
+}
+
+export global SyncUi {
+    // home, save, bring
+    in-out property <string> step: "home";
+    in-out property <bool> busy;
+    in-out property <string> message;
+    in-out property <int> message-kind;
+    in-out property <bool> can-settings: true;
+    in-out property <bool> has-vault;
+    in-out property <string> undo-text;
+    in-out property <bool> g-look: true;
+    in-out property <bool> g-desktop: true;
+    in-out property <bool> g-input: true;
+    in-out property <bool> g-notices: true;
+    in-out property <bool> g-modes: true;
+    in-out property <bool> g-passwords: true;
+    // Which of them the opened file has.
+    in-out property <[bool]> offered: [true, true, true, true, true, true];
+    out property <bool> any: (self.g-look && self.offered[0]) || (self.g-desktop && self.offered[1]) || (self.g-input && self.offered[2]) || (self.g-notices && self.offered[3]) || (self.g-modes && self.offered[4]) || (self.g-passwords && self.offered[5]);
+    in-out property <string> password;
+    in-out property <string> password-again;
+    in-out property <[SyncDevice]> devices;
+    in-out property <bool> asking;
+    in-out property <string> ask-error;
+    in-out property <string> ask-file;
+    in-out property <string> from;
+    in-out property <bool> ask-undo;
+    in-out property <bool> picking;
+    in-out property <bool> pick-folder;
+    in-out property <string> pick-title;
+    in-out property <[PickerPlace]> pick-places;
+    in-out property <[PickerEntry]> pick-entries;
+    in-out property <string> pick-current;
+    in-out property <bool> pick-can-up;
+    in-out property <int> pick-selected: -1;
+    pure callback rate(string) -> int;
+    callback begin-save();
+    callback begin-bring();
+    callback save-to-file();
+    callback send(int);
+    callback open-file();
+    callback apply();
+    callback undo();
+    callback home();
+    callback pick-go(string);
+    callback pick-up();
+    callback pick-open(int);
+    callback pick-accept();
+}
+
+export component SyncPage inherits VerticalLayout {
+    callback back();
+    spacing: Theme.gap-l;
+    alignment: start;
+    property <[string]> strength-words: [@tr("Weak"), @tr("Fair"), @tr("Good"), @tr("Strong")];
+
+    HorizontalLayout {
+        spacing: 10px;
+        Centered { IconButton { size: 36px; icon: Icons.back; accessible-role: button; accessible-label: @tr("Back"); clicked => { if SyncUi.step == "home" { root.back(); } else if !SyncUi.busy { SyncUi.home(); } } } }
+        PageHeader {
+            horizontal-stretch: 1;
+            title: SyncUi.step == "save" ? @tr("Take along") : SyncUi.step == "bring" ? @tr("Bring here") : @tr("Settings on other devices");
+            subtitle: SyncUi.step == "save" ? @tr("Choose what goes into the file and a password for it.")
+                : SyncUi.step == "bring" ? SyncUi.from
+                : @tr("Your look, lists and passwords, the same on every device. They travel in an encrypted file that only your password opens.");
+        }
+    }
+
+    if SyncUi.message != "": Message { text: SyncUi.message; kind: SyncUi.message-kind; }
+    if SyncUi.step == "home": GridLayout {
+        spacing: 14px;
+        Way { row: 0; col: 0; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; icon: Icons.upload; title: @tr("Take along"); text: @tr("Put the settings of this device into a file or send them to a connected device."); clicked => { SyncUi.begin-save(); } }
+        Way { row: Theme.narrow ? 1 : 0; col: Theme.narrow ? 0 : 1; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; icon: Icons.download; title: @tr("Bring here"); text: @tr("Open a file from another device and choose what to take from it."); clicked => { SyncUi.begin-bring(); } }
+    }
+    if SyncUi.step == "home" && SyncUi.undo-text != "" && SyncUi.can-settings: PreferencesGroup {
+        Row {
+            icon: Icons.restart;
+            title: @tr("Put back what was here before");
+            subtitle: SyncUi.undo-text;
+            divider: false;
+            Centered { Button { text: @tr("Put back…"); enabled: !SyncUi.busy; clicked => { SyncUi.ask-undo = true; } } }
+        }
+    }
+    if SyncUi.step != "home": PreferencesGroup {
+        if SyncUi.offered[0]: SwitchRow { title: @tr("Look"); subtitle: @tr("Colours, live wallpaper, effects, chosen icons"); checked <=> SyncUi.g-look; }
+        if SyncUi.offered[1]: SwitchRow { title: @tr("Desktop"); subtitle: @tr("Dock and what is pinned in it, panel, folders of programs"); checked <=> SyncUi.g-desktop; }
+        if SyncUi.offered[2]: SwitchRow { title: @tr("Keyboard and mouse"); subtitle: @tr("Speed, scrolling, gestures, switching of layouts"); checked <=> SyncUi.g-input; }
+        if SyncUi.offered[3]: SwitchRow { title: @tr("Notifications and accessibility"); subtitle: @tr("Muted programs, large text, contrast"); checked <=> SyncUi.g-notices; }
+        if SyncUi.offered[4]: SwitchRow { title: @tr("Modes"); subtitle: @tr("Your scenarios and their times"); checked <=> SyncUi.g-modes; divider: SyncUi.offered[5]; }
+        if SyncUi.offered[5]: SwitchRow {
+            title: @tr("Passwords");
+            subtitle: SyncUi.step == "save" ? @tr("The vault, still locked with its master password") : @tr("New and later changed entries are added to the vault here, nothing is deleted");
+            checked <=> SyncUi.g-passwords;
+            divider: false;
+        }
+    }
+    if SyncUi.step == "save": VerticalLayout {
+        spacing: 12px;
+        first := Field { label: @tr("Password for the file"); secret: true; text <=> SyncUi.password; edited => { SyncUi.message = ""; } accepted => { again.focus-input(); } init => { self.focus-input(); } }
+        if SyncUi.password != "": Strength { words: root.strength-words; level: SyncUi.rate(SyncUi.password); }
+        again := Field { label: @tr("Once more"); secret: true; revealed <=> first.revealed; text <=> SyncUi.password-again; edited => { SyncUi.message = ""; } }
+        Text { text: @tr("You will need it on the other device. Without it nobody can open the file, you neither."); font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: @tr("Save to a file…"); icon: Icons.download; kind: ButtonKind.primary; enabled: !SyncUi.busy && SyncUi.any && SyncUi.password != ""; clicked => { SyncUi.save-to-file(); } }
+        }
+    }
+    if SyncUi.step == "save" && SyncUi.devices.length > 0: PreferencesGroup {
+        title: @tr("Or send to a connected device");
+        for d[i] in SyncUi.devices: Row {
+            icon: Icons.monitor;
+            title: d.name;
+            divider: i + 1 < SyncUi.devices.length;
+            Centered { Button { text: @tr("Send"); enabled: !SyncUi.busy && SyncUi.any && SyncUi.password != ""; clicked => { SyncUi.send(i); } } }
+        }
+    }
+    if SyncUi.step == "bring": HorizontalLayout {
+        alignment: start;
+        Button { text: @tr("Take over"); icon: Icons.check; kind: ButtonKind.primary; enabled: !SyncUi.busy && SyncUi.any; clicked => { SyncUi.apply(); } }
+    }
+    if SyncUi.step == "bring" && SyncUi.can-settings: Text {
+        text: @tr("What is here now is kept: you can put it back on the first page.");
+        font-size: Theme.font-s;
+        color: Theme.text-dim;
+        wrap: word-wrap;
+    }
+}
+
+// Questions and the choice of a file, over the whole window.
+export component SyncQuestions inherits Rectangle {
+    if SyncUi.asking: Dialog {
+        title: @tr("Password of the file");
+        text: SyncUi.ask-file;
+        ok: SyncUi.busy ? @tr("Just a moment…") : @tr("Open");
+        cancel: @tr("Cancel");
+        ok-enabled: !SyncUi.busy && SyncUi.password != "";
+        accept => { SyncUi.open-file(); }
+        dismiss => { SyncUi.asking = false; SyncUi.password = ""; SyncUi.ask-error = ""; }
+        VerticalLayout {
+            spacing: 12px;
+            Field { label: @tr("The one given when it was made"); secret: true; text <=> SyncUi.password; edited => { SyncUi.ask-error = ""; } accepted => { SyncUi.open-file(); } init => { self.focus-input(); } }
+            if SyncUi.ask-error != "": Text { text: SyncUi.ask-error; color: Theme.danger; font-size: Theme.font-m; wrap: word-wrap; }
+        }
+    }
+    if SyncUi.ask-undo: Dialog {
+        title: @tr("Put the settings back?");
+        text: @tr("Look, desktop, keyboard, notifications and modes become as they were then. Passwords stay as they are.");
+        ok: @tr("Put back");
+        cancel: @tr("Cancel");
+        accept => { SyncUi.ask-undo = false; SyncUi.undo(); }
+        dismiss => { SyncUi.ask-undo = false; }
+    }
+    if SyncUi.picking: FilePicker {
+        title: SyncUi.pick-title;
+        folder-mode: SyncUi.pick-folder;
+        ok-text: SyncUi.pick-folder ? @tr("Save here") : @tr("Open");
+        cancel-text: @tr("Cancel");
+        places: SyncUi.pick-places;
+        entries: SyncUi.pick-entries;
+        current: SyncUi.pick-current;
+        location: SyncUi.pick-current;
+        can-up: SyncUi.pick-can-up;
+        selected <=> SyncUi.pick-selected;
+        go(p) => { SyncUi.pick-go(p); }
+        up => { SyncUi.pick-up(); }
+        open-entry(i) => { SyncUi.pick-open(i); }
+        accept => { SyncUi.pick-accept(); }
+        cancel => { SyncUi.picking = false; }
+    }
+}

@@ -1,0 +1,346 @@
+The keyring file is shared safely by xodus-service and every xodus-cli run.
+
+The sample keyring store wrote its whole snapshot on drop, and the service replaced its store when
+the file changed: the old store saved its stale copy over the new file. A sign-in saved by
+`xodus-cli login` was overwritten by the service within seconds and lived only in its memory
+until the next restart; a game launch (another xodus-cli) could take the account away again.
+
+The store in memory now has no backing file. Each change merges that one entry into the file
+under a lock and replaces the file atomically with mode 0600 (it was 0644); a newer file is
+loaded into the same store, so live entries see it.
+
+--- a/crates/xodus/src/secrets.rs
++++ b/crates/xodus/src/secrets.rs
+@@ -1,26 +1,9 @@
+ pub static SERVICE_NAME: &str = "Xodus Service";
+ 
+-#[cfg(feature = "key-chain-file")]
+-static BACKING_MTIME: std::sync::Mutex<Option<std::time::SystemTime>> = std::sync::Mutex::new(None);
+-
+-#[cfg(feature = "key-chain-file")]
+-fn current_backing_mtime() -> Option<std::time::SystemTime> {
+-    std::fs::metadata(secrets_backing_file())
+-        .ok()
+-        .and_then(|m| m.modified().ok())
+-}
+-
+ pub fn init_secrets() -> Result<(), keyring_core::Error> {
+     #[cfg(feature = "key-chain-file")]
+     {
+-        let path = secrets_backing_file();
+-        let store = keyring_core::sample::Store::new_with_backing(
+-            path.to_str().expect("Invalid secrets backing path"),
+-        )?;
+-        keyring_core::set_default_store(store);
+-        if let Ok(mut guard) = BACKING_MTIME.lock() {
+-            *guard = current_backing_mtime();
+-        }
++        file_store::init()?;
+     }
+ 
+     #[cfg(not(feature = "key-chain-file"))]
+@@ -49,33 +32,15 @@
+ 
+ pub fn reload_if_changed() {
+     #[cfg(feature = "key-chain-file")]
+-    {
+-        let disk_mtime = current_backing_mtime();
+-        let needs_reload = BACKING_MTIME
+-            .lock()
+-            .map(|g| *g != disk_mtime)
+-            .unwrap_or(false);
+-        if needs_reload {
+-            let _ = init_secrets();
+-        }
+-    }
++    file_store::reload_if_changed();
+ }
+ 
+-pub fn note_written() {
++/// Called after `user` was set or deleted in the default store: writes that one entry to disk.
++pub fn note_written(user: &str) {
+     #[cfg(feature = "key-chain-file")]
+-    {
+-        #[cfg(unix)]
+-        {
+-            use std::os::unix::fs::PermissionsExt;
+-            let _ = std::fs::set_permissions(
+-                secrets_backing_file(),
+-                std::fs::Permissions::from_mode(0o600),
+-            );
+-        }
+-        if let Ok(mut guard) = BACKING_MTIME.lock() {
+-            *guard = current_backing_mtime();
+-        }
+-    }
++    file_store::persist(user);
++    #[cfg(not(feature = "key-chain-file"))]
++    let _ = user;
+ }
+ 
+ pub fn get_entry(user: &str) -> Result<keyring_core::Entry, keyring_core::Error> {
+@@ -85,6 +50,162 @@
+ 
+ pub fn destroy_secrets() {
+     keyring_core::unset_default_store();
++    #[cfg(feature = "key-chain-file")]
++    file_store::forget();
++}
++
++/// The keyring file is shared by xodus-service and every xodus-cli run (sign-in, game launch).
++/// The store in memory has no backing file, so dropping or replacing it never writes a stale
++/// snapshot over what another process saved. Each change is merged into the file under a lock,
++/// one entry at a time, and the file is replaced atomically with mode 0600; a newer file on disk
++/// is loaded into the same store, so live entries see it.
++#[cfg(feature = "key-chain-file")]
++mod file_store {
++    use keyring_core::sample::credential::CredId;
++    use keyring_core::sample::store::{CredMap, CredValue, Store};
++    use std::fs::{File, OpenOptions};
++    use std::io::Write;
++    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
++    use std::path::Path;
++    use std::sync::{Arc, Mutex};
++    use std::time::SystemTime;
++
++    struct State {
++        store: Arc<Store>,
++        mtime: Option<SystemTime>,
++    }
++
++    static STATE: Mutex<Option<State>> = Mutex::new(None);
++
++    fn mtime(path: &Path) -> Option<SystemTime> {
++        std::fs::metadata(path).ok().and_then(|m| m.modified().ok())
++    }
++
++    /// Serializes read-modify-write of the keyring file between processes.
++    fn lock(path: &Path) -> Option<File> {
++        let file = OpenOptions::new()
++            .create(true)
++            .truncate(false)
++            .write(true)
++            .mode(0o600)
++            .open(path.with_extension("lock"))
++            .ok()?;
++        file.lock().ok()?;
++        Some(file)
++    }
++
++    fn load(path: &Path) -> Result<CredMap, keyring_core::Error> {
++        Store::load_credentials(path.to_str().expect("Invalid secrets backing path"))
++    }
++
++    fn copy(value: &CredValue) -> CredValue {
++        CredValue {
++            secret: value.secret.clone(),
++            comment: value.comment.clone(),
++            creation_date: value.creation_date.clone(),
++        }
++    }
++
++    fn replace_contents(dst: &CredMap, src: CredMap) {
++        dst.retain(|id, _| src.contains_key(id));
++        for (id, values) in src {
++            dst.insert(id, values);
++        }
++    }
++
++    fn write_atomic(path: &Path, creds: &CredMap) -> std::io::Result<()> {
++        let text = ron::ser::to_string_pretty(creds, ron::ser::PrettyConfig::new())
++            .map_err(std::io::Error::other)?;
++        let tmp = path.with_extension(format!("ron.{}.tmp", std::process::id()));
++        let result = (|| {
++            let mut file = OpenOptions::new()
++                .create(true)
++                .truncate(true)
++                .write(true)
++                .mode(0o600)
++                .open(&tmp)?;
++            file.write_all(text.as_bytes())?;
++            file.sync_all()?;
++            std::fs::rename(&tmp, path)
++        })();
++        if result.is_err() {
++            let _ = std::fs::remove_file(&tmp);
++        }
++        result
++    }
++
++    pub fn init() -> Result<(), keyring_core::Error> {
++        let path = super::secrets_backing_file();
++        let _lock = lock(&path);
++        let creds = load(&path)?;
++        if path.exists() {
++            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
++        }
++        let store = Store::new_internal(creds, None);
++        keyring_core::set_default_store(store.clone());
++        if let Ok(mut state) = STATE.lock() {
++            *state = Some(State { store, mtime: mtime(&path) });
++        }
++        Ok(())
++    }
++
++    pub fn reload_if_changed() {
++        let path = super::secrets_backing_file();
++        let Ok(mut guard) = STATE.lock() else { return };
++        let Some(state) = guard.as_mut() else { return };
++        let disk = mtime(&path);
++        if disk == state.mtime {
++            return;
++        }
++        let _lock = lock(&path);
++        match load(&path) {
++            Ok(creds) => {
++                replace_contents(&state.store.creds, creds);
++                state.mtime = mtime(&path);
++                tracing::info!("Reloaded keyring changed by another process");
++            }
++            Err(e) => tracing::warn!("Keyring file unreadable, keeping the loaded copy: {e}"),
++        }
++    }
++
++    pub fn persist(user: &str) {
++        let path = super::secrets_backing_file();
++        let Ok(mut guard) = STATE.lock() else { return };
++        let Some(state) = guard.as_mut() else { return };
++        let _lock = lock(&path);
++        let disk = load(&path).unwrap_or_else(|e| {
++            tracing::warn!("Keyring file unreadable, rewriting it from memory: {e}");
++            CredMap::new()
++        });
++        let id = CredId { service: super::SERVICE_NAME.to_string(), user: user.to_string() };
++        let mine = state.store.creds.get(&id).map(|values| {
++            let out = dashmap::DashMap::new();
++            for v in values.iter() {
++                out.insert(v.key().clone(), copy(v.value()));
++            }
++            out
++        });
++        match mine {
++            Some(values) if !values.is_empty() => {
++                disk.insert(id, values);
++            }
++            _ => {
++                disk.remove(&id);
++            }
++        }
++        if let Err(e) = write_atomic(&path, &disk) {
++            tracing::error!("Failed to save keyring entry {user}: {e}");
++            return;
++        }
++        replace_contents(&state.store.creds, disk);
++        state.mtime = mtime(&path);
++    }
++
++    pub fn forget() {
++        if let Ok(mut state) = STATE.lock() {
++            *state = None;
++        }
++    }
+ }
+ 
+ #[cfg(feature = "key-chain-file")]
+@@ -95,3 +216,54 @@
+         .unwrap_or_else(std::env::temp_dir)
+         .join(".xodus-keyring.ron")
+ }
++
++#[cfg(all(test, feature = "key-chain-file"))]
++mod tests {
++    use crate::tokens::backend::KeychainBackend;
++    use crate::tokens::store::TokenBackend;
++    use keyring_core::sample::credential::CredId;
++    use keyring_core::sample::store::{CredValue, Store};
++    use std::os::unix::fs::PermissionsExt;
++
++    fn on_disk(path: &std::path::Path) -> Vec<String> {
++        let map = Store::load_credentials(path.to_str().unwrap()).unwrap();
++        let mut users: Vec<String> = map.iter().map(|e| e.key().user.clone()).collect();
++        users.sort();
++        users
++    }
++
++    #[test]
++    fn shared_file_keeps_changes_of_every_process() {
++        let home = std::env::temp_dir().join(format!("xodus-keyring-test-{}", std::process::id()));
++        std::fs::create_dir_all(&home).unwrap();
++        unsafe { std::env::set_var("HOME", &home) };
++        let path = home.join(".xodus-keyring.ron");
++
++        super::init_secrets().unwrap();
++        let kc = KeychainBackend;
++        kc.set("device-tokens", b"dev").unwrap();
++        assert_eq!(on_disk(&path), ["device-tokens"]);
++        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
++
++        // Another process (a sign-in) adds user tokens to the file.
++        std::thread::sleep(std::time::Duration::from_millis(20));
++        let other = Store::load_credentials(path.to_str().unwrap()).unwrap();
++        let values = dashmap::DashMap::new();
++        values.insert("u1".to_string(), CredValue::new(b"user"));
++        other.insert(CredId { service: super::SERVICE_NAME.into(), user: "user-tokens".into() }, values);
++        std::fs::write(&path, ron::ser::to_string_pretty(&other, ron::ser::PrettyConfig::new()).unwrap()).unwrap();
++
++        // This process sees them and does not lose them when it writes its own entry.
++        assert_eq!(kc.get("user-tokens").unwrap().as_deref(), Some(&b"user"[..]));
++        kc.set("dev_license", b"lic").unwrap();
++        assert_eq!(on_disk(&path), ["dev_license", "device-tokens", "user-tokens"]);
++
++        // Removing an entry removes only that one; dropping the store writes nothing.
++        kc.remove("dev_license").unwrap();
++        let before = std::fs::read(&path).unwrap();
++        super::destroy_secrets();
++        assert_eq!(std::fs::read(&path).unwrap(), before);
++        assert_eq!(on_disk(&path), ["device-tokens", "user-tokens"]);
++        let _ = std::fs::remove_dir_all(&home);
++    }
++}
+--- a/crates/xodus/src/tokens/backend/keychain.rs
++++ b/crates/xodus/src/tokens/backend/keychain.rs
+@@ -14,13 +14,13 @@
+ 
+     fn set(&self, key: &str, value: &[u8]) -> Result<(), TokenStoreError> {
+         crate::secrets::get_entry(key)?.set_secret(value)?;
+-        crate::secrets::note_written();
++        crate::secrets::note_written(key);
+         Ok(())
+     }
+ 
+     fn remove(&self, key: &str) -> Result<(), TokenStoreError> {
+         crate::secrets::get_entry(key)?.delete_credential()?;
+-        crate::secrets::note_written();
++        crate::secrets::note_written(key);
+         Ok(())
+     }
+ }
+--- a/crates/xodus/Cargo.toml
++++ b/crates/xodus/Cargo.toml
+@@ -19,6 +19,8 @@
+ rand = "0.10.4"
+ aes = "0.9.4"
+ keyring-core = { version = "1.1.0", features = ["sample"] }
++dashmap = { version = "6", features = ["serde"] }
++ron = "0.12"
+ zerocopy = { version = "0.8.64", features = ["derive"] }
+ bergshamra-c14n = "0.12.0"
+ hmac = "0.13.0"
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -7308,6 +7308,7 @@
+  "bergshamra-c14n",
+  "cbc 0.2.1",
+  "chrono",
++ "dashmap",
+  "dbus-secret-service-keyring-store",
+  "ed25519-dalek 3.0.0",
+  "globset",
+@@ -7321,6 +7322,7 @@
+  "quick-xml 0.42.0",
+  "rand 0.10.4",
+  "reqwest 0.13.5",
++ "ron",
+  "rsa",
+  "serde",
+  "serde_json",

@@ -1,0 +1,17 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index 70c52b01f..a0994076e 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -1826,6 +1826,11 @@ public final class SystemServer implements Dumpable {
+             } else if (!context.getPackageManager().hasSystemFeature
+                     (PackageManager.FEATURE_BLUETOOTH)) {
+                 Slog.i(TAG, "No Bluetooth Service (Bluetooth Hardware Not Present)");
++            } else if ("absent".equals(SystemProperties.get("ro.favor.bluetooth"))) {
++                // FavorOS: as on a computer without an adapter. Programs get a null adapter; the
++                // feature stays declared, because stores hide every program that asks for the
++                // Bluetooth permission from devices without it.
++                Slog.i(TAG, "No Bluetooth Service (no adapter)");
+             } else {
+                 t.traceBegin("StartBluetoothService");
+                 mSystemServiceManager.startServiceFromJar(BLUETOOTH_SERVICE_CLASS,

@@ -1,0 +1,30 @@
+// Settings → About: which of several systems on a tablet starts by itself.
+// Filled from `src/systems.rs`.
+import { Icons, PreferencesGroup, ComboRow } from "@favor";
+
+export global SystemsUi {
+    // Empty where there is only one.
+    in property <[string]> names;
+    out property <bool> shown: root.names.length > 1;
+    in-out property <int> first;
+    in property <bool> busy;
+    in property <bool> failed;
+    callback choose(int);
+    out property <string> tr-card: @tr("{} (memory card)", "{}");
+    out property <string> tr-inside: @tr("{} (internal storage)", "{}");
+}
+
+export component SystemsGroup inherits PreferencesGroup {
+    title: @tr("Systems on this device");
+    busy: SystemsUi.busy;
+    ComboRow {
+        icon: Icons.restart;
+        title: @tr("Start by default");
+        subtitle: SystemsUi.failed ? @tr("The choice could not be saved") : @tr("The system that comes up after switching on or restarting");
+        items: SystemsUi.names;
+        current <=> SystemsUi.first;
+        enabled: !SystemsUi.busy;
+        divider: false;
+        selected(i) => { SystemsUi.choose(i); }
+    }
+}

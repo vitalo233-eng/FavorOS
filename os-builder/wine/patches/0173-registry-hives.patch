@@ -1,0 +1,1906 @@
+Registry hives in the regf format of Windows: RegLoadAppKey, RegLoadKey, RegUnLoadKey, RegSaveKey(Ex) and
+RegRestoreKey read and write real files. A loaded hive is written into its own file, an application hive goes
+away with its last handle, damaged files are repaired or refused. RegOpenUserClassesRoot checks the token.
+
+--- a/dlls/advapi32/tests/registry.c
++++ b/dlls/advapi32/tests/registry.c
+@@ -1633,7 +1633,7 @@ static void test_reg_load_key(void)
+ 
+     size = sizeof(buf);
+     ret = RegGetValueA(key, NULL, "test", RRF_RT_REG_SZ, NULL, buf, &size);
+-    todo_wine ok(ret == ERROR_SUCCESS, "expected ERROR_SUCCESS, got %ld\n", ret);
++    ok(ret == ERROR_SUCCESS, "expected ERROR_SUCCESS, got %ld\n", ret);
+     if (ret == ERROR_SUCCESS)
+     {
+         ok(size == 6, "size = %ld\n", size);
+@@ -1708,7 +1708,7 @@ static void test_reg_load_app_key(void)
+     ok(appkey != NULL, "got a null key\n");
+ 
+     ret = RegSetValueExA(appkey, "testkey", 0, REG_BINARY, test_data, sizeof(test_data));
+-    todo_wine ok(ret == ERROR_SUCCESS, "couldn't set key value %lx\n", ret);
++    ok(ret == ERROR_SUCCESS, "couldn't set key value %lx\n", ret);
+     RegCloseKey(appkey);
+ 
+     wait_file_available(hivefilepath);
+@@ -1721,9 +1721,9 @@ static void test_reg_load_app_key(void)
+     size = sizeof(test_data);
+     memset(output, 0xff, sizeof(output));
+     ret = RegGetValueA(appkey, NULL, "testkey", RRF_RT_REG_BINARY, NULL, output, &size);
+-    todo_wine ok(ret == ERROR_SUCCESS, "expected ERROR_SUCCESS, got %ld\n", ret);
++    ok(ret == ERROR_SUCCESS, "expected ERROR_SUCCESS, got %ld\n", ret);
+     ok(size == sizeof(test_data), "size doesn't match %ld != %ld\n", size, (DWORD)sizeof(test_data));
+-    todo_wine ok(!memcmp(test_data, output, sizeof(test_data)), "output is not what expected\n");
++    ok(!memcmp(test_data, output, sizeof(test_data)), "output is not what expected\n");
+ 
+     RegCloseKey(appkey);
+ 
+--- a/dlls/kernelbase/registry.c
++++ b/dlls/kernelbase/registry.c
+@@ -3018,7 +3018,7 @@ LSTATUS WINAPI RegSaveKeyExW( HKEY hkey, LPCWSTR file, SECURITY_ATTRIBUTES *sa,
+     RtlFreeUnicodeString( &nameW );
+     if (!status)
+     {
+-        status = NtSaveKey( hkey, handle );
++        status = NtSaveKeyEx( hkey, handle, flags ? flags : REG_STANDARD_FORMAT );
+         CloseHandle( handle );
+     }
+     return RtlNtStatusToDosError( status );
+@@ -3057,17 +3057,32 @@ LSTATUS WINAPI RegSaveKeyExA( HKEY hkey, LPCSTR file, SECURITY_ATTRIBUTES *sa, D
+  */
+ LSTATUS WINAPI RegRestoreKeyW( HKEY hkey, LPCWSTR lpFile, DWORD dwFlags )
+ {
++    UNICODE_STRING nameW;
++    OBJECT_ATTRIBUTES attr;
++    IO_STATUS_BLOCK io;
++    NTSTATUS status;
++    HANDLE handle;
++
+     TRACE("(%p,%s,%ld)\n",hkey,debugstr_w(lpFile),dwFlags);
+ 
+     /* It seems to do this check before the hkey check */
+     if (!lpFile || !*lpFile)
+         return ERROR_INVALID_PARAMETER;
++    if (!(hkey = get_special_root_hkey( hkey ))) return ERROR_INVALID_HANDLE;
+ 
+-    FIXME("(%p,%s,%ld): stub\n",hkey,debugstr_w(lpFile),dwFlags);
+-
+-    /* Check for file existence */
++    if ((status = RtlDosPathNameToNtPathName_U_WithStatus( lpFile, &nameW, NULL, NULL )))
++        return RtlNtStatusToDosError( status );
+ 
+-    return ERROR_SUCCESS;
++    InitializeObjectAttributes( &attr, &nameW, OBJ_CASE_INSENSITIVE, 0, NULL );
++    status = NtOpenFile( &handle, GENERIC_READ | SYNCHRONIZE, &attr, &io, FILE_SHARE_READ,
++                         FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT );
++    RtlFreeUnicodeString( &nameW );
++    if (!status)
++    {
++        status = NtRestoreKey( hkey, handle, dwFlags );
++        CloseHandle( handle );
++    }
++    return RtlNtStatusToDosError( status );
+ }
+ 
+ 
+@@ -3282,10 +3297,34 @@ LSTATUS WINAPI RegNotifyChangeKeyValue( HKEY hkey, BOOL fWatchSubTree,
+  */
+ LSTATUS WINAPI RegOpenUserClassesRoot( HANDLE hToken, DWORD dwOptions, REGSAM samDesired, PHKEY phkResult )
+ {
+-    FIXME("(%p, 0x%lx, 0x%lx, %p) semi-stub\n", hToken, dwOptions, samDesired, phkResult);
++    char buffer[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE], current[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
++    TOKEN_USER *user = (TOKEN_USER *)buffer;
++    UNICODE_STRING sid;
++    NTSTATUS status;
++    LSTATUS ret;
++    HKEY hkey;
++    DWORD len;
+ 
+-    *phkResult = HKEY_CLASSES_ROOT;
+-    return ERROR_SUCCESS;
++    TRACE( "(%p, 0x%lx, 0x%lx, %p)\n", hToken, dwOptions, samDesired, phkResult );
++
++    if (dwOptions || !phkResult) return ERROR_INVALID_PARAMETER;
++
++    if ((status = NtQueryInformationToken( hToken, TokenUser, user, sizeof(buffer), &len )) ||
++        (status = RtlConvertSidToUnicodeString( &sid, user->User.Sid, TRUE )))
++        return RtlNtStatusToDosError( status );
++
++    /* the profile of the user has to be loaded */
++    ret = RegOpenKeyExW( HKEY_USERS, sid.Buffer, 0, MAXIMUM_ALLOWED, &hkey );
++    RtlFreeUnicodeString( &sid );
++    if (ret) return ret;
++    RegCloseKey( hkey );
++
++    if (!NtQueryInformationToken( GetCurrentThreadEffectiveToken(), TokenUser, current, sizeof(current), &len ) &&
++        RtlEqualSid( user->User.Sid, ((TOKEN_USER *)current)->User.Sid ))
++        return RegOpenKeyExW( HKEY_CLASSES_ROOT, L"", 0, samDesired, phkResult );
++
++    FIXME( "only the classes of the machine for another user\n" );
++    return RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"Software\\Classes", 0, samDesired, phkResult );
+ }
+ 
+ 
+@@ -3613,7 +3652,8 @@ LSTATUS WINAPI RegDeleteTreeW( HKEY hkey, const WCHAR *subkey )
+         ret = RegEnumKeyExW( hkey, 0, name_buf, &name_size, NULL, NULL, NULL, NULL );
+         if (ret == ERROR_NO_MORE_ITEMS) break;
+         if (ret) goto cleanup;
+-        ret = RegDeleteTreeW( hkey, name_buf );
++        /* a name that starts with a null cannot be used here, and an empty one means the key itself */
++        ret = *name_buf ? RegDeleteTreeW( hkey, name_buf ) : ERROR_FILE_NOT_FOUND;
+         if (ret) goto cleanup;
+     }
+ 
+@@ -3745,13 +3785,14 @@ cleanup:
+  */
+ LSTATUS WINAPI RegLoadAppKeyA(const char *file, HKEY *result, REGSAM sam, DWORD options, DWORD reserved)
+ {
+-    FIXME("%s %p %lu %lu %lu: stub\n", wine_dbgstr_a(file), result, sam, options, reserved);
+-
+-    if (!file || reserved)
+-        return ERROR_INVALID_PARAMETER;
++    UNICODE_STRING fileW;
++    LSTATUS ret;
+ 
+-    *result = (HKEY)0xdeadbeef;
+-    return ERROR_SUCCESS;
++    if (!file || !result) return ERROR_INVALID_PARAMETER;
++    if (!RtlCreateUnicodeStringFromAsciiz( &fileW, file )) return ERROR_NOT_ENOUGH_MEMORY;
++    ret = RegLoadAppKeyW( fileW.Buffer, result, sam, options, reserved );
++    RtlFreeUnicodeString( &fileW );
++    return ret;
+ }
+ 
+ /******************************************************************************
+@@ -3760,15 +3801,37 @@ LSTATUS WINAPI RegLoadAppKeyA(const char *file, HKEY *result, REGSAM sam, DWORD
+  */
+ LSTATUS WINAPI RegLoadAppKeyW(const WCHAR *file, HKEY *result, REGSAM sam, DWORD options, DWORD reserved)
+ {
+-    FIXME("%s %p %lu %lu %lu: stub\n", wine_dbgstr_w(file), result, sam, options, reserved);
++    OBJECT_ATTRIBUTES key_attr, file_attr;
++    UNICODE_STRING nameW, fileW;
++    IO_STATUS_BLOCK io;
++    WCHAR name[64];
++    HANDLE key = 0;
++    NTSTATUS status;
++    LUID luid;
++
++    TRACE("%s %p %lx %lx %lx\n", wine_dbgstr_w(file), result, sam, options, reserved);
+ 
+-    if (!file || reserved)
++    if (!file || !*file || !result || reserved || (options & ~REG_PROCESS_APPKEY))
+         return ERROR_INVALID_PARAMETER;
++    *result = NULL;
+ 
+-    *result = (HKEY)0xdeadbeef;
+-    return ERROR_SUCCESS;
+-}
++    if ((status = RtlDosPathNameToNtPathName_U_WithStatus( file, &fileW, NULL, NULL )))
++        return RtlNtStatusToDosError( status );
+ 
++    /* the name only has to be unique; it cannot be used to open the key */
++    NtAllocateLocallyUniqueId( &luid );
++    swprintf( name, ARRAY_SIZE(name), L"\\REGISTRY\\A\\{%08lx-%08lx-%08lx}", GetCurrentProcessId(),
++              luid.HighPart, luid.LowPart );
++    RtlInitUnicodeString( &nameW, name );
++    InitializeObjectAttributes( &key_attr, &nameW, OBJ_CASE_INSENSITIVE, 0, NULL );
++    InitializeObjectAttributes( &file_attr, &fileW, OBJ_CASE_INSENSITIVE, 0, NULL );
++    status = NtLoadKeyEx( &key_attr, &file_attr,
++                          REG_APP_HIVE | ((options & REG_PROCESS_APPKEY) ? REG_PROCESS_PRIVATE : 0),
++                          0, 0, sam, &key, &io );
++    RtlFreeUnicodeString( &fileW );
++    if (!status) *result = key;
++    return RtlNtStatusToDosError( status );
++}
+ 
+ /***********************************************************************
+  * DnsHostnameToComputerNameExW   (kernelbase.@)
+--- a/dlls/ntdll/ntdll.spec
++++ b/dlls/ntdll/ntdll.spec
+@@ -386,7 +386,7 @@
+ @ stdcall -syscall=0x0052 NtResumeThread(long ptr)
+ @ stdcall -syscall NtRollbackTransaction(long long)
+ @ stdcall -syscall NtSaveKey(long long)
+-# @ stub NtSaveKeyEx
++@ stdcall -syscall NtSaveKeyEx(long long long)
+ # @ stub NtSaveMergedKeys
+ @ stdcall -syscall NtSecureConnectPort(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+ # @ stub NtSetBootEntryOrder
+@@ -1469,7 +1469,7 @@
+ @ stdcall -private ZwResumeThread(long ptr) NtResumeThread
+ @ stdcall -private ZwRollbackTransaction(long long) NtRollbackTransaction
+ @ stdcall -private ZwSaveKey(long long) NtSaveKey
+-# @ stub ZwSaveKeyEx
++@ stdcall -private ZwSaveKeyEx(long long long) NtSaveKeyEx
+ # @ stub ZwSaveMergedKeys
+ @ stdcall -private ZwSecureConnectPort(ptr ptr ptr ptr ptr ptr ptr ptr ptr) NtSecureConnectPort
+ # @ stub ZwSetBootEntryOrder
+--- a/dlls/ntdll/ntsyscalls.h
++++ b/dlls/ntdll/ntsyscalls.h
+@@ -229,49 +229,50 @@
+     SYSCALL_ENTRY( 0x00e1, NtResumeProcess, 4 ) \
+     SYSCALL_ENTRY( 0x00e2, NtRollbackTransaction, 8 ) \
+     SYSCALL_ENTRY( 0x00e3, NtSaveKey, 8 ) \
+-    SYSCALL_ENTRY( 0x00e4, NtSecureConnectPort, 36 ) \
+-    SYSCALL_ENTRY( 0x00e5, NtSetContextThread, 8 ) \
+-    SYSCALL_ENTRY( 0x00e6, NtSetDebugFilterState, 12 ) \
+-    SYSCALL_ENTRY( 0x00e7, NtSetDefaultLocale, 8 ) \
+-    SYSCALL_ENTRY( 0x00e8, NtSetDefaultUILanguage, 4 ) \
+-    SYSCALL_ENTRY( 0x00e9, NtSetEaFile, 16 ) \
+-    SYSCALL_ENTRY( 0x00ea, NtSetInformationDebugObject, 20 ) \
+-    SYSCALL_ENTRY( 0x00eb, NtSetInformationJobObject, 16 ) \
+-    SYSCALL_ENTRY( 0x00ec, NtSetInformationKey, 16 ) \
+-    SYSCALL_ENTRY( 0x00ed, NtSetInformationToken, 16 ) \
+-    SYSCALL_ENTRY( 0x00ee, NtSetInformationVirtualMemory, 24 ) \
+-    SYSCALL_ENTRY( 0x00ef, NtSetIntervalProfile, 8 ) \
+-    SYSCALL_ENTRY( 0x00f0, NtSetIoCompletion, 20 ) \
+-    SYSCALL_ENTRY( 0x00f1, NtSetIoCompletionEx, 24 ) \
+-    SYSCALL_ENTRY( 0x00f2, NtSetLdtEntries, 24 ) \
+-    SYSCALL_ENTRY( 0x00f3, NtSetSecurityObject, 12 ) \
+-    SYSCALL_ENTRY( 0x00f4, NtSetSystemInformation, 12 ) \
+-    SYSCALL_ENTRY( 0x00f5, NtSetSystemTime, 8 ) \
+-    SYSCALL_ENTRY( 0x00f6, NtSetThreadExecutionState, 8 ) \
+-    SYSCALL_ENTRY( 0x00f7, NtSetTimerResolution, 12 ) \
+-    SYSCALL_ENTRY( 0x00f8, NtSetVolumeInformationFile, 20 ) \
+-    SYSCALL_ENTRY( 0x00f9, NtShutdownSystem, 4 ) \
+-    SYSCALL_ENTRY( 0x00fa, NtSignalAndWaitForSingleObject, 16 ) \
+-    SYSCALL_ENTRY( 0x00fb, NtSuspendProcess, 4 ) \
+-    SYSCALL_ENTRY( 0x00fc, NtSuspendThread, 8 ) \
+-    SYSCALL_ENTRY( 0x00fd, NtSystemDebugControl, 24 ) \
+-    SYSCALL_ENTRY( 0x00fe, NtTerminateJobObject, 8 ) \
+-    SYSCALL_ENTRY( 0x00ff, NtTestAlert, 0 ) \
+-    SYSCALL_ENTRY( 0x0100, NtTraceControl, 24 ) \
+-    SYSCALL_ENTRY( 0x0101, NtUnloadDriver, 4 ) \
+-    SYSCALL_ENTRY( 0x0102, NtUnloadKey, 4 ) \
+-    SYSCALL_ENTRY( 0x0103, NtUnlockFile, 20 ) \
+-    SYSCALL_ENTRY( 0x0104, NtUnlockVirtualMemory, 16 ) \
+-    SYSCALL_ENTRY( 0x0105, NtUnmapViewOfSectionEx, 12 ) \
+-    SYSCALL_ENTRY( 0x0106, NtWaitForAlertByThreadId, 8 ) \
+-    SYSCALL_ENTRY( 0x0107, NtWaitForDebugEvent, 16 ) \
+-    SYSCALL_ENTRY( 0x0108, NtWaitForKeyedEvent, 16 ) \
+-    SYSCALL_ENTRY( 0x0109, NtWow64AllocateVirtualMemory64, 28 ) \
+-    SYSCALL_ENTRY( 0x010a, NtWow64GetNativeSystemInformation, 16 ) \
+-    SYSCALL_ENTRY( 0x010b, NtWow64IsProcessorFeaturePresent, 4 ) \
+-    SYSCALL_ENTRY( 0x010c, NtWow64QueryInformationProcess64, 20 ) \
+-    SYSCALL_ENTRY( 0x010d, NtWow64ReadVirtualMemory64, 28 ) \
+-    SYSCALL_ENTRY( 0x010e, NtWow64WriteVirtualMemory64, 28 )
++    SYSCALL_ENTRY( 0x00e4, NtSaveKeyEx, 12 ) \
++    SYSCALL_ENTRY( 0x00e5, NtSecureConnectPort, 36 ) \
++    SYSCALL_ENTRY( 0x00e6, NtSetContextThread, 8 ) \
++    SYSCALL_ENTRY( 0x00e7, NtSetDebugFilterState, 12 ) \
++    SYSCALL_ENTRY( 0x00e8, NtSetDefaultLocale, 8 ) \
++    SYSCALL_ENTRY( 0x00e9, NtSetDefaultUILanguage, 4 ) \
++    SYSCALL_ENTRY( 0x00ea, NtSetEaFile, 16 ) \
++    SYSCALL_ENTRY( 0x00eb, NtSetInformationDebugObject, 20 ) \
++    SYSCALL_ENTRY( 0x00ec, NtSetInformationJobObject, 16 ) \
++    SYSCALL_ENTRY( 0x00ed, NtSetInformationKey, 16 ) \
++    SYSCALL_ENTRY( 0x00ee, NtSetInformationToken, 16 ) \
++    SYSCALL_ENTRY( 0x00ef, NtSetInformationVirtualMemory, 24 ) \
++    SYSCALL_ENTRY( 0x00f0, NtSetIntervalProfile, 8 ) \
++    SYSCALL_ENTRY( 0x00f1, NtSetIoCompletion, 20 ) \
++    SYSCALL_ENTRY( 0x00f2, NtSetIoCompletionEx, 24 ) \
++    SYSCALL_ENTRY( 0x00f3, NtSetLdtEntries, 24 ) \
++    SYSCALL_ENTRY( 0x00f4, NtSetSecurityObject, 12 ) \
++    SYSCALL_ENTRY( 0x00f5, NtSetSystemInformation, 12 ) \
++    SYSCALL_ENTRY( 0x00f6, NtSetSystemTime, 8 ) \
++    SYSCALL_ENTRY( 0x00f7, NtSetThreadExecutionState, 8 ) \
++    SYSCALL_ENTRY( 0x00f8, NtSetTimerResolution, 12 ) \
++    SYSCALL_ENTRY( 0x00f9, NtSetVolumeInformationFile, 20 ) \
++    SYSCALL_ENTRY( 0x00fa, NtShutdownSystem, 4 ) \
++    SYSCALL_ENTRY( 0x00fb, NtSignalAndWaitForSingleObject, 16 ) \
++    SYSCALL_ENTRY( 0x00fc, NtSuspendProcess, 4 ) \
++    SYSCALL_ENTRY( 0x00fd, NtSuspendThread, 8 ) \
++    SYSCALL_ENTRY( 0x00fe, NtSystemDebugControl, 24 ) \
++    SYSCALL_ENTRY( 0x00ff, NtTerminateJobObject, 8 ) \
++    SYSCALL_ENTRY( 0x0100, NtTestAlert, 0 ) \
++    SYSCALL_ENTRY( 0x0101, NtTraceControl, 24 ) \
++    SYSCALL_ENTRY( 0x0102, NtUnloadDriver, 4 ) \
++    SYSCALL_ENTRY( 0x0103, NtUnloadKey, 4 ) \
++    SYSCALL_ENTRY( 0x0104, NtUnlockFile, 20 ) \
++    SYSCALL_ENTRY( 0x0105, NtUnlockVirtualMemory, 16 ) \
++    SYSCALL_ENTRY( 0x0106, NtUnmapViewOfSectionEx, 12 ) \
++    SYSCALL_ENTRY( 0x0107, NtWaitForAlertByThreadId, 8 ) \
++    SYSCALL_ENTRY( 0x0108, NtWaitForDebugEvent, 16 ) \
++    SYSCALL_ENTRY( 0x0109, NtWaitForKeyedEvent, 16 ) \
++    SYSCALL_ENTRY( 0x010a, NtWow64AllocateVirtualMemory64, 28 ) \
++    SYSCALL_ENTRY( 0x010b, NtWow64GetNativeSystemInformation, 16 ) \
++    SYSCALL_ENTRY( 0x010c, NtWow64IsProcessorFeaturePresent, 4 ) \
++    SYSCALL_ENTRY( 0x010d, NtWow64QueryInformationProcess64, 20 ) \
++    SYSCALL_ENTRY( 0x010e, NtWow64ReadVirtualMemory64, 28 ) \
++    SYSCALL_ENTRY( 0x010f, NtWow64WriteVirtualMemory64, 28 )
+ #ifdef _WIN64
+ #define ALL_SYSCALLS \
+     SYSCALL_ENTRY( 0x0000, NtAccessCheck, 64 ) \
+@@ -502,43 +503,44 @@
+     SYSCALL_ENTRY( 0x00e1, NtResumeProcess, 8 ) \
+     SYSCALL_ENTRY( 0x00e2, NtRollbackTransaction, 16 ) \
+     SYSCALL_ENTRY( 0x00e3, NtSaveKey, 16 ) \
+-    SYSCALL_ENTRY( 0x00e4, NtSecureConnectPort, 72 ) \
+-    SYSCALL_ENTRY( 0x00e5, NtSetContextThread, 16 ) \
+-    SYSCALL_ENTRY( 0x00e6, NtSetDebugFilterState, 24 ) \
+-    SYSCALL_ENTRY( 0x00e7, NtSetDefaultLocale, 16 ) \
+-    SYSCALL_ENTRY( 0x00e8, NtSetDefaultUILanguage, 8 ) \
+-    SYSCALL_ENTRY( 0x00e9, NtSetEaFile, 32 ) \
+-    SYSCALL_ENTRY( 0x00ea, NtSetInformationDebugObject, 40 ) \
+-    SYSCALL_ENTRY( 0x00eb, NtSetInformationJobObject, 32 ) \
+-    SYSCALL_ENTRY( 0x00ec, NtSetInformationKey, 32 ) \
+-    SYSCALL_ENTRY( 0x00ed, NtSetInformationToken, 32 ) \
+-    SYSCALL_ENTRY( 0x00ee, NtSetInformationVirtualMemory, 48 ) \
+-    SYSCALL_ENTRY( 0x00ef, NtSetIntervalProfile, 16 ) \
+-    SYSCALL_ENTRY( 0x00f0, NtSetIoCompletion, 40 ) \
+-    SYSCALL_ENTRY( 0x00f1, NtSetIoCompletionEx, 48 ) \
+-    SYSCALL_ENTRY( 0x00f2, NtSetLdtEntries, 48 ) \
+-    SYSCALL_ENTRY( 0x00f3, NtSetSecurityObject, 24 ) \
+-    SYSCALL_ENTRY( 0x00f4, NtSetSystemInformation, 24 ) \
+-    SYSCALL_ENTRY( 0x00f5, NtSetSystemTime, 16 ) \
+-    SYSCALL_ENTRY( 0x00f6, NtSetThreadExecutionState, 16 ) \
+-    SYSCALL_ENTRY( 0x00f7, NtSetTimerResolution, 24 ) \
+-    SYSCALL_ENTRY( 0x00f8, NtSetVolumeInformationFile, 40 ) \
+-    SYSCALL_ENTRY( 0x00f9, NtShutdownSystem, 8 ) \
+-    SYSCALL_ENTRY( 0x00fa, NtSignalAndWaitForSingleObject, 32 ) \
+-    SYSCALL_ENTRY( 0x00fb, NtSuspendProcess, 8 ) \
+-    SYSCALL_ENTRY( 0x00fc, NtSuspendThread, 16 ) \
+-    SYSCALL_ENTRY( 0x00fd, NtSystemDebugControl, 48 ) \
+-    SYSCALL_ENTRY( 0x00fe, NtTerminateJobObject, 16 ) \
+-    SYSCALL_ENTRY( 0x00ff, NtTestAlert, 0 ) \
+-    SYSCALL_ENTRY( 0x0100, NtTraceControl, 48 ) \
+-    SYSCALL_ENTRY( 0x0101, NtUnloadDriver, 8 ) \
+-    SYSCALL_ENTRY( 0x0102, NtUnloadKey, 8 ) \
+-    SYSCALL_ENTRY( 0x0103, NtUnlockFile, 40 ) \
+-    SYSCALL_ENTRY( 0x0104, NtUnlockVirtualMemory, 32 ) \
+-    SYSCALL_ENTRY( 0x0105, NtUnmapViewOfSectionEx, 24 ) \
+-    SYSCALL_ENTRY( 0x0106, NtWaitForAlertByThreadId, 16 ) \
+-    SYSCALL_ENTRY( 0x0107, NtWaitForDebugEvent, 32 ) \
+-    SYSCALL_ENTRY( 0x0108, NtWaitForKeyedEvent, 32 )
++    SYSCALL_ENTRY( 0x00e4, NtSaveKeyEx, 24 ) \
++    SYSCALL_ENTRY( 0x00e5, NtSecureConnectPort, 72 ) \
++    SYSCALL_ENTRY( 0x00e6, NtSetContextThread, 16 ) \
++    SYSCALL_ENTRY( 0x00e7, NtSetDebugFilterState, 24 ) \
++    SYSCALL_ENTRY( 0x00e8, NtSetDefaultLocale, 16 ) \
++    SYSCALL_ENTRY( 0x00e9, NtSetDefaultUILanguage, 8 ) \
++    SYSCALL_ENTRY( 0x00ea, NtSetEaFile, 32 ) \
++    SYSCALL_ENTRY( 0x00eb, NtSetInformationDebugObject, 40 ) \
++    SYSCALL_ENTRY( 0x00ec, NtSetInformationJobObject, 32 ) \
++    SYSCALL_ENTRY( 0x00ed, NtSetInformationKey, 32 ) \
++    SYSCALL_ENTRY( 0x00ee, NtSetInformationToken, 32 ) \
++    SYSCALL_ENTRY( 0x00ef, NtSetInformationVirtualMemory, 48 ) \
++    SYSCALL_ENTRY( 0x00f0, NtSetIntervalProfile, 16 ) \
++    SYSCALL_ENTRY( 0x00f1, NtSetIoCompletion, 40 ) \
++    SYSCALL_ENTRY( 0x00f2, NtSetIoCompletionEx, 48 ) \
++    SYSCALL_ENTRY( 0x00f3, NtSetLdtEntries, 48 ) \
++    SYSCALL_ENTRY( 0x00f4, NtSetSecurityObject, 24 ) \
++    SYSCALL_ENTRY( 0x00f5, NtSetSystemInformation, 24 ) \
++    SYSCALL_ENTRY( 0x00f6, NtSetSystemTime, 16 ) \
++    SYSCALL_ENTRY( 0x00f7, NtSetThreadExecutionState, 16 ) \
++    SYSCALL_ENTRY( 0x00f8, NtSetTimerResolution, 24 ) \
++    SYSCALL_ENTRY( 0x00f9, NtSetVolumeInformationFile, 40 ) \
++    SYSCALL_ENTRY( 0x00fa, NtShutdownSystem, 8 ) \
++    SYSCALL_ENTRY( 0x00fb, NtSignalAndWaitForSingleObject, 32 ) \
++    SYSCALL_ENTRY( 0x00fc, NtSuspendProcess, 8 ) \
++    SYSCALL_ENTRY( 0x00fd, NtSuspendThread, 16 ) \
++    SYSCALL_ENTRY( 0x00fe, NtSystemDebugControl, 48 ) \
++    SYSCALL_ENTRY( 0x00ff, NtTerminateJobObject, 16 ) \
++    SYSCALL_ENTRY( 0x0100, NtTestAlert, 0 ) \
++    SYSCALL_ENTRY( 0x0101, NtTraceControl, 48 ) \
++    SYSCALL_ENTRY( 0x0102, NtUnloadDriver, 8 ) \
++    SYSCALL_ENTRY( 0x0103, NtUnloadKey, 8 ) \
++    SYSCALL_ENTRY( 0x0104, NtUnlockFile, 40 ) \
++    SYSCALL_ENTRY( 0x0105, NtUnlockVirtualMemory, 32 ) \
++    SYSCALL_ENTRY( 0x0106, NtUnmapViewOfSectionEx, 24 ) \
++    SYSCALL_ENTRY( 0x0107, NtWaitForAlertByThreadId, 16 ) \
++    SYSCALL_ENTRY( 0x0108, NtWaitForDebugEvent, 32 ) \
++    SYSCALL_ENTRY( 0x0109, NtWaitForKeyedEvent, 32 )
+ #else
+ #define ALL_SYSCALLS ALL_SYSCALLS32
+ #endif
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -567,6 +567,7 @@ DEFINE_SYSCALL(NtResumeProcess, (HANDLE handle))
+ DEFINE_SYSCALL(NtResumeThread, (HANDLE handle, ULONG *count))
+ DEFINE_SYSCALL(NtRollbackTransaction, (HANDLE transaction, BOOLEAN wait))
+ DEFINE_SYSCALL(NtSaveKey, (HANDLE key, HANDLE file))
++DEFINE_SYSCALL(NtSaveKeyEx, (HANDLE key, HANDLE file, ULONG flags))
+ DEFINE_SYSCALL(NtSecureConnectPort, (HANDLE *handle, UNICODE_STRING *name, SECURITY_QUALITY_OF_SERVICE *qos, LPC_SECTION_WRITE *write, PSID sid, LPC_SECTION_READ *read, ULONG *max_len, void *info, ULONG *info_len))
+ DEFINE_WRAPPED_SYSCALL(NtSetContextThread, (HANDLE handle, const ARM64_NT_CONTEXT *context))
+ DEFINE_SYSCALL(NtSetDebugFilterState, (ULONG component_id, ULONG level, BOOLEAN state))
+--- a/dlls/ntdll/tests/reg.c
++++ b/dlls/ntdll/tests/reg.c
+@@ -2570,7 +2570,7 @@ static void test_NtRegLoadKeyEx(void)
+     InitializeObjectAttributes(&file_attr, &hivefile_pathW, 0, NULL, NULL);
+     key_attr.ObjectName = &key_pathW;
+     status = pNtLoadKeyEx(&key_attr, &file_attr, 0, NULL, NULL, KEY_READ, &key, NULL);
+-    todo_wine ok(status == STATUS_INVALID_PARAMETER_7 || broken(status == STATUS_INVALID_PARAMETER_6) /* win7 */, "got 0x%lx\n", status);
++    ok(status == STATUS_INVALID_PARAMETER_7 || broken(status == STATUS_INVALID_PARAMETER_6) /* win7 */, "got 0x%lx\n", status);
+     if (status == STATUS_INVALID_PARAMETER_6)
+     {
+         win_skip("NtLoadKeyEx has a different order of parameters in this windows version\n");
+@@ -2586,8 +2586,8 @@ static void test_NtRegLoadKeyEx(void)
+     /* Test for roothandle parameter with REG_APP_HIVE */
+     RtlCreateUnicodeString(&key_pathW, L"\\REGISTRY\\A\\TestKey");
+     status = pNtLoadKeyEx(&key_attr, &file_attr, REG_APP_HIVE, NULL, NULL, KEY_READ, &key, NULL);
+-    todo_wine ok(status == STATUS_SUCCESS, "got 0x%lx\n", status);
+-    todo_wine ok(key != NULL, "key is null\n");
++    ok(status == STATUS_SUCCESS, "got 0x%lx\n", status);
++    ok(key != NULL, "key is null\n");
+     if (key) pNtClose(key);
+     RtlFreeUnicodeString(&key_pathW);
+ 
+--- a/dlls/ntdll/unix/registry.c
++++ b/dlls/ntdll/unix/registry.c
+@@ -725,37 +725,57 @@ NTSTATUS WINAPI NtLoadKeyEx( const OBJECT_ATTRIBUTES *attr, OBJECT_ATTRIBUTES *f
+     TRACE( "(%p,%p,0x%x,%p,%p,0x%x,%p,%p)\n",
+            attr, file, flags, trustkey, event, access, roothandle, iostatus );
+ 
+-    if (flags) FIXME( "flags %x not handled\n", flags );
+     if (trustkey) FIXME("trustkey parameter not supported\n");
+     if (event) FIXME("event parameter not supported\n");
+-    if (access) FIXME("access parameter not supported\n");
+-    if (roothandle) FIXME("roothandle is not filled\n");
+-    if (iostatus) FIXME("iostatus is not filled\n");
+ 
+-    if (!(ret = get_nt_and_unix_names( &new_attr, &nt_name, &unix_name, FILE_OPEN, FALSE )))
++    if (roothandle && !(flags & REG_APP_HIVE)) return STATUS_INVALID_PARAMETER_7;
++    if (!roothandle && (flags & REG_APP_HIVE)) return STATUS_INVALID_PARAMETER_7;
++
++    ret = get_nt_and_unix_names( &new_attr, &nt_name, &unix_name, FILE_OPEN_IF, FALSE );
++    if (!ret || ret == STATUS_NO_SUCH_FILE)
+     {
+-        ret = open_unix_file( &key, unix_name, GENERIC_READ | SYNCHRONIZE,
+-                              &new_attr, 0, 0, FILE_OPEN, 0, NULL, 0 );
++        /* the file is created if it doesn't exist, and nobody else can use it while it is loaded */
++        ret = open_unix_file( &key, unix_name, GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE, &new_attr, 0, 0,
++                              FILE_OPEN_IF, FILE_NON_DIRECTORY_FILE, NULL, 0 );
++        if (ret == STATUS_ACCESS_DENIED)
++            ret = open_unix_file( &key, unix_name, GENERIC_READ | SYNCHRONIZE, &new_attr, 0, FILE_SHARE_READ,
++                                  FILE_OPEN, FILE_NON_DIRECTORY_FILE, NULL, 0 );
++        /* an application hive that is already loaded is shared, the server finds it by its file */
++        else if (ret == STATUS_SHARING_VIOLATION && (flags & REG_APP_HIVE))
++            ret = open_unix_file( &key, unix_name, FILE_READ_ATTRIBUTES | SYNCHRONIZE, &new_attr, 0,
++                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                                  FILE_OPEN, FILE_NON_DIRECTORY_FILE, NULL, 0 );
+     }
+     free( unix_name );
+     free( nt_name.Buffer );
+ 
+     if (ret) return ret;
+ 
+-    if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
++    if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len )))
++    {
++        NtClose( key );
++        return ret;
++    }
+     objattr->attributes |= OBJ_OPENIF | OBJ_CASE_INSENSITIVE;
+ 
+     SERVER_START_REQ( load_registry )
+     {
+-        req->file = wine_server_obj_handle( key );
++        req->file   = wine_server_obj_handle( key );
++        req->flags  = flags;
++        req->access = access;
+         wine_server_add_data( req, objattr, len );
+         ret = wine_server_call( req );
+-        if (ret == STATUS_OBJECT_NAME_EXISTS) ret = STATUS_SUCCESS;
++        if (!ret && roothandle) *roothandle = wine_server_ptr_handle( reply->hkey );
+     }
+     SERVER_END_REQ;
+ 
+     NtClose( key );
+     free( objattr );
++    if (!ret && iostatus)
++    {
++        iostatus->Status = STATUS_SUCCESS;
++        iostatus->Information = 0;
++    }
+     return ret;
+ }
+ 
+@@ -788,15 +808,28 @@ NTSTATUS WINAPI NtUnloadKey( OBJECT_ATTRIBUTES *attr )
+  *              NtSaveKey  (NTDLL.@)
+  */
+ NTSTATUS WINAPI NtSaveKey( HANDLE key, HANDLE file )
++{
++    return NtSaveKeyEx( key, file, REG_STANDARD_FORMAT );
++}
++
++
++/******************************************************************************
++ *              NtSaveKeyEx  (NTDLL.@)
++ */
++NTSTATUS WINAPI NtSaveKeyEx( HANDLE key, HANDLE file, ULONG flags )
+ {
+     unsigned int ret;
+ 
+-    TRACE( "(%p,%p)\n", key, file );
++    TRACE( "(%p,%p,0x%x)\n", key, file, flags );
++
++    if (flags != REG_STANDARD_FORMAT && flags != REG_LATEST_FORMAT && flags != REG_NO_COMPRESSION)
++        return STATUS_INVALID_PARAMETER;
+ 
+     SERVER_START_REQ( save_registry )
+     {
+-        req->hkey = wine_server_obj_handle( key );
+-        req->file = wine_server_obj_handle( file );
++        req->hkey  = wine_server_obj_handle( key );
++        req->file  = wine_server_obj_handle( file );
++        req->flags = flags;
+         ret = wine_server_call( req );
+     }
+     SERVER_END_REQ;
+@@ -809,8 +842,22 @@ NTSTATUS WINAPI NtSaveKey( HANDLE key, HANDLE file )
+  */
+ NTSTATUS WINAPI NtRestoreKey( HANDLE key, HANDLE file, ULONG flags )
+ {
+-    FIXME( "(%p,%p,0x%08x) stub\n", key, file, flags );
+-    return STATUS_SUCCESS;
++    unsigned int ret;
++
++    TRACE( "(%p,%p,0x%x)\n", key, file, flags );
++
++    if (flags & ~(REG_FORCE_RESTORE | REG_NO_LAZY_FLUSH)) FIXME( "flags %x not handled\n", flags );
++    if (flags & REG_REFRESH_HIVE) return STATUS_INVALID_PARAMETER;
++
++    SERVER_START_REQ( restore_registry )
++    {
++        req->hkey  = wine_server_obj_handle( key );
++        req->file  = wine_server_obj_handle( file );
++        req->flags = flags;
++        ret = wine_server_call( req );
++    }
++    SERVER_END_REQ;
++    return ret;
+ }
+ 
+ 
+--- a/dlls/wow64/registry.c
++++ b/dlls/wow64/registry.c
+@@ -191,15 +191,17 @@ NTSTATUS WINAPI wow64_NtLoadKeyEx( UINT *args )
+     HANDLE trustkey = get_handle( &args );
+     HANDLE event = get_handle( &args );
+     ACCESS_MASK desired_access = get_ulong( &args );
+-    HANDLE *rootkey = get_ptr( &args );
++    ULONG *rootkey32 = get_ptr( &args );
+     IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
+ 
+     struct object_attr64 attr, file;
+-    IO_STATUS_BLOCK io;
++    IO_STATUS_BLOCK io = {{ 0 }};
++    HANDLE rootkey = 0;
+     NTSTATUS status;
+ 
+     status = NtLoadKeyEx( objattr_32to64( &attr, attr32 ), objattr_32to64( &file, file32 ), flags,
+-                        trustkey, event, desired_access, rootkey, iosb_32to64( &io, io32 ) );
++                        trustkey, event, desired_access, rootkey32 ? &rootkey : NULL, &io );
++    if (!status && rootkey32) *rootkey32 = HandleToULong( rootkey );
+     put_iosb( io32, &io );
+     return status;
+ }
+@@ -449,6 +451,19 @@ NTSTATUS WINAPI wow64_NtSaveKey( UINT *args )
+ }
+ 
+ 
++/**********************************************************************
++ *           wow64_NtSaveKeyEx
++ */
++NTSTATUS WINAPI wow64_NtSaveKeyEx( UINT *args )
++{
++    HANDLE key = get_handle( &args );
++    HANDLE file = get_handle( &args );
++    ULONG flags = get_ulong( &args );
++
++    return NtSaveKeyEx( key, file, flags );
++}
++
++
+ /**********************************************************************
+  *           wow64_NtSetInformationKey
+  */
+--- a/include/winnt.h
++++ b/include/winnt.h
+@@ -6337,6 +6337,19 @@ typedef struct _TAPE_GET_MEDIA_PARAMETERS {
+ #define REG_FORCE_RESTORE       0x00000008
+ #define REG_APP_HIVE            0x00000010
+ #define REG_PROCESS_PRIVATE     0x00000020
++#define REG_START_JOURNAL       0x00000040
++#define REG_HIVE_EXACT_FILE_GROWTH 0x00000080
++#define REG_HIVE_NO_RM          0x00000100
++#define REG_HIVE_SINGLE_LOG     0x00000200
++#define REG_BOOT_HIVE           0x00000400
++#define REG_LOAD_HIVE_OPEN_HANDLE 0x00000800
++#define REG_FLUSH_HIVE_FILE_GROWTH 0x00001000
++#define REG_OPEN_READ_ONLY      0x00002000
++#define REG_IMMUTABLE           0x00004000
++
++#define REG_STANDARD_FORMAT     1
++#define REG_LATEST_FORMAT       2
++#define REG_NO_COMPRESSION      4
+ 
+ #define KEY_READ	      ((STANDARD_RIGHTS_READ|  \
+ 				KEY_QUERY_VALUE|  \
+--- a/include/winternl.h
++++ b/include/winternl.h
+@@ -5008,6 +5008,7 @@ NTSYSAPI NTSTATUS  WINAPI NtResumeProcess(HANDLE);
+ NTSYSAPI NTSTATUS  WINAPI NtResumeThread(HANDLE,PULONG);
+ NTSYSAPI NTSTATUS  WINAPI NtRollbackTransaction(HANDLE,BOOLEAN);
+ NTSYSAPI NTSTATUS  WINAPI NtSaveKey(HANDLE,HANDLE);
++NTSYSAPI NTSTATUS  WINAPI NtSaveKeyEx(HANDLE,HANDLE,ULONG);
+ NTSYSAPI NTSTATUS  WINAPI NtSecureConnectPort(PHANDLE,PUNICODE_STRING,PSECURITY_QUALITY_OF_SERVICE,PLPC_SECTION_WRITE,PSID,PLPC_SECTION_READ,PULONG,PVOID,PULONG);
+ NTSYSAPI NTSTATUS  WINAPI NtSetContextThread(HANDLE,const CONTEXT*);
+ NTSYSAPI NTSTATUS  WINAPI NtSetDebugFilterState(ULONG,ULONG,BOOLEAN);
+--- a/server/file.c
++++ b/server/file.c
+@@ -599,6 +599,11 @@ struct file *get_file_obj( struct process *process, obj_handle_t handle, unsigne
+     return (struct file *)get_handle_obj( process, handle, access, &file_ops );
+ }
+ 
++struct fd *get_file_fd( struct file *file )
++{
++    return file->fd;
++}
++
+ int get_file_unix_fd( struct file *file )
+ {
+     return get_unix_fd( file->fd );
+--- a/server/file.h
++++ b/server/file.h
+@@ -157,6 +157,7 @@ extern const char *get_timeout_str( timeout_t timeout );
+ 
+ /* file functions */
+ 
++extern struct fd *get_file_fd( struct file *file );
+ extern struct file *get_file_obj( struct process *process, obj_handle_t handle,
+                                   unsigned int access );
+ extern int get_file_unix_fd( struct file *file );
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -2221,7 +2221,11 @@ struct process_info
+ /* Load a registry branch from a file */
+ @REQ(load_registry)
+     obj_handle_t file;         /* file to load from */
++    unsigned int flags;        /* REG_* flags */
++    unsigned int access;       /* wanted access rights for the root of an application hive */
+     VARARG(objattr,object_attributes); /* object attributes */
++@REPLY
++    obj_handle_t hkey;         /* root of an application hive */
+ @END
+ 
+ 
+@@ -2237,6 +2241,15 @@ struct process_info
+ @REQ(save_registry)
+     obj_handle_t hkey;         /* key to save */
+     obj_handle_t file;         /* file to save to */
++    unsigned int flags;        /* format flags */
++@END
++
++
++/* Replace the contents of a key with those of a file */
++@REQ(restore_registry)
++    obj_handle_t hkey;         /* key to restore */
++    obj_handle_t file;         /* file to restore from */
++    unsigned int flags;        /* REG_* flags */
+ @END
+ 
+ 
+--- a/server/registry.c
++++ b/server/registry.c
+@@ -102,6 +102,7 @@ struct key
+ #define KEY_SYMLINK  0x0008  /* key is a symbolic link */
+ #define KEY_WOWSHARE 0x0010  /* key is a Wow64 shared key (used for Software\Classes) */
+ #define KEY_PREDEF   0x0020  /* key is marked as predefined */
++#define KEY_HIVE     0x0040  /* key is the root of a hive with a file of its own */
+ 
+ #define OBJ_KEY_WOW64 0x100000 /* magic flag added to attributes for WoW64 redirection */
+ 
+@@ -134,6 +135,7 @@ static const WCHAR symlink_value[] = {'S','y','m','b','o','l','i','c','L','i','n
+ static const struct unicode_str symlink_str = { symlink_value, sizeof(symlink_value) };
+ 
+ static void set_periodic_save_timer(void);
++static void release_app_hive( struct key *key );
+ static struct key_value *find_value( const struct key *key, struct unicode_str name, int *index );
+ 
+ /* information about where to save a registry branch */
+@@ -346,6 +348,7 @@ static void save_subkeys( const struct key *key, const struct key *base, FILE *f
+     int i;
+ 
+     if (key->flags & KEY_VOLATILE) return;
++    if (key != base && (key->flags & KEY_HIVE)) return;  /* has its own file */
+     /* save key if it has either some values or no subkeys, or needs special options */
+     /* keys with no values but subkeys are saved implicitly by saving the subkeys */
+     if ((key->last_value >= 0) || (key->last_subkey == -1) || key->class || (key->flags & KEY_SYMLINK))
+@@ -689,6 +692,7 @@ static int key_close_handle( struct object *obj, struct process *process, obj_ha
+     struct key * key = (struct key *) obj;
+     struct notify *notify = find_notify( key, process, handle );
+     if (notify) do_notification( key, notify, 1 );
++    if (obj->handle_count == 1) release_app_hive( key );
+     return 1;  /* ok to close */
+ }
+ 
+@@ -727,6 +731,7 @@ static void make_dirty( struct key *key )
+     {
+         if (key->flags & (KEY_DIRTY|KEY_VOLATILE)) return;  /* nothing to do */
+         key->flags |= KEY_DIRTY;
++        if (key->flags & KEY_HIVE) return;  /* saved on its own */
+         key = get_parent( key );
+     }
+ }
+@@ -739,7 +744,8 @@ static void make_clean( struct key *key )
+     if (key->flags & KEY_VOLATILE) return;
+     if (!(key->flags & KEY_DIRTY)) return;
+     key->flags &= ~KEY_DIRTY;
+-    for (i = 0; i <= key->last_subkey; i++) make_clean( key->subkeys[i] );
++    for (i = 0; i <= key->last_subkey; i++)
++        if (!(key->subkeys[i]->flags & KEY_HIVE)) make_clean( key->subkeys[i] );
+ }
+ 
+ /* go through all the notifications and send them if necessary */
+@@ -956,6 +962,12 @@ static void rename_key( struct key *key, struct unicode_str new_name )
+         return;
+     }
+ 
++    if (key->flags & KEY_HIVE)
++    {
++        set_error( STATUS_ACCESS_DENIED );
++        return;
++    }
++
+     /* check for existing subkey with the same name */
+     if (!parent || find_subkey( parent, new_name, &index ))
+     {
+@@ -1015,6 +1027,11 @@ static int delete_key( struct key *key, int recurse )
+         set_error( STATUS_INVALID_HANDLE );
+         return 0;
+     }
++    if (key->flags & KEY_HIVE)  /* has to be unloaded */
++    {
++        set_error( STATUS_ACCESS_DENIED );
++        return 0;
++    }
+ 
+     if (recurse)
+     {
+@@ -1727,18 +1744,707 @@ static void load_keys( struct key *key, const char *filename, FILE *f, int prefi
+     free( info.tmp );
+ }
+ 
+-/* load a part of the registry from a file */
+-static void load_registry( struct key *key, obj_handle_t handle )
++/* registry hives: files in the regf format of Windows, or in our text format */
++
++#define HIVE_BLOCK_SIZE  4096
++#define HIVE_BIN_HEADER  32
++#define HIVE_NO_CELL     0xffffffff
++#define HIVE_MAX_DEPTH   512
++#define HIVE_MAX_SIZE    0x7fff0000
++#define HIVE_DB_SEGMENT  16344    /* data per cell of a big value */
++#define HIVE_MAX_INDEX   1000     /* number of keys in one leaf of a subkey list */
++
++#define HIVE_KEY_ROOT    0x0004
++#define HIVE_KEY_NODEL   0x0008
++#define HIVE_KEY_SYMLINK 0x0010
++#define HIVE_KEY_LATIN1  0x0020
++
++#define REG_LATEST_FORMAT   2
++#define REG_NO_COMPRESSION  4
++
++struct hive
+ {
+-    struct file *file;
+-    int fd;
++    struct list   entry;     /* entry in list of loaded hives */
++    struct key   *key;       /* root key of the hive */
++    struct file  *file;      /* file of the hive, stays open while it is loaded */
++    unsigned int  app : 1;   /* application hive, unloaded together with its last handle */
++    unsigned int  read_only : 1; /* changes are not written */
++};
+ 
+-    if (!(file = get_file_obj( current->process, handle, FILE_READ_DATA ))) return;
+-    fd = dup( get_file_unix_fd( file ) );
+-    release_object( file );
+-    if (fd != -1)
++static struct list hives = LIST_INIT( hives );
++static unsigned int app_hives;  /* number of loaded application hives */
++
++struct hive_header
++{
++    char           signature[4];     /* 000 "regf" */
++    unsigned int   sequence1;        /* 004 */
++    unsigned int   sequence2;        /* 008 */
++    unsigned int   timestamp[2];     /* 00c */
++    unsigned int   major;            /* 014 */
++    unsigned int   minor;            /* 018 */
++    unsigned int   type;             /* 01c */
++    unsigned int   format;           /* 020 */
++    unsigned int   root;             /* 024 offset of the root key */
++    unsigned int   size;             /* 028 size of all the bins */
++    unsigned int   cluster;          /* 02c */
++    unsigned char  unknown[0x1cc];   /* 030 */
++    unsigned int   checksum;         /* 1fc */
++};
++C_ASSERT( sizeof(struct hive_header) == 0x200 );
++
++struct hive_key
++{
++    char           signature[2];     /* 00 "nk" */
++    unsigned short flags;            /* 02 */
++    unsigned int   timestamp[2];     /* 04 */
++    unsigned int   access;           /* 0c */
++    unsigned int   parent;           /* 10 */
++    unsigned int   subkeys;          /* 14 number of subkeys */
++    unsigned int   volatile_subkeys; /* 18 */
++    unsigned int   subkey_list;      /* 1c */
++    unsigned int   volatile_list;    /* 20 */
++    unsigned int   values;           /* 24 number of values */
++    unsigned int   value_list;       /* 28 */
++    unsigned int   security;         /* 2c */
++    unsigned int   class;            /* 30 */
++    unsigned int   max_name;         /* 34 */
++    unsigned int   max_class;        /* 38 */
++    unsigned int   max_value_name;   /* 3c */
++    unsigned int   max_value_data;   /* 40 */
++    unsigned int   work;             /* 44 */
++    unsigned short name_len;         /* 48 */
++    unsigned short class_len;        /* 4a */
++};
++C_ASSERT( sizeof(struct hive_key) == 0x4c );
++
++struct hive_value
++{
++    char           signature[2];     /* 00 "vk" */
++    unsigned short name_len;         /* 02 */
++    unsigned int   data_len;         /* 04 high bit: the data is in the offset field */
++    unsigned int   data;             /* 08 */
++    unsigned int   type;             /* 0c */
++    unsigned short flags;            /* 10 1: name in Latin-1 */
++    unsigned short spare;            /* 12 */
++};
++C_ASSERT( sizeof(struct hive_value) == 0x14 );
++
++struct hive_security
++{
++    char           signature[2];     /* 00 "sk" */
++    unsigned short reserved;         /* 02 */
++    unsigned int   next;             /* 04 */
++    unsigned int   prev;             /* 08 */
++    unsigned int   refs;             /* 0c */
++    unsigned int   len;              /* 10 */
++};
++C_ASSERT( sizeof(struct hive_security) == 0x14 );
++
++/* security of all keys: owner and group are the administrators,
++ * full access for SYSTEM and administrators, reading for users */
++static const unsigned char hive_default_sd[] =
++{
++    0x01, 0x00, 0x04, 0x80, 0x14, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x34, 0x00, 0x00, 0x00,
++    0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x20, 0x00, 0x00, 0x00, 0x20, 0x02, 0x00, 0x00,
++    0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x20, 0x00, 0x00, 0x00, 0x20, 0x02, 0x00, 0x00,
++    0x02, 0x00, 0x4c, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x03, 0x14, 0x00, 0x3f, 0x00, 0x0f, 0x00,
++    0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x12, 0x00, 0x00, 0x00,
++    0x00, 0x03, 0x18, 0x00, 0x3f, 0x00, 0x0f, 0x00,
++    0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x20, 0x00, 0x00, 0x00, 0x20, 0x02, 0x00, 0x00,
++    0x00, 0x03, 0x18, 0x00, 0x19, 0x00, 0x02, 0x00,
++    0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x20, 0x00, 0x00, 0x00, 0x21, 0x02, 0x00, 0x00,
++};
++
++/* reading; nothing in the file can be trusted */
++
++struct hive_reader
++{
++    const char    *data;    /* data of the bins */
++    unsigned int   size;    /* size of the bins */
++    unsigned char *used;    /* bitmap of the cells that already belong to something */
++};
++
++/* get the data of an allocated cell of at least min_len bytes */
++static const void *hive_get_cell( struct hive_reader *hive, unsigned int offset, unsigned int min_len,
++                                  unsigned int *ret_len )
++{
++    unsigned int len;
++    int size;
++
++    if (offset % 8 || offset < HIVE_BIN_HEADER || offset > hive->size - 8) return NULL;
++    memcpy( &size, hive->data + offset, sizeof(size) );
++    if (size >= 0 || size == INT_MIN) return NULL;
++    len = -size;
++    if (len < 8 || len > hive->size - offset) return NULL;
++    len -= sizeof(size);
++    if (len < min_len) return NULL;
++    if (ret_len) *ret_len = len;
++    return hive->data + offset + sizeof(size);
++}
++
++/* get a cell that can only have one owner */
++static const void *hive_take_cell( struct hive_reader *hive, unsigned int offset, unsigned int min_len,
++                                   unsigned int *ret_len )
++{
++    const void *ret = hive_get_cell( hive, offset, min_len, ret_len );
++
++    if (!ret) return NULL;
++    if (hive->used[offset / 64] & (1 << (offset / 8 % 8))) return NULL;
++    hive->used[offset / 64] |= 1 << (offset / 8 % 8);
++    return ret;
++}
++
++static WCHAR *hive_get_name( const void *ptr, unsigned int len, int latin1, struct unicode_str *name )
++{
++    const unsigned char *src = ptr;
++    unsigned int i;
++    WCHAR *ret;
++
++    name->len = latin1 ? len * sizeof(WCHAR) : len & ~1;
++    if (!(ret = mem_alloc( name->len + sizeof(WCHAR) ))) return NULL;
++    if (latin1) for (i = 0; i < len; i++) ret[i] = src[i];
++    else memcpy( ret, src, name->len );
++    name->str = ret;
++    return ret;
++}
++
++static void *hive_get_value_data( struct hive_reader *hive, const struct hive_value *value, unsigned int len )
++{
++    unsigned int i, cell_len, list_len, pos = 0;
++    const char *cell;
++    const unsigned int *list;
++    unsigned short count;
++    void *ret;
++
++    if (value->data_len & 0x80000000) return len <= sizeof(value->data) ? memdup( &value->data, len ) : NULL;
++    if (!(cell = hive_take_cell( hive, value->data, 0, &cell_len ))) return NULL;
++    if (cell_len >= len) return memdup( cell, len );
++
++    if (len <= HIVE_DB_SEGMENT || cell_len < 8 || memcmp( cell, "db", 2 )) return NULL;
++    memcpy( &count, cell + 2, sizeof(count) );
++    memcpy( &i, cell + 4, sizeof(i) );
++    if (!(list = hive_take_cell( hive, i, count * sizeof(*list), &list_len ))) return NULL;
++    if (len > count * HIVE_DB_SEGMENT || !(ret = mem_alloc( len ))) return NULL;
++    for (i = 0; i < count && pos < len; i++)
++    {
++        unsigned int part = min( len - pos, HIVE_DB_SEGMENT );
++        if (!(cell = hive_take_cell( hive, list[i], part, NULL ))) break;
++        memcpy( (char *)ret + pos, cell, part );
++        pos += part;
++    }
++    if (pos == len) return ret;
++    free( ret );
++    return NULL;
++}
++
++static void hive_load_values( struct hive_reader *hive, struct key *key, const struct hive_key *cell )
++{
++    const unsigned int *list;
++    unsigned int i, list_len, value_len, len;
++
++    if (!cell->values) return;
++    if (!(list = hive_take_cell( hive, cell->value_list, sizeof(*list), &list_len ))) return;
++    if (cell->values > list_len / sizeof(*list)) return;
++
++    for (i = 0; i < cell->values; i++)
++    {
++        const struct hive_value *value;
++        struct key_value *new_value;
++        struct unicode_str name;
++        void *data = NULL;
++        WCHAR *buffer;
++        int index;
++
++        if (!(value = hive_take_cell( hive, list[i], sizeof(*value), &value_len ))) continue;
++        if (memcmp( value->signature, "vk", 2 ) || value->name_len > value_len - sizeof(*value)) continue;
++        len = value->data_len & 0x7fffffff;
++        if (len && !(data = hive_get_value_data( hive, value, len ))) continue;
++        if (!(buffer = hive_get_name( value + 1, value->name_len, value->flags & 1, &name )))
++        {
++            free( data );
++            continue;
++        }
++        if (!(new_value = find_value( key, name, &index ))) new_value = insert_value( key, name, index );
++        if (new_value)
++        {
++            free( new_value->data );
++            new_value->type = value->type;
++            new_value->len  = len;
++            new_value->data = data;
++        }
++        else free( data );
++        free( buffer );
++    }
++}
++
++static void hive_load_key( struct hive_reader *hive, struct key *key, const struct hive_key *cell, int depth );
++
++static void hive_load_subkeys( struct hive_reader *hive, struct key *key, unsigned int offset, int depth, int index )
++{
++    const struct hive_key *cell;
++    const char *list;
++    unsigned int i, list_len, cell_len, subkey, step;
++    unsigned short count;
++
++    if (!(list = hive_take_cell( hive, offset, 4, &list_len ))) return;
++    memcpy( &count, list + 2, sizeof(count) );
++
++    if (!memcmp( list, "ri", 2 ))
++    {
++        if (!index) return;
++        for (i = 0; i < count && 8 + i * 4 <= list_len; i++)
++        {
++            memcpy( &subkey, list + 4 + i * 4, sizeof(subkey) );
++            hive_load_subkeys( hive, key, subkey, depth, 0 );
++        }
++        return;
++    }
++    if (!memcmp( list, "lf", 2 ) || !memcmp( list, "lh", 2 )) step = 8;
++    else if (!memcmp( list, "li", 2 )) step = 4;
++    else return;
++
++    for (i = 0; i < count && 8 + i * step <= list_len; i++)
++    {
++        struct unicode_str name;
++        struct key *child;
++        timeout_t modif;
++        WCHAR *buffer;
++
++        memcpy( &subkey, list + 4 + i * step, sizeof(subkey) );
++        if (!(cell = hive_take_cell( hive, subkey, sizeof(*cell), &cell_len ))) continue;
++        if (memcmp( cell->signature, "nk", 2 ) || cell->name_len > cell_len - sizeof(*cell)) continue;
++        if (!(buffer = hive_get_name( cell + 1, cell->name_len, cell->flags & HIVE_KEY_LATIN1, &name ))) continue;
++        memcpy( &modif, cell->timestamp, sizeof(modif) );
++        if (name.len && name.len <= MAX_NAME_LEN * sizeof(WCHAR) && get_path_element( name.str, name.len ) == name.len &&
++            (child = create_key_recursive( key, name, modif )))
++        {
++            hive_load_key( hive, child, cell, depth + 1 );
++            release_object( child );
++        }
++        free( buffer );
++    }
++}
++
++static void hive_load_key( struct hive_reader *hive, struct key *key, const struct hive_key *cell, int depth )
++{
++    const void *class;
++
++    if (cell->class_len >= sizeof(WCHAR) && !key->class &&
++        (class = hive_take_cell( hive, cell->class, cell->class_len, NULL )))
++    {
++        key->classlen = cell->class_len & ~1;
++        if (!(key->class = memdup( class, key->classlen ))) key->classlen = 0;
++    }
++    hive_load_values( hive, key, cell );
++    if (cell->subkeys && depth < HIVE_MAX_DEPTH) hive_load_subkeys( hive, key, cell->subkey_list, depth, 1 );
++    /* only now, because nothing can be created below a link */
++    if ((cell->flags & HIVE_KEY_SYMLINK) && depth) key->flags |= KEY_SYMLINK;
++}
++
++static unsigned int hive_checksum( const struct hive_header *header )
++{
++    const unsigned int *ptr = (const unsigned int *)header;
++    unsigned int i, sum = 0;
++
++    for (i = 0; i < offsetof( struct hive_header, checksum ) / sizeof(*ptr); i++) sum ^= ptr[i];
++    if (!sum) return 1;
++    return sum == ~0u ? ~1u : sum;
++}
++
++/* load a file in the regf format */
++static void hive_load( struct key *key, const char *data, size_t size )
++{
++    const struct hive_header *header = (const struct hive_header *)data;
++    const struct hive_security *security;
++    const struct hive_key *root;
++    struct hive_reader hive;
++    unsigned int len;
++
++    if (size < 2 * HIVE_BLOCK_SIZE || header->major != 1 || header->checksum != hive_checksum( header ))
++    {
++        set_error( STATUS_REGISTRY_CORRUPT );
++        return;
++    }
++    hive.data = data + HIVE_BLOCK_SIZE;
++    hive.size = min( size - HIVE_BLOCK_SIZE, header->size ) & ~7;
++    if (hive.size < HIVE_BLOCK_SIZE)
++    {
++        set_error( STATUS_REGISTRY_CORRUPT );
++        return;
++    }
++    if (!(hive.used = mem_alloc( hive.size / 64 + 1 ))) return;
++    memset( hive.used, 0, hive.size / 64 + 1 );
++
++    if (!(root = hive_take_cell( &hive, header->root, sizeof(*root), NULL )) || memcmp( root->signature, "nk", 2 ) ||
++        !(security = hive_get_cell( &hive, root->security, sizeof(*security), &len )) ||
++        memcmp( security->signature, "sk", 2 ) || security->len > len - sizeof(*security))
++        set_error( STATUS_REGISTRY_CORRUPT );
++    else
++        hive_load_key( &hive, key, root, 0 );
++    free( hive.used );
++}
++
++/* writing */
++
++struct hive_writer
++{
++    char         *data;     /* data of the bins */
++    unsigned int  size;     /* size of the bins */
++    unsigned int  alloc;    /* allocated size */
++    unsigned int  pos;      /* start of the free space in the last bin */
++    unsigned int  security; /* security cell */
++    unsigned int  keys;     /* number of keys */
++    int           latest;   /* version 1.5, else 1.3 */
++    int           failed;
++};
++
++/* allocate a cell and return its offset; it is filled with zeros */
++static unsigned int hive_alloc_cell( struct hive_writer *hive, size_t len )
++{
++    unsigned int bin_size, ret;
++    size_t cell_size = (len + sizeof(int) + 7) & ~(size_t)7;
++    int value;
++
++    if (hive->failed) return HIVE_NO_CELL;
++    if (cell_size > hive->size - hive->pos)
++    {
++        if (cell_size > HIVE_MAX_SIZE - HIVE_BIN_HEADER - HIVE_BLOCK_SIZE - hive->size)
++        {
++            set_error( STATUS_INSUFFICIENT_RESOURCES );
++            hive->failed = 1;
++            return HIVE_NO_CELL;
++        }
++        bin_size = (cell_size + HIVE_BIN_HEADER + HIVE_BLOCK_SIZE - 1) & ~(HIVE_BLOCK_SIZE - 1);
++        if (hive->alloc - hive->size < bin_size)
++        {
++            unsigned int alloc = max( hive->size + bin_size, min( hive->alloc, HIVE_MAX_SIZE / 2 ) * 2 );
++            char *data = realloc( hive->data, alloc );
++
++            if (!data)
++            {
++                set_error( STATUS_NO_MEMORY );
++                hive->failed = 1;
++                return HIVE_NO_CELL;
++            }
++            hive->data = data;
++            hive->alloc = alloc;
++        }
++        memset( hive->data + hive->size, 0, bin_size );
++        memcpy( hive->data + hive->size, "hbin", 4 );
++        memcpy( hive->data + hive->size + 4, &hive->size, sizeof(hive->size) );
++        memcpy( hive->data + hive->size + 8, &bin_size, sizeof(bin_size) );
++        hive->pos = hive->size + HIVE_BIN_HEADER;
++        hive->size += bin_size;
++    }
++    ret = hive->pos;
++    value = -(int)cell_size;
++    memcpy( hive->data + ret, &value, sizeof(value) );
++    hive->pos += cell_size;
++    if ((value = hive->size - hive->pos)) memcpy( hive->data + hive->pos, &value, sizeof(value) ); /* free cell */
++    return ret;
++}
++
++static void *hive_cell_ptr( struct hive_writer *hive, unsigned int offset )
++{
++    return hive->data + offset + sizeof(int);
++}
++
++static unsigned int hive_write_data( struct hive_writer *hive, const void *data, size_t len )
++{
++    unsigned int ret = hive_alloc_cell( hive, len );
++
++    if (ret != HIVE_NO_CELL) memcpy( hive_cell_ptr( hive, ret ), data, len );
++    return ret;
++}
++
++static int hive_is_latin1( const WCHAR *str, data_size_t len )
++{
++    for (len /= sizeof(WCHAR); len; len--) if (*str++ > 0xff) return 0;
++    return 1;
++}
++
++static void hive_put_name( void *dst, const WCHAR *str, data_size_t len, int latin1 )
++{
++    unsigned char *ptr = dst;
++
++    if (!latin1) memcpy( dst, str, len );
++    else for (len /= sizeof(WCHAR); len; len--) *ptr++ = *str++;
++}
++
++static unsigned int hive_write_value( struct hive_writer *hive, const struct key_value *value )
++{
++    int latin1 = hive_is_latin1( value->name, value->namelen );
++    struct hive_value cell = { "vk" };
++    unsigned int i, ret;
++
++    cell.name_len = latin1 ? value->namelen / sizeof(WCHAR) : value->namelen;
++    cell.data_len = value->len;
++    cell.type     = value->type;
++    cell.flags    = latin1 && value->namelen;
++    if (value->len <= sizeof(cell.data))
++    {
++        cell.data_len |= 0x80000000;
++        memcpy( &cell.data, value->data ? value->data : "", value->len );
++    }
++    else if (value->len <= HIVE_DB_SEGMENT || !hive->latest || value->len > 0xffff * HIVE_DB_SEGMENT)
++        cell.data = hive_write_data( hive, value->data, value->len );
++    else
++    {
++        struct { char signature[2]; unsigned short count; unsigned int list; } big = { "db" };
++
++        big.count = (value->len + HIVE_DB_SEGMENT - 1) / HIVE_DB_SEGMENT;
++        big.list  = hive_alloc_cell( hive, big.count * sizeof(unsigned int) );
++        for (i = 0; i < big.count && !hive->failed; i++)
++        {
++            /* the last 4 bytes of a full cell are not used */
++            unsigned int len = min( value->len - i * HIVE_DB_SEGMENT, HIVE_DB_SEGMENT );
++            unsigned int part = hive_write_data( hive, (char *)value->data + i * HIVE_DB_SEGMENT, len );
++            if (!hive->failed) ((unsigned int *)hive_cell_ptr( hive, big.list ))[i] = part;
++        }
++        cell.data = hive_write_data( hive, &big, sizeof(big) );
++    }
++
++    ret = hive_alloc_cell( hive, sizeof(cell) + cell.name_len );
++    if (hive->failed) return ret;
++    memcpy( hive_cell_ptr( hive, ret ), &cell, sizeof(cell) );
++    hive_put_name( (char *)hive_cell_ptr( hive, ret ) + sizeof(cell), value->name, value->namelen, latin1 );
++    return ret;
++}
++
++static int hive_compare_keys( const void *ptr1, const void *ptr2 )
++{
++    const struct object_name *name1 = (*(struct key * const *)ptr1)->obj.name;
++    const struct object_name *name2 = (*(struct key * const *)ptr2)->obj.name;
++    int ret = compare_upper_strW( name1->name, name2->name, min( name1->len, name2->len ));
++
++    return ret ? ret : (int)name1->len - (int)name2->len;
++}
++
++/* write one leaf of a subkey list */
++static unsigned int hive_write_leaf( struct hive_writer *hive, struct key **keys, const unsigned int *cells,
++                                     unsigned short count )
++{
++    unsigned int i, ret = hive_alloc_cell( hive, 4 + 8 * count );
++    char *ptr;
++
++    if (hive->failed) return ret;
++    ptr = hive_cell_ptr( hive, ret );
++    memcpy( ptr, hive->latest ? "lh" : "lf", 2 );
++    memcpy( ptr + 2, &count, sizeof(count) );
++    for (i = 0; i < count; i++)
++    {
++        const struct object_name *name = keys[i]->obj.name;
++
++        memcpy( ptr + 4 + i * 8, &cells[i], sizeof(*cells) );
++        if (hive->latest)
++        {
++            unsigned int hash = hash_upper_strW( name->name, name->len );
++            memcpy( ptr + 8 + i * 8, &hash, sizeof(hash) );
++        }
++        else if (hive_is_latin1( name->name, min( name->len, 4 * sizeof(WCHAR) )))
++            hive_put_name( ptr + 8 + i * 8, name->name, min( name->len, 4 * sizeof(WCHAR) ), 1 );
++    }
++    return ret;
++}
++
++static unsigned int hive_write_key( struct hive_writer *hive, struct key *key, unsigned int parent, int depth )
++{
++    const struct object_name *name = key->obj.name;
++    int latin1 = hive_is_latin1( name->name, name->len );
++    struct hive_key cell = { "nk" };
++    unsigned int i, ret, *cells;
++    struct key **keys;
++
++    cell.name_len = latin1 ? name->len / sizeof(WCHAR) : name->len;
++    ret = hive_alloc_cell( hive, sizeof(cell) + cell.name_len );
++    if (hive->failed) return ret;
++    hive_put_name( (char *)hive_cell_ptr( hive, ret ) + sizeof(cell), name->name, name->len, latin1 );
++    hive->keys++;
++
++    if (parent == HIVE_NO_CELL)
++    {
++        struct hive_security security = { "sk" };
++        char *ptr;
++
++        hive->security = hive_alloc_cell( hive, sizeof(security) + sizeof(hive_default_sd) );
++        if (hive->failed) return ret;
++        security.next = security.prev = hive->security;
++        security.len = sizeof(hive_default_sd);
++        ptr = hive_cell_ptr( hive, hive->security );
++        memcpy( ptr, &security, sizeof(security) );
++        memcpy( ptr + sizeof(security), hive_default_sd, sizeof(hive_default_sd) );
++        cell.flags |= HIVE_KEY_ROOT | HIVE_KEY_NODEL;
++    }
++    if (latin1) cell.flags |= HIVE_KEY_LATIN1;
++    if (key->flags & KEY_SYMLINK) cell.flags |= HIVE_KEY_SYMLINK;
++    memcpy( cell.timestamp, &key->modif, sizeof(cell.timestamp) );
++    cell.parent        = parent == HIVE_NO_CELL ? 0 : parent;
++    cell.security      = hive->security;
++    cell.subkey_list   = HIVE_NO_CELL;
++    cell.volatile_list = HIVE_NO_CELL;
++    cell.value_list    = HIVE_NO_CELL;
++    cell.class         = HIVE_NO_CELL;
++    if (key->classlen && key->classlen <= 0xffff)
++    {
++        cell.class_len = key->classlen;
++        cell.class = hive_write_data( hive, key->class, key->classlen );
++    }
++
++    if (key->last_value >= 0)
+     {
+-        FILE *f = fdopen( fd, "r" );
++        cell.values = key->last_value + 1;
++        cell.value_list = hive_alloc_cell( hive, cell.values * sizeof(unsigned int) );
++        for (i = 0; i < cell.values && !hive->failed; i++)
++        {
++            unsigned int value = hive_write_value( hive, &key->values[i] );
++
++            if (!hive->failed) ((unsigned int *)hive_cell_ptr( hive, cell.value_list ))[i] = value;
++            cell.max_value_name = max( cell.max_value_name, key->values[i].namelen );
++            cell.max_value_data = max( cell.max_value_data, key->values[i].len );
++        }
++    }
++
++    if (key->last_subkey >= 0 && depth < HIVE_MAX_DEPTH && !hive->failed)
++    {
++        if (!(keys = mem_alloc( (key->last_subkey + 1) * (sizeof(*keys) + sizeof(*cells)) )))
++        {
++            hive->failed = 1;
++            return ret;
++        }
++        cells = (unsigned int *)(keys + key->last_subkey + 1);
++        for (i = 0; i <= key->last_subkey; i++)
++        {
++            struct key *subkey = key->subkeys[i];
++
++            if (subkey->flags & (KEY_VOLATILE | KEY_HIVE)) continue;
++            keys[cell.subkeys++] = subkey;
++            cell.max_name = max( cell.max_name, subkey->obj.name->len );
++            cell.max_class = max( cell.max_class, subkey->classlen );
++        }
++        qsort( keys, cell.subkeys, sizeof(*keys), hive_compare_keys );
++        for (i = 0; i < cell.subkeys && !hive->failed; i++)
++            cells[i] = hive_write_key( hive, keys[i], ret, depth + 1 );
++
++        if (!hive->failed && cell.subkeys && cell.subkeys <= HIVE_MAX_INDEX)
++            cell.subkey_list = hive_write_leaf( hive, keys, cells, cell.subkeys );
++        else if (!hive->failed && cell.subkeys)
++        {
++            unsigned short count = (cell.subkeys + HIVE_MAX_INDEX - 1) / HIVE_MAX_INDEX;
++
++            cell.subkey_list = hive_alloc_cell( hive, 4 + 4 * count );
++            if (!hive->failed)
++            {
++                memcpy( hive_cell_ptr( hive, cell.subkey_list ), "ri", 2 );
++                memcpy( (char *)hive_cell_ptr( hive, cell.subkey_list ) + 2, &count, sizeof(count) );
++            }
++            for (i = 0; i < count && !hive->failed; i++)
++            {
++                unsigned int leaf = hive_write_leaf( hive, keys + i * HIVE_MAX_INDEX, cells + i * HIVE_MAX_INDEX,
++                                                     min( cell.subkeys - i * HIVE_MAX_INDEX, HIVE_MAX_INDEX ));
++                if (!hive->failed)
++                    memcpy( (char *)hive_cell_ptr( hive, cell.subkey_list ) + 4 + 4 * i, &leaf, sizeof(leaf) );
++            }
++        }
++        free( keys );
++    }
++    if (!hive->failed) memcpy( hive_cell_ptr( hive, ret ), &cell, sizeof(cell) );
++    return ret;
++}
++
++static int hive_write_all( int fd, const void *data, size_t size, off_t pos )
++{
++    while (size)
++    {
++        ssize_t ret = pwrite( fd, data, size, pos );
++
++        if (ret < 0 && errno == EINTR) continue;
++        if (ret <= 0)
++        {
++            file_set_error();
++            return 0;
++        }
++        data = (const char *)data + ret;
++        size -= ret;
++        pos += ret;
++    }
++    return 1;
++}
++
++/* write a key and everything below it in the regf format */
++static int hive_save( struct key *key, int fd, int latest )
++{
++    struct hive_writer hive = { .latest = latest };
++    char block[HIVE_BLOCK_SIZE] = { 0 };
++    struct hive_header *header = (struct hive_header *)block;
++    unsigned int root;
++    struct stat st;
++    int ret = 0;
++
++    root = hive_write_key( &hive, key, HIVE_NO_CELL, 0 );
++    if (!hive.failed)
++    {
++        ((struct hive_security *)hive_cell_ptr( &hive, hive.security ))->refs = hive.keys;
++
++        memcpy( header->signature, "regf", 4 );
++        header->sequence1 = 2;
++        header->sequence2 = 1;  /* being written */
++        memcpy( header->timestamp, &current_time, sizeof(header->timestamp) );
++        header->major    = 1;
++        header->minor    = latest ? 5 : 3;
++        header->format   = 1;
++        header->root     = root;
++        header->size     = hive.size;
++        header->cluster  = 1;
++        header->checksum = hive_checksum( header );
++
++        if (hive_write_all( fd, block, sizeof(block), 0 ) &&
++            hive_write_all( fd, hive.data, hive.size, HIVE_BLOCK_SIZE ))
++        {
++            header->sequence2 = 2;
++            header->checksum = hive_checksum( header );
++            ret = hive_write_all( fd, block, sizeof(block), 0 );
++        }
++        if (ret && !fstat( fd, &st ) && st.st_size > (off_t)hive.size + HIVE_BLOCK_SIZE)
++            ftruncate( fd, (off_t)hive.size + HIVE_BLOCK_SIZE );
++    }
++    free( hive.data );
++    return ret;
++}
++
++/* load a part of the registry from a file of any format; an empty file is an empty hive */
++static void load_registry( struct key *key, struct file *file )
++{
++    struct stat st;
++    char *data;
++    size_t pos = 0;
++    int fd = get_file_unix_fd( file );
++
++    if (fstat( fd, &st ) == -1)
++    {
++        file_set_error();
++        return;
++    }
++    if (!st.st_size) return;
++    if (st.st_size > HIVE_MAX_SIZE)
++    {
++        set_error( STATUS_REGISTRY_CORRUPT );
++        return;
++    }
++    if (!(data = mem_alloc( st.st_size ))) return;
++    while (pos < st.st_size)
++    {
++        ssize_t ret = pread( fd, data + pos, st.st_size - pos, pos );
++        if (ret < 0 && errno == EINTR) continue;
++        if (ret <= 0) break;
++        pos += ret;
++    }
++    if (pos >= 4 && !memcmp( data, "regf", 4 )) hive_load( key, data, pos );
++    else if (pos)
++    {
++        FILE *f = fmemopen( data, pos, "r" );
++
+         if (f)
+         {
+             load_keys( key, NULL, f, -1 );
+@@ -1746,6 +2452,79 @@ static void load_registry( struct key *key, obj_handle_t handle )
+         }
+         else file_set_error();
+     }
++    else set_error( STATUS_REGISTRY_IO_FAILED );
++    free( data );
++}
++
++/* write a hive back into its file if something has changed */
++static void save_hive( struct hive *hive )
++{
++    if (hive->read_only || !(hive->key->flags & KEY_DIRTY)) return;
++    if (hive_save( hive->key, get_file_unix_fd( hive->file ), 1 )) make_clean( hive->key );
++}
++
++static void save_all_hives(void)
++{
++    struct hive *hive;
++    LIST_FOR_EACH_ENTRY( hive, &hives, struct hive, entry ) save_hive( hive );
++}
++
++/* find the hive that a key belongs to */
++static struct hive *get_key_hive( struct key *key )
++{
++    struct hive *hive;
++
++    if (list_empty( &hives )) return NULL;
++    while (key && !(key->flags & KEY_HIVE))
++    {
++        if (key->flags & KEY_DELETED) return NULL;  /* it has no parent any more */
++        key = get_parent( key );
++    }
++    if (!key) return NULL;
++    LIST_FOR_EACH_ENTRY( hive, &hives, struct hive, entry ) if (hive->key == key) return hive;
++    return NULL;
++}
++
++/* check if a key or something below it is open; one handle of the key 'closing' does not count */
++static int is_key_open( const struct key *key, const struct key *closing )
++{
++    int i;
++
++    if (key->obj.handle_count > (key == closing)) return 1;
++    for (i = 0; i <= key->last_subkey; i++) if (is_key_open( key->subkeys[i], closing )) return 1;
++    return 0;
++}
++
++static int has_loaded_hive( const struct key *key )
++{
++    int i;
++
++    if (key->flags & KEY_HIVE) return 1;
++    for (i = 0; i <= key->last_subkey; i++) if (has_loaded_hive( key->subkeys[i] )) return 1;
++    return 0;
++}
++
++static void unload_hive( struct hive *hive )
++{
++    struct key *key = hive->key;
++
++    save_hive( hive );
++    if (hive->app) app_hives--;
++    list_remove( &hive->entry );
++    release_object( hive->file );
++    free( hive );
++    key->flags &= ~KEY_HIVE;
++    delete_key( key, 1 );
++    release_object( key );
++}
++
++/* a handle is about to be closed: let an application hive go together with its last one */
++static void release_app_hive( struct key *key )
++{
++    struct hive *hive;
++
++    if (!app_hives || !(hive = get_key_hive( key )) || !hive->app) return;
++    if (!is_key_open( hive->key, key )) unload_hive( hive );
+ }
+ 
+ /* load one of the initial registry files */
+@@ -2019,31 +2798,6 @@ static void save_all_subkeys( struct key *key, FILE *f )
+     save_subkeys( key, key, f );
+ }
+ 
+-/* save a registry branch to a file handle */
+-static void save_registry( struct key *key, obj_handle_t handle )
+-{
+-    struct file *file;
+-    int fd;
+-
+-    if (!(file = get_file_obj( current->process, handle, FILE_WRITE_DATA ))) return;
+-    fd = dup( get_file_unix_fd( file ) );
+-    release_object( file );
+-    if (fd != -1)
+-    {
+-        FILE *f = fdopen( fd, "w" );
+-        if (f)
+-        {
+-            save_all_subkeys( key, f );
+-            if (fclose( f )) file_set_error();
+-        }
+-        else
+-        {
+-            file_set_error();
+-            close( fd );
+-        }
+-    }
+-}
+-
+ /* save a registry branch to a file */
+ static int save_branch( struct key *key, const char *filename )
+ {
+@@ -2123,6 +2877,7 @@ static void periodic_save( void *arg )
+     save_timeout_user = NULL;
+     for (i = 0; i < save_branch_count; i++)
+         save_branch( save_branch_info[i].key, save_branch_info[i].filename );
++    save_all_hives();
+     if (fchdir( server_dir_fd ) == -1) fatal_error( "chdir to server dir: %s\n", strerror( errno ));
+     set_periodic_save_timer();
+ }
+@@ -2139,6 +2894,7 @@ void flush_registry(void)
+ {
+     int i;
+ 
++    save_all_hives();
+     if (fchdir( config_dir_fd ) == -1) return;
+     for (i = 0; i < save_branch_count; i++)
+     {
+@@ -2243,7 +2999,8 @@ DECL_HANDLER(flush_key)
+     struct key *key = get_hkey_obj( req->hkey, 0 );
+     if (key)
+     {
+-        /* we don't need to do anything here with the current implementation */
++        struct hive *hive = get_key_hive( key );
++        if (hive) save_hive( hive );
+         release_object( key );
+     }
+ }
+@@ -2326,37 +3083,101 @@ DECL_HANDLER(delete_key_value)
+ /* load a registry branch from a file */
+ DECL_HANDLER(load_registry)
+ {
++    static const WCHAR app_rootW[] = {'A'};
++    static const struct unicode_str app_root = { app_rootW, sizeof(app_rootW) };
++    int app = !!(req->flags & REG_APP_HIVE);
+     struct key *key, *parent = NULL;
+     struct key_init_data data = { .modif = current_time };
+     struct object_params params = { .ops = &key_ops, .init_data = &data };
++    unsigned int access;
++    struct file *file;
++    struct hive *hive;
++    struct stat st;
+ 
+     if (!get_req_object_attributes( &params )) return;
+     if (params.root) release_object( params.root );
++    params.root = NULL;
+ 
+-    if (!thread_single_check_privilege( current, SeRestorePrivilege ))
++    if (!app && !thread_single_check_privilege( current, SeRestorePrivilege ))
+     {
+         set_error( STATUS_PRIVILEGE_NOT_HELD );
+         return;
+     }
++    if (!(file = get_file_obj( current->process, req->file, 0 ))) return;
++    access = get_handle_access( current->process, req->file );
++
++    LIST_FOR_EACH_ENTRY( hive, &hives, struct hive, entry )
++    {
++        if (!is_same_file_fd( get_file_fd( file ), get_file_fd( hive->file ))) continue;
++        if (app && hive->app && !(req->flags & REG_PROCESS_PRIVATE))
++            reply->hkey = alloc_handle_no_access_check( current->process, hive->key, req->access,
++                                                        params.objattr->attributes );
++        else set_error( STATUS_SHARING_VIOLATION );
++        release_object( file );
++        return;
++    }
++    if (!(access & FILE_READ_DATA))
++    {
++        set_error( STATUS_SHARING_VIOLATION );
++        release_object( file );
++        return;
++    }
++
++    if (app)
++    {
++        if (!(key = create_key_recursive( root_key, app_root, current_time ))) goto done;
++        release_object( key );
++    }
+     if (params.objattr->rootdir)
+     {
+-        if (!(parent = get_hkey_obj( params.objattr->rootdir, 0 ))) return;
++        if (!(parent = get_hkey_obj( params.objattr->rootdir, 0 ))) goto done;
+         params.root = &parent->obj;
+     }
+ 
+-    if ((key = create_named_object( &params )))
++    if (!(key = create_named_object( &params ))) goto done;
++    if (get_error() == STATUS_OBJECT_NAME_EXISTS)
+     {
+-        load_registry( key, req->file );
++        /* a hive cannot replace a key that is already there */
++        set_error( STATUS_ACCESS_DENIED );
+         release_object( key );
++        goto done;
++    }
++    load_registry( key, file );
++    if (get_error() || !(hive = mem_alloc( sizeof(*hive) )))
++    {
++        delete_key( key, 1 );
++        release_object( key );
++        goto done;
++    }
++    hive->key = key;
++    hive->file = (struct file *)grab_object( file );
++    hive->app = app;
++    hive->read_only = !(access & FILE_WRITE_DATA);
++    list_add_tail( &hives, &hive->entry );
++    key->flags |= KEY_HIVE;
++    if (fstat( get_file_unix_fd( file ), &st ) || st.st_size) make_clean( key );
++    else save_hive( hive );  /* a new file */
++
++    if (app)
++    {
++        app_hives++;
++        clear_error();
++        if (!(reply->hkey = alloc_handle_no_access_check( current->process, key, req->access,
++                                                          params.objattr->attributes )))
++            unload_hive( hive );
+     }
++done:
+     if (parent) release_object( parent );
++    release_object( file );
+ }
+ 
++/* unload a registry branch that was loaded from a file */
+ DECL_HANDLER(unload_registry)
+ {
+     struct key *key, *parent = NULL;
+     struct object_params params = { .ops = &key_ops, .name = get_req_unicode_str(),
+                                     .attr = req->attributes };
++    struct hive *hive;
+ 
+     if (!thread_single_check_privilege( current, SeRestorePrivilege ))
+     {
+@@ -2372,12 +3193,14 @@ DECL_HANDLER(unload_registry)
+ 
+     if ((key = open_named_object( &params )))
+     {
+-        if (key->obj.handle_count)
++        if (is_key_open( key, NULL ))
+             set_error( STATUS_CANNOT_DELETE );
+         else if (key->obj.is_permanent)
+             set_error( STATUS_ACCESS_DENIED );
++        else if (!(key->flags & KEY_HIVE) || !(hive = get_key_hive( key )))
++            set_error( STATUS_INVALID_PARAMETER );
+         else
+-            delete_key( key, 1 );     /* FIXME */
++            unload_hive( hive );
+         release_object( key );
+     }
+     if (parent) release_object( parent );
+@@ -2386,6 +3209,7 @@ DECL_HANDLER(unload_registry)
+ /* save a registry branch to a file */
+ DECL_HANDLER(save_registry)
+ {
++    struct file *file;
+     struct key *key;
+ 
+     if (!thread_single_check_privilege( current, SeBackupPrivilege ))
+@@ -2396,9 +3220,96 @@ DECL_HANDLER(save_registry)
+ 
+     if ((key = get_hkey_obj( req->hkey, 0 )))
+     {
+-        save_registry( key, req->file );
++        if ((file = get_file_obj( current->process, req->file, FILE_WRITE_DATA )))
++        {
++            hive_save( key, get_file_unix_fd( file ), !!(req->flags & (REG_LATEST_FORMAT | REG_NO_COMPRESSION)) );
++            release_object( file );
++        }
++        release_object( key );
++    }
++}
++
++/* replace the contents of a key with those of a file */
++DECL_HANDLER(restore_registry)
++{
++    static const WCHAR tempW[] = {'A','\\','{','r','e','s','t','o','r','e','}'};
++    static const struct unicode_str temp_name = { tempW, sizeof(tempW) };
++    struct key *key, *temp;
++    struct file *file;
++    int i;
++
++    if (!thread_single_check_privilege( current, SeRestorePrivilege ))
++    {
++        set_error( STATUS_PRIVILEGE_NOT_HELD );
++        return;
++    }
++    if (!(key = get_hkey_obj( req->hkey, 0 ))) return;
++    if (!(file = get_file_obj( current->process, req->file, FILE_READ_DATA )))
++    {
+         release_object( key );
++        return;
+     }
++
++    /* the key itself is open, but nothing below it can be */
++    for (i = 0; i <= key->last_subkey; i++)
++    {
++        if (has_loaded_hive( key->subkeys[i] ) ||
++            (!(req->flags & REG_FORCE_RESTORE) && is_key_open( key->subkeys[i], NULL )))
++        {
++            set_error( STATUS_ACCESS_DENIED );
++            goto done;
++        }
++    }
++    if ((key->flags & (KEY_PREDEF | KEY_SYMLINK)) || !get_parent( key ))
++    {
++        set_error( STATUS_ACCESS_DENIED );
++        goto done;
++    }
++
++    /* load it next to the registry first, so that a damaged file changes nothing */
++    if (!(temp = create_key_recursive( root_key, temp_name, current_time ))) goto done;
++    load_registry( temp, file );
++    if (!get_error())
++    {
++        while (key->last_subkey >= 0) if (!delete_key( key->subkeys[key->last_subkey], 1 )) break;
++        for (i = 0; i <= key->last_value; i++)
++        {
++            free( key->values[i].name );
++            free( key->values[i].data );
++        }
++        free( key->values );
++        key->values     = temp->values;
++        key->last_value = temp->last_value;
++        key->nb_values  = temp->nb_values;
++        temp->values     = NULL;
++        temp->last_value = -1;
++        temp->nb_values  = 0;
++
++        if (key->last_subkey == -1)
++        {
++            free( key->subkeys );
++            key->subkeys     = temp->subkeys;
++            key->last_subkey = temp->last_subkey;
++            key->nb_subkeys  = temp->nb_subkeys;
++            key->wow6432node = temp->wow6432node;
++            temp->subkeys     = NULL;
++            temp->last_subkey = -1;
++            temp->nb_subkeys  = 0;
++            temp->wow6432node = NULL;
++            for (i = 0; i <= key->last_subkey; i++) key->subkeys[i]->obj.name->parent = &key->obj;
++        }
++        free( key->class );
++        key->class    = temp->class;
++        key->classlen = temp->classlen;
++        temp->class    = NULL;
++        temp->classlen = 0;
++        touch_key( key, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET );
++    }
++    delete_key( temp, 1 );
++    release_object( temp );
++done:
++    release_object( file );
++    release_object( key );
+ }
+ 
+ /* add a registry key change notification */
+--- a/server/unicode.c
++++ b/server/unicode.c
+@@ -59,6 +59,7 @@ static const unsigned char utf8_mask[4] = { 0x7f, 0x1f, 0x0f, 0x07 };
+ static const unsigned int utf8_minval[4] = { 0x0, 0x80, 0x800, 0x10000 };
+ 
+ static unsigned short *casemap;
++static unsigned short *uppermap;
+ 
+ static inline char to_hex( char ch )
+ {
+@@ -71,6 +72,30 @@ static inline WCHAR to_lower( WCHAR ch )
+     return ch + casemap[casemap[casemap[ch >> 8] + ((ch >> 4) & 0x0f)] + (ch & 0x0f)];
+ }
+ 
++static inline WCHAR to_upper( WCHAR ch )
++{
++    return ch + uppermap[uppermap[uppermap[ch >> 8] + ((ch >> 4) & 0x0f)] + (ch & 0x0f)];
++}
++
++/* order of the keys in a hive file */
++int compare_upper_strW( const WCHAR *str1, const WCHAR *str2, data_size_t len )
++{
++    int ret = 0;
++
++    for (len /= sizeof(WCHAR); len; str1++, str2++, len--)
++        if ((ret = to_upper(*str1) - to_upper(*str2))) break;
++    return ret;
++}
++
++/* hash of the keys in a hive file */
++unsigned int hash_upper_strW( const WCHAR *str, data_size_t len )
++{
++    unsigned int hash = 0;
++
++    for (len /= sizeof(WCHAR); len; str++, len--) hash = hash * 37 + to_upper( *str );
++    return hash;
++}
++
+ int memicmp_strW( const WCHAR *str1, const WCHAR *str2, data_size_t len )
+ {
+     int ret = 0;
+@@ -355,6 +380,10 @@ struct fd *load_intl_file(void)
+     offset = data;
+     /* read size of uppercase table */
+     if (pread( unix_fd, &data, sizeof(data), offset * 2 ) != sizeof(data) || !data) goto failed;
++    /* read uppercase table */
++    size = data - 1;
++    if (!(uppermap = malloc( size * 2 ))) goto failed;
++    if (pread( unix_fd, uppermap, size * 2, (offset + 1) * 2 ) != size * 2) goto failed;
+     offset += data;
+     /* read size of lowercase table */
+     if (pread( unix_fd, &data, sizeof(data), offset * 2 ) != sizeof(data) || !data) goto failed;
+--- a/server/unicode.h
++++ b/server/unicode.h
+@@ -27,6 +27,8 @@
+ #include "object.h"
+ 
+ extern int memicmp_strW( const WCHAR *str1, const WCHAR *str2, data_size_t len );
++extern int compare_upper_strW( const WCHAR *str1, const WCHAR *str2, data_size_t len );
++extern unsigned int hash_upper_strW( const WCHAR *str, data_size_t len );
+ extern unsigned int hash_strW( const WCHAR *str, data_size_t len, unsigned int hash_size );
+ extern WCHAR *ascii_to_unicode_str( const char *str, struct unicode_str *ret ) __WINE_DEALLOC(free) __WINE_MALLOC;
+ extern int parse_strW( WCHAR *buffer, data_size_t *len, const char *src, char endchar );

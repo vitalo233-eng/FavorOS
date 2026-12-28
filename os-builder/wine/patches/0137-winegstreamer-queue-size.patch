@@ -1,0 +1,18 @@
+winegstreamer: a queue that holds the interleaved streams of large game
+videos; the default one filled up before the second stream arrived.
+
+diff -urN -x '*.orig' -x '*.rej' a/dlls/winegstreamer/wg_parser.c b/dlls/winegstreamer/wg_parser.c
+--- a/dlls/winegstreamer/wg_parser.c
++++ b/dlls/winegstreamer/wg_parser.c
+@@ -1882,6 +1882,11 @@
+     gst_bin_add(GST_BIN(parser->container), element);
+     parser->decodebin = element;
+ 
++    /* A reader that waits for one stream gets nothing while the queue of another is full. The queues
++     * grow as long as one of them is empty, but not over this size, and the default 8 MiB is less
++     * than the two seconds between audio and video in the cutscenes of some games. */
++    g_object_set(element, "max-size-bytes", 64 * 1024 * 1024, NULL);
++
+     g_signal_connect(element, "pad-added", G_CALLBACK(pad_added_cb), parser);
+     g_signal_connect(element, "pad-removed", G_CALLBACK(pad_removed_cb), parser);
+     g_signal_connect(element, "autoplug-continue", G_CALLBACK(autoplug_continue_cb), parser);

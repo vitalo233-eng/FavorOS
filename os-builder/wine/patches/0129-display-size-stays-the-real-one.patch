@@ -1,0 +1,64 @@
+win32u: a process started without a display (the Xbox services before the login) wrote the default
+1024x768 screen to the registry, and programs with a display read it from there. The pointer then
+stopped at 1024x768 in every Windows program.
+
+server: the driver did write the real display afterwards, but the link to the current display kept
+the old target: REG_OPTION_OPEN_LINK was ignored and the new target went into the key behind the
+link. The same happened when the display got another name, such as after connecting a monitor.
+
+--- a/dlls/win32u/driver.c
++++ b/dlls/win32u/driver.c
+@@ -1048,6 +1048,12 @@
+     }
+ }
+ 
++/* This process has no display: it was started without one (services of a session, helpers). */
++BOOL has_null_display_driver(void)
++{
++    return user_driver->pUpdateDisplayDevices == nulldrv_UpdateDisplayDevices;
++}
++
+ static const struct user_driver_funcs *load_driver(void)
+ {
+     load_display_driver();
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -2938,6 +2938,18 @@
+     }
+ 
+     if (!force && !update_display_cache_from_registry( serial )) force = TRUE;
++
++    /* A process without a display must not describe the display to the others: they would read its
++     * 1024x768 from the registry instead of asking their driver, and the pointer would stop there. */
++    if (force && has_null_display_driver())
++    {
++        clear_display_devices();
++        list_add_tail( &monitors, &virtual_monitor.entry );
++        if (serial) monitor_update_serial = serial;
++        else set_winstation_monitors( TRUE );
++        return TRUE;
++    }
++
+     if (force)
+     {
+         if (!get_vulkan_gpus( &ctx.vulkan_gpus )) WARN( "Failed to find any Vulkan GPU\n" );
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -201,6 +201,7 @@
+ extern MONITORINFO monitor_info_from_window( HWND hwnd, UINT flags );
+ extern UINT monitor_dpi_from_rect( RECT rect, UINT dpi, struct ratio *scale );
+ extern BOOL update_display_cache( BOOL force );
++extern BOOL has_null_display_driver(void);
+ extern void reset_monitor_update_serial(void);
+ extern void user_lock(void);
+ extern void user_unlock(void);
+--- a/server/registry.c
++++ b/server/registry.c
+@@ -2136,6 +2136,7 @@
+     if (!is_wow64_process( current->process )) access = (access & ~KEY_WOW64_32KEY) | KEY_WOW64_64KEY;
+     if (!(access & KEY_WOW64_64KEY)) params.attr |= OBJ_KEY_WOW64;
+     if (req->options & REG_OPTION_CREATE_LINK) params.attr = (params.attr & ~OBJ_OPENIF) | OBJ_OPENLINK;
++    else if (req->options & REG_OPTION_OPEN_LINK) params.attr |= OBJ_OPENLINK;
+ 
+     if (params.objattr->rootdir)
+     {

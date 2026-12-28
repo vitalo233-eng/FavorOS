@@ -1,0 +1,105 @@
+import { Theme, Icons, Button, ButtonKind, Toggle, Caption, GlassBackdrop } from "@favor";
+export { Theme, Icons }
+
+export struct LineRow { title: string, detail: string, value: string, percent: int, tone: int }
+// One card. On the desktop `x` and `y` are its place on the screen.
+export struct DeskCard {
+    kind: string,
+    x: length,
+    y: length,
+    title: string,
+    big: string,
+    note: string,
+    bars: [int],
+    percent: int,
+    lines: [LineRow],
+    empty: string,
+}
+
+component Bar inherits Rectangle {
+    in property <int> percent;
+    in property <int> tone;
+    height: 8px; border-radius: 4px; background: Theme.surface-2;
+    Rectangle {
+        x: 0px; y: 0px; height: parent.height;
+        width: parent.width * clamp(root.percent, 0, 100) / 100;
+        border-radius: 4px;
+        background: root.tone == 1 ? Theme.ok : root.tone == 2 ? Theme.danger : Theme.accent;
+        animate width { duration: Theme.normal; easing: ease-out; }
+    }
+}
+
+// What a card shows; the frame around it is the window's or the desktop's.
+component CardBody inherits VerticalLayout {
+    in property <DeskCard> card;
+    spacing: 6px;
+    alignment: start;
+    Text { text: root.card.title; font-size: Theme.font-s; font-weight: 650; color: Theme.text-dim; overflow: elide; }
+    if root.card.big != "": Text { text: root.card.big; font-size: root.card.kind == "clock" ? Theme.font-hero : Theme.font-xl; font-weight: 700; color: Theme.accent; overflow: elide; }
+    if root.card.bars.length > 0: Rectangle {
+        height: 44px;
+        // Newest on the right; 30 places so the row fills up from the right at the start.
+        for v[i] in root.card.bars: Rectangle {
+            property <length> slot: parent.width / 30;
+            x: parent.width - (root.card.bars.length - i) * slot;
+            width: slot - 2px;
+            height: max(2px, parent.height * clamp(v, 0, 100) / 100);
+            y: parent.height - self.height;
+            border-radius: 2px;
+            background: Theme.accent.transparentize(0.25 + (1 - i / root.card.bars.length) * 0.4);
+        }
+    }
+    if root.card.note != "": Text { text: root.card.note; font-size: Theme.font-m; color: Theme.text; wrap: word-wrap; }
+    if root.card.percent >= 0: Bar { percent: root.card.percent; }
+    for l in root.card.lines: VerticalLayout {
+        spacing: 3px;
+        HorizontalLayout {
+            spacing: 10px;
+            if l.value != "" && l.percent < 0: Text { text: l.value; min-width: 52px; font-size: Theme.font-m; font-weight: 600; color: Theme.accent; }
+            Text { text: l.title; horizontal-stretch: 1; font-size: Theme.font-m; font-weight: l.percent >= 0 ? 400 : 600; color: Theme.text; overflow: elide; }
+            if l.value != "" && l.percent >= 0: Text { text: l.value; font-size: Theme.font-s; font-weight: 650; color: Theme.text; }
+        }
+        if l.detail != "": Text { text: l.detail; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+        if l.percent >= 0: Bar { percent: l.percent; tone: l.tone; }
+    }
+    if root.card.big == "" && root.card.lines.length == 0 && root.card.note == "" && root.card.empty != "": Text { text: root.card.empty; font-size: Theme.font-m; color: Theme.text-faint; wrap: word-wrap; }
+}
+
+// The cards on the bottom layer of the screen: transparent, cards at their places, dragged by hand.
+export component DesktopSurface inherits Window {
+    background: transparent;
+    in property <[DeskCard]> cards;
+    in property <length> card-width: 300px;
+    callback moved(int, length, length);
+    callback dropped(int);
+    callback sized(int, length, length);
+    callback open(string);
+
+    for c[i] in root.cards: Rectangle {
+        x: c.x; y: c.y;
+        width: root.card-width;
+        border-radius: Theme.radius-l;
+        background: Theme.dark ? #0e1626d8 : #ffffffd8;
+        border-width: 1px; border-color: Theme.border;
+        property <bool> dragged;
+        touch := TouchArea {
+            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down { dragged = false; }
+            }
+            moved => {
+                if self.pressed {
+                    dragged = true;
+                    root.moved(i, c.x + (self.mouse-x - self.pressed-x), c.y + (self.mouse-y - self.pressed-y));
+                }
+            }
+            clicked => {
+                if !dragged { root.open(c.kind); } else { root.dropped(i); }
+            }
+        }
+        inner := CardBody { x: 0px; y: 0px; width: parent.width; card: c; padding: 16px; }
+        height: inner.preferred-height;
+        init => { root.sized(i, self.width, self.height); }
+        changed height => { root.sized(i, self.width, self.height); }
+    }
+}

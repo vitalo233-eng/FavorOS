@@ -1,0 +1,26 @@
+ASoC: core: count the runtime's components from zero
+
+devm_kzalloc_flex() stores the size of the flexible array in the member named
+by __counted_by() when the compiler can (GCC 15), so num_components starts as
+the number of DAIs and platforms. snd_soc_rtd_add_component() then writes
+behind the array and for_each_rtd_components() stops at the first empty entry:
+no component is probed and no sound card starts.
+
+---
+diff --git a/sound/soc/soc-core.c b/sound/soc/soc-core.c
+index 68b54e509..6233e3a2e 100644
+--- a/sound/soc/soc-core.c
++++ b/sound/soc/soc-core.c
+@@ -388,6 +388,12 @@ static struct snd_soc_pcm_runtime *soc_new_pcm_runtime(
+ 		return NULL;
+ 	}
+ 
++	/*
++	 * The allocation sets the counter to its full size where the compiler
++	 * knows __counted_by(); snd_soc_rtd_add_component() counts from zero.
++	 */
++	rtd->num_components = 0;
++
+ 	rtd->dev = dev;
+ 	INIT_LIST_HEAD(&rtd->list);
+ 	for_each_pcm_streams(stream) {

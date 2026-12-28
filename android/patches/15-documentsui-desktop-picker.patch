@@ -1,0 +1,163 @@
+# Target AOSP sub-repo: packages/apps/DocumentsUI
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 68c794a..a26d6aa 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -88,6 +88,37 @@
+             </intent-filter>
+         </activity>
+ 
++        <!-- FavorOS: files are chosen in the file chooser of the desktop. -->
++        <activity
++            android:name=".picker.DesktopPickActivity"
++            android:exported="true"
++            android:theme="@android:style/Theme.Translucent.NoTitleBar"
++            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|uiMode|locale|layoutDirection|density"
++            android:visibleToInstantApps="true">
++            <intent-filter android:priority="200">
++                <action android:name="android.intent.action.OPEN_DOCUMENT" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.OPENABLE" />
++                <data android:mimeType="*/*" />
++            </intent-filter>
++            <intent-filter android:priority="200">
++                <action android:name="android.intent.action.CREATE_DOCUMENT" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.OPENABLE" />
++                <data android:mimeType="*/*" />
++            </intent-filter>
++            <intent-filter android:priority="200">
++                <action android:name="android.intent.action.GET_CONTENT" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.OPENABLE" />
++                <data android:mimeType="*/*" />
++            </intent-filter>
++            <intent-filter android:priority="200">
++                <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++        </activity>
++
+         <!-- There are 2 PickActivity with different themes, one used for feature off, one used
+              for feature on. The content of these 2 <activity> should be kept in sync. Remove the
+              feature off one once the feature is fully rolleo out.
+diff --git a/src/com/android/documentsui/picker/DesktopPickActivity.java b/src/com/android/documentsui/picker/DesktopPickActivity.java
+new file mode 100644
+index 0000000..b42fc53
+--- /dev/null
++++ b/src/com/android/documentsui/picker/DesktopPickActivity.java
+@@ -0,0 +1,114 @@
++/*
++ * Copyright (C) 2026 The FavorOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.documentsui.picker;
++
++import android.app.Activity;
++import android.content.ClipData;
++import android.content.Intent;
++import android.net.Uri;
++import android.os.Bundle;
++import android.provider.DocumentsContract;
++import android.util.Log;
++
++import org.json.JSONArray;
++import org.json.JSONException;
++import org.json.JSONObject;
++
++/**
++ * Chooses files in the file chooser of the FavorOS desktop. The desktop answers with ids of
++ * documents in the shared storage; the program gets the same rights to them as from
++ * {@link PickActivity}.
++ */
++public class DesktopPickActivity extends Activity {
++    private static final String TAG = "DesktopPickActivity";
++    private static final Uri DESKTOP = Uri.parse("content://ua.pp.favoros.desktop");
++    private static final String STORAGE = "com.android.externalstorage.documents";
++
++    @Override
++    protected void onCreate(Bundle saved) {
++        super.onCreate(saved);
++        // Made anew while the person chooses: the chooser is open already, its answer is lost.
++        Intent intent = getIntent();
++        new Thread(() -> {
++            String[] documents = choose(intent);
++            runOnUiThread(() -> finishWith(intent, documents));
++        }, TAG).start();
++    }
++
++    private String[] choose(Intent intent) {
++        try {
++            String action = intent.getAction() == null ? "" : intent.getAction();
++            JSONObject spec = new JSONObject();
++            spec.put("mode", switch (action) {
++                case Intent.ACTION_CREATE_DOCUMENT -> "save";
++                case Intent.ACTION_OPEN_DOCUMENT_TREE -> "tree";
++                default -> "open";
++            });
++            String name = intent.getStringExtra(Intent.EXTRA_TITLE);
++            spec.put("name", name == null ? "" : name);
++            spec.put("multiple", intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
++            JSONArray mimes = new JSONArray();
++            for (String m : mimes(intent)) mimes.put(m);
++            spec.put("mimes", mimes);
++            Bundle extras = new Bundle();
++            extras.putString("spec", spec.toString());
++            Bundle reply = getApplicationContext().getContentResolver().call(DESKTOP, "pick", null, extras);
++            String[] ids = reply == null ? null : reply.getStringArray("documents");
++            return ids == null ? new String[0] : ids;
++        } catch (JSONException | RuntimeException e) {
++            Log.e(TAG, "the desktop does not answer", e);
++            return new String[0];
++        }
++    }
++
++    private static String[] mimes(Intent intent) {
++        String[] many = intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES);
++        if (many != null) return many;
++        return intent.getType() == null ? new String[0] : new String[] {intent.getType()};
++    }
++
++    private void finishWith(Intent asked, String[] documents) {
++        if (isDestroyed()) return;
++        if (documents.length == 0) {
++            setResult(RESULT_CANCELED);
++            finish();
++            return;
++        }
++        boolean tree = Intent.ACTION_OPEN_DOCUMENT_TREE.equals(asked.getAction());
++        Uri[] uris = new Uri[documents.length];
++        for (int i = 0; i < uris.length; i++) {
++            uris[i] = tree ? DocumentsContract.buildTreeDocumentUri(STORAGE, documents[i])
++                    : DocumentsContract.buildDocumentUri(STORAGE, documents[i]);
++        }
++        Intent result = new Intent();
++        if (uris.length == 1) {
++            result.setData(uris[0]);
++        } else {
++            ClipData clip = new ClipData(null, mimes(asked), new ClipData.Item(uris[0]));
++            for (int i = 1; i < uris.length; i++) clip.addItem(new ClipData.Item(uris[i]));
++            result.setClipData(clip);
++        }
++        int rights = Intent.FLAG_GRANT_READ_URI_PERMISSION;
++        if (!Intent.ACTION_GET_CONTENT.equals(asked.getAction())) {
++            rights |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
++        }
++        if (tree) rights |= Intent.FLAG_GRANT_PREFIX_URI_PERMISSION;
++        result.addFlags(rights);
++        setResult(RESULT_OK, result);
++        finish();
++    }
++}

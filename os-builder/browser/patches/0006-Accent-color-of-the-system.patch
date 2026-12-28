@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 01:07:38 +0200
+Subject: [PATCH] Accent color of the system
+
+
+diff --git a/chrome/browser/themes/theme_service.cc b/chrome/browser/themes/theme_service.cc
+index 8f563d16be..713f865262 100644
+--- a/chrome/browser/themes/theme_service.cc
++++ b/chrome/browser/themes/theme_service.cc
+@@ -863,7 +863,11 @@ ui::ColorProviderKey ThemeService::GetColorProviderKey(
+   } else if (GetIsGrayscale()) {
+     key.user_color_source = ui::ColorProviderKey::UserColorSource::kGrayscale;
+   } else if (GetIsBaseline()) {
+-    key.user_color_source = ui::ColorProviderKey::UserColorSource::kBaseline;
++    // Until the person picks a color the browser wears the one of the system.
++    key.user_color_source =
++        base_key.user_color.has_value()
++            ? ui::ColorProviderKey::UserColorSource::kAccent
++            : ui::ColorProviderKey::UserColorSource::kBaseline;
+   } else {
+     CHECK(key.user_color.has_value());
+     key.user_color_source = ui::ColorProviderKey::UserColorSource::kAccent;

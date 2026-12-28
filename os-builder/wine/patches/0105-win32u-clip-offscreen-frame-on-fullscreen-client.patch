@@ -1,0 +1,16 @@
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -2163,6 +2163,13 @@
+ 
+     if (get_present_rect( hwnd, &rect, get_thread_dpi() )) return rect;
+     if (IsRectEmpty( &rects->window ) || EqualRect( &rects->window, &rects->client ) || shaped || !decorated_mode) return rects->window;
++    if (!IsRectEmpty( &rects->client ))
++    {
++        MONITORINFO info = monitor_info_from_rect( rects->client, get_thread_dpi() );
++        if (rects->client.left <= info.rcMonitor.left && rects->client.right >= info.rcMonitor.right &&
++            rects->client.top <= info.rcMonitor.top && rects->client.bottom >= info.rcMonitor.bottom)
++            return rects->client;
++    }
+     if (!user_driver->pGetWindowStyleMasks( hwnd, style, ex_style, &style_mask, &ex_style_mask )) return rects->window;
+     if (!adjust_window_rect( &rect, style & style_mask, FALSE, ex_style & ex_style_mask, dpi )) return rects->window;
+ 

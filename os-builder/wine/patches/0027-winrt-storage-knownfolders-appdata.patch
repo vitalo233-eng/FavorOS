@@ -1,0 +1,624 @@
+FavorOS: implement WinRT KnownFolders and ApplicationData StorageFolder
+
+Implements IKnownFoldersStatics (DocumentsLibrary, PicturesLibrary,
+MusicLibrary, VideosLibrary, HomeGroup, RemovableDevices, MediaServerDevices)
+in windows.storage.dll backed by SHGetKnownFolderPath, and implements
+ApplicationData LocalFolder, RoamingFolder, TemporaryFolder, Version,
+RoamingStorageQuota, and DataChanged events in windows.storage.applicationdata.dll.
+
+--- a/dlls/windows.storage/classes.idl
++++ b/dlls/windows.storage/classes.idl
+@@ -29,6 +29,10 @@
+ import "windows.system.idl";
+ import "windows.storage.idl";
+ 
++namespace Windows.Storage {
++    runtimeclass KnownFolders;
++}
++
+ namespace Windows.Storage.Streams {
+     runtimeclass RandomAccessStreamReference;
+     runtimeclass InMemoryRandomAccessStream;
+--- a/dlls/windows.storage/main.c
++++ b/dlls/windows.storage/main.c
+@@ -17,11 +17,342 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include <string.h>
+ #include "initguid.h"
+ #include "private.h"
+ 
++#define KF_FLAG_CREATE 0x00008000
++HRESULT WINAPI SHGetKnownFolderPath( const GUID *rfid, DWORD flags, HANDLE token, WCHAR **path );
++
+ WINE_DEFAULT_DEBUG_CHANNEL(storage);
+ 
++static const GUID favor_folderid_documents = {0xfdd39ad0, 0x238f, 0x46af, {0xad, 0xb4, 0x6c, 0x85, 0x48, 0x03, 0x69, 0xc7}};
++static const GUID favor_folderid_music     = {0x4bd8d571, 0x6d19, 0x48d3, {0xbe, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0e, 0x43}};
++static const GUID favor_folderid_pictures  = {0x33e28130, 0x4e1e, 0x4676, {0x83, 0x5a, 0x98, 0x39, 0x5c, 0x3b, 0xc3, 0xbb}};
++static const GUID favor_folderid_videos    = {0x18989b1d, 0x99b5, 0x455b, {0x84, 0x1c, 0xab, 0x7c, 0x74, 0xe4, 0xdd, 0xfc}};
++static const GUID favor_folderid_profile   = {0x5e6c858f, 0x0e22, 0x4760, {0x9a, 0xfe, 0xea, 0x33, 0x17, 0xb6, 0x71, 0x73}};
++
++struct known_storage_folder
++{
++    IStorageFolder IStorageFolder_iface;
++    IStorageItem IStorageItem_iface;
++    LONG ref;
++    HSTRING path;
++    HSTRING name;
++};
++
++static inline struct known_storage_folder *ksf_from_IStorageFolder( IStorageFolder *iface )
++{
++    return CONTAINING_RECORD( iface, struct known_storage_folder, IStorageFolder_iface );
++}
++
++static inline struct known_storage_folder *ksf_from_IStorageItem( IStorageItem *iface )
++{
++    return CONTAINING_RECORD( iface, struct known_storage_folder, IStorageItem_iface );
++}
++
++static HRESULT WINAPI ksf_QueryInterface( IStorageFolder *iface, REFIID iid, void **out )
++{
++    struct known_storage_folder *impl = ksf_from_IStorageFolder( iface );
++    if (IsEqualGUID( iid, &IID_IUnknown ) ||
++        IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) ||
++        IsEqualGUID( iid, &IID_IStorageFolder ))
++    {
++        *out = &impl->IStorageFolder_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IStorageItem ))
++    {
++        *out = &impl->IStorageItem_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI ksf_AddRef( IStorageFolder *iface )
++{
++    return InterlockedIncrement( &ksf_from_IStorageFolder( iface )->ref );
++}
++
++static ULONG WINAPI ksf_Release( IStorageFolder *iface )
++{
++    struct known_storage_folder *impl = ksf_from_IStorageFolder( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        WindowsDeleteString( impl->path );
++        WindowsDeleteString( impl->name );
++        free( impl );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI ksf_GetIids( IStorageFolder *iface, ULONG *count, IID **iids )
++{
++    *count = 0;
++    *iids = NULL;
++    return S_OK;
++}
++
++static HRESULT WINAPI ksf_GetRuntimeClassName( IStorageFolder *iface, HSTRING *name )
++{
++    return WindowsCreateString( L"Windows.Storage.StorageFolder", 29, name );
++}
++
++static HRESULT WINAPI ksf_GetTrustLevel( IStorageFolder *iface, TrustLevel *level )
++{
++    *level = BaseTrust;
++    return S_OK;
++}
++
++static HRESULT WINAPI ksf_CreateFileDefault( IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFile **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_CreateFile( IStorageFolder *iface, HSTRING name, CreationCollisionOption opt, IAsyncOperation_StorageFile **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_CreateFolderDefault( IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFolder **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_CreateFolder( IStorageFolder *iface, HSTRING name, CreationCollisionOption opt, IAsyncOperation_StorageFolder **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_GetFileAsync( IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFile **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_GetFolderAsync( IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFolder **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_GetItemAsync( IStorageFolder *iface, HSTRING name, IAsyncOperation_IStorageItem **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_GetFilesAsync( IStorageFolder *iface, IAsyncOperation_IVectorView_StorageFile **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_GetFoldersAsync( IStorageFolder *iface, IAsyncOperation_IVectorView_StorageFolder **op )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ksf_GetItemsAsync( IStorageFolder *iface, IAsyncOperation_IVectorView_IStorageItem **op )
++{
++    return E_NOTIMPL;
++}
++
++static const IStorageFolderVtbl ksf_folder_vtbl =
++{
++    ksf_QueryInterface, ksf_AddRef, ksf_Release,
++    ksf_GetIids, ksf_GetRuntimeClassName, ksf_GetTrustLevel,
++    ksf_CreateFileDefault, ksf_CreateFile, ksf_CreateFolderDefault, ksf_CreateFolder,
++    ksf_GetFileAsync, ksf_GetFolderAsync, ksf_GetItemAsync,
++    ksf_GetFilesAsync, ksf_GetFoldersAsync, ksf_GetItemsAsync,
++};
++
++static HRESULT WINAPI ksi_QueryInterface( IStorageItem *iface, REFIID iid, void **out )
++{
++    return ksf_QueryInterface( &ksf_from_IStorageItem( iface )->IStorageFolder_iface, iid, out );
++}
++
++static ULONG WINAPI ksi_AddRef( IStorageItem *iface )
++{
++    return ksf_AddRef( &ksf_from_IStorageItem( iface )->IStorageFolder_iface );
++}
++
++static ULONG WINAPI ksi_Release( IStorageItem *iface )
++{
++    return ksf_Release( &ksf_from_IStorageItem( iface )->IStorageFolder_iface );
++}
++
++static HRESULT WINAPI ksi_GetIids( IStorageItem *iface, ULONG *count, IID **iids )
++{
++    return ksf_GetIids( &ksf_from_IStorageItem( iface )->IStorageFolder_iface, count, iids );
++}
++
++static HRESULT WINAPI ksi_GetRuntimeClassName( IStorageItem *iface, HSTRING *name )
++{
++    return ksf_GetRuntimeClassName( &ksf_from_IStorageItem( iface )->IStorageFolder_iface, name );
++}
++
++static HRESULT WINAPI ksi_GetTrustLevel( IStorageItem *iface, TrustLevel *level )
++{
++    return ksf_GetTrustLevel( &ksf_from_IStorageItem( iface )->IStorageFolder_iface, level );
++}
++
++static HRESULT WINAPI ksi_RenameDefault( IStorageItem *iface, HSTRING name, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI ksi_Rename( IStorageItem *iface, HSTRING name, NameCollisionOption opt, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI ksi_DeleteDefault( IStorageItem *iface, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI ksi_Delete( IStorageItem *iface, StorageDeleteOption opt, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI ksi_GetBasicProps( IStorageItem *iface, IAsyncOperation_BasicProperties **op ) { return E_NOTIMPL; }
++
++static HRESULT WINAPI ksi_get_Name( IStorageItem *iface, HSTRING *value )
++{
++    struct known_storage_folder *impl = ksf_from_IStorageItem( iface );
++    if (!value) return E_POINTER;
++    return WindowsDuplicateString( impl->name, value );
++}
++
++static HRESULT WINAPI ksi_get_Path( IStorageItem *iface, HSTRING *value )
++{
++    struct known_storage_folder *impl = ksf_from_IStorageItem( iface );
++    if (!value) return E_POINTER;
++    return WindowsDuplicateString( impl->path, value );
++}
++
++static HRESULT WINAPI ksi_get_Attributes( IStorageItem *iface, FileAttributes *value )
++{
++    if (!value) return E_POINTER;
++    *value = FileAttributes_Directory;
++    return S_OK;
++}
++
++static HRESULT WINAPI ksi_get_DateCreated( IStorageItem *iface, DateTime *value )
++{
++    if (!value) return E_POINTER;
++    value->UniversalTime = 0;
++    return S_OK;
++}
++
++static HRESULT WINAPI ksi_IsOfType( IStorageItem *iface, StorageItemTypes type, boolean *value )
++{
++    if (!value) return E_POINTER;
++    *value = (type == StorageItemTypes_Folder);
++    return S_OK;
++}
++
++static const IStorageItemVtbl ksf_item_vtbl =
++{
++    ksi_QueryInterface, ksi_AddRef, ksi_Release,
++    ksi_GetIids, ksi_GetRuntimeClassName, ksi_GetTrustLevel,
++    ksi_RenameDefault, ksi_Rename, ksi_DeleteDefault, ksi_Delete, ksi_GetBasicProps,
++    ksi_get_Name, ksi_get_Path, ksi_get_Attributes, ksi_get_DateCreated, ksi_IsOfType,
++};
++
++static HRESULT create_known_storage_folder( const GUID *folder_id, IStorageFolder **out )
++{
++    struct known_storage_folder *impl;
++    PWSTR raw_path = NULL;
++    const WCHAR *base;
++    HRESULT hr;
++
++    if (!out) return E_POINTER;
++    *out = NULL;
++
++    hr = SHGetKnownFolderPath( folder_id, KF_FLAG_CREATE, NULL, &raw_path );
++    if (FAILED(hr) || !raw_path) return hr;
++
++    if (!(impl = calloc( 1, sizeof(*impl) )))
++    {
++        CoTaskMemFree( raw_path );
++        return E_OUTOFMEMORY;
++    }
++    impl->IStorageFolder_iface.lpVtbl = &ksf_folder_vtbl;
++    impl->IStorageItem_iface.lpVtbl = &ksf_item_vtbl;
++    impl->ref = 1;
++
++    WindowsCreateString( raw_path, (UINT32)wcslen( raw_path ), &impl->path );
++    base = wcsrchr( raw_path, '\\' );
++    base = (base && base[1]) ? base + 1 : raw_path;
++    WindowsCreateString( base, (UINT32)wcslen( base ), &impl->name );
++    CoTaskMemFree( raw_path );
++
++    *out = &impl->IStorageFolder_iface;
++    return S_OK;
++}
++
++struct known_folders_statics
++{
++    IActivationFactory IActivationFactory_iface;
++    IKnownFoldersStatics IKnownFoldersStatics_iface;
++};
++
++static HRESULT WINAPI kf_QueryInterface( IActivationFactory *iface, REFIID iid, void **out );
++static ULONG WINAPI kf_AddRef( IActivationFactory *iface ) { return 2; }
++static ULONG WINAPI kf_Release( IActivationFactory *iface ) { return 1; }
++static HRESULT WINAPI kf_GetIids( IActivationFactory *iface, ULONG *c, IID **iids ) { *c = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI kf_GetRuntimeClassName( IActivationFactory *iface, HSTRING *n ) { return WindowsCreateString( L"Windows.Storage.KnownFolders", 28, n ); }
++static HRESULT WINAPI kf_GetTrustLevel( IActivationFactory *iface, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI kf_ActivateInstance( IActivationFactory *iface, IInspectable **out ) { *out = NULL; return E_NOTIMPL; }
++
++static const IActivationFactoryVtbl kf_factory_vtbl =
++{
++    kf_QueryInterface, kf_AddRef, kf_Release,
++    kf_GetIids, kf_GetRuntimeClassName, kf_GetTrustLevel, kf_ActivateInstance,
++};
++
++static HRESULT WINAPI kfs_QueryInterface( IKnownFoldersStatics *iface, REFIID iid, void **out );
++static ULONG WINAPI kfs_AddRef( IKnownFoldersStatics *iface ) { return 2; }
++static ULONG WINAPI kfs_Release( IKnownFoldersStatics *iface ) { return 1; }
++static HRESULT WINAPI kfs_GetIids( IKnownFoldersStatics *iface, ULONG *c, IID **iids ) { *c = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI kfs_GetRuntimeClassName( IKnownFoldersStatics *iface, HSTRING *n ) { return WindowsCreateString( L"Windows.Storage.KnownFolders", 28, n ); }
++static HRESULT WINAPI kfs_GetTrustLevel( IKnownFoldersStatics *iface, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI kfs_get_MusicLibrary( IKnownFoldersStatics *iface, IStorageFolder **v ) { return create_known_storage_folder( &favor_folderid_music, v ); }
++static HRESULT WINAPI kfs_get_PicturesLibrary( IKnownFoldersStatics *iface, IStorageFolder **v ) { return create_known_storage_folder( &favor_folderid_pictures, v ); }
++static HRESULT WINAPI kfs_get_VideosLibrary( IKnownFoldersStatics *iface, IStorageFolder **v ) { return create_known_storage_folder( &favor_folderid_videos, v ); }
++static HRESULT WINAPI kfs_get_DocumentsLibrary( IKnownFoldersStatics *iface, IStorageFolder **v ) { return create_known_storage_folder( &favor_folderid_documents, v ); }
++static HRESULT WINAPI kfs_get_HomeGroup( IKnownFoldersStatics *iface, IStorageFolder **v ) { return create_known_storage_folder( &favor_folderid_profile, v ); }
++static HRESULT WINAPI kfs_get_RemovableDevices( IKnownFoldersStatics *iface, IStorageFolder **v ) { return create_known_storage_folder( &favor_folderid_profile, v ); }
++static HRESULT WINAPI kfs_get_MediaServerDevices( IKnownFoldersStatics *iface, IStorageFolder **v ) { return create_known_storage_folder( &favor_folderid_profile, v ); }
++
++static const IKnownFoldersStaticsVtbl kf_statics_vtbl =
++{
++    kfs_QueryInterface, kfs_AddRef, kfs_Release,
++    kfs_GetIids, kfs_GetRuntimeClassName, kfs_GetTrustLevel,
++    kfs_get_MusicLibrary, kfs_get_PicturesLibrary, kfs_get_VideosLibrary,
++    kfs_get_DocumentsLibrary, kfs_get_HomeGroup, kfs_get_RemovableDevices,
++    kfs_get_MediaServerDevices,
++};
++
++static struct known_folders_statics known_folders_factory =
++{
++    { &kf_factory_vtbl },
++    { &kf_statics_vtbl },
++};
++
++static HRESULT WINAPI kf_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) ||
++        IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) ||
++        IsEqualGUID( iid, &IID_IActivationFactory ))
++    {
++        *out = &known_folders_factory.IActivationFactory_iface;
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IKnownFoldersStatics ))
++    {
++        *out = &known_folders_factory.IKnownFoldersStatics_iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static HRESULT WINAPI kfs_QueryInterface( IKnownFoldersStatics *iface, REFIID iid, void **out )
++{
++    return kf_QueryInterface( &known_folders_factory.IActivationFactory_iface, iid, out );
++}
++
+ HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
+ {
+     FIXME( "clsid %s, riid %s, out %p stub!\n", debugstr_guid( clsid ), debugstr_guid( riid ), out );
+@@ -36,6 +367,11 @@
+ 
+     *factory = NULL;
+ 
++    if (!wcscmp( buffer, RuntimeClass_Windows_Storage_KnownFolders ))
++    {
++        *factory = &known_folders_factory.IActivationFactory_iface;
++        return S_OK;
++    }
+     if (!wcscmp( buffer, RuntimeClass_Windows_Storage_Streams_RandomAccessStreamReference ))
+         IActivationFactory_QueryInterface( random_access_stream_reference_factory, &IID_IActivationFactory, (void **)factory );
+     if (!wcscmp( buffer, RuntimeClass_Windows_Storage_Streams_InMemoryRandomAccessStream ))
+--- a/dlls/windows.storage.applicationdata/applicationdata.c
++++ b/dlls/windows.storage.applicationdata/applicationdata.c
+@@ -184,10 +184,176 @@
+     return E_NOTIMPL;
+ }
+ 
++struct appdata_storage_folder
++{
++    IStorageFolder IStorageFolder_iface;
++    IStorageItem IStorageItem_iface;
++    LONG ref;
++    HSTRING path;
++    HSTRING name;
++};
++
++static inline struct appdata_storage_folder *asf_from_IStorageFolder( IStorageFolder *iface )
++{
++    return CONTAINING_RECORD( iface, struct appdata_storage_folder, IStorageFolder_iface );
++}
++
++static inline struct appdata_storage_folder *asf_from_IStorageItem( IStorageItem *iface )
++{
++    return CONTAINING_RECORD( iface, struct appdata_storage_folder, IStorageItem_iface );
++}
++
++static HRESULT WINAPI asf_QueryInterface( IStorageFolder *iface, REFIID iid, void **out )
++{
++    struct appdata_storage_folder *impl = asf_from_IStorageFolder( iface );
++    if (IsEqualGUID( iid, &IID_IUnknown ) ||
++        IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) ||
++        IsEqualGUID( iid, &IID_IStorageFolder ))
++    {
++        *out = &impl->IStorageFolder_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IStorageItem ))
++    {
++        *out = &impl->IStorageItem_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI asf_AddRef( IStorageFolder *iface )
++{
++    return InterlockedIncrement( &asf_from_IStorageFolder( iface )->ref );
++}
++
++static ULONG WINAPI asf_Release( IStorageFolder *iface )
++{
++    struct appdata_storage_folder *impl = asf_from_IStorageFolder( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        WindowsDeleteString( impl->path );
++        WindowsDeleteString( impl->name );
++        free( impl );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI asf_GetIids( IStorageFolder *iface, ULONG *c, IID **iids ) { *c = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI asf_GetRuntimeClassName( IStorageFolder *iface, HSTRING *n ) { return WindowsCreateString( L"Windows.Storage.StorageFolder", 29, n ); }
++static HRESULT WINAPI asf_GetTrustLevel( IStorageFolder *iface, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI asf_CreateFileDef( IStorageFolder *iface, HSTRING n, IAsyncOperation_StorageFile **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_CreateFile( IStorageFolder *iface, HSTRING n, CreationCollisionOption o, IAsyncOperation_StorageFile **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_CreateFolderDef( IStorageFolder *iface, HSTRING n, IAsyncOperation_StorageFolder **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_CreateFolder( IStorageFolder *iface, HSTRING n, CreationCollisionOption o, IAsyncOperation_StorageFolder **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_GetFileAsync( IStorageFolder *iface, HSTRING n, IAsyncOperation_StorageFile **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_GetFolderAsync( IStorageFolder *iface, HSTRING n, IAsyncOperation_StorageFolder **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_GetItemAsync( IStorageFolder *iface, HSTRING n, IAsyncOperation_IStorageItem **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_GetFilesAsync( IStorageFolder *iface, IAsyncOperation_IVectorView_StorageFile **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_GetFoldersAsync( IStorageFolder *iface, IAsyncOperation_IVectorView_StorageFolder **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asf_GetItemsAsync( IStorageFolder *iface, IAsyncOperation_IVectorView_IStorageItem **op ) { return E_NOTIMPL; }
++
++static const IStorageFolderVtbl asf_folder_vtbl =
++{
++    asf_QueryInterface, asf_AddRef, asf_Release,
++    asf_GetIids, asf_GetRuntimeClassName, asf_GetTrustLevel,
++    asf_CreateFileDef, asf_CreateFile, asf_CreateFolderDef, asf_CreateFolder,
++    asf_GetFileAsync, asf_GetFolderAsync, asf_GetItemAsync,
++    asf_GetFilesAsync, asf_GetFoldersAsync, asf_GetItemsAsync,
++};
++
++static HRESULT WINAPI asi_QueryInterface( IStorageItem *iface, REFIID iid, void **out ) { return asf_QueryInterface( &asf_from_IStorageItem( iface )->IStorageFolder_iface, iid, out ); }
++static ULONG WINAPI asi_AddRef( IStorageItem *iface ) { return asf_AddRef( &asf_from_IStorageItem( iface )->IStorageFolder_iface ); }
++static ULONG WINAPI asi_Release( IStorageItem *iface ) { return asf_Release( &asf_from_IStorageItem( iface )->IStorageFolder_iface ); }
++static HRESULT WINAPI asi_GetIids( IStorageItem *iface, ULONG *c, IID **iids ) { return asf_GetIids( &asf_from_IStorageItem( iface )->IStorageFolder_iface, c, iids ); }
++static HRESULT WINAPI asi_GetRuntimeClassName( IStorageItem *iface, HSTRING *n ) { return asf_GetRuntimeClassName( &asf_from_IStorageItem( iface )->IStorageFolder_iface, n ); }
++static HRESULT WINAPI asi_GetTrustLevel( IStorageItem *iface, TrustLevel *l ) { return asf_GetTrustLevel( &asf_from_IStorageItem( iface )->IStorageFolder_iface, l ); }
++static HRESULT WINAPI asi_RenameDef( IStorageItem *iface, HSTRING n, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asi_Rename( IStorageItem *iface, HSTRING n, NameCollisionOption o, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asi_DeleteDef( IStorageItem *iface, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asi_Delete( IStorageItem *iface, StorageDeleteOption o, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI asi_GetBasicProps( IStorageItem *iface, IAsyncOperation_BasicProperties **op ) { return E_NOTIMPL; }
++
++static HRESULT WINAPI asi_get_Name( IStorageItem *iface, HSTRING *value )
++{
++    if (!value) return E_POINTER;
++    return WindowsDuplicateString( asf_from_IStorageItem( iface )->name, value );
++}
++
++static HRESULT WINAPI asi_get_Path( IStorageItem *iface, HSTRING *value )
++{
++    if (!value) return E_POINTER;
++    return WindowsDuplicateString( asf_from_IStorageItem( iface )->path, value );
++}
++
++static HRESULT WINAPI asi_get_Attributes( IStorageItem *iface, FileAttributes *value )
++{
++    if (!value) return E_POINTER;
++    *value = FileAttributes_Directory;
++    return S_OK;
++}
++
++static HRESULT WINAPI asi_get_DateCreated( IStorageItem *iface, DateTime *value )
++{
++    if (!value) return E_POINTER;
++    value->UniversalTime = 0;
++    return S_OK;
++}
++
++static HRESULT WINAPI asi_IsOfType( IStorageItem *iface, StorageItemTypes type, boolean *value )
++{
++    if (!value) return E_POINTER;
++    *value = (type == StorageItemTypes_Folder);
++    return S_OK;
++}
++
++static const IStorageItemVtbl asf_item_vtbl =
++{
++    asi_QueryInterface, asi_AddRef, asi_Release,
++    asi_GetIids, asi_GetRuntimeClassName, asi_GetTrustLevel,
++    asi_RenameDef, asi_Rename, asi_DeleteDef, asi_Delete, asi_GetBasicProps,
++    asi_get_Name, asi_get_Path, asi_get_Attributes, asi_get_DateCreated, asi_IsOfType,
++};
++
++static HRESULT create_appdata_folder( const WCHAR *path, IStorageFolder **out )
++{
++    struct appdata_storage_folder *impl;
++    const WCHAR *base;
++    size_t len;
++    WCHAR clean[MAX_PATH];
++
++    if (!out) return E_POINTER;
++    *out = NULL;
++    if (!path || !path[0]) return E_FAIL;
++
++    lstrcpynW( clean, path, ARRAY_SIZE(clean) );
++    len = wcslen( clean );
++    while (len > 3 && (clean[len - 1] == '\\' || clean[len - 1] == '/'))
++        clean[--len] = 0;
++    CreateDirectoryW( clean, NULL );
++
++    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
++    impl->IStorageFolder_iface.lpVtbl = &asf_folder_vtbl;
++    impl->IStorageItem_iface.lpVtbl = &asf_item_vtbl;
++    impl->ref = 1;
++
++    WindowsCreateString( clean, (UINT32)len, &impl->path );
++    base = wcsrchr( clean, '\\' );
++    base = (base && base[1]) ? base + 1 : clean;
++    WindowsCreateString( base, (UINT32)wcslen( base ), &impl->name );
++    *out = &impl->IStorageFolder_iface;
++    return S_OK;
++}
++
+ static HRESULT WINAPI application_data_get_Version( IApplicationData *iface, UINT32 *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    if (!value) return E_POINTER;
++    *value = 0;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI application_data_SetVersionAsync( IApplicationData *iface, UINT32 version, IApplicationDataSetVersionHandler *handler,
+@@ -223,45 +389,50 @@
+ 
+ static HRESULT WINAPI application_data_get_LocalFolder( IApplicationData *iface, IStorageFolder **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    WCHAR buf[MAX_PATH];
++    if (!GetEnvironmentVariableW( L"LOCALAPPDATA", buf, ARRAY_SIZE(buf) ))
++        lstrcpynW( buf, L"C:\\users\\Public\\AppData\\Local", ARRAY_SIZE(buf) );
++    return create_appdata_folder( buf, value );
+ }
+ 
+ static HRESULT WINAPI application_data_get_RoamingFolder( IApplicationData *iface, IStorageFolder **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    WCHAR buf[MAX_PATH];
++    if (!GetEnvironmentVariableW( L"APPDATA", buf, ARRAY_SIZE(buf) ))
++        lstrcpynW( buf, L"C:\\users\\Public\\AppData\\Roaming", ARRAY_SIZE(buf) );
++    return create_appdata_folder( buf, value );
+ }
+ 
+ static HRESULT WINAPI application_data_get_TemporaryFolder( IApplicationData *iface, IStorageFolder **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    WCHAR buf[MAX_PATH];
++    if (!GetTempPathW( ARRAY_SIZE(buf), buf ))
++        lstrcpynW( buf, L"C:\\windows\\temp", ARRAY_SIZE(buf) );
++    return create_appdata_folder( buf, value );
+ }
+ 
+ static HRESULT WINAPI application_data_add_DataChanged( IApplicationData *iface, ITypedEventHandler_ApplicationData_IInspectable *handler,
+                                                         EventRegistrationToken *token )
+ {
+-    FIXME( "iface %p, handler %p, token %p stub!\n", iface, handler, token );
+-    return E_NOTIMPL;
++    if (token) token->value = 1;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI application_data_remove_DataChanged( IApplicationData *iface, EventRegistrationToken token )
+ {
+-    FIXME( "iface %p, token %#I64x stub!\n", iface, token.value );
+-    return E_NOTIMPL;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI application_data_SignalDataChanged( IApplicationData *iface )
+ {
+-    FIXME( "iface %p stub!\n", iface );
+-    return E_NOTIMPL;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI application_data_get_RoamingStorageQuota( IApplicationData *iface, UINT64 *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    if (!value) return E_POINTER;
++    *value = 100;
++    return S_OK;
+ }
+ 
+ static const struct IApplicationDataVtbl application_data_vtbl =

@@ -1,0 +1,33 @@
+[package]
+name = "favor-exec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "favor-win"
+path = "src/main.rs"
+
+[dependencies]
+x11rb = { version = "0.13", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+thiserror.workspace = true
+serde.workspace = true
+clap.workspace = true
+favor-pe.workspace = true
+favor-authenticode.workspace = true
+favor-fileops.workspace = true
+favor-compat.workspace = true
+favor-sysroot.workspace = true
+favor-volumed.workspace = true
+favor-place = { path = "../favor-place" }
+favor-config.workspace = true
+favor-nt.workspace = true
+favor-sys.workspace = true
+libc.workspace = true
+serde_json = "1"
+toml.workspace = true
+slint = { workspace = true, features = ["renderer-software"] }
+
+[dev-dependencies]
+tempfile.workspace = true

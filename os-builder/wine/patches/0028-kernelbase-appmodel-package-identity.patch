@@ -1,0 +1,774 @@
+FavorOS: implement AppModel package identity and Win11 dynamic package dependencies
+
+Resolves current process PackageFullName/FamilyName/Path/Id/Info from
+FAVOR_PACKAGE_FULL_NAME or WindowsApps/.favor-package.ini, implements
+GetPackagesByPackageFamily, GetPackagePathByFullName, Open/Close/GetPackageInfo,
+and Windows 11 TryCreatePackageDependency / AddPackageDependency (wiring
+framework package directories into AddDllDirectory).
+
+--- a/dlls/kernelbase/version.c
++++ b/dlls/kernelbase/version.c
+@@ -1555,13 +1555,198 @@
+     return APPMODEL_ERROR_NO_APPLICATION;
+ }
+ 
++typedef struct FAVOR_PACKAGE_INFO
++{
++    UINT32 reserved;
++    UINT32 flags;
++    WCHAR *path;
++    WCHAR *packageFullName;
++    WCHAR *packageFamilyName;
++    PACKAGE_ID packageId;
++} FAVOR_PACKAGE_INFO;
++
++static BOOL favor_derive_family_from_full( const WCHAR *full, WCHAR *family, size_t family_cap )
++{
++    const WCHAR *first_u, *last_u;
++    size_t name_len, pub_len;
++
++    if (!full || !full[0]) return FALSE;
++    first_u = wcschr( full, '_' );
++    last_u = wcsrchr( full, '_' );
++    if (!first_u || !last_u || first_u == last_u) return FALSE;
++    name_len = (size_t)(first_u - full);
++    pub_len = wcslen( last_u + 1 );
++    if (!name_len || !pub_len || name_len + 1 + pub_len + 1 > family_cap) return FALSE;
++
++    memcpy( family, full, name_len * sizeof(WCHAR) );
++    family[name_len] = '_';
++    memcpy( family + name_len + 1, last_u + 1, (pub_len + 1) * sizeof(WCHAR) );
++    return TRUE;
++}
++
++static BOOL favor_read_ini_key( const WCHAR *ini_path, const char *key, WCHAR *out, size_t out_cap )
++{
++    HANDLE h;
++    char buf[4096];
++    DWORD read = 0;
++    size_t klen = strlen( key );
++    char *p, *end;
++
++    h = CreateFileW( ini_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
++                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
++    if (h == INVALID_HANDLE_VALUE) return FALSE;
++    if (!ReadFile( h, buf, sizeof(buf) - 1, &read, NULL ) || !read)
++    {
++        CloseHandle( h );
++        return FALSE;
++    }
++    CloseHandle( h );
++    buf[read] = 0;
++
++    p = buf;
++    while (*p)
++    {
++        char *nl = strchr( p, '\n' );
++        size_t line_len = nl ? (size_t)(nl - p) : strlen( p );
++        while (line_len && (p[line_len - 1] == '\r' || p[line_len - 1] == ' ' || p[line_len - 1] == '\t'))
++            line_len--;
++        if (line_len > klen && !memcmp( p, key, klen ) && p[klen] == '=')
++        {
++            const char *val = p + klen + 1;
++            int wlen = MultiByteToWideChar( CP_UTF8, 0, val, (int)(line_len - klen - 1), out, (int)out_cap - 1 );
++            if (wlen > 0)
++            {
++                out[wlen] = 0;
++                return TRUE;
++            }
++            return FALSE;
++        }
++        end = nl ? nl + 1 : p + strlen( p );
++        p = end;
++    }
++    return FALSE;
++}
++
++static BOOL favor_resolve_current_package( WCHAR *full_out, size_t full_cap,
++                                           WCHAR *family_out, size_t family_cap,
++                                           WCHAR *path_out, size_t path_cap )
++{
++    WCHAR env_full[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
++    WCHAR exe_path[MAX_PATH];
++    WCHAR dir[MAX_PATH];
++    WCHAR ini[MAX_PATH];
++    DWORD len;
++    int depth;
++
++    len = GetEnvironmentVariableW( L"FAVOR_PACKAGE_FULL_NAME", env_full, ARRAYSIZE(env_full) );
++    if (len > 0 && len < ARRAYSIZE(env_full))
++    {
++        if (full_out) lstrcpynW( full_out, env_full, (int)full_cap );
++        if (family_out)
++        {
++            if (!favor_derive_family_from_full( env_full, family_out, family_cap ))
++                lstrcpynW( family_out, env_full, (int)family_cap );
++        }
++        if (path_out)
++            swprintf( path_out, path_cap, L"C:\\Program Files\\WindowsApps\\%s", env_full );
++        return TRUE;
++    }
++
++    if (!GetModuleFileNameW( NULL, exe_path, ARRAYSIZE(exe_path) ))
++        return FALSE;
++
++    lstrcpynW( dir, exe_path, ARRAYSIZE(dir) );
++    for (depth = 0; depth < 6; depth++)
++    {
++        WCHAR *slash = wcsrchr( dir, '\\' );
++        if (!slash) break;
++        *slash = 0;
++        swprintf( ini, ARRAYSIZE(ini), L"%s\\.favor-package.ini", dir );
++        if (GetFileAttributesW( ini ) != INVALID_FILE_ATTRIBUTES)
++        {
++            WCHAR fn[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
++            if (favor_read_ini_key( ini, "FullName", fn, ARRAYSIZE(fn) ))
++            {
++                if (full_out) lstrcpynW( full_out, fn, (int)full_cap );
++                if (family_out)
++                {
++                    if (!favor_read_ini_key( ini, "FamilyName", family_out, family_cap ))
++                        favor_derive_family_from_full( fn, family_out, family_cap );
++                }
++                if (path_out) lstrcpynW( path_out, dir, (int)path_cap );
++                return TRUE;
++            }
++        }
++    }
++
++    /* Fallback: match ...\WindowsApps\<PackageFullName>\... directly from executable path. */
++    {
++        const WCHAR *marker = L"\\WindowsApps\\";
++        const WCHAR *p = exe_path;
++        size_t mlen = wcslen( marker );
++        while (*p)
++        {
++            if (!wcsnicmp( p, marker, mlen ))
++            {
++                const WCHAR *pkg_start = p + mlen;
++                const WCHAR *pkg_end = wcschr( pkg_start, '\\' );
++                size_t plen = pkg_end ? (size_t)(pkg_end - pkg_start) : wcslen( pkg_start );
++                if (plen >= 3 && plen < ARRAYSIZE(env_full))
++                {
++                    memcpy( env_full, pkg_start, plen * sizeof(WCHAR) );
++                    env_full[plen] = 0;
++                    if (full_out) lstrcpynW( full_out, env_full, (int)full_cap );
++                    if (family_out)
++                    {
++                        if (!favor_derive_family_from_full( env_full, family_out, family_cap ))
++                            lstrcpynW( family_out, env_full, (int)family_cap );
++                    }
++                    if (path_out)
++                    {
++                        size_t prefix_len = (size_t)(pkg_start - exe_path) + plen;
++                        if (prefix_len + 1 <= path_cap)
++                        {
++                            memcpy( path_out, exe_path, prefix_len * sizeof(WCHAR) );
++                            path_out[prefix_len] = 0;
++                        }
++                    }
++                    return TRUE;
++                }
++            }
++            p++;
++        }
++    }
++    return FALSE;
++}
++
++static LONG favor_copy_appmodel_str( const WCHAR *src, UINT32 *length, WCHAR *dst )
++{
++    UINT32 needed;
++
++    if (!length) return ERROR_INVALID_PARAMETER;
++    needed = (UINT32)wcslen( src ) + 1;
++    if (!dst || *length < needed)
++    {
++        *length = needed;
++        return ERROR_INSUFFICIENT_BUFFER;
++    }
++    memcpy( dst, src, needed * sizeof(WCHAR) );
++    *length = needed;
++    return ERROR_SUCCESS;
++}
++
+ /***********************************************************************
+  *         GetCurrentPackageFamilyName   (kernelbase.@)
+  */
+ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetCurrentPackageFamilyName( UINT32 *length, WCHAR *name )
+ {
+-    FIXME( "(%p %p): stub\n", length, name );
+-    return APPMODEL_ERROR_NO_PACKAGE;
++    WCHAR family[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
++
++    TRACE( "(%p %p)\n", length, name );
++    if (!length) return ERROR_INVALID_PARAMETER;
++    if (!favor_resolve_current_package( NULL, 0, family, ARRAYSIZE(family), NULL, 0 ))
++        return APPMODEL_ERROR_NO_PACKAGE;
++    return favor_copy_appmodel_str( family, length, name );
+ }
+ 
+ 
+@@ -1570,8 +1755,13 @@
+  */
+ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetCurrentPackageFullName( UINT32 *length, WCHAR *name )
+ {
+-    FIXME( "(%p %p): stub\n", length, name );
+-    return APPMODEL_ERROR_NO_PACKAGE;
++    WCHAR full[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
++
++    TRACE( "(%p %p)\n", length, name );
++    if (!length) return ERROR_INVALID_PARAMETER;
++    if (!favor_resolve_current_package( full, ARRAYSIZE(full), NULL, 0, NULL, 0 ))
++        return APPMODEL_ERROR_NO_PACKAGE;
++    return favor_copy_appmodel_str( full, length, name );
+ }
+ 
+ 
+@@ -1580,8 +1770,67 @@
+  */
+ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetCurrentPackageId( UINT32 *len, BYTE *buffer )
+ {
+-    FIXME( "(%p %p): stub\n", len, buffer );
+-    return APPMODEL_ERROR_NO_PACKAGE;
++    WCHAR full[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
++
++    TRACE( "(%p %p)\n", len, buffer );
++    if (!len) return ERROR_INVALID_PARAMETER;
++    if (!favor_resolve_current_package( full, ARRAYSIZE(full), NULL, 0, NULL, 0 ))
++        return APPMODEL_ERROR_NO_PACKAGE;
++    return PackageIdFromFullName( full, 0, len, buffer );
++}
++
++static LONG favor_build_package_info( const WCHAR *full, const WCHAR *path,
++                                      UINT32 *buffer_size, BYTE *buffer, UINT32 *count )
++{
++    WCHAR family[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
++    UINT32 id_size = 0;
++    LONG err;
++    size_t path_bytes, full_bytes, family_bytes, total;
++
++    if (!buffer_size) return ERROR_INVALID_PARAMETER;
++    if (!favor_derive_family_from_full( full, family, ARRAYSIZE(family) ))
++        lstrcpynW( family, full, ARRAYSIZE(family) );
++
++    err = PackageIdFromFullName( full, 0, &id_size, NULL );
++    if (err != ERROR_INSUFFICIENT_BUFFER && err != ERROR_SUCCESS)
++        return err;
++
++    path_bytes = (wcslen( path ) + 1) * sizeof(WCHAR);
++    full_bytes = (wcslen( full ) + 1) * sizeof(WCHAR);
++    family_bytes = (wcslen( family ) + 1) * sizeof(WCHAR);
++    total = sizeof(FAVOR_PACKAGE_INFO) + id_size + path_bytes + full_bytes + family_bytes;
++
++    if (count) *count = 1;
++    if (!buffer || *buffer_size < total)
++    {
++        *buffer_size = (UINT32)total;
++        return ERROR_INSUFFICIENT_BUFFER;
++    }
++
++    memset( buffer, 0, total );
++    {
++        FAVOR_PACKAGE_INFO *info = (FAVOR_PACKAGE_INFO *)buffer;
++        BYTE *cursor = buffer + sizeof(FAVOR_PACKAGE_INFO);
++        BYTE *id_buf = cursor;
++        UINT32 actual_id_size = id_size;
++
++        if (PackageIdFromFullName( full, 0, &actual_id_size, id_buf ) == ERROR_SUCCESS)
++            info->packageId = *(PACKAGE_ID *)id_buf;
++        cursor += id_size;
++
++        info->path = (WCHAR *)cursor;
++        memcpy( cursor, path, path_bytes );
++        cursor += path_bytes;
++
++        info->packageFullName = (WCHAR *)cursor;
++        memcpy( cursor, full, full_bytes );
++        cursor += full_bytes;
++
++        info->packageFamilyName = (WCHAR *)cursor;
++        memcpy( cursor, family, family_bytes );
++    }
++    *buffer_size = (UINT32)total;
++    return ERROR_SUCCESS;
+ }
+ 
+ /***********************************************************************
+@@ -1589,8 +1838,13 @@
+  */
+ LONG WINAPI GetCurrentPackageInfo( const UINT32 flags, UINT32 *buffer_size, BYTE *buffer, UINT32 *count )
+ {
+-    FIXME( "(%#x %p %p %p): stub\n", flags, buffer_size, buffer, count );
+-    return APPMODEL_ERROR_NO_PACKAGE;
++    WCHAR full[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
++    WCHAR path[MAX_PATH];
++
++    TRACE( "(%#x %p %p %p)\n", flags, buffer_size, buffer, count );
++    if (!favor_resolve_current_package( full, ARRAYSIZE(full), NULL, 0, path, ARRAYSIZE(path) ))
++        return APPMODEL_ERROR_NO_PACKAGE;
++    return favor_build_package_info( full, path, buffer_size, buffer, count );
+ }
+ 
+ /***********************************************************************
+@@ -1598,8 +1852,13 @@
+  */
+ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetCurrentPackagePath( UINT32 *length, WCHAR *path )
+ {
+-    FIXME( "(%p %p): stub\n", length, path );
+-    return APPMODEL_ERROR_NO_PACKAGE;
++    WCHAR pkg_path[MAX_PATH];
++
++    TRACE( "(%p %p)\n", length, path );
++    if (!length) return ERROR_INVALID_PARAMETER;
++    if (!favor_resolve_current_package( NULL, 0, NULL, 0, pkg_path, ARRAYSIZE(pkg_path) ))
++        return APPMODEL_ERROR_NO_PACKAGE;
++    return favor_copy_appmodel_str( pkg_path, length, path );
+ }
+ 
+ 
+@@ -1608,7 +1867,9 @@
+  */
+ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetPackageFullName( HANDLE process, UINT32 *length, WCHAR *name )
+ {
+-    FIXME( "(%p %p %p): stub\n", process, length, name );
++    TRACE( "(%p %p %p)\n", process, length, name );
++    if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
++        return GetCurrentPackageFullName( length, name );
+     return APPMODEL_ERROR_NO_PACKAGE;
+ }
+ 
+@@ -1618,7 +1879,9 @@
+  */
+ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetPackageFamilyName( HANDLE process, UINT32 *length, WCHAR *name )
+ {
+-    FIXME( "(%p %p %p): stub\n", process, length, name );
++    TRACE( "(%p %p %p)\n", process, length, name );
++    if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
++        return GetCurrentPackageFamilyName( length, name );
+     return APPMODEL_ERROR_NO_PACKAGE;
+ }
+ 
+@@ -1628,13 +1891,80 @@
+ LONG WINAPI DECLSPEC_HOTPATCH GetPackagesByPackageFamily(const WCHAR *family_name, UINT32 *count,
+                                                          WCHAR *full_names, UINT32 *buffer_len, WCHAR *buffer)
+ {
+-    FIXME( "(%s %p %p %p %p): stub\n", debugstr_w(family_name), count, full_names, buffer_len, buffer );
++    WIN32_FIND_DATAW fd;
++    HANDLE hfind;
++    UINT32 found = 0;
++    UINT32 total_chars = 0;
++    WCHAR **ptrs = (WCHAR **)full_names;
+ 
+-    if (!count || !buffer_len)
++    TRACE( "(%s %p %p %p %p)\n", debugstr_w(family_name), count, full_names, buffer_len, buffer );
++
++    if (!family_name || !count || !buffer_len)
+         return ERROR_INVALID_PARAMETER;
+ 
+-    *count = 0;
+-    *buffer_len = 0;
++    hfind = FindFirstFileW( L"C:\\Program Files\\WindowsApps\\*", &fd );
++    if (hfind == INVALID_HANDLE_VALUE)
++    {
++        *count = 0;
++        *buffer_len = 0;
++        return ERROR_SUCCESS;
++    }
++
++    /* Pass 1: count matches and total WCHAR length */
++    do
++    {
++        WCHAR derived[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
++        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
++        if (fd.cFileName[0] == '.') continue;
++        if (favor_derive_family_from_full( fd.cFileName, derived, ARRAYSIZE(derived) ) &&
++            !wcsicmp( derived, family_name ))
++        {
++            found++;
++            total_chars += (UINT32)wcslen( fd.cFileName ) + 1;
++        }
++    } while (FindNextFileW( hfind, &fd ));
++    FindClose( hfind );
++
++    if (!found)
++    {
++        *count = 0;
++        *buffer_len = 0;
++        return ERROR_SUCCESS;
++    }
++
++    if (!ptrs || !buffer || *count < found || *buffer_len < total_chars)
++    {
++        *count = found;
++        *buffer_len = total_chars;
++        return ERROR_INSUFFICIENT_BUFFER;
++    }
++
++    /* Pass 2: populate output arrays */
++    found = 0;
++    total_chars = 0;
++    hfind = FindFirstFileW( L"C:\\Program Files\\WindowsApps\\*", &fd );
++    if (hfind != INVALID_HANDLE_VALUE)
++    {
++        do
++        {
++            WCHAR derived[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
++            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
++            if (fd.cFileName[0] == '.') continue;
++            if (favor_derive_family_from_full( fd.cFileName, derived, ARRAYSIZE(derived) ) &&
++                !wcsicmp( derived, family_name ))
++            {
++                UINT32 len = (UINT32)wcslen( fd.cFileName ) + 1;
++                ptrs[found] = buffer + total_chars;
++                memcpy( buffer + total_chars, fd.cFileName, len * sizeof(WCHAR) );
++                total_chars += len;
++                found++;
++            }
++        } while (FindNextFileW( hfind, &fd ));
++        FindClose( hfind );
++    }
++
++    *count = found;
++    *buffer_len = total_chars;
+     return ERROR_SUCCESS;
+ }
+ 
+@@ -1643,12 +1973,278 @@
+  */
+ LONG WINAPI GetPackagePathByFullName(const WCHAR *name, UINT32 *len, WCHAR *path)
+ {
++    WCHAR candidate[MAX_PATH];
++    DWORD attrs;
++
+     if (!len || !name)
+         return ERROR_INVALID_PARAMETER;
+ 
+-    FIXME( "(%s %p %p): stub\n", debugstr_w(name), len, path );
++    TRACE( "(%s %p %p)\n", debugstr_w(name), len, path );
+ 
+-    return APPMODEL_ERROR_NO_PACKAGE;
++    swprintf( candidate, ARRAYSIZE(candidate), L"C:\\Program Files\\WindowsApps\\%s", name );
++    attrs = GetFileAttributesW( candidate );
++    if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY))
++        return ERROR_NOT_FOUND;
++
++    return favor_copy_appmodel_str( candidate, len, path );
++}
++
++struct favor_pkg_info_handle
++{
++    WCHAR full_name[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
++    WCHAR path[MAX_PATH];
++};
++
++/***********************************************************************
++ *         OpenPackageInfoByFullName   (kernelbase.@)
++ */
++LONG WINAPI OpenPackageInfoByFullName( const WCHAR *full_name, const UINT32 reserved, void **pkg_info_ref )
++{
++    struct favor_pkg_info_handle *h;
++    UINT32 plen = MAX_PATH;
++    LONG err;
++
++    TRACE( "(%s, %u, %p)\n", debugstr_w(full_name), reserved, pkg_info_ref );
++    if (!full_name || !pkg_info_ref || reserved) return ERROR_INVALID_PARAMETER;
++    if (!(h = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*h) ))) return ERROR_OUTOFMEMORY;
++
++    err = GetPackagePathByFullName( full_name, &plen, h->path );
++    if (err != ERROR_SUCCESS)
++    {
++        HeapFree( GetProcessHeap(), 0, h );
++        return err;
++    }
++    lstrcpynW( h->full_name, full_name, ARRAYSIZE(h->full_name) );
++    *pkg_info_ref = h;
++    return ERROR_SUCCESS;
++}
++
++/***********************************************************************
++ *         ClosePackageInfo   (kernelbase.@)
++ */
++LONG WINAPI ClosePackageInfo( void *pkg_info_ref )
++{
++    if (!pkg_info_ref) return ERROR_INVALID_PARAMETER;
++    HeapFree( GetProcessHeap(), 0, pkg_info_ref );
++    return ERROR_SUCCESS;
++}
++
++/***********************************************************************
++ *         GetPackageInfo   (kernelbase.@)
++ */
++LONG WINAPI GetPackageInfo( void *pkg_info_ref, const UINT32 flags, UINT32 *buffer_len, BYTE *buffer, UINT32 *count )
++{
++    struct favor_pkg_info_handle *h = (struct favor_pkg_info_handle *)pkg_info_ref;
++    if (!h) return ERROR_INVALID_PARAMETER;
++    return favor_build_package_info( h->full_name, h->path, buffer_len, buffer, count );
++}
++
++/* ==================== Windows 11 Dynamic Package Dependencies ==================== */
++
++struct favor_pkg_dep
++{
++    struct favor_pkg_dep *next;
++    WCHAR dep_id[64];
++    WCHAR full_name[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
++    WCHAR path[MAX_PATH];
++};
++
++struct favor_pkg_dep_ctx
++{
++    DLL_DIRECTORY_COOKIE cookie;
++};
++
++static CRITICAL_SECTION favor_dep_cs;
++static CRITICAL_SECTION_DEBUG favor_dep_cs_debug =
++{
++    0, 0, &favor_dep_cs,
++    { &favor_dep_cs_debug.ProcessLocksList, &favor_dep_cs_debug.ProcessLocksList },
++    0, 0, { (DWORD_PTR)(__FILE__ ": favor_dep_cs") }
++};
++static CRITICAL_SECTION favor_dep_cs = { &favor_dep_cs_debug, -1, 0, 0, 0, 0 };
++static struct favor_pkg_dep *favor_dep_list;
++static LONG favor_dep_seq;
++
++/***********************************************************************
++ *         TryCreatePackageDependency   (kernelbase.@)
++ */
++HRESULT WINAPI TryCreatePackageDependency( PSID user, const WCHAR *family_name, PACKAGE_VERSION min_version,
++                                           UINT32 arch, UINT32 lifetime_kind, const WCHAR *lifetime_artifact,
++                                           UINT32 options, WCHAR **dep_id )
++{
++    UINT32 count = 0, buf_len = 0;
++    WCHAR **ptrs = NULL;
++    WCHAR *names_buf = NULL;
++    struct favor_pkg_dep *dep;
++    LONG err;
++    WCHAR *out_id;
++    LONG seq;
++
++    TRACE( "(%p, %s, %#I64x, %#x, %u, %s, %#x, %p)\n", user, debugstr_w(family_name),
++           min_version.Version, arch, lifetime_kind, debugstr_w(lifetime_artifact), options, dep_id );
++
++    if (!family_name || !dep_id) return E_INVALIDARG;
++    *dep_id = NULL;
++
++    err = GetPackagesByPackageFamily( family_name, &count, NULL, &buf_len, NULL );
++    if (err != ERROR_INSUFFICIENT_BUFFER || !count)
++        return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
++
++    ptrs = HeapAlloc( GetProcessHeap(), 0, count * sizeof(WCHAR *) );
++    names_buf = HeapAlloc( GetProcessHeap(), 0, buf_len * sizeof(WCHAR) );
++    if (!ptrs || !names_buf)
++    {
++        HeapFree( GetProcessHeap(), 0, ptrs );
++        HeapFree( GetProcessHeap(), 0, names_buf );
++        return E_OUTOFMEMORY;
++    }
++
++    err = GetPackagesByPackageFamily( family_name, &count, (WCHAR *)ptrs, &buf_len, names_buf );
++    if (err != ERROR_SUCCESS || !count)
++    {
++        HeapFree( GetProcessHeap(), 0, ptrs );
++        HeapFree( GetProcessHeap(), 0, names_buf );
++        return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
++    }
++
++    dep = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*dep) );
++    if (!dep)
++    {
++        HeapFree( GetProcessHeap(), 0, ptrs );
++        HeapFree( GetProcessHeap(), 0, names_buf );
++        return E_OUTOFMEMORY;
++    }
++
++    seq = InterlockedIncrement( &favor_dep_seq );
++    swprintf( dep->dep_id, ARRAYSIZE(dep->dep_id), L"FavorPkgDep-%ld", seq );
++    lstrcpynW( dep->full_name, ptrs[0], ARRAYSIZE(dep->full_name) );
++    swprintf( dep->path, ARRAYSIZE(dep->path), L"C:\\Program Files\\WindowsApps\\%s", dep->full_name );
++
++    HeapFree( GetProcessHeap(), 0, ptrs );
++    HeapFree( GetProcessHeap(), 0, names_buf );
++
++    out_id = HeapAlloc( GetProcessHeap(), 0, (wcslen( dep->dep_id ) + 1) * sizeof(WCHAR) );
++    if (!out_id)
++    {
++        HeapFree( GetProcessHeap(), 0, dep );
++        return E_OUTOFMEMORY;
++    }
++    wcscpy( out_id, dep->dep_id );
++
++    RtlEnterCriticalSection( &favor_dep_cs );
++    dep->next = favor_dep_list;
++    favor_dep_list = dep;
++    RtlLeaveCriticalSection( &favor_dep_cs );
++
++    *dep_id = out_id;
++    return S_OK;
++}
++
++/***********************************************************************
++ *         AddPackageDependency   (kernelbase.@)
++ */
++HRESULT WINAPI AddPackageDependency( const WCHAR *dep_id, INT32 rank, UINT32 options,
++                                     void **ctx_out, WCHAR **full_name_out )
++{
++    struct favor_pkg_dep *cur;
++    struct favor_pkg_dep_ctx *ctx;
++    WCHAR path[MAX_PATH] = {0};
++    WCHAR full[PACKAGE_FULL_NAME_MAX_LENGTH + 1] = {0};
++    BOOL found = FALSE;
++
++    TRACE( "(%s, %d, %#x, %p, %p)\n", debugstr_w(dep_id), rank, options, ctx_out, full_name_out );
++    if (!dep_id || !ctx_out) return E_INVALIDARG;
++    *ctx_out = NULL;
++    if (full_name_out) *full_name_out = NULL;
++
++    RtlEnterCriticalSection( &favor_dep_cs );
++    for (cur = favor_dep_list; cur; cur = cur->next)
++    {
++        if (!wcsicmp( cur->dep_id, dep_id ))
++        {
++            lstrcpynW( path, cur->path, ARRAYSIZE(path) );
++            lstrcpynW( full, cur->full_name, ARRAYSIZE(full) );
++            found = TRUE;
++            break;
++        }
++    }
++    RtlLeaveCriticalSection( &favor_dep_cs );
++
++    if (!found) return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
++
++    ctx = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*ctx) );
++    if (!ctx) return E_OUTOFMEMORY;
++    ctx->cookie = AddDllDirectory( path );
++
++    if (full_name_out)
++    {
++        WCHAR *copy = HeapAlloc( GetProcessHeap(), 0, (wcslen( full ) + 1) * sizeof(WCHAR) );
++        if (copy)
++        {
++            wcscpy( copy, full );
++            *full_name_out = copy;
++        }
++    }
++    *ctx_out = ctx;
++    return S_OK;
++}
++
++/***********************************************************************
++ *         RemovePackageDependency   (kernelbase.@)
++ */
++HRESULT WINAPI RemovePackageDependency( void *ctx_ptr )
++{
++    struct favor_pkg_dep_ctx *ctx = (struct favor_pkg_dep_ctx *)ctx_ptr;
++    if (!ctx) return E_INVALIDARG;
++    if (ctx->cookie) RemoveDllDirectory( ctx->cookie );
++    HeapFree( GetProcessHeap(), 0, ctx );
++    return S_OK;
++}
++
++/***********************************************************************
++ *         DeletePackageDependency   (kernelbase.@)
++ */
++HRESULT WINAPI DeletePackageDependency( const WCHAR *dep_id )
++{
++    struct favor_pkg_dep **pp;
++    if (!dep_id) return E_INVALIDARG;
++    RtlEnterCriticalSection( &favor_dep_cs );
++    for (pp = &favor_dep_list; *pp; pp = &(*pp)->next)
++    {
++        if (!wcsicmp( (*pp)->dep_id, dep_id ))
++        {
++            struct favor_pkg_dep *del = *pp;
++            *pp = del->next;
++            HeapFree( GetProcessHeap(), 0, del );
++            break;
++        }
++    }
++    RtlLeaveCriticalSection( &favor_dep_cs );
++    return S_OK;
++}
++
++/***********************************************************************
++ *         GetResolvedPackageFullNameForPackageDependency   (kernelbase.@)
++ */
++HRESULT WINAPI GetResolvedPackageFullNameForPackageDependency( const WCHAR *dep_id, WCHAR **full_name_out )
++{
++    struct favor_pkg_dep *cur;
++    if (!dep_id || !full_name_out) return E_INVALIDARG;
++    *full_name_out = NULL;
++    RtlEnterCriticalSection( &favor_dep_cs );
++    for (cur = favor_dep_list; cur; cur = cur->next)
++    {
++        if (!wcsicmp( cur->dep_id, dep_id ))
++        {
++            WCHAR *copy = HeapAlloc( GetProcessHeap(), 0, (wcslen( cur->full_name ) + 1) * sizeof(WCHAR) );
++            if (copy) wcscpy( copy, cur->full_name );
++            *full_name_out = copy;
++            RtlLeaveCriticalSection( &favor_dep_cs );
++            return copy ? S_OK : E_OUTOFMEMORY;
++        }
++    }
++    RtlLeaveCriticalSection( &favor_dep_cs );
++    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+ }
+ 
+ static const struct
+--- a/dlls/kernelbase/kernelbase.spec
++++ b/dlls/kernelbase/kernelbase.spec
+@@ -138,7 +138,7 @@
+ @ stdcall ClearCommError(long ptr ptr)
+ # @ stub CloseGlobalizationUserSettingsKey
+ @ stdcall CloseHandle(long)
+-# @ stub ClosePackageInfo
++@ stdcall ClosePackageInfo(ptr)
+ # @ stub ClosePrivateNamespace
+ @ stdcall ClosePseudoConsole(ptr)
+ # @ stub CloseState
+@@ -634,7 +634,7 @@
+ @ stdcall GetPackageFullName(long ptr ptr)
+ # @ stub GetPackageFullNameFromToken
+ # @ stub GetPackageId
+-# @ stub GetPackageInfo
++@ stdcall GetPackageInfo(ptr long ptr ptr ptr)
+ # @ stub GetPackageInstallTime
+ # @ stub GetPackageOSMaxVersionTested
+ # @ stub GetPackagePath
+@@ -1031,7 +1031,7 @@
+ @ stdcall OpenFileMappingW(long long wstr)
+ # @ stub OpenGlobalizationUserSettingsKey
+ @ stdcall OpenMutexW(long long wstr)
+-# @ stub OpenPackageInfoByFullName
++@ stdcall OpenPackageInfoByFullName(wstr long ptr)
+ # @ stub OpenPackageInfoByFullNameForUser
+ # @ stub OpenPrivateNamespaceW
+ @ stdcall OpenProcess(long long long)
+@@ -1828,5 +1828,10 @@
+ @ stdcall lstrlen(str) KERNELBASE_lstrlenA
+ @ stdcall lstrlenA(str) KERNELBASE_lstrlenA
+ @ stdcall lstrlenW(wstr) KERNELBASE_lstrlenW
++@ stdcall TryCreatePackageDependency(ptr wstr int64 long long wstr long ptr)
++@ stdcall AddPackageDependency(wstr long long ptr ptr)
++@ stdcall RemovePackageDependency(ptr)
++@ stdcall DeletePackageDependency(wstr)
++@ stdcall GetResolvedPackageFullNameForPackageDependency(wstr ptr)
+ # @ stub time
+ # @ stub wprintf
+--- a/dlls/kernel32/kernel32.spec
++++ b/dlls/kernel32/kernel32.spec
+@@ -785,6 +785,14 @@
+ @ stdcall GetPackageFullName(long ptr ptr) kernelbase.GetPackageFullName
+ @ stdcall GetPackagesByPackageFamily(wstr ptr ptr ptr ptr) kernelbase.GetPackagesByPackageFamily
+ @ stdcall GetPackagePathByFullName(wstr ptr wstr) kernelbase.GetPackagePathByFullName
++@ stdcall OpenPackageInfoByFullName(wstr long ptr) kernelbase.OpenPackageInfoByFullName
++@ stdcall ClosePackageInfo(ptr) kernelbase.ClosePackageInfo
++@ stdcall GetPackageInfo(ptr long ptr ptr ptr) kernelbase.GetPackageInfo
++@ stdcall TryCreatePackageDependency(ptr wstr int64 long long wstr long ptr) kernelbase.TryCreatePackageDependency
++@ stdcall AddPackageDependency(wstr long long ptr ptr) kernelbase.AddPackageDependency
++@ stdcall RemovePackageDependency(ptr) kernelbase.RemovePackageDependency
++@ stdcall DeletePackageDependency(wstr) kernelbase.DeletePackageDependency
++@ stdcall GetResolvedPackageFullNameForPackageDependency(wstr ptr) kernelbase.GetResolvedPackageFullNameForPackageDependency
+ @ stdcall -import GetPhysicallyInstalledSystemMemory(ptr)
+ @ stdcall -import GetPriorityClass(long)
+ @ stdcall GetPrivateProfileIntA(str str long str)

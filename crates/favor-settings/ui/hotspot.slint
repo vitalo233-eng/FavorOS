@@ -1,0 +1,358 @@
+// Settings → Network: sharing the internet of this computer over Wi-Fi.
+// Filled from `src/hotspot.rs`; the work is done by `favor-hotspot --service`.
+import { Theme, Icons, PreferencesGroup, Row, SwitchRow, ComboRow, SearchField, Button, ButtonKind, IconButton, Spinner, Toggle } from "@favor";
+
+export struct HotspotGuest {
+    name: string,
+    detail: string,
+}
+
+export global HotspotUi {
+    in property <bool> shown;
+    // What the switch shows; follows the service.
+    in-out property <bool> on;
+    // The access point is there.
+    in property <bool> up;
+    in property <bool> busy;
+    in property <bool> possible;
+    in property <string> status;
+    // What else to know before or while it is on.
+    in property <string> note;
+    in property <string> message;
+    in property <string> name;
+    in property <string> password;
+    in property <[string]> bands;
+    in-out property <int> band;
+    in property <[string]> uplinks;
+    in-out property <int> uplink;
+    in property <[string]> idles;
+    in-out property <int> idle;
+    in-out property <bool> at-start;
+    in-out property <bool> open-to-guests;
+    in property <image> code;
+    in property <[HotspotGuest]> guests;
+    // 0 nothing, 1 the name, 2 the password.
+    in-out property <int> editing;
+    in-out property <bool> revealed;
+    in property <bool> copied;
+    out property <string> tr-password: @tr("A Wi-Fi password is 8 to 63 Latin letters, digits and symbols");
+    callback toggle(bool);
+    callback save-name(string);
+    callback save-password(string);
+    callback new-password();
+    callback copy-password();
+    callback choose-band(int);
+    callback choose-uplink(int);
+    callback choose-idle(int);
+    callback choose-at-start(bool);
+    callback choose-open(bool);
+}
+
+// Comes and goes smoothly, and takes its place on the page with it.
+export component Reveal inherits Rectangle {
+    in property <bool> open;
+    property <float> t: root.open ? 1 : 0;
+    animate t { duration: Theme.normal; easing: ease-out; }
+    height: inner.preferred-height * root.t;
+    opacity: root.t;
+    clip: true;
+    inner := VerticalLayout {
+        y: 0px;
+        width: root.width;
+        height: self.preferred-height;
+        visible: root.t > 0;
+        @children
+    }
+}
+
+// The first row: the switch, and waves that leave the icon when sharing starts.
+component Master inherits Rectangle {
+    min-height: max(Theme.tall(60px, 72px), body.preferred-height);
+    background: !HotspotUi.possible ? transparent : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    function flip() {
+        Theme.feel("toggle");
+        HotspotUi.toggle(!HotspotUi.on);
+    }
+
+    ta := TouchArea {
+        enabled: HotspotUi.possible;
+        mouse-cursor: HotspotUi.possible ? pointer : default;
+        clicked => { root.flip(); }
+    }
+
+    property <float> wave: HotspotUi.up ? 1 : 0;
+    animate wave { duration: HotspotUi.up && Theme.animations ? 1100ms : 0ms; easing: ease-out; }
+    for ring in [0, 1]: Rectangle {
+        property <float> t: clamp(root.wave * 1.35 - ring * 0.35, 0, 1);
+        visible: self.t > 0 && self.t < 1;
+        width: 34px + 60px * self.t;
+        height: self.width;
+        x: 33px - self.width / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: Theme.accent;
+        opacity: (1 - self.t) * 0.7;
+    }
+
+    body := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: HotspotUi.up ? Theme.accent : Theme.accent-soft;
+                animate background { duration: Theme.slow; easing: ease-out; }
+                Image {
+                    source: Icons.hotspot;
+                    width: 20px;
+                    height: 20px;
+                    colorize: HotspotUi.up ? Theme.text-on-accent : Theme.accent;
+                    animate colorize { duration: Theme.slow; easing: ease-out; }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: @tr("Share the internet over Wi-Fi"); font-size: Theme.font-m; font-weight: 500; color: Theme.text; wrap: word-wrap; }
+            Text { text: HotspotUi.status; font-size: Theme.font-s; color: HotspotUi.up ? Theme.accent : Theme.text-dim; wrap: word-wrap; }
+        }
+        if HotspotUi.busy: VerticalLayout { alignment: center; Spinner { } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: knob.width;
+                height: knob.height;
+                knob := Toggle { checked: HotspotUi.on; enabled: HotspotUi.possible; }
+                // The switch shows what the service says, not the press.
+                TouchArea {
+                    enabled: HotspotUi.possible;
+                    mouse-cursor: HotspotUi.possible ? pointer : default;
+                    clicked => { root.flip(); }
+                }
+            }
+        }
+    }
+    Rectangle { x: 16px; y: parent.height - 1px; width: max(0px, parent.width - 32px); height: 1px; background: Theme.border; }
+}
+
+export component Hint inherits HorizontalLayout {
+    in property <string> text;
+    in property <image> icon: Icons.info;
+    in property <color> tone: Theme.text-dim;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 10px;
+    padding-bottom: 12px;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: start;
+        Image { source: root.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: root.tone; }
+    }
+    Text { horizontal-stretch: 1; text: root.text; font-size: Theme.font-s; color: root.tone; wrap: word-wrap; }
+}
+
+component Editor inherits Rectangle {
+    in property <string> placeholder;
+    in property <string> hint;
+    in property <bool> valid;
+    in-out property <string> text <=> field.text;
+    // One more button, where there is room for it beside the others.
+    in property <string> other;
+    callback other-clicked();
+    callback done(string);
+    public function begin(now: string) {
+        field.text = now;
+        field.focus-input();
+        field.select-all();
+    }
+    background: Theme.surface-2;
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        field := SearchField {
+            placeholder: root.placeholder;
+            accepted => { if root.valid { root.done(field.text); } }
+        }
+        Text { text: root.hint; font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+        if Theme.narrow && root.other != "": HorizontalLayout {
+            alignment: end;
+            Button { text: root.other; icon: Icons.refresh; clicked => { root.other-clicked(); } }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            if !Theme.narrow && root.other != "": Button { text: root.other; icon: Icons.refresh; clicked => { root.other-clicked(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { HotspotUi.editing = 0; } }
+            Button { text: @tr("Save"); kind: ButtonKind.primary; enabled: root.valid; clicked => { root.done(field.text); } }
+        }
+    }
+}
+
+component Code inherits Rectangle {
+    width: 164px;
+    height: 164px;
+    border-radius: 16px;
+    background: #FFFFFF;
+    border-width: Theme.dark ? 0px : 1px;
+    border-color: Theme.border;
+    Image { width: 140px; height: 140px; source: HotspotUi.code; image-rendering: smooth; }
+}
+
+component JoinText inherits VerticalLayout {
+    in property <TextHorizontalAlignment> align: left;
+    alignment: center;
+    spacing: 4px;
+    Text { text: @tr("Point the camera of the phone at the code"); font-size: Theme.font-m; font-weight: 650; color: Theme.text; wrap: word-wrap; horizontal-alignment: root.align; }
+    Text { text: @tr("It joins the network “{}” by itself. On other devices choose this network and enter the password.", HotspotUi.name); font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; horizontal-alignment: root.align; }
+}
+
+export component HotspotGroup inherits VerticalLayout {
+    spacing: Theme.gap-l;
+
+    property <int> editing: HotspotUi.editing;
+    changed editing => {
+        if root.editing == 1 {
+            name-editor.begin(HotspotUi.name);
+        } else if root.editing == 2 {
+            password-editor.begin(HotspotUi.password);
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Hotspot");
+        description: @tr("Phones and other devices use the internet of this computer.");
+
+        Master { }
+        Reveal {
+            open: HotspotUi.message != "";
+            Hint { text: HotspotUi.message; icon: Icons.warning; tone: Theme.warn; }
+        }
+        Reveal {
+            open: HotspotUi.note != "";
+            Hint { text: HotspotUi.note; }
+        }
+        Reveal {
+            open: HotspotUi.up;
+            if !Theme.narrow: HorizontalLayout {
+                padding: 16px;
+                spacing: 20px;
+                Code { }
+                JoinText { horizontal-stretch: 1; }
+            }
+            if Theme.narrow: VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
+                HorizontalLayout { alignment: center; Code { } }
+                JoinText { align: center; }
+            }
+            Rectangle { height: 1px; HorizontalLayout { padding-left: 16px; padding-right: 16px; Rectangle { background: Theme.border; } } }
+        }
+
+        Row {
+            title: @tr("Network name");
+            subtitle: HotspotUi.name;
+            divider: HotspotUi.editing != 1;
+            VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.edit; active: HotspotUi.editing == 1; clicked => { HotspotUi.editing = HotspotUi.editing == 1 ? 0 : 1; } }
+            }
+        }
+        Reveal {
+            open: HotspotUi.editing == 1;
+            name-editor := Editor {
+                placeholder: @tr("Network name");
+                hint: HotspotUi.on ? @tr("Connected devices will have to join again.") : @tr("Devices see this name in the list of networks.");
+                valid: self.text != "";
+                done(t) => { HotspotUi.save-name(t); }
+            }
+        }
+
+        Row {
+            title: @tr("Password");
+            subtitle: HotspotUi.revealed ? HotspotUi.password : "••••••••••••";
+            divider: HotspotUi.editing != 2;
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 2px;
+                    IconButton { icon: HotspotUi.revealed ? Icons.eye-off : Icons.eye; clicked => { HotspotUi.revealed = !HotspotUi.revealed; } }
+                    IconButton { icon: HotspotUi.copied ? Icons.check : Icons.copy; active: HotspotUi.copied; clicked => { HotspotUi.copy-password(); } }
+                    IconButton { icon: Icons.edit; active: HotspotUi.editing == 2; clicked => { HotspotUi.editing = HotspotUi.editing == 2 ? 0 : 2; } }
+                }
+            }
+        }
+        Reveal {
+            open: HotspotUi.editing == 2;
+            password-editor := Editor {
+                placeholder: @tr("Password");
+                hint: HotspotUi.on ? HotspotUi.tr-password + ". " + @tr("Connected devices will have to join again.") : HotspotUi.tr-password;
+                valid: self.text.character-count >= 8 && self.text.character-count <= 63;
+                done(t) => { HotspotUi.save-password(t); }
+                other: @tr("New password");
+                other-clicked => { HotspotUi.new-password(); }
+            }
+        }
+
+        if HotspotUi.bands.length > 2: ComboRow {
+            title: @tr("Band");
+            subtitle: @tr("5 GHz is faster, 2.4 GHz reaches farther and suits old devices");
+            items: HotspotUi.bands;
+            current <=> HotspotUi.band;
+            selected(i) => { HotspotUi.choose-band(i); }
+        }
+        ComboRow {
+            title: @tr("Internet from");
+            items: HotspotUi.uplinks;
+            current <=> HotspotUi.uplink;
+            selected(i) => { HotspotUi.choose-uplink(i); }
+        }
+        ComboRow {
+            title: @tr("Switch off when nobody is connected");
+            items: HotspotUi.idles;
+            current <=> HotspotUi.idle;
+            selected(i) => { HotspotUi.choose-idle(i); }
+        }
+        SwitchRow {
+            title: @tr("Switch on when the computer starts");
+            checked <=> HotspotUi.at-start;
+            toggled(v) => { HotspotUi.choose-at-start(v); }
+        }
+        SwitchRow {
+            title: @tr("Access to this computer");
+            subtitle: @tr("Let connected devices use shared folders and other services of this computer, not only the internet");
+            checked <=> HotspotUi.open-to-guests;
+            divider: false;
+            toggled(v) => { HotspotUi.choose-open(v); }
+        }
+    }
+
+    if HotspotUi.up: PreferencesGroup {
+        title: @tr("Devices");
+        if HotspotUi.guests.length == 0: Row {
+            icon: Icons.phone;
+            title: @tr("No devices are connected yet.");
+            divider: false;
+        }
+        for g[i] in HotspotUi.guests: Row {
+            icon: Icons.phone;
+            title: g.name;
+            subtitle: g.detail;
+            divider: i < HotspotUi.guests.length - 1;
+        }
+    }
+}

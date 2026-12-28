@@ -1,0 +1,979 @@
+Game updates: "xodus-cli check-update" compares installed games with the store, "streaming --base"
+fetches only changed files into a staging folder, xodus-service applies them once the game is closed
+(checked after start and every 6 hours). Every install has an id of its own, "Play" brings back the
+window of a running game, a second service does not start.
+
+--- a/crates/msixvc/src/xvd.rs
++++ b/crates/msixvc/src/xvd.rs
+@@ -304,6 +304,11 @@
+ }
+ 
+ impl XvdFile {
++    /// Identifies one build of the package; the update service names the newest one.
++    pub fn package_version_id(&self) -> uuid::Uuid {
++        self.header.package_version_id
++    }
++
+     pub fn content_id(&self) -> uuid::Uuid {
+         self.header.vduid
+     }
+--- a/crates/xodus-cli/src/commands/check_update.rs
++++ b/crates/xodus-cli/src/commands/check_update.rs
+@@ -0,0 +1,107 @@
++//! Is there a newer package of an installed game? One JSON line per folder.
++
++use std::path::Path;
++use std::process::ExitCode;
++
++use msixvc::xvd::XvdFile;
++use serde_json::{Value, json};
++use xodus::tokens::TokenManager;
++
++use crate::package::get_packages;
++
++pub async fn run(client: &reqwest::Client, tokens: &TokenManager, dirs: Vec<String>, market: Option<String>) -> ExitCode {
++    for dir in dirs {
++        let answer = match check(client, tokens, Path::new(&dir), market.as_deref()).await {
++            Ok(mut v) => {
++                v["dir"] = json!(dir);
++                v
++            }
++            Err(e) => json!({ "dir": dir, "error": e }),
++        };
++        println!("{answer}");
++    }
++    ExitCode::SUCCESS
++}
++
++fn read_json(path: &Path) -> Value {
++    std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
++}
++
++async fn check(client: &reqwest::Client, tokens: &TokenManager, dir: &Path, market: Option<&str>) -> Result<Value, String> {
++    let msixvc = dir.join(".xodus-streaming.msixvc");
++    if msixvc.is_file() {
++        let mut f = tokio::fs::File::open(&msixvc).await.map_err(|e| e.to_string())?;
++        let xvd = XvdFile::parse(&mut f).await.map_err(|e| e.to_string())?;
++        let (content, have) = (xvd.content_id().to_string(), xvd.package_version_id().to_string());
++        let pkg = get_packages(client, tokens, content.clone()).await.map_err(|e| e.to_string())?;
++        let size = pkg.package_files.iter().find(|p| p.file_name.ends_with(".msixvc")).map(|p| p.file_size);
++        // "1.2.3.4.<uuid of the build>"
++        let latest = pkg.version_id.to_lowercase();
++        let (version, build) = latest.rsplit_once('.').unwrap_or(("", latest.as_str()));
++        return Ok(json!({
++            "source": content, "have": have, "latest": build, "version": version,
++            // Announced beforehand, or packages of another kind only: nothing to install yet.
++            "update": size.is_some() && !pkg.update_predownload && build != have,
++            "size": size,
++        }));
++    }
++    let eappx = read_json(&dir.join(".xodus-eappx.json"));
++    if eappx.is_null() {
++        return Err("not a package of the store".into());
++    }
++    let manifest = std::fs::read_to_string(dir.join("AppxManifest.xml")).map_err(|e| format!("AppxManifest.xml: {e}"))?;
++    let have = identity_version(&manifest).ok_or("no version in AppxManifest.xml")?;
++    let store_id = read_json(&dir.join(".xodus-meta.json"))["store_id"]
++        .as_str()
++        .filter(|s| !s.is_empty())
++        .map(str::to_string)
++        .or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()))
++        .unwrap_or_default();
++    let info = crate::commands::fe3::lookup_displaycatalog_eappx(client, &store_id, market)
++        .await
++        .map_err(|e| e.to_string())?
++        .ok_or("no package in the store")?;
++    let latest = info.package_full_name.unwrap_or_default();
++    Ok(json!({
++        "source": store_id, "wu_category": info.wu_category_id, "have": have, "latest": latest,
++        "version": version_of(&latest).map(|v| v.map(|n| n.to_string()).join(".")),
++        "update": version_of(&latest) > parse_version(&have),
++    }))
++}
++
++/// The version inside `Name_1.2.3.4_x64__publisher`.
++fn version_of(full_name: &str) -> Option<[u32; 4]> {
++    parse_version(full_name.split('_').nth(1)?)
++}
++
++fn identity_version(manifest: &str) -> Option<String> {
++    let tag = &manifest[manifest.find("<Identity")?..];
++    let tag = &tag[..tag.find('>')?];
++    let rest = &tag[tag.find(" Version=")? + 9..];
++    let quote = rest.chars().next()?;
++    rest[1..].split(quote).next().map(str::to_string)
++}
++
++fn parse_version(text: &str) -> Option<[u32; 4]> {
++    let mut v = [0; 4];
++    for (i, part) in text.split('.').enumerate() {
++        *v.get_mut(i)? = part.parse().ok()?;
++    }
++    Some(v)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{identity_version, parse_version, version_of};
++
++    #[test]
++    fn compares_package_versions_as_numbers() {
++        assert_eq!(version_of("A.B_1.10.0.2_x64__8wekyb3d8bbwe"), Some([1, 10, 0, 2]));
++        assert!(version_of("A_1.10.0.0_x64__p") > version_of("A_1.9.9.9_x64__p"));
++        assert!(version_of("") < version_of("A_1.0.0.0_x64__p"));
++        assert_eq!(version_of("broken"), None);
++        let m = "<?xml version='1.0'?><Package><Identity Name=\"A\"\n Publisher='CN=x' Version='1.3.8.2' /></Package>";
++        assert_eq!(identity_version(m).as_deref(), Some("1.3.8.2"));
++        assert_eq!(parse_version("1.3.8.2"), version_of("A_1.3.8.2_x64__p"));
++    }
++}
+--- a/crates/xodus-cli/src/commands/extract.rs
++++ b/crates/xodus-cli/src/commands/extract.rs
+@@ -20,6 +20,7 @@
+         None,
+         Some(market),
+         None,
++        None,
+     )
+     .await
+ }
+--- a/crates/xodus-cli/src/commands/streaming.rs
++++ b/crates/xodus-cli/src/commands/streaming.rs
+@@ -102,6 +102,7 @@
+     parallel: Option<usize>,
+     market: Option<String>,
+     wu_category_id: Option<String>,
++    base: Option<String>,
+ ) -> ExitCode {
+     let (tx, rx) = tokio::sync::mpsc::channel::<ProgressEvent>(256);
+     if source.starts_with("file://") {
+@@ -132,6 +133,7 @@
+             &source,
+             &tx,
+             rx,
++            base.as_deref(),
+         )
+         .await
+         {
+@@ -298,6 +300,7 @@
+             url,
+             &tx,
+             rx,
++            base.as_deref(),
+         )
+         .await
+         {
+@@ -320,6 +323,7 @@
+     url: &str,
+     tx: &Sender<ProgressEvent>,
+     mut rx: Receiver<ProgressEvent>,
++    base: Option<&str>,
+ ) -> bool
+ where
+     Reader: AsyncRead + Unpin,
+@@ -378,6 +382,7 @@
+         l,
+         url,
+         tx,
++        base,
+     )
+     .await
+ }
+@@ -393,6 +398,7 @@
+     l: u64,
+     url: &str,
+     tx: &Sender<ProgressEvent>,
++    base: Option<&str>,
+ ) -> bool
+ where
+     Reader: AsyncRead + Unpin,
+@@ -438,9 +444,11 @@
+         rfiles.extend(sfiles);
+     }
+ 
++    // An update is gathered beside the installed game and compared with it.
++    let base = base.map(Path::new);
+     let file = OpenOptions::new()
+         .read(true)
+-        .open(final_path.to_owned())
++        .open(base.unwrap_or(out).join(".xodus-streaming.msixvc"))
+         .await
+         .ok();
+ 
+@@ -488,15 +496,17 @@
+ 
+     let full_key = content_key.unpack(&key).expect("failed to unpack");
+ 
++    let needed = |name: &str, new: &SegmentFile| match lfiles.get(name) {
++        Some(old) => {
++            new.data_hashs != old.data_hashs
++                || new.data_hashs.is_empty()
++                || base.is_some_and(|b| !b.join(name.replace('\\', "/")).exists())
++        }
++        None => true,
++    };
+     let total_size: u64 = rfiles
+         .iter()
+-        .filter(|(k, v1)| {
+-            if let Some(v2) = lfiles.get(*k) {
+-                v1.data_hashs != v2.data_hashs || v1.data_hashs.is_empty()
+-            } else {
+-                true
+-            }
+-        })
++        .filter(|(k, v1)| needed(k, v1))
+         .map(|(_, v)| v.length)
+         .sum();
+ 
+@@ -509,10 +519,7 @@
+     };
+     let kept_total: u64 = rfiles
+         .iter()
+-        .filter(|(k, v1)| match lfiles.get(*k) {
+-            Some(v2) => v1.data_hashs != v2.data_hashs || v1.data_hashs.is_empty(),
+-            None => true,
+-        })
++        .filter(|(k, v1)| needed(k, v1))
+         .map(|(k, v)| progress_log.kept(out, k, v.length))
+         .sum();
+     if kept_total > 0 {
+@@ -542,6 +549,15 @@
+         return false;
+     }
+ 
++    if base.is_some() {
++        let removed: Vec<&String> = lfiles.keys().filter(|k| !rfiles.contains_key(*k)).collect();
++        let plan = serde_json::json!({ "total": total_size, "removed": removed });
++        if let Err(err) = std::fs::write(out.join(".xodus-update.json"), plan.to_string()) {
++            eprintln!("cannot write to {}: {err}", out.display());
++            return false;
++        }
++    }
++
+     tx.send(ProgressEvent::UpdateRemaining {
+         name: "Downloading".to_owned(),
+         total: total_size - kept_total,
+@@ -556,13 +572,7 @@
+     stream::iter(
+         rfiles
+             .iter()
+-            .filter(|(k, v1)| {
+-                if let Some(v2) = lfiles.get(*k) {
+-                    v1.data_hashs != v2.data_hashs || v1.data_hashs.is_empty()
+-                } else {
+-                    true
+-                }
+-            })
++            .filter(|(k, v1)| needed(k, v1))
+             .map(|(n, v)| Job {
+                 name: n.clone(),
+                 content: SegmentFile {
+--- a/crates/xodus-cli/src/commands.rs
++++ b/crates/xodus-cli/src/commands.rs
+@@ -1,3 +1,4 @@
++pub mod check_update;
+ pub mod clep;
+ pub mod download;
+ pub mod eappx_streaming;
+--- a/crates/xodus-cli/src/main.rs
++++ b/crates/xodus-cli/src/main.rs
+@@ -69,6 +69,15 @@
+         /// Optional Windows Update category ID (for Store FE3 delivery of EAppx packages)
+         #[arg(long)]
+         wu_category_id: Option<String>,
++        /// Folder with an installed version of the game: only what differs from it is downloaded
++        #[arg(long)]
++        base: Option<String>,
++    },
++    /// Ask whether newer packages exist for installed games (one JSON line per folder)
++    CheckUpdate {
++        dirs: Vec<String>,
++        #[arg(short, long)]
++        market: Option<String>,
+     },
+     #[cfg(unix)]
+     /// Run a Game with xodus wine
+@@ -209,6 +218,7 @@
+             market,
+             parallel,
+             wu_category_id,
++            base,
+         } => {
+             commands::streaming::run(
+                 &client,
+@@ -219,9 +229,11 @@
+                 parallel,
+                 market,
+                 wu_category_id,
++                base,
+             )
+             .await
+         }
++        SubCommand::CheckUpdate { dirs, market } => commands::check_update::run(&client, &tokens, dirs, market).await,
+         #[cfg(unix)]
+         SubCommand::Run {
+             source,
+--- a/crates/xodus-service/Cargo.toml
++++ b/crates/xodus-service/Cargo.toml
+@@ -19,6 +19,7 @@
+ sha2 = "0.11.1"
+ base64 = { workspace = true }
+ url = "2.5.9"
++x11rb = { version = "0.13.2", default-features = false }
+ 
+ [features]
+ tokio_console = ["dep:console-subscriber"]
+--- a/crates/xodus-service/src/connection/games.rs
++++ b/crates/xodus-service/src/connection/games.rs
+@@ -13,6 +13,7 @@
+     StoreProductQueryRequest, StoreProductQueryResponse,
+ };
+ 
++use super::updates;
+ use crate::simple_context::SimpleContext;
+ 
+ #[derive(Default)]
+@@ -31,7 +32,7 @@
+ 
+ /// An install in progress: kept in the game's folder until it is complete, so it can go on after
+ /// a restart and the half-copied game is not taken for an installed one.
+-const INSTALL_MARK: &str = ".favoros-install.json";
++pub const INSTALL_MARK: &str = ".favoros-install.json";
+ const E_FAIL: i32 = -2147467259;
+ 
+ #[derive(Clone)]
+@@ -44,6 +45,13 @@
+     display_name: String,
+     total_size: u64,
+     paused: bool,
++    installation_id: String,
++}
++
++/// Every install gets an id of its own: for a known one the Xbox app goes on with the old progress.
++fn new_installation_id(key: &str) -> String {
++    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
++    make_deterministic_guid(&format!("job:{key}:{now}"))
+ }
+ 
+ impl InstallSpec {
+@@ -52,6 +60,7 @@
+             "store_id": self.key, "source": self.source, "content_id": self.content_id,
+             "wu_category": self.wu_category, "family_name": self.family_name,
+             "display_name": self.display_name, "total_size": self.total_size, "paused": self.paused,
++            "installation_id": self.installation_id,
+         });
+         let _ = std::fs::write(dir.join(INSTALL_MARK), v.to_string());
+     }
+@@ -59,8 +68,10 @@
+     fn load(dir: &Path) -> Option<Self> {
+         let v: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(INSTALL_MARK)).ok()?).ok()?;
+         let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string();
++        let key = Some(text("store_id")).filter(|k| !k.is_empty())?;
+         Some(Self {
+-            key: Some(text("store_id")).filter(|k| !k.is_empty())?,
++            installation_id: Some(text("installation_id")).filter(|i| !i.is_empty()).unwrap_or_else(|| new_installation_id(&key)),
++            key,
+             source: Some(text("source")).filter(|k| !k.is_empty())?,
+             content_id: text("content_id"),
+             wu_category: Some(text("wu_category")).filter(|k| !k.is_empty()),
+@@ -120,6 +131,16 @@
+     install_failure_text(output) == install_failure_text("")
+ }
+ 
++fn updated_text() -> &'static str {
++    if std::env::var("LANG").is_ok_and(|l| l.starts_with("ru")) {
++        "Игра обновлена"
++    } else if std::env::var("LANG").is_ok_and(|l| l.starts_with("uk")) {
++        "Гру оновлено"
++    } else {
++        "The game has been updated"
++    }
++}
++
+ fn installed_text() -> &'static str {
+     match std::env::var("LANG").unwrap_or_default().get(..2) {
+         Some("ru") => "Игра установлена.",
+@@ -161,7 +182,7 @@
+     fallback
+ }
+ 
+-fn find_xodus_cli() -> PathBuf {
++pub fn find_xodus_cli() -> PathBuf {
+     if let Ok(p) = std::env::var("XODUS_CLI_PATH") {
+         let pb = PathBuf::from(p);
+         if pb.exists() {
+@@ -992,12 +1013,28 @@
+ 
+     let key = if !store_id.is_empty() { store_id.clone() } else { content_id.clone() };
+     let instance_id = make_deterministic_guid(&format!("inst:{key}"));
+-    let installation_id = make_deterministic_guid(&format!("job:{key}"));
++    let installation_id = new_installation_id(&key);
+ 
+     let games_root = default_games_dir();
+     let target_dir = games_root.join(&key);
+     let _ = std::fs::create_dir_all(&target_dir);
+ 
++    // Already here: brought up to date beside the installed files, not over them.
++    if parse_installed_game_dir(&target_dir, &HashMap::new()).is_some() {
++        let found = updates::check(std::slice::from_ref(&target_dir)).await;
++        let newer = match found.first() {
++            Some(u) => start_update(&context.xbl_state, u).await,
++            None => false,
++        };
++        return Ok(GameInstallResponse {
++            instance_id,
++            installation_id,
++            store_id: key,
++            state: if newer { 2 } else { 3 },
++            error: 0,
++        });
++    }
++
+     let source_arg = if !content_id.is_empty() { content_id.clone() } else { store_id.clone() };
+     let total_bytes = if prod.total_size > 0 { prod.total_size } else { 1024 * 1024 * 1024 };
+ 
+@@ -1057,6 +1094,7 @@
+         display_name: prod.display_name.clone(),
+         total_size: prod.total_size,
+         paused: false,
++        installation_id: installation_id.clone(),
+     };
+     spec.save(&target_dir);
+     run_install(Arc::clone(&context.xbl_state), instance_id.clone(), target_dir, spec, 0);
+@@ -1079,6 +1117,10 @@
+     attempt: u32,
+ ) {
+     tokio::spawn(async move {
++        if updates::is_stage(&target) && updates::is_ready(&target) {
++            finish_update(&xbl_state, &inst_id, &target, &spec).await;
++            return;
++        }
+         let cli = find_xodus_cli();
+         tracing::info!(
+             "Starting xodus-cli streaming {} (wu_cat={:?}) -> {}",
+@@ -1093,6 +1135,9 @@
+         if let Some(ref wu) = spec.wu_category {
+             cmd.arg("--wu-category-id").arg(wu);
+         }
++        if let Some(game) = target.parent().filter(|_| updates::is_stage(&target)) {
++            cmd.arg("--base").arg(game);
++        }
+ 
+         // What it prints tells why it failed.
+         let log_path = target.join(".xodus-install.log");
+@@ -1145,7 +1190,12 @@
+             match child.try_wait() {
+                 Ok(Some(status)) => {
+                     let final_sz = dir_size_bytes(&target);
+-                    if status.success() {
++                    if status.success() && updates::is_stage(&target) {
++                        let _ = std::fs::remove_file(&log_path);
++                        if updates::set_ready(&target) {
++                            finish_update(&xbl_state, &inst_id, &target, &spec).await;
++                        }
++                    } else if status.success() {
+                         let meta = json!({
+                             "store_id": spec.key,
+                             "content_id": spec.content_id,
+@@ -1234,6 +1284,9 @@
+                     let mut installs = xbl_state.games.installs.lock().await;
+                     if let Some(job) = installs.get_mut(&inst_id) {
+                         job.item.streamed_bytes = cur;
++                        if let Some(total) = updates::planned_bytes(&target).filter(|_| updates::is_stage(&target)) {
++                            job.item.total_bytes = total.max(1);
++                        }
+                         if cur > job.item.total_bytes {
+                             job.item.total_bytes = cur;
+                         }
+@@ -1249,16 +1302,130 @@
+     });
+ }
+ 
++/// Puts a downloaded update in place as soon as the game is closed.
++async fn finish_update(xbl_state: &Arc<crate::simple_context::SharedXblState>, inst_id: &str, stage: &Path, spec: &InstallSpec) {
++    let Some(game) = stage.parent().map(Path::to_path_buf) else { return };
++    {
++        let mut installs = xbl_state.games.installs.lock().await;
++        if let Some(job) = installs.get_mut(inst_id) {
++            job.child_pid = None;
++            job.item.data_rate = 0;
++            job.item.streamed_bytes = job.item.total_bytes;
++        }
++    }
++    let applied = loop {
++        let mut installs = xbl_state.games.installs.lock().await;
++        match installs.get(inst_id).map(|j| j.item.state) {
++            // Cancelled, or the game was removed.
++            None | Some(5) => return,
++            Some(2) if game_processes(&game).is_empty() => {
++                // Nobody starts the game while the lock is held.
++                let applied = updates::apply(stage);
++                if let Some(job) = installs.get_mut(inst_id) {
++                    job.item.state = if applied.is_ok() { 3 } else { 4 };
++                    job.item.error = if applied.is_ok() { 0 } else { E_FAIL };
++                }
++                break applied;
++            }
++            _ => {}
++        }
++        drop(installs);
++        tokio::time::sleep(Duration::from_secs(3)).await;
++    };
++    if let Err(e) = applied {
++        tracing::error!("update of {}: {e}", spec.key);
++        notify(&spec.display_name, install_failure_text(&e.to_string()));
++        return;
++    }
++    let meta_path = game.join(".xodus-meta.json");
++    if let Some(mut meta) = std::fs::read_to_string(&meta_path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
++        meta["total_size"] = json!(dir_size_bytes(&game));
++        let _ = std::fs::write(&meta_path, meta.to_string());
++    }
++    run_installers_once(&game).await;
++    games_changed();
++    if main_package(&manifest_of(&game)).is_none() {
++        notify(&spec.display_name, updated_text());
++    }
++    tracing::info!("Update of {} installed", spec.key);
++}
++
++pub async fn any_game_runs(xbl_state: &Arc<crate::simple_context::SharedXblState>) -> bool {
++    let running = xbl_state.games.running.lock().await.clone();
++    scan_installed_games(&running).iter().any(|g| g.running_pid != 0 || !game_processes(Path::new(&g.unix_path)).is_empty())
++}
++
++/// Looks for newer versions of all games, or of one, and starts to download them.
++pub async fn update_games(xbl_state: &Arc<crate::simple_context::SharedXblState>, only: Option<&String>) -> usize {
++    let running = xbl_state.games.running.lock().await.clone();
++    let dirs: Vec<PathBuf> = scan_installed_games(&running)
++        .iter()
++        .filter(|g| only.is_none_or(|id| g.instance_id.eq_ignore_ascii_case(id) || g.store_id.eq_ignore_ascii_case(id)))
++        .map(|g| PathBuf::from(&g.unix_path))
++        .collect();
++    let mut started = 0;
++    for update in updates::check(&dirs).await {
++        started += usize::from(start_update(xbl_state, &update).await);
++    }
++    tracing::info!("updates of games: {} checked, {started} to install", dirs.len());
++    started
++}
++
++async fn start_update(xbl_state: &Arc<crate::simple_context::SharedXblState>, update: &updates::Update) -> bool {
++    let Some(game) = parse_installed_game_dir(&update.dir, &HashMap::new()) else { return false };
++    let stage = update.dir.join(updates::STAGE);
++    let mut installs = xbl_state.games.installs.lock().await;
++    if let Some(job) = installs.get(&game.instance_id) {
++        match job.item.state {
++            2 => return true,
++            // Paused by the user.
++            1 => return false,
++            _ => {}
++        }
++    }
++    if let Err(e) = std::fs::create_dir_all(&stage) {
++        tracing::error!("{}: {e}", stage.display());
++        return false;
++    }
++    let spec = InstallSpec {
++        key: game.store_id.clone(),
++        source: update.source.clone(),
++        content_id: game.content_id.clone(),
++        wu_category: update.wu_category.clone(),
++        family_name: game.package_family_name.clone(),
++        display_name: game.display_name.clone(),
++        total_size: 0,
++        paused: false,
++        installation_id: new_installation_id(&game.store_id),
++    };
++    spec.save(&stage);
++    tracing::info!("Update of {} to {}", game.display_name, update.version);
++    let item = GameQueueItem {
++        instance_id: game.instance_id.clone(),
++        installation_id: spec.installation_id.clone(),
++        store_id: game.store_id,
++        state: 2,
++        streamed_bytes: 0,
++        total_bytes: 1,
++        data_rate: 0,
++        error: 0,
++    };
++    installs.insert(game.instance_id.clone(), InstallJob { item, target_dir: stage.clone(), child_pid: None });
++    drop(installs);
++    run_install(Arc::clone(xbl_state), game.instance_id, stage, spec, 0);
++    true
++}
++
+ /// Goes on with the installs that a restart of the computer or of this service interrupted.
+ pub async fn resume_installs(xbl_state: Arc<crate::simple_context::SharedXblState>) {
+     games_changed();
+     let Ok(entries) = std::fs::read_dir(default_games_dir()) else { return };
+-    for dir in entries.flatten().map(|e| e.path()) {
++    for dir in entries.flatten().flat_map(|e| [e.path(), e.path().join(updates::STAGE)]) {
+         let Some(spec) = InstallSpec::load(&dir) else { continue };
+         let inst_id = make_deterministic_guid(&format!("inst:{}", spec.key));
+         let item = GameQueueItem {
+             instance_id: inst_id.clone(),
+-            installation_id: make_deterministic_guid(&format!("job:{}", spec.key)),
++            installation_id: spec.installation_id.clone(),
+             store_id: spec.key.clone(),
+             state: if spec.paused { 1 } else { 2 },
+             streamed_bytes: dir_size_bytes(&dir),
+@@ -1331,6 +1498,14 @@
+         let mut ok = true;
+         let mut installs = context.xbl_state.games.installs.lock().await;
+         for g in removed {
++            // An update of it may be on the way.
++            if let Some(job) = installs.get_mut(&g.instance_id) {
++                job.item.state = 5;
++                if let Some(pid) = job.child_pid.take() {
++                    signal(pid, "-KILL");
++                    tokio::time::sleep(Duration::from_millis(300)).await;
++                }
++            }
+             ok &= delete_game(g);
+             // A finished install of it must not report the game as installed.
+             installs.remove(&g.instance_id);
+@@ -1340,6 +1515,11 @@
+         return Ok(GameQueueControlResponse { ok });
+     }
+ 
++    if action == "update" {
++        let found = update_games(&context.xbl_state, Some(&req.instance_id).filter(|i| !i.is_empty())).await;
++        return Ok(GameQueueControlResponse { ok: found > 0 });
++    }
++
+     let mut installs = context.xbl_state.games.installs.lock().await;
+     let mut matched = false;
+     let mut restart = Vec::new();
+@@ -1364,7 +1544,8 @@
+                     spec.paused = action == "pause";
+                     spec.save(&job.target_dir);
+                     // Paused before a restart, or failed: there is no download to wake up.
+-                    if action == "resume" && job.child_pid.is_none() {
++                    // A downloaded update is waiting for the game to be closed by itself.
++                    if action == "resume" && job.child_pid.is_none() && !updates::is_ready(&job.target_dir) {
+                         restart.push((job.item.instance_id.clone(), job.target_dir.clone(), spec));
+                     }
+                 }
+@@ -1500,6 +1681,8 @@
+     let base = exe.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase();
+     if let Some((pid, _)) = game_processes(&game_dir).into_iter().find(|(_, n)| !base.is_empty() && *n == base) {
+         tracing::info!("{} already runs (pid {pid})", game.display_name);
++        let name = base.clone();
++        let _ = tokio::task::spawn_blocking(move || super::windows::bring_back(&name)).await;
+         return Ok(GameLaunchResponse { pid, error: 0 });
+     }
+ 
+@@ -1691,12 +1874,12 @@
+         assert!(!install_unfinished(&dir), "an update of an installed game");
+         let spec = InstallSpec {
+             key: "X".into(), source: "id".into(), content_id: "id".into(), wu_category: None,
+-            family_name: "F".into(), display_name: "Name".into(), total_size: 5, paused: true,
++            family_name: "F".into(), display_name: "Name".into(), total_size: 5, paused: true, installation_id: "I".into(),
+         };
+         spec.save(&dir);
+         assert!(install_unfinished(&dir));
+         let back = InstallSpec::load(&dir).unwrap();
+-        assert!(back.paused && back.key == "X" && back.wu_category.is_none() && back.total_size == 5);
++        assert!(back.paused && back.installation_id == "I" && back.key == "X" && back.wu_category.is_none() && back.total_size == 5);
+         let _ = std::fs::remove_dir_all(&dir);
+     }
+ 
+--- a/crates/xodus-service/src/connection/mod.rs
++++ b/crates/xodus-service/src/connection/mod.rs
+@@ -3,6 +3,8 @@
+ pub mod proto;
+ pub mod router;
+ mod shortcuts;
++pub mod updates;
++mod windows;
+ pub mod saves;
+ pub mod xbl;
+ pub mod xml;
+--- a/crates/xodus-service/src/connection/updates.rs
++++ b/crates/xodus-service/src/connection/updates.rs
+@@ -0,0 +1,196 @@
++//! Updates of installed games. The new files are gathered in a folder of their own and take the
++//! place of the old ones all at once, when the game is closed: until then it can be played, and
++//! cancelling or losing the connection leaves it as it was.
++
++use std::path::{Component, Path, PathBuf};
++use std::sync::Arc;
++use std::time::Duration;
++
++use serde_json::Value;
++
++use super::games;
++use crate::simple_context::SharedXblState;
++
++pub const STAGE: &str = ".xodus-update";
++/// Everything is downloaded: what is left is to put the files in place.
++const READY: &str = ".ready";
++const PLAN: &str = ".xodus-update.json";
++/// Put in place last: they tell which version is installed.
++const LAST: [&str; 2] = [".xodus-streaming.msixvc", ".xodus-eappx.json"];
++const OWN: [&str; 6] = [READY, PLAN, games::INSTALL_MARK, ".xodus-install.log", ".xodus-progress", ".xodus-streaming-tmp.msixvc"];
++const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
++
++pub struct Update {
++    pub dir: PathBuf,
++    pub source: String,
++    pub wu_category: Option<String>,
++    pub version: String,
++}
++
++pub fn is_stage(dir: &Path) -> bool {
++    dir.file_name().is_some_and(|n| n == STAGE)
++}
++
++pub fn is_ready(stage: &Path) -> bool {
++    stage.join(READY).exists()
++}
++
++pub fn set_ready(stage: &Path) -> bool {
++    std::fs::File::create(stage.join(READY)).and_then(|f| f.sync_all()).is_ok()
++}
++
++/// How much there is to download, as soon as it is known.
++pub fn planned_bytes(stage: &Path) -> Option<u64> {
++    read_json(&stage.join(PLAN))["total"].as_u64()
++}
++
++fn read_json(path: &Path) -> Value {
++    std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
++}
++
++/// Puts the gathered files in place. Can be repeated after it was interrupted half-way.
++pub fn apply(stage: &Path) -> std::io::Result<()> {
++    let game = stage.parent().ok_or_else(|| std::io::Error::other("no game folder"))?;
++    if let Some(removed) = read_json(&stage.join(PLAN))["removed"].as_array() {
++        for name in removed.iter().filter_map(|n| n.as_str()) {
++            let rel = PathBuf::from(name.replace('\\', "/"));
++            if !rel.as_os_str().is_empty() && rel.components().all(|c| matches!(c, Component::Normal(_))) {
++                let _ = std::fs::remove_file(game.join(rel));
++            }
++        }
++    }
++    if stage.join("Installers").is_dir() {
++        // The new version may bring other libraries.
++        let _ = std::fs::remove_file(game.join(".favoros-redists-done"));
++    }
++    move_into(stage, game, true)?;
++    for name in LAST {
++        if stage.join(name).exists() {
++            std::fs::rename(stage.join(name), game.join(name))?;
++        }
++    }
++    std::fs::remove_dir_all(stage)
++}
++
++fn move_into(from: &Path, to: &Path, top: bool) -> std::io::Result<()> {
++    for e in std::fs::read_dir(from)? {
++        let e = e?;
++        let name = e.file_name();
++        if top && OWN.iter().chain(&LAST).any(|n| name == *n) {
++            continue;
++        }
++        let target = to.join(&name);
++        if e.file_type()?.is_dir() {
++            std::fs::create_dir_all(&target)?;
++            move_into(&e.path(), &target, false)?;
++        } else {
++            std::fs::rename(e.path(), target)?;
++        }
++    }
++    Ok(())
++}
++
++/// Asks the store which of the games have a newer version.
++pub async fn check(dirs: &[PathBuf]) -> Vec<Update> {
++    if dirs.is_empty() {
++        return Vec::new();
++    }
++    let out = tokio::process::Command::new(games::find_xodus_cli())
++        .arg("check-update")
++        .args(dirs)
++        .stdin(std::process::Stdio::null())
++        .stderr(std::process::Stdio::null())
++        .kill_on_drop(true)
++        .output();
++    match tokio::time::timeout(Duration::from_secs(300), out).await {
++        Ok(Ok(out)) => parse_answer(&String::from_utf8_lossy(&out.stdout)),
++        _ => {
++            tracing::warn!("updates of games: no answer");
++            Vec::new()
++        }
++    }
++}
++
++fn parse_answer(text: &str) -> Vec<Update> {
++    let mut found = Vec::new();
++    for v in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
++        let get = |k: &str| v[k].as_str().unwrap_or_default().to_string();
++        if let Some(e) = v["error"].as_str() {
++            tracing::debug!("update check of {}: {e}", get("dir"));
++        } else if v["update"] == true && !get("source").is_empty() {
++            found.push(Update {
++                dir: PathBuf::from(get("dir")),
++                source: get("source"),
++                wu_category: Some(get("wu_category")).filter(|w| !w.is_empty()),
++                version: get("version"),
++            });
++        }
++    }
++    found
++}
++
++/// Switched off in Settings: games are updated only when asked to.
++fn automatic() -> bool {
++    let home = std::env::var("HOME").unwrap_or_default();
++    !Path::new(&home).join(".config/favor/xbox-updates-off").exists()
++}
++
++/// Looks for updates after the start and then a few times a day; waits while a game is played.
++pub async fn keep_games_updated(xbl_state: Arc<SharedXblState>) {
++    tokio::time::sleep(Duration::from_secs(90)).await;
++    loop {
++        if automatic() && !games::any_game_runs(&xbl_state).await {
++            games::update_games(&xbl_state, None).await;
++            tokio::time::sleep(CHECK_EVERY).await;
++        } else {
++            tokio::time::sleep(Duration::from_secs(600)).await;
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn write(p: &Path, text: &str) {
++        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
++        std::fs::write(p, text).unwrap();
++    }
++
++    #[test]
++    fn an_update_takes_the_place_of_the_old_files() {
++        let game = std::env::temp_dir().join(format!("xodus-update-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&game);
++        let outside = game.with_extension("outside");
++        write(&outside, "stays");
++        for (n, t) in [("game.exe", "1"), ("data/a.pak", "1"), ("data/old.pak", "1"), ("same.txt", "1"), (".xodus-streaming.msixvc", "v1")] {
++            write(&game.join(n), t);
++        }
++        let stage = game.join(STAGE);
++        for (n, t) in [("game.exe", "2"), ("data/a.pak", "2"), ("data/new/b.pak", "2"), (".xodus-streaming.msixvc", "v2"), (".xodus-progress", "x")] {
++            write(&stage.join(n), t);
++        }
++        let out_name = format!("..\\{}", outside.file_name().unwrap().to_string_lossy());
++        write(&stage.join(PLAN), &serde_json::json!({ "total": 9, "removed": ["data\\old.pak", out_name] }).to_string());
++        assert_eq!(planned_bytes(&stage), Some(9));
++        // Interrupted before: one file is already in place.
++        std::fs::rename(stage.join("game.exe"), game.join("game.exe")).unwrap();
++        apply(&stage).unwrap();
++        let read = |n: &str| std::fs::read_to_string(game.join(n)).unwrap_or_default();
++        assert_eq!((read("game.exe"), read("data/a.pak"), read("data/new/b.pak")), ("2".into(), "2".into(), "2".into()));
++        assert_eq!((read("same.txt"), read(".xodus-streaming.msixvc")), ("1".into(), "v2".into()));
++        assert!(!game.join("data/old.pak").exists() && !stage.exists() && !game.join(".xodus-progress").exists());
++        assert!(outside.exists(), "names outside of the game are ignored");
++        let _ = std::fs::remove_dir_all(&game);
++        let _ = std::fs::remove_file(&outside);
++    }
++
++    #[test]
++    fn only_games_with_a_newer_version_are_taken() {
++        let text = "{\"dir\":\"/g/A\",\"source\":\"c1\",\"update\":true,\"version\":\"2.0\"}\n\
++                    {\"dir\":\"/g/B\",\"source\":\"c2\",\"update\":false}\n{\"dir\":\"/g/C\",\"error\":\"x\"}\nnoise";
++        let found = parse_answer(text);
++        assert_eq!(found.len(), 1);
++        assert_eq!((found[0].dir.as_path(), found[0].version.as_str()), (Path::new("/g/A"), "2.0"));
++    }
++}
+--- a/crates/xodus-service/src/connection/windows.rs
++++ b/crates/xodus-service/src/connection/windows.rs
+@@ -0,0 +1,52 @@
++//! "Play" for a game that is already open brings its window back, as on Windows.
++
++use x11rb::connection::Connection;
++use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window};
++
++type Failure = Box<dyn std::error::Error>;
++
++/// Asks the desktop to show the window of a Windows program (file name, e.g. `game.exe`).
++pub fn bring_back(exe: &str) -> bool {
++    match find_and_ask(exe) {
++        Ok(found) => found,
++        Err(e) => {
++            tracing::warn!("window of {exe}: {e}");
++            false
++        }
++    }
++}
++
++fn find_and_ask(exe: &str) -> Result<bool, Failure> {
++    let (conn, screen) = x11rb::connect(None)?;
++    let root = conn.setup().roots[screen].root;
++    let atom = |name: &str| -> Result<u32, Failure> { Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom) };
++    let list = conn.get_property(false, root, atom("_NET_CLIENT_LIST")?, AtomEnum::WINDOW, 0, 4096)?.reply()?;
++    let windows: Vec<Window> = list.value32().map(|v| v.collect()).unwrap_or_default();
++    for window in windows {
++        let Ok(class) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)?.reply() else { continue };
++        if !class_is(&class.value, exe) {
++            continue;
++        }
++        const NORMAL_STATE: u32 = 1;
++        let ask = ClientMessageEvent::new(32, window, atom("WM_CHANGE_STATE")?, [NORMAL_STATE, 0, 0, 0, 0]);
++        conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ask)?.check()?;
++        return Ok(true);
++    }
++    Ok(false)
++}
++
++/// Wine puts the program's file name into both strings of WM_CLASS.
++fn class_is(class: &[u8], exe: &str) -> bool {
++    !exe.is_empty() && class.split(|b| *b == 0).any(|s| s.eq_ignore_ascii_case(exe.as_bytes()))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::class_is;
++
++    #[test]
++    fn matches_the_whole_program_name() {
++        assert!(class_is(b"ben10.exe\0ben10.exe\0", "Ben10.exe"));
++        assert!(!class_is(b"ben10.exe\0ben10.exe\0", "10.exe") && !class_is(b"\0\0", ""));
++    }
++}
+--- a/crates/xodus-service/src/main.rs
++++ b/crates/xodus-service/src/main.rs
+@@ -45,6 +45,14 @@
+         registry.init();
+     }
+ 
++    // Two services would download into the same game folders.
++    let runtime_dir = utils::get_runtime_dir();
++    let lock = std::fs::File::create(format!("{runtime_dir}/xodus.lock")).expect("Unable to create the lock file");
++    if let Err(std::fs::TryLockError::WouldBlock) = lock.try_lock() {
++        tracing::info!("xodus-service already runs");
++        return;
++    }
++
+     xodus::secrets::init_secrets().expect("Failed to init keychain");
+     let tokens = Arc::new(TokenManager::with_keychain_and_memory());
+     xodus::tokens::device::ensure_device_credentials(&reqwest::Client::new(), &tokens).await;
+@@ -54,7 +62,6 @@
+         panic!("Device token isnt legacy")
+     };
+ 
+-    let runtime_dir = utils::get_runtime_dir();
+     let xbl_state = Arc::new(simple_context::SharedXblState::default());
+     let cancellation = CancellationToken::new();
+     let socket_path = format!("{runtime_dir}/xodus.sock");
+@@ -76,6 +83,7 @@
+         let perms = Permissions::from_mode(mode);
+         _ = tokio::fs::set_permissions(&socket_path, perms).await;
+         connection::games::resume_installs(xbl_state.clone()).await;
++        tokio::spawn(connection::updates::keep_games_updated(xbl_state.clone()));
+         loop {
+             let accept = tokio::select! {
+                 r = listener.accept() => r,

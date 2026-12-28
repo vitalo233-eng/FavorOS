@@ -1,0 +1,189 @@
+// Tiles of the quick settings and what the person edits them with.
+import { Theme, Icons } from "@favor";
+
+// One tile: where it stands, or its place on the shelf when it is not `shown`. The model keeps the
+// order of the catalogue (favor-config, `quick::TILES`), only the places change, so that a tile
+// being dragged stays the same element.
+export struct QuickTileItem {
+    id: string,
+    shown: bool,
+    available: bool,
+    row: int,
+    col: int,
+    wide: bool,
+    // The person asked for the whole row; otherwise a wide tile only has nothing beside it.
+    asked-wide: bool,
+}
+
+export component QuickTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> on;
+    in property <bool> danger-on: false;
+    in property <bool> enabled: true;
+    in property <bool> expandable: false;
+    // Free room at the right end, for the buttons of the edit mode.
+    in property <length> trailing;
+    in property <bool> expanded: false;
+    property <angle> chevron-rot: root.expanded ? 90deg : 0deg;
+    animate chevron-rot {
+        duration: Theme.animations ? 240ms : 0ms;
+        easing: cubic-bezier(0.22, 1.08, 0.36, 1.0);
+    }
+    // Large text in half a phone: the name takes the room of the rest.
+    property <bool> tight: root.width < 130px * Theme.text-scale;
+    // Room for the name; a name longer than that goes on two lines instead of being cut.
+    property <length> room: root.width - 18px - (root.tight ? Theme.icon-m : Theme.sized(30px, 38px))
+        - (root.trailing > 0px ? root.trailing : root.expandable ? 7px + Theme.sized(34px, 40px) : 10px);
+    property <bool> long: root.title.character-count * 0.58 * Theme.font-s > root.room
+        || Theme.fits(root.title, root.room, Theme.font-s) < Theme.font-s;
+    callback toggled();
+    callback more();
+    height: Theme.tall(62px, 72px);
+    border-radius: Theme.sized(18px, 24px);
+    clip: true;
+    opacity: root.enabled ? 1.0 : 0.48;
+    border-width: root.expanded ? 1px : 0px;
+    border-color: (root.on && root.enabled)
+        ? #FFFFFF4C
+        : Theme.accent.transparentize(0.45);
+    background: (on && root.enabled)
+        ? (root.danger-on ? #EF4444 : Theme.accent.transparentize(Theme.dark ? 0.15 : 0.05))
+        : Theme.surface-2;
+    animate background, border-color { duration: Theme.normal; }
+
+    HorizontalLayout {
+        spacing: 0px;
+        // Main left toggle zone (or full tile when not expandable).
+        Rectangle {
+            horizontal-stretch: 1;
+            background: !root.enabled ? transparent
+                : root.on
+                    ? (ta.pressed ? #00000024 : ta.has-hover ? #FFFFFF18 : transparent)
+                    : (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent);
+            animate background { duration: Theme.fast; }
+            ta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => { root.toggled(); }
+            }
+            HorizontalLayout {
+                padding-left: root.tight ? 8px : 10px;
+                padding-right: root.trailing > 0px ? root.trailing : root.expandable ? (root.tight ? 4px : 6px) : root.tight ? 8px : 10px;
+                spacing: root.tight ? 6px : 8px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: root.tight ? Theme.icon-m : Theme.sized(30px, 38px);
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: root.tight ? transparent : (on && root.enabled) ? #FFFFFF40 : Theme.surface-press;
+                    animate background { duration: Theme.normal; }
+                    Image { source: root.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: (root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 1px;
+                    Text { text: root.title; color: (root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; font-size: root.tight ? Theme.fits(root.title, root.width - (root.expandable ? 69px : 48px), Theme.font-s) : root.long ? Theme.fits(root.title, root.room, Theme.font-s) : Theme.font-s; font-weight: 650; wrap: root.tight || root.long ? word-wrap : no-wrap; overflow: elide; }
+                    if root.detail != "" && !root.tight: Text { text: root.detail; color: (root.on && root.enabled) ? (root.danger-on ? #FFFFFFD0 : Theme.text-on-accent.transparentize(0.25)) : Theme.text-dim; font-size: Theme.font-xs; overflow: elide; }
+                }
+            }
+        }
+        // Subtle separator + chevron disclosure zone on expandable tiles (Wi-Fi, Bluetooth).
+        if root.expandable: Rectangle {
+            width: 1px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 1px;
+                height: 28px;
+                background: (root.on && root.enabled) ? #FFFFFF36 : Theme.border-strong;
+            }
+        }
+        if root.expandable: Rectangle {
+            width: root.tight ? 24px : Theme.sized(34px, 40px);
+            background: !root.enabled ? transparent
+                : root.on
+                    ? (mta.pressed ? #00000028 : (mta.has-hover || root.expanded) ? #FFFFFF22 : transparent)
+                    : (mta.pressed ? Theme.surface-press : (mta.has-hover || root.expanded) ? Theme.surface-hover : transparent);
+            animate background { duration: Theme.fast; }
+            Image {
+                source: root.chevron-rot >= 45deg ? Icons.chevron-down : Icons.chevron-right;
+                width: Theme.icon-s;
+                height: Theme.icon-s;
+                colorize: (root.on && root.enabled)
+                    ? (root.danger-on ? #FFFFFF : Theme.text-on-accent)
+                    : (root.expanded ? (Theme.dark ? Theme.accent : Theme.accent.darker(0.35)) : Theme.text-dim);
+                transform-rotation: root.chevron-rot >= 45deg ? (root.chevron-rot - 90deg) : root.chevron-rot;
+            }
+            mta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => { root.more(); }
+            }
+        }
+    }
+}
+
+// Round button in the corner of a tile while the menu is edited. The area for the finger is
+// larger than the button.
+export component TileBadge inherits Rectangle {
+    in property <image> icon;
+    in property <bool> on-accent;
+    in property <bool> strong;
+    callback clicked();
+    width: 36px;
+    height: 31px;
+    Rectangle {
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        background: root.strong ? (ta.pressed ? Theme.accent.darker(0.15) : Theme.accent)
+            : root.on-accent ? (ta.pressed ? #FFFFFF66 : ta.has-hover ? #FFFFFF52 : #FFFFFF33)
+            : (ta.pressed ? Theme.border-strong : ta.has-hover ? Theme.surface-press : Theme.surface-hover);
+        animate background { duration: Theme.fast; }
+        Image {
+            source: root.icon;
+            width: Theme.icon-xs;
+            height: Theme.icon-xs;
+            colorize: root.strong || root.on-accent ? Theme.text-on-accent : Theme.text;
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A big choice in the list of modes: how the whole system is used.
+export component ModeCard inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> on;
+    callback clicked();
+    height: 92px;
+    border-radius: 16px;
+    background: root.on ? Theme.accent-soft : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: root.on ? 1.5px : 1px;
+    border-color: root.on ? Theme.accent.transparentize(0.25) : Theme.border;
+    animate background, border-color { duration: Theme.normal; }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 3px;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 34px;
+                border-radius: 11px;
+                background: root.on ? @linear-gradient(135deg, Theme.accent.mix(#FFFFFF, 0.75), Theme.accent) : Theme.surface-press;
+                drop-shadow-blur: root.on ? 12px : 0px;
+                drop-shadow-color: Theme.accent.transparentize(0.5);
+                animate background, drop-shadow-blur { duration: Theme.normal; }
+                Image { source: root.icon; width: Theme.icon-l; height: Theme.icon-l; colorize: root.on ? Theme.text-on-accent : Theme.text-dim; }
+            }
+        }
+        Text { text: root.title; font-size: Theme.font-s; font-weight: 650; color: Theme.text; horizontal-alignment: center; overflow: elide; }
+        Text { text: root.subtitle; font-size: Theme.font-xs; color: root.on ? Theme.accent : Theme.text-faint; horizontal-alignment: center; overflow: elide; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

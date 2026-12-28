@@ -1,0 +1,239 @@
+windows.globalization: static methods of Language.
+wintypes: ApiInformation answers for types and contract versions.
+
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.globalization/main.c b/dlls/windows.globalization/main.c
+--- a/dlls/windows.globalization/main.c
++++ b/dlls/windows.globalization/main.c
+@@ -406,6 +406,8 @@
+ {
+     IActivationFactory IActivationFactory_iface;
+     ILanguageFactory ILanguageFactory_iface;
++    ILanguageStatics ILanguageStatics_iface;
++    ILanguageStatics2 ILanguageStatics2_iface;
+     LONG ref;
+ };
+ 
+@@ -837,6 +839,20 @@
+         return S_OK;
+     }
+ 
++    if (IsEqualGUID(iid, &IID_ILanguageStatics))
++    {
++        IUnknown_AddRef(iface);
++        *out = &factory->ILanguageStatics_iface;
++        return S_OK;
++    }
++
++    if (IsEqualGUID(iid, &IID_ILanguageStatics2))
++    {
++        IUnknown_AddRef(iface);
++        *out = &factory->ILanguageStatics2_iface;
++        return S_OK;
++    }
++
+     FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -947,10 +963,73 @@
+     language_factory_CreateLanguage,
+ };
+ 
++DEFINE_IINSPECTABLE(language_statics, ILanguageStatics, struct language_factory, IActivationFactory_iface)
++
++static HRESULT WINAPI language_statics_IsWellFormed(ILanguageStatics *iface, HSTRING tag, BOOLEAN *result)
++{
++    const WCHAR *name = WindowsGetStringRawBuffer(tag, NULL);
++
++    TRACE("iface %p, tag %s, result %p.\n", iface, debugstr_hstring(tag), result);
++
++    *result = name[0] && GetLocaleInfoEx(name, LOCALE_SNAME, NULL, 0);
++    return S_OK;
++}
++
++static HRESULT WINAPI language_statics_get_CurrentInputMethodLanguageTag(ILanguageStatics *iface, HSTRING *value)
++{
++    WCHAR name[LOCALE_NAME_MAX_LENGTH];
++    LANGID lang = LOWORD(GetKeyboardLayout(0));
++
++    TRACE("iface %p, value %p.\n", iface, value);
++
++    if (!LCIDToLocaleName(MAKELCID(lang, SORT_DEFAULT), name, ARRAY_SIZE(name), 0) &&
++        !GetUserDefaultLocaleName(name, ARRAY_SIZE(name)))
++        return HRESULT_FROM_WIN32(GetLastError());
++    return WindowsCreateString(name, wcslen(name), value);
++}
++
++static const struct ILanguageStaticsVtbl language_statics_vtbl =
++{
++    language_statics_QueryInterface,
++    language_statics_AddRef,
++    language_statics_Release,
++    /* IInspectable methods */
++    language_statics_GetIids,
++    language_statics_GetRuntimeClassName,
++    language_statics_GetTrustLevel,
++    /* ILanguageStatics methods */
++    language_statics_IsWellFormed,
++    language_statics_get_CurrentInputMethodLanguageTag,
++};
++
++DEFINE_IINSPECTABLE(language_statics2, ILanguageStatics2, struct language_factory, IActivationFactory_iface)
++
++static HRESULT WINAPI language_statics2_TrySetInputMethodLanguageTag(ILanguageStatics2 *iface, HSTRING tag, BOOLEAN *result)
++{
++    FIXME("iface %p, tag %s, result %p semi-stub.\n", iface, debugstr_hstring(tag), result);
++    *result = FALSE;
++    return S_OK;
++}
++
++static const struct ILanguageStatics2Vtbl language_statics2_vtbl =
++{
++    language_statics2_QueryInterface,
++    language_statics2_AddRef,
++    language_statics2_Release,
++    /* IInspectable methods */
++    language_statics2_GetIids,
++    language_statics2_GetRuntimeClassName,
++    language_statics2_GetTrustLevel,
++    /* ILanguageStatics2 methods */
++    language_statics2_TrySetInputMethodLanguageTag,
++};
++
+ static struct language_factory language_factory =
+ {
+     {&activation_factory_language_vtbl},
+     {&language_factory_vtbl},
++    {&language_statics_vtbl},
++    {&language_statics2_vtbl},
+     0
+ };
+ 
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.globalization/Makefile.in b/dlls/windows.globalization/Makefile.in
+--- a/dlls/windows.globalization/Makefile.in
++++ b/dlls/windows.globalization/Makefile.in
+@@ -1,5 +1,5 @@
+ MODULE = windows.globalization.dll
+-IMPORTS = combase uuid
++IMPORTS = combase uuid user32
+ 
+ SOURCES = \
+ 	classes.idl \
+diff -urN -x '*.orig' -x '*.rej' a/dlls/wintypes/main.c b/dlls/wintypes/main.c
+--- a/dlls/wintypes/main.c
++++ b/dlls/wintypes/main.c
+@@ -143,15 +143,36 @@
+ 
+ DEFINE_IINSPECTABLE(api_information_statics, IApiInformationStatics, struct api_information_statics, IActivationFactory_iface)
+ 
++static const WCHAR classes_key[] = L"Software\\Microsoft\\WindowsRuntime\\ActivatableClassId\\";
++
+ static HRESULT STDMETHODCALLTYPE api_information_statics_IsTypePresent(
+         IApiInformationStatics *iface, HSTRING type_name, BOOLEAN *value)
+ {
+-    FIXME("iface %p, type_name %s, value %p stub!\n", iface, debugstr_hstring(type_name), value);
++    WCHAR path[MAX_PATH];
++    const WCHAR *name;
++    UINT32 len;
++    HKEY key;
++
++    TRACE("iface %p, type_name %s, value %p.\n", iface, debugstr_hstring(type_name), value);
+ 
+     if (!type_name)
+         return E_INVALIDARG;
+ 
+-    return E_NOTIMPL;
++    /* The classes that can be activated; interfaces, structures and enums are not registered. */
++    *value = FALSE;
++    name = WindowsGetStringRawBuffer(type_name, &len);
++    if (len + ARRAY_SIZE(classes_key) > ARRAY_SIZE(path))
++        return S_OK;
++    wcscpy(path, classes_key);
++    wcscat(path, name);
++    if (!RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &key))
++    {
++        *value = TRUE;
++        RegCloseKey(key);
++    }
++    else
++        FIXME("type %s is not present.\n", debugstr_hstring(type_name));
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE api_information_statics_IsMethodPresent(
+@@ -178,7 +199,8 @@
+     if (!type_name)
+         return E_INVALIDARG;
+ 
+-    return E_NOTIMPL;
++    *value = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE api_information_statics_IsEventPresent(
+@@ -190,7 +212,8 @@
+     if (!type_name)
+         return E_INVALIDARG;
+ 
+-    return E_NOTIMPL;
++    *value = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE api_information_statics_IsPropertyPresent(
+@@ -202,7 +225,8 @@
+     if (!type_name)
+         return E_INVALIDARG;
+ 
+-    return E_NOTIMPL;
++    *value = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE api_information_statics_IsReadOnlyPropertyPresent(
+@@ -215,7 +239,8 @@
+     if (!type_name)
+         return E_INVALIDARG;
+ 
+-    return E_NOTIMPL;
++    *value = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE api_information_statics_IsWriteablePropertyPresent(
+@@ -227,7 +252,8 @@
+     if (!type_name)
+         return E_INVALIDARG;
+ 
+-    return E_NOTIMPL;
++    *value = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE api_information_statics_IsEnumNamedValuePresent(
+@@ -239,7 +265,8 @@
+     if (!enum_type_name)
+         return E_INVALIDARG;
+ 
+-    return E_NOTIMPL;
++    *value = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE api_information_statics_IsApiContractPresentByMajor(
+@@ -259,13 +286,14 @@
+         IApiInformationStatics *iface, HSTRING contract_name, UINT16 major_version,
+         UINT16 minor_version, BOOLEAN *value)
+ {
+-    FIXME("iface %p, contract_name %s, major_version %u, minor_version %u, value %p stub!\n", iface,
++    FIXME("iface %p, contract_name %s, major_version %u, minor_version %u, value %p semi-stub.\n", iface,
+             debugstr_hstring(contract_name), major_version, minor_version, value);
+ 
+     if (!contract_name)
+         return E_INVALIDARG;
+ 
+-    return E_NOTIMPL;
++    *value = !minor_version && is_api_contract_present( contract_name, major_version );
++    return S_OK;
+ }
+ 
+ static const struct IApiInformationStaticsVtbl api_information_statics_vtbl =

@@ -1,0 +1,45 @@
+; FavorOS standard Windows driver (task 58.5), built from LiberNT by build-std-drivers.sh.
+
+[Version]
+Signature = "$Windows NT$"
+Class     = USBDevice
+ClassGuid = {88BAE032-5A81-49F0-BC3D-A4FF138216D6}
+Provider  = %FavorOS%
+DriverVer = 12/11/2026,10.0.26100.1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %Disk%,,,
+
+[SourceDisksFiles]
+winusb.sys = 1
+
+[Manufacturer]
+%FavorOS% = Models,NTamd64
+
+[Models.NTamd64]
+%WinUsb% = WINUSB, USB\MS_COMP_WINUSB
+%Vendor% = WINUSB, USB\Class_FF
+
+[WINUSB.NT]
+CopyFiles = WINUSB_Files
+
+[WINUSB_Files]
+winusb.sys
+
+[WINUSB.NT.Services]
+AddService = winusb, 0x00000002, WINUSB_Service
+
+[WINUSB_Service]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\winusb.sys
+
+[Strings]
+FavorOS = "FavorOS"
+Disk    = "FavorOS standard drivers"
+WinUsb  = "WinUSB device"
+Vendor  = "WinUSB (generic driver for vendor-specific devices)"

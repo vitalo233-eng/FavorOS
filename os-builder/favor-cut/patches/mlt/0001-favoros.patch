@@ -1,0 +1,87 @@
+diff --git a/src/framework/mlt_consumer.c b/src/framework/mlt_consumer.c
+index d8b851e..f396f02 100644
+--- a/src/framework/mlt_consumer.c
++++ b/src/framework/mlt_consumer.c
+@@ -1048,7 +1048,8 @@ static void *consumer_read_ahead_thread(void *arg)
+ static inline int first_unprocessed_frame(mlt_consumer self)
+ {
+     consumer_private *priv = self->local;
+-    int index = priv->real_time <= 0 ? 0 : priv->process_head;
++    // Playing in real time, the workers leave out the frames that are about to be shown; a still picture has only one
++    int index = priv->real_time <= 0 || priv->speed == 0 ? 0 : priv->process_head;
+     pthread_mutex_lock(&mlt_frame_processing_mutex);
+     while (index < mlt_deque_count(priv->queue)
+            && MLT_FRAME(mlt_deque_peek(priv->queue, index))->is_processing)
+@@ -1463,21 +1464,30 @@ static mlt_frame worker_get_frame(mlt_consumer self, mlt_properties properties)
+                 pthread_mutex_unlock(&priv->queue_mutex);
+                 priv->speed = mlt_properties_get_int(MLT_FRAME_PROPERTIES(frame), "_speed");
+                 buffer = (priv->speed == 0) ? 1 : buffer;
++                // Still frames that wait in the queue would hold up the start of playing
++                if (priv->speed == 0)
++                    break;
+             }
+         }
+ 
+         // Wait for prefill
+-        while (priv->ahead && first_unprocessed_frame(self) < prefill) {
+-            pthread_mutex_lock(&priv->done_mutex);
++        // A purge meanwhile takes the frames away: what is gone will never be done
++        pthread_mutex_lock(&priv->done_mutex);
++        while (priv->ahead && !priv->is_purge
++               && first_unprocessed_frame(self) < MIN(prefill, mlt_deque_count(priv->queue)))
+             pthread_cond_wait(&priv->done_cond, &priv->done_mutex);
+-            pthread_mutex_unlock(&priv->done_mutex);
+-        }
++        pthread_mutex_unlock(&priv->done_mutex);
+         priv->process_head = threads;
+     }
+ 
+     //	mlt_log_verbose( MLT_CONSUMER_SERVICE(self), "size %d done count %d work count %d process_head %d\n",
+     //		threads, first_unprocessed_frame( self ), mlt_deque_count( priv->queue ), priv->process_head );
+ 
++    // The producer has reached its end and the consumer stops there: no work beyond it
++    if (priv->real_time < 0 && priv->speed == 0 && mlt_deque_count(priv->queue) > 0
++        && mlt_properties_get_int(properties, "terminate_on_pause"))
++        buffer = 1;
++
+     // Feed the work queupriv->speede
+     while (priv->ahead && mlt_deque_count(priv->queue) < buffer) {
+         frame = mlt_consumer_get_frame(self);
+@@ -1503,15 +1513,16 @@ static mlt_frame worker_get_frame(mlt_consumer self, mlt_properties properties)
+         }
+     }
+ 
+-    // Wait if not realtime.
+-    while (priv->ahead && priv->real_time < 0 && !priv->is_purge
+-           && !(mlt_properties_get_int(MLT_FRAME_PROPERTIES(
+-                                           MLT_FRAME(mlt_deque_peek_front(priv->queue))),
+-                                       "rendered"))) {
+-        pthread_mutex_lock(&priv->done_mutex);
++    // Wait if not realtime, and for a still picture: no other will come after it.
++    // The mutex is held from the check to the wait, or the only signal could pass between them.
++    pthread_mutex_lock(&priv->done_mutex);
++    while (priv->ahead && (priv->real_time < 0 || priv->speed == 0) && !priv->is_purge
++           && mlt_deque_count(priv->queue) > 0
++           && !mlt_properties_get_int(MLT_FRAME_PROPERTIES(
++                                          MLT_FRAME(mlt_deque_peek_front(priv->queue))),
++                                      "rendered"))
+         pthread_cond_wait(&priv->done_cond, &priv->done_mutex);
+-        pthread_mutex_unlock(&priv->done_mutex);
+-    }
++    pthread_mutex_unlock(&priv->done_mutex);
+ 
+     // Get the frame from the queue.
+     pthread_mutex_lock(&priv->queue_mutex);
+diff --git a/src/modules/qt/filter_qtcrop.cpp b/src/modules/qt/filter_qtcrop.cpp
+index 9d484f3..01ad39e 100644
+--- a/src/modules/qt/filter_qtcrop.cpp
++++ b/src/modules/qt/filter_qtcrop.cpp
+@@ -43,7 +43,7 @@ static int get_image(mlt_frame frame,
+ 
+     // Get the current image
+     *format = choose_image_format(*format);
+-    mlt_properties_set_int(MLT_FRAME_PROPERTIES(frame), "resize_alpha", 255);
++    mlt_properties_set_int(MLT_FRAME_PROPERTIES(frame), "resize_alpha", 0);
+     error = mlt_frame_get_image(frame, image, format, width, height, writable);
+ 
+     if (!error && (*format == mlt_image_rgba || *format == mlt_image_rgba64)) {

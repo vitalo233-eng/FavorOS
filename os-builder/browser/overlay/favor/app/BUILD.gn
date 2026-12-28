@@ -1,0 +1,12 @@
+# Copyright 2026 The FavorOS Authors
+
+source_set("defaults") {
+  sources = [
+    "defaults.cc",
+    "defaults.h",
+  ]
+  deps = [
+    "//base",
+    "//components/prefs",
+  ]
+}

@@ -1,0 +1,123 @@
+# FavorOS Android container init script (`device/favor/favor_common/init.favor.rc`)
+
+on early-init
+    # Use kernel memfd_create() for Android shared memory (host Linux 7.3+ has no /dev/ashmem).
+    setprop sys.use_memfd true
+
+    # Wire dedicated container binderfs devices.
+    symlink /dev/binderfs/binder /dev/binder
+    symlink /dev/binderfs/hwbinder /dev/hwbinder
+    symlink /dev/binderfs/vndbinder /dev/vndbinder
+    chmod 0666 /dev/binderfs/binder
+    chmod 0666 /dev/binderfs/hwbinder
+    chmod 0666 /dev/binderfs/vndbinder
+
+    # Expose GPU, dma-buf heaps, uinput, and host cameras.
+    # /dev/uinput types into the PC itself and must stay closed to Android programs.
+    chown root graphics /dev/dri/card0
+    chmod 0660 /dev/dri/card0
+    chmod 0666 /dev/dri/renderD128
+    chmod 0666 /dev/dma_heap/system
+    chmod 0666 /dev/udmabuf
+    chown root input /dev/uinput
+    chmod 0660 /dev/uinput
+
+on init
+    # Disable hardware-only services unneeded inside FavorOS container.
+    stop ueventd
+    stop ril-daemon
+    stop wificond
+    stop wpa_supplicant
+
+    # Link host shared folders into internal storage (`ANDROID-PLAN.md` §1, §8).
+    mkdir /mnt/favor-shared 0775 root media_rw
+    mkdir /storage/emulated/0 0775 media_rw media_rw
+
+# Statistics of every processor core, which a container cannot read: it only failed and restarted.
+on property:bpf.progs_loaded=1
+    stop cpustatsd
+
+on post-fs-data
+    # Load dynamic properties written by `favor-droid` (locale, dark theme, ADB, native bridge).
+    load_persist_props
+    mkdir /data/local/tmp/shared-open 0777 shell shell
+
+    # Bind host shared user folders from `/data/favor-shared/<Folder>` (mounted by host
+    # `favor-droid` outside `/mnt` so `init.rc`'s tmpfs `/mnt` cannot shadow them) into both
+    # `/mnt/favor-shared/<Folder>` and `/data/media/0/<Folder>`.
+    mkdir /mnt/favor-shared 0775 root media_rw
+    mkdir /mnt/favor-shared/Download 0775 media_rw media_rw
+    mkdir /mnt/favor-shared/Documents 0775 media_rw media_rw
+    mkdir /mnt/favor-shared/Pictures 0775 media_rw media_rw
+    mkdir /mnt/favor-shared/Music 0775 media_rw media_rw
+    mkdir /mnt/favor-shared/Movies 0775 media_rw media_rw
+    mount none /data/favor-shared/Download /mnt/favor-shared/Download bind
+    mount none /data/favor-shared/Documents /mnt/favor-shared/Documents bind
+    mount none /data/favor-shared/Pictures /mnt/favor-shared/Pictures bind
+    mount none /data/favor-shared/Music /mnt/favor-shared/Music bind
+    mount none /data/favor-shared/Movies /mnt/favor-shared/Movies bind
+
+    mkdir /data/media 0775 media_rw media_rw
+    mkdir /data/media/0 0775 media_rw media_rw
+    mkdir /data/media/0/Download 0775 media_rw media_rw
+    mkdir /data/media/0/Documents 0775 media_rw media_rw
+    mkdir /data/media/0/Pictures 0775 media_rw media_rw
+    mkdir /data/media/0/Music 0775 media_rw media_rw
+    mkdir /data/media/0/Movies 0775 media_rw media_rw
+    mount none /data/favor-shared/Download /data/media/0/Download bind
+    mount none /data/favor-shared/Documents /data/media/0/Documents bind
+    mount none /data/favor-shared/Pictures /data/media/0/Pictures bind
+    mount none /data/favor-shared/Music /data/media/0/Music bind
+    mount none /data/favor-shared/Movies /data/media/0/Movies bind
+
+on boot
+    # Wayland compositor socket provided by host `favor-droid`.
+    export WAYLAND_DISPLAY /run/favor-host/wayland-0
+    export XDG_RUNTIME_DIR /run/favor-host
+    start favor_hwcomposer
+    start favor_audio
+    start favor_camera
+    # Host `favor-droid` mounts `/data` directly instead of `fstab`/`mount_all`, so trigger
+    # `nonencrypted` (`class_start main` + `class_start late_start`: installd, artd, media, etc.).
+    class_start main
+    class_start late_start
+
+# Real AIDL HWC3 (IComposer/default) -> Wayland + uinput bridge (`59.4`).
+service favor_hwcomposer /vendor/bin/hw/favor_hwcomposer_wayland
+    class hal
+    user graphics
+    group graphics drmrpc input
+    # The desktop's socket belongs to the user of the PC, whatever their number is. Dropped once connected.
+    capabilities DAC_OVERRIDE MKNOD
+    socket favor_windows stream 0660 graphics system
+    setenv WAYLAND_DISPLAY /run/favor-host/wayland-0
+    restart_period 2
+
+# Real AIDL Audio HAL (IConfig/default + IModule/default) -> PipeWire bridge (`59.5`, `59.6`).
+service favor_audio /vendor/bin/hw/favor_audio_service
+    class hal
+    user audioserver
+    group audio
+    restart_period 2
+
+# Equalizer, volume boost, echo cancelling and the like: AOSP's own, computed by the processor.
+service favor_audio_effects /vendor/bin/hw/android.hardware.audio.effect.service-aidl.example
+    class hal
+    user audioserver
+    group audio
+    restart_period 2
+
+# Cameras of the PC (ICameraProvider/external/0).
+service favor_camera /vendor/bin/hw/favor_camera_provider
+    class hal
+    user cameraserver
+    group camera input
+    restart_period 2
+
+# Localhost-only ADB daemon controlled via Settings -> Program environments -> Android (`59.8`).
+on property:persist.favor.adb.enabled=1
+    setprop service.adb.tcp.port 5555
+    start adbd
+
+on property:persist.favor.adb.enabled=0
+    stop adbd

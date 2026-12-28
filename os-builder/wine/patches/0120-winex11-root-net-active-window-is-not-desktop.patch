@@ -1,0 +1,32 @@
+From: FavorOS
+Subject: winex11: root in _NET_ACTIVE_WINDOW does not activate the desktop
+
+smithay's XWayland window manager (favor-comp) watches focus changes only on
+the root window and writes the root itself into _NET_ACTIVE_WINDOW. On every
+window state update winex11 turned that into a foreground change to the
+desktop window, so a starting fullscreen game was deactivated right after it
+got the focus and stayed paused on a black screen until clicked. Treat the
+root (and None) as "no active window known".
+
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -1895,8 +1895,17 @@
+         !window_has_pending_wm_state( old_foreground, NormalState ) && !window_is_reparenting( old_foreground ) &&
+         !thread_data->net_active_window_serial)
+     {
+-        *foreground = hwnd_from_window( thread_data->display, thread_data->current_state.net_active_window );
+-        if (*foreground == old_foreground) *foreground = 0;
++        Window active = thread_data->current_state.net_active_window;
++
++        /* Some window managers (smithay's XWayland WM, used by FavorOS) only watch focus on the
++         * root window and store the root itself in _NET_ACTIVE_WINDOW: that says nothing about
++         * which window is active, so it must not move the foreground to the desktop window
++         * (games pause when they are deactivated). */
++        if (active && active != DefaultRootWindow( thread_data->display ))
++        {
++            *foreground = hwnd_from_window( thread_data->display, active );
++            if (*foreground == old_foreground) *foreground = 0;
++        }
+     }
+ 
+     if ((data = get_win_data( hwnd )))

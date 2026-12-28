@@ -1,0 +1,43 @@
+// Settings → Power: what lights the screen and puts the device to sleep besides the power button.
+import { PreferencesGroup, SwitchRow, ComboRow } from "@favor";
+
+export global WakeUi {
+    in-out property <bool> on-lift;
+    in-out property <bool> on-tap;
+    // Nothing, the screen off, sleep.
+    in-out property <int> desktop-tap;
+    // What this device notices.
+    in-out property <bool> can-lift;
+    in property <bool> can-tap;
+    in property <bool> has-touch;
+}
+
+export component WakeGroup inherits VerticalLayout {
+    callback changed();
+    if WakeUi.can-lift || WakeUi.can-tap || WakeUi.has-touch: PreferencesGroup {
+        title: @tr("Taps and picking up");
+        if WakeUi.can-lift: SwitchRow {
+            title: @tr("Pick up to wake");
+            subtitle: @tr("Works in sleep too");
+            divider: WakeUi.can-tap || WakeUi.has-touch;
+            checked <=> WakeUi.on-lift;
+            toggled => { root.changed(); }
+        }
+        if WakeUi.can-tap: SwitchRow {
+            title: @tr("Double tap to wake");
+            subtitle: @tr("Works in sleep too");
+            divider: WakeUi.has-touch;
+            checked <=> WakeUi.on-tap;
+            toggled => { root.changed(); }
+        }
+        if WakeUi.has-touch: ComboRow {
+            title: @tr("Double tap on the desktop");
+            subtitle: @tr("With a finger on an empty place. The screen locks too.");
+            items: [@tr("Do nothing"), @tr("Turn off screen"), @tr("Sleep")];
+            current <=> WakeUi.desktop-tap;
+            popup-width: 220px;
+            divider: false;
+            selected => { root.changed(); }
+        }
+    }
+}

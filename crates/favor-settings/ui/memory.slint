@@ -1,0 +1,651 @@
+// Settings → Storage: what takes the space of each disk, what can go, and where new things are
+// kept. MoveSheet and CleanSheet lie over the window; Apps opens the first one too.
+import {
+    Theme,
+    Icons,
+    PreferencesGroup,
+    Row,
+    ComboRow,
+    Button,
+    ButtonKind,
+    IconButton,
+    Spinner,
+} from "@favor";
+import { PageHeader } from "header.slint";
+
+export struct SpaceDisk {
+    name: string,
+    // 0..1.
+    used: float,
+    removable: bool,
+}
+
+// A part of the ring: `from` and `part` in turns.
+export struct SpaceSlice {
+    kind: int,
+    size: string,
+    from: float,
+    part: float,
+}
+
+export struct SpaceTip {
+    kind: string,
+    size: string,
+    count: int,
+}
+
+export struct SpaceItem {
+    index: int,
+    title: string,
+    note: string,
+    size: string,
+    picture: image,
+    on: bool,
+}
+
+// A disk something can move to.
+export struct SpaceTarget {
+    name: string,
+    // Room now, or why not.
+    note: string,
+    refused: bool,
+    // It could be formatted for that.
+    wrong-fs: bool,
+    used: float,
+    after: float,
+}
+
+export struct SpaceChoice {
+    kind: int,
+    items: [string],
+    current: int,
+}
+
+export struct SpaceMove {
+    // 0 nothing, 1 going on, 2 done, 3 not done.
+    state: int,
+    title: string,
+    note: string,
+    to: string,
+    // -1: not known yet.
+    part: float,
+}
+
+export global StorageUi {
+    in property <[SpaceDisk]> disks;
+    in property <int> disk;
+    in property <[SpaceSlice]> slices;
+    in property <string> free;
+    in property <string> total;
+    in property <bool> scanning;
+    // 0..1.
+    in property <float> scanned;
+    in-out property <int> lit: -1;
+    in property <[SpaceTip]> tips;
+    in property <[SpaceItem]> things;
+    in property <bool> more-things;
+    in property <[SpaceItem]> stores;
+    in property <[SpaceChoice]> choices;
+    in property <SpaceMove> move;
+
+    in-out property <bool> move-open;
+    in property <string> move-title;
+    in property <string> move-size;
+    // Why it does not move; then there is nothing to choose.
+    in property <string> move-why;
+    in property <bool> move-together;
+    in property <[SpaceTarget]> targets;
+    in-out property <int> target: -1;
+
+    in-out property <bool> clean-open;
+    in property <string> clean-kind;
+    in property <[SpaceItem]> clean-items;
+    in property <string> clean-size;
+    in property <bool> clean-busy;
+    in property <string> clean-note;
+
+    callback pick-disk(int);
+    callback refresh();
+    callback all-things();
+    callback ask-move(int);
+    callback ask-store(int);
+    callback choose(int, int);
+    callback go();
+    callback cancel();
+    callback dismiss();
+    callback format();
+    callback open-tip(string);
+    callback toggle(int);
+    callback toggle-all();
+    callback clean();
+}
+
+global Kinds {
+    pure public function name(k: int) -> string {
+        return k == 0 ? @tr("System") : k == 1 ? @tr("Programs") : k == 2 ? @tr("Games") : k == 3 ? "Android" : k == 4 ? @tr("Photos")
+            : k == 5 ? @tr("Videos") : k == 6 ? @tr("Music") : k == 7 ? @tr("Documents") : k == 8 ? @tr("Downloads")
+            : k == 9 ? @tr("Trash") : k == 10 ? @tr("Temporary files") : @tr("Other");
+    }
+    pure public function icon(k: int) -> image {
+        return k == 0 ? Icons.gpu : k == 1 ? Icons.apps : k == 2 ? Icons.gamepad : k == 3 ? Icons.phone : k == 4 ? Icons.pictures
+            : k == 5 ? Icons.videos : k == 6 ? Icons.music : k == 7 ? Icons.documents : k == 8 ? Icons.downloads
+            : k == 9 ? Icons.trash : k == 10 ? Icons.time : Icons.file;
+    }
+    pure public function tint(k: int) -> color {
+        return k == 0 ? #64748B : k == 1 ? #3B82F6 : k == 2 ? #8B5CF6 : k == 3 ? #22C55E : k == 4 ? #F59E0B
+            : k == 5 ? #EF4444 : k == 6 ? #EC4899 : k == 7 ? #06B6D4 : k == 8 ? #14B8A6
+            : k == 9 ? #A16207 : k == 10 ? #F97316 : #94A3B8;
+    }
+}
+
+component Arc inherits Path {
+    in property <float> from;
+    in property <float> to;
+    in property <float> r: 80;
+    property <float> end: min(self.to, self.from + 0.9985);
+    viewbox-width: 200;
+    viewbox-height: 200;
+    MoveTo { x: 100 + root.r * sin(root.from * 360deg); y: 100 - root.r * cos(root.from * 360deg); }
+    ArcTo {
+        radius-x: root.r;
+        radius-y: root.r;
+        x: 100 + root.r * sin(root.end * 360deg);
+        y: 100 - root.r * cos(root.end * 360deg);
+        large-arc: root.end - root.from > 0.5;
+        sweep: true;
+    }
+}
+
+// The disk as a ring that fills up when the page opens; a part that is pointed at comes forward.
+component Ring inherits Rectangle {
+    property <float> grow: 0;
+    animate grow { duration: Theme.animations ? 1100ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    init => { root.grow = 1; }
+    width: Theme.narrow ? 236px : 300px;
+    height: self.width;
+    // Light in the colour of what is pointed at.
+    Rectangle {
+        width: parent.width * 0.8;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, (StorageUi.lit >= 0 ? Kinds.tint(StorageUi.lit) : Theme.accent).transparentize(0.72) 0%, transparent 68%);
+        opacity: StorageUi.lit >= 0 ? 1 : 0.6;
+        animate opacity { duration: Theme.slow; }
+    }
+    Arc { from: 0; to: 1; stroke: Theme.surface-press; stroke-width: 20px; }
+    for s in StorageUi.slices: Arc {
+        property <bool> lit: StorageUi.lit == s.kind;
+        from: s.from * root.grow + 0.0015;
+        to: max(self.from + 0.001, (s.from + s.part) * root.grow - 0.0015);
+        stroke: Kinds.tint(s.kind);
+        stroke-width: self.lit ? 32px : 22px;
+        opacity: StorageUi.lit < 0 || self.lit ? 1 : 0.32;
+        animate stroke-width, opacity { duration: Theme.normal; easing: ease-out; }
+    }
+    // Counting: a beam goes round.
+    if StorageUi.scanning: Rectangle {
+        property <float> turn: Theme.animations ? mod(animation-tick() / 2400ms, 1) : StorageUi.scanned;
+        for i in 10: Arc {
+            from: parent.turn + i * 0.014;
+            to: self.from + 0.016;
+            r: 97;
+            stroke: Theme.accent;
+            stroke-width: 3px;
+            opacity: (i + 1) / 10;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        if StorageUi.lit < 0: Text { text: StorageUi.free; font-size: Theme.font-xl; font-weight: 750; color: Theme.text; horizontal-alignment: center; }
+        if StorageUi.lit < 0: Text { text: StorageUi.scanning ? round(StorageUi.scanned * 100) + "%" : @tr("Free"); font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; }
+        for s in StorageUi.slices: Rectangle {
+            property <bool> on: s.kind == StorageUi.lit;
+            height: self.on ? both.preferred-height : 0px;
+            both := VerticalLayout {
+                visible: parent.on;
+                height: parent.on ? self.preferred-height : 0px;
+                Text { text: s.size; font-size: Theme.font-xl; font-weight: 750; color: Theme.text; horizontal-alignment: center; }
+                Text { text: Kinds.name(s.kind); font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; }
+            }
+        }
+    }
+}
+
+component LegendLine inherits Rectangle {
+    in property <SpaceSlice> slice;
+    property <bool> lit: StorageUi.lit == slice.kind;
+    height: Theme.tall(34px, 44px);
+    border-radius: Theme.radius-s;
+    background: self.lit ? Kinds.tint(slice.kind).transparentize(0.84) : transparent;
+    animate background { duration: Theme.fast; }
+    accessible-role: list-item;
+    accessible-label: Kinds.name(slice.kind) + ", " + slice.size;
+    TouchArea {
+        changed has-hover => {
+            if (!Theme.touch) { StorageUi.lit = self.has-hover ? slice.kind : -1; }
+        }
+        clicked => { StorageUi.lit = root.lit && Theme.touch ? -1 : slice.kind; }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 7px;
+                background: Kinds.tint(slice.kind);
+                Image { source: Kinds.icon(slice.kind); width: 13px; height: 13px; colorize: white; }
+            }
+        }
+        Text { text: Kinds.name(slice.kind); color: Theme.text; font-size: Theme.font-m; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Text { text: slice.size; color: Theme.text-dim; font-size: Theme.font-m; vertical-alignment: center; }
+    }
+}
+
+component Bar inherits Rectangle {
+    in property <float> part;
+    // What will be added.
+    in property <float> more;
+    in property <bool> bad: self.part + self.more > 0.92;
+    height: 5px;
+    min-width: 60px;
+    border-radius: 2.5px;
+    background: Theme.surface-press;
+    clip: true;
+    Rectangle {
+        x: 0px;
+        width: parent.width * min(1, root.part + root.more);
+        background: root.bad ? Theme.warn : Theme.accent;
+        opacity: 0.45;
+        animate width { duration: Theme.slow; easing: ease-out; }
+    }
+    Rectangle {
+        x: 0px;
+        width: parent.width * min(1, root.part);
+        border-radius: 2.5px;
+        background: root.bad && root.more == 0 ? Theme.warn : Theme.accent;
+        animate width { duration: Theme.slow; easing: ease-out; }
+    }
+}
+
+component DiskChip inherits Rectangle {
+    in property <SpaceDisk> disk;
+    in property <bool> chosen;
+    callback clicked();
+    height: Theme.tall(46px, 56px);
+    min-width: 128px;
+    border-radius: Theme.radius-m;
+    background: root.chosen ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: 1px;
+    border-color: root.chosen ? Theme.accent : Theme.border;
+    animate background, border-color { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: disk.name;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: disk.removable ? Icons.usb : Icons.drive; width: Theme.icon-l; height: Theme.icon-l; colorize: root.chosen ? Theme.accent : Theme.text-dim; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 5px;
+            Text { text: disk.name; color: Theme.text; font-size: Theme.font-m; font-weight: 600; overflow: elide; }
+            Bar { part: disk.used; }
+        }
+    }
+}
+
+// Files fly from one disk to the other while a thing moves.
+component Flight inherits Rectangle {
+    property <bool> going: StorageUi.move.state == 1;
+    property <float> t: root.going && Theme.animations ? mod(animation-tick() / 1ms, 600000) / 1000 : 0.4;
+    property <color> ink: StorageUi.move.state == 3 ? Theme.warn : StorageUi.move.state == 2 ? Theme.ok : Theme.accent;
+    height: 92px;
+    border-radius: Theme.radius-m;
+    clip: true;
+    background: Theme.dark ? #03061280 : #0F172A0A;
+    for i in 22: Rectangle {
+        property <float> p: mod(root.t * (0.28 + mod(i * 5, 7) * 0.02) + i / 22, 1);
+        visible: root.going;
+        width: 4px + mod(i, 3) * 2px;
+        height: self.width;
+        border-radius: 2px;
+        x: 70px + (root.width - 140px) * self.p - self.width / 2;
+        y: root.height / 2 - 22px * sin(self.p * 180deg) * (0.5 + mod(i * 3, 5) / 5) + (mod(i, 2) == 0 ? 6px : -2px);
+        background: mod(i, 4) == 0 ? (Theme.dark ? #FFFFFF : Theme.text-dim) : root.ink;
+        opacity: sin(self.p * 180deg);
+    }
+    for right in [false, true]: Rectangle {
+        x: right ? root.width - 74px : 18px;
+        width: 56px;
+        height: 56px;
+        y: 18px;
+        border-radius: 18px;
+        background: root.ink.transparentize(right && root.going ? 0.7 - 0.12 * sin(root.t * 260deg) : 0.8);
+        border-width: 1px;
+        border-color: root.ink.transparentize(0.5);
+        drop-shadow-blur: right ? 18px : 0px;
+        drop-shadow-color: root.ink.transparentize(0.5);
+        Image { source: right && StorageUi.move.state == 2 ? Icons.check : Icons.drive; width: 26px; height: 26px; colorize: root.ink; }
+    }
+}
+
+component MoveCard inherits Rectangle {
+    border-radius: Theme.radius-l;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    min-height: inside.preferred-height;
+    inside := VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        Flight { }
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Text { text: StorageUi.move.title + (StorageUi.move.to != "" ? "  →  " + StorageUi.move.to : ""); color: Theme.text; font-size: Theme.font-m; font-weight: 650; wrap: word-wrap; }
+                Text { text: StorageUi.move.note; color: StorageUi.move.state == 3 ? Theme.warn : Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                if StorageUi.move.state == 1: Button { text: @tr("Cancel"); clicked => { StorageUi.cancel(); } }
+                if StorageUi.move.state > 1: Button { text: @tr("Close"); clicked => { StorageUi.dismiss(); } }
+            }
+        }
+        if StorageUi.move.state == 1: Bar { part: max(0, StorageUi.move.part); bad: false; }
+    }
+}
+
+component ThingRow inherits Row {
+    in property <SpaceItem> item;
+    in property <image> usual;
+    callback move();
+    title: item.title;
+    subtitle: item.note;
+    picture: item.picture;
+    icon: self.usual;
+    Text { text: item.size; color: Theme.text-dim; font-size: Theme.font-m; vertical-alignment: center; }
+    VerticalLayout { alignment: center; Button { text: @tr("Move"); enabled: StorageUi.move.state != 1; clicked => { root.move(); } } }
+}
+
+export component StoragePage inherits VerticalLayout {
+    spacing: 18px;
+    PageHeader { title: @tr("Storage"); subtitle: @tr("What takes the space, what can go and where new things are kept"); }
+    if StorageUi.disks.length > 1: Flickable {
+        height: Theme.tall(46px, 56px);
+        mouse-drag-pan-enabled: Theme.touch;
+        content-width: max(self.width, chips.preferred-width);
+        content-height: self.height;
+        chips := HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            for d[i] in StorageUi.disks: DiskChip { disk: d; chosen: i == StorageUi.disk; clicked => { StorageUi.lit = -1; StorageUi.pick-disk(i); } }
+        }
+    }
+    if StorageUi.move.state != 0: MoveCard { }
+    Rectangle {
+        border-radius: Theme.radius-l;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: Theme.dark ? #00000038 : #0F172A0F;
+        height: hero.preferred-height;
+        hero := VerticalLayout {
+            padding: 18px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 18px;
+                Rectangle {
+                    min-height: Theme.narrow ? 250px : 310px;
+                    min-width: Theme.narrow ? 236px : 300px;
+                    // Anew for every disk, so that it fills again.
+                    for d[i] in StorageUi.disks: Rectangle { if i == StorageUi.disk: Ring { } }
+                }
+                if !Theme.narrow: VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    for s in StorageUi.slices: LegendLine { slice: s; }
+                }
+            }
+            if Theme.narrow: VerticalLayout {
+                for s in StorageUi.slices: LegendLine { slice: s; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Text { text: StorageUi.total; color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                if StorageUi.scanning: VerticalLayout { alignment: center; Spinner { } }
+                if !StorageUi.scanning: Button { text: @tr("Refresh"); icon: Icons.refresh; kind: ButtonKind.flat; clicked => { StorageUi.refresh(); } }
+            }
+        }
+    }
+    PreferencesGroup {
+        title: @tr("What can go");
+        description: @tr("Nothing is removed until you look through the list and agree.");
+        if StorageUi.tips.length == 0: Row { icon: Icons.check; title: StorageUi.scanning ? @tr("Calculating…") : @tr("Nothing here yet"); divider: false; }
+        for t[i] in StorageUi.tips: Row {
+            icon: t.kind == "trash" ? Icons.trash : t.kind == "cache" ? Icons.time : t.kind == "downloads" ? Icons.downloads : t.kind == "installers" ? Icons.copy : t.kind == "leftovers" ? Icons.folder : Icons.sleep;
+            title: Tips.name(t.kind);
+            subtitle: Tips.about(t.kind);
+            value: t.size;
+            clickable: true;
+            show-chevron: true;
+            divider: i < StorageUi.tips.length - 1;
+            clicked => { StorageUi.open-tip(t.kind); }
+        }
+    }
+    PreferencesGroup {
+        title: @tr("New things go to");
+        description: @tr("The store, installers, browsers and game launchers follow this choice. What is in the folder already moves along.");
+        for c[i] in StorageUi.choices: ComboRow {
+            icon: Kinds.icon(c.kind);
+            title: Kinds.name(c.kind);
+            items: c.items;
+            current: c.current;
+            enabled: StorageUi.move.state != 1 && c.items.length > 1;
+            divider: i < StorageUi.choices.length - 1;
+            selected(j) => { StorageUi.choose(i, j); }
+        }
+    }
+    if StorageUi.things.length > 0: PreferencesGroup {
+        title: @tr("Programs and games");
+        action-text: StorageUi.more-things ? @tr("Show all") : "";
+        action-clicked => { StorageUi.all-things(); }
+        for t[i] in StorageUi.things: ThingRow { item: t; usual: Icons.apps; divider: i < StorageUi.things.length - 1; move => { StorageUi.ask-move(t.index); } }
+    }
+    if StorageUi.stores.length > 0: PreferencesGroup {
+        title: @tr("Move only all together");
+        description: @tr("Programs of one source share their files, so they live on one disk.");
+        for t[i] in StorageUi.stores: ThingRow { item: t; usual: Icons.store; divider: i < StorageUi.stores.length - 1; move => { StorageUi.ask-store(t.index); } }
+    }
+}
+
+global Tips {
+    pure public function name(k: string) -> string {
+        return k == "trash" ? @tr("Trash") : k == "cache" ? @tr("Temporary files") : k == "downloads" ? @tr("Old downloads")
+            : k == "installers" ? @tr("Second copies of installers") : k == "leftovers" ? @tr("Left by removed programs") : @tr("Programs not opened for long");
+    }
+    pure public function about(k: string) -> string {
+        return k == "trash" ? @tr("What you have deleted already") : k == "cache" ? @tr("Programs make them again when they need them") : k == "downloads" ? @tr("Not opened for three months; go to the Trash")
+            : k == "installers" ? @tr("The same file is there once more; go to the Trash") : k == "leftovers" ? @tr("Folders on other disks that no program uses") : @tr("Not opened for two months or longer");
+    }
+}
+
+// The frame of both sheets: at the bottom of a phone, in the middle of a wide window.
+component Sheet inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    callback close();
+    property <float> shown: 0;
+    animate shown { duration: Theme.normal; easing: ease-out; }
+    init => { root.shown = 1; }
+    background: Theme.scrim.with-alpha(Theme.scrim.alpha * root.shown);
+    TouchArea { clicked => { root.close(); } scroll-event(e) => { accept } }
+    card := Rectangle {
+        width: Theme.narrow ? parent.width : min(560px, parent.width - 40px);
+        height: min(parent.height - 48px, body.preferred-height);
+        y: (Theme.narrow ? parent.height - self.height : (parent.height - self.height) / 2) + (1 - root.shown) * 40px;
+        opacity: root.shown;
+        border-radius: Theme.radius-l;
+        background: Theme.window-solid;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        TouchArea { }
+        body := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: root.title; color: Theme.text; font-size: Theme.font-h; font-weight: 700; wrap: word-wrap; }
+                    if root.subtitle != "": Text { text: root.subtitle; color: Theme.text-dim; font-size: Theme.font-m; wrap: word-wrap; }
+                }
+                VerticalLayout { alignment: start; IconButton { icon: Icons.close; accessible-role: button; accessible-label: @tr("Close"); clicked => { root.close(); } } }
+            }
+            @children
+        }
+    }
+}
+
+export component MoveSheet inherits Sheet {
+    title: StorageUi.move-title;
+    subtitle: StorageUi.move-why != "" ? StorageUi.move-why : StorageUi.move-size;
+    close => { StorageUi.move-open = false; }
+    if StorageUi.move-why == "": Flickable {
+        mouse-drag-pan-enabled: Theme.touch;
+        height: min(root.height - 300px, list.preferred-height);
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: 8px;
+            for t[i] in StorageUi.targets: Rectangle {
+                property <bool> on: StorageUi.target == i;
+                min-height: line.preferred-height;
+                border-radius: Theme.radius-m;
+                background: self.on ? Theme.accent-soft : pick.has-hover && !t.refused ? Theme.surface-hover : Theme.surface-2;
+                border-width: self.on ? 2px : 1px;
+                border-color: self.on ? Theme.accent : Theme.border;
+                animate background, border-color { duration: Theme.fast; }
+                accessible-role: radio-button;
+                accessible-label: t.name + ", " + t.note;
+                accessible-checked: self.on;
+                pick := TouchArea {
+                    enabled: !t.refused;
+                    mouse-cursor: t.refused ? default : pointer;
+                    clicked => { Theme.feel("tap"); StorageUi.target = i; }
+                }
+                line := HorizontalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image { source: Icons.drive; width: Theme.icon-xl; height: Theme.icon-xl; colorize: StorageUi.target == i ? Theme.accent : Theme.text-dim; opacity: t.refused ? 0.45 : 1; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 5px;
+                        horizontal-stretch: 1;
+                        Text { text: t.name; color: Theme.text; font-size: Theme.font-m; font-weight: 600; opacity: t.refused ? 0.6 : 1; overflow: elide; }
+                        Text { text: t.note; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+                        if !t.refused: Bar { part: t.used; more: StorageUi.target == i ? t.after - t.used : 0; }
+                    }
+                    if t.wrong-fs: VerticalLayout { alignment: center; Button { text: @tr("Disks"); clicked => { StorageUi.format(); } } }
+                }
+            }
+        }
+    }
+    if StorageUi.move-why == "": Text {
+        text: @tr("Close it first. The copy is checked before the old place is freed; if the disk is pulled out or the power goes, nothing is lost.");
+        color: Theme.text-dim;
+        font-size: Theme.font-s;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        if StorageUi.move-together: Button { text: @tr("Storage"); clicked => { StorageUi.move-open = false; StorageUi.refresh(); } }
+        Button { text: StorageUi.move-why == "" ? @tr("Cancel") : @tr("OK"); clicked => { StorageUi.move-open = false; } }
+        if StorageUi.move-why == "": Button { text: @tr("Move"); kind: ButtonKind.primary; enabled: StorageUi.target >= 0; clicked => { StorageUi.move-open = false; StorageUi.go(); } }
+    }
+}
+
+export component CleanSheet inherits Sheet {
+    property <bool> programs: StorageUi.clean-kind == "unused";
+    title: Tips.name(StorageUi.clean-kind);
+    subtitle: StorageUi.clean-note != "" ? StorageUi.clean-note : Tips.about(StorageUi.clean-kind);
+    close => { if (!StorageUi.clean-busy) { StorageUi.clean-open = false; } }
+    Rectangle {
+        border-radius: Theme.radius-m;
+        background: Theme.surface-2;
+        clip: true;
+        height: min(root.height - 270px, StorageUi.clean-items.length * Theme.tall(50px, 60px));
+        Flickable {
+            mouse-drag-pan-enabled: Theme.touch;
+            content-height: rows.preferred-height;
+            rows := VerticalLayout {
+            for t in StorageUi.clean-items: Rectangle {
+                height: Theme.tall(50px, 60px);
+                background: ta.has-hover ? Theme.surface-hover : transparent;
+                accessible-role: checkbox;
+                accessible-label: t.title + ", " + t.size;
+                accessible-checked: t.on;
+                ta := TouchArea { enabled: !StorageUi.clean-busy; mouse-cursor: pointer; clicked => { Theme.feel("tap"); StorageUi.toggle(t.index); } }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 12px;
+                    if !root.programs: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: Theme.icon-l;
+                            height: Theme.icon-l;
+                            border-radius: 6px;
+                            background: t.on ? Theme.accent : transparent;
+                            border-width: t.on ? 0px : 2px;
+                            border-color: Theme.border-strong;
+                            animate background { duration: Theme.fast; }
+                            if t.on: Image { source: Icons.check; width: 14px; height: 14px; colorize: Theme.text-on-accent; }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: t.title; color: Theme.text; font-size: Theme.font-m; overflow: elide; }
+                        if t.note != "": Text { text: t.note; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+                    }
+                    Text { text: t.size; color: Theme.text-dim; font-size: Theme.font-m; vertical-alignment: center; }
+                    if root.programs: VerticalLayout { alignment: center; Image { source: Icons.chevron-right; width: Theme.icon-m; height: Theme.icon-m; colorize: Theme.text-faint; } }
+                }
+            }
+            }
+        }
+    }
+    if !root.programs: HorizontalLayout {
+        spacing: 8px;
+        Button { text: @tr("Select all"); kind: ButtonKind.flat; enabled: !StorageUi.clean-busy; clicked => { StorageUi.toggle-all(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if StorageUi.clean-busy: VerticalLayout { alignment: center; Spinner { } }
+        Button {
+            text: (StorageUi.clean-kind == "downloads" || StorageUi.clean-kind == "installers" ? @tr("Move to Trash") : @tr("Delete forever")) + (StorageUi.clean-size != "" ? " · " + StorageUi.clean-size : "");
+            kind: ButtonKind.danger;
+            enabled: !StorageUi.clean-busy && StorageUi.clean-size != "";
+            clicked => { StorageUi.clean(); }
+        }
+    }
+}

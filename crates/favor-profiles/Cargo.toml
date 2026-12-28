@@ -1,0 +1,27 @@
+[package]
+name = "favor-profiles"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS profiles: sets of switches for work, games, night and battery, turned on and off as one"
+
+[lib]
+name = "favor_profiles"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-profiles"
+path = "src/main.rs"
+
+[dependencies]
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-sys.workspace = true
+favor-sound = { path = "../favor-sound" }
+favor-dsp = { path = "../favor-dsp" }
+serde = { workspace = true }
+serde_json = "1"
+libc = { workspace = true }
+
+[dev-dependencies]
+tempfile.workspace = true

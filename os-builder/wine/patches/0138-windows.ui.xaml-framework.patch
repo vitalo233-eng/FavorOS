@@ -1,0 +1,636 @@
+windows.ui.xaml: the framework itself: applications, windows, panels,
+dependency properties and compiled markup (XBF 1 and 2, also the one kept
+in resources.pri). The new files are in the overlay.
+
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.ui.xaml/main.c b/dlls/windows.ui.xaml/main.c
+--- a/dlls/windows.ui.xaml/main.c
++++ b/dlls/windows.ui.xaml/main.c
+@@ -18,13 +18,15 @@
+  */
+ 
+ #include "initguid.h"
+-#include "private.h"
++#include "xamlobj.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(xaml);
+ 
+ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **factory )
+ {
+     const WCHAR *buffer = WindowsGetStringRawBuffer( classid, NULL );
++    const struct xaml_class *cls;
++    struct xaml_object *obj;
+ 
+     TRACE( "class %s, factory %p.\n", debugstr_hstring(classid), factory );
+ 
+@@ -33,6 +35,9 @@
+     if (!wcscmp( buffer, RuntimeClass_Windows_UI_ColorHelper ))
+         IActivationFactory_QueryInterface( color_helper_factory, &IID_IActivationFactory, (void **)factory );
+ 
++    else if ((cls = xaml_find_class( buffer )) && (obj = xaml_statics( cls )))
++        xaml_QueryInterface( &obj->slots[0], &IID_IActivationFactory, (void **)factory );
++
+     if (*factory) return S_OK;
+     return CLASS_E_CLASSNOTAVAILABLE;
+ }
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.ui.xaml/Makefile.in b/dlls/windows.ui.xaml/Makefile.in
+--- a/dlls/windows.ui.xaml/Makefile.in
++++ b/dlls/windows.ui.xaml/Makefile.in
+@@ -1,7 +1,13 @@
+ MODULE  = windows.ui.xaml.dll
+-IMPORTS = combase
++IMPORTS = combase user32 advapi32 bcrypt ole32
+ 
+ SOURCES = \
++	application.c \
+ 	classes.idl \
+ 	color_helper.c \
+-	main.c
++	generated.c \
++	main.c \
++	object.c \
++	pri.c \
++	winrt.c \
++	xbf.c
+diff -urN -x '*.orig' -x '*.rej' a/dlls/combase/roapi.c b/dlls/combase/roapi.c
+--- a/dlls/combase/roapi.c
++++ b/dlls/combase/roapi.c
+@@ -325,6 +325,65 @@
+     return res;
+ }
+ 
++/* All classes of XAML live in one dll; it knows which of them it has. */
++static WCHAR *favor_xaml_class(const WCHAR *classid)
++{
++    static const WCHAR xaml[] = L"Windows.UI.Xaml.";
++    static const WCHAR *const others[] =
++    {
++        L"Windows.ApplicationModel.Background.BackgroundExecutionManager",
++        L"Windows.ApplicationModel.DataTransfer.Clipboard",
++        L"Windows.ApplicationModel.DataTransfer.DataPackage",
++        L"Windows.ApplicationModel.DataTransfer.HtmlFormatHelper",
++        L"Windows.ApplicationModel.Resources.ResourceLoader",
++        L"Windows.ApplicationModel.Store.CurrentApp",
++        L"Windows.ApplicationModel.Store.CurrentAppSimulator",
++        L"Windows.Devices.Enumeration.Pnp.PnpObject",
++        L"Windows.Devices.Enumeration.Pnp.PnpObjectCollection",
++        L"Windows.Devices.Sensors.Gyrometer",
++        L"Windows.Foundation.Diagnostics.AsyncCausalityTracer",
++        L"Windows.Graphics.Display.DisplayProperties",
++        L"Windows.Networking.Sockets.DatagramSocket",
++        L"Windows.Networking.Sockets.StreamSocket",
++        L"Windows.Security.Cryptography.Core.CryptographicEngine",
++        L"Windows.Security.Cryptography.Core.CryptographicHash",
++        L"Windows.Security.Cryptography.Core.CryptographicKey",
++        L"Windows.Security.Cryptography.Core.HashAlgorithmNames",
++        L"Windows.Security.Cryptography.Core.HashAlgorithmProvider",
++        L"Windows.Security.Cryptography.Core.SymmetricAlgorithmNames",
++        L"Windows.Security.Cryptography.Core.SymmetricKeyAlgorithmProvider",
++        L"Windows.System.Display.DisplayRequest",
++        L"Windows.System.LauncherOptions",
++        L"Windows.System.Profile.HardwareIdentification",
++        L"Windows.System.Profile.HardwareToken",
++        L"Windows.UI.ApplicationSettings.SettingsCommand",
++        L"Windows.UI.ApplicationSettings.SettingsPane",
++        L"Windows.UI.Colors",
++        L"Windows.UI.Input.PointerPoint",
++        L"Windows.UI.Input.PointerPointProperties",
++        L"Windows.UI.Notifications.BadgeNotification",
++        L"Windows.UI.Notifications.BadgeUpdateManager",
++        L"Windows.UI.Notifications.BadgeUpdater",
++        L"Windows.UI.Notifications.ScheduledToastNotification",
++        L"Windows.UI.Notifications.TileNotification",
++        L"Windows.UI.Notifications.TileUpdateManager",
++        L"Windows.UI.Notifications.TileUpdater",
++        L"Windows.UI.Popups.MessageDialog",
++        L"Windows.UI.Popups.UICommand",
++        L"Windows.UI.StartScreen.SecondaryTile",
++        L"Windows.Web.Http.Headers.HttpMediaTypeHeaderValue",
++        L"Windows.Web.Http.HttpStringContent",
++    };
++    UINT i;
++
++    if (wcsncmp(classid, xaml, ARRAY_SIZE(xaml) - 1))
++    {
++        for (i = 0; i < ARRAY_SIZE(others); i++) if (!wcscmp(classid, others[i])) break;
++        if (i == ARRAY_SIZE(others)) return NULL;
++    }
++    return wcsdup(L"windows.ui.xaml.dll");
++}
++
+ static HRESULT get_library_for_classid(const WCHAR *classid, WCHAR **out)
+ {
+     ACTCTX_SECTION_KEYED_DATA data;
+@@ -356,6 +415,7 @@
+     if (RegOpenKeyExW(hkey_root, classid, 0, KEY_READ, &hkey_class))
+     {
+         RegCloseKey(hkey_root);
++        if ((*out = favor_xaml_class(classid))) return S_OK;
+         if ((*out = favor_lookup_msix_class(classid))) return S_OK;
+         WARN("Class %s not found in registry\n", debugstr_w(classid));
+         return REGDB_E_CLASSNOTREG;
+diff -urN -x '*.orig' -x '*.rej' a/dlls/cryptowinrt/main.c b/dlls/cryptowinrt/main.c
+--- a/dlls/cryptowinrt/main.c
++++ b/dlls/cryptowinrt/main.c
+@@ -30,6 +30,7 @@
+ #define WIDL_using_Windows_Security_Cryptography
+ #include "windows.security.cryptography.h"
+ #include "robuffer.h"
++#include "roapi.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(crypto);
+ 
+@@ -137,20 +138,100 @@
+ 
+ DEFINE_IINSPECTABLE(cryptobuffer_statics, ICryptographicBufferStatics, struct cryptobuffer_factory, IActivationFactory_iface);
+ 
++/* a buffer with the given contents; size 0 gives an empty one */
++static HRESULT favor_buffer_create(const void *data, UINT32 size, IBuffer **buffer)
++{
++    static const WCHAR name[] = L"Windows.Storage.Streams.Buffer";
++    IBufferByteAccess *access;
++    IBufferFactory *factory;
++    HSTRING_HEADER hdr;
++    HSTRING str;
++    HRESULT hr;
++    BYTE *dst;
++
++    *buffer = NULL;
++    WindowsCreateStringReference(name, ARRAY_SIZE(name) - 1, &hdr, &str);
++    if (FAILED(hr = RoGetActivationFactory(str, &IID_IBufferFactory, (void **)&factory))) return hr;
++    hr = IBufferFactory_Create(factory, size, buffer);
++    IBufferFactory_Release(factory);
++    if (FAILED(hr)) return hr;
++
++    if (SUCCEEDED(hr = IBuffer_QueryInterface(*buffer, &IID_IBufferByteAccess, (void **)&access)))
++    {
++        if (SUCCEEDED(hr = IBufferByteAccess_Buffer(access, &dst)) && data) memcpy(dst, data, size);
++        IBufferByteAccess_Release(access);
++    }
++    if (SUCCEEDED(hr)) hr = IBuffer_put_Length(*buffer, size);
++    if (FAILED(hr))
++    {
++        IBuffer_Release(*buffer);
++        *buffer = NULL;
++    }
++    return hr;
++}
++
++static HRESULT favor_buffer_data(IBuffer *buffer, BYTE **data, UINT32 *size)
++{
++    IBufferByteAccess *access;
++    HRESULT hr;
++
++    *data = NULL;
++    *size = 0;
++    if (!buffer) return S_OK;
++    if (FAILED(hr = IBuffer_get_Length(buffer, size)) || !*size) return hr;
++    if (FAILED(hr = IBuffer_QueryInterface(buffer, &IID_IBufferByteAccess, (void **)&access))) return hr;
++    hr = IBufferByteAccess_Buffer(access, data);
++    IBufferByteAccess_Release(access);
++    return hr;
++}
++
++static HRESULT favor_buffer_from_text(HSTRING value, DWORD flags, IBuffer **buffer)
++{
++    const WCHAR *str;
++    DWORD size = 0;
++    BYTE *data;
++    UINT32 len;
++    HRESULT hr;
++
++    str = WindowsGetStringRawBuffer(value, &len);
++    if (!len) return favor_buffer_create(NULL, 0, buffer);
++    *buffer = NULL;
++    if (!CryptStringToBinaryW(str, len, flags, NULL, &size, NULL, NULL)) return E_INVALIDARG;
++    if (!(data = malloc(size + 1))) return E_OUTOFMEMORY;
++    if (CryptStringToBinaryW(str, len, flags, data, &size, NULL, NULL)) hr = favor_buffer_create(data, size, buffer);
++    else hr = E_INVALIDARG;
++    free(data);
++    return hr;
++}
++
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_Compare(
+         ICryptographicBufferStatics *iface, IBuffer *object1, IBuffer *object2, boolean *is_equal)
+ {
+-    FIXME("iface %p, object1 %p, object2 %p, is_equal %p stub!\n", iface, object1, object2, is_equal);
++    BYTE *data1, *data2;
++    UINT32 len1, len2;
++    HRESULT hr;
+ 
+-    return E_NOTIMPL;
++    TRACE("iface %p, object1 %p, object2 %p, is_equal %p.\n", iface, object1, object2, is_equal);
++
++    if (FAILED(hr = favor_buffer_data(object1, &data1, &len1))) return hr;
++    if (FAILED(hr = favor_buffer_data(object2, &data2, &len2))) return hr;
++    *is_equal = len1 == len2 && (!len1 || !memcmp(data1, data2, len1));
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_GenerateRandom(
+         ICryptographicBufferStatics *iface, UINT32 length, IBuffer **buffer)
+ {
+-    FIXME("iface %p, length %u, buffer %p stub!\n", iface, length, buffer);
++    UINT32 size;
++    BYTE *data;
++    HRESULT hr;
+ 
+-    return E_NOTIMPL;
++    TRACE("iface %p, length %u, buffer %p.\n", iface, length, buffer);
++
++    if (FAILED(hr = favor_buffer_create(NULL, length, buffer))) return hr;
++    if (SUCCEEDED(hr = favor_buffer_data(*buffer, &data, &size)) && size)
++        BCryptGenRandom(NULL, data, size, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
++    return hr;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_GenerateRandomNumber(
+@@ -165,41 +246,66 @@
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_CreateFromByteArray(
+         ICryptographicBufferStatics *iface, UINT32 value_size, BYTE *value, IBuffer **buffer)
+ {
+-    FIXME("iface %p, value_size %u, value %p, buffer %p stub!\n", iface, value_size, value, buffer);
++    TRACE("iface %p, value_size %u, value %p, buffer %p.\n", iface, value_size, value, buffer);
+ 
+-    return E_NOTIMPL;
++    return favor_buffer_create(value, value_size, buffer);
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_CopyToByteArray(
+         ICryptographicBufferStatics *iface, IBuffer *buffer, UINT32 *value_size, BYTE **value)
+ {
+-    FIXME("iface %p, buffer %p, value_size %p, value %p stub!\n", iface, buffer, value_size, value);
++    BYTE *data;
++    UINT32 size;
++    HRESULT hr;
+ 
+-    return E_NOTIMPL;
++    TRACE("iface %p, buffer %p, value_size %p, value %p.\n", iface, buffer, value_size, value);
++
++    *value_size = 0;
++    *value = NULL;
++    if (FAILED(hr = favor_buffer_data(buffer, &data, &size)) || !size) return hr;
++    if (!(*value = CoTaskMemAlloc(size))) return E_OUTOFMEMORY;
++    memcpy(*value, data, size);
++    *value_size = size;
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_DecodeFromHexString(
+         ICryptographicBufferStatics *iface, HSTRING value, IBuffer **buffer)
+ {
+-    FIXME("iface %p, value %p, buffer %p stub!\n", iface, value, buffer);
++    TRACE("iface %p, value %s, buffer %p.\n", iface, debugstr_hstring(value), buffer);
+ 
+-    return E_NOTIMPL;
++    return favor_buffer_from_text(value, CRYPT_STRING_HEXRAW, buffer);
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_EncodeToHexString(
+         ICryptographicBufferStatics *iface, IBuffer *buffer, HSTRING *value)
+ {
+-    FIXME("iface %p, buffer %p, value %p stub!\n", iface, buffer, value);
++    static const WCHAR digits[] = L"0123456789abcdef";
++    HSTRING_BUFFER str_buffer;
++    UINT32 size, i;
++    BYTE *data;
++    WCHAR *str;
++    HRESULT hr;
+ 
+-    return E_NOTIMPL;
++    TRACE("iface %p, buffer %p, value %p.\n", iface, buffer, value);
++
++    *value = NULL;
++    if (FAILED(hr = favor_buffer_data(buffer, &data, &size)) || !size) return hr;
++    if (FAILED(hr = WindowsPreallocateStringBuffer(size * 2, &str, &str_buffer))) return hr;
++    for (i = 0; i < size; i++)
++    {
++        str[i * 2] = digits[data[i] >> 4];
++        str[i * 2 + 1] = digits[data[i] & 15];
++    }
++    return WindowsPromoteStringBuffer(str_buffer, value);
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_DecodeFromBase64String(
+         ICryptographicBufferStatics *iface, HSTRING value, IBuffer **buffer)
+ {
+-    FIXME("iface %p, value %p, buffer %p stub!\n", iface, value, buffer);
++    TRACE("iface %p, value %s, buffer %p.\n", iface, debugstr_hstring(value), buffer);
+ 
+-    return E_NOTIMPL;
++    return favor_buffer_from_text(value, CRYPT_STRING_BASE64, buffer);
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_EncodeToBase64String(
+@@ -253,17 +359,61 @@
+         ICryptographicBufferStatics *iface, HSTRING value, BinaryStringEncoding encoding,
+         IBuffer **buffer)
+ {
+-    FIXME("iface %p, value %p, encoding %d, buffer %p stub!\n", iface, value, encoding, buffer);
++    const WCHAR *str;
++    UINT32 len, i;
++    HRESULT hr;
++    char *data;
++    int size;
+ 
+-    return E_NOTIMPL;
++    TRACE("iface %p, value %s, encoding %d, buffer %p.\n", iface, debugstr_hstring(value), encoding, buffer);
++
++    str = WindowsGetStringRawBuffer(value, &len);
++    if (encoding == BinaryStringEncoding_Utf16LE || !len) return favor_buffer_create(str, len * sizeof(WCHAR), buffer);
++    *buffer = NULL;
++    if (encoding == BinaryStringEncoding_Utf16BE)
++    {
++        WCHAR *swapped;
++        if (!(swapped = malloc(len * sizeof(WCHAR)))) return E_OUTOFMEMORY;
++        for (i = 0; i < len; i++) swapped[i] = (WCHAR)(str[i] << 8 | str[i] >> 8);
++        hr = favor_buffer_create(swapped, len * sizeof(WCHAR), buffer);
++        free(swapped);
++        return hr;
++    }
++    size = WideCharToMultiByte(CP_UTF8, 0, str, len, NULL, 0, NULL, NULL);
++    if (!(data = malloc(size))) return E_OUTOFMEMORY;
++    WideCharToMultiByte(CP_UTF8, 0, str, len, data, size, NULL, NULL);
++    hr = favor_buffer_create(data, size, buffer);
++    free(data);
++    return hr;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_ConvertBinaryToString(
+         ICryptographicBufferStatics *iface, BinaryStringEncoding encoding, IBuffer *buffer, HSTRING *value)
+ {
+-    FIXME("iface %p, encoding %d, buffer %p, value %p stub!\n", iface, encoding, buffer, value);
++    HSTRING_BUFFER str_buffer;
++    UINT32 size, i;
++    BYTE *data;
++    WCHAR *str;
++    HRESULT hr;
++    int len;
+ 
+-    return E_NOTIMPL;
++    TRACE("iface %p, encoding %d, buffer %p, value %p.\n", iface, encoding, buffer, value);
++
++    *value = NULL;
++    if (FAILED(hr = favor_buffer_data(buffer, &data, &size)) || !size) return hr;
++    if (encoding == BinaryStringEncoding_Utf8)
++    {
++        if (!(len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (char *)data, size, NULL, 0)))
++            return HRESULT_FROM_WIN32(ERROR_NO_UNICODE_TRANSLATION);
++        if (FAILED(hr = WindowsPreallocateStringBuffer(len, &str, &str_buffer))) return hr;
++        MultiByteToWideChar(CP_UTF8, 0, (char *)data, size, str, len);
++        return WindowsPromoteStringBuffer(str_buffer, value);
++    }
++    if (size % sizeof(WCHAR)) return E_INVALIDARG;
++    if (FAILED(hr = WindowsPreallocateStringBuffer(size / sizeof(WCHAR), &str, &str_buffer))) return hr;
++    for (i = 0; i < size / sizeof(WCHAR); i++)
++        str[i] = encoding == BinaryStringEncoding_Utf16BE ? data[i * 2] << 8 | data[i * 2 + 1] : data[i * 2 + 1] << 8 | data[i * 2];
++    return WindowsPromoteStringBuffer(str_buffer, value);
+ }
+ 
+ static const struct ICryptographicBufferStaticsVtbl cryptobuffer_statics_vtbl =
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.networking.connectivity/network_information.c b/dlls/windows.networking.connectivity/network_information.c
+--- a/dlls/windows.networking.connectivity/network_information.c
++++ b/dlls/windows.networking.connectivity/network_information.c
+@@ -20,6 +20,8 @@
+ #include "winsock2.h"
+ #include "ws2ipdef.h"
+ #include "iphlpapi.h"
++#include "netioapi.h"
++#include "ipifcons.h"
+ #include "private.h"
+ #include "roapi.h"
+ #include "initguid.h"
+@@ -122,6 +124,185 @@
+     factory_ActivateInstance,
+ };
+ 
++/* NetworkAdapter, NetworkItem and ConnectionCost: objects without state of their own */
++struct network_object
++{
++    IInspectable IInspectable_iface;
++    const GUID *iid;
++    const WCHAR *name;
++    LONG ref;
++    MIB_IF_ROW2 row;
++};
++
++static inline struct network_object *network_object_from( void *iface )
++{
++    return CONTAINING_RECORD( iface, struct network_object, IInspectable_iface );
++}
++
++static HRESULT WINAPI network_object_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct network_object *impl = network_object_from( iface );
++
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, impl->iid ))
++    {
++        InterlockedIncrement( &impl->ref );
++        *out = iface;
++        return S_OK;
++    }
++    FIXME( "%s: %s not implemented, returning E_NOINTERFACE.\n", debugstr_w( impl->name ), debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI network_object_AddRef( void *iface )
++{
++    return InterlockedIncrement( &network_object_from( iface )->ref );
++}
++
++static ULONG WINAPI network_object_Release( void *iface )
++{
++    struct network_object *impl = network_object_from( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref) free( impl );
++    return ref;
++}
++
++static HRESULT WINAPI network_object_GetIids( void *iface, ULONG *iid_count, IID **iids )
++{
++    *iid_count = 0;
++    *iids = NULL;
++    return S_OK;
++}
++
++static HRESULT WINAPI network_object_GetRuntimeClassName( void *iface, HSTRING *class_name )
++{
++    const WCHAR *name = network_object_from( iface )->name;
++    return WindowsCreateString( name, wcslen( name ), class_name );
++}
++
++static HRESULT WINAPI network_object_GetTrustLevel( void *iface, TrustLevel *trust_level )
++{
++    *trust_level = BaseTrust;
++    return S_OK;
++}
++
++/* the interface the default route goes through */
++static BOOL get_internet_interface( MIB_IF_ROW2 *row )
++{
++    DWORD index;
++
++    memset( row, 0, sizeof(*row) );
++    if (GetBestInterface( 0x08080808, &index )) return FALSE;
++    row->InterfaceIndex = index;
++    return !GetIfEntry2( row );
++}
++
++static HRESULT network_object_create( const void *vtbl, const GUID *iid, const WCHAR *name, void **out )
++{
++    struct network_object *impl;
++
++    *out = NULL;
++    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
++    impl->IInspectable_iface.lpVtbl = vtbl;
++    impl->iid = iid;
++    impl->name = name;
++    impl->ref = 1;
++    get_internet_interface( &impl->row );
++    *out = &impl->IInspectable_iface;
++    return S_OK;
++}
++
++#define NETWORK_OBJECT_METHODS (void *)network_object_QueryInterface, (void *)network_object_AddRef, (void *)network_object_Release, \
++    (void *)network_object_GetIids, (void *)network_object_GetRuntimeClassName, (void *)network_object_GetTrustLevel
++
++static HRESULT WINAPI network_item_get_NetworkId( INetworkItem *iface, GUID *value )
++{
++    *value = network_object_from( iface )->row.InterfaceGuid;
++    return S_OK;
++}
++
++static HRESULT WINAPI network_item_GetNetworkTypes( INetworkItem *iface, NetworkTypes *value )
++{
++    *value = NetworkTypes_Internet | NetworkTypes_PrivateNetwork;
++    return S_OK;
++}
++
++static const struct INetworkItemVtbl network_item_vtbl =
++{
++    NETWORK_OBJECT_METHODS,
++    network_item_get_NetworkId,
++    network_item_GetNetworkTypes,
++};
++
++static HRESULT WINAPI network_adapter_get_OutboundMaxBitsPerSecond( INetworkAdapter *iface, UINT64 *value )
++{
++    *value = network_object_from( iface )->row.TransmitLinkSpeed;
++    return S_OK;
++}
++
++static HRESULT WINAPI network_adapter_get_InboundMaxBitsPerSecond( INetworkAdapter *iface, UINT64 *value )
++{
++    *value = network_object_from( iface )->row.ReceiveLinkSpeed;
++    return S_OK;
++}
++
++static HRESULT WINAPI network_adapter_get_IanaInterfaceType( INetworkAdapter *iface, UINT32 *value )
++{
++    *value = network_object_from( iface )->row.Type;
++    if (!*value) *value = IF_TYPE_ETHERNET_CSMACD;
++    return S_OK;
++}
++
++static HRESULT WINAPI network_adapter_get_NetworkItem( INetworkAdapter *iface, INetworkItem **value )
++{
++    return network_object_create( &network_item_vtbl, &IID_INetworkItem, L"Windows.Networking.Connectivity.NetworkItem", (void **)value );
++}
++
++static HRESULT WINAPI network_adapter_get_NetworkAdapterId( INetworkAdapter *iface, GUID *value )
++{
++    *value = network_object_from( iface )->row.InterfaceGuid;
++    return S_OK;
++}
++
++static HRESULT WINAPI network_adapter_GetConnectedProfileAsync( INetworkAdapter *iface, IAsyncOperation_ConnectionProfile **value )
++{
++    FIXME( "iface %p, value %p stub!\n", iface, value );
++    return E_NOTIMPL;
++}
++
++static const struct INetworkAdapterVtbl network_adapter_vtbl =
++{
++    NETWORK_OBJECT_METHODS,
++    network_adapter_get_OutboundMaxBitsPerSecond,
++    network_adapter_get_InboundMaxBitsPerSecond,
++    network_adapter_get_IanaInterfaceType,
++    network_adapter_get_NetworkItem,
++    network_adapter_get_NetworkAdapterId,
++    network_adapter_GetConnectedProfileAsync,
++};
++
++static HRESULT WINAPI connection_cost_get_NetworkCostType( IConnectionCost *iface, NetworkCostType *value )
++{
++    *value = NetworkCostType_Unrestricted;
++    return S_OK;
++}
++
++static HRESULT WINAPI connection_cost_get_false( IConnectionCost *iface, boolean *value )
++{
++    *value = FALSE;
++    return S_OK;
++}
++
++static const struct IConnectionCostVtbl connection_cost_vtbl =
++{
++    NETWORK_OBJECT_METHODS,
++    connection_cost_get_NetworkCostType,
++    connection_cost_get_false,      /* Roaming */
++    connection_cost_get_false,      /* OverDataLimit */
++    connection_cost_get_false,      /* ApproachingDataLimit */
++};
++
+ struct connection_profile
+ {
+     IConnectionProfile IConnectionProfile_iface;
+@@ -206,8 +387,11 @@
+ 
+ static HRESULT WINAPI connection_profile_get_ProfileName( IConnectionProfile *iface, HSTRING *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    MIB_IF_ROW2 row;
++
++    TRACE( "iface %p, value %p\n", iface, value );
++    get_internet_interface( &row );
++    return WindowsCreateString( row.Alias, wcslen( row.Alias ), value );
+ }
+ 
+ static HRESULT WINAPI connection_profile_GetNetworkConnectivityLevel( IConnectionProfile *iface, NetworkConnectivityLevel *value )
+@@ -243,8 +427,8 @@
+ 
+ static HRESULT WINAPI connection_profile_GetConnectionCost( IConnectionProfile *iface, IConnectionCost **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, value %p\n", iface, value );
++    return network_object_create( &connection_cost_vtbl, &IID_IConnectionCost, L"Windows.Networking.Connectivity.ConnectionCost", (void **)value );
+ }
+ 
+ static HRESULT WINAPI connection_profile_GetDataPlanStatus( IConnectionProfile *iface, IDataPlanStatus **value )
+@@ -255,8 +439,8 @@
+ 
+ static HRESULT WINAPI connection_profile_get_NetworkAdapter( IConnectionProfile *iface, INetworkAdapter **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, value %p\n", iface, value );
++    return network_object_create( &network_adapter_vtbl, &IID_INetworkAdapter, L"Windows.Networking.Connectivity.NetworkAdapter", (void **)value );
+ }
+ 
+ static HRESULT WINAPI connection_profile_GetLocalUsage( IConnectionProfile *iface, DateTime start, DateTime end, IDataUsage **value )
+@@ -348,8 +532,10 @@
+ 
+ HRESULT WINAPI connection_profile2_get_IsWlanConnectionProfile( IConnectionProfile2 *iface, boolean *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    *value = 0;
++    MIB_IF_ROW2 row;
++
++    TRACE( "iface %p, value %p\n", iface, value );
++    *value = get_internet_interface( &row ) && row.Type == IF_TYPE_IEEE80211;
+     return S_OK;
+ }
+ 

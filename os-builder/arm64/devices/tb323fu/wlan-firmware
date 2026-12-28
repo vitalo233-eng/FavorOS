@@ -1,0 +1,4 @@
+#!/bin/sh
+tr '\0' '\n' < /proc/device-tree/compatible | grep -qx lenovo,baldur || exit 0
+printf %s /lib/firmware/tb323fu > /sys/module/firmware_class/parameters/path
+exit 0

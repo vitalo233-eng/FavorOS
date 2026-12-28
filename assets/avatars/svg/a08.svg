@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="20" y1="0" x2="236" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1220"/>
+      <stop offset="52%" stop-color="#0C4A6E"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="128" cy="136" r="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32"/>
+      <stop offset="60%" stop-color="#0EA5E9" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="56" cy="50" r="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="drop-fill" cx="106" cy="112" r="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="30%" stop-color="#38BDF8"/>
+      <stop offset="72%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </radialGradient>
+    <radialGradient id="caustic" cx="146" cy="168" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0" stop-opacity="0.86"/>
+      <stop offset="48%" stop-color="#34D399" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="crescent" x1="116" y1="84" x2="96" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.86"/>
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.24"/>
+    </linearGradient>
+    <radialGradient id="ripple-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.42"/>
+      <stop offset="56%" stop-color="#38BDF8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="clip-drop">
+      <path d="M 128 48 C 142 70, 182 108, 182 140 A 54 54 0 0 1 74 140 C 74 108, 114 70, 128 48 Z"/>
+    </clipPath>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg)"/>
+  <circle cx="128" cy="136" r="102" fill="url(#aura)"/>
+  <ellipse cx="128" cy="198" rx="54" ry="13" fill="url(#ripple-glow)"/>
+  <ellipse cx="128" cy="198" rx="52" ry="12" fill="none" stroke="#7DD3FC" stroke-width="2" stroke-opacity="0.32"/>
+  <path d="M 128 48 C 142 70, 182 108, 182 140 A 54 54 0 0 1 74 140 C 74 108, 114 70, 128 48 Z" fill="url(#drop-fill)"/>
+  <g clip-path="url(#clip-drop)">
+    <circle cx="146" cy="168" r="46" fill="url(#caustic)"/>
+    <path d="M 116 82 C 96 102, 88 124, 92 144 C 94 150, 102 148, 102 141 C 100 124, 106 106, 120 88 C 123 84, 119 79, 116 82 Z" fill="url(#crescent)"/>
+    <circle cx="99" cy="158" r="5" fill="#FFFFFF" opacity="0.64"/>
+  </g>
+  <path d="M 128 48 C 142 70, 182 108, 182 140 A 54 54 0 0 1 74 140 C 74 108, 114 70, 128 48 Z" fill="none" stroke="#E0F2FE" stroke-width="1.5" stroke-opacity="0.40"/>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>

@@ -1,0 +1,50 @@
+# Copyright 2026 The FavorOS Authors
+
+source_set("browser") {
+  sources = [
+    "mobile_site.cc",
+    "mobile_site.h",
+    "send_to_device.cc",
+    "send_to_device.h",
+    "system_state.cc",
+    "system_state.h",
+  ]
+  public_deps = [
+    "//base",
+    "//chrome/browser:chrome_content_browser_client_parts",
+    "//components/dbus",
+    "//content/public/browser",
+    "//third_party/blink/public/common",
+  ]
+  deps = [
+    "//components/embedder_support:user_agent",
+    "//components/version_info",
+    "//dbus",
+    "//favor/common",
+    "//ui/base",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+}
+
+source_set("download_notice") {
+  sources = [
+    "download_notice.cc",
+    "download_notice.h",
+  ]
+  public_deps = [
+    "//base",
+    "//components/download/content/public",
+  ]
+  deps = [
+    "//chrome/app:generated_resources",
+    "//chrome/browser/notifications",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//components/download/public/common:public",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/message_center/public/cpp",
+    "//url",
+  ]
+}

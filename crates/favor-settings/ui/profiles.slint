@@ -1,0 +1,412 @@
+// Settings → Profiles: cards to turn on, and one profile with everything it changes.
+import { Theme, Icons, Button, ButtonKind, IconButton, PreferencesGroup, SwitchRow, SliderRow, ComboRow, Row, SearchField, Spinner } from "@favor";
+import { PageHeader } from "header.slint";
+
+export struct ProfileRow {
+    id: string,
+    name: string,
+    does: [string],
+    when: string,
+    active: bool,
+}
+
+// One profile as the page shows it. Choices of a list: 0 leaves the thing alone.
+export struct ProfileEdit {
+    id: string,
+    name: string,
+    builtin: bool,
+    dnd: bool,
+    theme: int,
+    power: int,
+    card: int,
+    sound: int,
+    wallpaper: int,
+    light: bool,
+    light-pct: float,
+    rate: int,
+    battery: bool,
+    game: bool,
+    hours: bool,
+    from: string,
+    to: string,
+}
+
+global ProfileLook {
+    public pure function tint() -> color {
+        return Theme.accent-is-dark ? Theme.text : Theme.dark ? Theme.accent : Theme.accent.mix(#000000, 0.68);
+    }
+    public pure function icon(id: string) -> image {
+        if id == "work" { return Icons.documents; }
+        if id == "gaming" { return Icons.gamepad; }
+        if id == "night" { return Icons.moon; }
+        if id == "battery" { return Icons.battery; }
+        return Icons.star;
+    }
+}
+
+component Tag inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    height: Theme.tall(24px, 24px);
+    border-radius: self.height / 2;
+    background: on ? Theme.surface.with-alpha(0.5) : Theme.surface-2;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text { text: root.text; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+    }
+}
+
+component ProfileCard inherits Rectangle {
+    in property <ProfileRow> profile;
+    in property <bool> busy;
+    in property <bool> enabled: true;
+    callback toggled();
+    callback edit();
+
+    border-radius: Theme.radius-l;
+    background: profile.active ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: fs.has-focus || profile.active ? 2px : 1px;
+    border-color: fs.has-focus || profile.active ? Theme.accent : Theme.border;
+    animate background, border-color { duration: Theme.normal; easing: ease-out; }
+    accessible-role: switch;
+    accessible-label: profile.name;
+    accessible-checkable: true;
+    accessible-checked: profile.active;
+    accessible-action-default => { root.toggled(); }
+
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(); } }
+    fs := FocusScope {
+        focus-on-click: false;
+        enabled: root.enabled;
+        width: 100%;
+        height: 100%;
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == Key.Space { root.toggled(); return accept; }
+            if e.text == Key.F2 { root.edit(); return accept; }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        padding: 16px;
+        padding-right: 12px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 46px;
+                height: 46px;
+                border-radius: 14px;
+                background: root.profile.active ? Theme.accent : Theme.accent-soft;
+                animate background { duration: Theme.normal; }
+                Image {
+                    width: Theme.icon-xl;
+                    height: Theme.icon-xl;
+                    source: ProfileLook.icon(root.profile.id);
+                    colorize: root.profile.active ? Theme.text-on-accent : ProfileLook.tint();
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.profile.name; font-size: Theme.font-l; font-weight: 650; color: Theme.text; overflow: elide; }
+                if root.profile.when != "" || root.profile.active: Text {
+                    text: root.profile.active ? @tr("On") + (root.profile.when != "" ? " · " + root.profile.when : "") : root.profile.when;
+                    font-size: Theme.font-s;
+                    color: root.profile.active ? ProfileLook.tint() : Theme.text-dim;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                if root.busy: Spinner { }
+                if !root.busy: IconButton {
+                    icon: Icons.edit;
+                    size: 34px;
+                    accessible-role: button;
+                    accessible-label: @tr("Change the profile");
+                    clicked => { root.edit(); }
+                }
+            }
+        }
+        FlowBox := Rectangle {
+            vertical-stretch: 1;
+            min-height: 2 * Theme.tall(24px, 24px) + 6px;
+            clip: true;
+            property <int> n: root.profile.does.length;
+            VerticalLayout {
+                alignment: start;
+                spacing: 6px;
+                // Two lines of two: more would make the cards uneven; the page shows all.
+                for line in [0, 1]: HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    if FlowBox.n > line * 2: Tag { text: root.profile.does[line * 2]; on: root.profile.active; }
+                    if FlowBox.n > line * 2 + 1: Tag { text: root.profile.does[line * 2 + 1]; on: root.profile.active; }
+                    if line == 1 && FlowBox.n > 4: Tag { text: "+" + (FlowBox.n - 4); on: root.profile.active; }
+                }
+                if FlowBox.n == 0: Text { text: @tr("Changes nothing yet"); font-size: Theme.font-s; color: Theme.text-faint; }
+            }
+        }
+    }
+}
+
+component TimeField inherits Rectangle {
+    in-out property <string> text <=> field.text;
+    in property <bool> right: true;
+    callback edited();
+    width: 86px;
+    height: Theme.tall(36px, 48px);
+    border-radius: Theme.radius-m;
+    background: Theme.surface-2;
+    border-width: field.has-focus || !right ? 2px : 1px;
+    border-color: !right ? Theme.danger : field.has-focus ? Theme.accent : Theme.border;
+    field := TextInput {
+        single-line: true;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: Theme.font-m;
+        color: Theme.text;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.text-on-accent;
+        edited => { root.edited(); }
+    }
+}
+
+export global ProfilesUi {
+    in-out property <[ProfileRow]> profiles;
+    in-out property <string> busy-id;
+    in-out property <bool> busy: false;
+    in-out property <bool> auto-switch;
+    in-out property <string> status;
+    in-out property <bool> bad: false;
+    // The page of one profile.
+    in-out property <bool> editing: false;
+    in-out property <bool> asking: false;
+    in-out property <ProfileEdit> edit;
+    in-out property <bool> hours-right: true;
+    in-out property <[string]> cards;
+    in-out property <[string]> sounds;
+    in-out property <[string]> rates;
+    in-out property <bool> has-light: true;
+    in-out property <bool> has-battery: true;
+    callback toggle(string);
+    callback edit-one(string);
+    callback create();
+    callback changed();
+    callback remove();
+    callback auto-toggled(bool);
+    // Left by "back" of the window, too.
+    public function back() { if self.asking { self.asking = false; } else { self.editing = false; } }
+}
+
+export component ProfilesPage inherits VerticalLayout {
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    HorizontalLayout {
+        spacing: 10px;
+        if ProfilesUi.editing: VerticalLayout {
+            alignment: center;
+            IconButton { icon: Icons.back; size: 36px; accessible-role: button; accessible-label: @tr("Back"); clicked => { ProfilesUi.back(); } }
+        }
+        PageHeader {
+            horizontal-stretch: 1;
+            title: ProfilesUi.editing ? (ProfilesUi.edit.name == "" ? @tr("New profile") : ProfilesUi.edit.name) : @tr("Profiles");
+            subtitle: ProfilesUi.editing ? "" : @tr("A profile changes several things at once. Turn it off, and everything is as it was.");
+        }
+        VerticalLayout {
+            alignment: center;
+            if !ProfilesUi.editing: Button { text: @tr("New profile"); clicked => { ProfilesUi.create(); } }
+            if ProfilesUi.editing: Button { text: @tr("Delete"); kind: ButtonKind.danger; clicked => { ProfilesUi.asking = true; } }
+        }
+    }
+
+    if ProfilesUi.status != "": Rectangle {
+        border-radius: Theme.radius-m;
+        background: ProfilesUi.bad ? Theme.danger.with-alpha(0.12) : Theme.accent-soft;
+        VerticalLayout {
+            padding: 12px;
+            Text { text: ProfilesUi.status; font-size: Theme.font-m; color: ProfilesUi.bad ? Theme.danger : Theme.text; wrap: word-wrap; }
+        }
+    }
+
+    if !ProfilesUi.editing: VerticalLayout {
+        spacing: Theme.gap-l;
+        grid := Rectangle {
+            property <int> cols: self.width < 560px ? 1 : 2;
+            property <length> cell: (self.width - (self.cols - 1) * 14px) / self.cols;
+            property <length> card-h: 148px * max(1, 1 + (Theme.text-scale - 1) * 0.5);
+            height: ceil(ProfilesUi.profiles.length / self.cols) * (self.card-h + 14px) - 14px;
+            for p[i] in ProfilesUi.profiles: ProfileCard {
+                x: mod(i, grid.cols) * (grid.cell + 14px);
+                y: floor(i / grid.cols) * (grid.card-h + 14px);
+                width: grid.cell;
+                height: grid.card-h;
+                profile: p;
+                enabled: !ProfilesUi.busy;
+                busy: ProfilesUi.busy && ProfilesUi.busy-id == p.id;
+                toggled => { ProfilesUi.toggle(p.id); }
+                edit => { ProfilesUi.edit-one(p.id); }
+            }
+        }
+        PreferencesGroup {
+            SwitchRow {
+                title: @tr("Turn profiles on by themselves");
+                subtitle: @tr("On battery, in a game, by the hours: as each profile says. What you turned on by hand is not touched.");
+                icon: Icons.time;
+                checked <=> ProfilesUi.auto-switch;
+                divider: false;
+                toggled(v) => { ProfilesUi.auto-toggled(v); }
+            }
+        }
+    }
+
+    if ProfilesUi.editing: VerticalLayout {
+        spacing: Theme.gap-l;
+        PreferencesGroup {
+            title: @tr("Name");
+            VerticalLayout {
+                padding: 12px;
+                SearchField {
+                    // A new one; the page of a profile that has its name is not for typing first.
+                    takes-keys: ProfilesUi.edit.name == "";
+                    text: ProfilesUi.edit.name;
+                    placeholder: @tr("Name of the profile");
+                    edited(t) => { ProfilesUi.edit.name = t; ProfilesUi.changed(); }
+                }
+            }
+        }
+        PreferencesGroup {
+            title: @tr("What it changes");
+            SwitchRow {
+                title: @tr("Do not disturb");
+                subtitle: @tr("Notifications wait silently");
+                icon: Icons.bell;
+                checked: ProfilesUi.edit.dnd;
+                toggled(v) => { ProfilesUi.edit.dnd = v; ProfilesUi.changed(); }
+            }
+            ComboRow {
+                title: @tr("Theme");
+                icon: Icons.palette;
+                items: [@tr("Leave as it is"), @tr("Dark"), @tr("Light")];
+                current: ProfilesUi.edit.theme;
+                selected(i) => { ProfilesUi.edit.theme = i; ProfilesUi.changed(); }
+            }
+            ComboRow {
+                title: @tr("Wallpaper");
+                icon: Icons.pictures;
+                items: [@tr("Leave as it is"), @tr("Aurora"), @tr("Light waves"), @tr("Particles"), @tr("Folds"), @tr("Hills"), @tr("Petals"), @tr("Prism"), @tr("Bloom"), @tr("Dunes"), @tr("Horizon")];
+                current: ProfilesUi.edit.wallpaper;
+                selected(i) => { ProfilesUi.edit.wallpaper = i; ProfilesUi.changed(); }
+            }
+            ComboRow {
+                title: @tr("Power");
+                icon: Icons.power;
+                items: [@tr("Leave as it is"), @tr("Power saving"), @tr("Balanced"), @tr("Full power")];
+                current: ProfilesUi.edit.power;
+                selected(i) => { ProfilesUi.edit.power = i; ProfilesUi.changed(); }
+            }
+            if ProfilesUi.cards.length > 2: ComboRow {
+                title: @tr("Graphics card");
+                subtitle: @tr("For programs started while the profile is on");
+                icon: Icons.gpu;
+                items: ProfilesUi.cards;
+                current: ProfilesUi.edit.card;
+                selected(i) => { ProfilesUi.edit.card = i; ProfilesUi.changed(); }
+            }
+            ComboRow {
+                title: @tr("Sound");
+                icon: Icons.equalizer;
+                items: ProfilesUi.sounds;
+                current: ProfilesUi.edit.sound;
+                selected(i) => { ProfilesUi.edit.sound = i; ProfilesUi.changed(); }
+            }
+            if ProfilesUi.has-light: SwitchRow {
+                title: @tr("Brightness");
+                icon: Icons.brightness;
+                checked: ProfilesUi.edit.light;
+                divider: !ProfilesUi.edit.light;
+                toggled(v) => { ProfilesUi.edit.light = v; ProfilesUi.changed(); }
+            }
+            if ProfilesUi.has-light && ProfilesUi.edit.light: SliderRow {
+                title: @tr("Level");
+                minimum: 5;
+                maximum: 100;
+                value: ProfilesUi.edit.light-pct;
+                value-label: round(self.value) + "%";
+                changed(v) => { ProfilesUi.edit.light-pct = v; ProfilesUi.changed(); }
+            }
+            if ProfilesUi.rates.length > 1: ComboRow {
+                title: @tr("Refresh rate");
+                icon: Icons.monitor;
+                items: ProfilesUi.rates;
+                current: ProfilesUi.edit.rate;
+                divider: false;
+                selected(i) => { ProfilesUi.edit.rate = i; ProfilesUi.changed(); }
+            }
+        }
+        PreferencesGroup {
+            title: @tr("When it turns on by itself");
+            description: ProfilesUi.auto-switch ? "" : @tr("Works when “Turn profiles on by themselves” is on.");
+            if ProfilesUi.has-battery: SwitchRow {
+                title: @tr("On battery");
+                icon: Icons.battery;
+                checked: ProfilesUi.edit.battery;
+                toggled(v) => { ProfilesUi.edit.battery = v; ProfilesUi.changed(); }
+            }
+            SwitchRow {
+                title: @tr("In a full-screen game");
+                icon: Icons.gamepad;
+                checked: ProfilesUi.edit.game;
+                toggled(v) => { ProfilesUi.edit.game = v; ProfilesUi.changed(); }
+            }
+            SwitchRow {
+                title: @tr("By the hours");
+                icon: Icons.time;
+                checked: ProfilesUi.edit.hours;
+                divider: ProfilesUi.edit.hours;
+                toggled(v) => { ProfilesUi.edit.hours = v; ProfilesUi.changed(); }
+            }
+            if ProfilesUi.edit.hours: Row {
+                title: ProfilesUi.hours-right ? @tr("From and to") : @tr("Write the time as 22:30");
+                divider: false;
+                TimeField { text: ProfilesUi.edit.from; right: ProfilesUi.hours-right; edited => { ProfilesUi.edit.from = self.text; ProfilesUi.changed(); } }
+                Text { text: "–"; color: Theme.text-dim; vertical-alignment: center; }
+                TimeField { text: ProfilesUi.edit.to; right: ProfilesUi.hours-right; edited => { ProfilesUi.edit.to = self.text; ProfilesUi.changed(); } }
+            }
+        }
+    }
+}
+
+// Over the whole window.
+export component AskDeleteProfile inherits Rectangle {
+    if ProfilesUi.asking: Rectangle {
+        background: Theme.scrim;
+        TouchArea { clicked => { ProfilesUi.asking = false; } }
+        Rectangle {
+            width: min(420px, parent.width - 40px);
+            height: ask.preferred-height;
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            TouchArea { }
+            ask := VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                Text { text: @tr("Delete the profile “{}”?", ProfilesUi.edit.name); font-size: Theme.font-l; font-weight: 650; color: Theme.text; wrap: word-wrap; }
+                Text { text: @tr("If it is on now, it is turned off first."); font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    padding-top: 6px;
+                    Button { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { ProfilesUi.asking = false; } }
+                    Button { text: @tr("Delete"); kind: ButtonKind.danger; clicked => { ProfilesUi.asking = false; ProfilesUi.remove(); } }
+                }
+            }
+        }
+    }
+}

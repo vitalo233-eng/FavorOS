@@ -1,0 +1,109 @@
+Games updated only when started are left alone by the automatic check and looked up at their start;
+a game whose main thread is gone is still found and stopped.
+
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+--- a/crates/xodus-service/src/connection/games.rs	2026-12-16 17:36:04.770268727 +0200
++++ b/crates/xodus-service/src/connection/games.rs	2026-12-16 18:03:53.248468163 +0200
+@@ -628,7 +628,7 @@
+     let mut out = Vec::new();
+     for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+         let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+-        let Ok(cmd) = std::fs::read(e.path().join("cmdline")) else { continue };
++        let cmd = command_line(&e.path());
+         let argv0 = String::from_utf8_lossy(cmd.split(|b| *b == 0).next().unwrap_or_default()).into_owned();
+         if program_in(&argv0, &prefixes) {
+             out.push((pid, argv0.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase()));
+@@ -637,6 +637,16 @@
+     out
+ }
+ 
++/// The main thread of a game may be gone while the others still run: only they know the command line then.
++fn command_line(process: &Path) -> Vec<u8> {
++    let cmd = std::fs::read(process.join("cmdline")).unwrap_or_default();
++    if !cmd.is_empty() || !std::fs::read_to_string(process.join("status")).is_ok_and(|s| s.contains("\nState:\tZ")) {
++        return cmd;
++    }
++    let threads = std::fs::read_dir(process.join("task")).into_iter().flatten().flatten();
++    threads.filter_map(|t| std::fs::read(t.path().join("cmdline")).ok()).find(|c| !c.is_empty()).unwrap_or_default()
++}
++
+ fn program_in(argv0: &str, prefixes: &[String]) -> bool {
+     // Programs started by full path show it as an NT path.
+     let a = argv0.to_lowercase();
+@@ -1356,11 +1366,13 @@
+ }
+ 
+ /// Looks for newer versions of all games, or of one, and starts to download them.
+-pub async fn update_games(xbl_state: &Arc<crate::simple_context::SharedXblState>, only: Option<&String>) -> usize {
++/// By itself (`automatic`) it leaves alone the games that are updated only when they are started.
++pub async fn update_games(xbl_state: &Arc<crate::simple_context::SharedXblState>, only: Option<&String>, automatic: bool) -> usize {
+     let running = xbl_state.games.running.lock().await.clone();
+     let dirs: Vec<PathBuf> = scan_installed_games(&running)
+         .iter()
+         .filter(|g| only.is_none_or(|id| g.instance_id.eq_ignore_ascii_case(id) || g.store_id.eq_ignore_ascii_case(id)))
++        .filter(|g| !automatic || !settings::load(&g.store_id).only_at_start())
+         .map(|g| PathBuf::from(&g.unix_path))
+         .collect();
+     let mut turns: std::collections::BTreeMap<u8, Vec<updates::Update>> = Default::default();
+@@ -1554,7 +1566,7 @@
+     }
+ 
+     if action == "update" {
+-        let found = update_games(&context.xbl_state, Some(&req.instance_id).filter(|i| !i.is_empty())).await;
++        let found = update_games(&context.xbl_state, Some(&req.instance_id).filter(|i| !i.is_empty()), false).await;
+         return Ok(GameQueueControlResponse { ok: found > 0 });
+     }
+ 
+@@ -1831,6 +1843,11 @@
+     match cmd.spawn() {
+         Ok(mut child) => {
+             let pid = child.id().unwrap_or(0);
++            if settings::load(&game.store_id).only_at_start() {
++                // Takes the place of the old version when the game is closed.
++                let (xbl_state, id) = (Arc::clone(&context.xbl_state), game.store_id.clone());
++                tokio::spawn(async move { update_games(&xbl_state, Some(&id), false).await });
++            }
+             {
+                 let mut r = context.xbl_state.games.running.lock().await;
+                 r.insert(game.instance_id.clone(), pid);
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/settings.rs b/crates/xodus-service/src/connection/settings.rs
+--- a/crates/xodus-service/src/connection/settings.rs	2026-12-16 17:36:04.770950623 +0200
++++ b/crates/xodus-service/src/connection/settings.rs	2026-12-16 18:03:53.248876192 +0200
+@@ -33,13 +33,17 @@
+ #[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
+ #[serde(default)]
+ pub struct GameSettings {
+-    /// 0 standard, 1 low, 2 high.
++    /// 0 as set for all games, 1 only when the game is started, 2 as soon as possible.
+     pub priority: i32,
+     pub game_args: String,
+     pub user_args: String,
+ }
+ 
+ impl GameSettings {
++    pub fn only_at_start(&self) -> bool {
++        self.priority == 1
++    }
++
+     /// Updates with a smaller number go first.
+     pub fn turn(&self) -> u8 {
+         match self.priority {
+@@ -192,5 +196,6 @@
+     fn high_goes_first_and_low_last() {
+         let turn = |priority| GameSettings { priority, ..Default::default() }.turn();
+         assert!(turn(2) < turn(0) && turn(0) < turn(1));
++        assert!(GameSettings { priority: 1, ..Default::default() }.only_at_start() && !GameSettings::default().only_at_start());
+     }
+ }
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/updates.rs b/crates/xodus-service/src/connection/updates.rs
+--- a/crates/xodus-service/src/connection/updates.rs	2026-12-16 17:36:04.771056755 +0200
++++ b/crates/xodus-service/src/connection/updates.rs	2026-12-16 18:03:53.248795039 +0200
+@@ -155,7 +155,7 @@
+     tokio::time::sleep(Duration::from_secs(90)).await;
+     loop {
+         if automatic() && !games::any_game_runs(&xbl_state).await {
+-            games::update_games(&xbl_state, None).await;
++            games::update_games(&xbl_state, None, true).await;
+             tokio::time::sleep(CHECK_EVERY).await;
+         } else {
+             tokio::time::sleep(Duration::from_secs(600)).await;

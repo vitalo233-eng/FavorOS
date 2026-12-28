@@ -1,0 +1,116 @@
+From: FavorOS
+Subject: xodus-cli: pass licensed GDK add-ons to the game
+
+GDK add-ons are installed next to the game; their MicrosoftGame.config names
+the game as main package or allowed product. Before launch xodus-cli asks
+licensing.mp.microsoft.com for each add-on's content license and passes only
+the licensed folders to xgameruntime in FAVOR_OPTIONAL_PACKAGES.
+
+--- a/crates/xodus-cli/src/commands/run.rs
++++ b/crates/xodus-cli/src/commands/run.rs
+@@ -261,6 +261,52 @@
+     found
+ }
+ 
++fn xml_text(xml: &str, tag: &str) -> Vec<String> {
++    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
++    let mut out = Vec::new();
++    let mut rest = xml;
++    while let Some(a) = rest.find(&open) {
++        let after = &rest[a + open.len()..];
++        let Some(b) = after.find(&close) else { break };
++        out.push(after[..b].trim().to_string());
++        rest = &after[b + close.len()..];
++    }
++    out
++}
++
++fn meta_field(dir: &Path, key: &str) -> Option<String> {
++    let meta: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join(".xodus-meta.json")).ok()?).ok()?;
++    meta.get(key)?.as_str().map(str::to_string)
++}
++
++/// GDK add-ons (DLC) installed next to the game: sibling folders whose MicrosoftGame.config
++/// names the game as main package or allowed product. Returns (folder, content id, name).
++fn find_gdk_addons(game_dir: &Path) -> Vec<(std::path::PathBuf, String, String)> {
++    let mut found = Vec::new();
++    let Ok(game_cfg) = std::fs::read_to_string(game_dir.join("MicrosoftGame.config")) else { return found };
++    let game_name = manifest_attr(&game_cfg, "Identity", "Name").unwrap_or_default();
++    let game_store = meta_field(game_dir, "store_id").unwrap_or_default();
++    let (Some(root), false) = (game_dir.parent(), game_name.is_empty()) else { return found };
++    let Ok(entries) = std::fs::read_dir(root) else { return found };
++    for entry in entries.flatten() {
++        let dir = entry.path();
++        if dir == game_dir {
++            continue;
++        }
++        let Ok(cfg) = std::fs::read_to_string(dir.join("MicrosoftGame.config")) else { continue };
++        let for_game = manifest_attr(&cfg, "MainPackageDependency", "Name").as_deref() == Some(game_name.as_str())
++            || (!game_store.is_empty() && xml_text(&cfg, "AllowedProduct").iter().any(|p| p.eq_ignore_ascii_case(&game_store)));
++        if !for_game {
++            continue;
++        }
++        let Some(content_id) = meta_field(&dir, "content_id") else { continue };
++        let name = manifest_attr(&cfg, "Identity", "Name").unwrap_or_default();
++        found.push((dir, content_id, name));
++    }
++    found.sort();
++    found
++}
++
+ async fn run_eappx(
+     client: &reqwest::Client,
+     tokens: &TokenManager,
+@@ -444,13 +490,8 @@
+         lfiles.extend(sfiles);
+     }
+ 
+-    let license = get_license(
+-        client,
+-        tokens,
+-        xvd.content_id().to_string(),
+-        market.unwrap_or("neutral".to_string()),
+-    )
+-    .await;
++    let market = market.unwrap_or("neutral".to_string());
++    let license = get_license(client, tokens, xvd.content_id().to_string(), market.clone()).await;
+     if let Err(err) = license {
+         eprintln!("{}", err);
+         return ExitCode::FAILURE;
+@@ -569,15 +610,31 @@
+         return ExitCode::FAILURE;
+     };
+ 
+-    let mut wn = Command::new(wine)
+-        .arg(nt_entry)
++    // DLC: only add-ons the account holds a license for reach the game (XPackage).
++    let mut addon_dirs: Vec<String> = Vec::new();
++    for (dir, content_id, name) in find_gdk_addons(out) {
++        match get_license(client, tokens, content_id, market.clone()).await {
++            Ok(_) => {
++                let abs = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
++                let prefix = compute_drive_prefix(&dir, &abs);
++                eprintln!("Add-on {name} licensed: {prefix}");
++                addon_dirs.push(prefix);
++            }
++            Err(err) => eprintln!("Add-on {name} skipped: {err}"),
++        }
++    }
++
++    let mut cmd = Command::new(wine);
++    cmd.arg(nt_entry)
+         .current_dir(&out_absolute)
+         .env("WINE_DLL_FILE_MAP", env_value)
+         // licensing.mp.microsoft.com issued this account a content license above;
+         // xgameruntime reports the game license as active only when this is set.
+-        .env("XODUS_LICENSE_VERIFIED", "1")
+-        .spawn()
+-        .unwrap();
++        .env("XODUS_LICENSE_VERIFIED", "1");
++    if !addon_dirs.is_empty() {
++        cmd.env("FAVOR_OPTIONAL_PACKAGES", addon_dirs.join(";"));
++    }
++    let mut wn = cmd.spawn().unwrap();
+ 
+     let pid = wn.id().unwrap();
+ 

@@ -1,0 +1,67 @@
+--- a/programs/explorer/systray.c
++++ b/programs/explorer/systray.c
+@@ -349,6 +349,43 @@
+     show_next_balloon();
+ }
+ 
++/* Mirror the tray icon's tooltip (or owner app title/name) onto icon->window so
++ * XEmbed system trays (e.g. FavorOS favor-tray) display the real app name instead of "explorer.exe". */
++static void update_icon_window_title( struct icon *icon )
++{
++    WCHAR title[256];
++    DWORD pid = 0;
++
++    if (!icon->window) return;
++    if (icon->tiptext[0])
++    {
++        SetWindowTextW( icon->window, icon->tiptext );
++        return;
++    }
++    if (icon->owner && GetWindowTextW( icon->owner, title, ARRAY_SIZE(title) ) > 0)
++    {
++        SetWindowTextW( icon->window, title );
++        return;
++    }
++    if (icon->owner && GetWindowThreadProcessId( icon->owner, &pid ) && pid)
++    {
++        HANDLE proc = OpenProcess( PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid );
++        if (proc)
++        {
++            DWORD len = ARRAY_SIZE(title);
++            if (QueryFullProcessImageNameW( proc, 0, title, &len ))
++            {
++                WCHAR *base = wcsrchr( title, '\\' );
++                WCHAR *dot;
++                base = base ? base + 1 : title;
++                if ((dot = wcsrchr( base, '.' )) && !_wcsicmp( dot, L".exe" )) *dot = 0;
++                if (*base) SetWindowTextW( icon->window, base );
++            }
++            CloseHandle( proc );
++        }
++    }
++}
++
+ /* Synchronize tooltip text with tooltip window */
+ static void update_tooltip_text(struct icon *icon)
+ {
+@@ -362,6 +399,7 @@
+     ti.lpszText = icon->tiptext;
+ 
+     SendMessageW(icon->tooltip, TTM_UPDATETIPTEXTW, 0, (LPARAM)&ti);
++    update_icon_window_title( icon );
+ }
+ 
+ /* get the position of an icon in the stand-alone tray */
+@@ -767,7 +805,11 @@
+         update_balloon( icon );
+     }
+     if (icon->state & NIS_HIDDEN) hide_icon( icon );
+-    else show_icon( icon );
++    else
++    {
++        update_icon_window_title( icon );
++        show_icon( icon );
++    }
+     return TRUE;
+ }
+ 

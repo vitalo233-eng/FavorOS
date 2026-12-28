@@ -1,0 +1,551 @@
+// Settings → Processor: every core as it works now, and the frequencies it may use.
+import { Theme, Icons, PreferencesGroup, Row, SwitchRow, ComboRow, Button, ButtonKind } from "@favor";
+import { PageHeader } from "header.slint";
+
+export struct CpuTile {
+    name: string,
+    // One per thread, 0..1.
+    threads: [float],
+    speed: string,
+    // Of the fastest core of this processor, 0..1.
+    reach: float,
+    // The highest frequency it is let to, the same way.
+    allowed: float,
+    temp: string,
+    // 0 cool … 1 at the limit of the maker.
+    heat: float,
+    limited: bool,
+    selected: bool,
+}
+
+export struct CpuGroup {
+    title: string,
+    detail: string,
+    load: float,
+    selected: bool,
+    tiles: [CpuTile],
+}
+
+export struct CpuFact { value: string, label: string, heat: float }
+
+export global CpuUi {
+    in property <bool> known: true;
+    in property <string> name;
+    in property <string> summary;
+    in property <string> load-text;
+    in property <[float]> history;
+    in property <[CpuFact]> facts;
+    in property <[CpuGroup]> groups;
+    in property <bool> all-selected: true;
+    // The frequencies of this processor can be read, and the service can change them.
+    in property <bool> has-limits: true;
+    in property <bool> can-change: true;
+    in property <string> chosen;
+    in property <string> chosen-detail;
+    // MHz.
+    in property <float> lowest: 800;
+    in property <float> highest: 5000;
+    in property <float> base;
+    in-out property <float> from: 800;
+    in-out property <float> to: 5000;
+    // A handle is under the finger: its place is not touched.
+    in-out property <bool> held;
+    in property <[float]> now;
+    in property <string> shared-text;
+    in property <string> note;
+    in property <bool> limited;
+    in property <bool> anything-set;
+    in property <bool> asks-low;
+    in property <string> message;
+    in property <string> mode;
+    in property <bool> mode-held;
+    in property <bool> has-turbo;
+    in-out property <bool> turbo;
+    in property <[string]> governors;
+    in-out property <int> governor;
+    in property <[string]> preferences;
+    in-out property <int> preference;
+    in property <[CpuFact]> caches;
+    in property <[CpuFact]> details;
+    in property <string> features;
+    // Below zero: the temperature is not known.
+    pure public function warmth(heat: float) -> color {
+        return heat < 0.6 ? Theme.accent : heat < 0.85 ? Theme.warn : Theme.danger;
+    }
+    pure callback snap(float) -> float;
+    pure callback ghz(float) -> string;
+    callback select-all();
+    callback select-group(int);
+    callback select-core(int, int);
+    callback range-chosen(float, float);
+    callback range-left();
+    callback low-sure(bool);
+    callback free();
+    callback reset-all();
+    callback turbo-chosen(bool);
+    callback governor-chosen(int);
+    callback preference-chosen(int);
+    callback open-monitor();
+}
+
+// The whole processor: what it is and the last minute of its work.
+component Hero inherits Rectangle {
+    height: Theme.narrow ? max(218px, words.preferred-height + 84px) : max(196px, words.preferred-height + 66px);
+    border-radius: Theme.radius-l;
+    clip: true;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: @linear-gradient(150deg, Theme.accent.with-alpha(Theme.dark ? 0.26 : 0.20) 0%, Theme.surface 58%, Theme.accent.with-alpha(Theme.dark ? 0.12 : 0.10) 100%);
+
+    // A minute, the newest at the right.
+    for v[i] in CpuUi.history: Rectangle {
+        property <length> step: (root.width - 28px) / max(1, CpuUi.history.length);
+        x: 14px + i * self.step;
+        width: max(2px, self.step - 3px);
+        height: max(3px, (root.height - 28px) * 0.62 * v);
+        y: root.height - 14px - self.height;
+        border-radius: min(3px, self.width / 2);
+        background: @linear-gradient(0deg, Theme.accent.with-alpha(0.18), Theme.accent.with-alpha(0.9));
+        opacity: 0.25 + 0.75 * (i + 1) / CpuUi.history.length;
+        animate height { duration: Theme.slow; easing: ease-out; }
+    }
+    words := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: self.preferred-height;
+        padding: 18px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 52px;
+                height: 52px;
+                border-radius: 15px;
+                background: @linear-gradient(145deg, Theme.accent-hover, Theme.accent.darker(0.25));
+                drop-shadow-blur: 18px;
+                drop-shadow-color: Theme.accent.with-alpha(0.45);
+                Image { source: Icons.cpu; width: 30px; height: 30px; colorize: Theme.text-on-accent; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 3px;
+            Text { text: CpuUi.name; color: Theme.text; font-size: Theme.font-l; font-weight: 700; wrap: word-wrap; }
+            Text { text: CpuUi.summary; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: start;
+            Text { text: CpuUi.load-text; color: Theme.text; font-size: Theme.narrow ? Theme.font-d : Theme.font-hero; font-weight: 700; horizontal-alignment: right; }
+            Text { text: @tr("Utilization"); color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: right; }
+        }
+    }
+}
+
+component Fact inherits Rectangle {
+    in property <CpuFact> fact;
+    border-radius: Theme.radius-m;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: Theme.tall(66px, 78px);
+    clip: true;
+    Rectangle {
+        x: 0px;
+        width: 3px;
+        background: CpuUi.warmth(root.fact.heat);
+        animate background { duration: Theme.slow; }
+    }
+    VerticalLayout {
+        alignment: center;
+        padding-left: 14px;
+        padding-right: 8px;
+        spacing: 2px;
+        Text { text: root.fact.value; color: Theme.text; font-size: Theme.font-l; font-weight: 650; overflow: elide; }
+        Text { text: root.fact.label; color: Theme.text-dim; font-size: Theme.font-xs; wrap: word-wrap; overflow: elide; }
+    }
+}
+
+// Facts beside each other, as many in a row as have room.
+component Facts inherits Rectangle {
+    in property <[CpuFact]> facts;
+    in property <length> least: 130px;
+    property <int> columns: clamp(floor((root.width + 10px) / (root.least * max(1, Theme.text-scale) + 10px)), 1, max(1, root.facts.length));
+    property <length> one: Theme.tall(66px, 78px);
+    height: ceil(root.facts.length / root.columns) * (root.one + 10px) - 10px;
+    for f[i] in root.facts: Fact {
+        property <length> w: (root.width - (root.columns - 1) * 10px) / root.columns;
+        x: mod(i, root.columns) * (self.w + 10px);
+        y: floor(i / root.columns) * (root.one + 10px);
+        width: self.w;
+        fact: f;
+    }
+}
+
+component CoreTile inherits Rectangle {
+    in property <CpuTile> core;
+    in property <bool> enabled;
+    callback clicked();
+    property <color> ink: CpuUi.warmth(root.core.heat);
+    border-radius: Theme.radius-m;
+    clip: true;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+    animate background { duration: Theme.fast; }
+
+    // The work of each thread rises from below.
+    for load[i] in root.core.threads: Rectangle {
+        x: i * parent.width / root.core.threads.length;
+        width: parent.width / root.core.threads.length;
+        height: parent.height * load;
+        y: parent.height - self.height;
+        background: @linear-gradient(0deg, root.ink.with-alpha(Theme.dark ? 0.62 : 0.5), root.ink.with-alpha(0.12));
+        animate height { duration: Theme.slow; easing: ease-out; }
+        Rectangle { y: 0px; height: 1.5px; background: root.ink; opacity: load > 0.01 ? 0.5 : 0; }
+    }
+    Text {
+        x: 9px;
+        y: 6px;
+        text: root.core.name;
+        color: Theme.text-dim;
+        font-size: Theme.font-xs;
+        font-weight: 600;
+    }
+    if root.core.temp != "": Text {
+        x: parent.width - self.width - 8px;
+        y: 6px;
+        text: root.core.temp;
+        color: root.core.heat >= 0.85 ? Theme.danger : Theme.text-dim;
+        font-size: Theme.font-xs;
+    }
+    Text {
+        y: parent.height * 0.36;
+        width: parent.width;
+        text: root.core.speed;
+        horizontal-alignment: center;
+        color: Theme.text;
+        font-size: Theme.font-l;
+        font-weight: 700;
+    }
+    // How fast it runs, of the fastest core; what it is not let to is dim.
+    if root.core.reach > 0: Rectangle {
+        x: 9px;
+        y: parent.height - 11px;
+        width: parent.width - 18px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.dark ? #FFFFFF14 : #0F172A14;
+        Rectangle { x: 0px; width: parent.width * root.core.allowed; border-radius: 2px; background: Theme.dark ? #FFFFFF24 : #0F172A24; animate width { duration: Theme.normal; easing: ease-out; } }
+        Rectangle { x: 0px; width: parent.width * root.core.reach; border-radius: 2px; background: root.ink; animate width { duration: Theme.slow; easing: ease-out; } }
+        if root.core.limited: Rectangle { x: parent.width * root.core.allowed - 1px; y: -3px; width: 3px; height: 10px; border-radius: 1.5px; background: Theme.text; }
+    }
+    Rectangle {
+        border-radius: Theme.radius-m;
+        border-width: root.core.selected ? 2px : 1px;
+        border-color: root.core.selected ? Theme.accent : Theme.border;
+        animate border-color { duration: Theme.normal; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { Theme.feel("tap"); root.clicked(); }
+    }
+    accessible-role: button;
+    accessible-label: root.core.name + ": " + root.core.speed;
+    accessible-action-default => { root.clicked(); }
+}
+
+component Choice inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: max(Theme.tall(38px, 48px), inner.preferred-height);
+    border-radius: Theme.radius-m;
+    background: root.selected ? Theme.accent-soft : ta.has-hover && root.enabled ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.normal; }
+    inner := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 10px;
+        Text { text: root.title; color: root.selected ? Theme.accent.mix(Theme.text, 0.55) : Theme.text; font-size: Theme.font-m; font-weight: 650; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+        Text { text: root.detail; color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; horizontal-alignment: right; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { Theme.feel("tap"); root.clicked(); }
+    }
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-action-default => { root.clicked(); }
+}
+
+component GroupView inherits VerticalLayout {
+    in property <CpuGroup> group;
+    in property <int> index;
+    spacing: 8px;
+    Choice {
+        title: root.group.title;
+        detail: root.group.detail;
+        selected: root.group.selected;
+        enabled: CpuUi.has-limits;
+        clicked => { CpuUi.select-group(root.index); }
+    }
+    grid := Rectangle {
+        // Very many cores: smaller.
+        property <length> least: (root.group.tiles.length > 32 ? 64px : Theme.sized(82px, 88px)) * max(1, Theme.text-scale);
+        property <int> columns: max(2, floor((self.width + 8px) / (self.least + 8px)));
+        property <length> w: (self.width - (self.columns - 1) * 8px) / self.columns;
+        property <length> h: Theme.tall(80px, 88px);
+        height: ceil(root.group.tiles.length / self.columns) * (self.h + 8px) - 8px;
+        for t[i] in root.group.tiles: CoreTile {
+            // A single strong core does not fill the row.
+            x: mod(i, grid.columns) * (grid.w + 8px);
+            y: floor(i / grid.columns) * (grid.h + 8px);
+            width: grid.w;
+            height: grid.h;
+            core: t;
+            enabled: CpuUi.has-limits;
+            clicked => { CpuUi.select-core(root.index, i); }
+        }
+    }
+}
+
+// Two handles on one line: the lowest and the highest frequency.
+component Range inherits Rectangle {
+    in property <bool> enabled;
+    height: Theme.sized(58px, 76px);
+    property <length> knob: Theme.sized(18px, 28px);
+    property <length> run: self.width - self.knob;
+    property <int> held;
+    pure function share(v: float) -> float { return clamp((v - CpuUi.lowest) / max(1, CpuUi.highest - CpuUi.lowest), 0, 1); }
+    property <float> a: root.share(CpuUi.from);
+    property <float> b: root.share(CpuUi.to);
+    animate a, b { duration: ta.pressed ? 0ms : Theme.normal; easing: ease-out; }
+    property <length> line: Theme.sized(22px, 28px);
+    opacity: root.enabled ? 1 : 0.55;
+
+    track := Rectangle {
+        x: root.knob / 2;
+        y: root.line - self.height / 2;
+        width: root.run;
+        height: Theme.sized(8px, 12px);
+        border-radius: self.height / 2;
+        background: Theme.surface-press;
+        Rectangle {
+            x: parent.width * root.a;
+            width: parent.width * (root.b - root.a);
+            border-radius: parent.border-radius;
+            background: @linear-gradient(90deg, Theme.accent.mix(Theme.ok, 0.6), Theme.accent 55%, Theme.accent.mix(Theme.warn, 0.55));
+        }
+    }
+    // Where the cores are now.
+    for m in CpuUi.now: Rectangle {
+        x: root.knob / 2 + root.run * root.share(m) - 1px;
+        y: root.line - 13px;
+        width: 2px;
+        height: 26px;
+        border-radius: 1px;
+        background: Theme.text;
+        opacity: 0.32;
+        animate x { duration: Theme.slow; easing: ease-out; }
+    }
+    if CpuUi.base > 0: Rectangle {
+        x: root.knob / 2 + root.run * root.share(CpuUi.base) - 1px;
+        y: root.line + 9px;
+        width: 2px;
+        height: 7px;
+        background: Theme.text-faint;
+    }
+    for side in [0, 1]: Rectangle {
+        property <bool> pulled: ta.pressed && root.held == side;
+        x: root.run * (side == 0 ? root.a : root.b) + (root.knob - self.width) / 2;
+        y: root.line - self.height / 2;
+        width: root.knob + (self.pulled ? 5px : 0px);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #FFFFFF;
+        border-width: 3px;
+        border-color: Theme.accent;
+        drop-shadow-blur: self.pulled ? 14px : 6px;
+        drop-shadow-color: self.pulled ? Theme.accent.with-alpha(0.6) : #00000059;
+        animate width { duration: Theme.fast; }
+    }
+    Text { x: root.knob / 2; y: root.height - self.height; text: CpuUi.ghz(CpuUi.lowest); color: Theme.text-faint; font-size: Theme.font-xs; }
+    Text { x: root.width - root.knob / 2 - self.width; y: root.height - self.height; text: CpuUi.ghz(CpuUi.highest); color: Theme.text-faint; font-size: Theme.font-xs; }
+
+    function pull(x: length) {
+        let v = CpuUi.snap(CpuUi.lowest + clamp((x - root.knob / 2) / root.run, 0, 1) * (CpuUi.highest - CpuUi.lowest));
+        if root.held == 0 {
+            CpuUi.from = min(v, CpuUi.to);
+        } else {
+            CpuUi.to = max(v, CpuUi.from);
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: self.enabled ? pointer : default;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                let at = clamp((self.mouse-x - root.knob / 2) / root.run, 0, 1);
+                // Both at one place: the side of the press decides.
+                root.held = abs(at - root.a) == abs(at - root.b) ? (at < root.a ? 0 : 1) : abs(at - root.a) < abs(at - root.b) ? 0 : 1;
+                CpuUi.held = true;
+                root.pull(self.mouse-x);
+            } else if ev.kind == PointerEventKind.up {
+                CpuUi.held = false;
+                CpuUi.range-chosen(CpuUi.from, CpuUi.to);
+            } else if ev.kind == PointerEventKind.cancel {
+                // The page is scrolled instead.
+                CpuUi.held = false;
+                CpuUi.range-left();
+            }
+        }
+        moved => { if self.pressed { root.pull(self.mouse-x); } }
+    }
+}
+
+component Note inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.warn;
+    border-radius: Theme.radius-m;
+    background: root.ink.with-alpha(Theme.dark ? 0.14 : 0.12);
+    border-width: 1px;
+    border-color: root.ink.with-alpha(0.4);
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                alignment: start;
+                Image { source: Icons.warning; width: Theme.icon-l; height: Theme.icon-l; colorize: root.ink; }
+            }
+            Text { text: root.text; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        }
+        @children
+    }
+}
+
+export component ProcessorPage inherits VerticalLayout {
+    callback go(int);
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader { title: @tr("Processor"); subtitle: @tr("Cores, frequencies, temperature and limits"); }
+
+    if CpuUi.known: Hero { }
+    if CpuUi.facts.length > 0: Facts { facts: CpuUi.facts; }
+    if CpuUi.message != "": Note { text: CpuUi.message; }
+
+    if CpuUi.known: VerticalLayout {
+        spacing: 14px;
+        if CpuUi.has-limits: Choice {
+            title: @tr("Whole processor");
+            detail: @tr("Or choose a group or a core below");
+            selected: CpuUi.all-selected;
+            clicked => { CpuUi.select-all(); }
+        }
+        for g[i] in CpuUi.groups: GroupView { group: g; index: i; }
+    }
+
+    if CpuUi.has-limits: PreferencesGroup {
+        title: @tr("Frequency limits");
+        description: @tr("Kept after a restart and sleep. Protection from heat always stays above them.");
+        VerticalLayout {
+            padding: 18px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: CpuUi.chosen; color: Theme.text; font-size: Theme.font-m; font-weight: 650; wrap: word-wrap; }
+                    if CpuUi.chosen-detail != "": Text { text: CpuUi.chosen-detail; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: CpuUi.ghz(CpuUi.from) + " – " + CpuUi.ghz(CpuUi.to); color: Theme.text; font-size: Theme.font-l; font-weight: 700; horizontal-alignment: right; }
+                }
+            }
+            Range { enabled: CpuUi.can-change; }
+            if CpuUi.shared-text != "": Text { text: CpuUi.shared-text; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+            if CpuUi.note != "": Text { text: CpuUi.note; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+            if CpuUi.asks-low: Note {
+                text: @tr("Even the fastest cores would become very slow, and everything on the computer with them.");
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { CpuUi.low-sure(false); } }
+                    Button { text: @tr("Set anyway"); clicked => { CpuUi.low-sure(true); } }
+                }
+            }
+            if CpuUi.limited && CpuUi.can-change && !CpuUi.asks-low: HorizontalLayout {
+                alignment: end;
+                Button { text: @tr("Remove the limits"); kind: ButtonKind.flat; clicked => { CpuUi.free(); } }
+            }
+        }
+    }
+    if CpuUi.known && !CpuUi.has-limits: Note { ink: Theme.accent; text: @tr("The frequencies of this processor cannot be changed here."); }
+
+    if CpuUi.has-limits: PreferencesGroup {
+        title: @tr("Behavior");
+        Row {
+            icon: Icons.battery;
+            title: @tr("Power mode");
+            value: CpuUi.mode;
+            subtitle: CpuUi.mode-held ? @tr("What you choose below stands above the power mode") : @tr("It decides how eagerly the cores speed up, inside the limits set here");
+            clickable: true;
+            show-chevron: true;
+            clicked => { root.go(14); }
+        }
+        if CpuUi.has-turbo: SwitchRow {
+            title: @tr("Turbo");
+            subtitle: @tr("Above the base speed while heat and power allow it");
+            enabled: CpuUi.can-change;
+            checked <=> CpuUi.turbo;
+            divider: CpuUi.preferences.length > 1 || CpuUi.governors.length > 1;
+            toggled(on) => { CpuUi.turbo-chosen(on); }
+        }
+        if CpuUi.preferences.length > 1: ComboRow {
+            title: @tr("Speed or saving");
+            subtitle: @tr("What the processor prefers when it chooses a frequency itself");
+            enabled: CpuUi.can-change;
+            items: CpuUi.preferences;
+            current <=> CpuUi.preference;
+            divider: CpuUi.governors.length > 1;
+            selected(i) => { CpuUi.preference-chosen(i); }
+        }
+        if CpuUi.governors.length > 1: ComboRow {
+            title: @tr("Frequency governor");
+            subtitle: @tr("The rule by which the kernel chooses a frequency");
+            enabled: CpuUi.can-change;
+            items: CpuUi.governors;
+            current <=> CpuUi.governor;
+            divider: false;
+            selected(i) => { CpuUi.governor-chosen(i); }
+        }
+    }
+
+    if CpuUi.caches.length > 0: VerticalLayout {
+        spacing: 8px;
+        Text { text: @tr("Cache memory"); color: Theme.text; font-size: Theme.font-m; font-weight: 650; }
+        Facts { facts: CpuUi.caches; least: 96px; }
+    }
+    if CpuUi.known: PreferencesGroup {
+        title: @tr("Details");
+        action-text: @tr("Task Manager");
+        action-clicked => { CpuUi.open-monitor(); }
+        for d[i] in CpuUi.details: Row { title: d.label; value: d.value; divider: i < CpuUi.details.length - 1 || CpuUi.features != ""; }
+        if CpuUi.features != "": Row { title: @tr("Instruction sets"); subtitle: CpuUi.features; divider: false; }
+    }
+    if CpuUi.anything-set && CpuUi.can-change: HorizontalLayout {
+        alignment: end;
+        Button { text: @tr("Reset all"); clicked => { CpuUi.reset-all(); } }
+    }
+}

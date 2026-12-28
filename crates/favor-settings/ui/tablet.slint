@@ -1,0 +1,940 @@
+// Settings → Graphics tablet: dedicated Pro section for external graphics tablets & pen displays
+// (Wacom, Huion, XP-Pen, Gaomon, UGEE, Xencelabs, Veikk, Genius, Waltop).
+import {
+    Theme,
+    Icons,
+    PreferencesGroup,
+    Row,
+    SwitchRow,
+    SliderRow,
+    ComboRow,
+    Segmented,
+    SearchField,
+    Button,
+    ButtonKind,
+} from "@favor";
+
+export struct TabletPadBtnRow {
+    index: int,
+    title: string,
+    action: int,
+    custom-label: string,
+    active: bool,
+}
+
+export struct TabletStrokeDot {
+    x: float,
+    y: float,
+    radius: float,
+}
+
+export struct TabletAppProfileRow {
+    app-id: string,
+    btn1: int,
+    btn2: int,
+    smoothing: float,
+}
+
+export component GraphicsTabletPage inherits VerticalLayout {
+    // Device & status
+    in property <bool> connected: false;
+    in property <string> status-title;
+    in property <string> status-subtitle;
+    in property <int> battery-percent: -1; // -1 = wired / unknown
+    in property <[string]> devices;
+    in-out property <int> device-idx: 0;
+    in property <string> backup-status: "";
+
+    // Mapping, active area, smoothing, palm rejection & 4-point calibration
+    in property <[string]> screens;
+    in-out property <int> screen-idx: 0;
+    in-out property <bool> relative-mode: false;
+    in-out property <float> relative-speed: 1.0;
+    in-out property <int> rotation-idx: 0; // 0=0°, 1=90°, 2=180°, 3=270°
+    in-out property <bool> keep-aspect: true;
+    in-out property <bool> palm-rejection: true;
+    in-out property <bool> finger: false;
+    in-out property <bool> stylus-cursor: true;
+    in property <bool> hw-has-ring: true;
+    in property <bool> hw-has-strip: true;
+    in property <bool> hw-is-display: true;
+    in-out property <float> smoothing: 0.0;
+    in-out property <float> area-x: 0.0;
+    in-out property <float> area-y: 0.0;
+    in-out property <float> area-w: 1.0;
+    in-out property <float> area-h: 1.0;
+    in property <bool> is-calibrated: false;
+    in property <bool> calibration-error: false;
+
+    // Pressure curve & threshold
+    in-out property <float> pressure: 0.0;
+    in-out property <float> pressure-threshold: 0.0;
+    in-out property <bool> custom-curve: false;
+    in-out property <float> curve-softness: 0.25;
+    in-out property <float> curve-firmness: 0.75;
+    in property <[float]> curve-samples; // 17 sampled y-values along x=0..1
+
+    // Live pen telemetry (from favor-comp IPC `tablet-state`)
+    in property <bool> live-proximity: false;
+    in property <bool> live-tip-down: false;
+    in property <string> live-tool: "pen";
+    in property <float> live-x: 0.5;
+    in property <float> live-y: 0.5;
+    in property <float> live-pressure: 0.0;
+    in property <float> live-raw-pressure: 0.0;
+    in property <float> live-tilt-x: 0.0;
+    in property <float> live-tilt-y: 0.0;
+    in property <int> live-last-pad-button: -1;
+    in property <string> live-ring-mode: "";
+
+    // Interactive drawing test canvas
+    in property <[TabletStrokeDot]> test-dots;
+
+    // Stylus & ExpressKeys bindings + custom key recorder
+    in property <[string]> action-labels;
+    in property <[string]> pulse-labels;
+    in-out property <int> stylus-btn1: 0;
+    in-out property <int> stylus-btn2: 0;
+    in property <string> stylus-btn1-custom: "";
+    in property <string> stylus-btn2-custom: "";
+    in property <[TabletPadBtnRow]> pad-buttons;
+    in-out property <int> ring-cw: 0;
+    in-out property <int> ring-ccw: 0;
+    in-out property <int> strip-up: 0;
+    in-out property <int> strip-down: 0;
+    // Slot currently recording a keyboard shortcut: "" = idle, "stylus:1", "stylus:2", "pad:0"..
+    in-out property <string> recording-slot: "";
+
+    // Per-application profiles
+    in property <[TabletAppProfileRow]> app-profiles;
+    in-out property <int> app-preset-idx: 0;
+    in-out property <string> custom-app-id: "";
+
+    callback changed();
+    callback device-selected(int);
+    callback refresh();
+    callback export-profiles();
+    callback import-profiles();
+    callback reset-area();
+    callback apply-area-preset(int); // 0=100%, 1=75%, 2=50%, 3=1:1 square
+    callback reset-calibration();
+    callback calibrate();
+    callback canvas-draw(float, float, float);
+    callback canvas-clear();
+    callback pad-button-changed(int, int);
+    callback start-record-slot(string);
+    callback key-recorded(string, string, bool, bool, bool, bool);
+    callback add-app-profile(int);
+    callback add-custom-app-profile(string);
+    callback update-app-profile(string, int, int, float);
+    callback remove-app-profile(string);
+
+    // Drag state for interactive active-area box
+    property <float> drag-start-ax: 0.0;
+    property <float> drag-start-ay: 0.0;
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    init => { root.refresh(); }
+
+    Rectangle {
+        // Takes the keys while a shortcut is recorded; inside the header, as an item of its own
+        // without a width it would keep the whole page narrow.
+        recorder := FocusScope {
+            width: 0px;
+            height: 0px;
+            key-pressed(ev) => {
+                if (root.recording-slot != "") {
+                    if (ev.text == Key.Escape || ev.text == Key.Back) {
+                        root.recording-slot = "";
+                        return accept;
+                    }
+                    root.key-recorded(
+                        root.recording-slot,
+                        ev.text,
+                        ev.modifiers.control,
+                        ev.modifiers.alt,
+                        ev.modifiers.shift,
+                        ev.modifiers.meta,
+                    );
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: @tr("Graphics tablet");
+                font-size: Theme.font-xl;
+                font-weight: 700;
+                color: Theme.text;
+            }
+            Text {
+                text: @tr("Pen mapping, active area, pressure curve and tablet buttons");
+                font-size: Theme.font-m;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    // 1. Connected device, battery status & per-device profile selector
+    PreferencesGroup {
+        title: @tr("Tablet device");
+        Row {
+            title: root.status-title;
+            subtitle: root.status-subtitle;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                if root.battery-percent >= 0: Rectangle {
+                    width: bat-lbl.preferred-width + 16px;
+                    height: 24px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 12px;
+                    background: Theme.accent.transparentize(0.84);
+                    bat-lbl := Text {
+                        text: root.battery-percent + "%";
+                        font-size: Theme.font-s;
+                        font-weight: 600;
+                        color: Theme.accent;
+                    }
+                }
+                Rectangle {
+                    width: 10px;
+                    height: 10px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 5px;
+                    background: root.connected ? #22c55e : Theme.text-dim.transparentize(0.5);
+                }
+                Button {
+                    text: @tr("Refresh");
+                    kind: ButtonKind.secondary;
+                    clicked => { root.refresh(); }
+                }
+            }
+        }
+        if root.devices.length > 1: ComboRow {
+            title: @tr("Device profile");
+            subtitle: @tr("Each connected tablet can have its own settings");
+            items: root.devices;
+            current <=> root.device-idx;
+            popup-width: 280px;
+            selected(i) => { root.device-selected(i); }
+        }
+        Row {
+            title: @tr("Profile backup");
+            subtitle: root.backup-status != ""
+                ? root.backup-status
+                : @tr("Export or import all tablet profiles as a file to move between computers");
+            divider: false;
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: @tr("Export…");
+                    kind: ButtonKind.secondary;
+                    clicked => { root.export-profiles(); }
+                }
+                Button {
+                    text: @tr("Import…");
+                    kind: ButtonKind.secondary;
+                    clicked => { root.import-profiles(); }
+                }
+            }
+        }
+    }
+
+    // 2. Mapping, orientation, smoothing, palm rejection, interactive active area & 4-point calibration
+    PreferencesGroup {
+        title: @tr("Mapping and active area");
+        ComboRow {
+            title: @tr("Screen");
+            subtitle: @tr("The part of the desktop the tablet covers");
+            items: root.screens;
+            current <=> root.screen-idx;
+            popup-width: 260px;
+            selected => { root.changed(); }
+        }
+        Row {
+            title: @tr("Tracking mode");
+            subtitle: @tr("Absolute maps the tablet directly to the screen; relative moves like a mouse");
+            Segmented {
+                width: 220px;
+                items: [@tr("Absolute"), @tr("Relative")];
+                current: root.relative-mode ? 1 : 0;
+                selected(i) => { root.relative-mode = i == 1; root.changed(); }
+            }
+        }
+        if !root.relative-mode: Row {
+            title: @tr("The pen acts as");
+            subtitle: @tr("In the interface and ordinary programs. In programs for drawing it is always a pen, with pressure and tilt");
+            Segmented {
+                width: 220px;
+                items: [@tr("Finger"), @tr("Mouse")];
+                current: root.finger ? 0 : 1;
+                selected(i) => { root.finger = i == 0; root.changed(); }
+            }
+        }
+        if root.relative-mode: SliderRow {
+            title: @tr("Relative speed");
+            minimum: 0.25;
+            maximum: 3.0;
+            value <=> root.relative-speed;
+            value-label: round(root.relative-speed * 100) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        Row {
+            title: @tr("Orientation");
+            subtitle: @tr("Rotate the tablet surface (180° for left-handed use)");
+            Segmented {
+                width: 240px;
+                items: ["0°", "90°", "180°", "270°"];
+                current <=> root.rotation-idx;
+                selected => { root.changed(); }
+            }
+        }
+        SliderRow {
+            title: @tr("Stroke smoothing");
+            subtitle: @tr("Reduces hand tremor and digitizer jitter across all apps");
+            minimum: 0.0;
+            maximum: 1.0;
+            value <=> root.smoothing;
+            value-label: root.smoothing < 0.02 ? @tr("Off") : round(root.smoothing * 100) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Stylus cursor");
+            subtitle: @tr("Show a precision pen and eraser cursor separate from the mouse arrow");
+            checked <=> root.stylus-cursor;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Palm rejection");
+            subtitle: @tr("Ignore finger and palm touches while the pen is near the surface");
+            checked <=> root.palm-rejection;
+            divider: !root.relative-mode;
+            toggled => { root.changed(); }
+        }
+        if !root.relative-mode: SwitchRow {
+            title: @tr("Keep proportions");
+            subtitle: @tr("Circles stay round; a strip of the tablet is left unused");
+            checked <=> root.keep-aspect;
+            toggled => { root.changed(); }
+        }
+        if !root.relative-mode: VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            FlexboxLayout {
+                spacing: 8px;
+                alignment: space-between;
+                Text {
+                    text: @tr("Active area");
+                    font-size: Theme.font-m;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button { text: "100%"; kind: ButtonKind.secondary; clicked => { root.apply-area-preset(0); } }
+                    Button { text: "75%"; kind: ButtonKind.secondary; clicked => { root.apply-area-preset(1); } }
+                    Button { text: "50%"; kind: ButtonKind.secondary; clicked => { root.apply-area-preset(2); } }
+                    Button { text: "1:1"; kind: ButtonKind.secondary; clicked => { root.apply-area-preset(3); } }
+                }
+            }
+            // Interactive draggable preview of tablet surface and active sub-rectangle
+            area-box := Rectangle {
+                height: 124px;
+                border-radius: 10px;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                // Subtle 3x3 guide grid
+                Rectangle { x: parent.width * 0.333; y: 0; width: 1px; height: parent.height; background: Theme.border.transparentize(0.5); }
+                Rectangle { x: parent.width * 0.666; y: 0; width: 1px; height: parent.height; background: Theme.border.transparentize(0.5); }
+                Rectangle { x: 0; y: parent.height * 0.5; width: parent.width; height: 1px; background: Theme.border.transparentize(0.5); }
+
+                // Active area highlight box (visual only; drag TouchArea sits on stationary parent)
+                Rectangle {
+                    x: parent.width * root.area-x;
+                    y: parent.height * root.area-y;
+                    width: max(16px, parent.width * root.area-w);
+                    height: max(16px, parent.height * root.area-h);
+                    border-radius: 6px;
+                    background: Theme.accent.transparentize(0.78);
+                    border-width: 2px;
+                    border-color: Theme.accent;
+                }
+                // Stationary TouchArea over area-box so drag deltas never oscillate
+                area-drag := TouchArea {
+                    mouse-cursor: grab;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down) {
+                            root.drag-start-ax = root.area-x;
+                            root.drag-start-ay = root.area-y;
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.changed();
+                        }
+                    }
+                    moved => {
+                        if (self.pressed && area-box.width > 1px && area-box.height > 1px) {
+                            root.area-x = clamp(
+                                root.drag-start-ax + (self.mouse-x - self.pressed-x) / area-box.width,
+                                0.0,
+                                max(0.0, 1.0 - root.area-w),
+                            );
+                            root.area-y = clamp(
+                                root.drag-start-ay + (self.mouse-y - self.pressed-y) / area-box.height,
+                                0.0,
+                                max(0.0, 1.0 - root.area-h),
+                            );
+                        }
+                    }
+                }
+                // Live pen position dot on surface
+                if root.live-proximity: Rectangle {
+                    x: clamp(parent.width * root.live-x - self.width / 2, 0px, parent.width - self.width);
+                    y: clamp(parent.height * root.live-y - self.height / 2, 0px, parent.height - self.height);
+                    width: root.live-tip-down ? (8px + 10px * root.live-pressure) : 8px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: root.live-tip-down ? Theme.accent : Theme.text;
+                }
+                Text {
+                    x: 10px;
+                    y: parent.height - 22px;
+                    text: @tr("Drag box to move") + " · " + round(root.area-w * 100) + "% × " + round(root.area-h * 100) + "%";
+                    font-size: Theme.font-s;
+                    color: Theme.text-dim;
+                }
+            }
+        }
+        if !root.relative-mode: SliderRow {
+            title: @tr("Area left offset");
+            minimum: 0.0;
+            maximum: 0.9;
+            value <=> root.area-x;
+            value-label: round(root.area-x * 100) + "%";
+            slider-width: 210px;
+            changed => {
+                if (root.area-x + root.area-w > 1.0) {
+                    root.area-w = max(0.1, 1.0 - root.area-x);
+                }
+                root.changed();
+            }
+        }
+        if !root.relative-mode: SliderRow {
+            title: @tr("Area top offset");
+            minimum: 0.0;
+            maximum: 0.9;
+            value <=> root.area-y;
+            value-label: round(root.area-y * 100) + "%";
+            slider-width: 210px;
+            changed => {
+                if (root.area-y + root.area-h > 1.0) {
+                    root.area-h = max(0.1, 1.0 - root.area-y);
+                }
+                root.changed();
+            }
+        }
+        if !root.relative-mode: SliderRow {
+            title: @tr("Area width");
+            minimum: 0.1;
+            maximum: 1.0;
+            value <=> root.area-w;
+            value-label: round(root.area-w * 100) + "%";
+            slider-width: 210px;
+            changed => {
+                if (root.area-x + root.area-w > 1.0) {
+                    root.area-x = max(0.0, 1.0 - root.area-w);
+                }
+                root.changed();
+            }
+        }
+        if !root.relative-mode: SliderRow {
+            title: @tr("Area height");
+            minimum: 0.1;
+            maximum: 1.0;
+            value <=> root.area-h;
+            value-label: round(root.area-h * 100) + "%";
+            slider-width: 210px;
+            changed => {
+                if (root.area-y + root.area-h > 1.0) {
+                    root.area-y = max(0.0, 1.0 - root.area-h);
+                }
+                root.changed();
+            }
+        }
+        if !root.relative-mode: Row {
+            title: @tr("Screen calibration");
+            subtitle: root.calibration-error ? @tr("Choose the screen the pen draws on, then try again")
+                : root.is-calibrated ? @tr("The pen is corrected to land right under its tip")
+                : @tr("For pen displays: touch four marks so that lines run right under the tip");
+            divider: false;
+            if root.is-calibrated: Button {
+                text: @tr("Reset");
+                kind: ButtonKind.secondary;
+                clicked => { root.reset-calibration(); }
+            }
+            if root.is-calibrated: Rectangle { width: 8px; }
+            Button {
+                text: @tr("Calibrate");
+                kind: ButtonKind.primary;
+                enabled: root.connected;
+                clicked => { root.calibrate(); }
+            }
+        }
+    }
+
+    // 3. Pen pressure curve (with live visual curve + interactive stroke test canvas)
+    PreferencesGroup {
+        title: @tr("Pen pressure and test pad");
+        SliderRow {
+            title: @tr("Pen pressure");
+            subtitle: @tr("How hard to press for a full stroke");
+            minimum: -2.0;
+            maximum: 2.0;
+            value <=> root.pressure;
+            value-label: root.pressure < -1.5 ? @tr("Very soft") : root.pressure < -0.5 ? @tr("Soft")
+                : root.pressure < 0.5 ? @tr("Normal") : root.pressure < 1.5 ? @tr("Firm") : @tr("Very firm");
+            slider-width: 210px;
+            changed => { root.pressure = round(root.pressure); root.changed(); }
+        }
+        SliderRow {
+            title: @tr("Tip activation threshold");
+            subtitle: @tr("Ignore very light touches below this pressure");
+            minimum: 0.0;
+            maximum: 0.4;
+            value <=> root.pressure-threshold;
+            value-label: round(root.pressure-threshold * 100) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Custom pressure curve");
+            subtitle: @tr("Fine-tune low and high pressure response with a smooth curve");
+            checked <=> root.custom-curve;
+            toggled => { root.changed(); }
+        }
+        if root.custom-curve: SliderRow {
+            title: @tr("Low pressure response");
+            minimum: 0.0;
+            maximum: 1.0;
+            value <=> root.curve-softness;
+            value-label: round(root.curve-softness * 100) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+        if root.custom-curve: SliderRow {
+            title: @tr("High pressure response");
+            minimum: 0.0;
+            maximum: 1.0;
+            value <=> root.curve-firmness;
+            value-label: round(root.curve-firmness * 100) + "%";
+            slider-width: 210px;
+            changed => { root.changed(); }
+        }
+
+        // Visual Pressure Curve + Interactive Drawing Canvas side by side
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.live-proximity
+                        ? (root.live-tip-down ? @tr("Pen touching surface") : @tr("Pen hovering"))
+                        : @tr("Hover or touch the tablet with your pen to test pressure and tilt");
+                    font-size: Theme.font-s;
+                    color: root.live-proximity ? Theme.text : Theme.text-dim;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    if root.live-proximity: Text {
+                        text: root.live-tool;
+                        font-size: Theme.font-s;
+                        font-weight: 600;
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                    }
+                    Button {
+                        text: @tr("Clear canvas");
+                        kind: ButtonKind.secondary;
+                        clicked => { root.canvas-clear(); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                // Left: Live Pressure Curve Graph (17 sampled Bezier points + live dot)
+                Rectangle {
+                    width: 160px;
+                    height: 132px;
+                    border-radius: 10px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    // Grid lines
+                    Rectangle { x: parent.width * 0.5; y: 0; width: 1px; height: parent.height; background: Theme.border.transparentize(0.5); }
+                    Rectangle { x: 0; y: parent.height * 0.5; width: parent.width; height: 1px; background: Theme.border.transparentize(0.5); }
+
+                    // Sampled curve points
+                    for yval[idx] in root.curve-samples: Rectangle {
+                        property <float> fx: idx / max(1, root.curve-samples.length - 1);
+                        x: 8px + (parent.width - 16px) * fx - 3px;
+                        y: (parent.height - 8px) - (parent.height - 16px) * clamp(yval, 0.0, 1.0) - 3px;
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.accent.transparentize(0.25);
+                    }
+                    // Live pressure indicator dot on the curve
+                    if root.live-tip-down || root.live-raw-pressure > 0.01: Rectangle {
+                        x: 8px + (parent.width - 16px) * clamp(root.live-raw-pressure, 0.0, 1.0) - 6px;
+                        y: (parent.height - 8px) - (parent.height - 16px) * clamp(root.live-pressure, 0.0, 1.0) - 6px;
+                        width: 12px;
+                        height: 12px;
+                        border-radius: 6px;
+                        background: Theme.accent;
+                        border-width: 2px;
+                        border-color: Theme.window-solid;
+                    }
+                    Text {
+                        x: 8px;
+                        y: 6px;
+                        text: @tr("Curve");
+                        font-size: Theme.font-xs;
+                        color: Theme.text-dim;
+                    }
+                }
+
+                // Right: Interactive Pen / Mouse Sketch Test Canvas
+                sketch := Rectangle {
+                    horizontal-stretch: 1;
+                    height: 132px;
+                    border-radius: 10px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    if root.test-dots.length == 0: Text {
+                        text: @tr("Draw here to test pressure and smoothing");
+                        font-size: Theme.font-s;
+                        color: Theme.text-dim;
+                    }
+
+                    for dot in root.test-dots: Rectangle {
+                        x: parent.width * dot.x - dot.radius * 1px;
+                        y: parent.height * dot.y - dot.radius * 1px;
+                        width: max(3px, dot.radius * 2px);
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: Theme.accent;
+                    }
+
+                    TouchArea {
+                        mouse-cursor: crosshair;
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && sketch.width > 1px && sketch.height > 1px) {
+                                root.canvas-draw(
+                                    clamp(self.mouse-x / sketch.width, 0.0, 1.0),
+                                    clamp(self.mouse-y / sketch.height, 0.0, 1.0),
+                                    root.live-tip-down ? root.live-pressure : 0.45,
+                                );
+                            }
+                        }
+                        moved => {
+                            if (self.pressed && sketch.width > 1px && sketch.height > 1px) {
+                                root.canvas-draw(
+                                    clamp(self.mouse-x / sketch.width, 0.0, 1.0),
+                                    clamp(self.mouse-y / sketch.height, 0.0, 1.0),
+                                    root.live-tip-down ? root.live-pressure : 0.45,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Live pressure bar
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: @tr("Pressure");
+                    font-size: Theme.font-s;
+                    color: Theme.text-dim;
+                    width: 72px;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 12px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 6px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: parent.width * clamp(root.live-pressure, 0.0, 1.0);
+                        height: parent.height;
+                        border-radius: 6px;
+                        background: Theme.accent;
+                    }
+                }
+                Text {
+                    text: round(root.live-pressure * 100) + "%";
+                    font-size: Theme.font-s;
+                    font-weight: 600;
+                    color: Theme.text;
+                    width: 44px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            // Live tilt & ring mode readout
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: @tr("Tilt") + ": X " + round(root.live-tilt-x) + "° · Y " + round(root.live-tilt-y) + "°";
+                    font-size: Theme.font-s;
+                    color: Theme.text-dim;
+                }
+                if root.live-ring-mode != "": Text {
+                    text: @tr("Dial mode") + ": " + root.live-ring-mode;
+                    font-size: Theme.font-s;
+                    color: Theme.accent;
+                }
+            }
+        }
+    }
+
+    // 4. Stylus barrel buttons (with custom keyboard shortcut recording)
+    PreferencesGroup {
+        title: @tr("Stylus buttons");
+        Row {
+            title: @tr("Lower pen button");
+            subtitle: root.recording-slot == "stylus:1"
+                ? @tr("Press any key combination (Esc to cancel)")
+                : (root.stylus-btn1-custom != "" ? root.stylus-btn1-custom : @tr("Default passes through to drawing apps or right-clicks"));
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: root.recording-slot == "stylus:1" ? @tr("Listening…") : @tr("Record key");
+                    kind: root.recording-slot == "stylus:1" ? ButtonKind.primary : ButtonKind.secondary;
+                    clicked => {
+                        root.start-record-slot("stylus:1");
+                        recorder.focus();
+                    }
+                }
+            }
+        }
+        ComboRow {
+            title: @tr("Lower pen button preset");
+            items: root.action-labels;
+            current <=> root.stylus-btn1;
+            popup-width: 260px;
+            selected => { root.changed(); }
+        }
+        Row {
+            title: @tr("Upper pen button");
+            subtitle: root.recording-slot == "stylus:2"
+                ? @tr("Press any key combination (Esc to cancel)")
+                : (root.stylus-btn2-custom != "" ? root.stylus-btn2-custom : @tr("Default passes through to drawing apps or middle-clicks"));
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: root.recording-slot == "stylus:2" ? @tr("Listening…") : @tr("Record key");
+                    kind: root.recording-slot == "stylus:2" ? ButtonKind.primary : ButtonKind.secondary;
+                    clicked => {
+                        root.start-record-slot("stylus:2");
+                        recorder.focus();
+                    }
+                }
+            }
+        }
+        ComboRow {
+            title: @tr("Upper pen button preset");
+            items: root.action-labels;
+            current <=> root.stylus-btn2;
+            popup-width: 260px;
+            selected => { root.changed(); }
+        }
+        if !root.finger: Row {
+            title: @tr("Programs without pen support");
+            subtitle: @tr("The pen works as a mouse: a touch clicks, the lower button is the right button, the upper one the middle button");
+            divider: false;
+        }
+    }
+
+    // 5. ExpressKeys (Tablet pad buttons) & Touch Ring / Strip
+    PreferencesGroup {
+        title: @tr("Tablet buttons and dial");
+        Row {
+            title: @tr("ExpressKeys");
+            subtitle: root.live-last-pad-button >= 0
+                ? (@tr("Last pressed button") + ": #" + (root.live-last-pad-button + 1))
+                : @tr("Press a button on the tablet to identify its number");
+        }
+        for btn in root.pad-buttons: VerticalLayout {
+            ComboRow {
+                title: btn.title;
+                subtitle: root.recording-slot == ("pad:" + btn.index)
+                    ? @tr("Press any key combination (Esc to cancel)")
+                    : (btn.active ? @tr("Just pressed") : btn.custom-label);
+                items: root.action-labels;
+                current: btn.action;
+                popup-width: 260px;
+                divider: false;
+                selected(a) => { root.pad-button-changed(btn.index, a); }
+            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 8px;
+                alignment: end;
+                Button {
+                    text: root.recording-slot == ("pad:" + btn.index) ? @tr("Listening…") : @tr("Record key");
+                    kind: root.recording-slot == ("pad:" + btn.index) ? ButtonKind.primary : ButtonKind.secondary;
+                    clicked => {
+                        root.start-record-slot("pad:" + btn.index);
+                        recorder.focus();
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+        }
+        if root.hw-has-ring: ComboRow {
+            title: @tr("Ring or dial clockwise");
+            items: root.pulse-labels;
+            current <=> root.ring-cw;
+            popup-width: 260px;
+            selected => { root.changed(); }
+        }
+        if root.hw-has-ring: ComboRow {
+            title: @tr("Ring or dial counter-clockwise");
+            items: root.pulse-labels;
+            current <=> root.ring-ccw;
+            popup-width: 260px;
+            divider: root.hw-has-strip;
+            selected => { root.changed(); }
+        }
+        if root.hw-has-strip: ComboRow {
+            title: @tr("Touch strip up");
+            items: root.pulse-labels;
+            current <=> root.strip-up;
+            popup-width: 260px;
+            selected => { root.changed(); }
+        }
+        if root.hw-has-strip: ComboRow {
+            title: @tr("Touch strip down");
+            items: root.pulse-labels;
+            current <=> root.strip-down;
+            popup-width: 260px;
+            divider: false;
+            selected => { root.changed(); }
+        }
+    }
+
+    // 6. Per-application profiles (presets + arbitrary app_id)
+    PreferencesGroup {
+        title: @tr("Per-application profiles");
+        Row {
+            title: @tr("Add application override");
+            subtitle: @tr("Automatically switch pen buttons and smoothing when that app is focused");
+            HorizontalLayout {
+                spacing: 8px;
+                Segmented {
+                    width: 310px;
+                    items: ["Krita", "Blender", "GIMP", "Inkscape", "Photoshop"];
+                    current <=> root.app-preset-idx;
+                }
+                Button {
+                    text: @tr("Add");
+                    kind: ButtonKind.primary;
+                    clicked => { root.add-app-profile(root.app-preset-idx); }
+                }
+            }
+        }
+        Row {
+            title: @tr("Custom app ID");
+            subtitle: @tr("Type any app or window ID (e.g. aseprite, sai2.exe, clipstudio)");
+            divider: root.app-profiles.length > 0;
+            HorizontalLayout {
+                spacing: 8px;
+                width: 280px;
+                SearchField {
+                    horizontal-stretch: 1;
+                    placeholder: "aseprite, sai2.exe…";
+                    text <=> root.custom-app-id;
+                    accepted => {
+                        if (root.custom-app-id != "") {
+                            root.add-custom-app-profile(root.custom-app-id);
+                            root.custom-app-id = "";
+                        }
+                    }
+                }
+                Button {
+                    text: @tr("Add");
+                    kind: ButtonKind.secondary;
+                    enabled: root.custom-app-id != "";
+                    clicked => {
+                        root.add-custom-app-profile(root.custom-app-id);
+                        root.custom-app-id = "";
+                    }
+                }
+            }
+        }
+        for ap[idx] in root.app-profiles: VerticalLayout {
+            Row {
+                title: ap.app-id;
+                divider: false;
+                Button {
+                    text: @tr("Remove");
+                    kind: ButtonKind.danger;
+                    clicked => { root.remove-app-profile(ap.app-id); }
+                }
+            }
+            ComboRow {
+                title: @tr("Lower pen button");
+                items: root.action-labels;
+                current: ap.btn1;
+                popup-width: 260px;
+                divider: false;
+                selected(v) => { root.update-app-profile(ap.app-id, v, ap.btn2, ap.smoothing); }
+            }
+            ComboRow {
+                title: @tr("Upper pen button");
+                items: root.action-labels;
+                current: ap.btn2;
+                popup-width: 260px;
+                divider: false;
+                selected(v) => { root.update-app-profile(ap.app-id, ap.btn1, v, ap.smoothing); }
+            }
+            SliderRow {
+                title: @tr("Stroke smoothing");
+                minimum: 0.0;
+                maximum: 1.0;
+                value: ap.smoothing;
+                value-label: ap.smoothing < 0.02 ? @tr("Off") : round(ap.smoothing * 100) + "%";
+                slider-width: 200px;
+                divider: idx + 1 < root.app-profiles.length;
+                changed(v) => { root.update-app-profile(ap.app-id, ap.btn1, ap.btn2, v); }
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+# Samsung S5KJN1 (four pixels together), back camera of the Xiaomi Pad 8 Pro.
+black = 0.0625
+# Measured on the device at gains from 1 to 64: with the light, before the gain, after it.
+noise = [3.3e-5, 5.0e-9, 2.6e-7]
+# Positions of the lens, far to near: it does not move below the first one.
+lens = [240, 1023]
+lens_step = 28
+
+# One matrix for all lights (debian-piano, bluseliu50, MIT).
+[[colour]]
+kelvin = 5000
+matrix = [1.6914, -0.6514, -0.0391, -0.2246, 1.3057, -0.0801, -0.0908, -0.9658, 2.0566]

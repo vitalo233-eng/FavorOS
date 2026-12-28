@@ -1,0 +1,1138 @@
+windows.ui, twinapi.appcore: pointer and raw mouse events of CoreWindow,
+idle callbacks, activation delivered by the dispatcher, LeavingBackground,
+more interfaces of the launch arguments.
+
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.ui/corewindow.c b/dlls/windows.ui/corewindow.c
+--- a/dlls/windows.ui/corewindow.c
++++ b/dlls/windows.ui/corewindow.c
+@@ -21,6 +21,7 @@
+ #define WIDL_using_Windows_Foundation_Collections
+ #include "private.h"
+ #include "winuser.h"
++#include "pointer.h"
+ 
+ #include "wine/debug.h"
+ 
+@@ -651,6 +652,20 @@
+ /* CoreWindow implementation */
+ #define MAX_HANDLERS 16
+ #define WM_COREWINDOW_RUN_CALLBACK (WM_APP + 0x41)
++#define WM_COREWINDOW_ACTIVATED    (WM_APP + 0x42)
++#define WM_COREWINDOW_RUN_IDLE     (WM_APP + 0x43)
++
++enum pointer_event_type
++{
++    POINTER_CAPTURE_LOST,
++    POINTER_ENTERED,
++    POINTER_EXITED,
++    POINTER_MOVED,
++    POINTER_PRESSED,
++    POINTER_RELEASED,
++    POINTER_WHEEL,
++    POINTER_EVENT_COUNT
++};
+ 
+ struct core_window
+ {
+@@ -678,6 +693,10 @@
+     ITypedEventHandler_CoreWindow_CoreWindowEventArgs *closed_handlers[MAX_HANDLERS];
+     ITypedEventHandler_CoreWindow_WindowActivatedEventArgs *activated_handlers[MAX_HANDLERS];
+     ITypedEventHandler_CoreWindow_VisibilityChangedEventArgs *vis_handlers[MAX_HANDLERS];
++    ITypedEventHandler_CoreWindow_PointerEventArgs *pointer_handlers[POINTER_EVENT_COUNT][MAX_HANDLERS];
++    DWORD pointer_buttons;
++    UINT32 pointer_frame;
++    boolean pointer_inside;
+ };
+ 
+ static struct core_window *g_main_core_window = NULL;
+@@ -763,6 +782,7 @@
+     args->ICoreWindowEventArgs_iface.lpVtbl = &vea_ev_vtbl;
+     args->ref = 1;
+     args->visible = visible;
++    TRACE( "visible %d\n", visible );
+     for (idx = 0; idx < MAX_HANDLERS; idx++)
+         if (cw->vis_handlers[idx])
+             ITypedEventHandler_CoreWindow_VisibilityChangedEventArgs_Invoke(
+@@ -770,6 +790,109 @@
+     IVisibilityChangedEventArgs_Release( &args->IVisibilityChangedEventArgs_iface );
+ }
+ 
++static void cw_fire_pointer( struct core_window *cw, enum pointer_event_type type, struct pointer_state *state )
++{
++    IPointerEventArgs *args = NULL;
++    LARGE_INTEGER count, freq;
++    int idx;
++
++    for (idx = 0; idx < MAX_HANDLERS; idx++)
++    {
++        if (!cw->pointer_handlers[type][idx]) continue;
++        if (!args)
++        {
++            QueryPerformanceCounter( &count );
++            QueryPerformanceFrequency( &freq );
++            state->time = count.QuadPart / freq.QuadPart * 1000000 +
++                          count.QuadPart % freq.QuadPart * 1000000 / freq.QuadPart;
++            state->frame = ++cw->pointer_frame;
++            if (!(args = pointer_event_args_create( state ))) return;
++        }
++        ITypedEventHandler_CoreWindow_PointerEventArgs_Invoke( cw->pointer_handlers[type][idx], &cw->ICoreWindow_iface, args );
++    }
++    if (args) IPointerEventArgs_Release( args );
++}
++
++/* Mouse messages as Pointer* events: the first button that goes down is a press and the last one that
++ * goes up a release, the changes in between are moves with another PointerUpdateKind. */
++static void cw_handle_mouse( struct core_window *cw, HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
++{
++    static const DWORD button_mask = MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2;
++    struct pointer_state state = { { (short)LOWORD( lp ), (short)HIWORD( lp ) } };
++    enum pointer_event_type type = POINTER_MOVED;
++    DWORD old = cw->pointer_buttons;
++    BOOL x2 = HIWORD( wp ) == XBUTTON2;
++
++    if (!cw->input_enabled) return;
++
++    if (msg == WM_MOUSELEAVE)
++    {
++        cw->pointer_inside = FALSE;
++        GetCursorPos( &state.pos );
++        ScreenToClient( hwnd, &state.pos );
++        cw_fire_pointer( cw, POINTER_EXITED, &state );
++        return;
++    }
++
++    cw->pointer_buttons = state.buttons = LOWORD( wp ) & button_mask;
++    switch (msg)
++    {
++    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: state.kind = 1; break;
++    case WM_LBUTTONUP:                          state.kind = 2; break;
++    case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: state.kind = 3; break;
++    case WM_RBUTTONUP:                          state.kind = 4; break;
++    case WM_MBUTTONDOWN: case WM_MBUTTONDBLCLK: state.kind = 5; break;
++    case WM_MBUTTONUP:                          state.kind = 6; break;
++    case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK: state.kind = x2 ? 9 : 7; break;
++    case WM_XBUTTONUP:                          state.kind = x2 ? 10 : 8; break;
++    case WM_MOUSEWHEEL:
++    case WM_MOUSEHWHEEL:
++        ScreenToClient( hwnd, &state.pos );
++        state.wheel = (short)HIWORD( wp );
++        state.horizontal_wheel = msg == WM_MOUSEHWHEEL;
++        type = POINTER_WHEEL;
++        break;
++    }
++    if (state.kind)
++    {
++        if (!old && state.buttons) type = POINTER_PRESSED;
++        else if (!state.buttons) type = POINTER_RELEASED;
++    }
++
++    if (!cw->pointer_inside)
++    {
++        TRACKMOUSEEVENT track = { sizeof(track), TME_LEAVE, hwnd };
++
++        cw->pointer_inside = TRUE;
++        TrackMouseEvent( &track );
++        cw_fire_pointer( cw, POINTER_ENTERED, &state );
++    }
++    /* a pressed pointer belongs to the window until it is released */
++    if (type == POINTER_PRESSED) SetCapture( hwnd );
++    cw_fire_pointer( cw, type, &state );
++    if (type == POINTER_RELEASED && GetCapture() == hwnd) ReleaseCapture();
++}
++
++static void mouse_device_input( HRAWINPUT handle );
++
++/* IIdleDispatchedHandlerArgs */
++static HRESULT WINAPI idle_args_QI( IIdleDispatchedHandlerArgs *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IIdleDispatchedHandlerArgs ))
++    { *out = i; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI idle_args_AddRef( IIdleDispatchedHandlerArgs *i ) { return 2; }
++static ULONG WINAPI idle_args_Release( IIdleDispatchedHandlerArgs *i ) { return 1; }
++static HRESULT WINAPI idle_args_GetIids( IIdleDispatchedHandlerArgs *i, ULONG *c, IID **d ) { *c = 0; *d = NULL; return S_OK; }
++static HRESULT WINAPI idle_args_GetName( IIdleDispatchedHandlerArgs *i, HSTRING *n ) { return WindowsCreateString( L"Windows.UI.Core.IdleDispatchedHandlerArgs", 41, n ); }
++static HRESULT WINAPI idle_args_GetTrust( IIdleDispatchedHandlerArgs *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI idle_args_get_Idle( IIdleDispatchedHandlerArgs *i, boolean *v ) { *v = !HIWORD( GetQueueStatus( QS_INPUT ) ); return S_OK; }
++static const IIdleDispatchedHandlerArgsVtbl idle_args_vtbl =
++{ idle_args_QI, idle_args_AddRef, idle_args_Release, idle_args_GetIids, idle_args_GetName, idle_args_GetTrust, idle_args_get_Idle };
++static IIdleDispatchedHandlerArgs idle_args = { &idle_args_vtbl };
++
+ static LRESULT CALLBACK corewindow_wndproc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
+ {
+     struct core_window *cw = (struct core_window *)GetWindowLongPtrW( hwnd, GWLP_USERDATA );
+@@ -788,6 +911,25 @@
+         return 0;
+     }
+ 
++    if (msg == WM_COREWINDOW_RUN_IDLE && wp)
++    {
++        IIdleDispatchedHandler *cb = (IIdleDispatchedHandler *)wp;
++        struct completed_async_action *act = (struct completed_async_action *)lp;
++        HRESULT hr = IIdleDispatchedHandler_Invoke( cb, &idle_args );
++
++        IIdleDispatchedHandler_Release( cb );
++        complete_pending_action( act, hr );
++        IAsyncAction_Release( &act->IAsyncAction_iface );
++        return 0;
++    }
++
++    if (cw && msg == WM_COREWINDOW_ACTIVATED)
++    {
++        cw_fire_visibility( cw, TRUE );
++        cw_fire_activated( cw, CoreWindowActivationState_CodeActivated );
++        return 0;
++    }
++
+     if (cw)
+     {
+         switch (msg)
+@@ -862,6 +1004,29 @@
+             }
+             break;
+         }
++        case WM_MOUSEMOVE:
++        case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
++        case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK:
++        case WM_MBUTTONDOWN: case WM_MBUTTONUP: case WM_MBUTTONDBLCLK:
++        case WM_XBUTTONDOWN: case WM_XBUTTONUP: case WM_XBUTTONDBLCLK:
++        case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
++        case WM_MOUSELEAVE:
++            cw_handle_mouse( cw, hwnd, msg, wp, lp );
++            break;
++        case WM_CAPTURECHANGED:
++            if (cw->pointer_buttons && (HWND)lp != hwnd)
++            {
++                struct pointer_state state = { 0 };
++
++                cw->pointer_buttons = 0;
++                GetCursorPos( &state.pos );
++                ScreenToClient( hwnd, &state.pos );
++                cw_fire_pointer( cw, POINTER_CAPTURE_LOST, &state );
++            }
++            break;
++        case WM_INPUT:
++            mouse_device_input( (HRAWINPUT)lp );
++            break;
+         case WM_ACTIVATE:
+         {
+             int idx;
+@@ -1003,6 +1168,7 @@
+ static HRESULT WINAPI cw_Activate( ICoreWindow *iface )
+ {
+     struct core_window *impl = cw_from_ICoreWindow( iface );
++    TRACE( "iface %p\n", iface );
+     impl->visible = TRUE;
+     if (impl->hwnd)
+     {
+@@ -1010,8 +1176,13 @@
+         UpdateWindow( impl->hwnd );
+         SetForegroundWindow( impl->hwnd );
+     }
+-    cw_fire_visibility( impl, TRUE );
+-    cw_fire_activated( impl, CoreWindowActivationState_CodeActivated );
++    /* The events reach the app from its dispatcher, not from inside Activate(): an app waits for
++     * them in ProcessEvents(), often with handlers it registers after this call. */
++    if (!impl->hwnd || !PostMessageW( impl->hwnd, WM_COREWINDOW_ACTIVATED, 0, 0 ))
++    {
++        cw_fire_visibility( impl, TRUE );
++        cw_fire_activated( impl, CoreWindowActivationState_CodeActivated );
++    }
+     return S_OK;
+ }
+ static HRESULT WINAPI cw_Close( ICoreWindow *iface )
+@@ -1094,9 +1265,19 @@
+ { return add_handler_slot( (void **)cw_from_ICoreWindow( i )->keyup_handlers, h, t ); }
+ static HRESULT WINAPI cw_remove_KeyUp( ICoreWindow *i, EventRegistrationToken t )
+ { return remove_handler_slot( (void **)cw_from_ICoreWindow( i )->keyup_handlers, t ); }
+-static HRESULT WINAPI cw_add_Ptr( ICoreWindow *i, ITypedEventHandler_CoreWindow_PointerEventArgs *h, EventRegistrationToken *t )
+-{ if (t) t->value = 1; return S_OK; }
+-static HRESULT WINAPI cw_remove_Ptr( ICoreWindow *i, EventRegistrationToken t ) { return S_OK; }
++#define POINTER_EVENT( name, type ) \
++static HRESULT WINAPI cw_add_Pointer##name( ICoreWindow *i, ITypedEventHandler_CoreWindow_PointerEventArgs *h, EventRegistrationToken *t ) \
++{ return add_handler_slot( (void **)cw_from_ICoreWindow( i )->pointer_handlers[POINTER_##type], h, t ); } \
++static HRESULT WINAPI cw_remove_Pointer##name( ICoreWindow *i, EventRegistrationToken t ) \
++{ return remove_handler_slot( (void **)cw_from_ICoreWindow( i )->pointer_handlers[POINTER_##type], t ); }
++POINTER_EVENT( CaptureLost, CAPTURE_LOST )
++POINTER_EVENT( Entered, ENTERED )
++POINTER_EVENT( Exited, EXITED )
++POINTER_EVENT( Moved, MOVED )
++POINTER_EVENT( Pressed, PRESSED )
++POINTER_EVENT( Released, RELEASED )
++POINTER_EVENT( Wheel, WHEEL )
++#undef POINTER_EVENT
+ static HRESULT WINAPI cw_add_TouchHit( ICoreWindow *i, ITypedEventHandler_CoreWindow_TouchHitTestingEventArgs *h, EventRegistrationToken *t )
+ { if (t) t->value = 1; return S_OK; }
+ static HRESULT WINAPI cw_remove_TouchHit( ICoreWindow *i, EventRegistrationToken t ) { return S_OK; }
+@@ -1105,7 +1286,7 @@
+ static HRESULT WINAPI cw_remove_SizeChanged( ICoreWindow *i, EventRegistrationToken t )
+ { return remove_handler_slot( (void **)cw_from_ICoreWindow( i )->size_handlers, t ); }
+ static HRESULT WINAPI cw_add_VisChanged( ICoreWindow *i, ITypedEventHandler_CoreWindow_VisibilityChangedEventArgs *h, EventRegistrationToken *t )
+-{ return add_handler_slot( (void **)cw_from_ICoreWindow( i )->vis_handlers, h, t ); }
++{ TRACE( "handler %p\n", h ); return add_handler_slot( (void **)cw_from_ICoreWindow( i )->vis_handlers, h, t ); }
+ static HRESULT WINAPI cw_remove_VisChanged( ICoreWindow *i, EventRegistrationToken t )
+ { return remove_handler_slot( (void **)cw_from_ICoreWindow( i )->vis_handlers, t ); }
+ 
+@@ -1135,14 +1316,14 @@
+     cw_add_InputEn, cw_remove_InputEn,
+     cw_add_KeyDown, cw_remove_KeyDown,
+     cw_add_KeyUp, cw_remove_KeyUp,
+-    cw_add_Ptr, cw_remove_Ptr,
+-    cw_add_Ptr, cw_remove_Ptr,
+-    cw_add_Ptr, cw_remove_Ptr,
+-    cw_add_Ptr, cw_remove_Ptr,
+-    cw_add_Ptr, cw_remove_Ptr,
+-    cw_add_Ptr, cw_remove_Ptr,
++    cw_add_PointerCaptureLost, cw_remove_PointerCaptureLost,
++    cw_add_PointerEntered, cw_remove_PointerEntered,
++    cw_add_PointerExited, cw_remove_PointerExited,
++    cw_add_PointerMoved, cw_remove_PointerMoved,
++    cw_add_PointerPressed, cw_remove_PointerPressed,
++    cw_add_PointerReleased, cw_remove_PointerReleased,
+     cw_add_TouchHit, cw_remove_TouchHit,
+-    cw_add_Ptr, cw_remove_Ptr,
++    cw_add_PointerWheel, cw_remove_PointerWheel,
+     cw_add_SizeChanged, cw_remove_SizeChanged,
+     cw_add_VisChanged, cw_remove_VisChanged,
+ };
+@@ -1214,6 +1395,8 @@
+     struct core_window *impl = cw_from_ICoreDispatcher( iface );
+     MSG msg;
+ 
++    TRACE( "iface %p, options %d\n", iface, options );
++
+     switch (options)
+     {
+     case CoreProcessEventsOption_ProcessOneIfPresent:
+@@ -1294,7 +1477,23 @@
+ 
+ static HRESULT WINAPI disp_RunIdleAsync( ICoreDispatcher *iface, IIdleDispatchedHandler *callback, IAsyncAction **action )
+ {
+-    if (action) *action = create_completed_action( S_OK );
++    struct core_window *impl = cw_from_ICoreDispatcher( iface );
++    struct completed_async_action *act;
++
++    TRACE( "iface %p, callback %p\n", iface, callback );
++
++    if (!callback) return E_INVALIDARG;
++    if (!(act = create_action_obj( Started, S_OK ))) return E_OUTOFMEMORY;
++    IIdleDispatchedHandler_AddRef( callback );
++    IAsyncAction_AddRef( &act->IAsyncAction_iface );
++    if (!impl->hwnd || !PostMessageW( impl->hwnd, WM_COREWINDOW_RUN_IDLE, (WPARAM)callback, (LPARAM)act ))
++    {
++        IIdleDispatchedHandler_Release( callback );
++        complete_pending_action( act, E_FAIL );
++        IAsyncAction_Release( &act->IAsyncAction_iface );
++    }
++    if (action) *action = &act->IAsyncAction_iface;
++    else IAsyncAction_Release( &act->IAsyncAction_iface );
+     return S_OK;
+ }
+ 
+@@ -1619,10 +1818,80 @@
+ static ULONG WINAPI md_AddRef( void *i ) { return InterlockedIncrement( &((struct mouse_device_obj *)i)->ref ); }
+ static ULONG WINAPI md_Release( void *i ) { struct mouse_device_obj *o = i; ULONG r = InterlockedDecrement( &o->ref ); if (!r) free( o ); return r; }
+ static HRESULT WINAPI md_GetName( void *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Devices.Input.MouseDevice", 33, n ); }
+-static HRESULT WINAPI md_add_Moved( void *i, IUnknown *h, EventRegistrationToken *t ) { if (t) t->value = 1; return S_OK; }
+-static HRESULT WINAPI md_rem_Moved( void *i, EventRegistrationToken t ) { return S_OK; }
++
++/* IMouseEventArgs */
++static const GUID IID_IMouseEventArgs_local = {0xf625aa5d, 0x2354, 0x4cc7, {0x92, 0x30, 0x96, 0x94, 0x1c, 0x96, 0x9f, 0xde}};
++struct mouse_delta { INT32 x, y; };
++typedef struct imouseargs_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_MouseDelta)(void *, struct mouse_delta *);
++} imouseargs_vtbl;
++struct mouse_args_obj { const imouseargs_vtbl *vtbl; LONG ref; struct mouse_delta delta; };
++static HRESULT WINAPI ma_QI( void *i, REFIID iid, void **out )
++{
++    struct mouse_args_obj *o = i;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IMouseEventArgs_local ))
++    { InterlockedIncrement( &o->ref ); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI ma_AddRef( void *i ) { return InterlockedIncrement( &((struct mouse_args_obj *)i)->ref ); }
++static ULONG WINAPI ma_Release( void *i ) { struct mouse_args_obj *o = i; ULONG r = InterlockedDecrement( &o->ref ); if (!r) free( o ); return r; }
++static HRESULT WINAPI ma_GetName( void *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Devices.Input.MouseEventArgs", 36, n ); }
++static HRESULT WINAPI ma_get_Delta( void *i, struct mouse_delta *v ) { *v = ((struct mouse_args_obj *)i)->delta; return S_OK; }
++static const imouseargs_vtbl ma_vtbl = { ma_QI, ma_AddRef, ma_Release, pv_GetIids, ma_GetName, pv_GetTrust, ma_get_Delta };
++
++typedef struct imousehandler_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *Invoke)(void *, void *, void *);
++} imousehandler_vtbl;
++
++/* MouseMoved reports the raw motion, also while the cursor is hidden or at the edge of the screen */
++static struct { const imousehandler_vtbl *vtbl; } *mouse_moved_handlers[MAX_HANDLERS];
++static struct mouse_device_obj main_mouse_device;
++
++static void mouse_device_input( HRAWINPUT handle )
++{
++    struct mouse_args_obj *args;
++    RAWINPUT input;
++    UINT size = sizeof(input);
++    int idx;
++
++    if (GetRawInputData( handle, RID_INPUT, &input, &size, sizeof(input.header) ) == ~0u) return;
++    if (input.header.dwType != RIM_TYPEMOUSE || (input.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) return;
++    if (!input.data.mouse.lLastX && !input.data.mouse.lLastY) return;
++    if (!(args = calloc( 1, sizeof(*args) ))) return;
++    args->vtbl = &ma_vtbl;
++    args->ref = 1;
++    args->delta.x = input.data.mouse.lLastX;
++    args->delta.y = input.data.mouse.lLastY;
++    for (idx = 0; idx < MAX_HANDLERS; idx++)
++        if (mouse_moved_handlers[idx])
++            mouse_moved_handlers[idx]->vtbl->Invoke( mouse_moved_handlers[idx], &main_mouse_device, args );
++    ma_Release( args );
++}
++
++static HRESULT WINAPI md_add_Moved( void *i, IUnknown *h, EventRegistrationToken *t )
++{
++    RAWINPUTDEVICE device = { 1, 2, 0, g_main_core_window ? g_main_core_window->hwnd : NULL };
++    HRESULT hr = add_handler_slot( (void **)mouse_moved_handlers, h, t );
++    if (SUCCEEDED(hr) && !RegisterRawInputDevices( &device, 1, sizeof(device) ))
++        WARN( "no raw mouse input, error %lu\n", GetLastError() );
++    return hr;
++}
++static HRESULT WINAPI md_rem_Moved( void *i, EventRegistrationToken t ) { return remove_handler_slot( (void **)mouse_moved_handlers, t ); }
+ static const imousedevice_vtbl md_vtbl =
+ { md_QI, md_AddRef, md_Release, pv_GetIids, md_GetName, pv_GetTrust, md_add_Moved, md_rem_Moved };
++static struct mouse_device_obj main_mouse_device = { &md_vtbl, 1 };
+ 
+ struct mdf_obj { IActivationFactory af; const ipointer_vis_stat_vtbl *stat; };
+ static HRESULT WINAPI mdf_QI( IActivationFactory *i, REFIID iid, void **out );
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.ui/Makefile.in b/dlls/windows.ui/Makefile.in
+--- a/dlls/windows.ui/Makefile.in
++++ b/dlls/windows.ui/Makefile.in
+@@ -7,6 +7,7 @@
+ 	corewindow.c \
+ 	inputpane.c \
+ 	main.c \
++	pointer.c \
+ 	uisettings.c \
+ 	uiviewsettings.c \
+ 	weakref.c
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.ui/pointer.c b/dlls/windows.ui/pointer.c
+--- a/dlls/windows.ui/pointer.c
++++ b/dlls/windows.ui/pointer.c
+@@ -0,0 +1,450 @@
++/* WinRT Windows.UI.Core.PointerEventArgs, Windows.UI.Input.PointerPoint implementation
++ *
++ * Copyright 2026 FavorOS
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#define WIDL_using_Windows_System
++#define WIDL_using_Windows_Foundation_Collections
++#define WIDL_using_Windows_Devices_Input
++#define WIDL_using_Windows_UI_Input
++#include "private.h"
++#include "winuser.h"
++#include "windows.devices.input.h"
++#include "windows.ui.input.h"
++#include "pointer.h"
++
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(ui);
++
++/* ==================== Windows.Devices.Input.PointerDevice ==================== */
++
++static HRESULT WINAPI device_QueryInterface( IPointerDevice *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPointerDevice ))
++    {
++        *out = iface;
++        return S_OK;
++    }
++    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI device_AddRef( IPointerDevice *iface ) { return 2; }
++static ULONG WINAPI device_Release( IPointerDevice *iface ) { return 1; }
++static HRESULT WINAPI device_GetIids( IPointerDevice *iface, ULONG *count, IID **iids ) { *count = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI device_GetTrustLevel( IPointerDevice *iface, TrustLevel *level ) { *level = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI device_GetRuntimeClassName( IPointerDevice *iface, HSTRING *name )
++{
++    return WindowsCreateString( RuntimeClass_Windows_Devices_Input_PointerDevice,
++                                ARRAY_SIZE(RuntimeClass_Windows_Devices_Input_PointerDevice) - 1, name );
++}
++
++static HRESULT WINAPI device_get_PointerDeviceType( IPointerDevice *iface, PointerDeviceType *value ) { *value = PointerDeviceType_Mouse; return S_OK; }
++static HRESULT WINAPI device_get_IsIntegrated( IPointerDevice *iface, boolean *value ) { *value = FALSE; return S_OK; }
++static HRESULT WINAPI device_get_MaxContacts( IPointerDevice *iface, UINT32 *value ) { *value = 1; return S_OK; }
++
++static HRESULT WINAPI device_get_rect( IPointerDevice *iface, Rect *value )
++{
++    value->X = value->Y = 0;
++    value->Width = GetSystemMetrics( SM_CXSCREEN );
++    value->Height = GetSystemMetrics( SM_CYSCREEN );
++    return S_OK;
++}
++
++static HRESULT WINAPI device_get_SupportedUsages( IPointerDevice *iface, IVectorView_PointerDeviceUsage **value )
++{
++    FIXME( "iface %p, value %p stub!\n", iface, value );
++    *value = NULL;
++    return E_NOTIMPL;
++}
++
++static const IPointerDeviceVtbl device_vtbl =
++{
++    device_QueryInterface,
++    device_AddRef,
++    device_Release,
++    device_GetIids,
++    device_GetRuntimeClassName,
++    device_GetTrustLevel,
++    device_get_PointerDeviceType,
++    device_get_IsIntegrated,
++    device_get_MaxContacts,
++    device_get_rect,
++    device_get_rect,
++    device_get_SupportedUsages,
++};
++
++static IPointerDevice mouse_device = { &device_vtbl };
++
++/* ==================== PointerPoint, PointerPointProperties, PointerEventArgs ==================== */
++
++/* One object behind the event, its point and the properties of the point; they live together. */
++struct pointer_event
++{
++    IPointerEventArgs IPointerEventArgs_iface;
++    ICoreWindowEventArgs ICoreWindowEventArgs_iface;
++    IPointerPoint IPointerPoint_iface;
++    IPointerPointProperties IPointerPointProperties_iface;
++    LONG ref;
++    boolean handled;
++    VirtualKeyModifiers modifiers;
++    struct pointer_state state;
++};
++
++static struct pointer_event *impl_from_IPointerEventArgs( IPointerEventArgs *iface )
++{
++    return CONTAINING_RECORD( iface, struct pointer_event, IPointerEventArgs_iface );
++}
++
++static HRESULT WINAPI args_QueryInterface( IPointerEventArgs *iface, REFIID iid, void **out )
++{
++    struct pointer_event *impl = impl_from_IPointerEventArgs( iface );
++
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPointerEventArgs ))
++        *out = &impl->IPointerEventArgs_iface;
++    else if (IsEqualGUID( iid, &IID_ICoreWindowEventArgs ))
++        *out = &impl->ICoreWindowEventArgs_iface;
++    else
++    {
++        FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
++        *out = NULL;
++        return E_NOINTERFACE;
++    }
++    InterlockedIncrement( &impl->ref );
++    return S_OK;
++}
++
++static ULONG WINAPI args_AddRef( IPointerEventArgs *iface )
++{
++    return InterlockedIncrement( &impl_from_IPointerEventArgs( iface )->ref );
++}
++
++static ULONG WINAPI args_Release( IPointerEventArgs *iface )
++{
++    struct pointer_event *impl = impl_from_IPointerEventArgs( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref) free( impl );
++    return ref;
++}
++
++static HRESULT WINAPI args_GetIids( IPointerEventArgs *iface, ULONG *count, IID **iids ) { *count = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI args_GetTrustLevel( IPointerEventArgs *iface, TrustLevel *level ) { *level = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI args_GetRuntimeClassName( IPointerEventArgs *iface, HSTRING *name )
++{
++    return WindowsCreateString( RuntimeClass_Windows_UI_Core_PointerEventArgs,
++                                ARRAY_SIZE(RuntimeClass_Windows_UI_Core_PointerEventArgs) - 1, name );
++}
++
++static HRESULT WINAPI args_get_CurrentPoint( IPointerEventArgs *iface, IPointerPoint **value )
++{
++    struct pointer_event *impl = impl_from_IPointerEventArgs( iface );
++    InterlockedIncrement( &impl->ref );
++    *value = &impl->IPointerPoint_iface;
++    return S_OK;
++}
++
++static HRESULT WINAPI args_get_KeyModifiers( IPointerEventArgs *iface, VirtualKeyModifiers *value )
++{
++    *value = impl_from_IPointerEventArgs( iface )->modifiers;
++    return S_OK;
++}
++
++static HRESULT WINAPI args_GetIntermediatePoints( IPointerEventArgs *iface, IVector_PointerPoint **value )
++{
++    FIXME( "iface %p, value %p stub!\n", iface, value );
++    *value = NULL;
++    return E_NOTIMPL;
++}
++
++static const IPointerEventArgsVtbl args_vtbl =
++{
++    args_QueryInterface,
++    args_AddRef,
++    args_Release,
++    args_GetIids,
++    args_GetRuntimeClassName,
++    args_GetTrustLevel,
++    args_get_CurrentPoint,
++    args_get_KeyModifiers,
++    args_GetIntermediatePoints,
++};
++
++DEFINE_IINSPECTABLE( window_args, ICoreWindowEventArgs, struct pointer_event, IPointerEventArgs_iface )
++
++static HRESULT WINAPI window_args_get_Handled( ICoreWindowEventArgs *iface, boolean *value )
++{
++    *value = impl_from_ICoreWindowEventArgs( iface )->handled;
++    return S_OK;
++}
++
++static HRESULT WINAPI window_args_put_Handled( ICoreWindowEventArgs *iface, boolean value )
++{
++    impl_from_ICoreWindowEventArgs( iface )->handled = value;
++    return S_OK;
++}
++
++static const ICoreWindowEventArgsVtbl window_args_vtbl =
++{
++    window_args_QueryInterface,
++    window_args_AddRef,
++    window_args_Release,
++    window_args_GetIids,
++    window_args_GetRuntimeClassName,
++    window_args_GetTrustLevel,
++    window_args_get_Handled,
++    window_args_put_Handled,
++};
++
++static struct pointer_event *impl_from_IPointerPoint( IPointerPoint *iface )
++{
++    return CONTAINING_RECORD( iface, struct pointer_event, IPointerPoint_iface );
++}
++
++static HRESULT WINAPI point_QueryInterface( IPointerPoint *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPointerPoint ))
++    {
++        IPointerPoint_AddRef( iface );
++        *out = iface;
++        return S_OK;
++    }
++    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI point_AddRef( IPointerPoint *iface )
++{
++    return args_AddRef( &impl_from_IPointerPoint( iface )->IPointerEventArgs_iface );
++}
++
++static ULONG WINAPI point_Release( IPointerPoint *iface )
++{
++    return args_Release( &impl_from_IPointerPoint( iface )->IPointerEventArgs_iface );
++}
++
++static HRESULT WINAPI point_GetIids( IPointerPoint *iface, ULONG *count, IID **iids ) { *count = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI point_GetTrustLevel( IPointerPoint *iface, TrustLevel *level ) { *level = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI point_GetRuntimeClassName( IPointerPoint *iface, HSTRING *name )
++{
++    return WindowsCreateString( RuntimeClass_Windows_UI_Input_PointerPoint,
++                                ARRAY_SIZE(RuntimeClass_Windows_UI_Input_PointerPoint) - 1, name );
++}
++
++static HRESULT WINAPI point_get_PointerDevice( IPointerPoint *iface, IPointerDevice **value )
++{
++    *value = &mouse_device;
++    return S_OK;
++}
++
++static HRESULT WINAPI point_get_Position( IPointerPoint *iface, Point *value )
++{
++    struct pointer_event *impl = impl_from_IPointerPoint( iface );
++    value->X = impl->state.pos.x;
++    value->Y = impl->state.pos.y;
++    return S_OK;
++}
++
++static HRESULT WINAPI point_get_PointerId( IPointerPoint *iface, UINT32 *value ) { *value = 1; return S_OK; }
++static HRESULT WINAPI point_get_FrameId( IPointerPoint *iface, UINT32 *value ) { *value = impl_from_IPointerPoint( iface )->state.frame; return S_OK; }
++static HRESULT WINAPI point_get_Timestamp( IPointerPoint *iface, UINT64 *value ) { *value = impl_from_IPointerPoint( iface )->state.time; return S_OK; }
++static HRESULT WINAPI point_get_IsInContact( IPointerPoint *iface, boolean *value ) { *value = !!impl_from_IPointerPoint( iface )->state.buttons; return S_OK; }
++
++static HRESULT WINAPI point_get_Properties( IPointerPoint *iface, IPointerPointProperties **value )
++{
++    struct pointer_event *impl = impl_from_IPointerPoint( iface );
++    InterlockedIncrement( &impl->ref );
++    *value = &impl->IPointerPointProperties_iface;
++    return S_OK;
++}
++
++static const IPointerPointVtbl point_vtbl =
++{
++    point_QueryInterface,
++    point_AddRef,
++    point_Release,
++    point_GetIids,
++    point_GetRuntimeClassName,
++    point_GetTrustLevel,
++    point_get_PointerDevice,
++    point_get_Position,
++    point_get_Position,
++    point_get_PointerId,
++    point_get_FrameId,
++    point_get_Timestamp,
++    point_get_IsInContact,
++    point_get_Properties,
++};
++
++static struct pointer_event *impl_from_IPointerPointProperties( IPointerPointProperties *iface )
++{
++    return CONTAINING_RECORD( iface, struct pointer_event, IPointerPointProperties_iface );
++}
++
++static HRESULT WINAPI props_QueryInterface( IPointerPointProperties *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPointerPointProperties ))
++    {
++        IPointerPointProperties_AddRef( iface );
++        *out = iface;
++        return S_OK;
++    }
++    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI props_AddRef( IPointerPointProperties *iface )
++{
++    return args_AddRef( &impl_from_IPointerPointProperties( iface )->IPointerEventArgs_iface );
++}
++
++static ULONG WINAPI props_Release( IPointerPointProperties *iface )
++{
++    return args_Release( &impl_from_IPointerPointProperties( iface )->IPointerEventArgs_iface );
++}
++
++static HRESULT WINAPI props_GetIids( IPointerPointProperties *iface, ULONG *count, IID **iids ) { *count = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI props_GetTrustLevel( IPointerPointProperties *iface, TrustLevel *level ) { *level = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI props_GetRuntimeClassName( IPointerPointProperties *iface, HSTRING *name )
++{
++    return WindowsCreateString( RuntimeClass_Windows_UI_Input_PointerPointProperties,
++                                ARRAY_SIZE(RuntimeClass_Windows_UI_Input_PointerPointProperties) - 1, name );
++}
++
++static HRESULT WINAPI props_get_zero( IPointerPointProperties *iface, FLOAT *value ) { *value = 0; return S_OK; }
++static HRESULT WINAPI props_get_false( IPointerPointProperties *iface, boolean *value ) { *value = FALSE; return S_OK; }
++static HRESULT WINAPI props_get_true( IPointerPointProperties *iface, boolean *value ) { *value = TRUE; return S_OK; }
++
++static HRESULT WINAPI props_get_Pressure( IPointerPointProperties *iface, FLOAT *value )
++{
++    *value = impl_from_IPointerPointProperties( iface )->state.buttons ? 0.5f : 0.0f;
++    return S_OK;
++}
++
++static HRESULT WINAPI props_get_ContactRect( IPointerPointProperties *iface, Rect *value )
++{
++    struct pointer_event *impl = impl_from_IPointerPointProperties( iface );
++    value->X = impl->state.pos.x;
++    value->Y = impl->state.pos.y;
++    value->Width = value->Height = 0;
++    return S_OK;
++}
++
++#define BUTTON_GETTER( name, flag ) \
++static HRESULT WINAPI props_get_##name( IPointerPointProperties *iface, boolean *value ) \
++{ \
++    *value = !!(impl_from_IPointerPointProperties( iface )->state.buttons & (flag)); \
++    return S_OK; \
++}
++BUTTON_GETTER( IsLeftButtonPressed, MK_LBUTTON )
++BUTTON_GETTER( IsRightButtonPressed, MK_RBUTTON )
++BUTTON_GETTER( IsMiddleButtonPressed, MK_MBUTTON )
++BUTTON_GETTER( IsXButton1Pressed, MK_XBUTTON1 )
++BUTTON_GETTER( IsXButton2Pressed, MK_XBUTTON2 )
++
++static HRESULT WINAPI props_get_MouseWheelDelta( IPointerPointProperties *iface, INT32 *value )
++{
++    *value = impl_from_IPointerPointProperties( iface )->state.wheel;
++    return S_OK;
++}
++
++static HRESULT WINAPI props_get_IsHorizontalMouseWheel( IPointerPointProperties *iface, boolean *value )
++{
++    *value = impl_from_IPointerPointProperties( iface )->state.horizontal_wheel;
++    return S_OK;
++}
++
++static HRESULT WINAPI props_get_PointerUpdateKind( IPointerPointProperties *iface, PointerUpdateKind *value )
++{
++    *value = impl_from_IPointerPointProperties( iface )->state.kind;
++    return S_OK;
++}
++
++static HRESULT WINAPI props_HasUsage( IPointerPointProperties *iface, UINT32 page, UINT32 id, boolean *value )
++{
++    *value = FALSE;
++    return S_OK;
++}
++
++static HRESULT WINAPI props_GetUsageValue( IPointerPointProperties *iface, UINT32 page, UINT32 id, INT32 *value )
++{
++    *value = 0;
++    return E_INVALIDARG;
++}
++
++static const IPointerPointPropertiesVtbl props_vtbl =
++{
++    props_QueryInterface,
++    props_AddRef,
++    props_Release,
++    props_GetIids,
++    props_GetRuntimeClassName,
++    props_GetTrustLevel,
++    props_get_Pressure,
++    props_get_false, /* IsInverted */
++    props_get_false, /* IsEraser */
++    props_get_zero,  /* Orientation */
++    props_get_zero,  /* XTilt */
++    props_get_zero,  /* YTilt */
++    props_get_zero,  /* Twist */
++    props_get_ContactRect,
++    props_get_ContactRect,
++    props_get_true,  /* TouchConfidence */
++    props_get_IsLeftButtonPressed,
++    props_get_IsRightButtonPressed,
++    props_get_IsMiddleButtonPressed,
++    props_get_MouseWheelDelta,
++    props_get_IsHorizontalMouseWheel,
++    props_get_true,  /* IsPrimary */
++    props_get_true,  /* IsInRange */
++    props_get_false, /* IsCanceled */
++    props_get_false, /* IsBarrelButtonPressed */
++    props_get_IsXButton1Pressed,
++    props_get_IsXButton2Pressed,
++    props_get_PointerUpdateKind,
++    props_HasUsage,
++    props_GetUsageValue,
++};
++
++IPointerEventArgs *pointer_event_args_create( const struct pointer_state *state )
++{
++    struct pointer_event *impl;
++
++    if (!(impl = calloc( 1, sizeof(*impl) ))) return NULL;
++    impl->IPointerEventArgs_iface.lpVtbl = &args_vtbl;
++    impl->ICoreWindowEventArgs_iface.lpVtbl = &window_args_vtbl;
++    impl->IPointerPoint_iface.lpVtbl = &point_vtbl;
++    impl->IPointerPointProperties_iface.lpVtbl = &props_vtbl;
++    impl->ref = 1;
++    impl->state = *state;
++    if (GetKeyState( VK_CONTROL ) & 0x8000) impl->modifiers |= VirtualKeyModifiers_Control;
++    if (GetKeyState( VK_MENU ) & 0x8000) impl->modifiers |= VirtualKeyModifiers_Menu;
++    if (GetKeyState( VK_SHIFT ) & 0x8000) impl->modifiers |= VirtualKeyModifiers_Shift;
++    if ((GetKeyState( VK_LWIN ) | GetKeyState( VK_RWIN )) & 0x8000) impl->modifiers |= VirtualKeyModifiers_Windows;
++    return &impl->IPointerEventArgs_iface;
++}
+diff -urN -x '*.orig' -x '*.rej' a/dlls/windows.ui/pointer.h b/dlls/windows.ui/pointer.h
+--- a/dlls/windows.ui/pointer.h
++++ b/dlls/windows.ui/pointer.h
+@@ -0,0 +1,19 @@
++/* The mouse as seen by the Pointer* events of CoreWindow */
++
++#ifndef __WINE_WINDOWS_UI_POINTER_H
++#define __WINE_WINDOWS_UI_POINTER_H
++
++struct pointer_state
++{
++    POINT pos;               /* in the client area */
++    UINT32 frame;
++    UINT64 time;             /* microseconds */
++    DWORD buttons;           /* MK_*BUTTON* */
++    int kind;                /* PointerUpdateKind */
++    INT32 wheel;
++    boolean horizontal_wheel;
++};
++
++extern IPointerEventArgs *pointer_event_args_create( const struct pointer_state *state );
++
++#endif
+diff -urN -x '*.orig' -x '*.rej' a/dlls/twinapi.appcore/core_application.c b/dlls/twinapi.appcore/core_application.c
+--- a/dlls/twinapi.appcore/core_application.c
++++ b/dlls/twinapi.appcore/core_application.c
+@@ -17,10 +17,12 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#define WIDL_using_Windows_ApplicationModel
+ #define WIDL_using_Windows_ApplicationModel_Activation
+ #define WIDL_using_Windows_UI_Core
+ #include "private.h"
+ #include "roapi.h"
++#include "windows.applicationmodel.h"
+ #include "windows.applicationmodel.activation.h"
+ #include "windows.ui.core.h"
+ 
+@@ -76,13 +78,44 @@
+     HRESULT (WINAPI *get_TileId)(void *, HSTRING *);
+ } ilaunch_act_args_vtbl;
+ 
++/* The other interfaces of LaunchActivatedEventArgs have one property each. C++/WinRT and C++/CX
++ * apps cast the arguments without checking, a missing one ends their launch handler. */
++typedef struct launch_extra_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_property)(void *, void *);
++} launch_extra_vtbl;
++
++struct launch_extra
++{
++    const launch_extra_vtbl *vtbl;
++    struct launch_args_obj *object;
++};
++
++#define LAUNCH_EXTRAS 5
++
+ struct launch_args_obj
+ {
+     IActivatedEventArgs IActivatedEventArgs_iface;
+     const ilaunch_act_args_vtbl *launch_vtbl;
++    struct launch_extra extras[LAUNCH_EXTRAS];
+     LONG ref;
+ };
+ 
++static const GUID launch_extra_iids[LAUNCH_EXTRAS] =
++{
++    { 0x0fd37ebc, 0x9dc9, 0x46b5, { 0x9a, 0xce, 0xbd, 0x95, 0xd4, 0x56, 0x53, 0x45 } }, /* ILaunchActivatedEventArgs2 */
++    { 0x0c44717b, 0x19f7, 0x48d6, { 0xb0, 0x46, 0xcf, 0x22, 0x82, 0x6e, 0xaa, 0x74 } }, /* IPrelaunchActivatedEventArgs */
++    { 0x930cef4b, 0xb829, 0x40fc, { 0x88, 0xf4, 0x85, 0x13, 0xe8, 0xa6, 0x47, 0x38 } }, /* IApplicationViewActivatedEventArgs */
++    { 0x1cf09b9e, 0x9962, 0x4936, { 0x80, 0xff, 0xaf, 0xc8, 0xe8, 0xae, 0x5c, 0x8c } }, /* IActivatedEventArgsWithUser */
++    { 0x33f288a6, 0x5c2c, 0x4d27, { 0xba, 0xc7, 0x75, 0x36, 0x08, 0x8f, 0x12, 0x19 } }, /* IViewSwitcherProvider */
++};
++
+ static inline struct launch_args_obj *la_from_act( IActivatedEventArgs *i )
+ {
+     return CONTAINING_RECORD( i, struct launch_args_obj, IActivatedEventArgs_iface );
+@@ -100,6 +133,10 @@
+     { *out = &o->IActivatedEventArgs_iface; IActivatedEventArgs_AddRef( *out ); return S_OK; }
+     if (IsEqualGUID( iid, &IID_ILaunchActivatedEventArgs_local ))
+     { InterlockedIncrement( &o->ref ); *out = &o->launch_vtbl; return S_OK; }
++    for (int idx = 0; idx < LAUNCH_EXTRAS; idx++)
++        if (IsEqualGUID( iid, &launch_extra_iids[idx] ))
++        { InterlockedIncrement( &o->ref ); *out = &o->extras[idx]; return S_OK; }
++    FIXME( "LaunchActivatedEventArgs: %s not implemented\n", debugstr_guid( iid ) );
+     *out = NULL; return E_NOINTERFACE;
+ }
+ static ULONG WINAPI la_AddRef( IActivatedEventArgs *i ) { return InterlockedIncrement( &la_from_act( i )->ref ); }
+@@ -140,6 +177,37 @@
+     lal_get_Arguments, lal_get_TileId,
+ };
+ 
++static IActivatedEventArgs *la_from_extra( void *i ) { return &((struct launch_extra *)i)->object->IActivatedEventArgs_iface; }
++static HRESULT WINAPI lax_QI( void *i, REFIID iid, void **out ) { return la_QI( la_from_extra( i ), iid, out ); }
++static ULONG WINAPI lax_AddRef( void *i ) { return la_AddRef( la_from_extra( i ) ); }
++static ULONG WINAPI lax_Release( void *i ) { return la_Release( la_from_extra( i ) ); }
++static HRESULT WINAPI lax_GetName( void *i, HSTRING *n ) { return la_GetName( la_from_extra( i ), n ); }
++static HRESULT WINAPI lax_get_null( void *i, void *v ) { *(void **)v = NULL; return S_OK; }
++static HRESULT WINAPI lax_get_false( void *i, void *v ) { *(boolean *)v = FALSE; return S_OK; }
++static HRESULT WINAPI lax_get_view_id( void *i, void *v ) { *(INT32 *)v = 1; return S_OK; }
++static HRESULT WINAPI lax_get_user( void *i, void *v ) { FIXME( "User stub!\n" ); *(void **)v = NULL; return E_NOTIMPL; }
++#define LAUNCH_EXTRA_VTBL( getter ) { lax_QI, lax_AddRef, lax_Release, lal_GetIids, lax_GetName, lal_GetTrust, getter }
++static const launch_extra_vtbl launch_extra_vtbls[LAUNCH_EXTRAS] =
++{
++    LAUNCH_EXTRA_VTBL( lax_get_null ),    /* TileActivatedInfo: not started from a tile */
++    LAUNCH_EXTRA_VTBL( lax_get_false ),   /* PrelaunchActivated */
++    LAUNCH_EXTRA_VTBL( lax_get_view_id ), /* CurrentlyShownApplicationViewId */
++    LAUNCH_EXTRA_VTBL( lax_get_user ),    /* User */
++    LAUNCH_EXTRA_VTBL( lax_get_null ),    /* ViewSwitcher */
++};
++
++static void launch_args_init( struct launch_args_obj *args )
++{
++    args->IActivatedEventArgs_iface.lpVtbl = &la_act_vtbl;
++    args->launch_vtbl = &la_launch_vtbl;
++    for (int idx = 0; idx < LAUNCH_EXTRAS; idx++)
++    {
++        args->extras[idx].vtbl = &launch_extra_vtbls[idx];
++        args->extras[idx].object = args;
++    }
++    args->ref = 1;
++}
++
+ /* ==================== CoreApplicationView ==================== */
+ 
+ #define MAX_VIEW_HANDLERS 16
+@@ -492,6 +560,45 @@
+ };
+ static ITypedEventHandler_CoreWindow_CoreWindowEventArgs closed_handler = { &closed_handler_vtbl };
+ 
++/* LeavingBackground: raised once at the start, before the app shows its window */
++static IEventHandler_LeavingBackgroundEventArgs *leaving_handlers[MAX_VIEW_HANDLERS];
++
++struct leaving_args
++{
++    ILeavingBackgroundEventArgs ILeavingBackgroundEventArgs_iface;
++    LONG ref;
++};
++static struct leaving_args *leaving_from_iface( ILeavingBackgroundEventArgs *i ) { return CONTAINING_RECORD( i, struct leaving_args, ILeavingBackgroundEventArgs_iface ); }
++static HRESULT WINAPI leaving_QI( ILeavingBackgroundEventArgs *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_ILeavingBackgroundEventArgs ))
++    { ILeavingBackgroundEventArgs_AddRef( i ); *out = i; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI leaving_AddRef( ILeavingBackgroundEventArgs *i ) { return InterlockedIncrement( &leaving_from_iface( i )->ref ); }
++static ULONG WINAPI leaving_Release( ILeavingBackgroundEventArgs *i ) { struct leaving_args *o = leaving_from_iface( i ); ULONG r = InterlockedDecrement( &o->ref ); if (!r) free( o ); return r; }
++static HRESULT WINAPI leaving_GetIids( ILeavingBackgroundEventArgs *i, ULONG *c, IID **d ) { *c = 0; *d = NULL; return S_OK; }
++static HRESULT WINAPI leaving_GetName( ILeavingBackgroundEventArgs *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.LeavingBackgroundEventArgs", 51, n ); }
++static HRESULT WINAPI leaving_GetTrust( ILeavingBackgroundEventArgs *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI leaving_GetDeferral( ILeavingBackgroundEventArgs *i, __x_ABI_CWindows_CFoundation_CIDeferral **v ) { FIXME( "stub!\n" ); *v = NULL; return E_NOTIMPL; }
++static const ILeavingBackgroundEventArgsVtbl leaving_vtbl =
++{ leaving_QI, leaving_AddRef, leaving_Release, leaving_GetIids, leaving_GetName, leaving_GetTrust, leaving_GetDeferral };
++
++static void fire_leaving_background(void)
++{
++    struct leaving_args *args = calloc( 1, sizeof(*args) );
++    int idx;
++
++    if (!args) return;
++    args->ILeavingBackgroundEventArgs_iface.lpVtbl = &leaving_vtbl;
++    args->ref = 1;
++    for (idx = 0; idx < MAX_VIEW_HANDLERS; idx++)
++        if (leaving_handlers[idx])
++            IEventHandler_LeavingBackgroundEventArgs_Invoke( leaving_handlers[idx], NULL, &args->ILeavingBackgroundEventArgs_iface );
++    ILeavingBackgroundEventArgs_Release( &args->ILeavingBackgroundEventArgs_iface );
++}
++
+ static HRESULT WINAPI core_app_Run( ICoreApplication *iface, IFrameworkViewSource *view_source )
+ {
+     struct core_app_view *app_view;
+@@ -523,6 +630,7 @@
+         return FAILED( hr ) ? hr : E_FAIL;
+     }
+ 
++    TRACE( "IFrameworkView::Initialize\n" );
+     hr = IFrameworkView_Initialize( view, &app_view->ICoreApplicationView_iface );
+     if (FAILED( hr ))
+     {
+@@ -532,6 +640,7 @@
+         return hr;
+     }
+ 
++    TRACE( "IFrameworkView::SetWindow\n" );
+     hr = IFrameworkView_SetWindow( view, cw );
+     if (FAILED( hr ))
+     {
+@@ -543,6 +652,7 @@
+     }
+ 
+     WindowsCreateString( L"App", 3, &entry );
++    TRACE( "IFrameworkView::Load\n" );
+     hr = IFrameworkView_Load( view, entry );
+     WindowsDeleteString( entry );
+     if (FAILED( hr ))
+@@ -558,9 +668,7 @@
+     launch_args = calloc( 1, sizeof(*launch_args) );
+     if (launch_args)
+     {
+-        launch_args->IActivatedEventArgs_iface.lpVtbl = &la_act_vtbl;
+-        launch_args->launch_vtbl = &la_launch_vtbl;
+-        launch_args->ref = 1;
++        launch_args_init( launch_args );
+         for (idx = 0; idx < MAX_VIEW_HANDLERS; idx++)
+         {
+             if (app_view->activated_handlers[idx])
+@@ -572,7 +680,9 @@
+         IActivatedEventArgs_Release( &launch_args->IActivatedEventArgs_iface );
+     }
+ 
++    fire_leaving_background();
+     ICoreWindow_add_Closed( cw, &closed_handler, &token );
++    TRACE( "IFrameworkView::Run\n" );
+     hr = IFrameworkView_Run( view );
+     end_closed_app();
+     IFrameworkView_Uninitialize( view );
+@@ -604,8 +714,30 @@
+ DEFINE_IINSPECTABLE( core_app2, ICoreApplication2, struct factory, IActivationFactory_iface )
+ static HRESULT WINAPI core_app2_add_Bg( ICoreApplication2 *i, IEventHandler_BackgroundActivatedEventArgs *h, EventRegistrationToken *t ) { if (t) t->value = 1; return S_OK; }
+ static HRESULT WINAPI core_app2_rem_Bg( ICoreApplication2 *i, EventRegistrationToken t ) { return S_OK; }
+-static HRESULT WINAPI core_app2_add_Leave( ICoreApplication2 *i, IEventHandler_LeavingBackgroundEventArgs *h, EventRegistrationToken *t ) { if (t) t->value = 1; return S_OK; }
+-static HRESULT WINAPI core_app2_rem_Leave( ICoreApplication2 *i, EventRegistrationToken t ) { return S_OK; }
++static HRESULT WINAPI core_app2_add_Leave( ICoreApplication2 *i, IEventHandler_LeavingBackgroundEventArgs *h, EventRegistrationToken *t )
++{
++    int idx;
++
++    if (!h) return E_INVALIDARG;
++    for (idx = 0; idx < MAX_VIEW_HANDLERS; idx++)
++    {
++        if (leaving_handlers[idx]) continue;
++        IEventHandler_LeavingBackgroundEventArgs_AddRef( h );
++        leaving_handlers[idx] = h;
++        if (t) t->value = idx + 1;
++        return S_OK;
++    }
++    return E_OUTOFMEMORY;
++}
++static HRESULT WINAPI core_app2_rem_Leave( ICoreApplication2 *i, EventRegistrationToken t )
++{
++    int idx = (int)t.value - 1;
++
++    if (idx < 0 || idx >= MAX_VIEW_HANDLERS || !leaving_handlers[idx]) return S_OK;
++    IEventHandler_LeavingBackgroundEventArgs_Release( leaving_handlers[idx] );
++    leaving_handlers[idx] = NULL;
++    return S_OK;
++}
+ static HRESULT WINAPI core_app2_add_Enter( ICoreApplication2 *i, IEventHandler_EnteredBackgroundEventArgs *h, EventRegistrationToken *t ) { if (t) t->value = 1; return S_OK; }
+ static HRESULT WINAPI core_app2_rem_Enter( ICoreApplication2 *i, EventRegistrationToken t ) { return S_OK; }
+ static HRESULT WINAPI core_app2_EnablePrelaunch( ICoreApplication2 *i, boolean v ) { return S_OK; }

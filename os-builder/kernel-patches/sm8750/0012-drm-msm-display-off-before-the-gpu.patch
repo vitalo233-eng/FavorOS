@@ -1,0 +1,93 @@
+drm/msm: turn the display off before the GPU goes down
+
+On a restart the GPU is shut down before the display. adreno_shutdown() stops
+the scheduler, so a job that is still queued never runs and its fence never
+signals. drm_atomic_helper_shutdown() then waits without end for the commit
+that waits for this fence. By then the storage is off, too, and the device
+hangs until the power key is held down.
+
+Shut the display down from adreno_shutdown(), while the queue still runs, and
+refuse commits with an active CRTC from then on: userspace is alive until the
+end. The later shutdown of the display itself finds nothing to do.
+
+Written for FavorOS, GPL-2.0-only.
+
+---
+--- a/drivers/gpu/drm/msm/msm_drv.h
++++ b/drivers/gpu/drm/msm/msm_drv.h
+@@ -76,6 +76,9 @@
+ 	struct msm_kms *kms;
+ 	int (*kms_init)(struct drm_device *dev);
+ 
++	/* The machine goes down: no CRTC is turned on any more. */
++	bool kms_down;
++
+ 	/* subordinate devices, if present: */
+ 	struct platform_device *gpu_pdev;
+ 
+@@ -588,7 +591,11 @@
+ int msm_drv_probe(struct device *dev,
+ 	int (*kms_init)(struct drm_device *dev),
+ 	struct msm_kms *kms);
++#ifdef CONFIG_DRM_MSM_KMS
+ void msm_kms_shutdown(struct platform_device *pdev);
++#else
++static inline void msm_kms_shutdown(struct platform_device *pdev) { }
++#endif
+ 
+ bool msm_disp_drv_should_bind(struct device *dev, bool dpu_driver);
+ 
+--- a/drivers/gpu/drm/msm/msm_kms.c
++++ b/drivers/gpu/drm/msm/msm_kms.c
+@@ -380,6 +380,11 @@
+ 	 * shutdown will be successful.
+ 	 */
+ 	if (drm && drm->registered && priv->kms) {
++		/*
++		 * Userspace still runs. A commit that has passed the check is
++		 * waited for below, later ones see this under the modeset locks.
++		 */
++		WRITE_ONCE(priv->kms_down, true);
+ 		/* Do not proceed to other devices' shutdown with owned DMA active. */
+ 		if (priv->kms->funcs && priv->kms->funcs->quiesce)
+ 			priv->kms->funcs->quiesce(priv->kms);
+--- a/drivers/gpu/drm/msm/msm_atomic.c
++++ b/drivers/gpu/drm/msm/msm_atomic.c
+@@ -186,7 +186,17 @@
+ {
+ 	struct msm_drm_private *priv = dev->dev_private;
+ 	struct msm_kms *kms = priv->kms;
+-	int ret = 0;
++	struct drm_crtc_state *crtc_state;
++	struct drm_crtc *crtc;
++	int i, ret = 0;
++
++	/* The GPU is about to stop, a fence of it would never signal. */
++	if (READ_ONCE(priv->kms_down)) {
++		for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
++			if (crtc_state->active)
++				return -ENODEV;
++		}
++	}
+ 
+ 	if (kms && kms->funcs && kms->funcs->check_mode_changed)
+ 		ret = kms->funcs->check_mode_changed(kms, state);
+--- a/drivers/gpu/drm/msm/adreno/adreno_device.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_device.c
+@@ -295,6 +295,16 @@
+ 
+ static void adreno_shutdown(struct platform_device *pdev)
+ {
++	struct msm_gpu *gpu = dev_to_gpu(&pdev->dev);
++
++	/*
++	 * The GPU usually goes down before the display. Jobs still queued are
++	 * dropped then, and the display would wait for the fence of a frame
++	 * that never comes. Turn the display off while the queue still runs.
++	 */
++	if (gpu)
++		msm_kms_shutdown(to_platform_device(gpu->dev->dev));
++
+ 	WARN_ON_ONCE(adreno_system_suspend(&pdev->dev));
+ }
+ 

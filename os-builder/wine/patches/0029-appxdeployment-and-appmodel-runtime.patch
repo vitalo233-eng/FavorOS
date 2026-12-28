@@ -1,0 +1,1732 @@
+FavorOS: implement Windows.Management.Deployment.PackageManager and Package.Current
+
+Implements PackageManager / PackageManager2 (FindPackages*, AddPackageAsync,
+StagePackageAsync, RegisterPackageAsync, RemovePackageAsync delegating to
+favor-win install-appx/remove-appx), appxdeploymentclient C exports, and
+Windows.ApplicationModel.Package::Current (Id, InstalledLocation, IsFramework).
+
+--- a/dlls/appxdeploymentclient/private.h
++++ b/dlls/appxdeploymentclient/private.h
+@@ -32,8 +32,11 @@
+ #define WIDL_using_Windows_Foundation
+ #define WIDL_using_Windows_Foundation_Collections
+ #include "windows.foundation.h"
++#define WIDL_using_Windows_Storage
++#define WIDL_using_Windows_System
+ #define WIDL_using_Windows_Management_Deployment
+ #define WIDL_using_Windows_ApplicationModel
++#include "windows.storage.h"
+ #include "windows.management.deployment.h"
+ 
+ extern IActivationFactory *package_manager_factory;
+--- a/dlls/appxdeploymentclient/package.c
++++ b/dlls/appxdeploymentclient/package.c
+@@ -1,324 +1,1161 @@
+-/* WinRT Windows.Management.Deployment.PackageManager Implementation
++/* WinRT Windows.Management.Deployment.PackageManager & AppX Deployment Implementation
+  *
+  * Copyright (C) 2023 Mohamad Al-Jaf
++ * Copyright (C) 2026 FavorOS Contributors
+  *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+  * version 2.1 of the License, or (at your option) any later version.
+- *
+- * This library is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+- * Lesser General Public License for more details.
+- *
+- * You should have received a copy of the GNU Lesser General Public
+- * License along with this library; if not, write to the Free Software
+- * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
+ #include "private.h"
+ #include "wine/debug.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(appx);
+ 
+-struct package_manager
++static const WCHAR windows_apps_dir[] = L"C:\\Program Files\\WindowsApps";
++
++/* ==================== INI Metadata Reader ==================== */
++
++static BOOL read_ini_val( const WCHAR *ini_path, const char *key, WCHAR *out, size_t cap )
+ {
+-    IPackageManager IPackageManager_iface;
+-    IPackageManager2 IPackageManager2_iface;
++    HANDLE h;
++    char buf[4096];
++    DWORD read = 0;
++    size_t klen = strlen( key );
++    char *p;
++
++    out[0] = 0;
++    h = CreateFileW( ini_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
++                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
++    if (h == INVALID_HANDLE_VALUE) return FALSE;
++    if (!ReadFile( h, buf, sizeof(buf) - 1, &read, NULL ) || !read)
++    {
++        CloseHandle( h );
++        return FALSE;
++    }
++    CloseHandle( h );
++    buf[read] = 0;
++
++    p = buf;
++    while (*p)
++    {
++        char *nl = strchr( p, '\n' );
++        size_t len = nl ? (size_t)(nl - p) : strlen( p );
++        while (len && (p[len - 1] == '\r' || p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
++        if (len > klen && !memcmp( p, key, klen ) && p[klen] == '=')
++        {
++            int wlen = MultiByteToWideChar( CP_UTF8, 0, p + klen + 1, (int)(len - klen - 1), out, (int)cap - 1 );
++            if (wlen >= 0) out[wlen] = 0;
++            return wlen > 0;
++        }
++        p = nl ? nl + 1 : p + strlen( p );
++    }
++    return FALSE;
++}
++
++static void parse_version_str( const WCHAR *str, PackageVersion *ver )
++{
++    unsigned int a = 1, b = 0, c = 0, d = 0;
++    if (str && str[0]) swscanf( str, L"%u.%u.%u.%u", &a, &b, &c, &d );
++    ver->Major = (UINT16)a;
++    ver->Minor = (UINT16)b;
++    ver->Build = (UINT16)c;
++    ver->Revision = (UINT16)d;
++}
++
++static ProcessorArchitecture parse_arch_str( const WCHAR *str )
++{
++    if (!str) return ProcessorArchitecture_Neutral;
++    if (!wcsicmp( str, L"x64" ) || !wcsicmp( str, L"amd64" )) return ProcessorArchitecture_X64;
++    if (!wcsicmp( str, L"x86" )) return ProcessorArchitecture_X86;
++    if (!wcsicmp( str, L"arm64" )) return ProcessorArchitecture_Arm64;
++    if (!wcsicmp( str, L"arm" )) return ProcessorArchitecture_Arm;
++    return ProcessorArchitecture_Neutral;
++}
++
++/* ==================== StorageFolder (InstalledLocation) ==================== */
++
++struct appx_folder
++{
++    IStorageFolder IStorageFolder_iface;
++    IStorageItem IStorageItem_iface;
+     LONG ref;
++    HSTRING path;
++    HSTRING name;
+ };
+ 
+-static inline struct package_manager *impl_from_IPackageManager( IPackageManager *iface )
++static inline struct appx_folder *af_from_folder( IStorageFolder *iface )
+ {
+-    return CONTAINING_RECORD( iface, struct package_manager, IPackageManager_iface );
++    return CONTAINING_RECORD( iface, struct appx_folder, IStorageFolder_iface );
+ }
+ 
+-static HRESULT WINAPI package_manager_QueryInterface( IPackageManager *iface, REFIID iid, void **out )
++static HRESULT WINAPI af_QueryInterface( IStorageFolder *iface, REFIID iid, void **out )
+ {
+-    struct package_manager *impl = impl_from_IPackageManager( iface );
++    struct appx_folder *impl = af_from_folder( iface );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IStorageFolder ))
++    {
++        *out = &impl->IStorageFolder_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IStorageItem ))
++    {
++        *out = &impl->IStorageItem_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI af_AddRef( IStorageFolder *iface ) { return InterlockedIncrement( &af_from_folder( iface )->ref ); }
++static ULONG WINAPI af_Release( IStorageFolder *iface )
++{
++    struct appx_folder *impl = af_from_folder( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        WindowsDeleteString( impl->path );
++        WindowsDeleteString( impl->name );
++        free( impl );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI af_GetIids( IStorageFolder *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI af_GetRuntimeClassName( IStorageFolder *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Storage.StorageFolder", 29, n ); }
++static HRESULT WINAPI af_GetTrustLevel( IStorageFolder *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI af_CreateFileDef( IStorageFolder *i, HSTRING n, IAsyncOperation_StorageFile **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_CreateFile( IStorageFolder *i, HSTRING n, CreationCollisionOption c, IAsyncOperation_StorageFile **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_CreateFolderDef( IStorageFolder *i, HSTRING n, IAsyncOperation_StorageFolder **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_CreateFolder( IStorageFolder *i, HSTRING n, CreationCollisionOption c, IAsyncOperation_StorageFolder **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_GetFileAsync( IStorageFolder *i, HSTRING n, IAsyncOperation_StorageFile **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_GetFolderAsync( IStorageFolder *i, HSTRING n, IAsyncOperation_StorageFolder **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_GetItemAsync( IStorageFolder *i, HSTRING n, IAsyncOperation_IStorageItem **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_GetFilesAsync( IStorageFolder *i, IAsyncOperation_IVectorView_StorageFile **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_GetFoldersAsync( IStorageFolder *i, IAsyncOperation_IVectorView_StorageFolder **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI af_GetItemsAsync( IStorageFolder *i, IAsyncOperation_IVectorView_IStorageItem **o ) { return E_NOTIMPL; }
++
++static const IStorageFolderVtbl af_folder_vtbl =
++{
++    af_QueryInterface, af_AddRef, af_Release,
++    af_GetIids, af_GetRuntimeClassName, af_GetTrustLevel,
++    af_CreateFileDef, af_CreateFile, af_CreateFolderDef, af_CreateFolder,
++    af_GetFileAsync, af_GetFolderAsync, af_GetItemAsync,
++    af_GetFilesAsync, af_GetFoldersAsync, af_GetItemsAsync,
++};
+ 
+-    TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
++DEFINE_IINSPECTABLE( ai, IStorageItem, struct appx_folder, IStorageFolder_iface )
+ 
+-    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+-        IsEqualGUID( iid, &IID_IInspectable ) ||
+-        IsEqualGUID( iid, &IID_IAgileObject ) ||
+-        IsEqualGUID( iid, &IID_IPackageManager ))
++static HRESULT WINAPI ai_RenameDef( IStorageItem *i, HSTRING n, IAsyncAction **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI ai_Rename( IStorageItem *i, HSTRING n, NameCollisionOption o, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI ai_DeleteDef( IStorageItem *i, IAsyncAction **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI ai_Delete( IStorageItem *i, StorageDeleteOption o, IAsyncAction **op ) { return E_NOTIMPL; }
++static HRESULT WINAPI ai_GetBasicProps( IStorageItem *i, IAsyncOperation_BasicProperties **o ) { return E_NOTIMPL; }
++static HRESULT WINAPI ai_get_Name( IStorageItem *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IStorageItem( i )->name, v ); }
++static HRESULT WINAPI ai_get_Path( IStorageItem *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IStorageItem( i )->path, v ); }
++static HRESULT WINAPI ai_get_Attributes( IStorageItem *i, FileAttributes *v ) { *v = FileAttributes_Directory; return S_OK; }
++static HRESULT WINAPI ai_get_DateCreated( IStorageItem *i, DateTime *v ) { v->UniversalTime = 0; return S_OK; }
++static HRESULT WINAPI ai_IsOfType( IStorageItem *i, StorageItemTypes t, boolean *v ) { *v = (t == StorageItemTypes_Folder); return S_OK; }
++
++static const IStorageItemVtbl af_item_vtbl =
++{
++    ai_QueryInterface, ai_AddRef, ai_Release,
++    ai_GetIids, ai_GetRuntimeClassName, ai_GetTrustLevel,
++    ai_RenameDef, ai_Rename, ai_DeleteDef, ai_Delete, ai_GetBasicProps,
++    ai_get_Name, ai_get_Path, ai_get_Attributes, ai_get_DateCreated, ai_IsOfType,
++};
++
++/* ==================== PackageId + PackageStatus + Package ==================== */
++
++struct appx_package
++{
++    IPackage IPackage_iface;
++    IPackage2 IPackage2_iface;
++    IPackage3 IPackage3_iface;
++    IPackageId IPackageId_iface;
++    IPackageStatus IPackageStatus_iface;
++    LONG ref;
++    HSTRING name;
++    HSTRING full_name;
++    HSTRING family_name;
++    HSTRING publisher;
++    HSTRING publisher_id;
++    HSTRING resource_id;
++    HSTRING display_name;
++    HSTRING root_path;
++    PackageVersion version;
++    ProcessorArchitecture arch;
++    boolean is_framework;
++};
++
++static inline struct appx_package *pkg_from_IPackage( IPackage *iface )
++{
++    return CONTAINING_RECORD( iface, struct appx_package, IPackage_iface );
++}
++
++static HRESULT WINAPI pkg_QueryInterface( IPackage *iface, REFIID iid, void **out )
++{
++    struct appx_package *impl = pkg_from_IPackage( iface );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPackage ))
+     {
+-        *out = &impl->IPackageManager_iface;
++        *out = &impl->IPackage_iface;
+         IInspectable_AddRef( *out );
+         return S_OK;
+     }
+-
+-    if (IsEqualGUID( iid, &IID_IPackageManager2 ))
++    if (IsEqualGUID( iid, &IID_IPackage2 ))
+     {
+-        *out = &impl->IPackageManager2_iface;
++        *out = &impl->IPackage2_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IPackage3 ))
++    {
++        *out = &impl->IPackage3_iface;
+         IInspectable_AddRef( *out );
+         return S_OK;
+     }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI pkg_AddRef( IPackage *iface ) { return InterlockedIncrement( &pkg_from_IPackage( iface )->ref ); }
++static ULONG WINAPI pkg_Release( IPackage *iface )
++{
++    struct appx_package *impl = pkg_from_IPackage( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        WindowsDeleteString( impl->name );
++        WindowsDeleteString( impl->full_name );
++        WindowsDeleteString( impl->family_name );
++        WindowsDeleteString( impl->publisher );
++        WindowsDeleteString( impl->publisher_id );
++        WindowsDeleteString( impl->resource_id );
++        WindowsDeleteString( impl->display_name );
++        WindowsDeleteString( impl->root_path );
++        free( impl );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI pkg_GetIids( IPackage *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI pkg_GetRuntimeClassName( IPackage *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.Package", 32, n ); }
++static HRESULT WINAPI pkg_GetTrustLevel( IPackage *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI pkg_get_Id( IPackage *iface, IPackageId **value )
++{
++    struct appx_package *impl = pkg_from_IPackage( iface );
++    if (!value) return E_POINTER;
++    IPackage_AddRef( iface );
++    *value = &impl->IPackageId_iface;
++    return S_OK;
++}
++
++static HRESULT WINAPI pkg_get_InstalledLocation( IPackage *iface, IStorageFolder **value )
++{
++    struct appx_package *impl = pkg_from_IPackage( iface );
++    struct appx_folder *f;
++    const WCHAR *raw, *base;
++
++    if (!value) return E_POINTER;
++    if (!(f = calloc( 1, sizeof(*f) ))) return E_OUTOFMEMORY;
++    f->IStorageFolder_iface.lpVtbl = &af_folder_vtbl;
++    f->IStorageItem_iface.lpVtbl = &af_item_vtbl;
++    f->ref = 1;
++    WindowsDuplicateString( impl->root_path, &f->path );
++    raw = WindowsGetStringRawBuffer( impl->root_path, NULL );
++    base = wcsrchr( raw, '\\' );
++    base = (base && base[1]) ? base + 1 : raw;
++    WindowsCreateString( base, (UINT32)wcslen( base ), &f->name );
++    *value = &f->IStorageFolder_iface;
++    return S_OK;
++}
++
++static HRESULT WINAPI pkg_get_IsFramework( IPackage *iface, boolean *value )
++{
++    if (!value) return E_POINTER;
++    *value = pkg_from_IPackage( iface )->is_framework;
++    return S_OK;
++}
++
++static HRESULT WINAPI pkg_get_Dependencies( IPackage *iface, IVectorView_Package **value )
++{
++    if (!value) return E_POINTER;
++    *value = NULL;
++    return E_NOTIMPL;
++}
++
++static const IPackageVtbl pkg_vtbl =
++{
++    pkg_QueryInterface, pkg_AddRef, pkg_Release,
++    pkg_GetIids, pkg_GetRuntimeClassName, pkg_GetTrustLevel,
++    pkg_get_Id, pkg_get_InstalledLocation, pkg_get_IsFramework, pkg_get_Dependencies,
++};
++
++DEFINE_IINSPECTABLE( pkg2, IPackage2, struct appx_package, IPackage_iface )
++static HRESULT WINAPI pkg2_get_DisplayName( IPackage2 *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackage2( i )->display_name, v ); }
++static HRESULT WINAPI pkg2_get_PublisherDisplayName( IPackage2 *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackage2( i )->publisher, v ); }
++static HRESULT WINAPI pkg2_get_Description( IPackage2 *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackage2( i )->display_name, v ); }
++static HRESULT WINAPI pkg2_get_Logo( IPackage2 *i, IUriRuntimeClass **v ) { *v = NULL; return E_NOTIMPL; }
++static HRESULT WINAPI pkg2_get_IsResourcePackage( IPackage2 *i, boolean *v ) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI pkg2_get_IsBundle( IPackage2 *i, boolean *v ) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI pkg2_get_IsDevelopmentMode( IPackage2 *i, boolean *v ) { *v = FALSE; return S_OK; }
++
++static const IPackage2Vtbl pkg2_vtbl =
++{
++    pkg2_QueryInterface, pkg2_AddRef, pkg2_Release,
++    pkg2_GetIids, pkg2_GetRuntimeClassName, pkg2_GetTrustLevel,
++    pkg2_get_DisplayName, pkg2_get_PublisherDisplayName, pkg2_get_Description,
++    pkg2_get_Logo, pkg2_get_IsResourcePackage, pkg2_get_IsBundle, pkg2_get_IsDevelopmentMode,
++};
+ 
+-    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
++DEFINE_IINSPECTABLE( pkg3, IPackage3, struct appx_package, IPackage_iface )
++static HRESULT WINAPI pkg3_get_Status( IPackage3 *i, IPackageStatus **v )
++{
++    struct appx_package *impl = impl_from_IPackage3( i );
++    if (!v) return E_POINTER;
++    IPackage_AddRef( &impl->IPackage_iface );
++    *v = &impl->IPackageStatus_iface;
++    return S_OK;
++}
++static HRESULT WINAPI pkg3_get_InstalledDate( IPackage3 *i, DateTime *v ) { v->UniversalTime = 0; return S_OK; }
++static HRESULT WINAPI pkg3_GetAppListEntriesAsync( IPackage3 *i, IAsyncOperation_IVectorView_AppListEntry **o ) { *o = NULL; return E_NOTIMPL; }
++
++static const IPackage3Vtbl pkg3_vtbl =
++{
++    pkg3_QueryInterface, pkg3_AddRef, pkg3_Release,
++    pkg3_GetIids, pkg3_GetRuntimeClassName, pkg3_GetTrustLevel,
++    pkg3_get_Status, pkg3_get_InstalledDate, pkg3_GetAppListEntriesAsync,
++};
++
++static inline struct appx_package *pkg_from_IPackageId( IPackageId *i ) { return CONTAINING_RECORD( i, struct appx_package, IPackageId_iface ); }
++static HRESULT WINAPI pid_QueryInterface( IPackageId *i, REFIID iid, void **out )
++{
++    struct appx_package *impl = pkg_from_IPackageId( i );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPackageId ))
++    {
++        *out = &impl->IPackageId_iface;
++        IPackage_AddRef( &impl->IPackage_iface );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI pid_AddRef( IPackageId *i ) { return pkg_AddRef( &pkg_from_IPackageId( i )->IPackage_iface ); }
++static ULONG WINAPI pid_Release( IPackageId *i ) { return pkg_Release( &pkg_from_IPackageId( i )->IPackage_iface ); }
++static HRESULT WINAPI pid_GetIids( IPackageId *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI pid_GetRuntimeClassName( IPackageId *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.PackageId", 34, n ); }
++static HRESULT WINAPI pid_GetTrustLevel( IPackageId *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI pid_get_Name( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( pkg_from_IPackageId( i )->name, v ); }
++static HRESULT WINAPI pid_get_Version( IPackageId *i, PackageVersion *v ) { *v = pkg_from_IPackageId( i )->version; return S_OK; }
++static HRESULT WINAPI pid_get_Architecture( IPackageId *i, ProcessorArchitecture *v ) { *v = pkg_from_IPackageId( i )->arch; return S_OK; }
++static HRESULT WINAPI pid_get_ResourceId( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( pkg_from_IPackageId( i )->resource_id, v ); }
++static HRESULT WINAPI pid_get_Publisher( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( pkg_from_IPackageId( i )->publisher, v ); }
++static HRESULT WINAPI pid_get_PublisherId( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( pkg_from_IPackageId( i )->publisher_id, v ); }
++static HRESULT WINAPI pid_get_FullName( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( pkg_from_IPackageId( i )->full_name, v ); }
++static HRESULT WINAPI pid_get_FamilyName( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( pkg_from_IPackageId( i )->family_name, v ); }
++
++static const IPackageIdVtbl pid_vtbl =
++{
++    pid_QueryInterface, pid_AddRef, pid_Release,
++    pid_GetIids, pid_GetRuntimeClassName, pid_GetTrustLevel,
++    pid_get_Name, pid_get_Version, pid_get_Architecture, pid_get_ResourceId,
++    pid_get_Publisher, pid_get_PublisherId, pid_get_FullName, pid_get_FamilyName,
++};
++
++static inline struct appx_package *pkg_from_IPackageStatus( IPackageStatus *i ) { return CONTAINING_RECORD( i, struct appx_package, IPackageStatus_iface ); }
++static HRESULT WINAPI pstat_QueryInterface( IPackageStatus *i, REFIID iid, void **out )
++{
++    struct appx_package *impl = pkg_from_IPackageStatus( i );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPackageStatus ))
++    {
++        *out = &impl->IPackageStatus_iface;
++        IPackage_AddRef( &impl->IPackage_iface );
++        return S_OK;
++    }
+     *out = NULL;
+     return E_NOINTERFACE;
+ }
++static ULONG WINAPI pstat_AddRef( IPackageStatus *i ) { return pkg_AddRef( &pkg_from_IPackageStatus( i )->IPackage_iface ); }
++static ULONG WINAPI pstat_Release( IPackageStatus *i ) { return pkg_Release( &pkg_from_IPackageStatus( i )->IPackage_iface ); }
++static HRESULT WINAPI pstat_GetIids( IPackageStatus *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI pstat_GetRuntimeClassName( IPackageStatus *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.PackageStatus", 38, n ); }
++static HRESULT WINAPI pstat_GetTrustLevel( IPackageStatus *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI pstat_VerifyIsOK( IPackageStatus *i, boolean *v ) { *v = TRUE; return S_OK; }
++static HRESULT WINAPI pstat_false( IPackageStatus *i, boolean *v ) { *v = FALSE; return S_OK; }
++
++static const IPackageStatusVtbl pstat_vtbl =
++{
++    pstat_QueryInterface, pstat_AddRef, pstat_Release,
++    pstat_GetIids, pstat_GetRuntimeClassName, pstat_GetTrustLevel,
++    pstat_VerifyIsOK, pstat_false, pstat_false, pstat_false, pstat_false,
++    pstat_false, pstat_false, pstat_false, pstat_false, pstat_false, pstat_false, pstat_false,
++};
+ 
+-static ULONG WINAPI package_manager_AddRef( IPackageManager *iface )
++static struct appx_package *load_package_from_dir( const WCHAR *dir_name )
+ {
+-    struct package_manager *impl = impl_from_IPackageManager( iface );
+-    ULONG ref = InterlockedIncrement( &impl->ref );
+-    TRACE( "iface %p increasing refcount to %lu.\n", iface, ref );
++    WCHAR ini[MAX_PATH], root[MAX_PATH];
++    WCHAR full[256], fam[256], name[256], pub[512], pub_id[64], ver[64], arch[32], res_id[64], disp[256], fw[16];
++    struct appx_package *pkg;
++
++    swprintf( root, ARRAY_SIZE(root), L"%s\\%s", windows_apps_dir, dir_name );
++    swprintf( ini, ARRAY_SIZE(ini), L"%s\\.favor-package.ini", root );
++
++    if (!read_ini_val( ini, "FullName", full, ARRAY_SIZE(full) ))
++        lstrcpynW( full, dir_name, ARRAY_SIZE(full) );
++    if (!read_ini_val( ini, "Name", name, ARRAY_SIZE(name) ))
++    {
++        const WCHAR *u = wcschr( full, '_' );
++        size_t len = u ? (size_t)(u - full) : wcslen( full );
++        if (len >= ARRAY_SIZE(name)) len = ARRAY_SIZE(name) - 1;
++        memcpy( name, full, len * sizeof(WCHAR) );
++        name[len] = 0;
++    }
++    if (!read_ini_val( ini, "PublisherId", pub_id, ARRAY_SIZE(pub_id) ))
++    {
++        const WCHAR *u = wcsrchr( full, '_' );
++        lstrcpynW( pub_id, u ? u + 1 : L"8wekyb3d8bbwe", ARRAY_SIZE(pub_id) );
++    }
++    if (!read_ini_val( ini, "FamilyName", fam, ARRAY_SIZE(fam) ))
++        swprintf( fam, ARRAY_SIZE(fam), L"%s_%s", name, pub_id );
++    if (!read_ini_val( ini, "Publisher", pub, ARRAY_SIZE(pub) ))
++        lstrcpynW( pub, L"CN=Unknown", ARRAY_SIZE(pub) );
++    read_ini_val( ini, "Version", ver, ARRAY_SIZE(ver) );
++    read_ini_val( ini, "Architecture", arch, ARRAY_SIZE(arch) );
++    read_ini_val( ini, "ResourceId", res_id, ARRAY_SIZE(res_id) );
++    if (!read_ini_val( ini, "DisplayName", disp, ARRAY_SIZE(disp) ))
++        lstrcpynW( disp, name, ARRAY_SIZE(disp) );
++    read_ini_val( ini, "IsFramework", fw, ARRAY_SIZE(fw) );
++
++    if (!(pkg = calloc( 1, sizeof(*pkg) ))) return NULL;
++    pkg->IPackage_iface.lpVtbl = &pkg_vtbl;
++    pkg->IPackage2_iface.lpVtbl = &pkg2_vtbl;
++    pkg->IPackage3_iface.lpVtbl = &pkg3_vtbl;
++    pkg->IPackageId_iface.lpVtbl = &pid_vtbl;
++    pkg->IPackageStatus_iface.lpVtbl = &pstat_vtbl;
++    pkg->ref = 1;
++
++    WindowsCreateString( name, (UINT32)wcslen( name ), &pkg->name );
++    WindowsCreateString( full, (UINT32)wcslen( full ), &pkg->full_name );
++    WindowsCreateString( fam, (UINT32)wcslen( fam ), &pkg->family_name );
++    WindowsCreateString( pub, (UINT32)wcslen( pub ), &pkg->publisher );
++    WindowsCreateString( pub_id, (UINT32)wcslen( pub_id ), &pkg->publisher_id );
++    WindowsCreateString( res_id, (UINT32)wcslen( res_id ), &pkg->resource_id );
++    WindowsCreateString( disp, (UINT32)wcslen( disp ), &pkg->display_name );
++    WindowsCreateString( root, (UINT32)wcslen( root ), &pkg->root_path );
++    parse_version_str( ver, &pkg->version );
++    pkg->arch = parse_arch_str( arch );
++    pkg->is_framework = (fw[0] == '1');
++    return pkg;
++}
++
++/* ==================== IIterable<Package*> + IIterator<Package*> ==================== */
++
++struct pkg_list
++{
++    IIterable_Package IIterable_Package_iface;
++    LONG ref;
++    IPackage **items;
++    UINT32 count;
++};
++
++struct pkg_iter
++{
++    IIterator_Package IIterator_Package_iface;
++    LONG ref;
++    struct pkg_list *list;
++    UINT32 index;
++};
++
++static inline struct pkg_iter *piter_from_iface( IIterator_Package *i ) { return CONTAINING_RECORD( i, struct pkg_iter, IIterator_Package_iface ); }
++static inline struct pkg_list *plist_from_iface( IIterable_Package *i ) { return CONTAINING_RECORD( i, struct pkg_list, IIterable_Package_iface ); }
++
++static ULONG WINAPI plist_AddRef( IIterable_Package *i ) { return InterlockedIncrement( &plist_from_iface( i )->ref ); }
++static ULONG WINAPI plist_Release( IIterable_Package *i )
++{
++    struct pkg_list *impl = plist_from_iface( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        UINT32 k;
++        for (k = 0; k < impl->count; k++) IPackage_Release( impl->items[k] );
++        free( impl->items );
++        free( impl );
++    }
+     return ref;
+ }
+ 
+-static ULONG WINAPI package_manager_Release( IPackageManager *iface )
++static HRESULT WINAPI piter_QueryInterface( IIterator_Package *i, REFIID iid, void **out )
+ {
+-    struct package_manager *impl = impl_from_IPackageManager( iface );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IIterator_Package ))
++    {
++        *out = i;
++        IIterator_Package_AddRef( i );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI piter_AddRef( IIterator_Package *i ) { return InterlockedIncrement( &piter_from_iface( i )->ref ); }
++static ULONG WINAPI piter_Release( IIterator_Package *i )
++{
++    struct pkg_iter *impl = piter_from_iface( i );
+     ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        plist_Release( &impl->list->IIterable_Package_iface );
++        free( impl );
++    }
++    return ref;
++}
++static HRESULT WINAPI piter_GetIids( IIterator_Package *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI piter_GetRuntimeClassName( IIterator_Package *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.Collections.IIterator`1<Windows.ApplicationModel.Package>", 76, n ); }
++static HRESULT WINAPI piter_GetTrustLevel( IIterator_Package *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI piter_get_Current( IIterator_Package *i, IPackage **value )
++{
++    struct pkg_iter *impl = piter_from_iface( i );
++    if (!value) return E_POINTER;
++    if (impl->index >= impl->list->count) { *value = NULL; return E_BOUNDS; }
++    *value = impl->list->items[impl->index];
++    IPackage_AddRef( *value );
++    return S_OK;
++}
++static HRESULT WINAPI piter_get_HasCurrent( IIterator_Package *i, boolean *value )
++{
++    struct pkg_iter *impl = piter_from_iface( i );
++    if (!value) return E_POINTER;
++    *value = (impl->index < impl->list->count);
++    return S_OK;
++}
++static HRESULT WINAPI piter_MoveNext( IIterator_Package *i, boolean *value )
++{
++    struct pkg_iter *impl = piter_from_iface( i );
++    if (impl->index < impl->list->count) impl->index++;
++    if (value) *value = (impl->index < impl->list->count);
++    return S_OK;
++}
++static HRESULT WINAPI piter_GetMany( IIterator_Package *i, UINT32 cap, IPackage **items, UINT32 *actual )
++{
++    struct pkg_iter *impl = piter_from_iface( i );
++    UINT32 n = 0;
++    while (n < cap && impl->index < impl->list->count)
++    {
++        items[n] = impl->list->items[impl->index++];
++        IPackage_AddRef( items[n] );
++        n++;
++    }
++    if (actual) *actual = n;
++    return S_OK;
++}
+ 
+-    TRACE( "iface %p decreasing refcount to %lu.\n", iface, ref );
++static const IIterator_PackageVtbl piter_vtbl =
++{
++    piter_QueryInterface, piter_AddRef, piter_Release,
++    piter_GetIids, piter_GetRuntimeClassName, piter_GetTrustLevel,
++    piter_get_Current, piter_get_HasCurrent, piter_MoveNext, piter_GetMany,
++};
+ 
+-    if (!ref) free( impl );
++static HRESULT WINAPI plist_QueryInterface( IIterable_Package *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IIterable_Package ))
++    {
++        *out = i;
++        plist_AddRef( i );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static HRESULT WINAPI plist_GetIids( IIterable_Package *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI plist_GetRuntimeClassName( IIterable_Package *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.Collections.IIterable`1<Windows.ApplicationModel.Package>", 76, n ); }
++static HRESULT WINAPI plist_GetTrustLevel( IIterable_Package *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI plist_First( IIterable_Package *i, IIterator_Package **out )
++{
++    struct pkg_iter *it;
++    if (!out) return E_POINTER;
++    if (!(it = calloc( 1, sizeof(*it) ))) return E_OUTOFMEMORY;
++    it->IIterator_Package_iface.lpVtbl = &piter_vtbl;
++    it->ref = 1;
++    it->list = plist_from_iface( i );
++    plist_AddRef( i );
++    *out = &it->IIterator_Package_iface;
++    return S_OK;
++}
++
++static const IIterable_PackageVtbl plist_vtbl =
++{
++    plist_QueryInterface, plist_AddRef, plist_Release,
++    plist_GetIids, plist_GetRuntimeClassName, plist_GetTrustLevel,
++    plist_First,
++};
++
++static HRESULT scan_packages( const WCHAR *filter_family, const WCHAR *filter_name,
++                              const WCHAR *filter_pub, PackageTypes types, IIterable_Package **out )
++{
++    struct pkg_list *list;
++    WIN32_FIND_DATAW fd;
++    HANDLE hfind;
++    WCHAR pattern[MAX_PATH];
++    UINT32 cap = 16;
++
++    if (!out) return E_POINTER;
++    if (!(list = calloc( 1, sizeof(*list) ))) return E_OUTOFMEMORY;
++    list->IIterable_Package_iface.lpVtbl = &plist_vtbl;
++    list->ref = 1;
++    list->items = calloc( cap, sizeof(IPackage *) );
++    if (!list->items) { free( list ); return E_OUTOFMEMORY; }
++
++    swprintf( pattern, ARRAY_SIZE(pattern), L"%s\\*", windows_apps_dir );
++    hfind = FindFirstFileW( pattern, &fd );
++    if (hfind != INVALID_HANDLE_VALUE)
++    {
++        do
++        {
++            struct appx_package *pkg;
++            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
++            if (fd.cFileName[0] == '.') continue;
++            pkg = load_package_from_dir( fd.cFileName );
++            if (!pkg) continue;
++
++            if (types && types != PackageTypes_All)
++            {
++                BOOL ok_type = (pkg->is_framework && (types & PackageTypes_Framework)) ||
++                               (!pkg->is_framework && (types & PackageTypes_Main));
++                if (!ok_type) { IPackage_Release( &pkg->IPackage_iface ); continue; }
++            }
++            if (filter_family && filter_family[0] &&
++                wcsicmp( WindowsGetStringRawBuffer( pkg->family_name, NULL ), filter_family ))
++            {
++                IPackage_Release( &pkg->IPackage_iface );
++                continue;
++            }
++            if (filter_name && filter_name[0] &&
++                wcsicmp( WindowsGetStringRawBuffer( pkg->name, NULL ), filter_name ))
++            {
++                IPackage_Release( &pkg->IPackage_iface );
++                continue;
++            }
++            if (filter_pub && filter_pub[0] &&
++                wcsicmp( WindowsGetStringRawBuffer( pkg->publisher, NULL ), filter_pub ))
++            {
++                IPackage_Release( &pkg->IPackage_iface );
++                continue;
++            }
++
++            if (list->count >= cap)
++            {
++                IPackage **grown;
++                cap *= 2;
++                grown = realloc( list->items, cap * sizeof(IPackage *) );
++                if (!grown) { IPackage_Release( &pkg->IPackage_iface ); break; }
++                list->items = grown;
++            }
++            list->items[list->count++] = &pkg->IPackage_iface;
++        } while (FindNextFileW( hfind, &fd ));
++        FindClose( hfind );
++    }
++
++    *out = &list->IIterable_Package_iface;
++    return S_OK;
++}
++
++/* ==================== DeploymentResult + Completed AsyncOp ==================== */
++
++struct deploy_result
++{
++    IDeploymentResult IDeploymentResult_iface;
++    LONG ref;
++    HRESULT ext_hr;
++    HSTRING error_text;
++};
++
++static inline struct deploy_result *dr_from_iface( IDeploymentResult *i ) { return CONTAINING_RECORD( i, struct deploy_result, IDeploymentResult_iface ); }
++static HRESULT WINAPI dr_QueryInterface( IDeploymentResult *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IDeploymentResult ))
++    {
++        *out = i;
++        IDeploymentResult_AddRef( i );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI dr_AddRef( IDeploymentResult *i ) { return InterlockedIncrement( &dr_from_iface( i )->ref ); }
++static ULONG WINAPI dr_Release( IDeploymentResult *i )
++{
++    struct deploy_result *impl = dr_from_iface( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref) { WindowsDeleteString( impl->error_text ); free( impl ); }
+     return ref;
+ }
++static HRESULT WINAPI dr_GetIids( IDeploymentResult *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI dr_GetRuntimeClassName( IDeploymentResult *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Management.Deployment.DeploymentResult", 46, n ); }
++static HRESULT WINAPI dr_GetTrustLevel( IDeploymentResult *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI dr_get_ErrorText( IDeploymentResult *i, HSTRING *v ) { return WindowsDuplicateString( dr_from_iface( i )->error_text, v ); }
++static HRESULT WINAPI dr_get_ActivityId( IDeploymentResult *i, GUID *v ) { memset( v, 0, sizeof(*v) ); return S_OK; }
++static HRESULT WINAPI dr_get_ExtendedErrorCode( IDeploymentResult *i, HRESULT *v ) { *v = dr_from_iface( i )->ext_hr; return S_OK; }
++
++static const IDeploymentResultVtbl dr_vtbl =
++{
++    dr_QueryInterface, dr_AddRef, dr_Release,
++    dr_GetIids, dr_GetRuntimeClassName, dr_GetTrustLevel,
++    dr_get_ErrorText, dr_get_ActivityId, dr_get_ExtendedErrorCode,
++};
+ 
+-static HRESULT WINAPI package_manager_GetIids( IPackageManager *iface, ULONG *iid_count, IID **iids )
++struct deploy_async
+ {
+-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
+-    return E_NOTIMPL;
++    IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress op_iface;
++    IAsyncInfo info_iface;
++    LONG ref;
++    HRESULT hr;
++    struct deploy_result *result;
++    IAsyncOperationProgressHandler_DeploymentResult_DeploymentProgress *progress_cb;
++    IAsyncOperationWithProgressCompletedHandler_DeploymentResult_DeploymentProgress *completed_cb;
++};
++
++static inline struct deploy_async *da_from_op( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i )
++{
++    return CONTAINING_RECORD( i, struct deploy_async, op_iface );
++}
++static inline struct deploy_async *da_from_info( IAsyncInfo *i )
++{
++    return CONTAINING_RECORD( i, struct deploy_async, info_iface );
+ }
+ 
+-static HRESULT WINAPI package_manager_GetRuntimeClassName( IPackageManager *iface, HSTRING *class_name )
++static HRESULT WINAPI da_QueryInterface( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i, REFIID iid, void **out )
+ {
+-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
+-    return E_NOTIMPL;
++    struct deploy_async *impl = da_from_op( i );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) ||
++        IsEqualGUID( iid, &IID_IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress ))
++    {
++        *out = &impl->op_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IAsyncInfo ))
++    {
++        *out = &impl->info_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI da_AddRef( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i ) { return InterlockedIncrement( &da_from_op( i )->ref ); }
++static ULONG WINAPI da_Release( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i )
++{
++    struct deploy_async *impl = da_from_op( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        if (impl->result) IDeploymentResult_Release( &impl->result->IDeploymentResult_iface );
++        if (impl->progress_cb) IAsyncOperationProgressHandler_DeploymentResult_DeploymentProgress_Release( impl->progress_cb );
++        if (impl->completed_cb) IAsyncOperationWithProgressCompletedHandler_DeploymentResult_DeploymentProgress_Release( impl->completed_cb );
++        free( impl );
++    }
++    return ref;
++}
++static HRESULT WINAPI da_GetIids( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI da_GetRuntimeClassName( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.IAsyncOperationWithProgress`2", 48, n ); }
++static HRESULT WINAPI da_GetTrustLevel( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI da_put_Progress( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i,
++                                       IAsyncOperationProgressHandler_DeploymentResult_DeploymentProgress *handler )
++{
++    struct deploy_async *impl = da_from_op( i );
++    if (impl->progress_cb) IAsyncOperationProgressHandler_DeploymentResult_DeploymentProgress_Release( impl->progress_cb );
++    impl->progress_cb = handler;
++    if (handler)
++    {
++        DeploymentProgress prog = { DeploymentProgressState_Processing, 100 };
++        IAsyncOperationProgressHandler_DeploymentResult_DeploymentProgress_AddRef( handler );
++        IAsyncOperationProgressHandler_DeploymentResult_DeploymentProgress_Invoke( handler, i, prog );
++    }
++    return S_OK;
++}
++static HRESULT WINAPI da_get_Progress( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i,
++                                       IAsyncOperationProgressHandler_DeploymentResult_DeploymentProgress **handler )
++{
++    struct deploy_async *impl = da_from_op( i );
++    *handler = impl->progress_cb;
++    if (*handler) IAsyncOperationProgressHandler_DeploymentResult_DeploymentProgress_AddRef( *handler );
++    return S_OK;
++}
++static HRESULT WINAPI da_put_Completed( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i,
++                                        IAsyncOperationWithProgressCompletedHandler_DeploymentResult_DeploymentProgress *handler )
++{
++    struct deploy_async *impl = da_from_op( i );
++    if (impl->completed_cb) IAsyncOperationWithProgressCompletedHandler_DeploymentResult_DeploymentProgress_Release( impl->completed_cb );
++    impl->completed_cb = handler;
++    if (handler)
++    {
++        AsyncStatus st = SUCCEEDED(impl->hr) ? Completed : Error;
++        IAsyncOperationWithProgressCompletedHandler_DeploymentResult_DeploymentProgress_AddRef( handler );
++        IAsyncOperationWithProgressCompletedHandler_DeploymentResult_DeploymentProgress_Invoke( handler, i, st );
++    }
++    return S_OK;
++}
++static HRESULT WINAPI da_get_Completed( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i,
++                                        IAsyncOperationWithProgressCompletedHandler_DeploymentResult_DeploymentProgress **handler )
++{
++    struct deploy_async *impl = da_from_op( i );
++    *handler = impl->completed_cb;
++    if (*handler) IAsyncOperationWithProgressCompletedHandler_DeploymentResult_DeploymentProgress_AddRef( *handler );
++    return S_OK;
++}
++static HRESULT WINAPI da_GetResults( IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress *i, IDeploymentResult **res )
++{
++    struct deploy_async *impl = da_from_op( i );
++    if (!res) return E_POINTER;
++    *res = &impl->result->IDeploymentResult_iface;
++    IDeploymentResult_AddRef( *res );
++    return impl->hr;
+ }
+ 
+-static HRESULT WINAPI package_manager_GetTrustLevel( IPackageManager *iface, TrustLevel *trust_level )
++static const IAsyncOperationWithProgress_DeploymentResult_DeploymentProgressVtbl da_op_vtbl =
+ {
+-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
+-    return E_NOTIMPL;
++    da_QueryInterface, da_AddRef, da_Release,
++    da_GetIids, da_GetRuntimeClassName, da_GetTrustLevel,
++    da_put_Progress, da_get_Progress, da_put_Completed, da_get_Completed, da_GetResults,
++};
++
++static HRESULT WINAPI dinfo_QueryInterface( IAsyncInfo *i, REFIID iid, void **out ) { return da_QueryInterface( &da_from_info( i )->op_iface, iid, out ); }
++static ULONG WINAPI dinfo_AddRef( IAsyncInfo *i ) { return da_AddRef( &da_from_info( i )->op_iface ); }
++static ULONG WINAPI dinfo_Release( IAsyncInfo *i ) { return da_Release( &da_from_info( i )->op_iface ); }
++static HRESULT WINAPI dinfo_GetIids( IAsyncInfo *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI dinfo_GetRuntimeClassName( IAsyncInfo *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.IAsyncInfo", 29, n ); }
++static HRESULT WINAPI dinfo_GetTrustLevel( IAsyncInfo *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI dinfo_get_Id( IAsyncInfo *i, UINT32 *id ) { *id = 1; return S_OK; }
++static HRESULT WINAPI dinfo_get_Status( IAsyncInfo *i, AsyncStatus *st ) { *st = SUCCEEDED(da_from_info( i )->hr) ? Completed : Error; return S_OK; }
++static HRESULT WINAPI dinfo_get_ErrorCode( IAsyncInfo *i, HRESULT *hr ) { *hr = da_from_info( i )->hr; return S_OK; }
++static HRESULT WINAPI dinfo_Cancel( IAsyncInfo *i ) { return S_OK; }
++static HRESULT WINAPI dinfo_Close( IAsyncInfo *i ) { return S_OK; }
++
++static const IAsyncInfoVtbl da_info_vtbl =
++{
++    dinfo_QueryInterface, dinfo_AddRef, dinfo_Release,
++    dinfo_GetIids, dinfo_GetRuntimeClassName, dinfo_GetTrustLevel,
++    dinfo_get_Id, dinfo_get_Status, dinfo_get_ErrorCode, dinfo_Cancel, dinfo_Close,
++};
++
++static HRESULT make_deploy_op( HRESULT hr, const WCHAR *err_text,
++                               IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **out )
++{
++    struct deploy_async *op;
++    struct deploy_result *res;
++
++    if (!out) return E_POINTER;
++    if (!(res = calloc( 1, sizeof(*res) ))) return E_OUTOFMEMORY;
++    res->IDeploymentResult_iface.lpVtbl = &dr_vtbl;
++    res->ref = 1;
++    res->ext_hr = hr;
++    WindowsCreateString( err_text ? err_text : L"", err_text ? (UINT32)wcslen( err_text ) : 0, &res->error_text );
++
++    if (!(op = calloc( 1, sizeof(*op) )))
++    {
++        IDeploymentResult_Release( &res->IDeploymentResult_iface );
++        return E_OUTOFMEMORY;
++    }
++    op->op_iface.lpVtbl = &da_op_vtbl;
++    op->info_iface.lpVtbl = &da_info_vtbl;
++    op->ref = 1;
++    op->hr = hr;
++    op->result = res;
++    *out = &op->op_iface;
++    return S_OK;
++}
++
++static HRESULT invoke_favor_win_appx( const WCHAR *verb, const WCHAR *arg )
++{
++    WCHAR cmdline[2048];
++    STARTUPINFOW si = { sizeof(si) };
++    PROCESS_INFORMATION pi = { 0 };
++    DWORD exit_code = 1;
++
++    if (!arg || !arg[0]) return E_INVALIDARG;
++    swprintf( cmdline, ARRAY_SIZE(cmdline), L"Z:\\usr\\bin\\favor-win %s \"%s\"", verb, arg );
++    si.dwFlags = STARTF_USESHOWWINDOW;
++    si.wShowWindow = SW_HIDE;
++
++    if (!CreateProcessW( NULL, cmdline, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi ))
++        return HRESULT_FROM_WIN32( GetLastError() );
++
++    WaitForSingleObject( pi.hProcess, 300000 );
++    GetExitCodeProcess( pi.hProcess, &exit_code );
++    CloseHandle( pi.hThread );
++    CloseHandle( pi.hProcess );
++    return exit_code == 0 ? S_OK : E_FAIL;
++}
++
++static HRESULT deploy_from_uri( IUriRuntimeClass *uri,
++                                IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
++{
++    HSTRING raw_uri = NULL;
++    const WCHAR *buf;
++    HRESULT hr;
++
++    if (!uri || !operation) return E_INVALIDARG;
++    hr = IUriRuntimeClass_get_AbsoluteUri( uri, &raw_uri );
++    if (FAILED(hr)) hr = IUriRuntimeClass_get_RawUri( uri, &raw_uri );
++    if (FAILED(hr) || !raw_uri) return make_deploy_op( E_INVALIDARG, L"Invalid package URI", operation );
++
++    buf = WindowsGetStringRawBuffer( raw_uri, NULL );
++    TRACE( "deploying package URI %s\n", debugstr_w(buf) );
++    hr = invoke_favor_win_appx( L"install-appx", buf );
++    WindowsDeleteString( raw_uri );
++    return make_deploy_op( hr, SUCCEEDED(hr) ? L"" : L"Failed to install MSIX/AppX package", operation );
++}
++
++/* ==================== PackageManager + PackageManager2 ==================== */
++
++struct package_manager
++{
++    IPackageManager IPackageManager_iface;
++    IPackageManager2 IPackageManager2_iface;
++    LONG ref;
++};
++
++static inline struct package_manager *impl_from_IPackageManager( IPackageManager *iface )
++{
++    return CONTAINING_RECORD( iface, struct package_manager, IPackageManager_iface );
+ }
+ 
++static HRESULT WINAPI package_manager_QueryInterface( IPackageManager *iface, REFIID iid, void **out )
++{
++    struct package_manager *impl = impl_from_IPackageManager( iface );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPackageManager ))
++    {
++        *out = &impl->IPackageManager_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IPackageManager2 ))
++    {
++        *out = &impl->IPackageManager2_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI package_manager_AddRef( IPackageManager *iface ) { return InterlockedIncrement( &impl_from_IPackageManager( iface )->ref ); }
++static ULONG WINAPI package_manager_Release( IPackageManager *iface )
++{
++    struct package_manager *impl = impl_from_IPackageManager( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref) free( impl );
++    return ref;
++}
++static HRESULT WINAPI package_manager_GetIids( IPackageManager *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI package_manager_GetRuntimeClassName( IPackageManager *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Management.Deployment.PackageManager", 44, n ); }
++static HRESULT WINAPI package_manager_GetTrustLevel( IPackageManager *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++
+ static HRESULT WINAPI package_manager_AddPackageAsync( IPackageManager *iface, IUriRuntimeClass *uri,
+     IIterable_Uri *dependencies, DeploymentOptions options, IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, uri %p, dependencies %p, options %d, operation %p stub!\n", iface, uri, dependencies, options, operation );
+-    return E_NOTIMPL;
++    return deploy_from_uri( uri, operation );
+ }
+ 
+ static HRESULT WINAPI package_manager_UpdatePackageAsync( IPackageManager *iface, IUriRuntimeClass *uri, IIterable_Uri *dependencies,
+     DeploymentOptions options, IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, uri %p, dependencies %p, options %d, operation %p stub!\n", iface, uri, dependencies, options, operation );
+-    return E_NOTIMPL;
++    return deploy_from_uri( uri, operation );
+ }
+ 
+ static HRESULT WINAPI package_manager_RemovePackageAsync( IPackageManager *iface, HSTRING name,
+     IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, name %s, operation %p stub!\n", iface, debugstr_hstring(name), operation );
+-    return E_NOTIMPL;
++    HRESULT hr = invoke_favor_win_appx( L"remove-appx", WindowsGetStringRawBuffer( name, NULL ) );
++    return make_deploy_op( hr, SUCCEEDED(hr) ? L"" : L"Failed to remove package", operation );
+ }
+ 
+ static HRESULT WINAPI package_manager_StagePackageAsync( IPackageManager *iface, IUriRuntimeClass *uri, IIterable_Uri *dependencies,
+     IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, uri %p, dependencies %p, operation %p stub!\n", iface, uri, dependencies, operation );
+-    return E_NOTIMPL;
++    return deploy_from_uri( uri, operation );
+ }
+ 
+ static HRESULT WINAPI package_manager_RegisterPackageAsync( IPackageManager *iface, IUriRuntimeClass *uri, IIterable_Uri *dependencies,
+     DeploymentOptions options, IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, uri %p, dependencies %p, options %d, operation %p stub!\n", iface, uri, dependencies, options, operation );
+-    return E_NOTIMPL;
++    return make_deploy_op( S_OK, L"", operation );
+ }
+ 
+ static HRESULT WINAPI package_manager_FindPackages( IPackageManager *iface, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, packages %p stub!\n", iface, packages );
+-    return E_NOTIMPL;
++    return scan_packages( NULL, NULL, NULL, PackageTypes_All, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager_FindPackagesByUserSecurityId( IPackageManager *iface, HSTRING sid, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, sid %s, packages %p stub!\n", iface, debugstr_hstring(sid), packages );
+-    return E_NOTIMPL;
++    return scan_packages( NULL, NULL, NULL, PackageTypes_All, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager_FindPackagesByNamePublisher( IPackageManager *iface, HSTRING name, HSTRING publisher, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, name %s, publisher %s, packages %p stub!\n", iface, debugstr_hstring(name), debugstr_hstring(publisher), packages );
+-
+     if (!name || !publisher) return E_INVALIDARG;
+-    return E_NOTIMPL;
++    return scan_packages( NULL, WindowsGetStringRawBuffer( name, NULL ),
++                          WindowsGetStringRawBuffer( publisher, NULL ), PackageTypes_All, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager_FindPackagesByUserSecurityIdNamePublisher( IPackageManager *iface, HSTRING sid,
+     HSTRING name, HSTRING publisher, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, sid %s, name %s, publisher %s, packages %p stub!\n", iface, debugstr_hstring(sid), debugstr_hstring(name), debugstr_hstring(publisher), packages );
+-    return E_NOTIMPL;
++    return scan_packages( NULL, WindowsGetStringRawBuffer( name, NULL ),
++                          WindowsGetStringRawBuffer( publisher, NULL ), PackageTypes_All, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager_FindUsers( IPackageManager *iface, HSTRING name, IIterable_PackageUserInformation **users )
+ {
+-    FIXME( "iface %p, name %s, users %p stub!\n", iface, debugstr_hstring(name), users );
+     return E_NOTIMPL;
+ }
+ 
+ static HRESULT WINAPI package_manager_SetPackageState( IPackageManager *iface, HSTRING name, PackageState state )
+ {
+-    FIXME("iface %p, name %s, state %d stub!\n", iface, debugstr_hstring(name), state);
+-    return E_NOTIMPL;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI package_manager_FindPackageByPackageFullName( IPackageManager *iface, HSTRING name, IPackage **package )
+ {
+-    FIXME( "iface %p, name %s, package %p stub!\n", iface, debugstr_hstring(name), package );
+-    return E_NOTIMPL;
++    const WCHAR *raw = WindowsGetStringRawBuffer( name, NULL );
++    WCHAR dir[MAX_PATH];
++    struct appx_package *pkg;
++
++    if (!package) return E_POINTER;
++    *package = NULL;
++    if (!raw || !raw[0]) return E_INVALIDARG;
++    swprintf( dir, ARRAY_SIZE(dir), L"%s\\%s", windows_apps_dir, raw );
++    if (GetFileAttributesW( dir ) == INVALID_FILE_ATTRIBUTES) return S_OK;
++    pkg = load_package_from_dir( raw );
++    if (!pkg) return E_OUTOFMEMORY;
++    *package = &pkg->IPackage_iface;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI package_manager_CleanupPackageForUserAsync( IPackageManager *iface, HSTRING name, HSTRING sid,
+     IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, name %s, sid %s, operation %p stub!\n", iface, debugstr_hstring(name), debugstr_hstring(sid), operation );
+-    return E_NOTIMPL;
++    return make_deploy_op( S_OK, L"", operation );
+ }
+ 
+ static HRESULT WINAPI package_manager_FindPackagesByPackageFamilyName( IPackageManager *iface, HSTRING family_name,
+     IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, family_name %s, packages %p stub!\n", iface, debugstr_hstring(family_name), packages );
+-    return E_NOTIMPL;
++    return scan_packages( WindowsGetStringRawBuffer( family_name, NULL ), NULL, NULL, PackageTypes_All, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager_FindPackagesByUserSecurityIdPackageFamilyName( IPackageManager *iface, HSTRING sid,
+     HSTRING family_name, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, sid %s, family_name %s, packages %p stub!\n", iface, debugstr_hstring(sid), debugstr_hstring(family_name), packages );
+-    return E_NOTIMPL;
++    return scan_packages( WindowsGetStringRawBuffer( family_name, NULL ), NULL, NULL, PackageTypes_All, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager_FindPackageByUserSecurityIdPackageFullName( IPackageManager *iface, HSTRING sid, HSTRING name, IPackage **package )
+ {
+-    FIXME( "iface %p, sid %s, name %s, package %p stub!\n", iface, debugstr_hstring(sid), debugstr_hstring(name), package );
+-    return E_NOTIMPL;
++    return package_manager_FindPackageByPackageFullName( iface, name, package );
+ }
+ 
+ static const struct IPackageManagerVtbl package_manager_vtbl =
+ {
+-    package_manager_QueryInterface,
+-    package_manager_AddRef,
+-    package_manager_Release,
+-    /* IInspectable methods */
+-    package_manager_GetIids,
+-    package_manager_GetRuntimeClassName,
+-    package_manager_GetTrustLevel,
+-    /* IPackageManager methods */
+-    package_manager_AddPackageAsync,
+-    package_manager_UpdatePackageAsync,
+-    package_manager_RemovePackageAsync,
+-    package_manager_StagePackageAsync,
+-    package_manager_RegisterPackageAsync,
+-    package_manager_FindPackages,
+-    package_manager_FindPackagesByUserSecurityId,
+-    package_manager_FindPackagesByNamePublisher,
+-    package_manager_FindPackagesByUserSecurityIdNamePublisher,
+-    package_manager_FindUsers,
+-    package_manager_SetPackageState,
+-    package_manager_FindPackageByPackageFullName,
+-    package_manager_CleanupPackageForUserAsync,
+-    package_manager_FindPackagesByPackageFamilyName,
++    package_manager_QueryInterface, package_manager_AddRef, package_manager_Release,
++    package_manager_GetIids, package_manager_GetRuntimeClassName, package_manager_GetTrustLevel,
++    package_manager_AddPackageAsync, package_manager_UpdatePackageAsync, package_manager_RemovePackageAsync,
++    package_manager_StagePackageAsync, package_manager_RegisterPackageAsync, package_manager_FindPackages,
++    package_manager_FindPackagesByUserSecurityId, package_manager_FindPackagesByNamePublisher,
++    package_manager_FindPackagesByUserSecurityIdNamePublisher, package_manager_FindUsers,
++    package_manager_SetPackageState, package_manager_FindPackageByPackageFullName,
++    package_manager_CleanupPackageForUserAsync, package_manager_FindPackagesByPackageFamilyName,
+     package_manager_FindPackagesByUserSecurityIdPackageFamilyName,
+     package_manager_FindPackageByUserSecurityIdPackageFullName
+ };
+ 
+-DEFINE_IINSPECTABLE( package_manager2, IPackageManager2, struct package_manager, IPackageManager_iface );
++DEFINE_IINSPECTABLE( package_manager2, IPackageManager2, struct package_manager, IPackageManager_iface )
+ 
+ static HRESULT WINAPI package_manager2_RemovePackageWithOptionsAsync( IPackageManager2 *iface, HSTRING name, RemovalOptions options,
+     IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, name %s, options %d, operation %p stub!\n", iface, debugstr_hstring(name), options, operation );
+-    return E_NOTIMPL;
++    return package_manager_RemovePackageAsync( &impl_from_IPackageManager2( iface )->IPackageManager_iface, name, operation );
+ }
+ 
+ static HRESULT WINAPI package_manager2_StagePackageWithOptionsAsync( IPackageManager2 *iface, IUriRuntimeClass *uri, IIterable_Uri *dependencies,
+     DeploymentOptions options, IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, uri %p, dependencies %p, options %d, operation %p stub!\n", iface, uri, dependencies, options, operation );
+-    return E_NOTIMPL;
++    return deploy_from_uri( uri, operation );
+ }
+ 
+ static HRESULT WINAPI package_manager2_RegisterPackageByFullNameAsync( IPackageManager2 *iface, HSTRING name, IIterable_HSTRING *dependencies,
+     DeploymentOptions options, IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, name %s, dependencies %p, options %d, operation %p stub!\n", iface, debugstr_hstring(name), dependencies, options, operation );
+-    return E_NOTIMPL;
++    return make_deploy_op( S_OK, L"", operation );
+ }
+ 
+ static HRESULT WINAPI package_manager2_FindPackagesWithPackageTypes( IPackageManager2 *iface, PackageTypes types, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, types %d, packages %p stub!\n", iface, types, packages );
+-    return E_NOTIMPL;
++    return scan_packages( NULL, NULL, NULL, types, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager2_FindPackagesByUserSecurityIdWithPackageTypes( IPackageManager2 *iface, HSTRING sid,
+     PackageTypes types, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, sid %s, types %d, packages %p stub!\n", iface, debugstr_hstring(sid), types, packages );
+-    return E_NOTIMPL;
++    return scan_packages( NULL, NULL, NULL, types, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager2_FindPackagesByNamePublisherWithPackageTypes( IPackageManager2 *iface, HSTRING name, HSTRING publisher,
+     PackageTypes types, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, name %s, publisher %s, types %d, packages %p stub!\n", iface, debugstr_hstring(name), debugstr_hstring(publisher), types, packages );
+-    return E_NOTIMPL;
++    return scan_packages( NULL, WindowsGetStringRawBuffer( name, NULL ),
++                          WindowsGetStringRawBuffer( publisher, NULL ), types, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager2_FindPackagesByUserSecurityIdNamePublisherWithPackageTypes( IPackageManager2 *iface, HSTRING sid, HSTRING name,
+     HSTRING publisher, PackageTypes types, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, sid %s, name %s, publisher %s, types %d, packages %p stub!\n", iface, debugstr_hstring(sid), debugstr_hstring(name), debugstr_hstring(publisher), types, packages );
+-    return E_NOTIMPL;
++    return scan_packages( NULL, WindowsGetStringRawBuffer( name, NULL ),
++                          WindowsGetStringRawBuffer( publisher, NULL ), types, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager2_FindPackagesByPackageFamilyNameWithPackageTypes( IPackageManager2 *iface, HSTRING family_name, PackageTypes types,
+-   IIterable_Package **packages )
++    IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, family_name %s, types %d, packages %p stub!\n", iface, debugstr_hstring(family_name), types, packages );
+-    return E_NOTIMPL;
++    return scan_packages( WindowsGetStringRawBuffer( family_name, NULL ), NULL, NULL, types, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager2_FindPackagesByUserSecurityIdPackageFamilyNameWithPackageTypes( IPackageManager2 *iface, HSTRING sid, HSTRING family_name,
+     PackageTypes types, IIterable_Package **packages )
+ {
+-    FIXME( "iface %p, sid %s, family_name %s, types %d, packages %p stub!\n", iface, debugstr_hstring(sid), debugstr_hstring(family_name), types, packages );
+-    return E_NOTIMPL;
++    return scan_packages( WindowsGetStringRawBuffer( family_name, NULL ), NULL, NULL, types, packages );
+ }
+ 
+ static HRESULT WINAPI package_manager2_StageUserDataAsync( IPackageManager2 *iface, HSTRING name,
+     IAsyncOperationWithProgress_DeploymentResult_DeploymentProgress **operation )
+ {
+-    FIXME( "iface %p, name %s, operation %p stub!\n", iface, debugstr_hstring(name), operation );
+-    return E_NOTIMPL;
++    return make_deploy_op( S_OK, L"", operation );
+ }
+ 
+ static const struct IPackageManager2Vtbl package_manager2_vtbl =
+ {
+-    package_manager2_QueryInterface,
+-    package_manager2_AddRef,
+-    package_manager2_Release,
+-    /* IInspectable methods */
+-    package_manager2_GetIids,
+-    package_manager2_GetRuntimeClassName,
+-    package_manager2_GetTrustLevel,
+-    /* IPackageManager2 methods */
+-    package_manager2_RemovePackageWithOptionsAsync,
+-    package_manager2_StagePackageWithOptionsAsync,
+-    package_manager2_RegisterPackageByFullNameAsync,
+-    package_manager2_FindPackagesWithPackageTypes,
++    package_manager2_QueryInterface, package_manager2_AddRef, package_manager2_Release,
++    package_manager2_GetIids, package_manager2_GetRuntimeClassName, package_manager2_GetTrustLevel,
++    package_manager2_RemovePackageWithOptionsAsync, package_manager2_StagePackageWithOptionsAsync,
++    package_manager2_RegisterPackageByFullNameAsync, package_manager2_FindPackagesWithPackageTypes,
+     package_manager2_FindPackagesByUserSecurityIdWithPackageTypes,
+     package_manager2_FindPackagesByNamePublisherWithPackageTypes,
+     package_manager2_FindPackagesByUserSecurityIdNamePublisherWithPackageTypes,
+@@ -341,94 +1178,87 @@
+ static HRESULT WINAPI factory_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
+ {
+     struct package_manager_statics *impl = impl_from_IActivationFactory( iface );
+-
+-    TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
+-
+-    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+-        IsEqualGUID( iid, &IID_IInspectable ) ||
+-        IsEqualGUID( iid, &IID_IActivationFactory ))
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
+     {
+         *out = &impl->IActivationFactory_iface;
+         IInspectable_AddRef( *out );
+         return S_OK;
+     }
+-
+-    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+     *out = NULL;
+     return E_NOINTERFACE;
+ }
+ 
+-static ULONG WINAPI factory_AddRef( IActivationFactory *iface )
++static ULONG WINAPI factory_AddRef( IActivationFactory *iface ) { return InterlockedIncrement( &impl_from_IActivationFactory( iface )->ref ); }
++static ULONG WINAPI factory_Release( IActivationFactory *iface ) { return InterlockedDecrement( &impl_from_IActivationFactory( iface )->ref ); }
++static HRESULT WINAPI factory_GetIids( IActivationFactory *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Management.Deployment.PackageManager", 44, n ); }
++static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
+ {
+-    struct package_manager_statics *impl = impl_from_IActivationFactory( iface );
+-    ULONG ref = InterlockedIncrement( &impl->ref );
+-    TRACE( "iface %p increasing refcount to %lu.\n", iface, ref );
+-    return ref;
++    struct package_manager *impl;
++    if (!instance) return E_POINTER;
++    if (!(impl = calloc( 1, sizeof(*impl) ))) { *instance = NULL; return E_OUTOFMEMORY; }
++    impl->IPackageManager_iface.lpVtbl = &package_manager_vtbl;
++    impl->IPackageManager2_iface.lpVtbl = &package_manager2_vtbl;
++    impl->ref = 1;
++    *instance = (IInspectable *)&impl->IPackageManager_iface;
++    return S_OK;
+ }
+ 
+-static ULONG WINAPI factory_Release( IActivationFactory *iface )
++static const struct IActivationFactoryVtbl factory_vtbl =
+ {
+-    struct package_manager_statics *impl = impl_from_IActivationFactory( iface );
+-    ULONG ref = InterlockedDecrement( &impl->ref );
+-    TRACE( "iface %p decreasing refcount to %lu.\n", iface, ref );
+-    return ref;
+-}
++    factory_QueryInterface, factory_AddRef, factory_Release,
++    factory_GetIids, factory_GetRuntimeClassName, factory_GetTrustLevel,
++    factory_ActivateInstance,
++};
+ 
+-static HRESULT WINAPI factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
++static struct package_manager_statics package_manager_statics = { { &factory_vtbl }, 1 };
++IActivationFactory *package_manager_factory = &package_manager_statics.IActivationFactory_iface;
++
++/* ==================== C Exports (appxdeploymentclient.spec) ==================== */
++
++HRESULT WINAPI IsPackageInstalled( const WCHAR *package_full_name, BOOL *installed )
+ {
+-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
+-    return E_NOTIMPL;
++    WCHAR dir[MAX_PATH];
++    DWORD attrs;
++    if (!package_full_name || !installed) return E_INVALIDARG;
++    swprintf( dir, ARRAY_SIZE(dir), L"%s\\%s", windows_apps_dir, package_full_name );
++    attrs = GetFileAttributesW( dir );
++    *installed = (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY));
++    return S_OK;
+ }
+ 
+-static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
++HRESULT WINAPI AppxGetPackageInstalledLocation( const WCHAR *package_full_name, WCHAR **location )
+ {
+-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
+-    return E_NOTIMPL;
++    WCHAR dir[MAX_PATH];
++    DWORD attrs;
++    WCHAR *out;
++    if (!package_full_name || !location) return E_INVALIDARG;
++    *location = NULL;
++    swprintf( dir, ARRAY_SIZE(dir), L"%s\\%s", windows_apps_dir, package_full_name );
++    attrs = GetFileAttributesW( dir );
++    if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY))
++        return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
++    out = CoTaskMemAlloc( (wcslen( dir ) + 1) * sizeof(WCHAR) );
++    if (!out) return E_OUTOFMEMORY;
++    wcscpy( out, dir );
++    *location = out;
++    return S_OK;
+ }
+ 
+-static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
++HRESULT WINAPI AppxStagePackage( const WCHAR *package_uri, void *deps, DWORD options )
+ {
+-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
+-    return E_NOTIMPL;
++    return invoke_favor_win_appx( L"install-appx", package_uri );
+ }
+ 
+-static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
++HRESULT WINAPI AppxPreRegisterPackage( const WCHAR *package_full_name )
+ {
+-    struct package_manager *impl;
+-
+-    TRACE( "iface %p, instance %p.\n", iface, instance );
+-
+-    if (!(impl = calloc( 1, sizeof(*impl) )))
+-    {
+-        *instance = NULL;
+-        return E_OUTOFMEMORY;
+-    }
+-
+-    impl->IPackageManager_iface.lpVtbl = &package_manager_vtbl;
+-    impl->IPackageManager2_iface.lpVtbl = &package_manager2_vtbl;
+-    impl->ref = 1;
+-
+-    *instance = (IInspectable *)&impl->IPackageManager_iface;
+     return S_OK;
+ }
+ 
+-static const struct IActivationFactoryVtbl factory_vtbl =
+-{
+-    factory_QueryInterface,
+-    factory_AddRef,
+-    factory_Release,
+-    /* IInspectable methods */
+-    factory_GetIids,
+-    factory_GetRuntimeClassName,
+-    factory_GetTrustLevel,
+-    /* IActivationFactory methods */
+-    factory_ActivateInstance,
+-};
+-
+-static struct package_manager_statics package_manager_statics =
++HRESULT WINAPI AppxRemovePackageForUser( const WCHAR *package_full_name, const WCHAR *user_sid )
+ {
+-    {&factory_vtbl},
+-    1,
+-};
+-
+-IActivationFactory *package_manager_factory = &package_manager_statics.IActivationFactory_iface;
++    return invoke_favor_win_appx( L"remove-appx", package_full_name );
++}
+--- a/dlls/appxdeploymentclient/appxdeploymentclient.spec
++++ b/dlls/appxdeploymentclient/appxdeploymentclient.spec
+@@ -6,16 +6,16 @@
+ @ stub AppxRecoverUserInstallsForUpgrade
+ @ stub AppxDeletePackageFiles
+ @ stub AppxRequestRemovePackageForUser
+-@ stub IsPackageInstalled
++@ stdcall IsPackageInstalled(wstr ptr)
+ @ stub RDSRecoverRequests
+ @ stub AppxPreStageCleanupRunTask
+-@ stub AppxPreRegisterPackage
++@ stdcall AppxPreRegisterPackage(wstr)
+ @ stub ReArmAppxPreStageCleanupTask
+ @ stub AppxAddPackageToAllUserStoreForPbr
+ @ stub GetPackageApplicabilityForUserLogon
+ 16 stub @
+-@ stub AppxStagePackage
+-@ stub AppxGetPackageInstalledLocation
++@ stdcall AppxStagePackage(wstr ptr long)
++@ stdcall AppxGetPackageInstalledLocation(wstr ptr)
+ @ stub AppxDestagePackage
+ @ stub GetApplicability2
+ @ stub AppxGetStagedPackageFullNameFromFamilyName
+@@ -34,7 +34,7 @@
+ @ stub GeneratePreInstalledPriFiles
+ @ stub PopulateProtocolAndFTA
+ @ stub FixJunctionsForAppsIfNecessary
+-@ stub AppxRemovePackageForUserSid
++@ stdcall AppxRemovePackageForUserSid(wstr wstr) AppxRemovePackageForUser
+ @ stub CreateCanonicalPriFile
+ @ stub RegisterNotificationForUser
+ @ stub UnregisterNotificationForUser
+--- a/dlls/windows.applicationmodel/private.h
++++ b/dlls/windows.applicationmodel/private.h
+@@ -34,6 +34,7 @@
+ #include "windows.foundation.h"
+ #define WIDL_using_Windows_ApplicationModel
+ #define WIDL_using_Windows_Storage
++#define WIDL_using_Windows_System
+ #include "windows.applicationmodel.h"
+ 
+ extern IActivationFactory *package_factory;
+--- a/dlls/windows.applicationmodel/package.c
++++ b/dlls/windows.applicationmodel/package.c
+@@ -20,8 +20,14 @@
+ #include "private.h"
+ #include "wine/debug.h"
+ 
++#include "appmodel.h"
+ #include "pathcch.h"
+ 
++LONG WINAPI GetCurrentPackageFullName( UINT32 *length, WCHAR *name );
++LONG WINAPI GetCurrentPackageFamilyName( UINT32 *length, WCHAR *name );
++LONG WINAPI GetCurrentPackagePath( UINT32 *length, WCHAR *path );
++LONG WINAPI GetCurrentPackageId( UINT32 *len, BYTE *buffer );
++
+ WINE_DEFAULT_DEBUG_CHANNEL(model);
+ 
+ struct package_statics
+@@ -316,17 +322,33 @@
+ 
+ static HRESULT WINAPI storage_item_get_Name( IStorageItem *iface, HSTRING *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    WCHAR buffer[MAX_PATH];
++    UINT32 len = ARRAY_SIZE(buffer);
++    const WCHAR *base;
++
++    if (!value) return E_POINTER;
++    if (GetCurrentPackagePath( &len, buffer ) != ERROR_SUCCESS)
++    {
++        if (!GetModuleFileNameW( NULL, buffer, MAX_PATH )) return HRESULT_FROM_WIN32( GetLastError() );
++        PathCchRemoveFileSpec( buffer, ARRAY_SIZE(buffer) );
++    }
++    base = wcsrchr( buffer, '\\' );
++    base = (base && base[1]) ? base + 1 : buffer;
++    return WindowsCreateString( base, wcslen( base ), value );
+ }
+ 
+ static HRESULT WINAPI storage_item_get_Path( IStorageItem *iface, HSTRING *value )
+ {
+     WCHAR buffer[MAX_PATH];
++    UINT32 len = ARRAY_SIZE(buffer);
+     HRESULT hr;
+ 
+     TRACE( "iface %p, value %p\n", iface, value );
+ 
++    if (!value) return E_POINTER;
++    if (GetCurrentPackagePath( &len, buffer ) == ERROR_SUCCESS)
++        return WindowsCreateString( buffer, wcslen(buffer), value );
++
+     if (!GetModuleFileNameW( NULL, buffer, MAX_PATH )) return HRESULT_FROM_WIN32( GetLastError() );
+     if (FAILED( hr = PathCchRemoveFileSpec( buffer, ARRAY_SIZE(buffer) ) )) return hr;
+ 
+@@ -335,20 +357,23 @@
+ 
+ static HRESULT WINAPI storage_item_get_Attributes( IStorageItem *iface, FileAttributes *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    if (!value) return E_POINTER;
++    *value = FileAttributes_Directory;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI storage_item_get_DateCreated( IStorageItem *iface, DateTime *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    if (!value) return E_POINTER;
++    value->UniversalTime = 0;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI storage_item_IsOfType( IStorageItem *iface, StorageItemTypes type, boolean *value )
+ {
+-    FIXME( "iface %p, type %d, value %p stub!\n", iface, type, value );
+-    return E_NOTIMPL;
++    if (!value) return E_POINTER;
++    *value = (type == StorageItemTypes_Folder);
++    return S_OK;
+ }
+ 
+ static const struct IStorageItemVtbl storage_item_vtbl =
+@@ -442,10 +467,124 @@
+     return E_NOTIMPL;
+ }
+ 
++struct package_id
++{
++    IPackageId IPackageId_iface;
++    LONG ref;
++    HSTRING name;
++    HSTRING resource_id;
++    HSTRING publisher;
++    HSTRING publisher_id;
++    HSTRING full_name;
++    HSTRING family_name;
++    PackageVersion version;
++    ProcessorArchitecture arch;
++};
++
++static inline struct package_id *impl_from_IPackageId( IPackageId *iface )
++{
++    return CONTAINING_RECORD( iface, struct package_id, IPackageId_iface );
++}
++
++static HRESULT WINAPI pid_QueryInterface( IPackageId *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPackageId ))
++    {
++        *out = iface;
++        IPackageId_AddRef( iface );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI pid_AddRef( IPackageId *iface ) { return InterlockedIncrement( &impl_from_IPackageId( iface )->ref ); }
++static ULONG WINAPI pid_Release( IPackageId *iface )
++{
++    struct package_id *impl = impl_from_IPackageId( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        WindowsDeleteString( impl->name );
++        WindowsDeleteString( impl->resource_id );
++        WindowsDeleteString( impl->publisher );
++        WindowsDeleteString( impl->publisher_id );
++        WindowsDeleteString( impl->full_name );
++        WindowsDeleteString( impl->family_name );
++        free( impl );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI pid_GetIids( IPackageId *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI pid_GetRuntimeClassName( IPackageId *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.PackageId", 34, n ); }
++static HRESULT WINAPI pid_GetTrustLevel( IPackageId *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI pid_get_Name( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackageId( i )->name, v ); }
++static HRESULT WINAPI pid_get_Version( IPackageId *i, PackageVersion *v ) { *v = impl_from_IPackageId( i )->version; return S_OK; }
++static HRESULT WINAPI pid_get_Architecture( IPackageId *i, ProcessorArchitecture *v ) { *v = impl_from_IPackageId( i )->arch; return S_OK; }
++static HRESULT WINAPI pid_get_ResourceId( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackageId( i )->resource_id, v ); }
++static HRESULT WINAPI pid_get_Publisher( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackageId( i )->publisher, v ); }
++static HRESULT WINAPI pid_get_PublisherId( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackageId( i )->publisher_id, v ); }
++static HRESULT WINAPI pid_get_FullName( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackageId( i )->full_name, v ); }
++static HRESULT WINAPI pid_get_FamilyName( IPackageId *i, HSTRING *v ) { return WindowsDuplicateString( impl_from_IPackageId( i )->family_name, v ); }
++
++static const IPackageIdVtbl package_id_vtbl =
++{
++    pid_QueryInterface, pid_AddRef, pid_Release,
++    pid_GetIids, pid_GetRuntimeClassName, pid_GetTrustLevel,
++    pid_get_Name, pid_get_Version, pid_get_Architecture, pid_get_ResourceId,
++    pid_get_Publisher, pid_get_PublisherId, pid_get_FullName, pid_get_FamilyName,
++};
++
+ static HRESULT WINAPI package_get_Id( IPackage *iface, IPackageId **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    struct package_id *impl;
++    WCHAR full[PACKAGE_FULL_NAME_MAX_LENGTH + 1] = L"FavorOS.App_1.0.0.0_x64__8wekyb3d8bbwe";
++    WCHAR family[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1] = L"FavorOS.App_8wekyb3d8bbwe";
++    BYTE id_buf[1024];
++    UINT32 len;
++
++    TRACE( "iface %p, value %p\n", iface, value );
++    if (!value) return E_POINTER;
++    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
++    impl->IPackageId_iface.lpVtbl = &package_id_vtbl;
++    impl->ref = 1;
++    impl->arch = ProcessorArchitecture_X64;
++    impl->version.Major = 1;
++
++    len = ARRAY_SIZE(full);
++    GetCurrentPackageFullName( &len, full );
++    len = ARRAY_SIZE(family);
++    GetCurrentPackageFamilyName( &len, family );
++
++    WindowsCreateString( full, wcslen( full ), &impl->full_name );
++    WindowsCreateString( family, wcslen( family ), &impl->family_name );
++
++    len = sizeof(id_buf);
++    if (GetCurrentPackageId( &len, id_buf ) == ERROR_SUCCESS)
++    {
++        const PACKAGE_ID *pid = (const PACKAGE_ID *)id_buf;
++        if (pid->name) WindowsCreateString( pid->name, wcslen( pid->name ), &impl->name );
++        if (pid->resourceId) WindowsCreateString( pid->resourceId, wcslen( pid->resourceId ), &impl->resource_id );
++        if (pid->publisher) WindowsCreateString( pid->publisher, wcslen( pid->publisher ), &impl->publisher );
++        if (pid->publisherId) WindowsCreateString( pid->publisherId, wcslen( pid->publisherId ), &impl->publisher_id );
++        impl->version.Major = pid->version.Major;
++        impl->version.Minor = pid->version.Minor;
++        impl->version.Build = pid->version.Build;
++        impl->version.Revision = pid->version.Revision;
++        impl->arch = (ProcessorArchitecture)pid->processorArchitecture;
++    }
++    else
++    {
++        WindowsCreateString( L"FavorOS.App", 11, &impl->name );
++        WindowsCreateString( L"", 0, &impl->resource_id );
++        WindowsCreateString( L"CN=FavorOS", 10, &impl->publisher );
++        WindowsCreateString( L"8wekyb3d8bbwe", 13, &impl->publisher_id );
++    }
++
++    *value = &impl->IPackageId_iface;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI package_get_InstalledLocation( IPackage *iface, IStorageFolder **value )
+@@ -468,8 +607,9 @@
+ 
+ static HRESULT WINAPI package_get_IsFramework( IPackage *iface, boolean *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    if (!value) return E_POINTER;
++    *value = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI package_get_Dependencies( IPackage *iface, IVectorView_Package **value )

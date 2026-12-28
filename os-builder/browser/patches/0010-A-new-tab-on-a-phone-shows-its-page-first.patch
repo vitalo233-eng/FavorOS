@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 03:26:57 +0200
+Subject: [PATCH] A new tab on a phone shows its page first
+
+
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index c8ceb28704..aed86ee331 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -958,6 +958,11 @@ bool BrowserWebContentsDelegate::ShouldFocusLocationBarByDefault(
+     return false;
+   }
+ 
++  // On a phone a new tab shows its page first, without the keyboard.
++  if (window_->GetBottomControlsHeight() > 0) {
++    return false;
++  }
++
+   // This should be based on the pending entry if there is one, so that
+   // back/forward navigations to the NTP are handled.  The visible entry can't
+   // be used here, since back/forward navigations are not treated as visible

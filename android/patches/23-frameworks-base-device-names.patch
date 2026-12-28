@@ -1,0 +1,48 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/core/java/android/app/ActivityThread.java b/core/java/android/app/ActivityThread.java
+index 79aa03a08..560b34a27 100644
+--- a/core/java/android/app/ActivityThread.java
++++ b/core/java/android/app/ActivityThread.java
+@@ -8267,6 +8267,34 @@ public final class ActivityThread extends ClientTransactionHandler
+         return insInfo.nativeLibraryDir;
+     }
+ 
++    /**
++     * FavorOS: the desktop can name another device for a program. Its properties are read as those of
++     * that device (see bionic), but Build was filled in before the program was known.
++     */
++    private static void applyFavorDevice() {
++        final String[][] fields = {
++                {"MODEL", "ro.product.model"},
++                {"BRAND", "ro.product.brand"},
++                {"MANUFACTURER", "ro.product.manufacturer"},
++                {"DEVICE", "ro.product.device"},
++                {"PRODUCT", "ro.product.name"},
++                {"SOC_MANUFACTURER", "ro.soc.manufacturer"},
++                {"SOC_MODEL", "ro.soc.model"},
++        };
++        final String own = "favor.dev.u" + Process.myUid() + ".";
++        for (String[] f : fields) {
++            final String value = SystemProperties.get(own + f[1]);
++            if (value.isEmpty()) continue;
++            try {
++                final java.lang.reflect.Field field = Build.class.getDeclaredField(f[0]);
++                field.setAccessible(true);
++                field.set(null, value);
++            } catch (ReflectiveOperationException e) {
++                Slog.w(TAG, own + f[1], e);
++            }
++        }
++    }
++
+     @UnsupportedAppUsage
+     @RavenwoodThrow(comment = "See ActivityThread_ravenwood for initialization on Ravenwood")
+     private void handleBindApplication(AppBindData data) {
+@@ -8274,6 +8302,7 @@ public final class ActivityThread extends ClientTransactionHandler
+ 
+         // Register the UI Thread as a sensitive thread to the runtime.
+         VMRuntime.registerSensitiveThread();
++        applyFavorDevice();
+         // In the case the stack depth property exists, pass it down to the runtime.
+         String property = SystemProperties.get("debug.allocTracker.stackDepth");
+         if (property.length() != 0) {

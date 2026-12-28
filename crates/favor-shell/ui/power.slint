@@ -1,0 +1,83 @@
+// Power menu: dimmed backdrop with large round actions.
+import { Theme, Icons } from "@favor";
+
+component PowerAction inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <bool> danger;
+    callback clicked();
+    // All columns are alike, however long the name is.
+    in property <length> column: 112px;
+    property <length> round: min(84px, root.column - 12px);
+    width: root.column;
+    spacing: 12px;
+    alignment: start;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: root.round;
+            height: root.round;
+            border-radius: root.round / 2;
+            background: ta.pressed ? (root.danger ? Theme.danger : Theme.accent)
+                : ta.has-hover ? (root.danger ? Theme.danger.transparentize(0.25) : Theme.accent.transparentize(0.25))
+                : #FFFFFF1F;
+            border-width: 1.5px;
+            border-color: (ta.has-hover || ta.pressed) ? (root.danger ? Theme.danger : Theme.accent) : #FFFFFF30;
+            animate background, border-color { duration: Theme.fast; }
+            Image { source: root.icon; width: 32px; height: 32px; colorize: #FFFFFF; }
+            ta := TouchArea { width: parent.width; height: parent.height; clicked => { root.clicked(); } }
+        }
+    }
+    Text { text: root.title; color: #FFFFFF; font-size: Theme.fits(root.title, root.column - 4px, Theme.font-m); font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+export component PowerMenu inherits Rectangle {
+    in property <string> user-name: "Alex";
+    in property <bool> show-lock: true;
+    in property <bool> show-logout: true;
+    in property <float> progress: 1.0;
+    callback lock();
+    callback logout();
+    callback sleep();
+    callback restart();
+    callback shutdown();
+    callback cancel();
+    // Hibernation is set up (swap file for the memory image): offer it.
+    in property <bool> show-hibernate;
+    callback hibernate();
+    property <length> wide-column: 128px * max(1, Theme.text-scale);
+    // One row does not fit: a phone, or a large text. On a low screen, a phone on its side, two
+    // rows do not fit.
+    property <bool> low: root.height < 440px;
+    property <bool> narrow: root.width < 6 * root.wide-column + 92px && !root.low;
+    // Three beside each other on a phone.
+    property <length> column: root.narrow ? min(root.wide-column, (root.width - 16px) / 3) : root.low ? min(root.wide-column, (root.width - 100px) / 6) : root.wide-column;
+    background: #02040ACC.transparentize(1 - clamp(root.progress, 0, 1));
+    TouchArea { width: parent.width; height: parent.height; clicked => { root.cancel(); } }
+    VerticalLayout {
+        y: (1 - clamp(root.progress, 0, 1)) * 16px;
+        opacity: clamp(root.progress, 0, 1);
+        alignment: center;
+        spacing: root.low ? 24px : 40px;
+        Text { text: @tr("What do you want to do?"); color: #FFFFFF; font-size: root.width < 600px ? Theme.font-xl : Theme.font-d; wrap: word-wrap; font-weight: 400; horizontal-alignment: center; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: root.narrow ? 0px : 12px;
+            if root.show-lock: PowerAction { column: root.column; icon: Icons.lock; title: @tr("Lock"); clicked => { root.lock(); } }
+            if root.show-logout: PowerAction { column: root.column; icon: Icons.logout; title: @tr("Log out"); clicked => { root.logout(); } }
+            PowerAction { column: root.column; icon: Icons.sleep; title: @tr("Sleep"); clicked => { root.sleep(); } }
+            if root.show-hibernate && !root.narrow: PowerAction { column: root.column; icon: Icons.moon; title: @tr("Hibernate"); clicked => { root.hibernate(); } }
+            if !root.narrow: PowerAction { column: root.column; icon: Icons.restart; title: @tr("Restart"); clicked => { root.restart(); } }
+            if !root.narrow: PowerAction { column: root.column; icon: Icons.power; title: @tr("Shut down"); danger: true; clicked => { root.shutdown(); } }
+        }
+        // A phone: the second half goes below.
+        if root.narrow: HorizontalLayout {
+            alignment: center;
+            spacing: 0px;
+            if root.show-hibernate: PowerAction { column: root.column; icon: Icons.moon; title: @tr("Hibernate"); clicked => { root.hibernate(); } }
+            PowerAction { column: root.column; icon: Icons.restart; title: @tr("Restart"); clicked => { root.restart(); } }
+            PowerAction { column: root.column; icon: Icons.power; title: @tr("Shut down"); danger: true; clicked => { root.shutdown(); } }
+        }
+        if !Theme.touch: Text { text: @tr("Press Esc to cancel"); color: #FFFFFF80; font-size: Theme.font-m; horizontal-alignment: center; }
+    }
+}

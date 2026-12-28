@@ -1,0 +1,152 @@
+// The eyedropper: the screen stands still and a loupe follows the pointer.
+import { Theme } from "@favor";
+
+export component EyedropperWindow inherits Window {
+    in property <image> picture;
+    // Colour under the pointer and its name.
+    in property <color> found: #000000;
+    in property <string> hex: "#000000";
+    in property <string> rgb;
+    // Pixel under the pointer.
+    out property <int> px: clamp(floor(root.at-x / root.width * picture.width), 0, max(0, picture.width - 1));
+    out property <int> py: clamp(floor(root.at-y / root.height * picture.height), 0, max(0, picture.height - 1));
+    callback moved(int, int);
+    callback picked();
+    callback cancel();
+
+    title: @tr("Eyedropper");
+    background: #000000;
+    default-font-size: Theme.font-m;
+
+    private property <length> at-x: root.width / 2;
+    private property <length> at-y: root.height / 2;
+    private property <bool> shown;
+    private property <bool> taken;
+    private property <int> cells: 13;
+    private property <length> cell: 13px;
+    private property <length> size: root.cells * root.cell;
+    init => { keys.focus(); }
+    changed px => { root.moved(root.px, root.py); }
+    changed py => { root.moved(root.px, root.py); }
+    public function start() { root.shown = true; root.moved(root.px, root.py); }
+    function take() {
+        if !root.taken {
+            root.taken = true;
+            leave.running = true;
+        }
+    }
+    // The loupe closes over the colour before the window goes.
+    leave := Timer { interval: Theme.animations ? 190ms : 1ms; running: false; triggered => { self.running = false; root.picked(); } }
+    function step(dx: int, dy: int) {
+        root.at-x = clamp((root.px + dx + 0.5) * root.width / max(1, picture.width), 0px, root.width - 1px);
+        root.at-y = clamp((root.py + dy + 0.5) * root.height / max(1, picture.height), 0px, root.height - 1px);
+    }
+
+    Image { source: root.picture; width: 100%; height: 100%; image-fit: fill; }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Back) { root.cancel(); return accept; }
+            if e.text == Key.Return || e.text == Key.Space { root.take(); return accept; }
+            if e.text == Key.LeftArrow { root.step(e.modifiers.shift ? -10 : -1, 0); return accept; }
+            if e.text == Key.RightArrow { root.step(e.modifiers.shift ? 10 : 1, 0); return accept; }
+            if e.text == Key.UpArrow { root.step(0, e.modifiers.shift ? -10 : -1); return accept; }
+            if e.text == Key.DownArrow { root.step(0, e.modifiers.shift ? 10 : 1); return accept; }
+            reject
+        }
+    }
+    TouchArea {
+        mouse-cursor: none;
+        moved => { root.at-x = self.mouse-x; root.at-y = self.mouse-y; }
+        changed mouse-x => { if self.has-hover { root.at-x = self.mouse-x; root.shown = true; } }
+        changed mouse-y => { if self.has-hover { root.at-y = self.mouse-y; } }
+        clicked => { root.take(); }
+        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.down { root.cancel(); } }
+    }
+
+    // Under the finger nothing is seen: on a touch the loupe stands above it by itself, since the
+    // pointer is its centre only for a mouse.
+    loupe := Rectangle {
+        property <float> grown: root.taken ? 0.55 : root.shown ? 1 : 0.6;
+        animate grown { duration: root.taken ? Theme.fast : Theme.normal; easing: root.taken ? ease-in : cubic-bezier(0.2, 0.9, 0.25, 1.2); }
+        x: root.at-x - self.width / 2;
+        y: root.at-y - self.height / 2;
+        width: root.size * self.grown;
+        height: self.width;
+        border-radius: self.width / 2;
+        opacity: root.taken ? 0 : root.shown ? 1 : 0;
+        animate opacity { duration: Theme.normal; easing: ease-out; }
+        background: root.found;
+        // Seen on a background of the same colour too.
+        border-width: 1.5px;
+        border-color: #FFFFFFD0;
+        drop-shadow-blur: 26px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000080;
+        Rectangle {
+            x: 5px;
+            y: 5px;
+            width: parent.width - 10px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: #101010;
+            border-width: 1px;
+            border-color: #00000059;
+            clip: true;
+            Image {
+                source: root.picture;
+                source-clip-x: root.px - (root.cells - 1) / 2;
+                source-clip-y: root.py - (root.cells - 1) / 2;
+                source-clip-width: root.cells;
+                source-clip-height: root.cells;
+                width: 100%;
+                height: 100%;
+                image-fit: fill;
+                image-rendering: pixelated;
+            }
+            // The pixel that will be taken.
+            Rectangle {
+                width: (parent.width / root.cells) + 4px;
+                height: self.width;
+                border-width: 2px;
+                border-color: #FFFFFF;
+                border-radius: 3px;
+                Rectangle {
+                    x: 2px;
+                    y: 2px;
+                    width: parent.width - 4px;
+                    height: parent.height - 4px;
+                    border-width: 1px;
+                    border-color: #00000099;
+                }
+            }
+        }
+    }
+    // Name of the colour under the loupe, or above it at the bottom edge.
+    Rectangle {
+        property <bool> above: root.at-y + root.size / 2 + 60px > root.height;
+        property <length> away: self.above ? -(root.size / 2 + 14px + self.height) : root.size / 2 + 14px;
+        animate away { duration: Theme.normal; easing: ease-out; }
+        x: clamp(root.at-x - self.width / 2, 8px, root.width - self.width - 8px);
+        y: root.at-y + self.away;
+        width: words.preferred-width;
+        height: 38px;
+        border-radius: 19px;
+        background: Theme.window-solid;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000066;
+        opacity: root.shown && !root.taken ? 1 : 0;
+        animate opacity { duration: Theme.normal; easing: ease-out; }
+        words := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 16px;
+            spacing: 10px;
+            Rectangle { y: (parent.height - self.height) / 2; width: 20px; height: 20px; border-radius: 10px; background: root.found; border-width: 1px; border-color: Theme.border-strong; }
+            Text { text: root.hex; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+            Text { text: root.rgb; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; }
+        }
+    }
+}

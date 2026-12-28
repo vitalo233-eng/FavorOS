@@ -1,0 +1,8 @@
+MODULE  = windows.system.profile.systemid.dll
+IMPORTS = combase bcrypt advapi32
+
+SOURCES = \
+	analytics.c \
+	classes.idl \
+	integrity.c \
+	main.c

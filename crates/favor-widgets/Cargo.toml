@@ -1,0 +1,33 @@
+[package]
+name = "favor-widgets"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Widgets: time, today in Calendar, system load, batteries, latest notes"
+
+[lib]
+name = "favor_widgets"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-widgets"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-calendar = { path = "../favor-calendar" }
+favor-notes = { path = "../favor-notes" }
+libc.workspace = true
+smithay-client-toolkit = { version = "0.19.2", default-features = false }
+wayland-client = "0.31"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { workspace = true }
+toml = { workspace = true }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,36 @@
+From: FavorOS
+Subject: xgameruntime: pack read blobs without padding
+
+Games size the XGameSaveReadBlobData buffer as the GDK documents it:
+sizeof(XGameSaveBlob) per blob plus each name with its terminator plus the
+data, with nothing in between. We aligned every name and data block to 8
+bytes, asked for more than that and failed every read with
+E_GS_PROVIDED_BUFFER_TOO_SMALL, so RE2 treated all existing saves, cloud
+and local, as missing and started from Initial Settings.
+
+--- a/dlls/xgameruntime/xgamesave.c
++++ b/dlls/xgameruntime/xgamesave.c
+@@ -896,9 +896,7 @@
+     for (i = 0; i < out->count; i++)
+     {
+         needed += strlen( out->items[i].name ) + 1;
+-        needed = (needed + 7) & ~(SIZE_T)7;
+         needed += out->items[i].size;
+-        needed = (needed + 7) & ~(SIZE_T)7;
+     }
+     out->packed_size = needed;
+     return S_OK;
+@@ -920,13 +918,11 @@
+         blob_data[i].info.size = list->items[i].size;
+         memcpy( cursor, list->items[i].name, name_len );
+         cursor += name_len;
+-        cursor = (UINT8 *)(((UINT_PTR)cursor + 7) & ~(UINT_PTR)7);
+ 
+         blob_data[i].data = cursor;
+         if (list->items[i].size)
+             memcpy( cursor, list->items[i].data, list->items[i].size );
+         cursor += list->items[i].size;
+-        cursor = (UINT8 *)(((UINT_PTR)cursor + 7) & ~(UINT_PTR)7);
+     }
+     if (count_out) *count_out = list->count;
+     return S_OK;

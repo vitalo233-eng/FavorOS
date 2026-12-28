@@ -1,0 +1,49 @@
+of: the root node keeps the name of the board
+
+The boot loader (ABL) applies the stock overlays and with them their model and
+compatible: "qcom,waipio" in place of "xiaomi,cupid", "qcom,sm8450". Drivers
+that look for the SoC in the root node (UBWC settings of the display, the
+protection domain mapper) then refuse to work. The copies the board keeps in
+qcom,mainline-model and qcom,mainline-compatible are put back before anything
+reads them.
+
+---
+--- a/drivers/of/fdt.c
++++ b/drivers/of/fdt.c
+@@ -1271,6 +1271,27 @@
+ 	return dt;
+ }
+ 
++/*
++ * Boot loaders of Qualcomm devices put the model and compatible of the stock
++ * overlay over those of the tree they are given, and drivers no longer find
++ * the SoC in the root node. A board keeps copies under names of their own.
++ */
++static void __init of_restore_root_name(const char *name, const char *copy)
++{
++	struct property *live = of_find_property(of_root, name, NULL);
++	const struct property *own = of_find_property(of_root, copy, NULL);
++
++	if (!live || !own || of_property_count_strings(of_root, copy) <= 0)
++		return;
++	if (live->length == own->length && !memcmp(live->value, own->value, own->length))
++		return;
++
++	pr_info("%s \"%s\" is \"%s\" again\n", name, (const char *)live->value,
++		(const char *)own->value);
++	live->value = own->value;
++	live->length = own->length;
++}
++
+ /**
+  * unflatten_device_tree - create tree of device_nodes from flat blob
+  *
+@@ -1301,6 +1322,8 @@
+ 
+ 	__unflatten_device_tree(fdt, NULL, &of_root,
+ 				early_init_dt_alloc_memory_arch, false);
++	of_restore_root_name("model", "qcom,mainline-model");
++	of_restore_root_name("compatible", "qcom,mainline-compatible");
+ 
+ 	/* Get pointer to "/chosen" and "/aliases" nodes for use everywhere */
+ 	of_alias_scan(early_init_dt_alloc_memory_arch);

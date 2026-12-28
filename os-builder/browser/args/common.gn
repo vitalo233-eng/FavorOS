@@ -1,0 +1,31 @@
+# Favor Browser: Chromium without Google's branding, keys and proprietary modules.
+is_chrome_branded = false
+is_debug = false
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+treat_warnings_as_errors = false
+use_sysroot = true
+
+# H.264 and AAC through the bundled FFmpeg.
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+
+# The player interface only: the Widevine module itself is not free to distribute.
+enable_widevine = true
+
+google_api_key = ""
+google_default_client_id = ""
+google_default_client_secret = ""
+use_official_google_api_keys = false
+
+use_vaapi = true
+rtc_use_pipewire = true
+use_qt5 = false
+use_qt6 = false
+
+# Experiments of Google are not for people: only what Chrome itself has on by default.
+disable_fieldtrial_testing_config = true
+
+# Our own targets: //favor/BUILD.gn.
+root_extra_deps = [ "//favor:all" ]

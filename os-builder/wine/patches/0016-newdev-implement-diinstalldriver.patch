@@ -1,0 +1,257 @@
+--- a/dlls/newdev/main.c
++++ b/dlls/newdev/main.c
+@@ -33,6 +33,28 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(setupapi);
+ 
++static BOOL install_device_with_dif(HDEVINFO set, SP_DEVINFO_DATA *device, BOOL select_best)
++{
++    static const DWORD dif_list[] =
++    {
++        DIF_SELECTBESTCOMPATDRV,
++        DIF_ALLOW_INSTALL,
++        DIF_INSTALLDEVICEFILES,
++        DIF_REGISTER_COINSTALLERS,
++        DIF_INSTALLINTERFACES,
++        DIF_INSTALLDEVICE,
++        DIF_NEWDEVICEWIZARD_FINISHINSTALL,
++    };
++    DWORD j = select_best ? 0 : 1;
++
++    for (; j < ARRAY_SIZE(dif_list); ++j)
++    {
++        if (!SetupDiCallClassInstaller(dif_list[j], set, device) && GetLastError() != ERROR_DI_DO_DEFAULT)
++            return FALSE;
++    }
++    return TRUE;
++}
++
+ /***********************************************************************
+  *           InstallNewDevice (NEWDEV.@)
+  */
+@@ -47,8 +69,21 @@
+  */
+ BOOL WINAPI InstallSelectedDriver(HWND parent, HDEVINFO info, const WCHAR *reserved, BOOL backup, DWORD *reboot)
+ {
+-    FIXME("Stub! %p %p %s %u %p\n", parent, info, debugstr_w(reserved), backup, reboot);
+-    return TRUE;
++    SP_DEVINFO_DATA device = {sizeof(device)};
++
++    TRACE("parent %p, info %p, reserved %s, backup %u, reboot %p.\n",
++            parent, info, debugstr_w(reserved), backup, reboot);
++
++    if (reboot) *reboot = 0;
++    if (!info || info == INVALID_HANDLE_VALUE)
++    {
++        SetLastError(ERROR_INVALID_HANDLE);
++        return FALSE;
++    }
++    if (!SetupDiEnumDeviceInfo(info, 0, &device))
++        return FALSE;
++
++    return install_device_with_dif(info, &device, TRUE);
+ }
+ 
+ /***********************************************************************
+@@ -70,7 +105,7 @@
+ {
+     while (*device_ids)
+     {
+-        if (!wcscmp(id, device_ids))
++        if (!_wcsicmp(id, device_ids))
+             return TRUE;
+         device_ids += lstrlenW(device_ids) + 1;
+     }
+@@ -86,20 +121,9 @@
+     SP_DEVINSTALL_PARAMS_W params = {sizeof(params)};
+     SP_DEVINFO_DATA device = {sizeof(device)};
+     WCHAR *device_ids = NULL;
+-    DWORD size = 0, i, j;
++    DWORD size = 0, i;
+     HDEVINFO set;
+ 
+-    static const DWORD dif_list[] =
+-    {
+-        DIF_SELECTBESTCOMPATDRV,
+-        DIF_ALLOW_INSTALL,
+-        DIF_INSTALLDEVICEFILES,
+-        DIF_REGISTER_COINSTALLERS,
+-        DIF_INSTALLINTERFACES,
+-        DIF_INSTALLDEVICE,
+-        DIF_NEWDEVICEWIZARD_FINISHINSTALL,
+-    };
+-
+     TRACE("parent %p, hardware_id %s, inf_path %s, flags %#lx, reboot %p.\n",
+             parent, debugstr_w(hardware_id), debugstr_w(inf_path), flags, reboot);
+ 
+@@ -135,11 +159,7 @@
+         if (!SetupDiBuildDriverInfoList(set, &device, SPDIT_COMPATDRIVER))
+             continue;
+ 
+-        for (j = 0; j < ARRAY_SIZE(dif_list); ++j)
+-        {
+-            if (!SetupDiCallClassInstaller(dif_list[j], set, &device) && GetLastError() != ERROR_DI_DO_DEFAULT)
+-                break;
+-        }
++        install_device_with_dif(set, &device, TRUE);
+     }
+ 
+     SetupDiDestroyDeviceInfoList(set);
+@@ -147,14 +167,39 @@
+     return TRUE;
+ }
+ 
++/***********************************************************************
++ *           DiInstallDevice (NEWDEV.@)
++ */
++BOOL WINAPI DiInstallDevice(HWND parent, HDEVINFO set, SP_DEVINFO_DATA *devinfo,
++        SP_DRVINFO_DATA_W *drvinfo, DWORD flags, BOOL *reboot)
++{
++    TRACE("parent %p, set %p, devinfo %p, drvinfo %p, flags %#lx, reboot %p.\n",
++            parent, set, devinfo, drvinfo, flags, reboot);
++
++    if (reboot) *reboot = FALSE;
++    if (!set || set == INVALID_HANDLE_VALUE || !devinfo)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++
++    return install_device_with_dif(set, devinfo, TRUE);
++}
+ 
+ /***********************************************************************
+  *           DiInstallDriverA (NEWDEV.@)
+  */
+ BOOL WINAPI DiInstallDriverA(HWND parent, const char *inf_path, DWORD flags, BOOL *reboot)
+ {
+-    FIXME("parent %p, inf_path %s, flags %#lx, reboot %p, stub!\n", parent, debugstr_a(inf_path), flags, reboot);
+-    return TRUE;
++    WCHAR inf_pathW[MAX_PATH];
++
++    if (!inf_path || !*inf_path)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    MultiByteToWideChar(CP_ACP, 0, inf_path, -1, inf_pathW, ARRAY_SIZE(inf_pathW));
++    return DiInstallDriverW(parent, inf_pathW, flags, reboot);
+ }
+ 
+ /***********************************************************************
+@@ -162,6 +207,98 @@
+  */
+ BOOL WINAPI DiInstallDriverW(HWND parent, const WCHAR *inf_path, DWORD flags, BOOL *reboot)
+ {
+-    FIXME("parent %p, inf_path %s, flags %#lx, reboot %p, stub!\n", parent, debugstr_w(inf_path), flags, reboot);
++    SP_DEVINSTALL_PARAMS_W params = {sizeof(params)};
++    SP_DRVINFO_DATA_W drvinfo = {sizeof(drvinfo)};
++    SP_DEVINFO_DATA device = {sizeof(device)};
++    WCHAR oem_inf[MAX_PATH];
++    const WCHAR *active_inf;
++    HDEVINFO set;
++    DWORD i;
++
++    TRACE("parent %p, inf_path %s, flags %#lx, reboot %p.\n",
++            parent, debugstr_w(inf_path), flags, reboot);
++
++    if (reboot) *reboot = FALSE;
++    if (!inf_path || !*inf_path)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++
++    active_inf = inf_path;
++    if (!(flags & DIIRFLAG_INF_ALREADY_COPIED))
++    {
++        if (!SetupCopyOEMInfW(inf_path, NULL, SPOST_PATH, 0, oem_inf, ARRAY_SIZE(oem_inf), NULL, NULL))
++        {
++            WARN("SetupCopyOEMInfW(%s) failed: %lu\n", debugstr_w(inf_path), GetLastError());
++            return FALSE;
++        }
++        active_inf = oem_inf;
++    }
++
++    if (flags & DIIRFLAG_PRE_CONFIGURE_INF)
++        return TRUE;
++
++    if ((set = SetupDiGetClassDevsW(NULL, NULL, 0, DIGCF_ALLCLASSES)) == INVALID_HANDLE_VALUE)
++        return TRUE;
++
++    for (i = 0; SetupDiEnumDeviceInfo(set, i, &device); ++i)
++    {
++        if (!SetupDiGetDeviceInstallParamsW(set, &device, &params))
++            continue;
++
++        lstrcpynW(params.DriverPath, active_inf, ARRAY_SIZE(params.DriverPath));
++        params.Flags |= DI_ENUMSINGLEINF;
++        if (!SetupDiSetDeviceInstallParamsW(set, &device, &params))
++            continue;
++
++        if (!SetupDiBuildDriverInfoList(set, &device, SPDIT_COMPATDRIVER))
++            continue;
++
++        if (SetupDiEnumDriverInfoW(set, &device, SPDIT_COMPATDRIVER, 0, &drvinfo))
++            install_device_with_dif(set, &device, TRUE);
++
++        SetupDiDestroyDriverInfoList(set, &device, SPDIT_COMPATDRIVER);
++    }
++
++    SetupDiDestroyDeviceInfoList(set);
+     return TRUE;
+ }
++
++/***********************************************************************
++ *           DiUninstallDriverW (NEWDEV.@)
++ */
++BOOL WINAPI DiUninstallDriverW(HWND parent, const WCHAR *inf_path, DWORD flags, BOOL *reboot)
++{
++    const WCHAR *name;
++
++    TRACE("parent %p, inf_path %s, flags %#lx, reboot %p.\n",
++            parent, debugstr_w(inf_path), flags, reboot);
++
++    if (reboot) *reboot = FALSE;
++    if (!inf_path || !*inf_path)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++
++    name = wcsrchr(inf_path, '\\');
++    name = name ? name + 1 : inf_path;
++    return SetupUninstallOEMInfW(name, SUOI_FORCEDELETE, NULL);
++}
++
++/***********************************************************************
++ *           DiUninstallDriverA (NEWDEV.@)
++ */
++BOOL WINAPI DiUninstallDriverA(HWND parent, const char *inf_path, DWORD flags, BOOL *reboot)
++{
++    WCHAR inf_pathW[MAX_PATH];
++
++    if (!inf_path || !*inf_path)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    MultiByteToWideChar(CP_ACP, 0, inf_path, -1, inf_pathW, ARRAY_SIZE(inf_pathW));
++    return DiUninstallDriverW(parent, inf_pathW, flags, reboot);
++}
+--- a/dlls/newdev/newdev.spec
++++ b/dlls/newdev/newdev.spec
+@@ -1,10 +1,12 @@
+ @ stub DeviceInternetSettingUiW
+-@ stub DiInstallDevice
++@ stdcall DiInstallDevice(ptr ptr ptr ptr long ptr)
+ @ stdcall DiInstallDriverA(ptr str long ptr)
+ @ stdcall DiInstallDriverW(ptr wstr long ptr)
+ @ stub DiRollbackDriver
+ @ stub DiShowUpdateDevice
+ @ stub DiUninstallDevice
++@ stdcall DiUninstallDriverA(ptr str long ptr)
++@ stdcall DiUninstallDriverW(ptr wstr long ptr)
+ @ stdcall InstallNewDevice(long ptr ptr)
+ @ stdcall InstallSelectedDriver(long ptr wstr long ptr)
+ @ stub InstallWindowsUpdateDriver

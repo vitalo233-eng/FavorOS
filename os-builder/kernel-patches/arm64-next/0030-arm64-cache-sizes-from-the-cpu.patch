@@ -1,0 +1,121 @@
+arm64: sizes of the caches from the CPU when the device tree does not tell them
+
+The device trees of Qualcomm's chips describe how the caches are shared but
+not how large they are, so /sys/devices/system/cpu/cpu*/cache/index*/size was
+missing. The CPU names the geometry of each cache in CCSIDR_EL1. It is read
+when the file is, on a CPU that has the cache, and shown there only: the
+scheduler and the page allocator keep working without sizes, as before.
+
+--- a/drivers/base/cacheinfo.c
++++ b/drivers/base/cacheinfo.c
+@@ -684,12 +684,27 @@
+ show_one(physical_line_partition, physical_line_partition);
+ show_one(ways_of_associativity, ways_of_associativity);
+ 
++/*
++ * Size that the CPU itself names for a cache of which neither the device tree
++ * nor ACPI tells it. For people only: the scheduler and the page allocator do
++ * not get to see it.
++ */
++unsigned int __weak arch_cache_leaf_size(struct cacheinfo *this_leaf)
++{
++	return 0;
++}
++
+ static ssize_t size_show(struct device *dev,
+ 			 struct device_attribute *attr, char *buf)
+ {
+ 	struct cacheinfo *this_leaf = dev_get_drvdata(dev);
+ 
+-	return sysfs_emit(buf, "%uK\n", this_leaf->size >> 10);
++	unsigned int size = this_leaf->size ?: arch_cache_leaf_size(this_leaf);
++
++	if (!size)
++		return -ENODATA;
++
++	return sysfs_emit(buf, "%uK\n", size >> 10);
+ }
+ 
+ static ssize_t shared_cpu_map_show(struct device *dev,
+@@ -823,7 +838,8 @@
+ 	if ((attr == &dev_attr_number_of_sets.attr) &&
+ 	    this_leaf->number_of_sets)
+ 		return mode;
+-	if ((attr == &dev_attr_size.attr) && this_leaf->size)
++	if ((attr == &dev_attr_size.attr) &&
++	    (this_leaf->size || IS_ENABLED(CONFIG_ARM64)))
+ 		return mode;
+ 	if ((attr == &dev_attr_write_policy.attr) &&
+ 	    (this_leaf->attributes & CACHE_WRITE_POLICY_MASK))
+--- a/include/linux/cacheinfo.h
++++ b/include/linux/cacheinfo.h
+@@ -113,6 +113,7 @@
+ #endif
+ 
+ const struct attribute_group *cache_get_priv_group(struct cacheinfo *this_leaf);
++unsigned int arch_cache_leaf_size(struct cacheinfo *this_leaf);
+ 
+ /*
+  * Get the cacheinfo structure for the cache associated with @cpu at
+--- a/arch/arm64/kernel/cacheinfo.c
++++ b/arch/arm64/kernel/cacheinfo.c
+@@ -8,7 +8,9 @@
+ 
+ #include <linux/acpi.h>
+ #include <linux/cacheinfo.h>
++#include <linux/cpu.h>
+ #include <linux/of.h>
++#include <linux/workqueue.h>
+ 
+ #define MAX_CACHE_LEVEL			7	/* Max 7 level supported */
+ 
+@@ -117,3 +119,49 @@
+ 	}
+ 	return 0;
+ }
++
++/* Runs on a CPU that has the cache */
++static long read_ccsidr_size(void *data)
++{
++	struct cacheinfo *this_leaf = data;
++	u64 ccsidr, sets, ways;
++
++	if (get_cache_type(this_leaf->level) == CACHE_TYPE_NOCACHE)
++		return 0;
++
++	preempt_disable();
++	write_sysreg((this_leaf->level - 1) << 1 |
++		     (this_leaf->type == CACHE_TYPE_INST), csselr_el1);
++	isb();
++	ccsidr = read_sysreg(ccsidr_el1);
++	preempt_enable();
++
++	/* FEAT_CCIDX: the fields have other places */
++	if (SYS_FIELD_GET(ID_AA64MMFR2_EL1, CCIDX, read_cpuid(ID_AA64MMFR2_EL1))) {
++		ways = FIELD_GET(GENMASK_ULL(23, 3), ccsidr) + 1;
++		sets = FIELD_GET(GENMASK_ULL(55, 32), ccsidr) + 1;
++	} else {
++		ways = SYS_FIELD_GET(CCSIDR_EL1, Associativity, ccsidr) + 1;
++		sets = SYS_FIELD_GET(CCSIDR_EL1, NumSets, ccsidr) + 1;
++	}
++
++	return sets * ways << (SYS_FIELD_GET(CCSIDR_EL1, LineSize, ccsidr) + 4);
++}
++
++/* Read when someone asks, not at boot; the sizes do not change */
++unsigned int arch_cache_leaf_size(struct cacheinfo *this_leaf)
++{
++	unsigned int cpu;
++	long size = 0;
++
++	/* A CPU on its way out waits for the readers of its files */
++	if (!cpus_read_trylock())
++		return 0;
++
++	cpu = cpumask_first_and(&this_leaf->shared_cpu_map, cpu_online_mask);
++	if (cpu < nr_cpu_ids)
++		size = work_on_cpu(cpu, read_ccsidr_size, this_leaf);
++	cpus_read_unlock();
++
++	return clamp_t(long, size, 0, UINT_MAX);
++}

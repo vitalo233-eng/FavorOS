@@ -1,0 +1,2628 @@
+--- a/dlls/combase/roapi.c
++++ b/dlls/combase/roapi.c
+@@ -166,6 +166,8 @@
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.GameFolder") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.Package") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.PackageUpdate") ||
++        !wcscmp(classid, L"Microsoft.GamePlatform.Services.PackageRequest") ||
++        !wcscmp(classid, L"Microsoft.GamePlatform.Services.PackagePreview") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.Store") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.Identity.XboxAuthInitializationArgs") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.Identity.XboxAuthManager") ||
+--- a/dlls/windows.applicationmodel/main.c
++++ b/dlls/windows.applicationmodel/main.c
+@@ -1879,8 +1879,8 @@
+ static HRESULT WINAPI gpssf_af_QI(IActivationFactory *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpssf_s_QI(void *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpssf_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.SupportedFeatures", 49, n); }
+-static HRESULT WINAPI gpssf_QuerySupported(void *i, UINT32 *res) { if (res) *res = 0; return S_OK; }
+-static HRESULT WINAPI gpssf_QueryEnabled(void *i, UINT32 *res) { if (res) *res = 0; return S_OK; }
++static HRESULT WINAPI gpssf_QuerySupported(void *i, UINT32 *res) { if (res) *res = 0x171; return S_OK; }
++static HRESULT WINAPI gpssf_QueryEnabled(void *i, UINT32 *res) { if (res) *res = 0x171; return S_OK; }
+ static HRESULT WINAPI gpssf_Enable(void *i, UINT32 f, boolean en) { return S_OK; }
+ static HRESULT WINAPI gpssf_Reset(void *i, UINT32 f) { return S_OK; }
+ static const IActivationFactoryVtbl gpssf_af_vtbl =
+@@ -1983,27 +1983,33 @@
+ static HRESULT WINAPI gpspq_af_QI(IActivationFactory *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpspq_s_QI(void *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpspq_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageQueue", 44, n); }
+-static HRESULT WINAPI gpspq_Submit1(void *i, IInspectable *r, INT32 p, HSTRING cv, void **op) { *op = NULL; return E_NOTIMPL; }
+-static HRESULT WINAPI gpspq_SubmitN(void *i, IInspectable *r, INT32 p, HSTRING cv, void **op) { *op = NULL; return E_NOTIMPL; }
+-static HRESULT WINAPI gpspq_PausePkg(void *i, HSTRING s) { return S_OK; }
+-static HRESULT WINAPI gpspq_ResumePkg(void *i, HSTRING s) { return S_OK; }
+-static HRESULT WINAPI gpspq_CancelPkg(void *i, HSTRING s, boolean nd, boolean *res) { if (res) *res = FALSE; return S_OK; }
+-static HRESULT WINAPI gpspq_PauseId(void *i, GUID g) { return S_OK; }
+-static HRESULT WINAPI gpspq_ResumeId(void *i, GUID g) { return S_OK; }
+-static HRESULT WINAPI gpspq_CancelId(void *i, GUID g, boolean nd, boolean *res) { if (res) *res = FALSE; return S_OK; }
+-static HRESULT WINAPI gpspq_PauseAll(void *i) { return S_OK; }
+-static HRESULT WINAPI gpspq_ResumeAll(void *i) { return S_OK; }
+-static HRESULT WINAPI gpspq_CancelAll(void *i, boolean nd, boolean *res) { if (res) *res = FALSE; return S_OK; }
+-static HRESULT WINAPI gpspq_Enum(void *i, void **res)
+-{ return gps_create_empty_vv(&IID_IVectorView_HSTRING_gps, &IID_IIterable_HSTRING_gps, &IID_IIterator_HSTRING_gps, res); }
+-static HRESULT WINAPI gpspq_EnumId(void *i, GUID g, void **res)
+-{ return gps_create_empty_vv(&IID_IVectorView_HSTRING_gps, &IID_IIterable_HSTRING_gps, &IID_IIterator_HSTRING_gps, res); }
+-static HRESULT WINAPI gpspq_QueryInfo(void *i, HSTRING s, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+-static HRESULT WINAPI gpspq_QuerySummary(void *i, GUID g, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+-static HRESULT WINAPI gpspq_QueryCtx(void *i, HSTRING s, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
++static HRESULT WINAPI gpspq_Submit1(void *i, IInspectable *r, INT32 p, HSTRING cv, void **op);
++static HRESULT WINAPI gpspq_SubmitN(void *i, IInspectable *r, INT32 p, HSTRING cv, void **op);
++static HRESULT WINAPI gpspq_PausePkg(void *i, HSTRING s);
++static HRESULT WINAPI gpspq_ResumePkg(void *i, HSTRING s);
++static HRESULT WINAPI gpspq_CancelPkg(void *i, HSTRING s, boolean nd, boolean *res);
++static HRESULT WINAPI gpspq_PauseId(void *i, GUID g);
++static HRESULT WINAPI gpspq_ResumeId(void *i, GUID g);
++static HRESULT WINAPI gpspq_CancelId(void *i, GUID g, boolean nd, boolean *res);
++static HRESULT WINAPI gpspq_PauseAll(void *i);
++static HRESULT WINAPI gpspq_ResumeAll(void *i);
++static HRESULT WINAPI gpspq_CancelAll(void *i, boolean nd, boolean *res);
++static HRESULT WINAPI gpspq_Enum(void *i, void **res);
++static HRESULT WINAPI gpspq_EnumId(void *i, GUID g, void **res);
++static HRESULT WINAPI gpspq_QueryInfo(void *i, HSTRING s, void **res);
++static HRESULT WINAPI gpspq_QuerySummary(void *i, GUID g, void **res);
++static HRESULT WINAPI gpspq_QueryCtx(void *i, HSTRING s, void **res);
+ static HRESULT WINAPI gpspq_Remote(void *i, HSTRING a, HSTRING b, HSTRING c, HSTRING d, HSTRING e, HSTRING f, GUID *g) { if (g) memset(g, 0, sizeof(*g)); return E_NOTIMPL; }
+ static HRESULT WINAPI gpspq_CreateViewPkg(void *i, HSTRING s, void **res) { if (res) *res = NULL; return E_NOTIMPL; }
+ static HRESULT WINAPI gpspq_CreateViewId(void *i, GUID g, void **res) { if (res) *res = NULL; return E_NOTIMPL; }
++static HRESULT WINAPI gpspq_add_InstChanged(void *i, IUnknown *h, EventRegistrationToken *tok);
++static HRESULT WINAPI gpspq_rem_InstChanged(void *i, EventRegistrationToken tok);
++static HRESULT WINAPI gpspq_add_QueueChanged(void *i, IUnknown *h, EventRegistrationToken *tok);
++static HRESULT WINAPI gpspq_rem_QueueChanged(void *i, EventRegistrationToken tok);
++static HRESULT WINAPI gpspq_add_ItemAdded(void *i, IUnknown *h, EventRegistrationToken *tok);
++static HRESULT WINAPI gpspq_rem_ItemAdded(void *i, EventRegistrationToken tok);
++static HRESULT WINAPI gpspq_add_ItemRemoved(void *i, IUnknown *h, EventRegistrationToken *tok);
++static HRESULT WINAPI gpspq_rem_ItemRemoved(void *i, EventRegistrationToken tok);
+ static const IActivationFactoryVtbl gpspq_af_vtbl =
+ { gpspq_af_QI, pstat_af_AddRef, pstat_af_Release, pstat_af_GetIids, (void *)gpspq_GetName, pstat_af_GetTrust, pstat_af_Activate };
+ static const gps_pq_statics_vtbl gpspq_s_vtbl =
+@@ -2013,7 +2019,9 @@
+     gpspq_PauseId, gpspq_ResumeId, gpspq_CancelId, gpspq_PauseAll, gpspq_ResumeAll, gpspq_CancelAll,
+     gpspq_Enum, gpspq_EnumId, gpspq_QueryInfo, gpspq_QuerySummary, gpspq_QueryCtx,
+     gpspq_Remote, gpspq_CreateViewPkg, gpspq_CreateViewId,
+-    gpspm_add, gpspm_rem, gpspm_add, gpspm_rem, gpspm_add, gpspm_rem, gpspm_add, gpspm_rem, gpspm_add, gpspm_rem
++    gpspq_add_InstChanged, gpspq_rem_InstChanged, gpspq_add_QueueChanged, gpspq_rem_QueueChanged,
++    gpspq_add_ItemAdded, gpspq_rem_ItemAdded, gpspq_add_ItemRemoved, gpspq_rem_ItemRemoved,
++    gpspm_add, gpspm_rem
+ };
+ static struct gps_pq_factory_obj gps_pq_factory = { { &gpspq_af_vtbl }, &gpspq_s_vtbl };
+ static HRESULT WINAPI gpspq_af_QI(IActivationFactory *i, REFIID iid, void **out)
+@@ -2072,6 +2080,8 @@
+ 
+ static HRESULT appm_xodus_request(UINT32 type, const char *req_xml, char **resp_out);
+ static char *appm_xml_tag(const char *xml, const char *tag);
++static char *appm_xml_escape(const char *str);
++static char *appm_hstring_to_utf8(HSTRING hs);
+ static HRESULT appm_utf8_to_hstring(const char *s, HSTRING *out);
+ 
+ struct gps_raw_ca_obj { const gps_raw_ca_vtbl *vtbl; LONG ref; char *data; UINT64 size; HSTRING cv; };
+@@ -2441,13 +2451,13 @@
+ static HRESULT WINAPI gps_sdd_CrdId(void *i, UINT32 *v) { *v = 0; return S_OK; }
+ static HRESULT WINAPI gps_sdd_Total(void *i, UINT64 *v) { *v = ((struct gps_sdd *)i)->total; return S_OK; }
+ static HRESULT WINAPI gps_sdd_Free(void *i, UINT64 *v) { *v = ((struct gps_sdd *)i)->free_space; return S_OK; }
+-static HRESULT WINAPI gps_sdd_Status(void *i, INT32 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_sdd_Status(void *i, INT32 *v) { *v = 1; return S_OK; } /* StorageDeviceStatus::Ready */
+ static HRESULT WINAPI gps_sdd_Drive(void *i, HSTRING *v) { return WindowsCreateString(L"C:", 2, v); }
+ static HRESULT WINAPI gps_sdd_Folder(void *i, HSTRING *v) { return WindowsCreateString(L"C:\\XboxGames", 12, v); }
+ static HRESULT WINAPI gps_sdd_Display(void *i, HSTRING *v) { return WindowsCreateString(L"Local Disk (C:)", 15, v); }
+-static HRESULT WINAPI gps_sdd_BusType(void *i, INT32 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_sdd_BusType(void *i, INT32 *v) { *v = 1; return S_OK; } /* StorageDeviceBusType::NVMe */
+ static HRESULT WINAPI gps_sdd_BusDet(void *i, INT32 *v) { *v = 0; return S_OK; }
+-static HRESULT WINAPI gps_sdd_Assoc(void *i, INT32 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_sdd_Assoc(void *i, INT32 *v) { *v = 1; return S_OK; } /* StorageDeviceConsoleAssociationType::Local */
+ static HRESULT WINAPI gps_sdd_Flags(void *i, UINT32 *v) { *v = 0; return S_OK; }
+ static const gps_sdd_vtbl gps_sdd_v =
+ {
+@@ -2507,8 +2517,9 @@
+     *res = &o->vv;
+     return S_OK;
+ }
+-static HRESULT WINAPI gpsst_EnumContent(void *i, GUID dev, void **res)
+-{ return gps_create_empty_vv(&IID_IVectorView_HSTRING_gps, &IID_IIterable_HSTRING_gps, &IID_IIterator_HSTRING_gps, res); }
++static HRESULT WINAPI gpsst_EnumContent(void *i, GUID dev, void **res);
++static HRESULT WINAPI gpsst_add_ContentChanged(void *i, IUnknown *h, EventRegistrationToken *tok);
++static HRESULT WINAPI gpsst_rem_ContentChanged(void *i, EventRegistrationToken tok);
+ static HRESULT WINAPI gpsst_Format(void *i, GUID dev, HSTRING label, GUID *out) { if (out) *out = dev; return E_NOTIMPL; }
+ static HRESULT WINAPI gpsst_QueryDef(void *i, INT32 cat, boolean val, GUID *out) { if (!out) return E_POINTER; *out = FAVOR_STORAGE_C_GUID; return S_OK; }
+ static HRESULT WINAPI gpsst_SetDef(void *i, INT32 cat, GUID dev) { return S_OK; }
+@@ -2519,7 +2530,8 @@
+ static const gps_storage_statics_vtbl gpsst_s_vtbl =
+ {
+     gpsst_s_QI, (void *)pstat_af_AddRef, (void *)pstat_af_Release, gpsi_GetIids, gpsst_GetName, gpsi_GetTrust,
+-    gpsst_QueryDetails, gpsst_EnumDevices, gpsst_EnumContent, gpspm_add, gpspm_rem, gpspm_add, gpspm_rem,
++    gpsst_QueryDetails, gpsst_EnumDevices, gpsst_EnumContent, gpspm_add, gpspm_rem,
++    gpsst_add_ContentChanged, gpsst_rem_ContentChanged,
+     gpsst_Format, gpsst_QueryDef, gpsst_SetDef, gpsst_SetAssoc, gpsst_Reset
+ };
+ static struct gps_storage_factory_obj gps_storage_factory = { { &gpsst_af_vtbl }, &gpsst_s_vtbl };
+@@ -2600,8 +2612,8 @@
+ static HRESULT WINAPI gpspkg_af_QI(IActivationFactory *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpspkg_s_QI(void *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpspkg_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.Package", 39, n); }
+-static HRESULT WINAPI gpspkg_CreateSrc(void *i, HSTRING src, INT32 st, void **out) { if (out) *out = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+-static HRESULT WINAPI gpspkg_CreateStore(void *i, HSTRING sid, HSTRING sku, HSTRING avail, void **out) { if (out) *out = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
++static HRESULT WINAPI gpspkg_CreateSrc(void *i, HSTRING src, INT32 st, void **out);
++static HRESULT WINAPI gpspkg_CreateStore(void *i, HSTRING sid, HSTRING sku, HSTRING avail, void **out);
+ static HRESULT WINAPI gpspkg_Current(void *i, void **out) { if (out) *out = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+ static const IActivationFactoryVtbl gpspkg_af_vtbl =
+ { gpspkg_af_QI, pstat_af_AddRef, pstat_af_Release, pstat_af_GetIids, (void *)gpspkg_GetName, pstat_af_GetTrust, pstat_af_Activate };
+@@ -2697,12 +2709,11 @@
+ static HRESULT WINAPI gpsstore_af_QI(IActivationFactory *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpsstore_s_QI(void *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpsstore_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.Store", 37, n); }
+-static HRESULT WINAPI gpsstore_EnumBundle(void *i, HSTRING pid, void **res)
+-{ return gps_create_empty_vv(&IID_IVectorView_HSTRING_gps, &IID_IIterable_HSTRING_gps, &IID_IIterator_HSTRING_gps, res); }
++static HRESULT WINAPI gpsstore_EnumBundle(void *i, HSTRING pid, void **res);
+ static HRESULT WINAPI gpsstore_EnumBlocked(void *i, void **res)
+ { return gps_create_empty_vv(&IID_IVectorView_HSTRING_gps, &IID_IIterable_HSTRING_gps, &IID_IIterator_HSTRING_gps, res); }
+-static HRESULT WINAPI gpsstore_QueryDet(void *i, HSTRING pid, void **out) { if (out) *out = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+-static HRESULT WINAPI gpsstore_QueryType(void *i, HSTRING pid, INT32 *out) { if (out) *out = 0; return S_OK; }
++static HRESULT WINAPI gpsstore_QueryDet(void *i, HSTRING pid, void **out);
++static HRESULT WINAPI gpsstore_QueryType(void *i, HSTRING pid, INT32 *out);
+ static const IActivationFactoryVtbl gpsstore_af_vtbl =
+ { gpsstore_af_QI, pstat_af_AddRef, pstat_af_Release, pstat_af_GetIids, (void *)gpsstore_GetName, pstat_af_GetTrust, pstat_af_Activate };
+ static const gps_store_statics_vtbl gpsstore_s_vtbl =
+@@ -2722,6 +2733,2091 @@
+ }
+ static HRESULT WINAPI gpsstore_s_QI(void *i, REFIID iid, void **out) { return gpsstore_af_QI(&gps_store_factory.af, iid, out); }
+ 
++/* ==================== Microsoft.GamePlatform.Services Game Install / Library / Launch (Xodus) ==================== */
++
++DEFINE_GUID( IID_IAsyncOp_Guid_gps,            0x6607bc41, 0x294b, 0x5975, 0x9c, 0x3f, 0x4b, 0x49, 0x83, 0x6d, 0x09, 0x16 );
++DEFINE_GUID( IID_IAsyncOpHandler_Guid_gps,     0x5233899b, 0xba7e, 0x504f, 0xbb, 0x83, 0xce, 0xeb, 0xac, 0x62, 0xde, 0xcf );
++DEFINE_GUID( IID_IPackageRequestStatics_gps,   0xf039b8bf, 0xc2bb, 0x52f9, 0xa1, 0xde, 0xe7, 0x35, 0x4d, 0x2f, 0x0a, 0x8d );
++DEFINE_GUID( IID_IPackageRequest_gps,          0x25198e18, 0xd58c, 0x5ee2, 0x9c, 0x59, 0x62, 0xf3, 0xd4, 0x8d, 0x84, 0x0f );
++DEFINE_GUID( IID_IPackageRequestSize_gps,      0x929c3222, 0x99f2, 0x512b, 0x9a, 0x55, 0xf4, 0x91, 0x3b, 0x1e, 0xf8, 0x7f );
++DEFINE_GUID( IID_IPackagePreviewStatics_gps,   0x1c0e1e17, 0xcb45, 0x568f, 0x96, 0xa9, 0x1a, 0x40, 0x3a, 0xc2, 0xb1, 0xcc );
++DEFINE_GUID( IID_IPackagePreview_gps,          0xf99e1a4a, 0x5416, 0x5636, 0xb6, 0x2f, 0x98, 0x17, 0x3e, 0x97, 0xa8, 0x1d );
++DEFINE_GUID( IID_IPackagePreviewSize_gps,      0xdfbca13d, 0xe4ac, 0x5eca, 0xa7, 0xec, 0x5b, 0xe8, 0x92, 0x60, 0x8c, 0x8c );
++DEFINE_GUID( IID_IPackageInstallationInfo_gps, 0xa07926f8, 0xe675, 0x51e7, 0x84, 0xca, 0xce, 0x0b, 0xd8, 0xd3, 0xc2, 0xf3 );
++DEFINE_GUID( IID_IInstChangedArgs_gps,         0xed49332e, 0x122c, 0x55ba, 0x9e, 0x27, 0x17, 0x61, 0xa9, 0xa0, 0xc0, 0xb7 );
++DEFINE_GUID( IID_IPackageQueueItemArgs_gps,    0xfb6c1626, 0xe830, 0x5f21, 0xa9, 0xfb, 0xed, 0xec, 0x84, 0x13, 0x78, 0x07 );
++DEFINE_GUID( IID_IStorageContentArgs_gps,      0xb99f0ae1, 0x2133, 0x5cbb, 0x86, 0x7a, 0x00, 0xf6, 0x5f, 0xad, 0xc2, 0x20 );
++DEFINE_GUID( IID_IPackage_gps,                 0x91267ef4, 0x4abb, 0x592f, 0xa5, 0x26, 0xea, 0x17, 0x2c, 0x8a, 0xaf, 0x7d );
++DEFINE_GUID( IID_IPackageDetails_gps,          0x1019fe7f, 0x12f3, 0x5d4b, 0xba, 0x14, 0xec, 0x57, 0x20, 0x8e, 0x33, 0x95 );
++DEFINE_GUID( IID_IPackageHeader_gps,           0x7a9c7c3d, 0xbe1f, 0x5d35, 0x83, 0x81, 0xbc, 0xd7, 0xff, 0xb8, 0x07, 0xe2 );
++DEFINE_GUID( IID_IPackageExecutable_gps,       0x009a6551, 0xc0f9, 0x5c0c, 0xba, 0x99, 0x9b, 0x58, 0x27, 0x5c, 0xb9, 0x32 );
++DEFINE_GUID( IID_IStoreProductDetails_gps,     0x92cac4ca, 0x4cef, 0x5585, 0xac, 0xbb, 0x59, 0x7c, 0x52, 0xc4, 0xf3, 0xc9 );
++DEFINE_GUID( IID_IVectorView_PkgExe_gps,       0x552a922d, 0x5260, 0x5f32, 0xac, 0xbc, 0xc5, 0x46, 0x2a, 0x77, 0x1a, 0x05 );
++DEFINE_GUID( IID_IIterable_PkgExe_gps,         0x9c864248, 0x6f49, 0x5260, 0xbb, 0x41, 0xe0, 0xb5, 0xf1, 0xd8, 0xbc, 0x04 );
++DEFINE_GUID( IID_IIterator_PkgExe_gps,         0x392e9ee5, 0x357c, 0x5a27, 0xa2, 0x21, 0xb1, 0xec, 0x65, 0x74, 0x04, 0x36 );
++DEFINE_GUID( IID_IIterable_PkgReq_gps,         0x9660384d, 0xced9, 0x58aa, 0xae, 0x98, 0x4c, 0xe9, 0x1a, 0xe9, 0xa6, 0xbf );
++DEFINE_GUID( IID_IVectorView_PkgFeat_gps,      0xe8024431, 0xb448, 0x5d50, 0xb8, 0xc3, 0x71, 0x1d, 0x18, 0xe7, 0xd8, 0x66 );
++DEFINE_GUID( IID_IIterable_PkgFeat_gps,        0x4d32f49a, 0xd606, 0x51c9, 0xbf, 0x36, 0x2d, 0x76, 0xbb, 0x63, 0xb3, 0xaf );
++DEFINE_GUID( IID_IIterator_PkgFeat_gps,        0xebd85e37, 0x7bd3, 0x51fd, 0x8f, 0xb0, 0xcd, 0xb4, 0x73, 0x36, 0xf9, 0x4d );
++DEFINE_GUID( IID_IVectorView_PkgRec_gps,       0x35e6aa5d, 0x24eb, 0x5f80, 0xa6, 0xb1, 0x75, 0xf6, 0x02, 0xf3, 0xfe, 0xc8 );
++DEFINE_GUID( IID_IIterable_PkgRec_gps,         0x6856e35e, 0xdfaf, 0x5d2a, 0xbb, 0x25, 0x94, 0xe4, 0x34, 0x76, 0x25, 0xa1 );
++DEFINE_GUID( IID_IIterator_PkgRec_gps,         0x10a66354, 0xdf59, 0x5c40, 0xb6, 0x90, 0xe7, 0x45, 0x02, 0xf7, 0xd1, 0xc5 );
++DEFINE_GUID( IID_IVectorView_PkgSpec_gps,      0x3b289596, 0x3c6e, 0x5aa2, 0xa4, 0x12, 0xdc, 0xfa, 0x01, 0x3e, 0x5c, 0x5e );
++DEFINE_GUID( IID_IIterable_PkgSpec_gps,        0x915a098a, 0x14e9, 0x5ae3, 0x9a, 0xa3, 0x88, 0x39, 0x2a, 0x15, 0x23, 0xa1 );
++DEFINE_GUID( IID_IIterator_PkgSpec_gps,        0xc9f7da29, 0x7588, 0x52fd, 0xa1, 0xec, 0x50, 0x73, 0x6b, 0xb9, 0x33, 0xa7 );
++DEFINE_GUID( IID_IVectorView_PkgReg_gps,       0xeb58e31b, 0xdd07, 0x5bfe, 0xb9, 0x82, 0x4b, 0x51, 0xb8, 0xf7, 0xde, 0xa5 );
++DEFINE_GUID( IID_IIterable_PkgReg_gps,         0xfd11af4d, 0xc971, 0x5b92, 0x93, 0x1c, 0x52, 0xb0, 0x12, 0x57, 0x08, 0xb0 );
++DEFINE_GUID( IID_IIterator_PkgReg_gps,         0x445c0e0a, 0x2482, 0x568a, 0x85, 0x85, 0xd1, 0x6d, 0x40, 0x70, 0xdd, 0xc3 );
++DEFINE_GUID( IID_IVectorView_PkgSrc_gps,       0xb980caa7, 0xd382, 0x521e, 0xb7, 0x19, 0x5b, 0xe8, 0xf5, 0x91, 0xa0, 0x7a );
++DEFINE_GUID( IID_IIterable_PkgSrc_gps,         0xf2bbd2f5, 0xcecf, 0x5b8c, 0x91, 0xd7, 0xd3, 0x1b, 0xdb, 0xc3, 0x5e, 0xfc );
++DEFINE_GUID( IID_IIterator_PkgSrc_gps,         0x24991144, 0x0ca1, 0x5775, 0xae, 0x83, 0xc1, 0xf1, 0x91, 0x61, 0xa2, 0x4b );
++
++static void gps_parse_guid(const char *s, GUID *out)
++{
++    unsigned int d1, d2, d3, b[8];
++    int i;
++    memset(out, 0, sizeof(*out));
++    if (!s || !*s) return;
++    if (*s == '{') s++;
++    if (sscanf(s, "%8x-%4x-%4x-%2x%2x-%2x%2x%2x%2x%2x%2x",
++               &d1, &d2, &d3, &b[0], &b[1], &b[2], &b[3], &b[4], &b[5], &b[6], &b[7]) == 11)
++    {
++        out->Data1 = d1;
++        out->Data2 = (WORD)d2;
++        out->Data3 = (WORD)d3;
++        for (i = 0; i < 8; i++) out->Data4[i] = (BYTE)b[i];
++    }
++}
++
++static void gps_format_guid(const GUID *g, char buf[40])
++{
++    snprintf(buf, 40, "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",
++             (unsigned long)g->Data1, g->Data2, g->Data3,
++             g->Data4[0], g->Data4[1], g->Data4[2], g->Data4[3],
++             g->Data4[4], g->Data4[5], g->Data4[6], g->Data4[7]);
++}
++
++/* --- Multi-element IVectorView<HSTRING> + IIterable<HSTRING> + IIterator<HSTRING> --- */
++typedef struct gps_hs_iter_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Current)(void *, HSTRING *);
++    HRESULT (WINAPI *get_HasCurrent)(void *, boolean *);
++    HRESULT (WINAPI *MoveNext)(void *, boolean *);
++    HRESULT (WINAPI *GetMany)(void *, UINT32, HSTRING *, UINT32 *);
++} gps_hs_iter_vtbl;
++
++struct gps_hs_iter { const gps_hs_iter_vtbl *vtbl; LONG ref; HSTRING *items; UINT32 count; UINT32 pos; };
++static HRESULT WINAPI gps_hsi_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_hs_iter *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IIterator_HSTRING_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_hsi_AddRef(void *i) { return InterlockedIncrement(&((struct gps_hs_iter *)i)->ref); }
++static ULONG WINAPI gps_hsi_Release(void *i)
++{
++    struct gps_hs_iter *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r)
++    {
++        UINT32 k;
++        for (k = 0; k < o->count; k++) WindowsDeleteString(o->items[k]);
++        free(o->items);
++        free(o);
++    }
++    return r;
++}
++static HRESULT WINAPI gps_hsi_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Collections.IIterator`1<String>", 50, n); }
++static HRESULT WINAPI gps_hsi_Cur(void *i, HSTRING *v)
++{
++    struct gps_hs_iter *o = i;
++    if (!v) return E_POINTER;
++    if (o->pos >= o->count) { *v = NULL; return E_BOUNDS; }
++    return WindowsDuplicateString(o->items[o->pos], v);
++}
++static HRESULT WINAPI gps_hsi_Has(void *i, boolean *has)
++{
++    struct gps_hs_iter *o = i;
++    if (!has) return E_POINTER;
++    *has = (o->pos < o->count) ? TRUE : FALSE;
++    return S_OK;
++}
++static HRESULT WINAPI gps_hsi_Next(void *i, boolean *has)
++{
++    struct gps_hs_iter *o = i;
++    if (o->pos < o->count) o->pos++;
++    if (has) *has = (o->pos < o->count) ? TRUE : FALSE;
++    return S_OK;
++}
++static HRESULT WINAPI gps_hsi_Many(void *i, UINT32 cap, HSTRING *items, UINT32 *actual)
++{
++    struct gps_hs_iter *o = i;
++    UINT32 n = 0;
++    if (!actual) return E_POINTER;
++    while (n < cap && o->pos < o->count)
++    {
++        WindowsDuplicateString(o->items[o->pos++], &items[n++]);
++    }
++    *actual = n;
++    return S_OK;
++}
++static const gps_hs_iter_vtbl gps_hsi_vtbl =
++{ gps_hsi_QI, gps_hsi_AddRef, gps_hsi_Release, gpsi_GetIids, gps_hsi_GetName, gpsi_GetTrust, gps_hsi_Cur, gps_hsi_Has, gps_hsi_Next, gps_hsi_Many };
++
++typedef struct gps_hs_vv_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *GetAt)(void *, UINT32, HSTRING *);
++    HRESULT (WINAPI *get_Size)(void *, UINT32 *);
++    HRESULT (WINAPI *IndexOf)(void *, HSTRING, UINT32 *, boolean *);
++    HRESULT (WINAPI *GetMany)(void *, UINT32, UINT32, HSTRING *, UINT32 *);
++} gps_hs_vv_vtbl;
++
++struct gps_hs_vv { const gps_hs_vv_vtbl *vv; const gps_guid_itb_vtbl *itb; LONG ref; HSTRING *items; UINT32 count; };
++static inline struct gps_hs_vv *gps_hsvv_from_itb(void *p) { return CONTAINING_RECORD(p, struct gps_hs_vv, itb); }
++static HRESULT WINAPI gps_hsvv_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_hs_vv *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IVectorView_HSTRING_gps))
++    { InterlockedIncrement(&o->ref); *out = &o->vv; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IIterable_HSTRING_gps))
++    { InterlockedIncrement(&o->ref); *out = &o->itb; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_hsvv_AddRef(void *i) { return InterlockedIncrement(&((struct gps_hs_vv *)i)->ref); }
++static ULONG WINAPI gps_hsvv_Release(void *i)
++{
++    struct gps_hs_vv *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r)
++    {
++        UINT32 k;
++        for (k = 0; k < o->count; k++) WindowsDeleteString(o->items[k]);
++        free(o->items);
++        free(o);
++    }
++    return r;
++}
++static HRESULT WINAPI gps_hsvv_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Collections.IVectorView`1<String>", 52, n); }
++static HRESULT WINAPI gps_hsvv_GetAt(void *i, UINT32 idx, HSTRING *v)
++{
++    struct gps_hs_vv *o = i;
++    if (!v) return E_POINTER;
++    if (idx >= o->count) { *v = NULL; return E_BOUNDS; }
++    return WindowsDuplicateString(o->items[idx], v);
++}
++static HRESULT WINAPI gps_hsvv_Size(void *i, UINT32 *sz) { if (!sz) return E_POINTER; *sz = ((struct gps_hs_vv *)i)->count; return S_OK; }
++static HRESULT WINAPI gps_hsvv_IndexOf(void *i, HSTRING v, UINT32 *idx, boolean *found)
++{
++    struct gps_hs_vv *o = i;
++    UINT32 k;
++    INT32 cmp;
++    if (idx) *idx = 0;
++    if (found) *found = FALSE;
++    for (k = 0; k < o->count; k++)
++    {
++        if (SUCCEEDED(WindowsCompareStringOrdinal(o->items[k], v, &cmp)) && cmp == 0)
++        {
++            if (idx) *idx = k;
++            if (found) *found = TRUE;
++            return S_OK;
++        }
++    }
++    return S_OK;
++}
++static HRESULT WINAPI gps_hsvv_Many(void *i, UINT32 start, UINT32 cap, HSTRING *items, UINT32 *actual)
++{
++    struct gps_hs_vv *o = i;
++    UINT32 n = 0;
++    if (!actual) return E_POINTER;
++    while (n < cap && start + n < o->count)
++    {
++        WindowsDuplicateString(o->items[start + n], &items[n]);
++        n++;
++    }
++    *actual = n;
++    return S_OK;
++}
++static const gps_hs_vv_vtbl gps_hsvv_vtbl =
++{ gps_hsvv_QI, gps_hsvv_AddRef, gps_hsvv_Release, gpsi_GetIids, gps_hsvv_GetName, gpsi_GetTrust, gps_hsvv_GetAt, gps_hsvv_Size, gps_hsvv_IndexOf, gps_hsvv_Many };
++static HRESULT WINAPI gps_hsitb_QI(void *i, REFIID iid, void **out) { return gps_hsvv_QI(gps_hsvv_from_itb(i), iid, out); }
++static ULONG WINAPI gps_hsitb_AddRef(void *i) { return gps_hsvv_AddRef(gps_hsvv_from_itb(i)); }
++static ULONG WINAPI gps_hsitb_Release(void *i) { return gps_hsvv_Release(gps_hsvv_from_itb(i)); }
++static HRESULT WINAPI gps_hsitb_First(void *i, void **out)
++{
++    struct gps_hs_vv *o = gps_hsvv_from_itb(i);
++    struct gps_hs_iter *it;
++    UINT32 k;
++    if (!out) return E_POINTER;
++    it = calloc(1, sizeof(*it));
++    if (!it) return E_OUTOFMEMORY;
++    it->vtbl = &gps_hsi_vtbl;
++    it->ref = 1;
++    it->count = o->count;
++    if (o->count)
++    {
++        it->items = calloc(o->count, sizeof(HSTRING));
++        for (k = 0; k < o->count; k++) WindowsDuplicateString(o->items[k], &it->items[k]);
++    }
++    *out = it;
++    return S_OK;
++}
++static const gps_guid_itb_vtbl gps_hsitb_vtbl =
++{ gps_hsitb_QI, gps_hsitb_AddRef, gps_hsitb_Release, gpsi_GetIids, gps_hsvv_GetName, gpsi_GetTrust, gps_hsitb_First };
++
++static HRESULT gps_create_hstring_vv(HSTRING *items, UINT32 count, void **out)
++{
++    struct gps_hs_vv *o;
++    UINT32 k;
++    if (!out) return E_POINTER;
++    if (!count)
++        return gps_create_empty_vv(&IID_IVectorView_HSTRING_gps, &IID_IIterable_HSTRING_gps, &IID_IIterator_HSTRING_gps, out);
++    o = calloc(1, sizeof(*o));
++    if (!o) return E_OUTOFMEMORY;
++    o->vv = &gps_hsvv_vtbl;
++    o->itb = &gps_hsitb_vtbl;
++    o->ref = 1;
++    o->count = count;
++    o->items = calloc(count, sizeof(HSTRING));
++    if (!o->items) { free(o); return E_OUTOFMEMORY; }
++    for (k = 0; k < count; k++) WindowsDuplicateString(items[k], &o->items[k]);
++    *out = &o->vv;
++    return S_OK;
++}
++
++/* --- Completed IAsyncOperation<Guid> --- */
++typedef struct gps_async_guid_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *put_Completed)(void *, IUnknown *);
++    HRESULT (WINAPI *get_Completed)(void *, IUnknown **);
++    HRESULT (WINAPI *GetResults)(void *, GUID *);
++} gps_async_guid_vtbl;
++
++struct gps_async_guid_op
++{
++    const gps_async_guid_vtbl *op_vtbl;
++    const gps_async_info_vtbl *info_vtbl;
++    LONG ref;
++    GUID value;
++    HRESULT hr;
++    IUnknown *handler;
++};
++static inline struct gps_async_guid_op *gpsag_from_info(void *p) { return CONTAINING_RECORD(p, struct gps_async_guid_op, info_vtbl); }
++static HRESULT WINAPI gpsag_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_async_guid_op *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IAsyncOp_Guid_gps))
++    { InterlockedIncrement(&o->ref); *out = &o->op_vtbl; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IAsyncInfo))
++    { InterlockedIncrement(&o->ref); *out = &o->info_vtbl; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gpsag_AddRef(void *i) { return InterlockedIncrement(&((struct gps_async_guid_op *)i)->ref); }
++static ULONG WINAPI gpsag_Release(void *i)
++{
++    struct gps_async_guid_op *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { if (o->handler) IUnknown_Release(o->handler); free(o); }
++    return r;
++}
++static HRESULT WINAPI gpsag_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.IAsyncOperation`1<Guid>", 42, n); }
++static HRESULT WINAPI gpsag_put_Completed(void *i, IUnknown *h)
++{
++    struct gps_async_guid_op *o = i;
++    if (o->handler) IUnknown_Release(o->handler);
++    o->handler = h;
++    if (h)
++    {
++        typedef HRESULT (WINAPI *invoke_fn)(void *, void *, INT32);
++        invoke_fn *vtbl = *(invoke_fn **)h;
++        IUnknown_AddRef(h);
++        vtbl[3](h, &o->op_vtbl, SUCCEEDED(o->hr) ? 1 : 3);
++    }
++    return S_OK;
++}
++static HRESULT WINAPI gpsag_get_Completed(void *i, IUnknown **h)
++{
++    struct gps_async_guid_op *o = i;
++    if (!h) return E_POINTER;
++    *h = o->handler;
++    if (o->handler) IUnknown_AddRef(o->handler);
++    return S_OK;
++}
++static HRESULT WINAPI gpsag_GetResults(void *i, GUID *v)
++{
++    struct gps_async_guid_op *o = i;
++    if (!v) return E_POINTER;
++    *v = o->value;
++    return o->hr;
++}
++static const gps_async_guid_vtbl gpsag_op_vtbl =
++{ gpsag_QI, gpsag_AddRef, gpsag_Release, gpsi_GetIids, gpsag_GetName, gpsi_GetTrust, gpsag_put_Completed, gpsag_get_Completed, gpsag_GetResults };
++
++static HRESULT WINAPI gpsag_info_QI(void *i, REFIID iid, void **out) { return gpsag_QI(gpsag_from_info(i), iid, out); }
++static ULONG WINAPI gpsag_info_AddRef(void *i) { return gpsag_AddRef(gpsag_from_info(i)); }
++static ULONG WINAPI gpsag_info_Release(void *i) { return gpsag_Release(gpsag_from_info(i)); }
++static HRESULT WINAPI gpsag_info_get_Id(void *i, UINT32 *v) { *v = 1; return S_OK; }
++static HRESULT WINAPI gpsag_info_get_Status(void *i, AsyncStatus *v) { *v = SUCCEEDED(gpsag_from_info(i)->hr) ? Completed : Error; return S_OK; }
++static HRESULT WINAPI gpsag_info_get_ErrorCode(void *i, HRESULT *v) { *v = gpsag_from_info(i)->hr; return S_OK; }
++static HRESULT WINAPI gpsag_info_Cancel(void *i) { return S_OK; }
++static HRESULT WINAPI gpsag_info_Close(void *i) { return S_OK; }
++static const gps_async_info_vtbl gpsag_info_vtbl =
++{ gpsag_info_QI, gpsag_info_AddRef, gpsag_info_Release, gpsi_GetIids, gpsag_GetName, gpsi_GetTrust, gpsag_info_get_Id, gpsag_info_get_Status, gpsag_info_get_ErrorCode, gpsag_info_Cancel, gpsag_info_Close };
++
++static HRESULT gps_create_async_guid_op(GUID val, HRESULT hr, void **out)
++{
++    struct gps_async_guid_op *o = calloc(1, sizeof(*o));
++    if (!o) return E_OUTOFMEMORY;
++    o->op_vtbl = &gpsag_op_vtbl;
++    o->info_vtbl = &gpsag_info_vtbl;
++    o->ref = 1;
++    o->value = val;
++    o->hr = hr;
++    *out = &o->op_vtbl;
++    return S_OK;
++}
++
++/* --- Event Handler Registry --- */
++#define GPS_MAX_EV 16
++struct gps_ev_slot { EventRegistrationToken tok; IUnknown *handler; };
++struct gps_ev_list { struct gps_ev_slot slots[GPS_MAX_EV]; };
++
++static CRITICAL_SECTION gps_ev_cs;
++static INIT_ONCE gps_ev_cs_once = INIT_ONCE_STATIC_INIT;
++static struct gps_ev_list gps_ev_inst_changed;
++static struct gps_ev_list gps_ev_queue_changed;
++static struct gps_ev_list gps_ev_item_added;
++static struct gps_ev_list gps_ev_item_removed;
++static struct gps_ev_list gps_ev_storage_changed;
++static LONG gps_poller_running = 0;
++
++static BOOL CALLBACK gps_ev_cs_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx)
++{
++    InitializeCriticalSection(&gps_ev_cs);
++    return TRUE;
++}
++static void gps_ev_lock(void) { InitOnceExecuteOnce(&gps_ev_cs_once, gps_ev_cs_init_cb, NULL, NULL); EnterCriticalSection(&gps_ev_cs); }
++static void gps_ev_unlock(void) { LeaveCriticalSection(&gps_ev_cs); }
++
++static HRESULT gps_ev_add(struct gps_ev_list *list, IUnknown *h, EventRegistrationToken *tok)
++{
++    int i;
++    EventRegistrationToken t;
++    t.value = InterlockedIncrement(&pstat_token_seq);
++    if (tok) *tok = t;
++    if (!h) return S_OK;
++    gps_ev_lock();
++    for (i = 0; i < GPS_MAX_EV; i++)
++    {
++        if (!list->slots[i].handler)
++        {
++            list->slots[i].tok = t;
++            list->slots[i].handler = h;
++            IUnknown_AddRef(h);
++            break;
++        }
++    }
++    gps_ev_unlock();
++    return S_OK;
++}
++
++static HRESULT gps_ev_remove(struct gps_ev_list *list, EventRegistrationToken tok)
++{
++    int i;
++    IUnknown *rel = NULL;
++    gps_ev_lock();
++    for (i = 0; i < GPS_MAX_EV; i++)
++    {
++        if (list->slots[i].handler && list->slots[i].tok.value == tok.value)
++        {
++            rel = list->slots[i].handler;
++            list->slots[i].handler = NULL;
++            list->slots[i].tok.value = 0;
++            break;
++        }
++    }
++    gps_ev_unlock();
++    if (rel) IUnknown_Release(rel);
++    return S_OK;
++}
++
++static void gps_ev_fire(struct gps_ev_list *list, void *args)
++{
++    IUnknown *snap[GPS_MAX_EV];
++    int n = 0, i;
++    gps_ev_lock();
++    for (i = 0; i < GPS_MAX_EV; i++)
++    {
++        if (list->slots[i].handler)
++        {
++            snap[n] = list->slots[i].handler;
++            IUnknown_AddRef(snap[n]);
++            n++;
++        }
++    }
++    gps_ev_unlock();
++    for (i = 0; i < n; i++)
++    {
++        typedef HRESULT (WINAPI *invoke_fn)(void *, IInspectable *, void *);
++        invoke_fn *vtbl = *(invoke_fn **)snap[i];
++        vtbl[3](snap[i], NULL, args);
++        IUnknown_Release(snap[i]);
++    }
++}
++
++/* --- StorageContentChangedEventArgs & PackageQueueItemEventArgs --- */
++typedef struct gps_sc_args_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_DeviceId)(void *, GUID *);
++} gps_sc_args_vtbl;
++struct gps_sc_args { const gps_sc_args_vtbl *vtbl; LONG ref; GUID dev; };
++static HRESULT WINAPI gps_sca_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_sc_args *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IStorageContentArgs_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_sca_AddRef(void *i) { return InterlockedIncrement(&((struct gps_sc_args *)i)->ref); }
++static ULONG WINAPI gps_sca_Release(void *i) { struct gps_sc_args *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) free(o); return r; }
++static HRESULT WINAPI gps_sca_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.StorageContentChangedEventArgs", 62, n); }
++static HRESULT WINAPI gps_sca_Dev(void *i, GUID *g) { *g = ((struct gps_sc_args *)i)->dev; return S_OK; }
++static const gps_sc_args_vtbl gps_sca_vtbl = { gps_sca_QI, gps_sca_AddRef, gps_sca_Release, gpsi_GetIids, gps_sca_GetName, gpsi_GetTrust, gps_sca_Dev };
++
++static void gps_fire_storage_changed(void)
++{
++    struct gps_sc_args *a = calloc(1, sizeof(*a));
++    if (!a) return;
++    a->vtbl = &gps_sca_vtbl; a->ref = 1; a->dev = FAVOR_STORAGE_C_GUID;
++    gps_ev_fire(&gps_ev_storage_changed, a);
++    gps_sca_Release(a);
++}
++
++typedef struct gps_pqi_args_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_PackageInstance)(void *, HSTRING *);
++} gps_pqi_args_vtbl;
++struct gps_pqi_args { const gps_pqi_args_vtbl *vtbl; LONG ref; HSTRING inst; };
++static HRESULT WINAPI gps_pqia_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_pqi_args *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageQueueItemArgs_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_pqia_AddRef(void *i) { return InterlockedIncrement(&((struct gps_pqi_args *)i)->ref); }
++static ULONG WINAPI gps_pqia_Release(void *i)
++{ struct gps_pqi_args *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { WindowsDeleteString(o->inst); free(o); } return r; }
++static HRESULT WINAPI gps_pqia_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageQueueItemEventArgs", 57, n); }
++static HRESULT WINAPI gps_pqia_Inst(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pqi_args *)i)->inst, v); }
++static const gps_pqi_args_vtbl gps_pqia_vtbl = { gps_pqia_QI, gps_pqia_AddRef, gps_pqia_Release, gpsi_GetIids, gps_pqia_GetName, gpsi_GetTrust, gps_pqia_Inst };
++
++/* --- PackageInstallationInfo + InstallationChangedEventArgs --- */
++typedef struct gps_pkg_metric { UINT64 StreamedBytes; UINT64 TotalBytes; } gps_pkg_metric;
++typedef struct gps_pkg_defrag { UINT64 StreamedBytes; UINT64 TotalBytes; INT32 State; UINT32 _pad; } gps_pkg_defrag;
++typedef struct gps_pkg_faststart { INT32 State; UINT32 BufferSeconds; UINT64 MissBytes; UINT32 MissCount; UINT32 MissBytesRecent; UINT32 MissCountRecent; UINT32 _pad; } gps_pkg_faststart;
++typedef struct gps_pkg_progress
++{
++    gps_pkg_metric Package;
++    gps_pkg_metric Install;
++    gps_pkg_metric Launch;
++    gps_pkg_metric Network;
++    gps_pkg_metric OpticalDisc;
++    gps_pkg_defrag Defragment;
++    UINT32 DataRate;
++    UINT32 DiscNumber;
++} gps_pkg_progress;
++
++typedef struct gps_inst_info_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_InstallationId)(void *, GUID *);
++    HRESULT (WINAPI *get_SourceInstanceId)(void *, HSTRING *);
++    HRESULT (WINAPI *get_TargetInstanceId)(void *, HSTRING *);
++    HRESULT (WINAPI *get_StoreId)(void *, HSTRING *);
++    HRESULT (WINAPI *get_BundleStoreId)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Type)(void *, INT32 *);
++    HRESULT (WINAPI *get_State)(void *, INT32 *);
++    HRESULT (WINAPI *get_WaitReason)(void *, INT32 *);
++    HRESULT (WINAPI *get_Sources)(void *, INT32 *);
++    HRESULT (WINAPI *get_FastStart)(void *, gps_pkg_faststart *);
++    HRESULT (WINAPI *get_Launchable)(void *, boolean *);
++    HRESULT (WINAPI *get_LaunchRegionsStreaming)(void *, boolean *);
++    HRESULT (WINAPI *get_EnhancedStreaming)(void *, boolean *);
++    HRESULT (WINAPI *get_Error)(void *, HRESULT *);
++    HRESULT (WINAPI *get_DataRate)(void *, UINT32 *);
++    HRESULT (WINAPI *get_StorageSpaceRequired)(void *, UINT64 *);
++    HRESULT (WINAPI *get_PersistentLocalStorageSize)(void *, UINT64 *);
++    HRESULT (WINAPI *get_PersistentLocalStorageCrdId)(void *, UINT32 *);
++    HRESULT (WINAPI *get_BuildId)(void *, GUID *);
++    HRESULT (WINAPI *get_PlanId)(void *, GUID *);
++    HRESULT (WINAPI *get_Progress)(void *, gps_pkg_progress *);
++    HRESULT (WINAPI *get_AvailableDate)(void *, INT64 *);
++    HRESULT (WINAPI *get_RemediationAction)(void *, INT32 *);
++    HRESULT (WINAPI *get_ExtendedError)(void *, HRESULT *);
++} gps_inst_info_vtbl;
++
++struct gps_inst_info
++{
++    const gps_inst_info_vtbl *vtbl;
++    LONG ref;
++    GUID installation_id;
++    HSTRING instance_id;
++    HSTRING store_id;
++    INT32 state;
++    HRESULT error;
++    UINT64 streamed;
++    UINT64 total;
++    UINT32 data_rate;
++};
++
++static HRESULT WINAPI gps_ii_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_inst_info *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageInstallationInfo_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_ii_AddRef(void *i) { return InterlockedIncrement(&((struct gps_inst_info *)i)->ref); }
++static ULONG WINAPI gps_ii_Release(void *i)
++{
++    struct gps_inst_info *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { WindowsDeleteString(o->instance_id); WindowsDeleteString(o->store_id); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_ii_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageInstallationInfo", 55, n); }
++static HRESULT WINAPI gps_ii_InstId(void *i, GUID *v) { *v = ((struct gps_inst_info *)i)->installation_id; return S_OK; }
++static HRESULT WINAPI gps_ii_SrcId(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_inst_info *)i)->instance_id, v); }
++static HRESULT WINAPI gps_ii_TgtId(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_inst_info *)i)->instance_id, v); }
++static HRESULT WINAPI gps_ii_StoreId(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_inst_info *)i)->store_id, v); }
++static HRESULT WINAPI gps_ii_BundleId(void *i, HSTRING *v) { *v = NULL; return S_OK; }
++static HRESULT WINAPI gps_ii_Type(void *i, INT32 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_ii_State(void *i, INT32 *v) { *v = ((struct gps_inst_info *)i)->state; return S_OK; }
++static HRESULT WINAPI gps_ii_Wait(void *i, INT32 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_ii_Sources(void *i, INT32 *v) { *v = 2; return S_OK; } /* Network */
++static HRESULT WINAPI gps_ii_FastStart(void *i, gps_pkg_faststart *v) { memset(v, 0, sizeof(*v)); return S_OK; }
++static HRESULT WINAPI gps_ii_Launchable(void *i, boolean *v) { INT32 st = ((struct gps_inst_info *)i)->state; *v = (st == 3 || st == 7) ? TRUE : FALSE; return S_OK; }
++static HRESULT WINAPI gps_ii_LaunchReg(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_ii_Enhanced(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_ii_Error(void *i, HRESULT *v) { *v = ((struct gps_inst_info *)i)->error; return S_OK; }
++static HRESULT WINAPI gps_ii_Rate(void *i, UINT32 *v) { *v = ((struct gps_inst_info *)i)->data_rate; return S_OK; }
++static HRESULT WINAPI gps_ii_Space(void *i, UINT64 *v) { *v = ((struct gps_inst_info *)i)->total; return S_OK; }
++static HRESULT WINAPI gps_ii_PlsSize(void *i, UINT64 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_ii_PlsCrd(void *i, UINT32 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_ii_BuildId(void *i, GUID *v) { memset(v, 0, sizeof(*v)); return S_OK; }
++static HRESULT WINAPI gps_ii_PlanId(void *i, GUID *v) { memset(v, 0, sizeof(*v)); return S_OK; }
++static HRESULT WINAPI gps_ii_Progress(void *i, gps_pkg_progress *v)
++{
++    struct gps_inst_info *o = i;
++    memset(v, 0, sizeof(*v));
++    v->Package.StreamedBytes = o->streamed;
++    v->Package.TotalBytes = o->total;
++    v->Install.StreamedBytes = o->streamed;
++    v->Install.TotalBytes = o->total;
++    v->Network.StreamedBytes = o->streamed;
++    v->Network.TotalBytes = o->total;
++    v->DataRate = o->data_rate;
++    return S_OK;
++}
++static HRESULT WINAPI gps_ii_AvailDate(void *i, INT64 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_ii_Remed(void *i, INT32 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_ii_ExtErr(void *i, HRESULT *v) { *v = ((struct gps_inst_info *)i)->error; return S_OK; }
++static const gps_inst_info_vtbl gps_ii_vtbl =
++{
++    gps_ii_QI, gps_ii_AddRef, gps_ii_Release, gpsi_GetIids, gps_ii_GetName, gpsi_GetTrust,
++    gps_ii_InstId, gps_ii_SrcId, gps_ii_TgtId, gps_ii_StoreId, gps_ii_BundleId,
++    gps_ii_Type, gps_ii_State, gps_ii_Wait, gps_ii_Sources, gps_ii_FastStart,
++    gps_ii_Launchable, gps_ii_LaunchReg, gps_ii_Enhanced, gps_ii_Error, gps_ii_Rate,
++    gps_ii_Space, gps_ii_PlsSize, gps_ii_PlsCrd, gps_ii_BuildId, gps_ii_PlanId,
++    gps_ii_Progress, gps_ii_AvailDate, gps_ii_Remed, gps_ii_ExtErr
++};
++
++typedef struct gps_ic_args_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_InstallationInfo)(void *, void **);
++} gps_ic_args_vtbl;
++struct gps_ic_args { const gps_ic_args_vtbl *vtbl; LONG ref; struct gps_inst_info *info; };
++static HRESULT WINAPI gps_ica_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_ic_args *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IInstChangedArgs_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_ica_AddRef(void *i) { return InterlockedIncrement(&((struct gps_ic_args *)i)->ref); }
++static ULONG WINAPI gps_ica_Release(void *i)
++{
++    struct gps_ic_args *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { if (o->info) gps_ii_Release(o->info); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_ica_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.InstallationChangedEventArgs", 60, n); }
++static HRESULT WINAPI gps_ica_Info(void *i, void **out)
++{
++    struct gps_ic_args *o = i;
++    if (!out) return E_POINTER;
++    *out = o->info;
++    if (o->info) gps_ii_AddRef(o->info);
++    return S_OK;
++}
++static const gps_ic_args_vtbl gps_ica_vtbl = { gps_ica_QI, gps_ica_AddRef, gps_ica_Release, gpsi_GetIids, gps_ica_GetName, gpsi_GetTrust, gps_ica_Info };
++
++static struct gps_inst_info *gps_parse_inst_item_xml(const char *blk)
++{
++    struct gps_inst_info *o = calloc(1, sizeof(*o));
++    char *s;
++    if (!o) return NULL;
++    o->vtbl = &gps_ii_vtbl;
++    o->ref = 1;
++    if ((s = appm_xml_tag(blk, "InstallationId"))) { gps_parse_guid(s, &o->installation_id); free(s); }
++    if ((s = appm_xml_tag(blk, "InstanceId"))) { appm_utf8_to_hstring(s, &o->instance_id); free(s); }
++    if ((s = appm_xml_tag(blk, "StoreId"))) { appm_utf8_to_hstring(s, &o->store_id); free(s); }
++    if ((s = appm_xml_tag(blk, "State"))) { o->state = atoi(s); free(s); }
++    if ((s = appm_xml_tag(blk, "Error"))) { o->error = (HRESULT)strtol(s, NULL, 10); free(s); }
++    if ((s = appm_xml_tag(blk, "StreamedBytes"))) { o->streamed = strtoull(s, NULL, 10); free(s); }
++    if ((s = appm_xml_tag(blk, "TotalBytes"))) { o->total = strtoull(s, NULL, 10); free(s); }
++    if ((s = appm_xml_tag(blk, "DataRate"))) { o->data_rate = (UINT32)strtoul(s, NULL, 10); free(s); }
++    return o;
++}
++
++static DWORD WINAPI gps_queue_poller_thread(void *arg)
++{
++    for (;;)
++    {
++        char *resp = NULL;
++        const char *p;
++        BOOL any_active = FALSE;
++        BOOL any_completed = FALSE;
++
++        Sleep(1500);
++        if (FAILED(appm_xodus_request(17, "<GameQueueStatusRequest/>", &resp)) || !resp)
++        {
++            free(resp);
++            break;
++        }
++        p = resp;
++        while ((p = strstr(p, "<Item>")) != NULL)
++        {
++            const char *end = strstr(p, "</Item>");
++            size_t len;
++            char *blk;
++            struct gps_inst_info *info;
++            if (!end) break;
++            len = (size_t)(end - p) + 7;
++            blk = malloc(len + 1);
++            if (blk)
++            {
++                memcpy(blk, p, len);
++                blk[len] = 0;
++                info = gps_parse_inst_item_xml(blk);
++                free(blk);
++                if (info)
++                {
++                    struct gps_ic_args *ica = calloc(1, sizeof(*ica));
++                    if (info->state == 1 || info->state == 2 || info->state == 6) any_active = TRUE;
++                    if (info->state == 3) any_completed = TRUE;
++                    if (ica)
++                    {
++                        ica->vtbl = &gps_ica_vtbl; ica->ref = 1; ica->info = info; gps_ii_AddRef(info);
++                        gps_ev_fire(&gps_ev_inst_changed, ica);
++                        gps_ica_Release(ica);
++                    }
++                    if (info->state == 3 || info->state == 4 || info->state == 5)
++                    {
++                        struct gps_pqi_args *rem = calloc(1, sizeof(*rem));
++                        if (rem)
++                        {
++                            rem->vtbl = &gps_pqia_vtbl; rem->ref = 1;
++                            WindowsDuplicateString(info->instance_id, &rem->inst);
++                            gps_ev_fire(&gps_ev_item_removed, rem);
++                            gps_pqia_Release(rem);
++                        }
++                    }
++                    gps_ii_Release(info);
++                }
++            }
++            p = end + 7;
++        }
++        free(resp);
++        gps_ev_fire(&gps_ev_queue_changed, NULL);
++        if (any_completed) gps_fire_storage_changed();
++        if (!any_active) break;
++    }
++    InterlockedExchange(&gps_poller_running, 0);
++    return 0;
++}
++
++static void gps_ensure_poller(void)
++{
++    if (InterlockedCompareExchange(&gps_poller_running, 1, 0) == 0)
++    {
++        HANDLE th = CreateThread(NULL, 0, gps_queue_poller_thread, NULL, 0, NULL);
++        if (th) CloseHandle(th);
++        else InterlockedExchange(&gps_poller_running, 0);
++    }
++}
++
++/* --- StoreProductDetails & Store implementation --- */
++typedef struct gps_spd_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_ContentId)(void *, GUID *);
++    HRESULT (WINAPI *get_FamilyName)(void *, HSTRING *);
++    HRESULT (WINAPI *get_StoreId)(void *, HSTRING *);
++    HRESULT (WINAPI *get_TotalSize)(void *, UINT64 *);
++    HRESULT (WINAPI *get_Type)(void *, INT32 *);
++    HRESULT (WINAPI *get_RequiresSystemDrive)(void *, boolean *);
++    HRESULT (WINAPI *get_IsUwp)(void *, boolean *);
++} gps_spd_vtbl;
++
++struct gps_spd_obj
++{
++    const gps_spd_vtbl *vtbl;
++    LONG ref;
++    GUID content_id;
++    HSTRING family_name;
++    HSTRING store_id;
++    UINT64 total_size;
++    INT32 prod_type;
++    boolean is_uwp;
++};
++static HRESULT WINAPI gps_spd_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_spd_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IStoreProductDetails_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_spd_AddRef(void *i) { return InterlockedIncrement(&((struct gps_spd_obj *)i)->ref); }
++static ULONG WINAPI gps_spd_Release(void *i)
++{
++    struct gps_spd_obj *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { WindowsDeleteString(o->family_name); WindowsDeleteString(o->store_id); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_spd_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.StoreProductDetails", 51, n); }
++static HRESULT WINAPI gps_spd_Cid(void *i, GUID *v) { *v = ((struct gps_spd_obj *)i)->content_id; return S_OK; }
++static HRESULT WINAPI gps_spd_Fam(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_spd_obj *)i)->family_name, v); }
++static HRESULT WINAPI gps_spd_Sid(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_spd_obj *)i)->store_id, v); }
++static HRESULT WINAPI gps_spd_Sz(void *i, UINT64 *v) { *v = ((struct gps_spd_obj *)i)->total_size; return S_OK; }
++static HRESULT WINAPI gps_spd_Type(void *i, INT32 *v) { *v = ((struct gps_spd_obj *)i)->prod_type; return S_OK; }
++static HRESULT WINAPI gps_spd_ReqSys(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_spd_Uwp(void *i, boolean *v) { *v = ((struct gps_spd_obj *)i)->is_uwp; return S_OK; }
++static const gps_spd_vtbl gps_spd_v =
++{ gps_spd_QI, gps_spd_AddRef, gps_spd_Release, gpsi_GetIids, gps_spd_GetName, gpsi_GetTrust, gps_spd_Cid, gps_spd_Fam, gps_spd_Sid, gps_spd_Sz, gps_spd_Type, gps_spd_ReqSys, gps_spd_Uwp };
++
++static char *gps_query_store_xml(HSTRING pid)
++{
++    char *u = appm_hstring_to_utf8(pid), *esc, *req, *resp = NULL;
++    size_t rlen;
++    esc = appm_xml_escape(u);
++    rlen = strlen(esc) + 80;
++    req = malloc(rlen);
++    if (req)
++    {
++        snprintf(req, rlen, "<StoreProductQueryRequest><StoreId>%s</StoreId></StoreProductQueryRequest>", esc);
++        appm_xodus_request(25, req, &resp);
++        free(req);
++    }
++    free(esc); free(u);
++    return resp;
++}
++
++static HRESULT WINAPI gpsstore_EnumBundle(void *i, HSTRING pid, void **res)
++{
++    char *resp = gps_query_store_xml(pid), *children, *tok, *save;
++    HSTRING items[32];
++    UINT32 count = 0, k;
++    HRESULT hr;
++    if (resp && (children = appm_xml_tag(resp, "BundleChildren")))
++    {
++        tok = children;
++        while (*tok && count < 32)
++        {
++            save = strchr(tok, ',');
++            if (save) *save = 0;
++            if (*tok) appm_utf8_to_hstring(tok, &items[count++]);
++            if (!save) break;
++            tok = save + 1;
++        }
++        free(children);
++    }
++    free(resp);
++    hr = gps_create_hstring_vv(items, count, res);
++    for (k = 0; k < count; k++) WindowsDeleteString(items[k]);
++    return hr;
++}
++
++static HRESULT WINAPI gpsstore_QueryDet(void *i, HSTRING pid, void **out)
++{
++    char *resp, *s;
++    struct gps_spd_obj *o;
++    if (!out) return E_POINTER;
++    *out = NULL;
++    resp = gps_query_store_xml(pid);
++    if (!resp) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    o = calloc(1, sizeof(*o));
++    if (!o) { free(resp); return E_OUTOFMEMORY; }
++    o->vtbl = &gps_spd_v; o->ref = 1;
++    if ((s = appm_xml_tag(resp, "ContentId"))) { gps_parse_guid(s, &o->content_id); free(s); }
++    if ((s = appm_xml_tag(resp, "FamilyName"))) { appm_utf8_to_hstring(s, &o->family_name); free(s); }
++    if ((s = appm_xml_tag(resp, "StoreId"))) { appm_utf8_to_hstring(s, &o->store_id); free(s); }
++    else WindowsDuplicateString(pid, &o->store_id);
++    if ((s = appm_xml_tag(resp, "TotalSize"))) { o->total_size = strtoull(s, NULL, 10); free(s); }
++    if ((s = appm_xml_tag(resp, "ProductType"))) { o->prod_type = atoi(s); free(s); }
++    if ((s = appm_xml_tag(resp, "IsUwp"))) { o->is_uwp = (!strcmp(s, "true")) ? TRUE : FALSE; free(s); }
++    free(resp);
++    *out = o;
++    return S_OK;
++}
++
++static HRESULT WINAPI gpsstore_QueryType(void *i, HSTRING pid, INT32 *out)
++{
++    char *resp = gps_query_store_xml(pid), *s;
++    if (out) *out = 0;
++    if (resp && (s = appm_xml_tag(resp, "ProductType"))) { if (out) *out = atoi(s); free(s); }
++    free(resp);
++    return S_OK;
++}
++
++/* --- 10. Microsoft.GamePlatform.Services.PackageRequest --- */
++typedef struct gps_prs_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_IsUpgrade)(void *, boolean *);
++    HRESULT (WINAPI *get_TotalSize)(void *, UINT64 *);
++    HRESULT (WINAPI *get_DownloadSize)(void *, UINT64 *);
++    HRESULT (WINAPI *get_FreeSpaceRequired)(void *, UINT64 *);
++} gps_prs_vtbl;
++struct gps_prs_obj { const gps_prs_vtbl *vtbl; LONG ref; UINT64 total; };
++static HRESULT WINAPI gps_prs_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_prs_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageRequestSize_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_prs_AddRef(void *i) { return InterlockedIncrement(&((struct gps_prs_obj *)i)->ref); }
++static ULONG WINAPI gps_prs_Release(void *i) { struct gps_prs_obj *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) free(o); return r; }
++static HRESULT WINAPI gps_prs_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageRequestSize", 50, n); }
++static HRESULT WINAPI gps_prs_Upg(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_prs_Total(void *i, UINT64 *v) { *v = ((struct gps_prs_obj *)i)->total; return S_OK; }
++static HRESULT WINAPI gps_prs_Dl(void *i, UINT64 *v) { *v = ((struct gps_prs_obj *)i)->total; return S_OK; }
++static HRESULT WINAPI gps_prs_Free(void *i, UINT64 *v) { *v = ((struct gps_prs_obj *)i)->total; return S_OK; }
++static const gps_prs_vtbl gps_prs_v =
++{ gps_prs_QI, gps_prs_AddRef, gps_prs_Release, gpsi_GetIids, gps_prs_GetName, gpsi_GetTrust, gps_prs_Upg, gps_prs_Total, gps_prs_Dl, gps_prs_Free };
++
++typedef struct gps_preq_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Destination)(void *, HSTRING *);
++    HRESULT (WINAPI *put_Destination)(void *, HSTRING);
++    HRESULT (WINAPI *get_DestinationName)(void *, HSTRING *);
++    HRESULT (WINAPI *put_DestinationName)(void *, HSTRING);
++    HRESULT (WINAPI *get_Alias)(void *, HSTRING *);
++    HRESULT (WINAPI *put_Alias)(void *, HSTRING);
++    HRESULT (WINAPI *get_Metadata)(void *, void **);
++    HRESULT (WINAPI *put_Metadata)(void *, void *);
++    HRESULT (WINAPI *get_Options)(void *, UINT32 *);
++    HRESULT (WINAPI *put_Options)(void *, UINT32);
++    HRESULT (WINAPI *get_Type)(void *, INT32 *);
++    HRESULT (WINAPI *put_Type)(void *, INT32);
++    HRESULT (WINAPI *get_Sources)(void *, void **);
++    HRESULT (WINAPI *get_Specifiers)(void *, void **);
++    HRESULT (WINAPI *ConfigureFeatures)(void *, void *);
++    HRESULT (WINAPI *QuerySize)(void *, void **);
++} gps_preq_vtbl;
++
++struct gps_preq_obj
++{
++    const gps_preq_vtbl *vtbl;
++    LONG ref;
++    HSTRING store_id;
++    HSTRING source;
++    INT32 source_type;
++    HSTRING dest;
++    HSTRING dest_name;
++    HSTRING alias;
++    IUnknown *metadata;
++    UINT32 options;
++    INT32 req_type;
++    GUID target_dev;
++};
++static HRESULT WINAPI gps_preq_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_preq_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageRequest_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_preq_AddRef(void *i) { return InterlockedIncrement(&((struct gps_preq_obj *)i)->ref); }
++static ULONG WINAPI gps_preq_Release(void *i)
++{
++    struct gps_preq_obj *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r)
++    {
++        WindowsDeleteString(o->store_id); WindowsDeleteString(o->source);
++        WindowsDeleteString(o->dest); WindowsDeleteString(o->dest_name); WindowsDeleteString(o->alias);
++        if (o->metadata) IUnknown_Release(o->metadata);
++        free(o);
++    }
++    return r;
++}
++static HRESULT WINAPI gps_preq_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageRequest", 46, n); }
++static HRESULT WINAPI gps_preq_get_Dest(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_preq_obj *)i)->dest, v); }
++static HRESULT WINAPI gps_preq_put_Dest(void *i, HSTRING v) { struct gps_preq_obj *o = i; WindowsDeleteString(o->dest); return WindowsDuplicateString(v, &o->dest); }
++static HRESULT WINAPI gps_preq_get_DName(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_preq_obj *)i)->dest_name, v); }
++static HRESULT WINAPI gps_preq_put_DName(void *i, HSTRING v) { struct gps_preq_obj *o = i; WindowsDeleteString(o->dest_name); return WindowsDuplicateString(v, &o->dest_name); }
++static HRESULT WINAPI gps_preq_get_Alias(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_preq_obj *)i)->alias, v); }
++static HRESULT WINAPI gps_preq_put_Alias(void *i, HSTRING v) { struct gps_preq_obj *o = i; WindowsDeleteString(o->alias); return WindowsDuplicateString(v, &o->alias); }
++static HRESULT WINAPI gps_preq_get_Meta(void *i, void **v) { struct gps_preq_obj *o = i; *v = o->metadata; if (o->metadata) IUnknown_AddRef(o->metadata); return S_OK; }
++static HRESULT WINAPI gps_preq_put_Meta(void *i, void *v) { struct gps_preq_obj *o = i; if (o->metadata) IUnknown_Release(o->metadata); o->metadata = v; if (v) IUnknown_AddRef(o->metadata); return S_OK; }
++static HRESULT WINAPI gps_preq_get_Opts(void *i, UINT32 *v) { *v = ((struct gps_preq_obj *)i)->options; return S_OK; }
++static HRESULT WINAPI gps_preq_put_Opts(void *i, UINT32 v) { ((struct gps_preq_obj *)i)->options = v; return S_OK; }
++static HRESULT WINAPI gps_preq_get_Type(void *i, INT32 *v) { *v = ((struct gps_preq_obj *)i)->req_type; return S_OK; }
++static HRESULT WINAPI gps_preq_put_Type(void *i, INT32 v) { ((struct gps_preq_obj *)i)->req_type = v; return S_OK; }
++static HRESULT WINAPI gps_preq_get_Srcs(void *i, void **v) { return gps_create_empty_vv(&IID_IVectorView_PkgSrc_gps, &IID_IIterable_PkgSrc_gps, &IID_IIterator_PkgSrc_gps, v); }
++static HRESULT WINAPI gps_preq_get_Specs(void *i, void **v) { return gps_create_empty_vv(&IID_IVectorView_PkgSpec_gps, &IID_IIterable_PkgSpec_gps, &IID_IIterator_PkgSpec_gps, v); }
++static HRESULT WINAPI gps_preq_CfgFeat(void *i, void *f) { return S_OK; }
++static HRESULT WINAPI gps_preq_QuerySz(void *i, void **out)
++{
++    struct gps_preq_obj *o = i;
++    struct gps_prs_obj *sz = calloc(1, sizeof(*sz));
++    char *resp, *s;
++    if (!sz) return E_OUTOFMEMORY;
++    sz->vtbl = &gps_prs_v; sz->ref = 1; sz->total = 1024ULL * 1024 * 1024;
++    resp = gps_query_store_xml(o->store_id ? o->store_id : o->source);
++    if (resp && (s = appm_xml_tag(resp, "TotalSize")))
++    {
++        UINT64 v = strtoull(s, NULL, 10);
++        if (v > 0) sz->total = v;
++        free(s);
++    }
++    free(resp);
++    *out = sz;
++    return S_OK;
++}
++static const gps_preq_vtbl gps_preq_v =
++{
++    gps_preq_QI, gps_preq_AddRef, gps_preq_Release, gpsi_GetIids, gps_preq_GetName, gpsi_GetTrust,
++    gps_preq_get_Dest, gps_preq_put_Dest, gps_preq_get_DName, gps_preq_put_DName,
++    gps_preq_get_Alias, gps_preq_put_Alias, gps_preq_get_Meta, gps_preq_put_Meta,
++    gps_preq_get_Opts, gps_preq_put_Opts, gps_preq_get_Type, gps_preq_put_Type,
++    gps_preq_get_Srcs, gps_preq_get_Specs, gps_preq_CfgFeat, gps_preq_QuerySz
++};
++
++typedef struct gps_preq_statics_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *CreateForSource)(void *, HSTRING, INT32, void **);
++    HRESULT (WINAPI *CreateForSourceDevice)(void *, HSTRING, INT32, GUID, void **);
++    HRESULT (WINAPI *CreateForStoreId)(void *, HSTRING, HSTRING, HSTRING, void **);
++    HRESULT (WINAPI *CreateForStoreIdDevice)(void *, HSTRING, HSTRING, HSTRING, GUID, void **);
++    HRESULT (WINAPI *CreateForPackage)(void *, HSTRING, void **);
++} gps_preq_statics_vtbl;
++
++struct gps_preq_factory_obj { IActivationFactory af; const gps_preq_statics_vtbl *stat; };
++static HRESULT WINAPI gpspreq_af_QI(IActivationFactory *i, REFIID iid, void **out);
++static HRESULT WINAPI gpspreq_s_QI(void *i, REFIID iid, void **out);
++static HRESULT WINAPI gpspreq_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageRequest", 46, n); }
++static HRESULT gps_make_preq(HSTRING store_id, HSTRING source, INT32 st, GUID dev, void **out)
++{
++    struct gps_preq_obj *o;
++    if (!out) return E_POINTER;
++    o = calloc(1, sizeof(*o));
++    if (!o) return E_OUTOFMEMORY;
++    o->vtbl = &gps_preq_v; o->ref = 1; o->source_type = st; o->target_dev = dev;
++    if (store_id) WindowsDuplicateString(store_id, &o->store_id);
++    if (source) WindowsDuplicateString(source, &o->source);
++    WindowsCreateString(L"C:\\XboxGames", 12, &o->dest);
++    *out = o;
++    return S_OK;
++}
++static HRESULT WINAPI gpspreq_CrtSrc(void *i, HSTRING src, INT32 st, void **out)
++{ return gps_make_preq(st == 1 ? src : NULL, src, st, FAVOR_STORAGE_C_GUID, out); }
++static HRESULT WINAPI gpspreq_CrtSrcDev(void *i, HSTRING src, INT32 st, GUID dev, void **out)
++{ return gps_make_preq(st == 1 ? src : NULL, src, st, dev, out); }
++static HRESULT WINAPI gpspreq_CrtStore(void *i, HSTRING sid, HSTRING sku, HSTRING avail, void **out)
++{ return gps_make_preq(sid, sid, 1, FAVOR_STORAGE_C_GUID, out); }
++static HRESULT WINAPI gpspreq_CrtStoreDev(void *i, HSTRING sid, HSTRING sku, HSTRING avail, GUID dev, void **out)
++{ return gps_make_preq(sid, sid, 1, dev, out); }
++static HRESULT WINAPI gpspreq_CrtPkg(void *i, HSTRING pkg, void **out)
++{ return gps_make_preq(NULL, pkg, 0, FAVOR_STORAGE_C_GUID, out); }
++static const IActivationFactoryVtbl gpspreq_af_vtbl =
++{ gpspreq_af_QI, pstat_af_AddRef, pstat_af_Release, pstat_af_GetIids, (void *)gpspreq_GetName, pstat_af_GetTrust, pstat_af_Activate };
++static const gps_preq_statics_vtbl gpspreq_s_vtbl =
++{
++    gpspreq_s_QI, (void *)pstat_af_AddRef, (void *)pstat_af_Release, gpsi_GetIids, gpspreq_GetName, gpsi_GetTrust,
++    gpspreq_CrtSrc, gpspreq_CrtSrcDev, gpspreq_CrtStore, gpspreq_CrtStoreDev, gpspreq_CrtPkg
++};
++static struct gps_preq_factory_obj gps_preq_factory = { { &gpspreq_af_vtbl }, &gpspreq_s_vtbl };
++static HRESULT WINAPI gpspreq_af_QI(IActivationFactory *i, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
++    { *out = &gps_preq_factory.af; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IPackageRequestStatics_gps))
++    { *out = &gps_preq_factory.stat; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static HRESULT WINAPI gpspreq_s_QI(void *i, REFIID iid, void **out) { return gpspreq_af_QI(&gps_preq_factory.af, iid, out); }
++
++/* --- 11. Microsoft.GamePlatform.Services.PackagePreview --- */
++typedef struct gps_pps_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_TotalSize)(void *, UINT64 *);
++    HRESULT (WINAPI *get_DownloadSize)(void *, UINT64 *);
++    HRESULT (WINAPI *get_StorageSpaceChange)(void *, INT64 *);
++} gps_pps_vtbl;
++struct gps_pps_obj { const gps_pps_vtbl *vtbl; LONG ref; UINT64 total; };
++static HRESULT WINAPI gps_pps_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_pps_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackagePreviewSize_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_pps_AddRef(void *i) { return InterlockedIncrement(&((struct gps_pps_obj *)i)->ref); }
++static ULONG WINAPI gps_pps_Release(void *i) { struct gps_pps_obj *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) free(o); return r; }
++static HRESULT WINAPI gps_pps_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackagePreviewSize", 50, n); }
++static HRESULT WINAPI gps_pps_Total(void *i, UINT64 *v) { *v = ((struct gps_pps_obj *)i)->total; return S_OK; }
++static HRESULT WINAPI gps_pps_Dl(void *i, UINT64 *v) { *v = ((struct gps_pps_obj *)i)->total; return S_OK; }
++static HRESULT WINAPI gps_pps_Chg(void *i, INT64 *v) { *v = (INT64)((struct gps_pps_obj *)i)->total; return S_OK; }
++static const gps_pps_vtbl gps_pps_v =
++{ gps_pps_QI, gps_pps_AddRef, gps_pps_Release, gpsi_GetIids, gps_pps_GetName, gpsi_GetTrust, gps_pps_Total, gps_pps_Dl, gps_pps_Chg };
++
++typedef struct gps_pprev_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Specifiers)(void *, void **);
++    HRESULT (WINAPI *QuerySize)(void *, void **);
++    HRESULT (WINAPI *QueryFeatureSizes)(void *, void **);
++    HRESULT (WINAPI *ConfigureFeatures)(void *, void *);
++} gps_pprev_vtbl;
++struct gps_pprev_obj { const gps_pprev_vtbl *vtbl; LONG ref; HSTRING src; };
++static HRESULT WINAPI gps_pprev_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_pprev_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackagePreview_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_pprev_AddRef(void *i) { return InterlockedIncrement(&((struct gps_pprev_obj *)i)->ref); }
++static ULONG WINAPI gps_pprev_Release(void *i)
++{ struct gps_pprev_obj *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { WindowsDeleteString(o->src); free(o); } return r; }
++static HRESULT WINAPI gps_pprev_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackagePreview", 46, n); }
++static HRESULT WINAPI gps_pprev_Specs(void *i, void **v) { return gps_create_empty_vv(&IID_IVectorView_PkgSpec_gps, &IID_IIterable_PkgSpec_gps, &IID_IIterator_PkgSpec_gps, v); }
++static HRESULT WINAPI gps_pprev_QuerySz(void *i, void **out)
++{
++    struct gps_pprev_obj *o = i;
++    struct gps_pps_obj *sz = calloc(1, sizeof(*sz));
++    char *resp, *s;
++    if (!sz) return E_OUTOFMEMORY;
++    sz->vtbl = &gps_pps_v; sz->ref = 1; sz->total = 1024ULL * 1024 * 1024;
++    resp = gps_query_store_xml(o->src);
++    if (resp && (s = appm_xml_tag(resp, "TotalSize"))) { UINT64 v = strtoull(s, NULL, 10); if (v > 0) sz->total = v; free(s); }
++    free(resp);
++    *out = sz;
++    return S_OK;
++}
++static HRESULT WINAPI gps_pprev_FeatSz(void *i, void **v) { return gps_create_empty_vv(&IID_IVectorView_PkgFeat_gps, &IID_IIterable_PkgFeat_gps, &IID_IIterator_PkgFeat_gps, v); }
++static HRESULT WINAPI gps_pprev_Cfg(void *i, void *f) { return S_OK; }
++static const gps_pprev_vtbl gps_pprev_v =
++{ gps_pprev_QI, gps_pprev_AddRef, gps_pprev_Release, gpsi_GetIids, gps_pprev_GetName, gpsi_GetTrust, gps_pprev_Specs, gps_pprev_QuerySz, gps_pprev_FeatSz, gps_pprev_Cfg };
++
++typedef struct gps_pprev_statics_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *Create)(void *, HSTRING, INT32, void **);
++} gps_pprev_statics_vtbl;
++struct gps_pprev_factory_obj { IActivationFactory af; const gps_pprev_statics_vtbl *stat; };
++static HRESULT WINAPI gpspprev_af_QI(IActivationFactory *i, REFIID iid, void **out);
++static HRESULT WINAPI gpspprev_s_QI(void *i, REFIID iid, void **out);
++static HRESULT WINAPI gpspprev_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackagePreview", 46, n); }
++static HRESULT WINAPI gpspprev_Create(void *i, HSTRING src, INT32 st, void **out)
++{
++    struct gps_pprev_obj *o = calloc(1, sizeof(*o));
++    if (!o) return E_OUTOFMEMORY;
++    o->vtbl = &gps_pprev_v; o->ref = 1;
++    WindowsDuplicateString(src, &o->src);
++    *out = o;
++    return S_OK;
++}
++static const IActivationFactoryVtbl gpspprev_af_vtbl =
++{ gpspprev_af_QI, pstat_af_AddRef, pstat_af_Release, pstat_af_GetIids, (void *)gpspprev_GetName, pstat_af_GetTrust, pstat_af_Activate };
++static const gps_pprev_statics_vtbl gpspprev_s_vtbl =
++{ gpspprev_s_QI, (void *)pstat_af_AddRef, (void *)pstat_af_Release, gpsi_GetIids, gpspprev_GetName, gpsi_GetTrust, gpspprev_Create };
++static struct gps_pprev_factory_obj gps_pprev_factory = { { &gpspprev_af_vtbl }, &gpspprev_s_vtbl };
++static HRESULT WINAPI gpspprev_af_QI(IActivationFactory *i, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
++    { *out = &gps_pprev_factory.af; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IPackagePreviewStatics_gps))
++    { *out = &gps_pprev_factory.stat; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static HRESULT WINAPI gpspprev_s_QI(void *i, REFIID iid, void **out) { return gpspprev_af_QI(&gps_pprev_factory.af, iid, out); }
++
++/* --- PackageQueue implementations --- */
++static HRESULT gps_submit_single_req(struct gps_preq_obj *req, GUID *out_id)
++{
++    char *sid = appm_hstring_to_utf8(req->store_id ? req->store_id : req->source);
++    char *esc = appm_xml_escape(sid);
++    char *xml, *resp = NULL, *s;
++    size_t xlen = strlen(esc) + 128;
++    HRESULT hr = E_FAIL;
++
++    memset(out_id, 0, sizeof(*out_id));
++    xml = malloc(xlen);
++    if (xml)
++    {
++        if (req->source_type == 3) /* ContentId */
++            snprintf(xml, xlen, "<GameInstallRequest><ContentId>%s</ContentId></GameInstallRequest>", esc);
++        else
++            snprintf(xml, xlen, "<GameInstallRequest><StoreId>%s</StoreId></GameInstallRequest>", esc);
++        if (SUCCEEDED(appm_xodus_request(15, xml, &resp)) && resp)
++        {
++            if ((s = appm_xml_tag(resp, "InstallationId"))) { gps_parse_guid(s, out_id); free(s); }
++            if ((s = appm_xml_tag(resp, "InstanceId")))
++            {
++                struct gps_pqi_args *added = calloc(1, sizeof(*added));
++                if (added)
++                {
++                    added->vtbl = &gps_pqia_vtbl; added->ref = 1;
++                    appm_utf8_to_hstring(s, &added->inst);
++                    gps_ev_fire(&gps_ev_item_added, added);
++                    gps_pqia_Release(added);
++                }
++                free(s);
++            }
++            gps_ev_fire(&gps_ev_queue_changed, NULL);
++            gps_ensure_poller();
++            hr = S_OK;
++        }
++        free(xml);
++    }
++    free(resp); free(esc); free(sid);
++    return hr;
++}
++
++static HRESULT WINAPI gpspq_Submit1(void *i, IInspectable *r, INT32 p, HSTRING cv, void **op)
++{
++    void *preq_iface = NULL;
++    GUID inst_id;
++    HRESULT hr;
++    if (!op) return E_POINTER;
++    memset(&inst_id, 0, sizeof(inst_id));
++    if (!r || FAILED(IInspectable_QueryInterface(r, &IID_IPackageRequest_gps, &preq_iface)) || !preq_iface)
++        return gps_create_async_guid_op(inst_id, E_INVALIDARG, op);
++    hr = gps_submit_single_req((struct gps_preq_obj *)preq_iface, &inst_id);
++    IUnknown_Release((IUnknown *)preq_iface);
++    return gps_create_async_guid_op(inst_id, hr, op);
++}
++
++static HRESULT WINAPI gpspq_SubmitN(void *i, IInspectable *r, INT32 p, HSTRING cv, void **op)
++{
++    typedef HRESULT (WINAPI *first_fn)(void *, void **);
++    typedef HRESULT (WINAPI *cur_fn)(void *, void **);
++    typedef HRESULT (WINAPI *has_fn)(void *, boolean *);
++    typedef HRESULT (WINAPI *next_fn)(void *, boolean *);
++    void *itb = NULL, *iter = NULL;
++    GUID first_id;
++    HRESULT hr = E_INVALIDARG;
++    boolean has = FALSE;
++
++    if (!op) return E_POINTER;
++    memset(&first_id, 0, sizeof(first_id));
++    if (r && SUCCEEDED(IInspectable_QueryInterface(r, &IID_IIterable_PkgReq_gps, &itb)) && itb)
++    {
++        void **itb_v = *(void ***)itb;
++        if (SUCCEEDED(((first_fn)itb_v[6])(itb, &iter)) && iter)
++        {
++            void **it_v = *(void ***)iter;
++            while (SUCCEEDED(((has_fn)it_v[7])(iter, &has)) && has)
++            {
++                void *item = NULL;
++                if (SUCCEEDED(((cur_fn)it_v[6])(iter, &item)) && item)
++                {
++                    GUID gid;
++                    if (SUCCEEDED(gps_submit_single_req((struct gps_preq_obj *)item, &gid)))
++                    {
++                        if (FAILED(hr)) { first_id = gid; hr = S_OK; }
++                    }
++                    IUnknown_Release((IUnknown *)item);
++                }
++                if (FAILED(((next_fn)it_v[8])(iter, &has)) || !has) break;
++            }
++            IUnknown_Release((IUnknown *)iter);
++        }
++        IUnknown_Release((IUnknown *)itb);
++    }
++    return gps_create_async_guid_op(first_id, hr, op);
++}
++
++static HRESULT gpspq_control(const char *action, const char *inst_id, const char *job_id, boolean non_destructive, boolean *out_ok)
++{
++    char *ei = appm_xml_escape(inst_id ? inst_id : "");
++    char *ej = appm_xml_escape(job_id ? job_id : "");
++    char *xml, *resp = NULL, *s;
++    size_t xlen = strlen(ei) + strlen(ej) + 192;
++    boolean ok = FALSE;
++    xml = malloc(xlen);
++    if (xml)
++    {
++        snprintf(xml, xlen, "<GameQueueControlRequest><Action>%s</Action><InstanceId>%s</InstanceId><InstallationId>%s</InstallationId><NonDestructive>%s</NonDestructive></GameQueueControlRequest>",
++                 action, ei, ej, non_destructive ? "true" : "false");
++        if (SUCCEEDED(appm_xodus_request(19, xml, &resp)) && resp)
++        {
++            if ((s = appm_xml_tag(resp, "Ok"))) { ok = !strcmp(s, "true"); free(s); }
++            free(resp);
++        }
++        free(xml);
++    }
++    free(ei); free(ej);
++    if (out_ok) *out_ok = ok;
++    gps_ev_fire(&gps_ev_queue_changed, NULL);
++    return S_OK;
++}
++
++static HRESULT WINAPI gpspq_PausePkg(void *i, HSTRING s) { char *u = appm_hstring_to_utf8(s); HRESULT hr = gpspq_control("pause", u, NULL, FALSE, NULL); free(u); return hr; }
++static HRESULT WINAPI gpspq_ResumePkg(void *i, HSTRING s) { char *u = appm_hstring_to_utf8(s); HRESULT hr = gpspq_control("resume", u, NULL, FALSE, NULL); free(u); return hr; }
++static HRESULT WINAPI gpspq_CancelPkg(void *i, HSTRING s, boolean nd, boolean *res) { char *u = appm_hstring_to_utf8(s); HRESULT hr = gpspq_control("cancel", u, NULL, nd, res); free(u); return hr; }
++static HRESULT WINAPI gpspq_PauseId(void *i, GUID g) { char b[40]; gps_format_guid(&g, b); return gpspq_control("pause", NULL, b, FALSE, NULL); }
++static HRESULT WINAPI gpspq_ResumeId(void *i, GUID g) { char b[40]; gps_format_guid(&g, b); return gpspq_control("resume", NULL, b, FALSE, NULL); }
++static HRESULT WINAPI gpspq_CancelId(void *i, GUID g, boolean nd, boolean *res) { char b[40]; gps_format_guid(&g, b); return gpspq_control("cancel", NULL, b, nd, res); }
++static HRESULT WINAPI gpspq_PauseAll(void *i) { return gpspq_control("pause", NULL, NULL, FALSE, NULL); }
++static HRESULT WINAPI gpspq_ResumeAll(void *i) { return gpspq_control("resume", NULL, NULL, FALSE, NULL); }
++static HRESULT WINAPI gpspq_CancelAll(void *i, boolean nd, boolean *res) { return gpspq_control("cancel", NULL, NULL, nd, res); }
++
++static HRESULT WINAPI gpspq_Enum(void *i, void **res)
++{
++    char *resp = NULL;
++    const char *p;
++    HSTRING items[32];
++    UINT32 count = 0, k;
++    HRESULT hr;
++    if (SUCCEEDED(appm_xodus_request(17, "<GameQueueStatusRequest/>", &resp)) && resp)
++    {
++        p = resp;
++        while ((p = strstr(p, "<Item>")) != NULL && count < 32)
++        {
++            const char *end = strstr(p, "</Item>");
++            size_t len;
++            char *blk, *id, *st;
++            if (!end) break;
++            len = (size_t)(end - p) + 7;
++            blk = malloc(len + 1);
++            if (blk)
++            {
++                memcpy(blk, p, len); blk[len] = 0;
++                st = appm_xml_tag(blk, "State");
++                if (!st || atoi(st) == 1 || atoi(st) == 2 || atoi(st) == 6)
++                {
++                    if ((id = appm_xml_tag(blk, "InstanceId")) && *id)
++                        appm_utf8_to_hstring(id, &items[count++]);
++                    free(id);
++                }
++                free(st);
++                free(blk);
++            }
++            p = end + 7;
++        }
++    }
++    free(resp);
++    hr = gps_create_hstring_vv(items, count, res);
++    for (k = 0; k < count; k++) WindowsDeleteString(items[k]);
++    return hr;
++}
++static HRESULT WINAPI gpspq_EnumId(void *i, GUID g, void **res) { return gpspq_Enum(i, res); }
++
++static HRESULT WINAPI gpspq_QueryInfo(void *i, HSTRING s, void **res)
++{
++    char *u = appm_hstring_to_utf8(s), *esc = appm_xml_escape(u);
++    char *xml, *resp = NULL;
++    const char *p, *end;
++    size_t xlen = strlen(esc) + 96;
++    if (!res) { free(esc); free(u); return E_POINTER; }
++    *res = NULL;
++    xml = malloc(xlen);
++    if (xml)
++    {
++        snprintf(xml, xlen, "<GameQueueStatusRequest><InstanceId>%s</InstanceId></GameQueueStatusRequest>", esc);
++        if (SUCCEEDED(appm_xodus_request(17, xml, &resp)) && resp)
++        {
++            if ((p = strstr(resp, "<Item>")) && (end = strstr(p, "</Item>")))
++            {
++                size_t len = (size_t)(end - p) + 7;
++                char *blk = malloc(len + 1);
++                if (blk)
++                {
++                    memcpy(blk, p, len); blk[len] = 0;
++                    *res = gps_parse_inst_item_xml(blk);
++                    free(blk);
++                }
++            }
++            free(resp);
++        }
++        free(xml);
++    }
++    free(esc); free(u);
++    if (!*res)
++    {
++        /* Check if it's already installed -> return Completed PackageInstallationInfo */
++        char *u2 = appm_hstring_to_utf8(s), *esc2 = appm_xml_escape(u2);
++        char *xml2 = malloc(strlen(esc2) + 80), *resp2 = NULL;
++        if (xml2)
++        {
++            snprintf(xml2, strlen(esc2) + 80, "<GameListRequest><Filter>%s</Filter></GameListRequest>", esc2);
++            if (SUCCEEDED(appm_xodus_request(21, xml2, &resp2)) && resp2)
++            {
++                const char *gp, *ge;
++                if ((gp = strstr(resp2, "<Game>")) && (ge = strstr(gp, "</Game>")))
++                {
++                    size_t glen = (size_t)(ge - gp) + 7;
++                    char *gblk = malloc(glen + 1);
++                    if (gblk)
++                    {
++                        struct gps_inst_info *info = calloc(1, sizeof(*info));
++                        memcpy(gblk, gp, glen); gblk[glen] = 0;
++                        if (info)
++                        {
++                            char *t;
++                            info->vtbl = &gps_ii_vtbl; info->ref = 1; info->state = 3; /* Completed */
++                            if ((t = appm_xml_tag(gblk, "InstanceId"))) { gps_parse_guid(t, &info->installation_id); appm_utf8_to_hstring(t, &info->instance_id); free(t); }
++                            if ((t = appm_xml_tag(gblk, "StoreId"))) { appm_utf8_to_hstring(t, &info->store_id); free(t); }
++                            if ((t = appm_xml_tag(gblk, "TotalSize"))) { info->total = strtoull(t, NULL, 10); info->streamed = info->total; free(t); }
++                            *res = info;
++                        }
++                        free(gblk);
++                    }
++                }
++                free(resp2);
++            }
++            free(xml2);
++        }
++        free(esc2); free(u2);
++    }
++    return *res ? S_OK : HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++}
++static HRESULT WINAPI gpspq_QuerySummary(void *i, GUID g, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
++static HRESULT WINAPI gpspq_QueryCtx(void *i, HSTRING s, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
++static HRESULT WINAPI gpspq_add_InstChanged(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_inst_changed, h, tok); }
++static HRESULT WINAPI gpspq_rem_InstChanged(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_inst_changed, tok); }
++static HRESULT WINAPI gpspq_add_QueueChanged(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_queue_changed, h, tok); }
++static HRESULT WINAPI gpspq_rem_QueueChanged(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_queue_changed, tok); }
++static HRESULT WINAPI gpspq_add_ItemAdded(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_item_added, h, tok); }
++static HRESULT WINAPI gpspq_rem_ItemAdded(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_item_added, tok); }
++static HRESULT WINAPI gpspq_add_ItemRemoved(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_item_removed, h, tok); }
++static HRESULT WINAPI gpspq_rem_ItemRemoved(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_item_removed, tok); }
++
++/* --- Storage::EnumerateContent & ContentChanged --- */
++static HRESULT WINAPI gpsst_add_ContentChanged(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_storage_changed, h, tok); }
++static HRESULT WINAPI gpsst_rem_ContentChanged(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_storage_changed, tok); }
++static HRESULT WINAPI gpsst_EnumContent(void *i, GUID dev, void **res)
++{
++    char *resp = NULL;
++    const char *p;
++    HSTRING items[64];
++    UINT32 count = 0, k;
++    HRESULT hr;
++    if (SUCCEEDED(appm_xodus_request(21, "<GameListRequest/>", &resp)) && resp)
++    {
++        p = resp;
++        while ((p = strstr(p, "<Game>")) != NULL && count < 64)
++        {
++            const char *end = strstr(p, "</Game>");
++            size_t len;
++            char *blk, *id;
++            if (!end) break;
++            len = (size_t)(end - p) + 7;
++            blk = malloc(len + 1);
++            if (blk)
++            {
++                memcpy(blk, p, len); blk[len] = 0;
++                if ((id = appm_xml_tag(blk, "InstanceId")) && *id)
++                    appm_utf8_to_hstring(id, &items[count++]);
++                free(id);
++                free(blk);
++            }
++            p = end + 7;
++        }
++    }
++    free(resp);
++    hr = gps_create_hstring_vv(items, count, res);
++    for (k = 0; k < count; k++) WindowsDeleteString(items[k]);
++    return hr;
++}
++
++/* --- Package, PackageDetails, PackageHeader, PackageExecutable --- */
++typedef struct gps_pkg_version { UINT64 Value; UINT16 Major; UINT16 Minor; UINT16 Build; UINT16 Revision; } gps_pkg_version;
++
++typedef struct gps_pexe_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Name)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Id)(void *, HSTRING *);
++    HRESULT (WINAPI *get_DisplayNameOverride)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Square44x44LogoOverridePath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_SplashScreenOverridePath)(void *, HSTRING *);
++} gps_pexe_vtbl;
++struct gps_pexe_obj { const gps_pexe_vtbl *vtbl; LONG ref; HSTRING name; HSTRING id; };
++static HRESULT WINAPI gps_pexe_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_pexe_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageExecutable_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_pexe_AddRef(void *i) { return InterlockedIncrement(&((struct gps_pexe_obj *)i)->ref); }
++static ULONG WINAPI gps_pexe_Release(void *i)
++{ struct gps_pexe_obj *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { WindowsDeleteString(o->name); WindowsDeleteString(o->id); free(o); } return r; }
++static HRESULT WINAPI gps_pexe_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageExecutable", 49, n); }
++static HRESULT WINAPI gps_pexe_Name(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pexe_obj *)i)->name, v); }
++static HRESULT WINAPI gps_pexe_Id(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pexe_obj *)i)->id, v); }
++static HRESULT WINAPI gps_pexe_Empty(void *i, HSTRING *v) { *v = NULL; return S_OK; }
++static const gps_pexe_vtbl gps_pexe_v =
++{ gps_pexe_QI, gps_pexe_AddRef, gps_pexe_Release, gpsi_GetIids, gps_pexe_GetName, gpsi_GetTrust, gps_pexe_Name, gps_pexe_Id, gps_pexe_Empty, gps_pexe_Empty, gps_pexe_Empty };
++
++/* Single-item IVectorView<PackageExecutable> */
++typedef struct gps_pexe_iter_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Current)(void *, void **);
++    HRESULT (WINAPI *get_HasCurrent)(void *, boolean *);
++    HRESULT (WINAPI *MoveNext)(void *, boolean *);
++    HRESULT (WINAPI *GetMany)(void *, UINT32, void **, UINT32 *);
++} gps_pexe_iter_vtbl;
++struct gps_pexe_iter { const gps_pexe_iter_vtbl *vtbl; LONG ref; struct gps_pexe_obj *item; UINT32 pos; };
++static HRESULT WINAPI gps_pei_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_pexe_iter *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IIterator_PkgExe_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_pei_AddRef(void *i) { return InterlockedIncrement(&((struct gps_pexe_iter *)i)->ref); }
++static ULONG WINAPI gps_pei_Release(void *i) { struct gps_pexe_iter *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { gps_pexe_Release(o->item); free(o); } return r; }
++static HRESULT WINAPI gps_pei_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Collections.IIterator`1<PackageExecutable>", 61, n); }
++static HRESULT WINAPI gps_pei_Cur(void *i, void **v) { struct gps_pexe_iter *o = i; if (o->pos) { *v = NULL; return E_BOUNDS; } gps_pexe_AddRef(o->item); *v = o->item; return S_OK; }
++static HRESULT WINAPI gps_pei_Has(void *i, boolean *has) { *has = (((struct gps_pexe_iter *)i)->pos == 0) ? TRUE : FALSE; return S_OK; }
++static HRESULT WINAPI gps_pei_Next(void *i, boolean *has) { struct gps_pexe_iter *o = i; o->pos = 1; if (has) *has = FALSE; return S_OK; }
++static HRESULT WINAPI gps_pei_Many(void *i, UINT32 cap, void **items, UINT32 *act)
++{ struct gps_pexe_iter *o = i; if (o->pos == 0 && cap >= 1) { gps_pexe_AddRef(o->item); items[0] = o->item; o->pos = 1; *act = 1; } else *act = 0; return S_OK; }
++static const gps_pexe_iter_vtbl gps_pei_v = { gps_pei_QI, gps_pei_AddRef, gps_pei_Release, gpsi_GetIids, gps_pei_GetName, gpsi_GetTrust, gps_pei_Cur, gps_pei_Has, gps_pei_Next, gps_pei_Many };
++
++typedef struct gps_pexe_vv_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *GetAt)(void *, UINT32, void **);
++    HRESULT (WINAPI *get_Size)(void *, UINT32 *);
++    HRESULT (WINAPI *IndexOf)(void *, void *, UINT32 *, boolean *);
++    HRESULT (WINAPI *GetMany)(void *, UINT32, UINT32, void **, UINT32 *);
++} gps_pexe_vv_vtbl;
++struct gps_pexe_vv { const gps_pexe_vv_vtbl *vv; const gps_guid_itb_vtbl *itb; LONG ref; struct gps_pexe_obj *item; };
++static inline struct gps_pexe_vv *gps_pevv_from_itb(void *p) { return CONTAINING_RECORD(p, struct gps_pexe_vv, itb); }
++static HRESULT WINAPI gps_pevv_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_pexe_vv *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IVectorView_PkgExe_gps))
++    { InterlockedIncrement(&o->ref); *out = &o->vv; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IIterable_PkgExe_gps))
++    { InterlockedIncrement(&o->ref); *out = &o->itb; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_pevv_AddRef(void *i) { return InterlockedIncrement(&((struct gps_pexe_vv *)i)->ref); }
++static ULONG WINAPI gps_pevv_Release(void *i) { struct gps_pexe_vv *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { gps_pexe_Release(o->item); free(o); } return r; }
++static HRESULT WINAPI gps_pevv_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Collections.IVectorView`1<PackageExecutable>", 63, n); }
++static HRESULT WINAPI gps_pevv_GetAt(void *i, UINT32 idx, void **v) { struct gps_pexe_vv *o = i; if (idx) { *v = NULL; return E_BOUNDS; } gps_pexe_AddRef(o->item); *v = o->item; return S_OK; }
++static HRESULT WINAPI gps_pevv_Size(void *i, UINT32 *sz) { *sz = 1; return S_OK; }
++static HRESULT WINAPI gps_pevv_Idx(void *i, void *v, UINT32 *idx, boolean *f) { if (idx) *idx = 0; if (f) *f = (v == ((struct gps_pexe_vv *)i)->item); return S_OK; }
++static HRESULT WINAPI gps_pevv_Many(void *i, UINT32 st, UINT32 cap, void **items, UINT32 *act)
++{ struct gps_pexe_vv *o = i; if (st == 0 && cap >= 1) { gps_pexe_AddRef(o->item); items[0] = o->item; *act = 1; } else *act = 0; return S_OK; }
++static const gps_pexe_vv_vtbl gps_pevv_v = { gps_pevv_QI, gps_pevv_AddRef, gps_pevv_Release, gpsi_GetIids, gps_pevv_GetName, gpsi_GetTrust, gps_pevv_GetAt, gps_pevv_Size, gps_pevv_Idx, gps_pevv_Many };
++static HRESULT WINAPI gps_peitb_QI(void *i, REFIID iid, void **out) { return gps_pevv_QI(gps_pevv_from_itb(i), iid, out); }
++static ULONG WINAPI gps_peitb_AddRef(void *i) { return gps_pevv_AddRef(gps_pevv_from_itb(i)); }
++static ULONG WINAPI gps_peitb_Release(void *i) { return gps_pevv_Release(gps_pevv_from_itb(i)); }
++static HRESULT WINAPI gps_peitb_First(void *i, void **out)
++{
++    struct gps_pexe_vv *o = gps_pevv_from_itb(i);
++    struct gps_pexe_iter *it = calloc(1, sizeof(*it));
++    if (!it) return E_OUTOFMEMORY;
++    it->vtbl = &gps_pei_v; it->ref = 1; it->item = o->item; gps_pexe_AddRef(o->item);
++    *out = it;
++    return S_OK;
++}
++static const gps_guid_itb_vtbl gps_peitb_v = { gps_peitb_QI, gps_peitb_AddRef, gps_peitb_Release, gpsi_GetIids, gps_pevv_GetName, gpsi_GetTrust, gps_peitb_First };
++
++typedef struct gps_phdr_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_ContentId)(void *, GUID *);
++    HRESULT (WINAPI *get_ProductId)(void *, GUID *);
++    HRESULT (WINAPI *get_BuildId)(void *, GUID *);
++    HRESULT (WINAPI *get_BlobSize)(void *, UINT64 *);
++    HRESULT (WINAPI *get_Version)(void *, gps_pkg_version *);
++    HRESULT (WINAPI *get_ContentType)(void *, INT32 *);
++} gps_phdr_vtbl;
++struct gps_phdr_obj { const gps_phdr_vtbl *vtbl; LONG ref; GUID cid; UINT64 size; };
++static HRESULT WINAPI gps_phdr_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_phdr_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageHeader_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_phdr_AddRef(void *i) { return InterlockedIncrement(&((struct gps_phdr_obj *)i)->ref); }
++static ULONG WINAPI gps_phdr_Release(void *i) { struct gps_phdr_obj *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) free(o); return r; }
++static HRESULT WINAPI gps_phdr_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageHeader", 45, n); }
++static HRESULT WINAPI gps_phdr_Cid(void *i, GUID *v) { *v = ((struct gps_phdr_obj *)i)->cid; return S_OK; }
++static HRESULT WINAPI gps_phdr_Pid(void *i, GUID *v) { *v = ((struct gps_phdr_obj *)i)->cid; return S_OK; }
++static HRESULT WINAPI gps_phdr_Bid(void *i, GUID *v) { memset(v, 0, sizeof(*v)); return S_OK; }
++static HRESULT WINAPI gps_phdr_Sz(void *i, UINT64 *v) { *v = ((struct gps_phdr_obj *)i)->size; return S_OK; }
++static HRESULT WINAPI gps_phdr_Ver(void *i, gps_pkg_version *v) { memset(v, 0, sizeof(*v)); v->Major = 1; v->Value = (1ULL << 48); return S_OK; }
++static HRESULT WINAPI gps_phdr_Type(void *i, INT32 *v) { *v = 1; return S_OK; } /* Title */
++static const gps_phdr_vtbl gps_phdr_v =
++{ gps_phdr_QI, gps_phdr_AddRef, gps_phdr_Release, gpsi_GetIids, gps_phdr_GetName, gpsi_GetTrust, gps_phdr_Cid, gps_phdr_Pid, gps_phdr_Bid, gps_phdr_Sz, gps_phdr_Ver, gps_phdr_Type };
++
++typedef struct gps_pdet_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_InstanceId)(void *, HSTRING *);
++    HRESULT (WINAPI *get_PackageFullName)(void *, HSTRING *);
++    HRESULT (WINAPI *get_DefaultDisplayName)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Square44x44LogoPath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Square150x150LogoPath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_SplashScreenPath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_TitleId)(void *, UINT32 *);
++    HRESULT (WINAPI *get_Registered)(void *, boolean *);
++    HRESULT (WINAPI *get_Registerable)(void *, boolean *);
++    HRESULT (WINAPI *get_NotFullyStreamed)(void *, boolean *);
++    HRESULT (WINAPI *get_IsUwp)(void *, boolean *);
++    HRESULT (WINAPI *get_UsesFeatures)(void *, boolean *);
++    HRESULT (WINAPI *get_IsMoving)(void *, boolean *);
++    HRESULT (WINAPI *get_IsBackCompat)(void *, boolean *);
++    HRESULT (WINAPI *get_InstallDate)(void *, INT64 *);
++    HRESULT (WINAPI *get_UpdateDate)(void *, INT64 *);
++    HRESULT (WINAPI *get_LaunchDate)(void *, INT64 *);
++} gps_pdet_vtbl;
++struct gps_pdet_obj
++{
++    const gps_pdet_vtbl *vtbl;
++    LONG ref;
++    HSTRING instance_id, full_name, display_name, logo44, logo150, splash;
++    UINT32 title_id;
++};
++static HRESULT WINAPI gps_pdet_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_pdet_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageDetails_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_pdet_AddRef(void *i) { return InterlockedIncrement(&((struct gps_pdet_obj *)i)->ref); }
++static ULONG WINAPI gps_pdet_Release(void *i)
++{
++    struct gps_pdet_obj *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r)
++    {
++        WindowsDeleteString(o->instance_id); WindowsDeleteString(o->full_name);
++        WindowsDeleteString(o->display_name); WindowsDeleteString(o->logo44);
++        WindowsDeleteString(o->logo150); WindowsDeleteString(o->splash);
++        free(o);
++    }
++    return r;
++}
++static HRESULT WINAPI gps_pdet_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageDetails", 46, n); }
++static HRESULT WINAPI gps_pdet_Inst(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pdet_obj *)i)->instance_id, v); }
++static HRESULT WINAPI gps_pdet_Full(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pdet_obj *)i)->full_name, v); }
++static HRESULT WINAPI gps_pdet_Disp(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pdet_obj *)i)->display_name, v); }
++static HRESULT WINAPI gps_pdet_L44(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pdet_obj *)i)->logo44, v); }
++static HRESULT WINAPI gps_pdet_L150(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pdet_obj *)i)->logo150, v); }
++static HRESULT WINAPI gps_pdet_Spl(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pdet_obj *)i)->splash, v); }
++static HRESULT WINAPI gps_pdet_Tid(void *i, UINT32 *v) { *v = ((struct gps_pdet_obj *)i)->title_id; return S_OK; }
++static HRESULT WINAPI gps_pdet_Reg(void *i, boolean *v) { *v = TRUE; return S_OK; }
++static HRESULT WINAPI gps_pdet_Regable(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_pdet_NotFull(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_pdet_IsUwp(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_pdet_False(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_pdet_Date(void *i, INT64 *v) { *v = 133800000000000000LL; return S_OK; }
++static const gps_pdet_vtbl gps_pdet_v =
++{
++    gps_pdet_QI, gps_pdet_AddRef, gps_pdet_Release, gpsi_GetIids, gps_pdet_GetName, gpsi_GetTrust,
++    gps_pdet_Inst, gps_pdet_Full, gps_pdet_Disp, gps_pdet_L44, gps_pdet_L150, gps_pdet_Spl,
++    gps_pdet_Tid, gps_pdet_Reg, gps_pdet_Regable, gps_pdet_NotFull, gps_pdet_IsUwp,
++    gps_pdet_False, gps_pdet_False, gps_pdet_False, gps_pdet_Date, gps_pdet_Date, gps_pdet_Date
++};
++
++typedef struct gps_pkg_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *QueryInstallPath)(void *, HSTRING *);
++    HRESULT (WINAPI *QueryXvcFileName)(void *, HSTRING *);
++    HRESULT (WINAPI *QueryInstanceId)(void *, HSTRING *);
++    HRESULT (WINAPI *QueryIdentity)(void *, INT32, HSTRING *);
++    HRESULT (WINAPI *QueryDownloadSize)(void *, UINT64 *);
++    HRESULT (WINAPI *QueryInstalledSize)(void *, UINT64 *);
++    HRESULT (WINAPI *QueryStorageCategory)(void *, INT32 *);
++    HRESULT (WINAPI *QueryHeader)(void *, void **);
++    HRESULT (WINAPI *QueryDetails)(void *, void **);
++    HRESULT (WINAPI *QueryExecutables)(void *, void **);
++    HRESULT (WINAPI *QueryFeatures)(void *, void **);
++    HRESULT (WINAPI *QueryRecipes)(void *, void **);
++    HRESULT (WINAPI *QuerySpecifiers)(void *, INT32, void **);
++    HRESULT (WINAPI *QueryRegions)(void *, void **);
++    HRESULT (WINAPI *QueryRegionsSpec)(void *, void *, void **);
++    HRESULT (WINAPI *QueryRelated)(void *, void **);
++    HRESULT (WINAPI *QueryPersistentLocalStorage)(void *, void **);
++    HRESULT (WINAPI *QueryRemoveSpecifiers)(void *, void *, UINT64 *);
++    HRESULT (WINAPI *RemoveSpecifiers)(void *, void *, UINT64 *);
++    HRESULT (WINAPI *DeletePersistentLocalStorage)(void *);
++    HRESULT (WINAPI *Register)(void *, UINT32);
++    HRESULT (WINAPI *Uninstall)(void *);
++    HRESULT (WINAPI *IsFlatStreamed)(void *, boolean *);
++    HRESULT (WINAPI *IsLaunchable)(void *, boolean *);
++    HRESULT (WINAPI *QueryMigration)(void *, INT32 *);
++    HRESULT (WINAPI *GetRunningProcessId)(void *, HSTRING, UINT32 *);
++    HRESULT (WINAPI *Activate)(void *, HSTRING, HSTRING, HSTRING, HSTRING, UINT32);
++    HRESULT (WINAPI *ActivateAumid)(void *, HSTRING, HSTRING, HSTRING, HSTRING);
++    HRESULT (WINAPI *Terminate)(void *, HSTRING, UINT32);
++    HRESULT (WINAPI *QueryRepair)(void *, boolean *);
++    HRESULT (WINAPI *QueryRepairSize)(void *, UINT64 *);
++    HRESULT (WINAPI *QueryUnlock)(void *, boolean *);
++    HRESULT (WINAPI *QueryUnlockSize)(void *, UINT64 *);
++    HRESULT (WINAPI *CreateDesktopShortcut)(void *);
++    HRESULT (WINAPI *HasShaderComponentsRegistered)(void *, boolean *);
++    HRESULT (WINAPI *add_InstallationChanged)(void *, IUnknown *, EventRegistrationToken *);
++    HRESULT (WINAPI *remove_InstallationChanged)(void *, EventRegistrationToken);
++} gps_pkg_vtbl;
++
++DEFINE_GUID( IID_IWeakReference_gps,       0x00000037, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
++DEFINE_GUID( IID_IWeakReferenceSource_gps, 0x00000038, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
++
++typedef struct gps_weakref_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *Resolve)(void *, REFIID, IInspectable **);
++} gps_weakref_vtbl;
++struct gps_weakref { const gps_weakref_vtbl *vtbl; LONG ref; IUnknown *target; };
++static HRESULT WINAPI gps_wr_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_weakref *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IWeakReference_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_wr_AddRef(void *i) { return InterlockedIncrement(&((struct gps_weakref *)i)->ref); }
++static ULONG WINAPI gps_wr_Release(void *i)
++{
++    struct gps_weakref *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { if (o->target) IUnknown_Release(o->target); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_wr_Resolve(void *i, REFIID iid, IInspectable **out)
++{
++    struct gps_weakref *o = i;
++    if (!out) return E_POINTER;
++    *out = NULL;
++    if (!o->target) return S_OK;
++    return IUnknown_QueryInterface(o->target, iid, (void **)out);
++}
++static const gps_weakref_vtbl gps_wr_v = { gps_wr_QI, gps_wr_AddRef, gps_wr_Release, gps_wr_Resolve };
++
++typedef struct gps_wrs_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetWeakReference)(void *, void **);
++} gps_wrs_vtbl;
++
++struct gps_pkg_obj
++{
++    const gps_pkg_vtbl *vtbl;
++    const gps_wrs_vtbl *wrs_vtbl;
++    LONG ref;
++    HSTRING instance_id, store_id, full_name, family_name, display_name;
++    HSTRING install_path, exe_name, exe_id, logo44, logo150, splash;
++    GUID content_id;
++    UINT64 total_size;
++    UINT32 title_id;
++    UINT32 running_pid;
++};
++static inline struct gps_pkg_obj *gps_pkg_from_wrs(void *p) { return CONTAINING_RECORD(p, struct gps_pkg_obj, wrs_vtbl); }
++
++static HRESULT WINAPI gps_pkg_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_pkg_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackage_gps))
++    { InterlockedIncrement(&o->ref); *out = &o->vtbl; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IWeakReferenceSource_gps))
++    { InterlockedIncrement(&o->ref); *out = &o->wrs_vtbl; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_pkg_AddRef(void *i) { return InterlockedIncrement(&((struct gps_pkg_obj *)i)->ref); }
++static ULONG WINAPI gps_pkg_Release(void *i);
++static HRESULT WINAPI gps_pkg_wrs_QI(void *i, REFIID iid, void **out) { return gps_pkg_QI(gps_pkg_from_wrs(i), iid, out); }
++static ULONG WINAPI gps_pkg_wrs_AddRef(void *i) { return gps_pkg_AddRef(gps_pkg_from_wrs(i)); }
++static ULONG WINAPI gps_pkg_wrs_Release(void *i) { return gps_pkg_Release(gps_pkg_from_wrs(i)); }
++static HRESULT WINAPI gps_pkg_wrs_GetWeakRef(void *i, void **out)
++{
++    struct gps_pkg_obj *o = gps_pkg_from_wrs(i);
++    struct gps_weakref *wr = calloc(1, sizeof(*wr));
++    if (!wr) return E_OUTOFMEMORY;
++    wr->vtbl = &gps_wr_v; wr->ref = 1; wr->target = (IUnknown *)&o->vtbl;
++    InterlockedIncrement(&o->ref);
++    *out = wr;
++    return S_OK;
++}
++static const gps_wrs_vtbl gps_pkg_wrs_v = { gps_pkg_wrs_QI, gps_pkg_wrs_AddRef, gps_pkg_wrs_Release, gps_pkg_wrs_GetWeakRef };
++static ULONG WINAPI gps_pkg_Release(void *i)
++{
++    struct gps_pkg_obj *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r)
++    {
++        WindowsDeleteString(o->instance_id); WindowsDeleteString(o->store_id);
++        WindowsDeleteString(o->full_name); WindowsDeleteString(o->family_name);
++        WindowsDeleteString(o->display_name); WindowsDeleteString(o->install_path);
++        WindowsDeleteString(o->exe_name); WindowsDeleteString(o->exe_id);
++        WindowsDeleteString(o->logo44); WindowsDeleteString(o->logo150); WindowsDeleteString(o->splash);
++        free(o);
++    }
++    return r;
++}
++static HRESULT WINAPI gps_pkg_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.Package", 39, n); }
++static HRESULT WINAPI gps_pkg_Path(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pkg_obj *)i)->install_path, v); }
++static HRESULT WINAPI gps_pkg_Xvc(void *i, HSTRING *v) { return WindowsCreateString(L".xodus-streaming.msixvc", 23, v); }
++static HRESULT WINAPI gps_pkg_Inst(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_pkg_obj *)i)->instance_id, v); }
++static HRESULT WINAPI gps_pkg_Ident(void *i, INT32 ty, HSTRING *v)
++{
++    struct gps_pkg_obj *o = i;
++    if (ty == 0) return WindowsDuplicateString(o->family_name, v);
++    if (ty == 1) return WindowsDuplicateString(o->full_name, v);
++    return WindowsDuplicateString(o->store_id, v);
++}
++static HRESULT WINAPI gps_pkg_Sz(void *i, UINT64 *v) { *v = ((struct gps_pkg_obj *)i)->total_size; return S_OK; }
++static HRESULT WINAPI gps_pkg_Cat(void *i, INT32 *v) { *v = 1; return S_OK; } /* StorageCategory::Game */
++static HRESULT WINAPI gps_pkg_Hdr(void *i, void **out)
++{
++    struct gps_pkg_obj *o = i;
++    struct gps_phdr_obj *h = calloc(1, sizeof(*h));
++    if (!h) return E_OUTOFMEMORY;
++    h->vtbl = &gps_phdr_v; h->ref = 1; h->cid = o->content_id; h->size = o->total_size;
++    *out = h;
++    return S_OK;
++}
++static HRESULT WINAPI gps_pkg_Det(void *i, void **out)
++{
++    struct gps_pkg_obj *o = i;
++    struct gps_pdet_obj *d = calloc(1, sizeof(*d));
++    if (!d) return E_OUTOFMEMORY;
++    d->vtbl = &gps_pdet_v; d->ref = 1; d->title_id = o->title_id;
++    WindowsDuplicateString(o->instance_id, &d->instance_id);
++    WindowsDuplicateString(o->full_name, &d->full_name);
++    WindowsDuplicateString(o->display_name, &d->display_name);
++    WindowsDuplicateString(o->logo44, &d->logo44);
++    WindowsDuplicateString(o->logo150, &d->logo150);
++    WindowsDuplicateString(o->splash, &d->splash);
++    *out = d;
++    return S_OK;
++}
++static HRESULT WINAPI gps_pkg_Exes(void *i, void **out)
++{
++    struct gps_pkg_obj *o = i;
++    struct gps_pexe_obj *e = calloc(1, sizeof(*e));
++    struct gps_pexe_vv *vv = calloc(1, sizeof(*vv));
++    if (!e || !vv) { free(e); free(vv); return E_OUTOFMEMORY; }
++    e->vtbl = &gps_pexe_v; e->ref = 1;
++    WindowsDuplicateString(o->exe_name, &e->name);
++    WindowsDuplicateString(o->exe_id, &e->id);
++    vv->vv = &gps_pevv_v; vv->itb = &gps_peitb_v; vv->ref = 1; vv->item = e;
++    *out = &vv->vv;
++    return S_OK;
++}
++static HRESULT WINAPI gps_pkg_Feat(void *i, void **out) { return gps_create_empty_vv(&IID_IVectorView_PkgFeat_gps, &IID_IIterable_PkgFeat_gps, &IID_IIterator_PkgFeat_gps, out); }
++static HRESULT WINAPI gps_pkg_Rec(void *i, void **out) { return gps_create_empty_vv(&IID_IVectorView_PkgRec_gps, &IID_IIterable_PkgRec_gps, &IID_IIterator_PkgRec_gps, out); }
++static HRESULT WINAPI gps_pkg_Spec(void *i, INT32 qt, void **out) { return gps_create_empty_vv(&IID_IVectorView_PkgSpec_gps, &IID_IIterable_PkgSpec_gps, &IID_IIterator_PkgSpec_gps, out); }
++static HRESULT WINAPI gps_pkg_Reg(void *i, void **out) { return gps_create_empty_vv(&IID_IVectorView_PkgReg_gps, &IID_IIterable_PkgReg_gps, &IID_IIterator_PkgReg_gps, out); }
++static HRESULT WINAPI gps_pkg_RegS(void *i, void *sp, void **out) { return gps_pkg_Reg(i, out); }
++static HRESULT WINAPI gps_pkg_Rel(void *i, void **out) { return gps_create_empty_vv(&IID_IVectorView_HSTRING_gps, &IID_IIterable_HSTRING_gps, &IID_IIterator_HSTRING_gps, out); }
++static HRESULT WINAPI gps_pkg_Pls(void *i, void **out) { *out = NULL; return E_NOTIMPL; }
++static HRESULT WINAPI gps_pkg_RemSz(void *i, void *sp, UINT64 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_pkg_Noop(void *i) { return S_OK; }
++static HRESULT WINAPI gps_pkg_RegOp(void *i, UINT32 w) { return S_OK; }
++static HRESULT WINAPI gps_pkg_Uninst(void *i)
++{
++    struct gps_pkg_obj *o = i;
++    char *u = appm_hstring_to_utf8(o->instance_id);
++    gpspq_control("uninstall", u, NULL, FALSE, NULL);
++    free(u);
++    gps_fire_storage_changed();
++    return S_OK;
++}
++static HRESULT WINAPI gps_pkg_Flat(void *i, boolean *v) { *v = TRUE; return S_OK; }
++static HRESULT WINAPI gps_pkg_Launch(void *i, boolean *v) { *v = TRUE; return S_OK; }
++static HRESULT WINAPI gps_pkg_Mig(void *i, INT32 *v) { *v = 0; return S_OK; }
++static HRESULT WINAPI gps_pkg_Pid(void *i, HSTRING exe, UINT32 *v)
++{
++    struct gps_pkg_obj *o = i;
++    char *u = appm_hstring_to_utf8(o->instance_id), *esc = appm_xml_escape(u);
++    char *xml, *resp = NULL, *s;
++    size_t xlen = strlen(esc) + 80;
++    *v = 0;
++    xml = malloc(xlen);
++    if (xml)
++    {
++        snprintf(xml, xlen, "<GameListRequest><Filter>%s</Filter></GameListRequest>", esc);
++        if (SUCCEEDED(appm_xodus_request(21, xml, &resp)) && resp)
++        {
++            if ((s = appm_xml_tag(resp, "RunningPid"))) { *v = (UINT32)strtoul(s, NULL, 10); free(s); }
++            free(resp);
++        }
++        free(xml);
++    }
++    free(esc); free(u);
++    return S_OK;
++}
++static HRESULT WINAPI gps_pkg_Activate(void *i, HSTRING exe, HSTRING params, HSTRING caller, HSTRING cv, UINT32 timeout)
++{
++    struct gps_pkg_obj *o = i;
++    char *uid = appm_hstring_to_utf8(o->instance_id), *e_id = appm_xml_escape(uid);
++    char *uexe = appm_hstring_to_utf8(exe), *e_exe = appm_xml_escape(uexe);
++    char *up = appm_hstring_to_utf8(params), *e_p = appm_xml_escape(up);
++    char *xml, *resp = NULL, *s;
++    size_t xlen = strlen(e_id) + strlen(e_exe) + strlen(e_p) + 160;
++    HRESULT hr = E_FAIL;
++
++    xml = malloc(xlen);
++    if (xml)
++    {
++        snprintf(xml, xlen, "<GameLaunchRequest><InstanceId>%s</InstanceId><Executable>%s</Executable><Parameters>%s</Parameters></GameLaunchRequest>",
++                 e_id, e_exe, e_p);
++        if (SUCCEEDED(appm_xodus_request(23, xml, &resp)) && resp)
++        {
++            hr = S_OK;
++            if ((s = appm_xml_tag(resp, "Error")))
++            {
++                HRESULT err = (HRESULT)strtol(s, NULL, 10);
++                if (FAILED(err)) hr = err;
++                free(s);
++            }
++            free(resp);
++        }
++        free(xml);
++    }
++    free(e_p); free(up); free(e_exe); free(uexe); free(e_id); free(uid);
++    return hr;
++}
++static HRESULT WINAPI gps_pkg_ActivateAumid(void *i, HSTRING exe, HSTRING params, HSTRING caller, HSTRING cv)
++{ return gps_pkg_Activate(i, exe, params, caller, cv, 0); }
++static HRESULT WINAPI gps_pkg_Term(void *i, HSTRING exe, UINT32 t) { return S_OK; }
++static HRESULT WINAPI gps_pkg_False(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_pkg_Zero64(void *i, UINT64 *v) { *v = 0; return S_OK; }
++static const gps_pkg_vtbl gps_pkg_v =
++{
++    gps_pkg_QI, gps_pkg_AddRef, gps_pkg_Release, gpsi_GetIids, gps_pkg_GetName, gpsi_GetTrust,
++    gps_pkg_Path, gps_pkg_Xvc, gps_pkg_Inst, gps_pkg_Ident, gps_pkg_Sz, gps_pkg_Sz, gps_pkg_Cat,
++    gps_pkg_Hdr, gps_pkg_Det, gps_pkg_Exes, gps_pkg_Feat, gps_pkg_Rec, gps_pkg_Spec,
++    gps_pkg_Reg, gps_pkg_RegS, gps_pkg_Rel, gps_pkg_Pls, gps_pkg_RemSz, gps_pkg_RemSz,
++    gps_pkg_Noop, gps_pkg_RegOp, gps_pkg_Uninst, gps_pkg_Flat, gps_pkg_Launch, gps_pkg_Mig,
++    gps_pkg_Pid, gps_pkg_Activate, gps_pkg_ActivateAumid, gps_pkg_Term,
++    gps_pkg_False, gps_pkg_Zero64, gps_pkg_False, gps_pkg_Zero64, gps_pkg_Noop, gps_pkg_False,
++    gpspq_add_InstChanged, gpspq_rem_InstChanged
++};
++
++static HRESULT gps_lookup_package(HSTRING filter, void **out)
++{
++    char *u = appm_hstring_to_utf8(filter), *esc = appm_xml_escape(u);
++    char *xml, *resp = NULL, *s;
++    const char *p, *end;
++    size_t xlen = strlen(esc) + 80;
++    struct gps_pkg_obj *o = NULL;
++
++    if (!out) { free(esc); free(u); return E_POINTER; }
++    *out = NULL;
++    xml = malloc(xlen);
++    if (xml)
++    {
++        snprintf(xml, xlen, "<GameListRequest><Filter>%s</Filter></GameListRequest>", esc);
++        if (SUCCEEDED(appm_xodus_request(21, xml, &resp)) && resp)
++        {
++            if ((p = strstr(resp, "<Game>")) && (end = strstr(p, "</Game>")))
++            {
++                size_t len = (size_t)(end - p) + 7;
++                char *blk = malloc(len + 1);
++                if (blk)
++                {
++                    memcpy(blk, p, len); blk[len] = 0;
++                    o = calloc(1, sizeof(*o));
++                    if (o)
++                    {
++                        o->vtbl = &gps_pkg_v; o->wrs_vtbl = &gps_pkg_wrs_v; o->ref = 1;
++                        if ((s = appm_xml_tag(blk, "InstanceId"))) { appm_utf8_to_hstring(s, &o->instance_id); free(s); }
++                        if ((s = appm_xml_tag(blk, "StoreId"))) { appm_utf8_to_hstring(s, &o->store_id); free(s); }
++                        if ((s = appm_xml_tag(blk, "ContentId"))) { gps_parse_guid(s, &o->content_id); free(s); }
++                        if ((s = appm_xml_tag(blk, "PackageFullName"))) { appm_utf8_to_hstring(s, &o->full_name); free(s); }
++                        if ((s = appm_xml_tag(blk, "PackageFamilyName"))) { appm_utf8_to_hstring(s, &o->family_name); free(s); }
++                        if ((s = appm_xml_tag(blk, "DisplayName"))) { appm_utf8_to_hstring(s, &o->display_name); free(s); }
++                        if ((s = appm_xml_tag(blk, "InstallPath"))) { appm_utf8_to_hstring(s, &o->install_path); free(s); }
++                        if ((s = appm_xml_tag(blk, "Executable"))) { appm_utf8_to_hstring(s, &o->exe_name); free(s); }
++                        if ((s = appm_xml_tag(blk, "ExecutableId"))) { appm_utf8_to_hstring(s, &o->exe_id); free(s); }
++                        if ((s = appm_xml_tag(blk, "Logo44"))) { appm_utf8_to_hstring(s, &o->logo44); free(s); }
++                        if ((s = appm_xml_tag(blk, "Logo150"))) { appm_utf8_to_hstring(s, &o->logo150); free(s); }
++                        if ((s = appm_xml_tag(blk, "Splash"))) { appm_utf8_to_hstring(s, &o->splash); free(s); }
++                        if ((s = appm_xml_tag(blk, "TitleId"))) { o->title_id = (UINT32)strtoul(s, NULL, 10); free(s); }
++                        if ((s = appm_xml_tag(blk, "TotalSize"))) { o->total_size = strtoull(s, NULL, 10); free(s); }
++                        if ((s = appm_xml_tag(blk, "RunningPid"))) { o->running_pid = (UINT32)strtoul(s, NULL, 10); free(s); }
++                    }
++                    free(blk);
++                }
++            }
++            free(resp);
++        }
++        free(xml);
++    }
++    free(esc); free(u);
++    if (!o) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    *out = o;
++    return S_OK;
++}
++
++static HRESULT WINAPI gpspkg_CreateSrc(void *i, HSTRING src, INT32 st, void **out) { return gps_lookup_package(src, out); }
++static HRESULT WINAPI gpspkg_CreateStore(void *i, HSTRING sid, HSTRING sku, HSTRING avail, void **out) { return gps_lookup_package(sid, out); }
++
+ /* ==================== Microsoft.GamePlatform.Services.Identity ==================== */
+ 
+ DEFINE_GUID( IID_IAsyncInfo_xauth,                   0x00000036, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
+@@ -5003,6 +7099,10 @@
+         IActivationFactory_QueryInterface( &gps_pkg_factory.af, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.PackageUpdate" ))
+         IActivationFactory_QueryInterface( &gps_pu_factory.af, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.PackageRequest" ))
++        IActivationFactory_QueryInterface( &gps_preq_factory.af, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.PackagePreview" ))
++        IActivationFactory_QueryInterface( &gps_pprev_factory.af, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.Store" ))
+         IActivationFactory_QueryInterface( &gps_store_factory.af, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.Identity.XboxAuthInitializationArgs" ))
+--- a/dlls/appxdeploymentclient/package.c
++++ b/dlls/appxdeploymentclient/package.c
+@@ -175,11 +175,56 @@
+ 
+ /* ==================== PackageId + PackageStatus + Package ==================== */
+ 
++static const GUID IID_IPackage7_local = { 0x86ff8d31, 0xa2e4, 0x45e0, { 0x97, 0x32, 0x28, 0x3a, 0x6d, 0x88, 0xfd, 0xe1 } };
++static const GUID IID_IPackage8_local = { 0x2c584f7b, 0xce2a, 0x4be6, { 0xa0, 0x93, 0x77, 0xcf, 0xbb, 0x2a, 0x7e, 0xa1 } };
++static const GUID IID_IAppListEntry_local = { 0xef00f07f, 0x2108, 0x490a, { 0x87, 0x7a, 0x8a, 0x9f, 0x17, 0xc2, 0x5f, 0xad } };
++static const GUID IID_IAppListEntry2_local = { 0xd0a618ad, 0xbf35, 0x42ac, { 0xac, 0x06, 0x86, 0xee, 0xeb, 0x41, 0xd0, 0x4b } };
++static const GUID IID_IAppDisplayInfo_local = { 0x1aeb1103, 0xe4d4, 0x41aa, { 0xa4, 0xf6, 0xc4, 0xa2, 0x76, 0xe7, 0x9e, 0xac } };
++static const GUID IID_IVectorView_AppListEntry_local = { 0x920c8b92, 0xd5ef, 0x5899, { 0x87, 0x76, 0x2a, 0xd9, 0x7a, 0xca, 0x6e, 0x1d } };
++static const GUID IID_IIterable_AppListEntry_local = { 0x86f4d4ef, 0xd8fd, 0x5fb5, { 0x80, 0x7c, 0x72, 0xda, 0x8f, 0xc9, 0xe5, 0x44 } };
++static const GUID IID_IIterator_AppListEntry_local = { 0xb93e2028, 0x50bc, 0x599e, { 0xb3, 0xd9, 0x42, 0x7b, 0x61, 0xd2, 0x6c, 0x01 } };
++
++typedef struct pkg7_local_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_MutableLocation)(void *, IStorageFolder **);
++    HRESULT (WINAPI *get_EffectiveLocation)(void *, IStorageFolder **);
++} pkg7_local_vtbl;
++
++typedef struct pkg8_local_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_EffectiveExternalLocation)(void *, IStorageFolder **);
++    HRESULT (WINAPI *get_MachineExternalLocation)(void *, IStorageFolder **);
++    HRESULT (WINAPI *get_UserExternalLocation)(void *, IStorageFolder **);
++    HRESULT (WINAPI *get_InstalledPath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_MutablePath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_EffectivePath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_EffectiveExternalPath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_MachineExternalPath)(void *, HSTRING *);
++    HRESULT (WINAPI *get_UserExternalPath)(void *, HSTRING *);
++    HRESULT (WINAPI *GetLogoAsRandomAccessStreamReference)(void *, Size, void **);
++    HRESULT (WINAPI *GetAppListEntries)(void *, void **);
++    HRESULT (WINAPI *get_IsStub)(void *, boolean *);
++} pkg8_local_vtbl;
++
+ struct appx_package
+ {
+     IPackage IPackage_iface;
+     IPackage2 IPackage2_iface;
+     IPackage3 IPackage3_iface;
++    const pkg7_local_vtbl *pkg7_vtbl;
++    const pkg8_local_vtbl *pkg8_vtbl;
+     IPackageId IPackageId_iface;
+     IPackageStatus IPackageStatus_iface;
+     LONG ref;
+@@ -191,6 +236,7 @@
+     HSTRING resource_id;
+     HSTRING display_name;
+     HSTRING root_path;
++    HSTRING app_id;
+     PackageVersion version;
+     ProcessorArchitecture arch;
+     boolean is_framework;
+@@ -223,6 +269,18 @@
+         IInspectable_AddRef( *out );
+         return S_OK;
+     }
++    if (IsEqualGUID( iid, &IID_IPackage7_local ))
++    {
++        *out = &impl->pkg7_vtbl;
++        InterlockedIncrement( &impl->ref );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IPackage8_local ))
++    {
++        *out = &impl->pkg8_vtbl;
++        InterlockedIncrement( &impl->ref );
++        return S_OK;
++    }
+     *out = NULL;
+     return E_NOINTERFACE;
+ }
+@@ -242,6 +300,7 @@
+         WindowsDeleteString( impl->resource_id );
+         WindowsDeleteString( impl->display_name );
+         WindowsDeleteString( impl->root_path );
++        WindowsDeleteString( impl->app_id );
+         free( impl );
+     }
+     return ref;
+@@ -327,7 +386,7 @@
+     *v = &impl->IPackageStatus_iface;
+     return S_OK;
+ }
+-static HRESULT WINAPI pkg3_get_InstalledDate( IPackage3 *i, DateTime *v ) { v->UniversalTime = 0; return S_OK; }
++static HRESULT WINAPI pkg3_get_InstalledDate( IPackage3 *i, DateTime *v ) { v->UniversalTime = 133800000000000000LL; return S_OK; }
+ static HRESULT WINAPI pkg3_GetAppListEntriesAsync( IPackage3 *i, IAsyncOperation_IVectorView_AppListEntry **o ) { *o = NULL; return E_NOTIMPL; }
+ 
+ static const IPackage3Vtbl pkg3_vtbl =
+@@ -337,6 +396,225 @@
+     pkg3_get_Status, pkg3_get_InstalledDate, pkg3_GetAppListEntriesAsync,
+ };
+ 
++/* --- AppListEntry + IVectorView<AppListEntry> --- */
++typedef struct ale_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_DisplayInfo)(void *, void **);
++    HRESULT (WINAPI *LaunchAsync)(void *, void **);
++} ale_vtbl;
++typedef struct ale2_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_AppUserModelId)(void *, HSTRING *);
++} ale2_vtbl;
++typedef struct adi_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_DisplayName)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Description)(void *, HSTRING *);
++    HRESULT (WINAPI *GetLogo)(void *, Size, void **);
++} adi_vtbl;
++struct appx_adi { const adi_vtbl *vtbl; LONG ref; HSTRING name; };
++static HRESULT WINAPI adi_QI(void *i, REFIID iid, void **out)
++{
++    struct appx_adi *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IAppDisplayInfo_local))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI adi_AddRef(void *i) { return InterlockedIncrement(&((struct appx_adi *)i)->ref); }
++static ULONG WINAPI adi_Release(void *i) { struct appx_adi *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { WindowsDeleteString(o->name); free(o); } return r; }
++static HRESULT WINAPI adi_GetIids(void *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI adi_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.ApplicationModel.AppDisplayInfo", 39, n); }
++static HRESULT WINAPI adi_GetTrust(void *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI adi_DispName(void *i, HSTRING *v) { return WindowsDuplicateString(((struct appx_adi *)i)->name, v); }
++static HRESULT WINAPI adi_GetLogo(void *i, Size sz, void **out) { *out = NULL; return E_NOTIMPL; }
++static const adi_vtbl adi_v = { adi_QI, adi_AddRef, adi_Release, adi_GetIids, adi_GetName, adi_GetTrust, adi_DispName, adi_DispName, adi_GetLogo };
++
++struct appx_ale { const ale_vtbl *v1; const ale2_vtbl *v2; LONG ref; HSTRING aumid; HSTRING display_name; };
++static inline struct appx_ale *ale_from_v2(void *p) { return CONTAINING_RECORD(p, struct appx_ale, v2); }
++static HRESULT WINAPI ale_QI(void *i, REFIID iid, void **out)
++{
++    struct appx_ale *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IAppListEntry_local))
++    { InterlockedIncrement(&o->ref); *out = &o->v1; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IAppListEntry2_local))
++    { InterlockedIncrement(&o->ref); *out = &o->v2; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI ale_AddRef(void *i) { return InterlockedIncrement(&((struct appx_ale *)i)->ref); }
++static ULONG WINAPI ale_Release(void *i) { struct appx_ale *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { WindowsDeleteString(o->aumid); WindowsDeleteString(o->display_name); free(o); } return r; }
++static HRESULT WINAPI ale_GetIids(void *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI ale_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.ApplicationModel.Core.AppListEntry", 42, n); }
++static HRESULT WINAPI ale_GetTrust(void *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI ale_Disp(void *i, void **out)
++{
++    struct appx_ale *o = i;
++    struct appx_adi *adi = calloc(1, sizeof(*adi));
++    if (!adi) return E_OUTOFMEMORY;
++    adi->vtbl = &adi_v; adi->ref = 1;
++    WindowsDuplicateString(o->display_name, &adi->name);
++    *out = adi;
++    return S_OK;
++}
++static HRESULT WINAPI ale_Launch(void *i, void **out) { *out = NULL; return E_NOTIMPL; }
++static const ale_vtbl ale_v1 = { ale_QI, ale_AddRef, ale_Release, ale_GetIids, ale_GetName, ale_GetTrust, ale_Disp, ale_Launch };
++static HRESULT WINAPI ale2_QI(void *i, REFIID iid, void **out) { return ale_QI(ale_from_v2(i), iid, out); }
++static ULONG WINAPI ale2_AddRef(void *i) { return ale_AddRef(ale_from_v2(i)); }
++static ULONG WINAPI ale2_Release(void *i) { return ale_Release(ale_from_v2(i)); }
++static HRESULT WINAPI ale2_Aumid(void *i, HSTRING *v) { return WindowsDuplicateString(ale_from_v2(i)->aumid, v); }
++static const ale2_vtbl ale_v2 = { ale2_QI, ale2_AddRef, ale2_Release, ale_GetIids, ale_GetName, ale_GetTrust, ale2_Aumid };
++
++typedef struct ale_iter_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Current)(void *, void **);
++    HRESULT (WINAPI *get_HasCurrent)(void *, boolean *);
++    HRESULT (WINAPI *MoveNext)(void *, boolean *);
++    HRESULT (WINAPI *GetMany)(void *, UINT32, void **, UINT32 *);
++} ale_iter_vtbl;
++struct ale_iter { const ale_iter_vtbl *vtbl; LONG ref; struct appx_ale *item; UINT32 pos; };
++static HRESULT WINAPI alei_QI(void *i, REFIID iid, void **out)
++{
++    struct ale_iter *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IIterator_AppListEntry_local))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI alei_AddRef(void *i) { return InterlockedIncrement(&((struct ale_iter *)i)->ref); }
++static ULONG WINAPI alei_Release(void *i) { struct ale_iter *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { ale_Release(o->item); free(o); } return r; }
++static HRESULT WINAPI alei_Cur(void *i, void **v) { struct ale_iter *o = i; if (o->pos) { *v = NULL; return E_BOUNDS; } ale_AddRef(o->item); *v = &o->item->v1; return S_OK; }
++static HRESULT WINAPI alei_Has(void *i, boolean *h) { *h = (((struct ale_iter *)i)->pos == 0); return S_OK; }
++static HRESULT WINAPI alei_Next(void *i, boolean *h) { ((struct ale_iter *)i)->pos = 1; if (h) *h = FALSE; return S_OK; }
++static HRESULT WINAPI alei_Many(void *i, UINT32 cap, void **arr, UINT32 *act)
++{ struct ale_iter *o = i; if (o->pos == 0 && cap >= 1) { ale_AddRef(o->item); arr[0] = &o->item->v1; o->pos = 1; *act = 1; } else *act = 0; return S_OK; }
++static const ale_iter_vtbl alei_v = { alei_QI, alei_AddRef, alei_Release, ale_GetIids, ale_GetName, ale_GetTrust, alei_Cur, alei_Has, alei_Next, alei_Many };
++
++typedef struct ale_vv_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *GetAt)(void *, UINT32, void **);
++    HRESULT (WINAPI *get_Size)(void *, UINT32 *);
++    HRESULT (WINAPI *IndexOf)(void *, void *, UINT32 *, boolean *);
++    HRESULT (WINAPI *GetMany)(void *, UINT32, UINT32, void **, UINT32 *);
++} ale_vv_vtbl;
++typedef struct ale_itb_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *First)(void *, void **);
++} ale_itb_vtbl;
++struct ale_vv { const ale_vv_vtbl *vv; const ale_itb_vtbl *itb; LONG ref; struct appx_ale *item; };
++static inline struct ale_vv *alevv_from_itb(void *p) { return CONTAINING_RECORD(p, struct ale_vv, itb); }
++static HRESULT WINAPI alevv_QI(void *i, REFIID iid, void **out)
++{
++    struct ale_vv *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IVectorView_AppListEntry_local))
++    { InterlockedIncrement(&o->ref); *out = &o->vv; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IIterable_AppListEntry_local))
++    { InterlockedIncrement(&o->ref); *out = &o->itb; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI alevv_AddRef(void *i) { return InterlockedIncrement(&((struct ale_vv *)i)->ref); }
++static ULONG WINAPI alevv_Release(void *i) { struct ale_vv *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) { ale_Release(o->item); free(o); } return r; }
++static HRESULT WINAPI alevv_GetAt(void *i, UINT32 idx, void **v) { struct ale_vv *o = i; if (idx) { *v = NULL; return E_BOUNDS; } ale_AddRef(o->item); *v = &o->item->v1; return S_OK; }
++static HRESULT WINAPI alevv_Size(void *i, UINT32 *sz) { *sz = 1; return S_OK; }
++static HRESULT WINAPI alevv_Idx(void *i, void *v, UINT32 *idx, boolean *f) { if (idx) *idx = 0; if (f) *f = (v == &((struct ale_vv *)i)->item->v1); return S_OK; }
++static HRESULT WINAPI alevv_Many(void *i, UINT32 st, UINT32 cap, void **arr, UINT32 *act)
++{ struct ale_vv *o = i; if (st == 0 && cap >= 1) { ale_AddRef(o->item); arr[0] = &o->item->v1; *act = 1; } else *act = 0; return S_OK; }
++static const ale_vv_vtbl alevv_v = { alevv_QI, alevv_AddRef, alevv_Release, ale_GetIids, ale_GetName, ale_GetTrust, alevv_GetAt, alevv_Size, alevv_Idx, alevv_Many };
++static HRESULT WINAPI aleitb_QI(void *i, REFIID iid, void **out) { return alevv_QI(alevv_from_itb(i), iid, out); }
++static ULONG WINAPI aleitb_AddRef(void *i) { return alevv_AddRef(alevv_from_itb(i)); }
++static ULONG WINAPI aleitb_Release(void *i) { return alevv_Release(alevv_from_itb(i)); }
++static HRESULT WINAPI aleitb_First(void *i, void **out)
++{
++    struct ale_vv *o = alevv_from_itb(i);
++    struct ale_iter *it = calloc(1, sizeof(*it));
++    if (!it) return E_OUTOFMEMORY;
++    it->vtbl = &alei_v; it->ref = 1; it->item = o->item; ale_AddRef(o->item);
++    *out = it; return S_OK;
++}
++static const ale_itb_vtbl aleitb_v = { aleitb_QI, aleitb_AddRef, aleitb_Release, ale_GetIids, ale_GetName, ale_GetTrust, aleitb_First };
++
++/* --- IPackage7 & IPackage8 --- */
++static inline struct appx_package *pkg_from_pkg7(void *p) { return CONTAINING_RECORD(p, struct appx_package, pkg7_vtbl); }
++static inline struct appx_package *pkg_from_pkg8(void *p) { return CONTAINING_RECORD(p, struct appx_package, pkg8_vtbl); }
++static HRESULT WINAPI pkg7_QI(void *i, REFIID iid, void **out) { return pkg_QueryInterface(&pkg_from_pkg7(i)->IPackage_iface, iid, out); }
++static ULONG WINAPI pkg7_AddRef(void *i) { return pkg_AddRef(&pkg_from_pkg7(i)->IPackage_iface); }
++static ULONG WINAPI pkg7_Release(void *i) { return pkg_Release(&pkg_from_pkg7(i)->IPackage_iface); }
++static HRESULT WINAPI pkg7_Loc(void *i, IStorageFolder **out) { return pkg_get_InstalledLocation(&pkg_from_pkg7(i)->IPackage_iface, out); }
++static const pkg7_local_vtbl pkg7_v = { pkg7_QI, pkg7_AddRef, pkg7_Release, ale_GetIids, (void *)pkg_GetRuntimeClassName, ale_GetTrust, pkg7_Loc, pkg7_Loc };
++
++static HRESULT WINAPI pkg8_QI(void *i, REFIID iid, void **out) { return pkg_QueryInterface(&pkg_from_pkg8(i)->IPackage_iface, iid, out); }
++static ULONG WINAPI pkg8_AddRef(void *i) { return pkg_AddRef(&pkg_from_pkg8(i)->IPackage_iface); }
++static ULONG WINAPI pkg8_Release(void *i) { return pkg_Release(&pkg_from_pkg8(i)->IPackage_iface); }
++static HRESULT WINAPI pkg8_ExtLoc(void *i, IStorageFolder **out) { *out = NULL; return S_OK; }
++static HRESULT WINAPI pkg8_Path(void *i, HSTRING *out) { return WindowsDuplicateString(pkg_from_pkg8(i)->root_path, out); }
++static HRESULT WINAPI pkg8_EmptyPath(void *i, HSTRING *out) { *out = NULL; return S_OK; }
++static HRESULT WINAPI pkg8_Logo(void *i, Size sz, void **out) { *out = NULL; return E_NOTIMPL; }
++static HRESULT WINAPI pkg8_GetAppListEntries(void *i, void **out)
++{
++    struct appx_package *impl = pkg_from_pkg8(i);
++    struct appx_ale *ale = calloc(1, sizeof(*ale));
++    struct ale_vv *vv = calloc(1, sizeof(*vv));
++    WCHAR aumid[512];
++    const WCHAR *fam, *aid;
++    if (!ale || !vv) { free(ale); free(vv); return E_OUTOFMEMORY; }
++    fam = WindowsGetStringRawBuffer(impl->family_name, NULL);
++    aid = impl->app_id ? WindowsGetStringRawBuffer(impl->app_id, NULL) : L"Game";
++    swprintf(aumid, ARRAY_SIZE(aumid), L"%s!%s", fam ? fam : L"", (aid && *aid) ? aid : L"Game");
++    TRACE("pkg8_GetAppListEntries -> %s\n", debugstr_w(aumid));
++    ale->v1 = &ale_v1; ale->v2 = &ale_v2; ale->ref = 1;
++    WindowsCreateString(aumid, (UINT32)wcslen(aumid), &ale->aumid);
++    WindowsDuplicateString(impl->display_name, &ale->display_name);
++    vv->vv = &alevv_v; vv->itb = &aleitb_v; vv->ref = 1; vv->item = ale;
++    *out = &vv->vv;
++    return S_OK;
++}
++static HRESULT WINAPI pkg8_IsStub(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static const pkg8_local_vtbl pkg8_v =
++{
++    pkg8_QI, pkg8_AddRef, pkg8_Release, ale_GetIids, (void *)pkg_GetRuntimeClassName, ale_GetTrust,
++    pkg8_ExtLoc, pkg8_ExtLoc, pkg8_ExtLoc,
++    pkg8_Path, pkg8_Path, pkg8_Path,
++    pkg8_EmptyPath, pkg8_EmptyPath, pkg8_EmptyPath,
++    pkg8_Logo, pkg8_GetAppListEntries, pkg8_IsStub
++};
++
+ static inline struct appx_package *pkg_from_IPackageId( IPackageId *i ) { return CONTAINING_RECORD( i, struct appx_package, IPackageId_iface ); }
+ static HRESULT WINAPI pid_QueryInterface( IPackageId *i, REFIID iid, void **out )
+ {
+@@ -406,7 +684,7 @@
+ static struct appx_package *load_package_from_dir( const WCHAR *dir_name )
+ {
+     WCHAR ini[MAX_PATH], root[MAX_PATH];
+-    WCHAR full[256], fam[256], name[256], pub[512], pub_id[64], ver[64], arch[32], res_id[64], disp[256], fw[16];
++    WCHAR full[256], fam[256], name[256], pub[512], pub_id[64], ver[64], arch[32], res_id[64], disp[256], fw[16], app_id[128];
+     struct appx_package *pkg;
+ 
+     swprintf( root, ARRAY_SIZE(root), L"%s\\%s", windows_apps_dir, dir_name );
+@@ -436,12 +714,16 @@
+     read_ini_val( ini, "ResourceId", res_id, ARRAY_SIZE(res_id) );
+     if (!read_ini_val( ini, "DisplayName", disp, ARRAY_SIZE(disp) ))
+         lstrcpynW( disp, name, ARRAY_SIZE(disp) );
++    if (!read_ini_val( ini, "AppId", app_id, ARRAY_SIZE(app_id) ))
++        lstrcpynW( app_id, L"Game", ARRAY_SIZE(app_id) );
+     read_ini_val( ini, "IsFramework", fw, ARRAY_SIZE(fw) );
+ 
+     if (!(pkg = calloc( 1, sizeof(*pkg) ))) return NULL;
+     pkg->IPackage_iface.lpVtbl = &pkg_vtbl;
+     pkg->IPackage2_iface.lpVtbl = &pkg2_vtbl;
+     pkg->IPackage3_iface.lpVtbl = &pkg3_vtbl;
++    pkg->pkg7_vtbl = &pkg7_v;
++    pkg->pkg8_vtbl = &pkg8_v;
+     pkg->IPackageId_iface.lpVtbl = &pid_vtbl;
+     pkg->IPackageStatus_iface.lpVtbl = &pstat_vtbl;
+     pkg->ref = 1;
+@@ -454,6 +736,7 @@
+     WindowsCreateString( res_id, (UINT32)wcslen( res_id ), &pkg->resource_id );
+     WindowsCreateString( disp, (UINT32)wcslen( disp ), &pkg->display_name );
+     WindowsCreateString( root, (UINT32)wcslen( root ), &pkg->root_path );
++    WindowsCreateString( app_id, (UINT32)wcslen( app_id ), &pkg->app_id );
+     parse_version_str( ver, &pkg->version );
+     pkg->arch = parse_arch_str( arch );
+     pkg->is_framework = (fw[0] == '1');

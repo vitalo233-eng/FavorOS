@@ -1,0 +1,1127 @@
+Input: add the Awinic AW8697 haptics driver
+
+For the Xiaomi 12 (cupid). Source: https://github.com/PerQ4/cupid-linux, made of:
+
+== 0019-input-add-awinic-aw8697-haptics-driver.patch
+Input: add driver for the Awinic AW8697 LRA haptic controller
+
+The Xiaomi 12 (cupid) and its SM8450 siblings drive their vibration motor
+with an Awinic AW8697 on I2C. Mainline has no driver for it (aw86927.c,
+added in 6.17, is a different register map).
+
+This is a small mainline-style driver written from Xiaomi's downstream
+driver (drivers/input/misc/aw8697_haptic in MiCode zeus-s-oss) and the
+cupid downstream devicetree:
+
+- regmap over I2C, reset GPIO, chip id 0x97, soft reset;
+- probe only checks the chip and registers the input device; the rest
+  runs from a work item, outside the device lock:
+- the downstream init sequence: 24 kHz PWM, boost and LRA tuning,
+  motor protection off, offset calibration, hardware vbat compensation;
+- open-loop f0 detection and the LRA oscillator trim derived from it,
+  as downstream does on every boot;
+- the waveform library (aw8697_haptic.bin from the vendor firmware) is
+  written into the chip SRAM in 64-byte bursts (RAMDATA does not
+  advance the register address);
+- an FF_RUMBLE input device. A rumble loops waveform 11 (downstream's
+  timed-vibration waveform) in RAM mode with the boost bypassed; the
+  magnitude maps onto the digital gain 0x1e..0x80 with the same
+  battery-voltage compensation downstream applies.
+
+FavorOS: a rumble of up to 35 ms plays once, with boost, the click of the
+library nearest to it in length. The loop needs some 50 ms to move the
+motor: measured with the accelerometer of the phone, a push of 11 ms
+(a key of the on-screen keyboard) did not move it at all, now it gives
+0.3..1.7 m/s2 by its strength. The driver times its effects itself,
+because ff-memless does not pass their length on.
+
+RTP streaming, the FIFO interrupt, the trigger inputs and the sysfs
+tuning knobs of the downstream driver are left out.
+
+The first I2C error disables the chip for good instead of continuing the
+sequence: a failing transfer costs up to ~3 s on GENI (transfer, abort and
+cancel timeouts), and the first version of this driver, which ignored
+errors inside polling loops in probe, held the device lock for 9 minutes
+on a 6.13 kernel (journald, logind and SSH logins blocked on its uevent).
+Tested on 7.3: probe returns at once, init takes ~0.7 s, removal while
+initialising or playing leaves the chip in standby, and holding the chip
+in reset during init gives one error and an inert device.
+
+---
+diff --git a/Documentation/devicetree/bindings/input/awinic,aw8697.yaml b/Documentation/devicetree/bindings/input/awinic,aw8697.yaml
+new file mode 100644
+index 000000000..501b1a1ac
+--- /dev/null
++++ b/Documentation/devicetree/bindings/input/awinic,aw8697.yaml
+@@ -0,0 +1,65 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/input/awinic,aw8697.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Awinic AW8697 LRA haptic driver
++
++maintainers:
++  - Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
++
++description:
++  I2C-controlled driver for linear resonant actuators with an integrated
++  boost converter and on-chip waveform SRAM.
++
++properties:
++  compatible:
++    const: awinic,aw8697
++
++  reg:
++    maxItems: 1
++
++  interrupts:
++    maxItems: 1
++
++  reset-gpios:
++    maxItems: 1
++
++  awinic,f0-preset-decihertz:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    description:
++      Nominal resonance frequency of the actuator in units of 0.1 Hz. The
++      measured resonance is used to trim the drive oscillator only when it is
++      within awinic,f0-tolerance-percent of this value.
++    default: 1700
++
++  awinic,f0-tolerance-percent:
++    description:
++      Largest deviation of the measured resonance from the preset that is
++      still trusted for calibration.
++    default: 9
++
++required:
++  - compatible
++  - reg
++  - reset-gpios
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/gpio/gpio.h>
++    #include <dt-bindings/interrupt-controller/irq.h>
++
++    i2c {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        haptics@5a {
++            compatible = "awinic,aw8697";
++            reg = <0x5a>;
++            interrupts-extended = <&tlmm 90 IRQ_TYPE_EDGE_FALLING>;
++            reset-gpios = <&tlmm 89 GPIO_ACTIVE_LOW>;
++        };
++    };
+diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
+index 169768e3d..84c036c0c 100644
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -137,6 +137,19 @@ config INPUT_AW86927
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called aw86927.
+ 
++config INPUT_AW8697_HAPTICS
++	tristate "Awinic AW8697 LRA haptics support"
++	depends on I2C
++	select INPUT_FF_MEMLESS
++	select REGMAP_I2C
++	help
++	  Say Y here to enable support for the Awinic AW8697 LRA haptic
++	  controller, as found in Xiaomi SM8450 phones. It needs the
++	  aw8697_haptic.bin waveform library from the vendor firmware.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called aw8697.
++
+ config INPUT_BBNSM_PWRKEY
+ 	tristate "NXP BBNSM Power Key Driver"
+ 	depends on ARCH_MXC || COMPILE_TEST
+diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
+index 1339619f0..558fef7ad 100644
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -24,6 +24,7 @@ obj-$(CONFIG_INPUT_ATI_REMOTE2)		+= ati_remote2.o
+ obj-$(CONFIG_INPUT_ATLAS_BTNS)		+= atlas_btns.o
+ obj-$(CONFIG_INPUT_ATMEL_CAPTOUCH)	+= atmel_captouch.o
+ obj-$(CONFIG_INPUT_AW86927)		+= aw86927.o
++obj-$(CONFIG_INPUT_AW8697_HAPTICS)	+= aw8697.o
+ obj-$(CONFIG_INPUT_BBNSM_PWRKEY)	+= nxp-bbnsm-pwrkey.o
+ obj-$(CONFIG_INPUT_BMA150)		+= bma150.o
+ obj-$(CONFIG_INPUT_CM109)		+= cm109.o
+diff --git a/drivers/input/misc/aw8697.c b/drivers/input/misc/aw8697.c
+new file mode 100644
+index 000000000..17890610f
+--- /dev/null
++++ b/drivers/input/misc/aw8697.c
+@@ -0,0 +1,964 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Awinic AW8697 LRA haptic driver
++ *
++ * Minimal mainline-style driver for the AW8697 haptic controller as used in
++ * the Xiaomi 12 (cupid) and other SM8450 Xiaomi phones. It exposes a
++ * force-feedback (FF_RUMBLE) input device, which is what feedbackd and
++ * fftest expect.
++ *
++ * Playback uses the chip's RAM mode: the waveform library
++ * (aw8697_haptic.bin, from the vendor firmware) is written into the chip
++ * SRAM, then a vibration loops one waveform entry until it is stopped, with
++ * the strength set through the digital gain. This is the "RAM loop" path of
++ * the downstream driver, which Android uses for every vibration of a given
++ * duration. Like downstream, the LRA resonance (f0) is measured once and the
++ * drive oscillator is trimmed to it.
++ *
++ * A looped waveform needs some 50 ms to get the motor moving: a push of
++ * 10 ms, as under a key of an on-screen keyboard, is not felt at all. For
++ * those the library has ready clicks, played once with the boost converter
++ * on; a short rumble plays the click nearest to it in length. That needs the
++ * length of the effect, which ff-memless does not pass on, so the effects are
++ * timed here.
++ *
++ * Probe only checks the chip ID and registers the input device. Chip setup,
++ * f0 calibration and the waveform upload run from a work item, outside the
++ * device lock, and the first I2C error leaves the chip alone for good: a
++ * failing bus costs seconds per transfer on GENI, and a probe that keeps
++ * retrying holds the device lock (and with it every reader of the device's
++ * uevent, such as journald) for minutes.
++ *
++ * Register map, tuning values and sequences are taken from Xiaomi's
++ * downstream driver (drivers/input/misc/aw8697_haptic, zeus-s-oss) and the
++ * cupid downstream devicetree.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/firmware.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/input.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/property.h>
++#include <linux/regmap.h>
++#include <linux/spinlock.h>
++#include <linux/workqueue.h>
++
++#define AW8697_REG_ID			0x00
++#define AW8697_REG_SYSINT		0x02
++#define AW8697_REG_SYSINTM		0x03
++#define AW8697_REG_SYSCTRL		0x04
++#define AW8697_REG_GO			0x05
++#define AW8697_REG_WAVSEQ1		0x07
++#define AW8697_REG_WAVSEQ2		0x08
++#define AW8697_REG_WAVLOOP1		0x0f
++#define AW8697_REG_DBGCTRL		0x20
++#define AW8697_REG_BASE_ADDRH		0x21
++#define AW8697_REG_BASE_ADDRL		0x22
++#define AW8697_REG_FIFO_AEH		0x23
++#define AW8697_REG_FIFO_AEL		0x24
++#define AW8697_REG_FIFO_AFH		0x25
++#define AW8697_REG_FIFO_AFL		0x26
++#define AW8697_REG_DATCTRL		0x2b
++#define AW8697_REG_PWMPRC		0x2d
++#define AW8697_REG_PWMDBG		0x2e
++#define AW8697_REG_BSTDBG1		0x31
++#define AW8697_REG_BSTDBG2		0x32
++#define AW8697_REG_BSTDBG3		0x33
++#define AW8697_REG_BSTCFG		0x34
++#define AW8697_REG_ANADBG		0x35
++#define AW8697_REG_ANACTRL		0x36
++#define AW8697_REG_DATDBG		0x39
++#define AW8697_REG_BSTDBG4		0x3a
++#define AW8697_REG_PRLVL		0x3e
++#define AW8697_REG_RAMADDRH		0x40
++#define AW8697_REG_RAMADDRL		0x41
++#define AW8697_REG_RAMDATA		0x42
++#define AW8697_REG_GLB_STATE		0x46
++#define AW8697_REG_BST_AUTO		0x47
++#define AW8697_REG_CONT_CTRL		0x48
++#define AW8697_REG_F_PRE_H		0x49
++#define AW8697_REG_F_PRE_L		0x4a
++#define AW8697_REG_TSET			0x4d
++#define AW8697_REG_TRIM_LRA		0x5b
++#define AW8697_REG_R_SPARE		0x5d
++#define AW8697_REG_DETCTRL		0x5f
++#define AW8697_REG_VBATDET		0x62
++#define AW8697_REG_ADCTEST		0x66
++#define AW8697_REG_F_LRA_F0_H		0x68
++#define AW8697_REG_F_LRA_F0_L		0x69
++#define AW8697_REG_BEMF_VTHH_H		0x74
++#define AW8697_REG_BEMF_VTHH_L		0x75
++#define AW8697_REG_BEMF_VTHL_H		0x76
++#define AW8697_REG_BEMF_VTHL_L		0x77
++#define AW8697_REG_DRV_LVL		0x7b
++#define AW8697_REG_NUM_F0_1		0x7d
++#define AW8697_REG_NUM_F0_2		0x7e
++#define AW8697_REG_NUM_F0_3		0x7f
++#define AW8697_REG_MAX			0xff
++
++#define AW8697_CHIPID			0x97
++#define AW8697_SOFT_RESET		0xaa
++
++#define AW8697_SYSINTM_UVLO_OFF		BIT(5)
++
++#define AW8697_SYSCTRL_RAMINIT		BIT(5)
++#define AW8697_SYSCTRL_PLAY_MODE	GENMASK(3, 2)
++#define AW8697_SYSCTRL_PLAY_MODE_RAM	(0 << 2)
++#define AW8697_SYSCTRL_PLAY_MODE_CONT	(2 << 2)
++#define AW8697_SYSCTRL_BST_MODE_BOOST	BIT(1)
++#define AW8697_SYSCTRL_STANDBY		BIT(0)
++
++#define AW8697_GO			BIT(0)
++
++#define AW8697_WAVLOOP_SEQ1		GENMASK(7, 4)
++#define AW8697_WAVLOOP_INFINITE		0xf
++
++#define AW8697_DBGCTRL_INT_MODE_EDGE	BIT(3)
++
++#define AW8697_DATCTRL_FC		GENMASK(7, 6)
++#define AW8697_DATCTRL_FC_1000HZ	(3 << 6)
++#define AW8697_DATCTRL_LPF_EN		BIT(5)
++
++#define AW8697_PWMPRC_PRC_EN		BIT(7)
++#define AW8697_PWMDBG_PWM_MODE		GENMASK(6, 5)
++#define AW8697_PWMDBG_PWM_24K		(2 << 5)
++
++#define AW8697_BSTCFG_PEAKCUR		GENMASK(2, 0)
++#define AW8697_BSTCFG_PEAKCUR_3P5A	5
++
++#define AW8697_ANADBG_IOC		GENMASK(3, 2)
++#define AW8697_ANADBG_IOC_4P65A		(3 << 2)
++
++#define AW8697_ANACTRL_LRA_SRC_REG	BIT(5)
++
++#define AW8697_BSTDBG4_BSTVOL		GENMASK(5, 1)
++
++#define AW8697_PRLVL_PR_EN		BIT(7)
++
++#define AW8697_BST_AUTO_AUTOSW		BIT(2)
++
++#define AW8697_CONT_CTRL_CLOSE_PLAYBACK	BIT(3)
++#define AW8697_CONT_CTRL_F0_DETECT	BIT(2)
++
++#define AW8697_DETCTRL_PROTECT_NO_ACTION BIT(5)
++#define AW8697_DETCTRL_VBAT_GO		BIT(1)
++#define AW8697_DETCTRL_DIAG_GO		BIT(0)
++
++#define AW8697_ADCTEST_VBAT_HW_COMP	BIT(6)
++
++/* Waveform library header: 2 bytes checksum, 2 bytes SRAM base address. */
++#define AW8697_FW_HDR_LEN		4
++#define AW8697_FW_NAME			"aw8697_haptic.bin"
++/* RAMDATA does not auto-increment the register address: burst writes. */
++#define AW8697_RAM_CHUNK		64
++
++/*
++ * Index of the waveform the downstream driver loops for timed vibrations
++ * ("effect_id_boundary + 1" with vib_effect_id_boundary = 10 on cupid).
++ */
++#define AW8697_LOOP_WAVEFORM		11
++/* The ones before it are clicks, played at this rate. */
++#define AW8697_CLICKS			(AW8697_LOOP_WAVEFORM - 1)
++#define AW8697_SAMPLES_PER_MS		24
++/* A rumble up to this long is a click. */
++#define AW8697_CLICK_MAX_MS		35
++
++#define AW8697_EFFECTS			16
++
++/* Digital gain range used by the downstream driver (0x80 is unity). */
++#define AW8697_GAIN_MIN			0x1e
++#define AW8697_GAIN_MAX			0x80
++
++#define AW8697_VBAT_REFER_MV		4200
++#define AW8697_VBAT_MIN_MV		3000
++
++/*
++ * LRA and boost tuning from the cupid downstream devicetree. These are
++ * properties of the motor and the board, not of the chip, and are the
++ * defaults for every property the binding makes optional.
++ */
++#define AW8697_DEF_F0_PRE		1700	/* 0.1 Hz units: 170.0 Hz */
++#define AW8697_DEF_F0_CALI_PERCENT	9
++#define AW8697_DEF_CONT_DRV_LVL		56
++#define AW8697_F0_COEFF			260	/* fixed, "do not modify" */
++
++static const u8 aw8697_def_f0_trace[4] = { 0x05, 0x03, 0x02, 0x0f };
++static const u8 aw8697_def_bemf[4] = { 0x10, 0x08, 0x03, 0xf8 };
++static const u8 aw8697_def_bstdbg[3] = { 0x30, 0xeb, 0xd4 };
++#define AW8697_DEF_TSET			0x12
++#define AW8697_DEF_R_SPARE		0x68
++#define AW8697_DEF_BST_VOL		0x14
++
++struct aw8697 {
++	struct i2c_client *client;
++	struct regmap *regmap;
++	struct gpio_desc *reset_gpio;
++	struct input_dev *input;
++
++	/* Serialises all register access after probe. */
++	struct mutex lock;
++	struct work_struct init_work;
++	struct delayed_work play_work;
++
++	/*
++	 * First I/O error. Once set, no further register access is made:
++	 * every failing transfer can take seconds on the I2C controller.
++	 */
++	int err;
++	/* Waveforms are in the chip RAM and the chip is configured. */
++	bool ready;
++	u8 trim_lra;
++
++	/* Length of every click of the library in samples, 0 if there is none. */
++	u16 clicks[AW8697_CLICKS];
++
++	/* Requested by the FF core under its event lock, consumed by play_work. */
++	spinlock_t want_lock;
++	struct {
++		int effect;
++		u16 magnitude;
++		unsigned int length;	/* ms, 0: until it is stopped */
++		bool playing;
++		bool fresh;
++	} want;
++
++	u32 f0_pre;
++	u32 f0_cali_percent;
++	u32 cont_drv_lvl;
++	u8 bst_vol;
++};
++
++static const struct regmap_config aw8697_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = AW8697_REG_MAX,
++	/* RAMDATA and the status registers change underneath us. */
++	.cache_type = REGCACHE_NONE,
++};
++
++static void aw8697_fail(struct aw8697 *aw, int ret, unsigned int reg)
++{
++	if (aw->err)
++		return;
++	aw->err = ret;
++	dev_err(&aw->client->dev,
++		"I/O error %d at register 0x%02x, haptics disabled\n", ret, reg);
++}
++
++/*
++ * Register helpers: they do nothing once an error has been seen, so a
++ * sequence can be written straight through and checked once at the end.
++ */
++static unsigned int aw8697_read(struct aw8697 *aw, unsigned int reg)
++{
++	unsigned int val = 0;
++	int ret;
++
++	if (aw->err)
++		return 0;
++	ret = regmap_read(aw->regmap, reg, &val);
++	if (ret)
++		aw8697_fail(aw, ret, reg);
++	return val;
++}
++
++static void aw8697_write(struct aw8697 *aw, unsigned int reg, unsigned int val)
++{
++	int ret;
++
++	if (aw->err)
++		return;
++	ret = regmap_write(aw->regmap, reg, val);
++	if (ret)
++		aw8697_fail(aw, ret, reg);
++}
++
++static void aw8697_update(struct aw8697 *aw, unsigned int reg,
++			  unsigned int mask, unsigned int val)
++{
++	int ret;
++
++	if (aw->err)
++		return;
++	ret = regmap_update_bits(aw->regmap, reg, mask, val);
++	if (ret)
++		aw8697_fail(aw, ret, reg);
++}
++
++static void aw8697_set_bits(struct aw8697 *aw, unsigned int reg,
++			    unsigned int bits)
++{
++	aw8697_update(aw, reg, bits, bits);
++}
++
++static void aw8697_clear_bits(struct aw8697 *aw, unsigned int reg,
++			      unsigned int bits)
++{
++	aw8697_update(aw, reg, bits, 0);
++}
++
++static void aw8697_wait_standby(struct aw8697 *aw)
++{
++	unsigned int val = 0;
++	int i;
++
++	for (i = 0; i < 100 && !aw->err; i++) {
++		val = aw8697_read(aw, AW8697_REG_GLB_STATE);
++		if ((val & 0x0f) == 0)
++			return;
++		usleep_range(2000, 2500);
++	}
++
++	if (!aw->err)
++		dev_warn(&aw->client->dev, "did not enter standby (state 0x%02x)\n",
++			 val);
++}
++
++static void aw8697_set_active(struct aw8697 *aw, bool active)
++{
++	if (active) {
++		aw8697_clear_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_STANDBY);
++		/* Reading SYSINT clears latched interrupt flags. */
++		aw8697_read(aw, AW8697_REG_SYSINT);
++		aw8697_clear_bits(aw, AW8697_REG_SYSINTM, AW8697_SYSINTM_UVLO_OFF);
++	} else {
++		aw8697_set_bits(aw, AW8697_REG_SYSINTM, AW8697_SYSINTM_UVLO_OFF);
++		aw8697_set_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_STANDBY);
++	}
++}
++
++static void aw8697_stop(struct aw8697 *aw)
++{
++	aw8697_clear_bits(aw, AW8697_REG_GO, AW8697_GO);
++	aw8697_wait_standby(aw);
++	aw8697_set_active(aw, false);
++}
++
++/* Battery voltage in mV, measured by the chip's own ADC; 0 if unknown. */
++static unsigned int aw8697_get_vbat(struct aw8697 *aw)
++{
++	unsigned int val;
++	int i;
++
++	aw8697_set_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_RAMINIT);
++	aw8697_set_bits(aw, AW8697_REG_DETCTRL, AW8697_DETCTRL_VBAT_GO);
++	for (i = 0; i < 100 && !aw->err; i++) {
++		if (!(aw8697_read(aw, AW8697_REG_DETCTRL) & AW8697_DETCTRL_VBAT_GO))
++			break;
++		usleep_range(100, 200);
++	}
++	val = aw8697_read(aw, AW8697_REG_VBATDET);
++	aw8697_clear_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_RAMINIT);
++
++	return aw->err ? 0 : 6100 * val / 256;
++}
++
++static u8 aw8697_magnitude_to_gain(u16 magnitude)
++{
++	return AW8697_GAIN_MIN +
++	       DIV_ROUND_CLOSEST((AW8697_GAIN_MAX - AW8697_GAIN_MIN) *
++				 (unsigned int)magnitude, 0xffff);
++}
++
++static u8 aw8697_loop_gain(struct aw8697 *aw, u16 magnitude)
++{
++	unsigned int gain = aw8697_magnitude_to_gain(magnitude), vbat;
++
++	/*
++	 * RAM loop playback runs with the boost converter bypassed, so the
++	 * output follows the battery. Scale the gain to the 4.2 V reference
++	 * like downstream does, capped at the gain for a 3.0 V battery.
++	 */
++	vbat = aw8697_get_vbat(aw);
++	if (vbat >= AW8697_VBAT_MIN_MV) {
++		gain = gain * AW8697_VBAT_REFER_MV / vbat;
++		gain = min_t(unsigned int, gain,
++			     AW8697_GAIN_MAX * AW8697_VBAT_REFER_MV /
++			     AW8697_VBAT_MIN_MV);
++	}
++
++	return min_t(unsigned int, gain, 0xff);
++}
++
++static void aw8697_play_loop(struct aw8697 *aw, u16 magnitude)
++{
++	aw8697_write(aw, AW8697_REG_TRIM_LRA, aw->trim_lra);
++
++	/* Loop one waveform forever; the FF core times the stop. */
++	aw8697_write(aw, AW8697_REG_WAVSEQ1, AW8697_LOOP_WAVEFORM);
++	aw8697_write(aw, AW8697_REG_WAVSEQ2, 0);
++	aw8697_update(aw, AW8697_REG_WAVLOOP1, AW8697_WAVLOOP_SEQ1,
++		      FIELD_PREP(AW8697_WAVLOOP_SEQ1, AW8697_WAVLOOP_INFINITE));
++
++	aw8697_write(aw, AW8697_REG_DATDBG,
++		     aw8697_loop_gain(aw, magnitude));
++
++	/* RAM mode, boost bypassed (downstream's RAM_LOOP mode). */
++	aw8697_update(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_PLAY_MODE,
++		      AW8697_SYSCTRL_PLAY_MODE_RAM);
++	aw8697_set_active(aw, true);
++	aw8697_clear_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_BST_MODE_BOOST);
++
++	aw8697_set_bits(aw, AW8697_REG_GO, AW8697_GO);
++}
++
++/* The click nearest in length, or 0. */
++static unsigned int aw8697_nearest_click(struct aw8697 *aw, unsigned int ms)
++{
++	unsigned int i, off, best_off = UINT_MAX, best = 0;
++
++	if (!ms || ms > AW8697_CLICK_MAX_MS)
++		return 0;
++	for (i = 0; i < AW8697_CLICKS; i++) {
++		if (!aw->clicks[i])
++			continue;
++		off = abs_diff((unsigned int)aw->clicks[i],
++			       ms * AW8697_SAMPLES_PER_MS);
++		if (off < best_off) {
++			best_off = off;
++			best = i + 1;
++		}
++	}
++	return best;
++}
++
++static void aw8697_play_click(struct aw8697 *aw, unsigned int waveform,
++			      u16 magnitude)
++{
++	aw8697_write(aw, AW8697_REG_TRIM_LRA, aw->trim_lra);
++
++	aw8697_write(aw, AW8697_REG_WAVSEQ1, waveform);
++	aw8697_write(aw, AW8697_REG_WAVSEQ2, 0);
++	aw8697_update(aw, AW8697_REG_WAVLOOP1, AW8697_WAVLOOP_SEQ1, 0);
++
++	/* The boost converter holds the voltage, whatever the battery has. */
++	aw8697_write(aw, AW8697_REG_DATDBG,
++		     aw8697_magnitude_to_gain(magnitude));
++
++	/* RAM mode with boost, as downstream plays its short effects. */
++	aw8697_update(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_PLAY_MODE,
++		      AW8697_SYSCTRL_PLAY_MODE_RAM);
++	aw8697_set_active(aw, true);
++	aw8697_set_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_BST_MODE_BOOST);
++
++	aw8697_set_bits(aw, AW8697_REG_GO, AW8697_GO);
++}
++
++/* Starts what is wanted now, or ends what has played for its time. */
++static void aw8697_play_work(struct work_struct *work)
++{
++	struct aw8697 *aw = container_of(to_delayed_work(work), struct aw8697,
++					 play_work);
++	unsigned int length, click;
++	u16 magnitude;
++	bool start;
++
++	spin_lock_irq(&aw->want_lock);
++	start = aw->want.fresh && aw->want.playing;
++	aw->want.fresh = false;
++	length = aw->want.length;
++	magnitude = aw->want.magnitude;
++	spin_unlock_irq(&aw->want_lock);
++
++	mutex_lock(&aw->lock);
++	if (aw->ready && !aw->err) {
++		aw8697_stop(aw);
++		if (start) {
++			click = aw8697_nearest_click(aw, length);
++			if (click) {
++				aw8697_play_click(aw, click, magnitude);
++				/* It ends by itself; then the chip sleeps. */
++				length = aw->clicks[click - 1] /
++					 AW8697_SAMPLES_PER_MS + 15;
++			} else {
++				aw8697_play_loop(aw, magnitude);
++			}
++			/* Does nothing if something else is wanted already. */
++			if (length)
++				queue_delayed_work(system_highpri_wq,
++						   &aw->play_work,
++						   msecs_to_jiffies(length));
++		}
++	}
++	mutex_unlock(&aw->lock);
++}
++
++static int aw8697_upload(struct input_dev *input, struct ff_effect *effect,
++			 struct ff_effect *old)
++{
++	return effect->type == FF_RUMBLE ? 0 : -EINVAL;
++}
++
++/* Called by the FF core in atomic context; @value is how often to play. */
++static int aw8697_playback(struct input_dev *input, int id, int value)
++{
++	struct aw8697 *aw = input_get_drvdata(input);
++	const struct ff_effect *effect = &input->ff->effects[id];
++	unsigned int delay = 0;
++	unsigned long flags;
++	u16 magnitude;
++
++	magnitude = max_t(u16, effect->u.rumble.strong_magnitude,
++			  effect->u.rumble.weak_magnitude / 2);
++
++	spin_lock_irqsave(&aw->want_lock, flags);
++	if (value > 0 && magnitude) {
++		aw->want.effect = id;
++		aw->want.magnitude = magnitude;
++		aw->want.length = effect->replay.length * min(value, 100);
++		aw->want.playing = true;
++		delay = effect->replay.delay;
++	} else if (aw->want.effect == id) {
++		aw->want.playing = false;
++	} else {
++		/* The end of something that another effect has replaced. */
++		spin_unlock_irqrestore(&aw->want_lock, flags);
++		return 0;
++	}
++	aw->want.fresh = true;
++	spin_unlock_irqrestore(&aw->want_lock, flags);
++
++	mod_delayed_work(system_highpri_wq, &aw->play_work,
++			 msecs_to_jiffies(delay));
++
++	return 0;
++}
++
++static void aw8697_halt(struct aw8697 *aw)
++{
++	cancel_delayed_work_sync(&aw->play_work);
++
++	mutex_lock(&aw->lock);
++	if (aw->ready && !aw->err)
++		aw8697_stop(aw);
++	mutex_unlock(&aw->lock);
++}
++
++static void aw8697_close(struct input_dev *input)
++{
++	aw8697_halt(input_get_drvdata(input));
++}
++
++/*
++ * Measure the LRA resonance frequency with the chip's open-loop f0 detection
++ * and trim the drive oscillator so that the waveforms, which were authored
++ * for f0_pre, play at the motor's actual resonance.
++ */
++static void aw8697_f0_calibrate(struct aw8697 *aw)
++{
++	struct device *dev = &aw->client->dev;
++	unsigned int f0_reg, f0 = 0, f0_limit, trace_ms;
++	u8 n_pre, n_wait, n_repeat, n_trace;
++	int step, i;
++
++	n_pre = aw8697_def_f0_trace[0];
++	n_wait = aw8697_def_f0_trace[1];
++	n_repeat = aw8697_def_f0_trace[2];
++	n_trace = aw8697_def_f0_trace[3];
++
++	aw->trim_lra = 0;
++	aw8697_write(aw, AW8697_REG_TRIM_LRA, 0);
++
++	aw8697_stop(aw);
++	aw8697_update(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_PLAY_MODE,
++		      AW8697_SYSCTRL_PLAY_MODE_CONT);
++	aw8697_clear_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_BST_MODE_BOOST);
++	aw8697_set_active(aw, true);
++
++	aw8697_clear_bits(aw, AW8697_REG_CONT_CTRL,
++			  AW8697_CONT_CTRL_CLOSE_PLAYBACK);
++	aw8697_set_bits(aw, AW8697_REG_CONT_CTRL, AW8697_CONT_CTRL_F0_DETECT);
++
++	aw8697_update(aw, AW8697_REG_DATCTRL, AW8697_DATCTRL_FC,
++		      AW8697_DATCTRL_FC_1000HZ);
++	aw8697_set_bits(aw, AW8697_REG_DATCTRL, AW8697_DATCTRL_LPF_EN);
++	aw8697_set_bits(aw, AW8697_REG_ANACTRL, AW8697_ANACTRL_LRA_SRC_REG);
++
++	f0_reg = 1000000000 / (aw->f0_pre * AW8697_F0_COEFF);
++	aw8697_write(aw, AW8697_REG_F_PRE_H, (f0_reg >> 8) & 0xff);
++	aw8697_write(aw, AW8697_REG_F_PRE_L, f0_reg & 0xff);
++	aw8697_write(aw, AW8697_REG_DRV_LVL, aw->cont_drv_lvl);
++	aw8697_write(aw, AW8697_REG_NUM_F0_1, (n_pre << 4) | n_wait);
++	aw8697_write(aw, AW8697_REG_NUM_F0_2, n_repeat);
++	aw8697_write(aw, AW8697_REG_NUM_F0_3, n_trace);
++
++	aw8697_read(aw, AW8697_REG_SYSINT);
++	aw8697_set_bits(aw, AW8697_REG_GO, AW8697_GO);
++	if (aw->err)
++		return;
++
++	/* f0_pre is in 0.1 Hz, so one period is 10000 / f0_pre ms. */
++	trace_ms = 10000 / aw->f0_pre;
++	trace_ms = trace_ms * (n_pre + n_wait +
++			       (n_trace + n_wait) * (n_repeat - 1)) + 50;
++	msleep(trace_ms);
++
++	for (i = 0; i < 50 && !aw->err; i++) {
++		if ((aw8697_read(aw, AW8697_REG_GLB_STATE) & 0x0f) == 0) {
++			f0_reg = aw8697_read(aw, AW8697_REG_F_LRA_F0_H) << 8;
++			f0_reg |= aw8697_read(aw, AW8697_REG_F_LRA_F0_L);
++			if (f0_reg && !aw->err)
++				f0 = 1000000000 / (f0_reg * AW8697_F0_COEFF);
++			break;
++		}
++		usleep_range(10000, 11000);
++	}
++
++	aw8697_set_bits(aw, AW8697_REG_CONT_CTRL, AW8697_CONT_CTRL_CLOSE_PLAYBACK);
++	aw8697_clear_bits(aw, AW8697_REG_CONT_CTRL, AW8697_CONT_CTRL_F0_DETECT);
++	if (aw->err)
++		return;
++
++	if (!f0) {
++		dev_warn(dev, "f0 measurement failed, using untrimmed oscillator\n");
++		goto out;
++	}
++
++	/* Out of the plausible range: trust the preset instead. */
++	f0_limit = f0;
++	if (f0 * 100 < aw->f0_pre * (100 - aw->f0_cali_percent) ||
++	    f0 * 100 > aw->f0_pre * (100 + aw->f0_cali_percent))
++		f0_limit = aw->f0_pre;
++
++	/* TRIM_LRA is 6-bit two's complement in steps of 0.25 %. */
++	step = 100000 * ((int)f0_limit - (int)aw->f0_pre) /
++	       ((int)f0_limit * 25);
++	if (step >= 0)
++		step = step / 10 + (step % 10 >= 5 ? 1 : 0);
++	else
++		step = step / 10 - (step % 10 <= -5 ? 1 : 0);
++	step = clamp(step, -32, 31);
++	aw->trim_lra = step & 0x3f;
++
++	dev_info(dev, "f0 %u.%u Hz (preset %u.%u Hz), trim 0x%02x\n",
++		 f0 / 10, f0 % 10, aw->f0_pre / 10, aw->f0_pre % 10,
++		 aw->trim_lra);
++
++out:
++	aw8697_write(aw, AW8697_REG_TRIM_LRA, aw->trim_lra);
++	aw8697_stop(aw);
++	aw8697_update(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_PLAY_MODE,
++		      AW8697_SYSCTRL_PLAY_MODE_RAM);
++}
++
++/*
++ * The library starts with its version, then the first and the last address of
++ * every waveform.
++ */
++static void aw8697_measure_clicks(struct aw8697 *aw, const struct firmware *fw)
++{
++	const u8 *at = fw->data + AW8697_FW_HDR_LEN + 1;
++	unsigned int base = (fw->data[2] << 8) | fw->data[3];
++	unsigned int i, first, last;
++
++	if (fw->size < AW8697_FW_HDR_LEN + 1 + 4 * AW8697_LOOP_WAVEFORM)
++		return;
++	for (i = 0; i < AW8697_CLICKS; i++, at += 4) {
++		first = (at[0] << 8) | at[1];
++		last = (at[2] << 8) | at[3];
++		if (first > base && last > first &&
++		    last - base < fw->size - AW8697_FW_HDR_LEN)
++			aw->clicks[i] = last - first + 1;
++	}
++}
++
++static int aw8697_load_ram(struct aw8697 *aw, const struct firmware *fw)
++{
++	struct device *dev = &aw->client->dev;
++	u8 buf[1 + AW8697_RAM_CHUNK];
++	unsigned int base, fifo_ae, fifo_af;
++	u16 checksum = 0;
++	size_t i, len;
++	int ret;
++
++	if (fw->size <= AW8697_FW_HDR_LEN) {
++		dev_err(dev, "%s: too short (%zu bytes)\n", AW8697_FW_NAME,
++			fw->size);
++		return -EINVAL;
++	}
++
++	for (i = 2; i < fw->size; i++)
++		checksum += fw->data[i];
++	if (checksum != ((fw->data[0] << 8) | fw->data[1])) {
++		dev_err(dev, "%s: checksum mismatch\n", AW8697_FW_NAME);
++		return -EINVAL;
++	}
++
++	base = (fw->data[2] << 8) | fw->data[3];
++	fifo_ae = base >> 2;
++	fifo_af = base - (base >> 2);
++
++	aw8697_set_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_RAMINIT);
++
++	aw8697_write(aw, AW8697_REG_BASE_ADDRH, base >> 8);
++	aw8697_write(aw, AW8697_REG_BASE_ADDRL, base & 0xff);
++	aw8697_write(aw, AW8697_REG_FIFO_AEH, fifo_ae >> 8);
++	aw8697_write(aw, AW8697_REG_FIFO_AEL, fifo_ae & 0xff);
++	aw8697_write(aw, AW8697_REG_FIFO_AFH, fifo_af >> 8);
++	aw8697_write(aw, AW8697_REG_FIFO_AFL, fifo_af & 0xff);
++
++	aw8697_write(aw, AW8697_REG_RAMADDRH, base >> 8);
++	aw8697_write(aw, AW8697_REG_RAMADDRL, base & 0xff);
++
++	/*
++	 * The SRAM address auto-increments on every RAMDATA byte and the
++	 * register address stays at RAMDATA, so the library goes out in
++	 * bursts (a few hundred milliseconds instead of ~3600 transfers).
++	 */
++	buf[0] = AW8697_REG_RAMDATA;
++	for (i = AW8697_FW_HDR_LEN; i < fw->size && !aw->err; i += len) {
++		len = min_t(size_t, fw->size - i, AW8697_RAM_CHUNK);
++		memcpy(&buf[1], &fw->data[i], len);
++		ret = i2c_master_send(aw->client, buf, len + 1);
++		if (ret != len + 1)
++			aw8697_fail(aw, ret < 0 ? ret : -EIO, AW8697_REG_RAMDATA);
++	}
++
++	aw8697_clear_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_RAMINIT);
++	if (aw->err)
++		return aw->err;
++
++	aw8697_measure_clicks(aw, fw);
++	dev_info(dev, "loaded %zu bytes of waveforms at 0x%04x\n",
++		 fw->size - AW8697_FW_HDR_LEN, base);
++	return 0;
++}
++
++static void aw8697_hw_init(struct aw8697 *aw)
++{
++	unsigned int val;
++	int i;
++
++	aw8697_set_active(aw, false);
++
++	aw8697_update(aw, AW8697_REG_PWMDBG, AW8697_PWMDBG_PWM_MODE,
++		      AW8697_PWMDBG_PWM_24K);
++
++	aw8697_write(aw, AW8697_REG_BSTDBG1, aw8697_def_bstdbg[0]);
++	aw8697_write(aw, AW8697_REG_BSTDBG2, aw8697_def_bstdbg[1]);
++	aw8697_write(aw, AW8697_REG_BSTDBG3, aw8697_def_bstdbg[2]);
++	aw8697_write(aw, AW8697_REG_TSET, AW8697_DEF_TSET);
++	aw8697_write(aw, AW8697_REG_R_SPARE, AW8697_DEF_R_SPARE);
++
++	aw8697_update(aw, AW8697_REG_ANADBG, AW8697_ANADBG_IOC,
++		      AW8697_ANADBG_IOC_4P65A);
++	aw8697_update(aw, AW8697_REG_BSTCFG, AW8697_BSTCFG_PEAKCUR,
++		      AW8697_BSTCFG_PEAKCUR_3P5A);
++	aw8697_update(aw, AW8697_REG_BSTDBG4, AW8697_BSTDBG4_BSTVOL,
++		      FIELD_PREP(AW8697_BSTDBG4_BSTVOL, aw->bst_vol));
++
++	/* Motor protection off, manual boost: as downstream. */
++	aw8697_set_bits(aw, AW8697_REG_DETCTRL, AW8697_DETCTRL_PROTECT_NO_ACTION);
++	aw8697_clear_bits(aw, AW8697_REG_PWMPRC, AW8697_PWMPRC_PRC_EN);
++	aw8697_clear_bits(aw, AW8697_REG_PRLVL, AW8697_PRLVL_PR_EN);
++	aw8697_clear_bits(aw, AW8697_REG_BST_AUTO, AW8697_BST_AUTO_AUTOSW);
++
++	/* Output offset calibration. */
++	aw8697_set_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_RAMINIT);
++	aw8697_set_bits(aw, AW8697_REG_DETCTRL, AW8697_DETCTRL_DIAG_GO);
++	for (i = 0; i < 50 && !aw->err; i++) {
++		val = aw8697_read(aw, AW8697_REG_DETCTRL);
++		if (!(val & AW8697_DETCTRL_DIAG_GO))
++			break;
++		usleep_range(1000, 1500);
++	}
++	aw8697_clear_bits(aw, AW8697_REG_SYSCTRL, AW8697_SYSCTRL_RAMINIT);
++
++	aw8697_set_bits(aw, AW8697_REG_ADCTEST, AW8697_ADCTEST_VBAT_HW_COMP);
++
++	aw8697_f0_calibrate(aw);
++
++	aw8697_write(aw, AW8697_REG_BEMF_VTHH_H, aw8697_def_bemf[0]);
++	aw8697_write(aw, AW8697_REG_BEMF_VTHH_L, aw8697_def_bemf[1]);
++	aw8697_write(aw, AW8697_REG_BEMF_VTHL_H, aw8697_def_bemf[2]);
++	aw8697_write(aw, AW8697_REG_BEMF_VTHL_L, aw8697_def_bemf[3]);
++
++	/* Edge-triggered interrupt line; no interrupt sources are used. */
++	aw8697_set_bits(aw, AW8697_REG_DBGCTRL, AW8697_DBGCTRL_INT_MODE_EDGE);
++}
++
++/* Runs once after probe, without the device lock held. */
++static void aw8697_init_work(struct work_struct *work)
++{
++	struct aw8697 *aw = container_of(work, struct aw8697, init_work);
++	struct device *dev = &aw->client->dev;
++	const struct firmware *fw;
++	int ret;
++
++	ret = request_firmware(&fw, AW8697_FW_NAME, dev);
++	if (ret) {
++		dev_err(dev, "%s not available (%d), haptics disabled\n",
++			AW8697_FW_NAME, ret);
++		return;
++	}
++
++	mutex_lock(&aw->lock);
++	aw8697_hw_init(aw);
++	if (!aw->err && !aw8697_load_ram(aw, fw))
++		aw->ready = true;
++	mutex_unlock(&aw->lock);
++
++	release_firmware(fw);
++}
++
++static void aw8697_cancel_work(void *data)
++{
++	struct aw8697 *aw = data;
++
++	cancel_work_sync(&aw->init_work);
++	aw8697_halt(aw);
++}
++
++static int aw8697_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct aw8697 *aw;
++	unsigned int id = 0;
++	u32 val;
++	int ret = -ENODEV, i;
++
++	aw = devm_kzalloc(dev, sizeof(*aw), GFP_KERNEL);
++	if (!aw)
++		return -ENOMEM;
++
++	aw->client = client;
++	i2c_set_clientdata(client, aw);
++	ret = devm_mutex_init(dev, &aw->lock);
++	if (ret)
++		return ret;
++	INIT_WORK(&aw->init_work, aw8697_init_work);
++	INIT_DELAYED_WORK(&aw->play_work, aw8697_play_work);
++	spin_lock_init(&aw->want_lock);
++
++	aw->f0_pre = AW8697_DEF_F0_PRE;
++	aw->f0_cali_percent = AW8697_DEF_F0_CALI_PERCENT;
++	aw->cont_drv_lvl = AW8697_DEF_CONT_DRV_LVL;
++	aw->bst_vol = AW8697_DEF_BST_VOL;
++
++	/* f0 in 0.1 Hz like the downstream vib_f0_pre property. */
++	if (!device_property_read_u32(dev, "awinic,f0-preset-decihertz", &val))
++		aw->f0_pre = val;
++	if (!device_property_read_u32(dev, "awinic,f0-tolerance-percent", &val))
++		aw->f0_cali_percent = val;
++	if (!aw->f0_pre)
++		return dev_err_probe(dev, -EINVAL, "invalid f0 preset\n");
++
++	aw->regmap = devm_regmap_init_i2c(client, &aw8697_regmap_config);
++	if (IS_ERR(aw->regmap))
++		return dev_err_probe(dev, PTR_ERR(aw->regmap),
++				     "failed to init regmap\n");
++
++	/* Asserted = low = chip held in reset. */
++	aw->reset_gpio = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_HIGH);
++	if (IS_ERR(aw->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(aw->reset_gpio),
++				     "failed to get reset gpio\n");
++
++	/* At most three attempts: a dead bus costs seconds per transfer. */
++	for (i = 0; i < 3; i++) {
++		if (aw->reset_gpio) {
++			gpiod_set_value_cansleep(aw->reset_gpio, 1);
++			usleep_range(5000, 6000);
++			gpiod_set_value_cansleep(aw->reset_gpio, 0);
++			usleep_range(5000, 6000);
++		}
++
++		ret = regmap_read(aw->regmap, AW8697_REG_ID, &id);
++		if (!ret && id == AW8697_CHIPID)
++			break;
++		usleep_range(2000, 3000);
++	}
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to read chip id\n");
++	if (id != AW8697_CHIPID)
++		return dev_err_probe(dev, -ENODEV,
++				     "unexpected chip id 0x%02x\n", id);
++
++	ret = regmap_write(aw->regmap, AW8697_REG_ID, AW8697_SOFT_RESET);
++	if (ret)
++		return dev_err_probe(dev, ret, "soft reset failed\n");
++	usleep_range(3000, 3500);
++
++	/*
++	 * Registered before the input device, so it runs after the input
++	 * device is gone on unbind: no work can be queued any more by then.
++	 */
++	ret = devm_add_action_or_reset(dev, aw8697_cancel_work, aw);
++	if (ret)
++		return ret;
++
++	aw->input = devm_input_allocate_device(dev);
++	if (!aw->input)
++		return -ENOMEM;
++
++	aw->input->name = "aw8697-haptics";
++	aw->input->id.bustype = BUS_I2C;
++	aw->input->close = aw8697_close;
++	input_set_drvdata(aw->input, aw);
++	input_set_capability(aw->input, EV_FF, FF_RUMBLE);
++
++	ret = input_ff_create(aw->input, AW8697_EFFECTS);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to create FF device\n");
++	aw->input->ff->upload = aw8697_upload;
++	aw->input->ff->playback = aw8697_playback;
++
++	ret = input_register_device(aw->input);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to register input\n");
++
++	/*
++	 * Configuration, f0 calibration (one short buzz) and the waveform
++	 * upload take about a second; vibration requests before that are
++	 * ignored.
++	 */
++	queue_work(system_long_wq, &aw->init_work);
++
++	return 0;
++}
++
++static int aw8697_suspend(struct device *dev)
++{
++	struct aw8697 *aw = dev_get_drvdata(dev);
++
++	flush_work(&aw->init_work);
++	aw8697_halt(aw);
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(aw8697_pm_ops, aw8697_suspend, NULL);
++
++static const struct of_device_id aw8697_of_match[] = {
++	{ .compatible = "awinic,aw8697" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, aw8697_of_match);
++
++static const struct i2c_device_id aw8697_id[] = {
++	{ "aw8697" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, aw8697_id);
++
++static struct i2c_driver aw8697_driver = {
++	.driver = {
++		.name = "aw8697",
++		.of_match_table = aw8697_of_match,
++		.pm = pm_sleep_ptr(&aw8697_pm_ops),
++	},
++	.probe = aw8697_probe,
++	.id_table = aw8697_id,
++};
++module_i2c_driver(aw8697_driver);
++
++MODULE_DESCRIPTION("Awinic AW8697 LRA haptic driver");
++MODULE_LICENSE("GPL");
++MODULE_FIRMWARE(AW8697_FW_NAME);

@@ -1,0 +1,26 @@
+[package]
+name = "favor-sound"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS sound effects: equalizer, effects and microphone processing (Settings → Sound and the favor-soundd service)"
+
+[lib]
+name = "favor_sound"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-soundd"
+path = "src/bin/favor-soundd.rs"
+
+[dependencies]
+libc = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
+serde_json = "1"
+favor-config.workspace = true
+favor-dsp = { path = "../favor-dsp" }
+favor-fileops.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

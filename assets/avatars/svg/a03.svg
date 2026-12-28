@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="space" x1="24" y1="0" x2="232" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1220"/>
+      <stop offset="52%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#3B0764"/>
+    </linearGradient>
+    <radialGradient id="nebula" cx="128" cy="128" r="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.34"/>
+      <stop offset="58%" stop-color="#6366F1" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="56" cy="52" r="160" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="planet-body" cx="106" cy="102" r="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F9A8D4"/>
+      <stop offset="28%" stop-color="#A855F7"/>
+      <stop offset="68%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </radialGradient>
+    <radialGradient id="planet-spec" cx="104" cy="102" r="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring-back" x1="36" y1="116" x2="220" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.82"/>
+      <stop offset="50%" stop-color="#A855F7" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.80"/>
+    </linearGradient>
+    <linearGradient id="ring-front" x1="36" y1="138" x2="220" y2="138" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="38%" stop-color="#F472B6"/>
+      <stop offset="72%" stop-color="#FB923C"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="rim-cyan" x1="168" y1="166" x2="118" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.52"/>
+      <stop offset="55%" stop-color="#6366F1" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="clip-back">
+      <rect x="0" y="0" width="256" height="128"/>
+    </clipPath>
+    <clipPath id="clip-front">
+      <rect x="0" y="128" width="256" height="128"/>
+    </clipPath>
+    <clipPath id="clip-planet">
+      <circle cx="128" cy="128" r="50"/>
+    </clipPath>
+  </defs>
+  <rect width="256" height="256" fill="url(#space)"/>
+  <circle cx="128" cy="128" r="102" fill="url(#nebula)"/>
+  <path d="M 68 62 Q 70 71 79 73 Q 70 75 68 84 Q 66 75 57 73 Q 66 71 68 62 Z" fill="#BAE6FD" opacity="0.72"/>
+  <circle cx="192" cy="84" r="3.5" fill="#F9A8D4" opacity="0.68"/>
+  <g transform="rotate(-22 128 128)">
+    <g clip-path="url(#clip-back)">
+      <path d="M 36 128 A 92 24 0 1 0 220 128 A 92 24 0 1 0 36 128 Z M 66 128 A 62 14 0 1 1 190 128 A 62 14 0 1 1 66 128 Z" fill="url(#ring-back)" fill-rule="evenodd"/>
+    </g>
+  </g>
+  <circle cx="128" cy="128" r="50" fill="url(#planet-body)"/>
+  <g clip-path="url(#clip-planet)">
+    <g transform="rotate(-22 128 128)">
+      <ellipse cx="128" cy="112" rx="56" ry="11" fill="#F472B6" opacity="0.24"/>
+      <ellipse cx="128" cy="154" rx="64" ry="11" fill="#0B1220" opacity="0.34"/>
+    </g>
+    <circle cx="128" cy="128" r="50" fill="url(#rim-cyan)"/>
+    <circle cx="104" cy="102" r="38" fill="url(#planet-spec)"/>
+  </g>
+  <g transform="rotate(-22 128 128)">
+    <g clip-path="url(#clip-front)">
+      <path d="M 36 128 A 92 24 0 1 0 220 128 A 92 24 0 1 0 36 128 Z M 66 128 A 62 14 0 1 1 190 128 A 62 14 0 1 1 66 128 Z" fill="url(#ring-front)" fill-rule="evenodd"/>
+      <ellipse cx="128" cy="128" rx="78" ry="19.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.46"/>
+    </g>
+  </g>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>

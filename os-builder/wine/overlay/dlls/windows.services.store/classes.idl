@@ -1,0 +1,8 @@
+#pragma makedep register
+#pragma winrt ns_prefix
+
+import "windows.services.store.idl";
+
+namespace Windows.Services.Store {
+    runtimeclass StoreContext;
+}

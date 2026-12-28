@@ -1,0 +1,12 @@
+MODULE    = sensorsapi.dll
+IMPORTLIB = sensorsapi
+IMPORTS   = setupapi propsys ole32 oleaut32 uuid
+
+SOURCES = \
+	classes.idl \
+	collection.c \
+	guids.c \
+	main.c \
+	manager.c \
+	report.c \
+	sensor.c

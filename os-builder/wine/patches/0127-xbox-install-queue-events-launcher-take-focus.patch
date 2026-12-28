@@ -1,0 +1,777 @@
+windows.applicationmodel: queue views support weak references (the Xbox app crashed on every
+install), package and view events concern only their own game, unfinished downloads are listed after
+a restart, removed and cancelled games are announced, Launcher opens folders and links on the desktop.
+winex11: a WM_TAKE_FOCUS sent with CurrentTime switches the foreground window as well.
+
+--- a/dlls/windows.applicationmodel/main.c
++++ b/dlls/windows.applicationmodel/main.c
+@@ -337,12 +337,50 @@
+ } ILauncherStatics_localVtbl;
+ struct ILauncherStatics_local { const ILauncherStatics_localVtbl *lpVtbl; };
+ 
++/* Windows.System.ILauncherStatics3 */
++DEFINE_GUID( IID_ILauncherStatics3_local, 0x234261a8, 0x9db3, 0x4683, 0xaa, 0x42, 0xdc, 0x6f, 0x51, 0xd3, 0x38, 0x47 );
++typedef struct launcher3_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)( void *, REFIID, void ** );
++    ULONG (WINAPI *AddRef)( void * );
++    ULONG (WINAPI *Release)( void * );
++    HRESULT (WINAPI *GetIids)( void *, ULONG *, IID ** );
++    HRESULT (WINAPI *GetRuntimeClassName)( void *, HSTRING * );
++    HRESULT (WINAPI *GetTrustLevel)( void *, TrustLevel * );
++    HRESULT (WINAPI *LaunchFolderAsync)( void *, IInspectable *, IAsyncBool ** );
++    HRESULT (WINAPI *LaunchFolderWithOptionsAsync)( void *, IInspectable *, IInspectable *, IAsyncBool ** );
++} launcher3_vtbl;
++
+ struct launcher_statics
+ {
+     IActivationFactory IActivationFactory_iface;
+     ILauncherStatics_local statics_iface;
++    const launcher3_vtbl *statics3;
+ };
+ 
++/* A web page or a folder in the programs of the desktop. */
++static BOOL open_on_desktop( const WCHAR *target )
++{
++    STARTUPINFOW si = { .cb = sizeof(si) };
++    PROCESS_INFORMATION pi;
++    WCHAR *cmd;
++    SIZE_T len;
++    BOOL ret;
++
++    if (!target || !*target || wcschr( target, '"' )) return FALSE;
++    len = wcslen( target ) + 64;
++    if (!(cmd = malloc( len * sizeof(WCHAR) ))) return FALSE;
++    swprintf( cmd, len, L"C:\\windows\\system32\\winebrowser.exe \"%s\"", target );
++    if ((ret = CreateProcessW( NULL, cmd, NULL, NULL, FALSE, 0, NULL, L"C:\\", &si, &pi )))
++    {
++        CloseHandle( pi.hThread );
++        CloseHandle( pi.hProcess );
++    }
++    else WARN( "cannot open %s, error %lu\n", debugstr_w( target ), GetLastError() );
++    free( cmd );
++    return ret;
++}
++
+ static HRESULT WINAPI lch_act_QI( IActivationFactory *i, REFIID iid, void **out );
+ static const IActivationFactoryVtbl lch_act_vtbl = { lch_act_QI, ais_AddRef, ais_Release, ais_GetIids, ais_GetName, ais_GetTrust, ais_Activate };
+ 
+@@ -365,7 +403,12 @@
+     HSTRING raw = NULL;
+     if (uri && SUCCEEDED(IUriRuntimeClass_get_AbsoluteUri( uri, &raw )) && raw)
+     {
+-        FIXME( "Windows.System.Launcher::LaunchUriAsync uri=%s\n", debugstr_hstring( raw ) );
++        const WCHAR *str = WindowsGetStringRawBuffer( raw, NULL );
++
++        if (!wcsnicmp( str, L"http://", 7 ) || !wcsnicmp( str, L"https://", 8 ) || !wcsnicmp( str, L"mailto:", 7 ))
++            open_on_desktop( str );
++        else
++            FIXME( "Windows.System.Launcher::LaunchUriAsync uri=%s\n", debugstr_hstring( raw ) );
+         WindowsDeleteString( raw );
+     }
+     return make_bool_op( TRUE, op );
+@@ -379,7 +422,33 @@
+     lchs_QI, (void *)ais2_AddRef, (void *)ais2_Release, (void *)ais2_GetIids, (void *)ais2_GetName, (void *)ais2_GetTrust,
+     lchs_LaunchFile, lchs_LaunchFileOpt, lchs_LaunchUri, lchs_LaunchUriOpt,
+ };
+-static struct launcher_statics launcher_factory = { { &lch_act_vtbl }, { &lchs_vtbl } };
++static HRESULT WINAPI lchs3_QI( void *i, REFIID iid, void **out );
++static HRESULT WINAPI lchs3_LaunchFolder( void *i, IInspectable *folder, IAsyncBool **op )
++{
++    IStorageItem *item;
++    BOOL opened = FALSE;
++    HSTRING path = NULL;
++
++    if (!folder || !op) return E_INVALIDARG;
++    if (SUCCEEDED(IInspectable_QueryInterface( folder, &IID_IStorageItem, (void **)&item )))
++    {
++        if (SUCCEEDED(IStorageItem_get_Path( item, &path )))
++            opened = open_on_desktop( WindowsGetStringRawBuffer( path, NULL ) );
++        WindowsDeleteString( path );
++        IStorageItem_Release( item );
++    }
++    return make_bool_op( opened, op );
++}
++static HRESULT WINAPI lchs3_LaunchFolderOpt( void *i, IInspectable *folder, IInspectable *options, IAsyncBool **op )
++{
++    return lchs3_LaunchFolder( i, folder, op );
++}
++static const launcher3_vtbl lchs3_vtbl =
++{
++    lchs3_QI, (void *)ais2_AddRef, (void *)ais2_Release, (void *)ais2_GetIids, (void *)ais2_GetName, (void *)ais2_GetTrust,
++    lchs3_LaunchFolder, lchs3_LaunchFolderOpt,
++};
++static struct launcher_statics launcher_factory = { { &lch_act_vtbl }, { &lchs_vtbl }, &lchs3_vtbl };
+ static HRESULT WINAPI lch_act_QI( IActivationFactory *i, REFIID iid, void **out )
+ {
+     if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+@@ -387,9 +456,15 @@
+     { *out = &launcher_factory.IActivationFactory_iface; return S_OK; }
+     if (IsEqualGUID( iid, &IID_ILauncherStatics_local ))
+     { *out = &launcher_factory.statics_iface; return S_OK; }
++    if (IsEqualGUID( iid, &IID_ILauncherStatics3_local ))
++    { *out = &launcher_factory.statics3; return S_OK; }
+     *out = NULL;
+     return E_NOINTERFACE;
+ }
++static HRESULT WINAPI lchs3_QI( void *i, REFIID iid, void **out )
++{
++    return lch_act_QI( &launcher_factory.IActivationFactory_iface, iid, out );
++}
+ static HRESULT WINAPI lchs_QI( ILauncherStatics_local *i, REFIID iid, void **out )
+ {
+     return lch_act_QI( &launcher_factory.IActivationFactory_iface, iid, out );
+@@ -3099,8 +3174,10 @@
+ }
+ 
+ /* --- Event Handler Registry --- */
+-#define GPS_MAX_EV 16
+-struct gps_ev_slot { EventRegistrationToken tok; IUnknown *handler; };
++#define GPS_MAX_EV 256
++/* A queue view only hears about its own item: inst or installation is set then. */
++struct gps_ev_slot { EventRegistrationToken tok; IUnknown *handler; HSTRING inst; GUID installation; };
++static const GUID gps_no_guid;
+ struct gps_ev_list { struct gps_ev_slot slots[GPS_MAX_EV]; };
+ 
+ static CRITICAL_SECTION gps_ev_cs;
+@@ -3120,7 +3197,8 @@
+ static void gps_ev_lock(void) { InitOnceExecuteOnce(&gps_ev_cs_once, gps_ev_cs_init_cb, NULL, NULL); EnterCriticalSection(&gps_ev_cs); }
+ static void gps_ev_unlock(void) { LeaveCriticalSection(&gps_ev_cs); }
+ 
+-static HRESULT gps_ev_add(struct gps_ev_list *list, IUnknown *h, EventRegistrationToken *tok)
++static HRESULT gps_ev_add_filtered(struct gps_ev_list *list, IUnknown *h, EventRegistrationToken *tok,
++                                   HSTRING inst, const GUID *installation)
+ {
+     int i;
+     EventRegistrationToken t;
+@@ -3134,13 +3212,21 @@
+         {
+             list->slots[i].tok = t;
+             list->slots[i].handler = h;
++            list->slots[i].inst = NULL;
++            if (inst) WindowsDuplicateString(inst, &list->slots[i].inst);
++            list->slots[i].installation = installation ? *installation : gps_no_guid;
+             IUnknown_AddRef(h);
+             break;
+         }
+     }
+     gps_ev_unlock();
++    if (i == GPS_MAX_EV) WARN("too many event handlers\n");
+     return S_OK;
+ }
++static HRESULT gps_ev_add(struct gps_ev_list *list, IUnknown *h, EventRegistrationToken *tok)
++{
++    return gps_ev_add_filtered(list, h, tok, NULL, NULL);
++}
+ 
+ static HRESULT gps_ev_remove(struct gps_ev_list *list, EventRegistrationToken tok)
+ {
+@@ -3154,6 +3240,8 @@
+             rel = list->slots[i].handler;
+             list->slots[i].handler = NULL;
+             list->slots[i].tok.value = 0;
++            WindowsDeleteString(list->slots[i].inst);
++            list->slots[i].inst = NULL;
+             break;
+         }
+     }
+@@ -3162,14 +3250,24 @@
+     return S_OK;
+ }
+ 
+-static void gps_ev_fire(struct gps_ev_list *list, void *args)
++static BOOL gps_ev_wants(const struct gps_ev_slot *slot, HSTRING inst, const GUID *installation)
++{
++    INT32 order = 1;
++    if (!slot->handler) return FALSE;
++    if (slot->inst) return inst && SUCCEEDED(WindowsCompareStringOrdinal(slot->inst, inst, &order)) && !order;
++    if (!IsEqualGUID(&slot->installation, &gps_no_guid))
++        return installation && IsEqualGUID(&slot->installation, installation);
++    return TRUE;
++}
++
++static void gps_ev_fire_item(struct gps_ev_list *list, void *args, HSTRING inst, const GUID *installation)
+ {
+     IUnknown *snap[GPS_MAX_EV];
+     int n = 0, i;
+     gps_ev_lock();
+     for (i = 0; i < GPS_MAX_EV; i++)
+     {
+-        if (list->slots[i].handler)
++        if (gps_ev_wants(&list->slots[i], inst, installation))
+         {
+             snap[n] = list->slots[i].handler;
+             IUnknown_AddRef(snap[n]);
+@@ -3185,6 +3283,7 @@
+         IUnknown_Release(snap[i]);
+     }
+ }
++static void gps_ev_fire(struct gps_ev_list *list, void *args) { gps_ev_fire_item(list, args, NULL, NULL); }
+ 
+ /* --- StorageContentChangedEventArgs & PackageQueueItemEventArgs --- */
+ typedef struct gps_sc_args_vtbl
+@@ -3347,7 +3446,8 @@
+ static HRESULT WINAPI gps_ii_PlsSize(void *i, UINT64 *v) { *v = 0; return S_OK; }
+ static HRESULT WINAPI gps_ii_PlsCrd(void *i, UINT32 *v) { *v = 0; return S_OK; }
+ static HRESULT WINAPI gps_ii_BuildId(void *i, GUID *v) { memset(v, 0, sizeof(*v)); return S_OK; }
+-static HRESULT WINAPI gps_ii_PlanId(void *i, GUID *v) { memset(v, 0, sizeof(*v)); return S_OK; }
++/* The app shows everything with one plan as a single queue entry. */
++static HRESULT WINAPI gps_ii_PlanId(void *i, GUID *v) { return gps_ii_InstId(i, v); }
+ static HRESULT WINAPI gps_ii_Progress(void *i, gps_pkg_progress *v)
+ {
+     struct gps_inst_info *o = i;
+@@ -3436,19 +3536,19 @@
+ static struct gps_queue_seen gps_queue_seen[64];
+ static UINT32 gps_queue_seen_count;
+ 
+-static BOOL gps_queue_item_changed(const struct gps_inst_info *info, BOOL *finished)
++static BOOL gps_queue_item_changed(const struct gps_inst_info *info, BOOL *started, BOOL *finished)
+ {
+     char *id = appm_hstring_to_utf8(info->instance_id);
+     struct gps_queue_seen *e = NULL;
+     BOOL active = info->state == 1 || info->state == 2 || info->state == 6, changed;
+     UINT32 k;
+ 
+-    *finished = FALSE;
++    *finished = *started = FALSE;
+     for (k = 0; k < gps_queue_seen_count; k++)
+         if (!strcmp(gps_queue_seen[k].id, id)) { e = &gps_queue_seen[k]; break; }
+     if (!e)
+     {
+-        changed = active; /* finished items from before need no event */
++        changed = *started = active; /* finished items from before need no event */
+         if (gps_queue_seen_count < ARRAY_SIZE(gps_queue_seen))
+         {
+             e = &gps_queue_seen[gps_queue_seen_count++];
+@@ -3463,6 +3563,7 @@
+     changed = e->state != info->state || e->streamed != info->streamed;
+     *finished = e->state != info->state && !active &&
+                 (e->state == 1 || e->state == 2 || e->state == 6);
++    *started = active && e->state != 1 && e->state != 2 && e->state != 6;
+     e->state = info->state;
+     e->streamed = info->streamed;
+     return changed;
+@@ -3470,20 +3571,101 @@
+ 
+ static HANDLE gps_poller_wake;
+ 
++#define GPS_CANCEL_SETTLE 1500
++static DWORD gps_cancelled_at;
++
++/* Installed games as of the last change: the app rereads a game only when told about that very
++ * game, also when it was removed from the system settings. */
++static struct { char instance[64], store[64]; BOOL here; } gps_installed[256];
++static UINT32 gps_installed_count;
++
++static void gps_fire_install_state(const char *instance, const char *store, INT32 state)
++{
++    struct gps_inst_info *info = calloc(1, sizeof(*info));
++    struct gps_ic_args *ica = calloc(1, sizeof(*ica));
++
++    if (!info || !ica) { free(info); free(ica); return; }
++    info->vtbl = &gps_ii_vtbl; info->ref = 1;
++    appm_utf8_to_hstring(instance, &info->instance_id);
++    appm_utf8_to_hstring(store, &info->store_id);
++    info->state = state;
++    ica->vtbl = &gps_ica_vtbl; ica->ref = 1; ica->info = info;
++    gps_ev_fire_item(&gps_ev_inst_changed, ica, info->instance_id, &info->installation_id);
++    gps_ica_Release(ica);
++}
++
++static void gps_update_installed(BOOL notify)
++{
++    char *resp = NULL;
++    const char *p;
++    UINT32 k, kept = 0;
++
++    if (FAILED(appm_xodus_request(21, "<GameListRequest/>", &resp)) || !resp) { free(resp); return; }
++    for (k = 0; k < gps_installed_count; k++) gps_installed[k].here = FALSE;
++    for (p = resp; (p = strstr(p, "<Game>")); )
++    {
++        const char *end = strstr(p, "</Game>");
++        char *blk, *id, *store;
++        if (!end) break;
++        if (!(blk = malloc(end - p + 1))) break;
++        memcpy(blk, p, end - p); blk[end - p] = 0;
++        p = end;
++        id = appm_xml_tag(blk, "InstanceId"); store = appm_xml_tag(blk, "StoreId");
++        free(blk);
++        for (k = 0; id && k < gps_installed_count; k++) if (!strcmp(gps_installed[k].instance, id)) break;
++        if (id && k < ARRAY_SIZE(gps_installed))
++        {
++            BOOL added = k == gps_installed_count;
++            if (added)
++            {
++                gps_installed_count++;
++                lstrcpynA(gps_installed[k].instance, id, sizeof(gps_installed[k].instance));
++                lstrcpynA(gps_installed[k].store, store ? store : "", sizeof(gps_installed[k].store));
++            }
++            gps_installed[k].here = TRUE;
++            if (added && notify) gps_fire_install_state(gps_installed[k].instance, gps_installed[k].store, 3);
++        }
++        free(id); free(store);
++    }
++    free(resp);
++    for (k = 0; k < gps_installed_count; k++)
++    {
++        if (!gps_installed[k].here)
++        {
++            TRACE("%s is gone\n", debugstr_a(gps_installed[k].store));
++            if (notify) gps_fire_install_state(gps_installed[k].instance, gps_installed[k].store, 5);
++            continue;
++        }
++        if (kept != k) gps_installed[kept] = gps_installed[k];
++        kept++;
++    }
++    gps_installed_count = kept;
++}
++
+ static DWORD WINAPI gps_queue_poller_thread(void *arg)
+ {
+     UINT32 revision = 0;
++    BOOL known = FALSE;
+     DWORD wait = 1500;
++    struct { char instance[64], store[64]; } cancelled[16];
++    UINT32 cancelled_count = 0;
+ 
+     for (;;)
+     {
+         char *resp = NULL, *s;
+         const char *p;
+         BOOL any_active = FALSE;
+-        BOOL any_completed = FALSE;
++        BOOL content_changed = FALSE;
+         BOOL any_changed = FALSE;
+ 
+-        WaitForSingleObject(gps_poller_wake, wait);
++        if (cancelled_count)
++        {
++            Sleep(GPS_CANCEL_SETTLE);
++            while (cancelled_count--) gps_fire_install_state(cancelled[cancelled_count].instance, cancelled[cancelled_count].store, 5);
++            cancelled_count = 0;
++            gps_fire_storage_changed();
++        }
++        else WaitForSingleObject(gps_poller_wake, wait);
+         if (FAILED(appm_xodus_request(17, "<GameQueueStatusRequest/>", &resp)) || !resp)
+         {
+             /* the service is being restarted */
+@@ -3495,8 +3677,10 @@
+         {
+             UINT32 now = strtoul(s, NULL, 10);
+             /* installed or removed, maybe by the system settings */
+-            if (revision && now != revision) any_completed = any_changed = TRUE;
++            if (known && now != revision) content_changed = any_changed = TRUE;
++            if (!known || now != revision) gps_update_installed(known);
+             revision = now;
++            known = TRUE;
+             free(s);
+         }
+         p = resp;
+@@ -3517,16 +3701,26 @@
+                 free(blk);
+                 if (info)
+                 {
+-                    BOOL finished;
++                    BOOL started, finished;
+                     struct gps_ic_args *ica;
+                     if (info->state == 1 || info->state == 2 || info->state == 6) any_active = TRUE;
+-                    if (!gps_queue_item_changed(info, &finished)) { gps_ii_Release(info); p = end + 7; continue; }
++                    if (!gps_queue_item_changed(info, &started, &finished)) { gps_ii_Release(info); p = end + 7; continue; }
+                     any_changed = TRUE;
+-                    if (finished && info->state == 3) any_completed = TRUE;
++                    /* a package is on the drive from the first byte on; the app forgets its
++                     * progress after a cancel only if it has seen it there */
++                    if (started || (finished && (info->state == 3 || info->state == 5))) content_changed = TRUE;
++                    if (finished && info->state == 5 && cancelled_count < ARRAY_SIZE(cancelled))
++                    {
++                        char *id = appm_hstring_to_utf8(info->instance_id), *store = appm_hstring_to_utf8(info->store_id);
++                        lstrcpynA(cancelled[cancelled_count].instance, id, sizeof(cancelled[0].instance));
++                        lstrcpynA(cancelled[cancelled_count++].store, store, sizeof(cancelled[0].store));
++                        free(id); free(store);
++                        gps_cancelled_at = GetTickCount();
++                    }
+                     if ((ica = calloc(1, sizeof(*ica))))
+                     {
+                         ica->vtbl = &gps_ica_vtbl; ica->ref = 1; ica->info = info; gps_ii_AddRef(info);
+-                        gps_ev_fire(&gps_ev_inst_changed, ica);
++                        gps_ev_fire_item(&gps_ev_inst_changed, ica, info->instance_id, &info->installation_id);
+                         gps_ica_Release(ica);
+                     }
+                     if (finished)
+@@ -3547,7 +3741,7 @@
+         }
+         free(resp);
+         if (any_changed) gps_ev_fire(&gps_ev_queue_changed, NULL);
+-        if (any_completed) gps_fire_storage_changed();
++        if (content_changed) gps_fire_storage_changed();
+         wait = any_active ? 1500 : 5000;
+     }
+     return 0;
+@@ -4181,7 +4375,6 @@
+     for (k = 0; k < count; k++) WindowsDeleteString(items[k]);
+     return hr;
+ }
+-static HRESULT WINAPI gpspq_EnumId(void *i, GUID g, void **res) { return gpspq_Enum(i, res); }
+ 
+ static HRESULT WINAPI gpspq_QueryInfo(void *i, HSTRING s, void **res)
+ {
+@@ -4204,8 +4397,14 @@
+                 if (blk)
+                 {
+                     memcpy(blk, p, len); blk[len] = 0;
+-                    *res = gps_parse_inst_item_xml(blk);
++                    struct gps_inst_info *info = gps_parse_inst_item_xml(blk);
+                     free(blk);
++                    if (info && info->state == 5)
++                    {
++                        /* First the app has to see the cancel, then that the game is gone (see the poller). */
++                        if (GetTickCount() - gps_cancelled_at >= GPS_CANCEL_SETTLE) { gps_ii_Release(info); info = NULL; }
++                    }
++                    *res = info;
+                 }
+             }
+             free(resp);
+@@ -4367,24 +4566,98 @@
+     HRESULT (WINAPI *add_InstallationChanged)(void *, IUnknown *, EventRegistrationToken *);
+     HRESULT (WINAPI *remove_InstallationChanged)(void *, EventRegistrationToken);
+ } gps_qview_vtbl;
++DEFINE_GUID( IID_IWeakReference_gps,       0x00000037, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
++DEFINE_GUID( IID_IWeakReferenceSource_gps, 0x00000038, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
++
++typedef struct gps_weakref_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *Resolve)(void *, REFIID, IInspectable **);
++} gps_weakref_vtbl;
++
++typedef struct gps_wrs_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetWeakReference)(void *, void **);
++} gps_wrs_vtbl;
++
++/* The app keeps only a weak reference to a view from its event handler. The block outlives the
++ * view: "strong" counts references to the view, "ref" those to the block. */
++struct gps_qview;
++struct gps_qview_weak { const gps_weakref_vtbl *vtbl; LONG ref, strong; struct gps_qview *view; };
++
+ /* A view of one queue item (instance id) or of one installation (GUID). */
+-struct gps_qview { const gps_qview_vtbl *vtbl; LONG ref; HSTRING inst; GUID installation; };
++struct gps_qview { const gps_qview_vtbl *vtbl; const gps_wrs_vtbl *wrs_vtbl; struct gps_qview_weak *weak; HSTRING inst; GUID installation; };
++static ULONG WINAPI gps_qview_AddRef(void *i) { return InterlockedIncrement(&((struct gps_qview *)i)->weak->strong); }
+ static HRESULT WINAPI gps_qview_QI(void *i, REFIID iid, void **out)
+ {
+     struct gps_qview *o = i;
+     if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+         IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageQueueView_gps))
+-    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    { gps_qview_AddRef(o); *out = o; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IWeakReferenceSource_gps))
++    { gps_qview_AddRef(o); *out = &o->wrs_vtbl; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++
++static HRESULT WINAPI gps_qvw_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_qview_weak *w = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IWeakReference_gps))
++    { InterlockedIncrement(&w->ref); *out = w; return S_OK; }
+     *out = NULL; return E_NOINTERFACE;
+ }
+-static ULONG WINAPI gps_qview_AddRef(void *i) { return InterlockedIncrement(&((struct gps_qview *)i)->ref); }
++static ULONG WINAPI gps_qvw_AddRef(void *i) { return InterlockedIncrement(&((struct gps_qview_weak *)i)->ref); }
++static ULONG WINAPI gps_qvw_Release(void *i)
++{
++    ULONG r = InterlockedDecrement(&((struct gps_qview_weak *)i)->ref);
++    if (!r) free(i);
++    return r;
++}
+ static ULONG WINAPI gps_qview_Release(void *i)
+ {
+     struct gps_qview *o = i;
+-    ULONG r = InterlockedDecrement(&o->ref);
+-    if (!r) { WindowsDeleteString(o->inst); free(o); }
++    struct gps_qview_weak *w = o->weak;
++    ULONG r = InterlockedDecrement(&w->strong);
++    if (!r) { WindowsDeleteString(o->inst); free(o); gps_qvw_Release(w); }
+     return r;
+ }
++static HRESULT WINAPI gps_qvw_Resolve(void *i, REFIID iid, IInspectable **out)
++{
++    struct gps_qview_weak *w = i;
++    LONG n = ReadNoFence(&w->strong), seen;
++    HRESULT hr;
++    if (!out) return E_POINTER;
++    *out = NULL;
++    for (;; n = seen)
++    {
++        if (!n) return S_OK; /* the view is gone */
++        if ((seen = InterlockedCompareExchange(&w->strong, n + 1, n)) == n) break;
++    }
++    hr = gps_qview_QI(w->view, iid, (void **)out);
++    gps_qview_Release(w->view);
++    return hr;
++}
++static const gps_weakref_vtbl gps_qvw_v = { gps_qvw_QI, gps_qvw_AddRef, gps_qvw_Release, gps_qvw_Resolve };
++
++static struct gps_qview *gps_qview_from_wrs(void *p) { return CONTAINING_RECORD(p, struct gps_qview, wrs_vtbl); }
++static HRESULT WINAPI gps_qview_wrs_QI(void *i, REFIID iid, void **out) { return gps_qview_QI(gps_qview_from_wrs(i), iid, out); }
++static ULONG WINAPI gps_qview_wrs_AddRef(void *i) { return gps_qview_AddRef(gps_qview_from_wrs(i)); }
++static ULONG WINAPI gps_qview_wrs_Release(void *i) { return gps_qview_Release(gps_qview_from_wrs(i)); }
++static HRESULT WINAPI gps_qview_wrs_Get(void *i, void **out)
++{
++    struct gps_qview_weak *w = gps_qview_from_wrs(i)->weak;
++    if (!out) return E_POINTER;
++    gps_qvw_AddRef(w);
++    *out = w;
++    return S_OK;
++}
++static const gps_wrs_vtbl gps_qview_wrs_v = { gps_qview_wrs_QI, gps_qview_wrs_AddRef, gps_qview_wrs_Release, gps_qview_wrs_Get };
++
+ static HRESULT WINAPI gps_qview_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageQueueView", 48, n); }
+ static HRESULT WINAPI gps_qview_Pause(void *i)
+ {
+@@ -4401,6 +4674,12 @@
+     struct gps_qview *o = i;
+     return o->inst ? gpspq_CancelPkg(NULL, o->inst, nd, res) : gpspq_CancelId(NULL, o->installation, nd, res);
+ }
++static HRESULT WINAPI gps_qview_Enum(void *i, void **res);
++static HRESULT WINAPI gpspq_EnumId(void *i, GUID g, void **res)
++{
++    struct gps_qview view = { .installation = g };
++    return gps_qview_Enum(&view, res);
++}
+ static HRESULT WINAPI gps_qview_Enum(void *i, void **res)
+ {
+     struct gps_qview *o = i;
+@@ -4420,11 +4699,18 @@
+     *res = NULL;
+     return gps_create_summary(gps_find_queue_item(o->inst, &o->installation), res);
+ }
++static HRESULT WINAPI gps_qview_add_InstChanged(void *i, IUnknown *h, EventRegistrationToken *tok)
++{
++    struct gps_qview *o = i;
++    HRESULT hr = gps_ev_add_filtered(&gps_ev_inst_changed, h, tok, o->inst, &o->installation);
++    if (SUCCEEDED(hr)) gps_ensure_poller();
++    return hr;
++}
+ static const gps_qview_vtbl gps_qview_v =
+ {
+     gps_qview_QI, gps_qview_AddRef, gps_qview_Release, gpsi_GetIids, gps_qview_GetName, gpsi_GetTrust,
+     gps_qview_Pause, gps_qview_Resume, gps_qview_Cancel, gps_qview_Enum, gps_qview_Summary,
+-    gpspq_add_InstChanged, gpspq_rem_InstChanged
++    gps_qview_add_InstChanged, gpspq_rem_InstChanged
+ };
+ static HRESULT gps_create_qview(HSTRING inst, const GUID *installation, void **res)
+ {
+@@ -4432,7 +4718,9 @@
+     if (!res) return E_POINTER;
+     *res = NULL;
+     if (!(o = calloc(1, sizeof(*o)))) return E_OUTOFMEMORY;
+-    o->vtbl = &gps_qview_v; o->ref = 1;
++    if (!(o->weak = calloc(1, sizeof(*o->weak)))) { free(o); return E_OUTOFMEMORY; }
++    o->weak->vtbl = &gps_qvw_v; o->weak->ref = 1; o->weak->strong = 1; o->weak->view = o;
++    o->vtbl = &gps_qview_v; o->wrs_vtbl = &gps_qview_wrs_v;
+     if (inst) WindowsDuplicateString(inst, &o->inst);
+     else o->installation = *installation;
+     *res = o;
+@@ -4464,35 +4752,47 @@
+ /* --- Storage::EnumerateContent & ContentChanged --- */
+ static HRESULT WINAPI gpsst_add_ContentChanged(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_storage_changed, h, tok); }
+ static HRESULT WINAPI gpsst_rem_ContentChanged(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_storage_changed, tok); }
++/* Appends the instance ids of all <tag> blocks of a service answer, each only once. */
++static void gps_collect_ids(const char *resp, const char *tag, BOOL unfinished, HSTRING *items, UINT32 size, UINT32 *count)
++{
++    char open[16], close[16];
++    const char *p, *end;
++
++    sprintf(open, "<%s>", tag); sprintf(close, "</%s>", tag);
++    for (p = resp; *count < size && (p = strstr(p, open)) && (end = strstr(p, close)); p = end)
++    {
++        char *blk = malloc(end - p + 1), *id, *state;
++        HSTRING str = NULL;
++        INT32 order = 1;
++        UINT32 k;
++        if (!blk) return;
++        memcpy(blk, p, end - p); blk[end - p] = 0;
++        id = appm_xml_tag(blk, "InstanceId");
++        state = unfinished ? appm_xml_tag(blk, "State") : NULL;
++        if (id && *id && (!unfinished || (state && gps_queue_state_active(atoi(state)))))
++        {
++            appm_utf8_to_hstring(id, &str);
++            for (k = 0; k < *count && order; k++) WindowsCompareStringOrdinal(items[k], str, &order);
++            if (order) items[(*count)++] = str;
++            else WindowsDeleteString(str);
++        }
++        free(id); free(state); free(blk);
++    }
++}
++
+ static HRESULT WINAPI gpsst_EnumContent(void *i, GUID dev, void **res)
+ {
++    HSTRING items[256];
+     char *resp = NULL;
+-    const char *p;
+-    HSTRING items[64];
+     UINT32 count = 0, k;
+     HRESULT hr;
++
+     if (SUCCEEDED(appm_xodus_request(21, "<GameListRequest/>", &resp)) && resp)
+-    {
+-        p = resp;
+-        while ((p = strstr(p, "<Game>")) != NULL && count < 64)
+-        {
+-            const char *end = strstr(p, "</Game>");
+-            size_t len;
+-            char *blk, *id;
+-            if (!end) break;
+-            len = (size_t)(end - p) + 7;
+-            blk = malloc(len + 1);
+-            if (blk)
+-            {
+-                memcpy(blk, p, len); blk[len] = 0;
+-                if ((id = appm_xml_tag(blk, "InstanceId")) && *id)
+-                    appm_utf8_to_hstring(id, &items[count++]);
+-                free(id);
+-                free(blk);
+-            }
+-            p = end + 7;
+-        }
+-    }
++        gps_collect_ids(resp, "Game", FALSE, items, ARRAY_SIZE(items), &count);
++    free(resp); resp = NULL;
++    /* packages still being downloaded are on the drive too: this is how the app finds them after a restart */
++    if (SUCCEEDED(appm_xodus_request(17, "<GameQueueStatusRequest/>", &resp)) && resp)
++        gps_collect_ids(resp, "Item", TRUE, items, ARRAY_SIZE(items), &count);
+     free(resp);
+     hr = gps_create_hstring_vv(items, count, res);
+     for (k = 0; k < count; k++) WindowsDeleteString(items[k]);
+@@ -4776,16 +5076,6 @@
+     HRESULT (WINAPI *remove_InstallationChanged)(void *, EventRegistrationToken);
+ } gps_pkg_vtbl;
+ 
+-DEFINE_GUID( IID_IWeakReference_gps,       0x00000037, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
+-DEFINE_GUID( IID_IWeakReferenceSource_gps, 0x00000038, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
+-
+-typedef struct gps_weakref_vtbl
+-{
+-    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
+-    ULONG (WINAPI *AddRef)(void *);
+-    ULONG (WINAPI *Release)(void *);
+-    HRESULT (WINAPI *Resolve)(void *, REFIID, IInspectable **);
+-} gps_weakref_vtbl;
+ struct gps_weakref { const gps_weakref_vtbl *vtbl; LONG ref; IUnknown *target; };
+ static HRESULT WINAPI gps_wr_QI(void *i, REFIID iid, void **out)
+ {
+@@ -4812,14 +5102,6 @@
+ }
+ static const gps_weakref_vtbl gps_wr_v = { gps_wr_QI, gps_wr_AddRef, gps_wr_Release, gps_wr_Resolve };
+ 
+-typedef struct gps_wrs_vtbl
+-{
+-    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
+-    ULONG (WINAPI *AddRef)(void *);
+-    ULONG (WINAPI *Release)(void *);
+-    HRESULT (WINAPI *GetWeakReference)(void *, void **);
+-} gps_wrs_vtbl;
+-
+ struct gps_pkg_obj
+ {
+     const gps_pkg_vtbl *vtbl;
+@@ -4948,6 +5230,7 @@
+     gpspq_control("uninstall", u, NULL, FALSE, &ok);
+     free(u);
+     gps_fire_storage_changed();
++    if (ok) gps_ensure_poller(); /* tells that the game is gone */
+     return ok ? S_OK : E_FAIL;
+ }
+ static HRESULT WINAPI gps_pkg_Flat(void *i, boolean *v) { *v = TRUE; return S_OK; }
+@@ -5019,6 +5302,14 @@
+ static HRESULT WINAPI gps_pkg_Shortcut(void *i) { return gps_pkg_action(i, "shortcut"); }
+ static HRESULT WINAPI gps_pkg_False(void *i, boolean *v) { *v = FALSE; return S_OK; }
+ static HRESULT WINAPI gps_pkg_Zero64(void *i, UINT64 *v) { *v = 0; return S_OK; }
++/* Only about this very package: the app shows whatever comes here as the state of the game. */
++static HRESULT WINAPI gps_pkg_add_InstChanged(void *i, IUnknown *h, EventRegistrationToken *tok)
++{
++    struct gps_pkg_obj *o = i;
++    HRESULT hr = gps_ev_add_filtered(&gps_ev_inst_changed, h, tok, o->instance_id, &o->content_id);
++    if (SUCCEEDED(hr)) gps_ensure_poller();
++    return hr;
++}
+ static const gps_pkg_vtbl gps_pkg_v =
+ {
+     gps_pkg_QI, gps_pkg_AddRef, gps_pkg_Release, gpsi_GetIids, gps_pkg_GetName, gpsi_GetTrust,
+@@ -5028,7 +5319,7 @@
+     gps_pkg_Noop, gps_pkg_RegOp, gps_pkg_Uninst, gps_pkg_Flat, gps_pkg_Launch, gps_pkg_Mig,
+     gps_pkg_Pid, gps_pkg_Activate, gps_pkg_ActivateAumid, gps_pkg_Term,
+     gps_pkg_False, gps_pkg_Zero64, gps_pkg_False, gps_pkg_Zero64, gps_pkg_Shortcut, gps_pkg_False,
+-    gpspq_add_InstChanged, gpspq_rem_InstChanged
++    gps_pkg_add_InstChanged, gpspq_rem_InstChanged
+ };
+ 
+ static BOOL appm_xml_tag_to_hstring(const char *xml, const char *tag, HSTRING *out)
+@@ -5047,6 +5338,7 @@
+     const char *p, *end;
+     size_t xlen = strlen(esc) + 80;
+     struct gps_pkg_obj *o = NULL;
++    HSTRING pending = NULL;
+ 
+     if (!out) { free(esc); free(u); return E_POINTER; }
+     *out = NULL;
+@@ -5089,12 +5381,21 @@
+             }
+             free(resp);
+         }
++        resp = NULL;
+         free(xml);
+     }
+     free(esc); free(u);
+     /* Gaming Services hands out Package objects for store products that are
+      * not installed; only their installation queries fail with NOT_FOUND. */
+-    if (!o && (resp = gps_query_store_xml(filter)))
++    if (!o)
++    {
++        /* still downloading: the app asks by the id of the future instance */
++        struct gps_inst_info *item = gps_find_queue_item(filter, NULL);
++        resp = gps_query_store_xml(item && item->store_id ? item->store_id : filter);
++        if (item) WindowsDuplicateString(item->instance_id, &pending);
++        if (item) gps_ii_Release(item);
++    }
++    if (!o && resp)
+     {
+         if ((s = appm_xml_tag(resp, "ContentId")) && *s && (o = calloc(1, sizeof(*o))))
+         {
+@@ -5104,12 +5405,15 @@
+             appm_xml_tag_to_hstring(resp, "FamilyName", &o->family_name);
+             appm_xml_tag_to_hstring(resp, "DisplayName", &o->display_name);
+             free(s);
++            o->instance_id = pending;
++            pending = NULL;
+             if ((s = appm_xml_tag(resp, "TotalSize"))) o->total_size = strtoull(s, NULL, 10);
+             TRACE("store-only package for %s\n", debugstr_hstring(filter));
+         }
+         free(s);
+         free(resp);
+     }
++    WindowsDeleteString(pending);
+     if (!o) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+     *out = o;
+     return S_OK;
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -498,7 +498,10 @@
+ 
+     TRACE( "setting foreground window to %p\n", focus );
+ 
+-    if (!is_net_supported( x11drv_atom(_NET_ACTIVE_WINDOW) ))
++    /* smithay (FavorOS) tells the root window in _NET_ACTIVE_WINDOW, so nothing would move the
++     * foreground from a window of another process: a game kept the pointer grab after a switch
++     * to another Windows program. WM_TAKE_FOCUS with CurrentTime is its decision. */
++    if (!is_net_supported( x11drv_atom(_NET_ACTIVE_WINDOW) ) || time == CurrentTime)
+     {
+         NtUserSetForegroundWindowInternal( focus );
+ 

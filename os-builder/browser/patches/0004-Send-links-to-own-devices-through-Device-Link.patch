@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 00:48:29 +0200
+Subject: [PATCH] Send links to own devices through Device Link
+
+
+diff --git a/chrome/browser/renderer_context_menu/BUILD.gn b/chrome/browser/renderer_context_menu/BUILD.gn
+index 691b776eb8..5b7cfb31fa 100644
+--- a/chrome/browser/renderer_context_menu/BUILD.gn
++++ b/chrome/browser/renderer_context_menu/BUILD.gn
+@@ -113,6 +113,7 @@ source_set("impl") {
+     ]
+ 
+     deps += [
++      "//favor/browser",
+       "//chrome/app:command_ids",
+       "//chrome/app:generated_resources",
+       "//chrome/browser:browser_features",
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+index 70d13eabe6..597df64850 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -256,6 +256,7 @@
+ #include "content/public/common/url_constants.h"
+ #include "content/public/common/url_utils.h"
+ #include "extensions/buildflags/buildflags.h"
++#include "favor/browser/send_to_device.h"
+ #include "media/base/media_switches.h"
+ #include "mojo/public/cpp/bindings/associated_remote.h"
+ #include "net/base/network_anonymization_key.h"
+@@ -4297,11 +4298,9 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+       break;
+ 
+     case IDC_SEND_TAB_TO_SELF:
+-      send_tab_to_self::ShowBubble(
+-          embedder_web_contents_,
+-          params_.link_url.is_valid()
+-              ? send_tab_to_self::ShareEntryPoint::kLinkMenu
+-              : send_tab_to_self::ShareEntryPoint::kContentMenu);
++      favor::SendToDevice(params_.link_url.is_valid()
++                              ? params_.link_url
++                              : embedder_web_contents_->GetLastCommittedURL());
+       break;
+ 
+     case IDC_CONTENT_CONTEXT_GENERATE_QR_CODE: {
+diff --git a/chrome/browser/send_tab_to_self/BUILD.gn b/chrome/browser/send_tab_to_self/BUILD.gn
+index f63ccaf7e5..6f4f0ab5cd 100644
+--- a/chrome/browser/send_tab_to_self/BUILD.gn
++++ b/chrome/browser/send_tab_to_self/BUILD.gn
+@@ -28,6 +28,7 @@ source_set("impl") {
+     "send_tab_to_self_util.cc",
+   ]
+   deps = [
++    "//favor/browser",
+     ":send_tab_to_self",
+     "//chrome/browser/sync",
+     "//chrome/browser/sync:factories",
+diff --git a/chrome/browser/send_tab_to_self/send_tab_to_self_util.cc b/chrome/browser/send_tab_to_self/send_tab_to_self_util.cc
+index a016c92183..3d3b5971f3 100644
+--- a/chrome/browser/send_tab_to_self/send_tab_to_self_util.cc
++++ b/chrome/browser/send_tab_to_self/send_tab_to_self_util.cc
+@@ -26,6 +26,7 @@
+ #include "components/shared_highlighting/core/common/text_fragment.h"
+ #include "content/public/browser/render_frame_host.h"
+ #include "content/public/browser/web_contents.h"
++#include "favor/browser/send_to_device.h"
+ #include "url/gurl.h"
+ #include "url/origin.h"
+ 
+@@ -71,21 +72,15 @@ PageContext::FormFieldInfo ExtractFormFieldsFromWebContentsInternal(
+ std::optional<EntryPointDisplayReason> GetEntryPointDisplayReason(
+     content::WebContents* web_contents,
+     const std::optional<GURL>& url) {
+-  if (!web_contents) {
+-    return std::nullopt;
+-  }
+-
+-  SendTabToSelfSyncService* service =
+-      SendTabToSelfSyncServiceFactory::GetForProfile(
+-          Profile::FromBrowserContext(web_contents->GetBrowserContext()));
+-  const GURL& url_to_check = url.value_or(web_contents->GetLastCommittedURL());
+-  return service ? service->GetEntryPointDisplayReason(url_to_check)
+-                 : std::nullopt;
++  // Without an account there is nobody to send to.
++  return std::nullopt;
+ }
+ 
+ bool ShouldDisplayEntryPoint(content::WebContents* web_contents,
+                              const std::optional<GURL>& url) {
+-  return GetEntryPointDisplayReason(web_contents, url).has_value();
++  // Device Link of FavorOS instead of an account.
++  return web_contents && favor::CanSendToDevice(url.value_or(
++                             web_contents->GetLastCommittedURL()));
+ }
+ 
+ PageContext::FormFieldInfo ExtractFormFieldsFromWebContents(
+diff --git a/chrome/browser/ui/views/send_tab_to_self/BUILD.gn b/chrome/browser/ui/views/send_tab_to_self/BUILD.gn
+index 038d01ef4e..9ddeb49cd2 100644
+--- a/chrome/browser/ui/views/send_tab_to_self/BUILD.gn
++++ b/chrome/browser/ui/views/send_tab_to_self/BUILD.gn
+@@ -34,6 +34,7 @@ source_set("send_tab_to_self") {
+   ]
+ 
+   deps = [
++    "//favor/browser",
+     "//chrome/app:generated_resources",
+     "//chrome/app/vector_icons",
+     "//chrome/browser:primitives",
+diff --git a/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble.cc b/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble.cc
+index 8a1d60f37b..d1372f918f 100644
+--- a/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble.cc
++++ b/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble.cc
+@@ -4,7 +4,8 @@
+ 
+ #include "chrome/browser/ui/send_tab_to_self/send_tab_to_self_bubble.h"
+ 
+-#include "chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.h"
++#include "content/public/browser/web_contents.h"
++#include "favor/browser/send_to_device.h"
+ 
+ namespace send_tab_to_self {
+ 
+@@ -13,8 +14,7 @@ namespace send_tab_to_self {
+ 
+ void ShowBubble(content::WebContents* web_contents,
+                 ShareEntryPoint entry_point) {
+-  SendTabToSelfBubbleController::GetOrCreateForWebContents(web_contents)
+-      ->ShowBubble(entry_point);
++  favor::SendToDevice(web_contents->GetLastCommittedURL());
+ }
+ 
+ }  // namespace send_tab_to_self

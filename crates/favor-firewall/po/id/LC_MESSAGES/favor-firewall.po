@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: id\n"
+
+msgid "Allow"
+msgstr "Izinkan"
+
+msgid "Block"
+msgstr "Blokir"
+
+msgid "Reject"
+msgstr "Tolak"
+
+msgid "Home network"
+msgstr "Jaringan rumah"
+
+msgid "Public network"
+msgstr "Jaringan publik"
+
+msgid "Strict"
+msgstr "Ketat"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Koneksi masuk ditutup; ping dan penemuan di jaringan lokal tetap berfungsi."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Tak terlihat di jaringan: tanpa balasan ping, perlindungan dari pemindaian dan SYN flood."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Isolasi maksimum: mode siluman dan setiap paket yang diblokir dicatat."
+
+msgid "SSH server (remote terminal)"
+msgstr "Server SSH (terminal jarak jauh)"
+
+msgid "RDP server (remote desktop)"
+msgstr "Server RDP (desktop jarak jauh)"
+
+msgid "VNC server (screen sharing)"
+msgstr "Server VNC (berbagi layar)"
+
+msgid "Device Link"
+msgstr "Link Perangkat"
+
+msgid "Firewall"
+msgstr "Firewall"
+
+msgid "Overview"
+msgstr "Ikhtisar"
+
+msgid "Rules"
+msgstr "Aturan"
+
+msgid "Open ports"
+msgstr "Port terbuka"
+
+msgid "Log"
+msgstr "Log"
+
+msgid "Your computer is protected"
+msgstr "Komputer Anda terlindungi"
+
+msgid "Protection is off"
+msgstr "Perlindungan nonaktif"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Semua koneksi masuk diizinkan. Aktifkan perlindungan untuk memblokirnya."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables tidak tersedia di sini; aturan disimpan dan diterapkan di FavorOS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Aturan aktif di kernel. Profil: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Aturan disimpan tetapi belum aktif. Tekan Terapkan."
+
+msgid "Packets allowed"
+msgstr "Paket diizinkan"
+
+msgid "Packets blocked"
+msgstr "Paket diblokir"
+
+msgid "Listening ports"
+msgstr "Port mendengarkan"
+
+msgid "Network profile"
+msgstr "Profil jaringan"
+
+msgid "Protection"
+msgstr "Perlindungan"
+
+msgid "Answer ping"
+msgstr "Jawab ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "Komputer lain dapat memeriksa apakah komputer ini sedang online."
+
+msgid "Local network discovery"
+msgstr "Penemuan jaringan lokal"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, printer, dan berbagi berkas di jaringan rumah."
+
+msgid "Stealth mode"
+msgstr "Mode siluman"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Buang paket yang tidak diinginkan secara diam-diam alih-alih menolaknya."
+
+msgid "SYN flood protection"
+msgstr "Perlindungan SYN flood"
+
+msgid "Limit the rate of new connections."
+msgstr "Batasi laju koneksi baru."
+
+msgid "Log blocked packets"
+msgstr "Catat paket yang diblokir"
+
+msgid "Shown on the Log page."
+msgstr "Ditampilkan di halaman Log."
+
+msgid "Block outgoing by default"
+msgstr "Blokir koneksi keluar secara bawaan"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Hanya program yang diizinkan oleh aturan yang dapat terhubung keluar. Untuk pengguna mahir."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Aturan diperiksa dari atas ke bawah; apa pun yang tidak diizinkan akan diblokir."
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Add rule"
+msgstr "Tambah aturan"
+
+msgid "New rule"
+msgstr "Aturan baru"
+
+msgid "Name"
+msgstr "Nama"
+
+msgid "For example, Game server"
+msgstr "Misalnya, Server gim"
+
+msgid "Port or range"
+msgstr "Port atau rentang"
+
+msgid "Source address"
+msgstr "Alamat sumber"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any atau 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Masuk"
+
+msgid "Outgoing"
+msgstr "Keluar"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Port harus berupa angka 1–65535, rentang seperti 6000-6010, atau daftar."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Sumber harus berupa any, alamat IP, atau jaringan seperti 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "Masukkan nama untuk aturan ini."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP tidak memiliki port; biarkan kolom port kosong."
+
+msgid "Add"
+msgstr "Tambah"
+
+msgid "No rules yet."
+msgstr "Belum ada aturan."
+
+msgid "port {}"
+msgstr "port {}"
+
+msgid "from {}"
+msgstr "dari {}"
+
+msgid "system"
+msgstr "sistem"
+
+msgid "Delete"
+msgstr "Hapus"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Program di komputer ini yang menunggu koneksi jaringan. Port hanya dapat dijangkau dari luar jika diizinkan oleh aturan."
+
+msgid "No programs are listening for connections."
+msgstr "Tidak ada program yang mendengarkan koneksi."
+
+msgid "Unknown program"
+msgstr "Program tidak dikenal"
+
+msgid "Allowed"
+msgstr "Diizinkan"
+
+msgid "Recently blocked connections."
+msgstr "Koneksi yang baru-baru ini diblokir."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Pencatatan paket yang diblokir nonaktif (Ikhtisar → Perlindungan)."
+
+msgid "Nothing was blocked recently."
+msgstr "Tidak ada yang diblokir akhir-akhir ini."
+
+msgid "There are unsaved changes."
+msgstr "Ada perubahan yang belum disimpan."
+
+msgid "Rules applied."
+msgstr "Aturan diterapkan."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Aturan disimpan. Aturan akan diterapkan saat FavorOS dimulai (tidak ada izin untuk mengubahnya sekarang)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Tidak dapat menerapkan aturan: {}"
+
+msgid "Firewall turned off."
+msgstr "Firewall dimatikan."
+
+msgid "Revert"
+msgstr "Kembalikan"
+
+msgid "Applying…"
+msgstr "Menerapkan…"
+
+msgid "Apply"
+msgstr "Terapkan"

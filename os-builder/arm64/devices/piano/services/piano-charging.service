@@ -1,0 +1,15 @@
+[Unit]
+Description=Fast charging (Xiaomi Pad 8 Pro)
+ConditionPathExists=/sys/module/xiaomi_mca/parameters/charge_policy
+ConditionPathExists=/sys/class/power_supply/xiaomi-mca-usb
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/sbin/modprobe pmic_glink_altmode
+# charge_policy goes last, after every option it uses.
+ExecStart=/bin/sh -ec 'for p in hv_charge charge_current full_charge mipps_auth cp_charge; do echo 1 > /sys/module/xiaomi_mca/parameters/$p; done; echo 1 > /sys/module/pmic_glink_altmode/parameters/pan_ack; echo 1 > /sys/module/xiaomi_mca/parameters/charge_policy'
+ExecStop=/bin/sh -ec 'echo 0 > /sys/module/xiaomi_mca/parameters/charge_policy'
+
+[Install]
+WantedBy=favor-device.target

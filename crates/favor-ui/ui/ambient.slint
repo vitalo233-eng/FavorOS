@@ -1,0 +1,290 @@
+// The always-on screen: a clock and what is worth knowing at a glance, on black. The compositor
+// shows it while the screen rests, Settings show the same as a preview.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+
+export struct AmbientNote {
+    icon: image,
+    // Without an icon of its own: the first letter of its name.
+    letter: string,
+    count: int,
+}
+
+component Digits inherits Text {
+    font-family: "Inter Display";
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+// The time in one line.
+component LineFace inherits HorizontalLayout {
+    in property <string> hh;
+    in property <string> mm;
+    in property <string> suffix;
+    in property <color> ink;
+    in property <color> tint;
+    in property <length> unit;
+    alignment: center;
+    Digits { text: root.hh; color: root.ink; font-size: root.unit * 0.30; font-weight: 300; }
+    Digits { text: ":"; color: root.tint; font-size: root.unit * 0.27; font-weight: 300; width: root.unit * 0.09; }
+    Digits { text: root.mm; color: root.ink; font-size: root.unit * 0.30; font-weight: 300; }
+    if root.suffix != "": VerticalLayout {
+        alignment: end;
+        padding-bottom: root.unit * 0.065;
+        Digits { text: " " + root.suffix; color: root.tint; font-size: root.unit * 0.065; font-weight: 500; }
+    }
+}
+
+// Hours over minutes, large.
+component TowerFace inherits VerticalLayout {
+    in property <string> hh;
+    in property <string> mm;
+    in property <color> ink;
+    in property <color> tint;
+    in property <length> unit;
+    alignment: center;
+    Digits { text: root.hh; color: root.ink; font-size: root.unit * 0.44; font-weight: 600; height: root.unit * 0.38; }
+    Digits { text: root.mm; color: root.tint; font-size: root.unit * 0.44; font-weight: 600; height: root.unit * 0.38; }
+}
+
+component Hand inherits Path {
+    // 0 … 1 of a full turn, and how far from the middle it reaches (the face is 100 across).
+    in property <float> turn;
+    in property <float> reach;
+    in property <float> tail: 0;
+    viewbox-width: 100;
+    viewbox-height: 100;
+    MoveTo { x: 50 - root.tail * Math.sin(root.turn * 360deg); y: 50 + root.tail * Math.cos(root.turn * 360deg); }
+    LineTo { x: 50 + root.reach * Math.sin(root.turn * 360deg); y: 50 - root.reach * Math.cos(root.turn * 360deg); }
+}
+
+// A dial with hands.
+component DialFace inherits Rectangle {
+    in property <int> minutes;
+    in property <color> ink;
+    in property <color> tint;
+    in property <length> unit;
+    width: root.unit * 0.62;
+    height: self.width;
+    for i in 60: Path {
+        property <angle> at: i * 6deg;
+        property <float> from: Math.mod(i, 5) == 0 ? 43 : 46.5;
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Math.mod(i, 15) == 0 ? root.tint : root.ink.with-alpha(Math.mod(i, 5) == 0 ? 0.8 : 0.28);
+        stroke-width: root.unit * (Math.mod(i, 5) == 0 ? 0.006 : 0.003);
+        MoveTo { x: 50 + parent.from * Math.sin(parent.at); y: 50 - parent.from * Math.cos(parent.at); }
+        LineTo { x: 50 + 49 * Math.sin(parent.at); y: 50 - 49 * Math.cos(parent.at); }
+    }
+    Hand { turn: Math.mod(root.minutes, 720) / 720; reach: 25; tail: 5; stroke: root.ink; stroke-width: root.unit * 0.016; }
+    Hand { turn: Math.mod(root.minutes, 60) / 60; reach: 38; tail: 5; stroke: root.tint; stroke-width: root.unit * 0.010; }
+    Rectangle { width: root.unit * 0.034; height: self.width; border-radius: self.width / 2; background: root.ink; }
+}
+
+// The time inside a ring that fills through the hour.
+component RingFace inherits Rectangle {
+    in property <string> hh;
+    in property <string> mm;
+    in property <string> suffix;
+    in property <int> minutes;
+    in property <color> ink;
+    in property <color> tint;
+    in property <length> unit;
+    property <float> part: Math.mod(root.minutes, 60) / 60;
+    width: root.unit * 0.66;
+    height: self.width;
+    Rectangle { width: 94%; height: 94%; border-radius: self.width / 2; border-width: root.unit * 0.004; border-color: root.ink.with-alpha(0.18); }
+    if root.part > 0: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: root.tint;
+        stroke-width: root.unit * 0.014;
+        MoveTo { x: 50; y: 3; }
+        ArcTo {
+            radius-x: 47;
+            radius-y: 47;
+            large-arc: root.part > 0.5;
+            sweep: true;
+            x: 50 + 47 * Math.sin(root.part * 360deg);
+            y: 50 - 47 * Math.cos(root.part * 360deg);
+        }
+    }
+    Rectangle {
+        // The bead at the end of the arc.
+        width: root.unit * 0.034;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.tint;
+        x: parent.width * (0.5 + 0.47 * Math.sin(root.part * 360deg)) - self.width / 2;
+        y: parent.height * (0.5 - 0.47 * Math.cos(root.part * 360deg)) - self.height / 2;
+    }
+    Digits { width: 100%; height: 100%; text: root.hh + ":" + root.mm; color: root.ink; font-size: root.unit * 0.17; font-weight: 400; }
+    if root.suffix != "": Digits { y: parent.height * 0.66; width: 100%; text: root.suffix; color: root.tint; font-size: root.unit * 0.05; font-weight: 500; }
+}
+
+// 0 line, 1 hours over minutes, 2 dial with hands, 3 ring.
+export component AmbientFace inherits VerticalLayout {
+    in property <int> face;
+    in property <string> hh: "20";
+    in property <string> mm: "44";
+    in property <string> suffix;
+    in property <int> minutes: 1244;
+    in property <color> ink: #FFFFFF;
+    in property <color> tint: Theme.accent;
+    in property <length> unit: 300px;
+    alignment: center;
+    if root.face == 0: LineFace { hh: root.hh; mm: root.mm; suffix: root.suffix; ink: root.ink; tint: root.tint; unit: root.unit; }
+    if root.face == 1: TowerFace { hh: root.hh; mm: root.mm; ink: root.ink; tint: root.tint; unit: root.unit; }
+    if root.face == 2: HorizontalLayout { alignment: center; DialFace { minutes: root.minutes; ink: root.ink; tint: root.tint; unit: root.unit; } }
+    if root.face == 3: HorizontalLayout { alignment: center; RingFace { hh: root.hh; mm: root.mm; suffix: root.suffix; minutes: root.minutes; ink: root.ink; tint: root.tint; unit: root.unit; } }
+}
+
+export component AmbientScene inherits Rectangle {
+    in property <int> face;
+    in property <string> hh: "20";
+    in property <string> mm: "44";
+    in property <string> suffix;
+    in property <int> minutes: 1244;
+    in property <bool> tinted: true;
+    // Empty or negative: not shown.
+    in property <string> date;
+    // 0 clear, 1 clear night, 2 partly, 3 cloud, 4 fog, 5 rain, 6 snow, 7 storm; -1 = none.
+    in property <int> weather: -1;
+    in property <string> temperature;
+    in property <int> battery: -1;
+    in property <bool> charging;
+    in property <[AmbientNote]> notes;
+    in property <string> note-title;
+    in property <string> note-body;
+    // The picture stands a little elsewhere every minute, so nothing burns into the screen.
+    in property <length> drift-x: 0px;
+    in property <length> drift-y: 0px;
+    // It glides to the new place; the first one it takes at once.
+    in property <bool> glides;
+    property <length> at-x: root.drift-x;
+    property <length> at-y: root.drift-y;
+    animate at-x, at-y { duration: root.glides && Theme.animations ? 2400ms : 0ms; easing: ease-in-out; }
+    // 0 hidden … 1 shown.
+    in property <bool> shown: true;
+    // Something new came: a light runs around the edge once. Turned over for every event.
+    in property <int> flash;
+    // Something else makes the black behind it.
+    in property <bool> clear;
+    // The middle of the clock and the height of its digits.
+    out property <length> clock-y: block.y + dial.y + dial.height / 2;
+    out property <length> clock-size: root.unit * (root.face == 0 ? 0.30 : root.face == 1 ? 0.44 : root.face == 2 ? 0.36 : 0.17);
+
+    property <color> ink: #FFFFFF;
+    property <color> tint: !root.tinted ? #FFFFFF : Theme.accent.mix(#FFFFFF, 0.72);
+    property <length> unit: min(min(root.width, root.height * 0.62), 640px);
+    property <length> small: max(root.unit * 0.042, 1px);
+    property <bool> lit;
+
+    background: root.clear ? transparent : #000000;
+    clip: true;
+
+    changed flash => { root.lit = true; dim.running = true; }
+    dim := Timer { interval: 900ms; running: false; triggered => { root.lit = false; self.running = false; } }
+
+    for ring in [{ inset: 0, a: 0.75 }, { inset: 1, a: 0.32 }, { inset: 2, a: 0.14 }, { inset: 3, a: 0.06 }]: Rectangle {
+        property <length> w: root.unit * 0.008;
+        x: self.w * ring.inset;
+        y: self.w * ring.inset;
+        width: root.width - self.x * 2;
+        height: root.height - self.y * 2;
+        border-radius: max(0px, root.unit * 0.10 - self.x);
+        border-width: self.w;
+        border-color: root.tint.with-alpha(ring.a);
+        opacity: root.lit ? 1 : 0;
+        animate opacity { duration: Theme.animations ? (root.lit ? 320ms : 1100ms) : 0ms; easing: ease-in-out; }
+    }
+
+    block := VerticalLayout {
+        x: root.at-x;
+        y: root.at-y + (root.height - self.preferred-height) * 0.42 + (root.shown ? 0px : root.unit * 0.05);
+        width: root.width;
+        height: self.preferred-height;
+        spacing: root.unit * 0.035;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: Theme.animations ? (root.shown ? 900ms : 180ms) : 0ms; easing: ease-out; }
+
+        if root.date != "": Text {
+            text: root.date;
+            color: root.tint;
+            font-size: root.small * 1.15;
+            font-weight: 500;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        dial := AmbientFace { face: root.face; hh: root.hh; mm: root.mm; suffix: root.suffix; minutes: root.minutes; ink: root.ink; tint: root.tint; unit: root.unit; }
+        if root.weather >= 0 || root.battery >= 0: HorizontalLayout {
+            alignment: center;
+            spacing: root.small * 1.4;
+            height: root.small * 1.6;
+            if root.weather >= 0: HorizontalLayout {
+                spacing: root.small * 0.35;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: root.small * 1.35;
+                        height: self.width;
+                        colorize: root.tint;
+                        source: root.weather == 0 ? Icons.weather-clear : root.weather == 1 ? Icons.moon : root.weather == 2 ? Icons.weather-partly
+                            : root.weather == 3 ? Icons.weather-cloud : root.weather == 4 ? Icons.weather-fog : root.weather == 5 ? Icons.weather-rain
+                            : root.weather == 6 ? Icons.weather-snow : Icons.weather-storm;
+                    }
+                }
+                Text { text: root.temperature; color: root.ink.with-alpha(0.85); font-size: root.small; font-weight: 500; vertical-alignment: center; }
+            }
+            if root.battery >= 0: HorizontalLayout {
+                spacing: root.small * 0.35;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: root.small * 1.35;
+                        height: self.width;
+                        colorize: root.battery <= 15 && !root.charging ? #F87171 : root.tint;
+                        source: root.charging ? Icons.battery-charging : root.battery <= 15 ? Icons.battery-low : Icons.battery;
+                    }
+                }
+                Text { text: root.battery + "%"; color: root.ink.with-alpha(0.85); font-size: root.small; font-weight: 500; vertical-alignment: center; }
+            }
+        }
+        if root.notes.length > 0: HorizontalLayout {
+            alignment: center;
+            spacing: root.small * 0.7;
+            padding-top: root.unit * 0.03;
+            for n in root.notes: Rectangle {
+                width: root.small * 1.9;
+                height: self.width;
+                if n.icon.width > 0: Image { width: 100%; height: 100%; source: n.icon; image-fit: contain; opacity: 0.9; }
+                if n.icon.width == 0: Rectangle {
+                    border-radius: self.width * 0.3;
+                    border-width: max(1px, root.small * 0.08);
+                    border-color: root.ink.with-alpha(0.5);
+                    Text { text: n.letter; color: root.ink; font-size: root.small; font-weight: 600; }
+                }
+                if n.count > 1: Rectangle {
+                    x: parent.width - self.width * 0.6;
+                    y: -self.height * 0.35;
+                    width: max(self.height, c.preferred-width + root.small * 0.5);
+                    height: root.small * 0.95;
+                    border-radius: self.height / 2;
+                    background: root.tint;
+                    c := Text { text: n.count; color: #000000; font-size: root.small * 0.68; font-weight: 700; }
+                }
+            }
+        }
+        if root.note-title != "": VerticalLayout {
+            padding-left: root.width * 0.12;
+            padding-right: root.width * 0.12;
+            spacing: root.small * 0.2;
+            Text { text: root.note-title; color: root.ink.with-alpha(0.9); font-size: root.small; font-weight: 600; horizontal-alignment: center; overflow: elide; }
+            if root.note-body != "": Text { text: root.note-body; color: root.ink.with-alpha(0.6); font-size: root.small * 0.92; horizontal-alignment: center; overflow: elide; }
+        }
+    }
+}

@@ -1,0 +1,506 @@
+gameinput: version 3 of the interfaces.
+
+diff -urN -x '*.orig' -x '*.rej' a/dlls/gameinput/gameinput.c b/dlls/gameinput/gameinput.c
+--- a/dlls/gameinput/gameinput.c
++++ b/dlls/gameinput/gameinput.c
+@@ -43,6 +43,106 @@
+ #define GI_DEV_GP_BASE   2
+ #define GI_DEV_COUNT     (2 + GI_MAX_GAMEPADS)
+ 
++/* ==================== GameInput v3 types ==================== */
++
++/* The v3 interfaces are those of v2 with methods added at the end, so they
++ * share the C types of v2; only what differs is declared here. */
++
++DEFINE_GUID(IID_v3_IGameInput, 0x20efc1c7, 0x5d9a, 0x43ba, 0xb2, 0x6f, 0xb8, 0x07, 0xfa, 0x48, 0x60, 0x9c);
++DEFINE_GUID(IID_v3_IGameInputReading, 0xc81c4cde, 0xed1a, 0x4631, 0xa3, 0x0f, 0xc5, 0x56, 0xa6, 0x24, 0x1a, 0x1f);
++DEFINE_GUID(IID_v3_IGameInputDevice, 0x63e2f38b, 0xa399, 0x4275, 0x8a, 0xe7, 0xd4, 0xc6, 0xe5, 0x24, 0xd1, 0x2a);
++
++#define GAMEINPUT_E_INPUT_KIND_NOT_PRESENT ((HRESULT)0x838a000c)
++
++/* Triggers and thumbsticks are reported as buttons too. */
++#define v3_GameInputGamepadLeftTriggerButton     0x00010000
++#define v3_GameInputGamepadRightTriggerButton    0x00020000
++#define v3_GameInputGamepadLeftThumbstickUp      0x00040000
++#define v3_GameInputGamepadLeftThumbstickDown    0x00080000
++#define v3_GameInputGamepadLeftThumbstickLeft    0x00100000
++#define v3_GameInputGamepadLeftThumbstickRight   0x00200000
++#define v3_GameInputGamepadRightThumbstickUp     0x00400000
++#define v3_GameInputGamepadRightThumbstickDown   0x00800000
++#define v3_GameInputGamepadRightThumbstickLeft   0x01000000
++#define v3_GameInputGamepadRightThumbstickRight  0x02000000
++/* All buttons of an Xbox controller. */
++#define v3_GameInputGamepadLayoutStandard        0x03ff3fff
++
++struct v3_GameInputGamepadInfo
++{
++    uint32_t supportedLayout;
++    GameInputLabel menuButtonLabel;
++    GameInputLabel viewButtonLabel;
++    GameInputLabel aButtonLabel;
++    GameInputLabel bButtonLabel;
++    GameInputLabel cButtonLabel;
++    GameInputLabel xButtonLabel;
++    GameInputLabel yButtonLabel;
++    GameInputLabel zButtonLabel;
++    GameInputLabel dpadUpLabel;
++    GameInputLabel dpadDownLabel;
++    GameInputLabel dpadLeftLabel;
++    GameInputLabel dpadRightLabel;
++    GameInputLabel leftShoulderButtonLabel;
++    GameInputLabel rightShoulderButtonLabel;
++    GameInputLabel leftThumbstickButtonLabel;
++    GameInputLabel rightThumbstickButtonLabel;
++    uint32_t extraButtonCount;
++    uint32_t extraAxisCount;
++};
++
++struct v3_GameInputDeviceInfo
++{
++    uint16_t vendorId;
++    uint16_t productId;
++    uint16_t revisionNumber;
++    GameInputUsage usage;
++    GameInputVersion hardwareVersion;
++    GameInputVersion firmwareVersion;
++    APP_LOCAL_DEVICE_ID deviceId;
++    APP_LOCAL_DEVICE_ID deviceRootId;
++    GameInputDeviceFamily deviceFamily;
++    GameInputKind supportedInput;
++    GameInputRumbleMotors supportedRumbleMotors;
++    GameInputSystemButtons supportedSystemButtons;
++    GUID containerId;
++    const char *displayName;
++    const char *pnpPath;
++    const v2_GameInputKeyboardInfo *keyboardInfo;
++    const v2_GameInputMouseInfo *mouseInfo;
++    const GameInputSensorsInfo *sensorsInfo;
++    const void *controllerInfo;
++    const void *arcadeStickInfo;
++    const void *flightStickInfo;
++    const struct v3_GameInputGamepadInfo *gamepadInfo;
++    const void *racingWheelInfo;
++    uint32_t forceFeedbackMotorCount;
++    const void *forceFeedbackMotorInfo;
++    uint32_t inputReportCount;
++    const void *inputReportInfo;
++    uint32_t outputReportCount;
++    const void *outputReportInfo;
++};
++
++struct v3_IGameInputDeviceVtbl
++{
++    v2_IGameInputDeviceVtbl v2;
++    HRESULT (WINAPI *CreateInputMapper)(v2_IGameInputDevice *, void **);
++    HRESULT (WINAPI *GetExtraAxisCount)(v2_IGameInputDevice *, GameInputKind, uint32_t *);
++    HRESULT (WINAPI *GetExtraButtonCount)(v2_IGameInputDevice *, GameInputKind, uint32_t *);
++    HRESULT (WINAPI *GetExtraAxisIndexes)(v2_IGameInputDevice *, GameInputKind, uint32_t, uint8_t *);
++    HRESULT (WINAPI *GetExtraButtonIndexes)(v2_IGameInputDevice *, GameInputKind, uint32_t, uint8_t *);
++    HRESULT (WINAPI *CreateRawDeviceReport)(v2_IGameInputDevice *, uint32_t, GameInputRawDeviceReportKind, void **);
++    HRESULT (WINAPI *SendRawDeviceOutput)(v2_IGameInputDevice *, void *);
++};
++
++struct v3_IGameInputVtbl
++{
++    v2_IGameInputVtbl v2;
++    HRESULT (WINAPI *CreateAggregateDevice)(v2_IGameInput *, GameInputKind, APP_LOCAL_DEVICE_ID *);
++    HRESULT (WINAPI *DisableAggregateDevice)(v2_IGameInput *, const APP_LOCAL_DEVICE_ID *);
++};
++
+ struct gi_device;
+ struct gi_reading;
+ struct gi_impl;
+@@ -52,6 +152,7 @@
+     v0_IGameInputDevice v0_iface;
+     v1_IGameInputDevice v1_iface;
+     v2_IGameInputDevice v2_iface;
++    v2_IGameInputDevice v3_iface;
+     LONG ref;
+     int index;
+     GameInputKind kind;
+@@ -67,6 +168,8 @@
+     v0_GameInputDeviceInfo v0_info;
+     v1_GameInputDeviceInfo v1_info;
+     v2_GameInputDeviceInfo v2_info;
++    struct v3_GameInputDeviceInfo v3_info;
++    struct v3_GameInputGamepadInfo v3_gp_info;
+ };
+ 
+ struct gi_reading
+@@ -74,6 +177,7 @@
+     v0_IGameInputReading v0_iface;
+     v1_IGameInputReading v1_iface;
+     v2_IGameInputReading v2_iface;
++    v2_IGameInputReading v3_iface;
+     LONG ref;
+ 
+     GameInputKind kind;
+@@ -98,7 +202,7 @@
+ struct gi_callback
+ {
+     enum gi_cb_type type;
+-    int api_ver; /* 0, 1, or 2 */
++    int api_ver; /* 0 to 3 */
+     GameInputCallbackToken token;
+     struct gi_device *device;
+     GameInputKind kind;
+@@ -120,6 +224,7 @@
+     v0_IGameInput v0_iface;
+     v1_IGameInput v1_iface;
+     v2_IGameInput v2_iface;
++    v2_IGameInput v3_iface;
+     LONG ref;
+ 
+     CRITICAL_SECTION cs;
+@@ -189,6 +294,8 @@
+ { return CONTAINING_RECORD(i, struct gi_device, v1_iface); }
+ static inline struct gi_device *dev_from_v2(v2_IGameInputDevice *i)
+ { return CONTAINING_RECORD(i, struct gi_device, v2_iface); }
++static inline struct gi_device *dev_from_v3(v2_IGameInputDevice *i)
++{ return CONTAINING_RECORD(i, struct gi_device, v3_iface); }
+ 
+ static inline struct gi_reading *rd_from_v0(v0_IGameInputReading *i)
+ { return CONTAINING_RECORD(i, struct gi_reading, v0_iface); }
+@@ -196,6 +303,8 @@
+ { return CONTAINING_RECORD(i, struct gi_reading, v1_iface); }
+ static inline struct gi_reading *rd_from_v2(v2_IGameInputReading *i)
+ { return CONTAINING_RECORD(i, struct gi_reading, v2_iface); }
++static inline struct gi_reading *rd_from_v3(v2_IGameInputReading *i)
++{ return CONTAINING_RECORD(i, struct gi_reading, v3_iface); }
+ 
+ static inline struct gi_impl *gi_from_v0(v0_IGameInput *i)
+ { return CONTAINING_RECORD(i, struct gi_impl, v0_iface); }
+@@ -203,13 +312,16 @@
+ { return CONTAINING_RECORD(i, struct gi_impl, v1_iface); }
+ static inline struct gi_impl *gi_from_v2(v2_IGameInput *i)
+ { return CONTAINING_RECORD(i, struct gi_impl, v2_iface); }
++static inline struct gi_impl *gi_from_v3(v2_IGameInput *i)
++{ return CONTAINING_RECORD(i, struct gi_impl, v3_iface); }
+ 
+ static struct gi_device *gi_unwrap_device(void *ptr, int ver)
+ {
+     if (!ptr) return NULL;
+     if (ver == 0) return dev_from_v0((v0_IGameInputDevice *)ptr);
+     if (ver == 1) return dev_from_v1((v1_IGameInputDevice *)ptr);
+-    return dev_from_v2((v2_IGameInputDevice *)ptr);
++    if (ver == 2) return dev_from_v2((v2_IGameInputDevice *)ptr);
++    return dev_from_v3((v2_IGameInputDevice *)ptr);
+ }
+ 
+ static struct gi_reading *gi_unwrap_reading(void *ptr, int ver)
+@@ -217,7 +329,8 @@
+     if (!ptr) return NULL;
+     if (ver == 0) return rd_from_v0((v0_IGameInputReading *)ptr);
+     if (ver == 1) return rd_from_v1((v1_IGameInputReading *)ptr);
+-    return rd_from_v2((v2_IGameInputReading *)ptr);
++    if (ver == 2) return rd_from_v2((v2_IGameInputReading *)ptr);
++    return rd_from_v3((v2_IGameInputReading *)ptr);
+ }
+ 
+ static void *gi_wrap_device(struct gi_device *dev, int ver)
+@@ -226,7 +339,8 @@
+     InterlockedIncrement(&dev->ref);
+     if (ver == 0) return &dev->v0_iface;
+     if (ver == 1) return &dev->v1_iface;
+-    return &dev->v2_iface;
++    if (ver == 2) return &dev->v2_iface;
++    return &dev->v3_iface;
+ }
+ 
+ static void *gi_wrap_reading(struct gi_reading *rd, int ver)
+@@ -235,7 +349,8 @@
+     InterlockedIncrement(&rd->ref);
+     if (ver == 0) return &rd->v0_iface;
+     if (ver == 1) return &rd->v1_iface;
+-    return &rd->v2_iface;
++    if (ver == 2) return &rd->v2_iface;
++    return &rd->v3_iface;
+ }
+ 
+ /* ==================== IGameInputDevice (v0, v1, v2) ==================== */
+@@ -261,6 +376,12 @@
+         *out = &dev->v2_iface;
+         return S_OK;
+     }
++    if (IsEqualGUID(riid, &IID_v3_IGameInputDevice))
++    {
++        InterlockedIncrement(&dev->ref);
++        *out = &dev->v3_iface;
++        return S_OK;
++    }
+     FIXME("unsupported device iid %s\n", debugstr_guid(riid));
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -388,6 +509,55 @@
+     dev2_CreateFF, dev2_IsFFPowered, dev2_SetFFGain, dev2_SetRumble, dev2_DirectInputEscape,
+ };
+ 
++/* v3_IGameInputDevice */
++static HRESULT WINAPI dev3_QI(v2_IGameInputDevice *i, REFIID r, void **o) { return dev_qi_common(dev_from_v3(i), r, o); }
++static ULONG WINAPI dev3_AddRef(v2_IGameInputDevice *i) { return dev_addref_common(dev_from_v3(i)); }
++static ULONG WINAPI dev3_Release(v2_IGameInputDevice *i) { return dev_release_common(dev_from_v3(i)); }
++static HRESULT WINAPI dev3_GetDeviceInfo(v2_IGameInputDevice *i, const v2_GameInputDeviceInfo **info)
++{ if (!info) return E_POINTER; *info = (const v2_GameInputDeviceInfo *)&dev_from_v3(i)->v3_info; return S_OK; }
++static HRESULT WINAPI dev3_GetHapticInfo(v2_IGameInputDevice *i, GameInputHapticInfo *info)
++{ return GAMEINPUT_E_HAPTIC_INFO_NOT_FOUND; }
++static GameInputDeviceStatus WINAPI dev3_GetDeviceStatus(v2_IGameInputDevice *i) { return dev_status_common(dev_from_v3(i)); }
++static HRESULT WINAPI dev3_CreateFF(v2_IGameInputDevice *i, uint32_t m, const GameInputForceFeedbackParams *p, v2_IGameInputForceFeedbackEffect **e)
++{ if (e) *e = NULL; return GAMEINPUT_E_FEEDBACK_NOT_SUPPORTED; }
++static bool WINAPI dev3_IsFFPowered(v2_IGameInputDevice *i, uint32_t m) { return false; }
++static void WINAPI dev3_SetFFGain(v2_IGameInputDevice *i, uint32_t m, float g) {}
++static void WINAPI dev3_SetRumble(v2_IGameInputDevice *i, const GameInputRumbleParams *p) { dev_set_rumble_common(dev_from_v3(i), p); }
++static HRESULT WINAPI dev3_DirectInputEscape(v2_IGameInputDevice *i, uint32_t c, const void *in, uint32_t is, void *out, uint32_t os, uint32_t *sz)
++{ if (sz) *sz = 0; return E_NOTIMPL; }
++
++static HRESULT WINAPI dev3_CreateInputMapper(v2_IGameInputDevice *i, void **m)
++{ if (m) *m = NULL; return E_NOTIMPL; }
++/* Our devices have no controls beyond the standard ones. */
++static HRESULT dev_no_extras_common(struct gi_device *dev, GameInputKind k, uint32_t *c)
++{
++    if (c) *c = 0;
++    if (!(dev->kind & k)) return GAMEINPUT_E_INPUT_KIND_NOT_PRESENT;
++    return S_OK;
++}
++static HRESULT WINAPI dev3_GetExtraAxisCount(v2_IGameInputDevice *i, GameInputKind k, uint32_t *c)
++{ return dev_no_extras_common(dev_from_v3(i), k, c); }
++static HRESULT WINAPI dev3_GetExtraButtonCount(v2_IGameInputDevice *i, GameInputKind k, uint32_t *c)
++{ return dev_no_extras_common(dev_from_v3(i), k, c); }
++static HRESULT WINAPI dev3_GetExtraAxisIndexes(v2_IGameInputDevice *i, GameInputKind k, uint32_t c, uint8_t *idx)
++{ return dev_no_extras_common(dev_from_v3(i), k, NULL); }
++static HRESULT WINAPI dev3_GetExtraButtonIndexes(v2_IGameInputDevice *i, GameInputKind k, uint32_t c, uint8_t *idx)
++{ return dev_no_extras_common(dev_from_v3(i), k, NULL); }
++static HRESULT WINAPI dev3_CreateRaw(v2_IGameInputDevice *i, uint32_t id, GameInputRawDeviceReportKind k, void **r)
++{ if (r) *r = NULL; return E_NOTIMPL; }
++static HRESULT WINAPI dev3_SendRaw(v2_IGameInputDevice *i, void *r) { return E_NOTIMPL; }
++
++static const struct v3_IGameInputDeviceVtbl dev3_vtbl =
++{
++    {
++        dev3_QI, dev3_AddRef, dev3_Release,
++        dev3_GetDeviceInfo, dev3_GetHapticInfo, dev3_GetDeviceStatus,
++        dev3_CreateFF, dev3_IsFFPowered, dev3_SetFFGain, dev3_SetRumble, dev3_DirectInputEscape,
++    },
++    dev3_CreateInputMapper, dev3_GetExtraAxisCount, dev3_GetExtraButtonCount,
++    dev3_GetExtraAxisIndexes, dev3_GetExtraButtonIndexes, dev3_CreateRaw, dev3_SendRaw,
++};
++
+ /* ==================== IGameInputReading (v0, v1, v2) ==================== */
+ 
+ static HRESULT rd_qi_common(struct gi_reading *rd, REFIID riid, void **out)
+@@ -411,6 +581,12 @@
+         *out = &rd->v2_iface;
+         return S_OK;
+     }
++    if (IsEqualGUID(riid, &IID_v3_IGameInputReading))
++    {
++        InterlockedIncrement(&rd->ref);
++        *out = &rd->v3_iface;
++        return S_OK;
++    }
+     FIXME("unsupported reading iid %s\n", debugstr_guid(riid));
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -578,6 +754,67 @@
+     rd2_GetArcadeState, rd2_GetFlightState, rd2_GetGamepadState, rd2_GetWheelState, rd2_GetUiNavState,
+ };
+ 
++/* v3_IGameInputReading */
++static HRESULT WINAPI rd3_QI(v2_IGameInputReading *i, REFIID r, void **o) { return rd_qi_common(rd_from_v3(i), r, o); }
++static ULONG WINAPI rd3_AddRef(v2_IGameInputReading *i) { return rd_addref_common(rd_from_v3(i)); }
++static ULONG WINAPI rd3_Release(v2_IGameInputReading *i) { return rd_release_common(rd_from_v3(i)); }
++static GameInputKind WINAPI rd3_GetInputKind(v2_IGameInputReading *i) { return rd_from_v3(i)->kind; }
++static uint64_t WINAPI rd3_GetTimestamp(v2_IGameInputReading *i) { return rd_from_v3(i)->timestamp; }
++static void WINAPI rd3_GetDevice(v2_IGameInputReading *i, v2_IGameInputDevice **d)
++{ if (d) *d = (v2_IGameInputDevice *)gi_wrap_device(rd_from_v3(i)->device, 3); }
++static uint32_t WINAPI rd3_GetAxisCount(v2_IGameInputReading *i) { return 0; }
++static uint32_t WINAPI rd3_GetAxisState(v2_IGameInputReading *i, uint32_t c, float *s) { return 0; }
++static uint32_t WINAPI rd3_GetBtnCount(v2_IGameInputReading *i) { return 0; }
++static uint32_t WINAPI rd3_GetBtnState(v2_IGameInputReading *i, uint32_t c, bool *s) { return 0; }
++static uint32_t WINAPI rd3_GetSwCount(v2_IGameInputReading *i) { return 0; }
++static uint32_t WINAPI rd3_GetSwState(v2_IGameInputReading *i, uint32_t c, GameInputSwitchPosition *s) { return 0; }
++static uint32_t WINAPI rd3_GetKeyCount(v2_IGameInputReading *i)
++{ struct gi_reading *rd = rd_from_v3(i); return rd->kind == GameInputKindKeyboard ? rd->key_count : 0; }
++static uint32_t WINAPI rd3_GetKeyState(v2_IGameInputReading *i, uint32_t c, GameInputKeyState *s)
++{ return rd_get_key_state_common(rd_from_v3(i), c, s); }
++static bool WINAPI rd3_GetMouseState(v2_IGameInputReading *i, v2_GameInputMouseState *s)
++{
++    struct gi_reading *rd = rd_from_v3(i);
++    if (rd->kind != GameInputKindMouse || !s) return false;
++    *s = rd->mouse;
++    return true;
++}
++static bool WINAPI rd3_GetSensorsState(v2_IGameInputReading *i, GameInputSensorsState *s) { return false; }
++static bool WINAPI rd3_GetArcadeState(v2_IGameInputReading *i, GameInputArcadeStickState *s) { return false; }
++static bool WINAPI rd3_GetFlightState(v2_IGameInputReading *i, GameInputFlightStickState *s) { return false; }
++static bool WINAPI rd3_GetGamepadState(v2_IGameInputReading *i, GameInputGamepadState *s)
++{
++    static const float pressed = 0.5f;
++    uint32_t b;
++
++    if (!rd_get_gamepad_state_common(rd_from_v3(i), s)) return false;
++    b = s->buttons;
++    if (s->leftTrigger >= pressed) b |= v3_GameInputGamepadLeftTriggerButton;
++    if (s->rightTrigger >= pressed) b |= v3_GameInputGamepadRightTriggerButton;
++    if (s->leftThumbstickY >= pressed) b |= v3_GameInputGamepadLeftThumbstickUp;
++    if (s->leftThumbstickY <= -pressed) b |= v3_GameInputGamepadLeftThumbstickDown;
++    if (s->leftThumbstickX <= -pressed) b |= v3_GameInputGamepadLeftThumbstickLeft;
++    if (s->leftThumbstickX >= pressed) b |= v3_GameInputGamepadLeftThumbstickRight;
++    if (s->rightThumbstickY >= pressed) b |= v3_GameInputGamepadRightThumbstickUp;
++    if (s->rightThumbstickY <= -pressed) b |= v3_GameInputGamepadRightThumbstickDown;
++    if (s->rightThumbstickX <= -pressed) b |= v3_GameInputGamepadRightThumbstickLeft;
++    if (s->rightThumbstickX >= pressed) b |= v3_GameInputGamepadRightThumbstickRight;
++    s->buttons = b;
++    return true;
++}
++static bool WINAPI rd3_GetWheelState(v2_IGameInputReading *i, GameInputRacingWheelState *s) { return false; }
++/* GetRawReport in v3: takes a pointer to the report, as this one takes one to the state. */
++static bool WINAPI rd3_GetRawReport(v2_IGameInputReading *i, GameInputUiNavigationState *r) { *(void **)r = NULL; return false; }
++
++static const v2_IGameInputReadingVtbl rd3_vtbl =
++{
++    rd3_QI, rd3_AddRef, rd3_Release,
++    rd3_GetInputKind, rd3_GetTimestamp, rd3_GetDevice,
++    rd3_GetAxisCount, rd3_GetAxisState, rd3_GetBtnCount, rd3_GetBtnState, rd3_GetSwCount, rd3_GetSwState,
++    rd3_GetKeyCount, rd3_GetKeyState, rd3_GetMouseState, rd3_GetSensorsState,
++    rd3_GetArcadeState, rd3_GetFlightState, rd3_GetGamepadState, rd3_GetWheelState, rd3_GetRawReport,
++};
++
+ static struct gi_reading *gi_alloc_reading(GameInputKind kind, struct gi_device *dev)
+ {
+     struct gi_reading *rd = calloc(1, sizeof(*rd));
+@@ -585,6 +822,7 @@
+     rd->v0_iface.lpVtbl = &rd0_vtbl;
+     rd->v1_iface.lpVtbl = &rd1_vtbl;
+     rd->v2_iface.lpVtbl = &rd2_vtbl;
++    rd->v3_iface.lpVtbl = &rd3_vtbl;
+     rd->ref = 1;
+     rd->kind = kind;
+     rd->device = dev;
+@@ -632,7 +870,7 @@
+         else if (cb->api_ver == 1)
+             ((v1_GameInputReadingCallback)cb->fn)(cb->token, cb->context, &rd->v1_iface);
+         else
+-            ((v2_GameInputReadingCallback)cb->fn)(cb->token, cb->context, &rd->v2_iface);
++            ((v2_GameInputReadingCallback)cb->fn)(cb->token, cb->context, cb->api_ver == 2 ? &rd->v2_iface : &rd->v3_iface);
+     }
+     rd_release_common(rd);
+ }
+@@ -646,7 +884,7 @@
+     else if (cb->api_ver == 1)
+         ((v1_GameInputDeviceCallback)cb->fn)(cb->token, cb->context, &dev->v1_iface, ts, cur, prev);
+     else
+-        ((v2_GameInputDeviceCallback)cb->fn)(cb->token, cb->context, &dev->v2_iface, ts, cur, prev);
++        ((v2_GameInputDeviceCallback)cb->fn)(cb->token, cb->context, cb->api_ver == 2 ? &dev->v2_iface : &dev->v3_iface, ts, cur, prev);
+ }
+ 
+ /* ==================== RawInput + XInput Polling Thread ==================== */
+@@ -1058,6 +1296,12 @@
+         *out = &gi->v2_iface;
+         return S_OK;
+     }
++    if (IsEqualGUID(riid, &IID_v3_IGameInput))
++    {
++        InterlockedIncrement(&gi->ref);
++        *out = &gi->v3_iface;
++        return S_OK;
++    }
+     FIXME("unsupported IGameInput iid %s\n", debugstr_guid(riid));
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -1422,6 +1666,57 @@
+     gi2_StopCb, gi2_UnregCb, gi2_CreateDisp, gi2_FindId, gi2_FindStr, gi2_SetFocus,
+ };
+ 
++/* v3_IGameInput */
++static HRESULT WINAPI gi3_QI(v2_IGameInput *i, REFIID r, void **o) { return gi_qi_common(gi_from_v3(i), r, o); }
++static ULONG WINAPI gi3_AddRef(v2_IGameInput *i) { return InterlockedIncrement(&gi_from_v3(i)->ref); }
++static ULONG WINAPI gi3_Release(v2_IGameInput *i) { return InterlockedDecrement(&gi_from_v3(i)->ref); }
++static uint64_t WINAPI gi3_GetTs(v2_IGameInput *i) { return gi_timestamp_us(); }
++static HRESULT WINAPI gi3_GetCur(v2_IGameInput *i, GameInputKind k, v2_IGameInputDevice *d, v2_IGameInputReading **r)
++{ return gi_get_current_reading_common(gi_from_v3(i), 3, k, d, (void **)r); }
++static HRESULT WINAPI gi3_GetNext(v2_IGameInput *i, v2_IGameInputReading *ref, GameInputKind k, v2_IGameInputDevice *d, v2_IGameInputReading **r)
++{ return gi_get_next_reading_common(gi_from_v3(i), 3, ref, k, d, (void **)r); }
++static HRESULT WINAPI gi3_GetPrev(v2_IGameInput *i, v2_IGameInputReading *ref, GameInputKind k, v2_IGameInputDevice *d, v2_IGameInputReading **r)
++{ return gi_get_prev_reading_common(gi_from_v3(i), 3, ref, k, d, (void **)r); }
++static HRESULT WINAPI gi3_RegRead(v2_IGameInput *i, v2_IGameInputDevice *d, GameInputKind k, void *ctx, v2_GameInputReadingCallback cb, GameInputCallbackToken *tok)
++{ return gi_reg_reading_cb_common(gi_from_v3(i), 3, d, k, ctx, cb, tok); }
++static HRESULT WINAPI gi3_RegDev(v2_IGameInput *i, v2_IGameInputDevice *d, GameInputKind k, GameInputDeviceStatus f, GameInputEnumerationKind e, void *ctx, v2_GameInputDeviceCallback cb, GameInputCallbackToken *tok)
++{ return gi_reg_device_cb_common(gi_from_v3(i), 3, d, k, f, e, ctx, cb, tok); }
++static HRESULT WINAPI gi3_RegSys(v2_IGameInput *i, v2_IGameInputDevice *d, GameInputSystemButtons f, void *ctx, v2_GameInputSystemButtonCallback cb, GameInputCallbackToken *tok)
++{ if (tok) *tok = ++gi_from_v3(i)->next_token; return S_OK; }
++static HRESULT WINAPI gi3_RegKbLay(v2_IGameInput *i, v2_IGameInputDevice *d, void *ctx, v2_GameInputKeyboardLayoutCallback cb, GameInputCallbackToken *tok)
++{ if (tok) *tok = ++gi_from_v3(i)->next_token; return S_OK; }
++static void WINAPI gi3_StopCb(v2_IGameInput *i, GameInputCallbackToken tok) { gi_stop_cb_common(gi_from_v3(i), tok); }
++static bool WINAPI gi3_UnregCb(v2_IGameInput *i, GameInputCallbackToken tok) { return gi_unreg_cb_common(gi_from_v3(i), tok); }
++static HRESULT WINAPI gi3_CreateDisp(v2_IGameInput *i, IGameInputDispatcher **d) { return gi_create_dispatcher_common(d); }
++static HRESULT WINAPI gi3_FindId(v2_IGameInput *i, const APP_LOCAL_DEVICE_ID *v, v2_IGameInputDevice **d)
++{ return gi_find_device_by_id_common(gi_from_v3(i), 3, v, (void **)d); }
++static HRESULT WINAPI gi3_FindStr(v2_IGameInput *i, const WCHAR *v, v2_IGameInputDevice **d) { if (d) *d = NULL; return GAMEINPUT_E_DEVICE_NOT_FOUND; }
++static void WINAPI gi3_SetFocus(v2_IGameInput *i, GameInputFocusPolicy p) { gi_from_v3(i)->focus_policy = p; }
++
++static HRESULT WINAPI gi3_CreateAgg(v2_IGameInput *i, GameInputKind k, APP_LOCAL_DEVICE_ID *id)
++{
++    struct gi_impl *gi = gi_from_v3(i);
++
++    if (!id) return E_POINTER;
++    if (k & GameInputKindKeyboard) *id = gi->devices[GI_DEV_KEYBOARD].v3_info.deviceId;
++    else if (k & GameInputKindMouse) *id = gi->devices[GI_DEV_MOUSE].v3_info.deviceId;
++    else if (k & GameInputKindGamepad) *id = gi->devices[GI_DEV_GP_BASE].v3_info.deviceId;
++    else return E_INVALIDARG;
++    return S_OK;
++}
++static HRESULT WINAPI gi3_DisableAgg(v2_IGameInput *i, const APP_LOCAL_DEVICE_ID *id) { return S_OK; }
++
++static const struct v3_IGameInputVtbl gi3_vtbl =
++{
++    {
++        gi3_QI, gi3_AddRef, gi3_Release,
++        gi3_GetTs, gi3_GetCur, gi3_GetNext, gi3_GetPrev,
++        gi3_RegRead, gi3_RegDev, gi3_RegSys, gi3_RegKbLay,
++        gi3_StopCb, gi3_UnregCb, gi3_CreateDisp, gi3_FindId, gi3_FindStr, gi3_SetFocus,
++    },
++    gi3_CreateAgg, gi3_DisableAgg,
++};
++
+ /* ==================== Initialization & Entry Points ==================== */
+ 
+ static void gi_init_device(struct gi_device *dev, int index, GameInputKind kind, const char *name, BOOL connected)
+@@ -1429,6 +1724,7 @@
+     dev->v0_iface.lpVtbl = &dev0_vtbl;
+     dev->v1_iface.lpVtbl = &dev1_vtbl;
+     dev->v2_iface.lpVtbl = &dev2_vtbl;
++    dev->v3_iface.lpVtbl = &dev3_vtbl.v2;
+     dev->ref = 1;
+     dev->index = index;
+     dev->kind = kind;
+@@ -1504,7 +1800,22 @@
+         dev->v0_info.gamepadInfo = &dev->gp_info;
+         dev->v1_info.gamepadInfo = &dev->gp_info;
+         dev->v2_info.gamepadInfo = &dev->gp_info;
++        dev->v3_gp_info.supportedLayout = v3_GameInputGamepadLayoutStandard;
+     }
++
++    dev->v3_info.vendorId = dev->v2_info.vendorId;
++    dev->v3_info.productId = dev->v2_info.productId;
++    dev->v3_info.revisionNumber = dev->v2_info.revisionNumber;
++    dev->v3_info.usage = dev->v2_info.usage;
++    dev->v3_info.deviceId = dev->v2_info.deviceId;
++    dev->v3_info.deviceRootId = dev->v2_info.deviceRootId;
++    dev->v3_info.deviceFamily = dev->v2_info.deviceFamily;
++    dev->v3_info.supportedInput = dev->v2_info.supportedInput;
++    dev->v3_info.supportedRumbleMotors = dev->v2_info.supportedRumbleMotors;
++    dev->v3_info.displayName = dev->v2_info.displayName;
++    dev->v3_info.keyboardInfo = dev->v2_info.keyboardInfo;
++    dev->v3_info.mouseInfo = dev->v2_info.mouseInfo;
++    if (kind == GameInputKindGamepad) dev->v3_info.gamepadInfo = &dev->v3_gp_info;
+ }
+ 
+ static HRESULT gi_ensure_singleton(struct gi_impl **out)
+@@ -1528,6 +1839,7 @@
+         gi->v0_iface.lpVtbl = &gi0_vtbl;
+         gi->v1_iface.lpVtbl = &gi1_vtbl;
+         gi->v2_iface.lpVtbl = &gi2_vtbl;
++        gi->v3_iface.lpVtbl = &gi3_vtbl.v2;
+         gi->ref = 1;
+         InitializeCriticalSection(&gi->cs);
+ 

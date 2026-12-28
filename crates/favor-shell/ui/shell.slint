@@ -1,0 +1,1953 @@
+// FavorOS built-in shell layers. The compositor creates one Slint window per layer and feeds
+// `ShellState`; `ShellPreview` composes everything for off-screen screenshots.
+import { Theme, Icons, AppIcons } from "@favor";
+import { ShellState, ShellBox, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu, TrayIcon, WifiNetItem, BtDeviceItem, AppVolume } from "common.slint";
+import { Panel } from "panel.slint";
+import { Dock } from "dock.slint";
+import { DockPreview, DockPreviewItem } from "dock_preview.slint";
+import { Greeting, DesktopGreeting, DesktopIcons, DesktopItem, DeskKinds } from "desktop.slint";
+import { ControlCenter, CalendarPopover } from "control.slint";
+import { QuickTileItem } from "quick.slint";
+import { PowerMenu } from "power.slint";
+import { CallScreen, CallStage } from "call.slint";
+export { CallStage }
+import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, WindowSwitcher, SwitcherItem } from "overview.slint";
+import { LockScreen, LockUser, LockNote, Osd, Banner, LayoutPill, LayoutTile } from "lock.slint";
+export { LockBio, BioState, BioNote } from "lock_bio.slint";
+export { LockFace, FaceState, FaceNote } from "lock_face.slint";
+export { LockCode, LockWay } from "lock_code.slint";
+import { ScreenshotOverlay, ScreenshotWindowItem, ScreenshotMonitor } from "screenshot.slint";
+import { WindowTitleBar } from "titlebar.slint";
+import { PenCalibrationWindow, CalMark, CalButton } from "pen_calibration.slint";
+import { TourWindow, TourStep } from "tour.slint";
+import { AmbientScene, AmbientNote } from "@favor";
+export { TourWindow, TourStep }
+export { PenCalibrationWindow, CalMark, CalButton }
+export { QuickTileItem, AppVolume, Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, WifiNetItem, BtDeviceItem, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, ScreenshotMonitor, WindowTitleBar, LayoutTile, DeskKinds }
+
+export struct BannerItem {
+    notice: Notice,
+    // On its way out: the row is taken from the list when the motion has ended.
+    leaving: bool,
+}
+
+// One banner of the stack: slides in from the edge while the others make room, and leaves
+// the same way, from where it was pushed to.
+component BannerRow inherits Rectangle {
+    in property <BannerItem> item;
+    callback clicked();
+    callback action(int);
+    callback dismiss();
+    callback typing(bool, string);
+    callback reply(string);
+    in property <int> keys-left;
+
+    property <bool> entered: !Theme.animations;
+    property <float> enter-t: root.entered ? 1.0 : 0.0;
+    animate enter-t { duration: Theme.animations ? 320ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    property <float> exit-t: root.item.leaving ? 1.0 : 0.0;
+    animate exit-t { duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.3, 0.6, 0.4, 1.0); }
+    // Room in the stack: given up a moment after the card has started to leave.
+    property <float> room-t: root.item.leaving ? 0.0 : root.entered ? 1.0 : 0.0;
+    animate room-t {
+        delay: root.item.leaving ? 70ms : 0ms;
+        duration: Theme.animations ? 240ms : 0ms;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    init => { if Theme.animations { enter-timer.running = true; } }
+    enter-timer := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.entered = true;
+        }
+    }
+
+    // Under a finger it comes from the top edge, as on a phone.
+    height: (card.height + 10px) * root.room-t;
+    card := Banner {
+        card-width: root.width;
+        x: self.swipe-x + (Theme.touch ? 0px : (1.0 - root.enter-t) * 44px) + root.exit-t * (Theme.touch && self.swipe-x < 24px ? 0px : 72px);
+        y: Theme.touch ? (root.enter-t - 1.0 - (self.swipe-x < 24px ? root.exit-t : 0.0)) * 40px : 0px;
+        notice: root.item.notice;
+        actions: root.item.notice.actions;
+        reply-at: root.item.notice.reply-at;
+        reply-hint: root.item.notice.reply-hint;
+        keys-left: root.keys-left;
+        leaving: root.item.leaving;
+        opacity: root.enter-t * (1.0 - root.exit-t) * (1.0 - clamp(self.swipe-x / 320px, 0.0, 0.7));
+        clicked => { root.clicked(); }
+        action(i) => { root.action(i); }
+        dismiss => { root.dismiss(); }
+        typing(on, text) => { root.typing(on, text); }
+        reply(text) => { root.reply(text); }
+    }
+}
+
+// Top bar layer (used by the GPU prototype and the compositor).
+export component TopBar inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <string> clock <=> ShellState.clock;
+    in-out property <string> date <=> ShellState.date-short;
+    in-out property <bool> calendar-open: false;
+    in-out property <bool> control-open: false;
+    in-out property <bool> power-open: false;
+    callback overview();
+    callback workspace(int);
+    callback empty-clicked();
+    callback toggle-calendar();
+    callback toggle-control();
+    callback power-menu();
+    callback stop-recording();
+    callback end-help();
+    callback open-game-bar();
+    callback open-spotlight();
+    callback open-privacy();
+    callback open-focus();
+    callback toggle-captions();
+    callback switch-layout();
+    in property <[TrayIcon]> tray;
+    callback tray-click(string, int, length);
+    callback tray-scroll(string, int);
+    out property <length> clock-btn-x: panel.clock-btn-x;
+    out property <length> clock-btn-w: panel.clock-btn-w;
+    out property <length> control-btn-x: panel.control-btn-x;
+    out property <length> control-btn-w: panel.control-btn-w;
+    out property <length> power-btn-x: panel.power-btn-x;
+    out property <length> power-btn-w: panel.power-btn-w;
+    in property <float> items-reveal: 1;
+    in property <bool> items-only;
+    out property <[ShellBox]> status-boxes: panel.status-boxes;
+    background: transparent;
+    panel := Panel {
+        width: parent.width;
+        height: parent.height;
+        items-reveal: root.items-reveal;
+        items-only: root.items-only;
+        calendar-open: root.calendar-open;
+        control-open: root.control-open;
+        power-open: root.power-open;
+        overview => { root.overview(); }
+        workspace(i) => { root.workspace(i); }
+        toggle-calendar => { root.toggle-calendar(); }
+        empty-clicked => { root.empty-clicked(); }
+        toggle-control => { root.toggle-control(); }
+        power-menu => { root.power-menu(); }
+        stop-recording => { root.stop-recording(); }
+        end-help => { root.end-help(); }
+        open-game-bar => { root.open-game-bar(); }
+        open-spotlight => { root.open-spotlight(); }
+        open-privacy => { root.open-privacy(); }
+        open-focus => { root.open-focus(); }
+        toggle-captions => { root.toggle-captions(); }
+        switch-layout => { root.switch-layout(); }
+        tray: root.tray;
+        tray-click(k, b, x) => { root.tray-click(k, b, x); }
+        tray-scroll(k, d) => { root.tray-scroll(k, d); }
+    }
+}
+
+// Desktop layer (under windows, over wallpaper): greeting + desktop icons.
+export component DesktopWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <bool> show-greeting: true;
+    in property <bool> show-icons: true;
+    // Room for the top bar. The content is laid out for it at once and glides there from where
+    // it was (`shown-inset` is moved frame by frame by desktop.rs): `slide` is how far it still
+    // has to go.
+    in property <length> top-inset: 34px;
+    in-out property <length> shown-inset: 34px;
+    property <length> slide: root.shown-inset - root.top-inset;
+    in property <bool> light-wallpaper: false;
+    // The main monitor inside the layer (it spans all monitors).
+    in property <length> main-x: 0px;
+    in property <length> main-y: 0px;
+    in property <length> main-w: root.width;
+    in property <length> main-h: root.height;
+    in property <[DesktopItem]> items;
+    in property <length> cell-w: 96px;
+    in property <length> cell-h: 104px;
+    in property <length> icon-box: 54px;
+    in property <length> glyph-size: 30px;
+    in property <length> font-size: Theme.font-s;
+    in property <bool> band: false;
+    in property <length> band-x: 0px;
+    in property <length> band-y: 0px;
+    in property <length> band-w: 0px;
+    in property <length> band-h: 0px;
+    in property <bool> drag-badge-visible: false;
+    in property <length> drag-badge-x: 0px;
+    in property <length> drag-badge-y: 0px;
+    in property <string> drag-badge-text: "";
+    in property <int> drag-badge-kind: 0;
+    in property <bool> rename-active: false;
+    in property <length> rename-x: 0px;
+    in property <length> rename-y: 0px;
+    in property <length> rename-w: 148px;
+    in property <string> rename-prefix: "";
+    in property <string> rename-selected: "";
+    in property <string> rename-suffix: "";
+    in property <string> rename-error: "";
+    in property <bool> confirm-open: false;
+    // Height of the desktop's confirmation card (the compositor raises the card above windows).
+    out property <length> confirm-card-height: 0px;
+    in property <string> confirm-title: "";
+    in property <string> confirm-body: "";
+    callback confirm-cancel();
+    callback confirm-delete();
+
+    out property <length> greeting-reserved-width: root.show-greeting ? greeting.reserved-width : 0px;
+    out property <length> greeting-reserved-height: root.show-greeting ? greeting.reserved-height : 0px;
+
+    // Localized strings for desktop context menus, inline rename, Trash, and dialogs.
+    out property <string> tr-open: @tr("Open");
+    out property <string> tr-run: @tr("Run");
+    out property <string> tr-run-favor: @tr("Run with FavorOS (Windows)");
+    out property <string> tr-run-on-gpu: @tr("Run on graphics card");
+    out property <string> tr-run-as-admin: @tr("Run as administrator");
+    out property <string> tr-gpu-auto: @tr("Automatic");
+    out property <string> tr-show-device: @tr("Processor and phone model");
+    out property <string> tr-device-real: @tr("Real graphics card");
+    out property <string> tr-version: @tr("Version");
+    out property <string> tr-cores: @tr("Processor cores");
+    out property <string> tr-cores-all: @tr("All");
+    out property <string> tr-open-trash: @tr("Open Trash");
+    out property <string> tr-empty-trash: @tr("Empty Trash");
+    out property <string> tr-trash: @tr("Trash");
+    out property <string> tr-open-with: @tr("Open With");
+    out property <string> tr-cut: @tr("Cut");
+    out property <string> tr-copy: @tr("Copy");
+    out property <string> tr-duplicate: @tr("Duplicate");
+    out property <string> tr-rename: @tr("Rename");
+    out property <string> tr-compress: @tr("Compress");
+    out property <string> tr-extract-here: @tr("Extract here");
+    out property <string> tr-tags: @tr("Tags");
+    out property <string> tr-show-in-files: @tr("Show in Files");
+    out property <string> tr-move-to-trash: @tr("Move to Trash");
+    out property <string> tr-delete-permanently: @tr("Delete permanently");
+    out property <string> tr-properties: @tr("Properties");
+    out property <string> tr-create: @tr("Create");
+    out property <string> tr-create-folder: @tr("Create folder");
+    out property <string> tr-folder: @tr("Folder");
+    out property <string> tr-text-document: @tr("Text document");
+    out property <string> tr-new-folder: @tr("New folder");
+    out property <string> tr-new-document: @tr("New document");
+    out property <string> tr-paste: @tr("Paste");
+    out property <string> tr-select-all: @tr("Select all");
+    out property <string> tr-sort-by: @tr("Sort by");
+    out property <string> tr-sort-name: @tr("Name");
+    out property <string> tr-sort-kind: @tr("Type");
+    out property <string> tr-sort-date: @tr("Date modified");
+    out property <string> tr-sort-size: @tr("Size");
+    out property <string> tr-align-grid: @tr("Align to grid");
+    out property <string> tr-icon-size: @tr("Icon size");
+    out property <string> tr-size-small: @tr("Small");
+    out property <string> tr-size-medium: @tr("Medium");
+    out property <string> tr-size-large: @tr("Large");
+    out property <string> tr-show-hidden: @tr("Show hidden files");
+    out property <string> tr-show-trash: @tr("Show Trash on Desktop");
+    out property <string> tr-refresh: @tr("Refresh");
+    out property <string> tr-open-desktop-in-files: @tr("Open Desktop in Files");
+    out property <string> tr-open-terminal: @tr("Open Terminal here");
+    out property <string> tr-change-wallpaper: @tr("Change wallpaper");
+    out property <string> tr-desktop-settings: @tr("Desktop settings");
+    out property <string> tr-rename-empty: @tr("Name cannot be empty");
+    out property <string> tr-rename-invalid: @tr("Invalid characters in name");
+    out property <string> tr-rename-exists: @tr("An item with this name already exists");
+    out property <string> tr-confirm-delete-title: @tr("Delete permanently?");
+    out property <string> tr-confirm-delete-one: @tr("This item will be permanently deleted and cannot be restored.");
+    out property <string> tr-confirm-delete-many: @tr("Selected items will be permanently deleted and cannot be restored.");
+    out property <string> tr-no-apps: @tr("No applications available");
+    out property <string> tr-copy-badge: @tr("+ Copy");
+    out property <string> tr-link-badge: @tr("↗ Link");
+
+    background: transparent;
+
+    greeting := DesktopGreeting {
+        x: root.main-x;
+        y: root.main-y + root.shown-inset;
+        width: root.main-w;
+        height: 220px;
+        visible: root.show-greeting;
+        light-wallpaper: root.light-wallpaper;
+    }
+    if root.show-icons: DesktopIcons {
+        y: root.slide;
+        width: parent.width;
+        height: parent.height;
+        items: root.items;
+        light-wallpaper: root.light-wallpaper;
+        cell-w: root.cell-w;
+        cell-h: root.cell-h;
+        icon-box: root.icon-box;
+        glyph-size: root.glyph-size;
+        font-size: root.font-size;
+        band: root.band;
+        band-x: root.band-x;
+        band-y: root.band-y;
+        band-w: root.band-w;
+        band-h: root.band-h;
+        drag-badge-visible: root.drag-badge-visible;
+        drag-badge-x: root.drag-badge-x;
+        drag-badge-y: root.drag-badge-y;
+        drag-badge-text: root.drag-badge-text;
+        drag-badge-kind: root.drag-badge-kind;
+        rename-active: root.rename-active;
+        rename-x: root.rename-x;
+        rename-y: root.rename-y;
+        rename-w: root.rename-w;
+        rename-prefix: root.rename-prefix;
+        rename-selected: root.rename-selected;
+        rename-suffix: root.rename-suffix;
+        rename-error: root.rename-error;
+        confirm-open: root.confirm-open;
+        main-x: root.main-x;
+        main-y: root.main-y;
+        main-w: root.main-w;
+        main-h: root.main-h;
+        confirm-card-height-changed(h) => { root.confirm-card-height = h; }
+        confirm-title: root.confirm-title;
+        confirm-body: root.confirm-body;
+        confirm-cancel => { root.confirm-cancel(); }
+        confirm-delete => { root.confirm-delete(); }
+    }
+}
+
+// Dock layer (above windows, with headroom for magnification, tooltips, and launch bounce).
+export component DockWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[DockApp]> apps;
+    in property <length> icon-size: 44px;
+    in property <length> view;
+    in property <length> scroll;
+    in property <length> scroll-max;
+    in property <length> lead;
+    in property <length> content;
+    in property <length> shift;
+    out property <length> panel-status: dock.panel-status;
+    in property <bool> magnify: true;
+    // 0 = bottom, 1 = left, 2 = right.
+    in property <int> position: 0;
+    in property <length> full-span: 0px;
+    in property <bool> panel: false;
+    in property <bool> status: false;
+    in property <[TrayIcon]> tray;
+    in property <bool> calendar-open;
+    in property <bool> control-open;
+    in property <bool> power-open;
+    in-out property <string> clock <=> ShellState.clock;
+    in-out property <string> date <=> ShellState.date-short;
+    callback toggle-calendar();
+    callback toggle-control();
+    callback power-menu();
+    callback stop-recording();
+    callback end-help();
+    callback open-game-bar();
+    callback switch-layout();
+    callback tray-click(string, int, length, length);
+    callback tray-scroll(string, int);
+    out property <length> status-span: dock.status-span;
+    in property <float> reveal: 1;
+    in property <bool> items-only;
+    in property <float> status-reveal: 1;
+    in property <bool> aside;
+    out property <[ShellBox]> status-boxes: dock.status-boxes;
+    out property <length> rest-start: dock.rest-start;
+    in property <bool> pointer-hover: false;
+    in property <length> pointer-pos: 0px;
+    in property <string> preview-app-id;
+    in-out property <string> hovered-app-id <=> dock.hovered-app-id;
+    callback launch(string);
+    callback context(string, length, length);
+    callback drag-move(string, length, length);
+    callback drag-end(string, length, length);
+
+    out property <length> dock-width: dock.width;
+    out property <length> dock-height: dock.height;
+    out property <length> dock-x: dock.x;
+    out property <length> dock-y: dock.y;
+    out property <length> glass-span: dock.glass-span;
+
+    out property <string> tr-applications: @tr("Applications");
+    out property <string> tr-files: @tr("Files");
+    out property <string> tr-store: @tr("App Store");
+    out property <string> tr-terminal: @tr("Terminal");
+    out property <string> tr-monitor: @tr("Task Manager");
+    out property <string> tr-firewall: @tr("Firewall");
+    out property <string> tr-settings: @tr("Settings");
+    out property <string> tr-new-window: @tr("New window");
+    out property <string> tr-split: @tr("Split the screen");
+    out property <string> tr-run-on-gpu: @tr("Run on graphics card");
+    out property <string> tr-run-as-admin: @tr("Run as administrator");
+    out property <string> tr-gpu-auto: @tr("Automatic");
+    out property <string> tr-show-device: @tr("Processor and phone model");
+    out property <string> tr-device-real: @tr("Real graphics card");
+    out property <string> tr-version: @tr("Version");
+    out property <string> tr-cores: @tr("Processor cores");
+    out property <string> tr-cores-all: @tr("All");
+    out property <string> tr-pin: @tr("Pin to dock");
+    out property <string> tr-unpin: @tr("Unpin from dock");
+    out property <string> tr-close-all: @tr("Close all windows");
+    out property <string> tr-change-icon: @tr("Change icon…");
+    out property <string> tr-reset-icon: @tr("Reset icon");
+    out property <string> tr-pick-icon-title: @tr("Choose an icon");
+
+    background: transparent;
+
+    dock := Dock {
+        x: root.panel ? 0px
+            : root.position == 1 ? 10px
+            : root.position == 2 ? (parent.width - self.width - 10px)
+            : (parent.width - self.width) / 2;
+        y: root.panel ? (parent.height - self.height)
+            : root.position == 0 ? (parent.height - self.height - 10px)
+            : (parent.height - self.height) / 2;
+        panel: root.panel;
+        reveal: root.reveal;
+        items-only: root.items-only;
+        status-reveal: root.status-reveal;
+        aside: root.aside;
+        apps: root.apps;
+        icon-size: root.icon-size;
+        view: root.view;
+        scroll: root.scroll;
+        scroll-max: root.scroll-max;
+        lead: root.lead;
+        content: root.content;
+        shift: root.shift;
+        window-width: root.width;
+        magnify: root.magnify;
+        position: root.position;
+        full-span: root.full-span;
+        status: root.status;
+        tray: root.tray;
+        calendar-open: root.calendar-open;
+        control-open: root.control-open;
+        power-open: root.power-open;
+        toggle-calendar => { root.toggle-calendar(); }
+        toggle-control => { root.toggle-control(); }
+        power-menu => { root.power-menu(); }
+        stop-recording => { root.stop-recording(); }
+        end-help => { root.end-help(); }
+        open-game-bar => { root.open-game-bar(); }
+        switch-layout => { root.switch-layout(); }
+        tray-click(k, b, x, y) => { root.tray-click(k, b, x, y); }
+        tray-scroll(k, d) => { root.tray-scroll(k, d); }
+        external-pointer: true;
+        pointer-hover: root.pointer-hover;
+        pointer-pos: root.pointer-pos;
+        preview-app-id: root.preview-app-id;
+        launch(id) => { root.launch(id); }
+        context(id, cx, cy) => { root.context(id, cx, cy); }
+        drag-move(id, dx, dy) => { root.drag-move(id, dx, dy); }
+        drag-end(id, dx, dy) => { root.drag-end(id, dx, dy); }
+    }
+}
+
+// Dock window preview popover layer, padded for drop-shadow.
+export component DockPreviewWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[DockPreviewItem]> items;
+    in property <bool> vertical: false;
+    in property <int> overflow-count: 0;
+    in property <length> scroll-offset: 0px;
+    in property <length> panel-width: 240px;
+    in property <length> panel-height: 200px;
+    in property <length> card-height: 180px;
+    in property <length> card-width: 236px;
+    in-out property <int> hovered-index <=> dp.hovered-index;
+    callback activate-window(int);
+    callback close-window(int);
+    callback hover-changed(int);
+
+    background: transparent;
+
+    dp := DockPreview {
+        x: 24px;
+        y: 20px;
+        items: root.items;
+        vertical: root.vertical;
+        overflow-count: root.overflow-count;
+        scroll-offset: root.scroll-offset;
+        panel-width: root.panel-width;
+        panel-height: root.panel-height;
+        card-height: root.card-height;
+        card-width: root.card-width;
+        activate-window(i) => { root.activate-window(i); }
+        close-window(i) => { root.close-window(i); }
+        hover-changed(i) => { root.hover-changed(i); }
+    }
+}
+
+// Shared context menu layer (desktop & dock), padded for drop-shadow, with optional submenu.
+export component ContextMenuWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[MenuItem]> items;
+    in property <length> primary-x: 24px;
+    in property <length> primary-y: 18px;
+    in property <length> primary-w: 324px;
+    in property <bool> submenu-open: false;
+    in property <[MenuItem]> submenu-items;
+    in property <length> submenu-x: 286px;
+    in property <length> submenu-y: 18px;
+    in property <length> submenu-w: 232px;
+    in property <int> open-submenu-parent: -1;
+    in property <length> row-h: 32px;
+    in property <length> submenu-row-h: 32px;
+    in property <length> max-h: 100000px;
+    out property <length> menu-offset: menu.offset;
+    public function show-row(y: length, h: length) { menu.show-row(y, h); }
+    // The rows chosen with the keyboard, -1 while the pointer leads.
+    in property <int> key-index: -1;
+    in property <int> submenu-key-index: -1;
+    callback activated(int);
+    callback hovered(int);
+    callback submenu-activated(int);
+    callback tag-clicked(int);
+    out property <length> menu-width: menu.width;
+    out property <length> menu-height: menu.height;
+
+    background: transparent;
+
+    menu := ContextMenu {
+        x: root.primary-x;
+        y: root.primary-y;
+        menu-width: root.primary-w;
+        max-h: root.max-h;
+        items: root.items;
+        active-submenu-index: root.open-submenu-parent;
+        forced-hover-index: root.key-index;
+        row-h: root.row-h;
+        activated(i) => { root.activated(i); }
+        hovered(i) => { root.hovered(i); }
+        tag-clicked(ti) => { root.tag-clicked(ti); }
+    }
+    if root.submenu-open: ContextMenu {
+        x: root.submenu-x;
+        y: root.submenu-y;
+        menu-width: root.submenu-w;
+        max-h: root.max-h;
+        items: root.submenu-items;
+        forced-hover-index: root.submenu-key-index;
+        row-h: root.submenu-row-h;
+        activated(i) => { root.submenu-activated(i); }
+    }
+}
+
+// Overview layer (Super): search, workspace strip, window cards chrome over real textures, app grid.
+export component OverviewWindowLayer inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[OverviewWindow]> windows;
+    in property <[WorkspaceThumb]> workspaces;
+    in property <int> current-workspace;
+    in property <[LauncherApp]> apps;
+    in property <image> wallpaper;
+    in-out property <int> mode: 0;
+    in-out property <float> cs <=> ov.cs;
+    in-out property <length> cell-w <=> ov.cell-w;
+    in-out property <length> cell-h <=> ov.cell-h;
+    in-out property <length> label-h <=> ov.label-h;
+    in-out property <int> columns <=> ov.columns;
+    in property <length> cell-inset: 8px;
+    in property <bool> compact: false;
+    in property <length> compact-bottom: 600px;
+    in property <bool> sheet: false;
+    in property <bool> tablet: false;
+    in property <length> row-bottom: 600px;
+    out property <float> sheet-shown <=> ov.sheet-shown;
+    callback power-menu();
+    in-out property <string> query;
+    in property <int> selected-app: 0;
+    in property <bool> show-selection: false;
+    in property <float> progress: 1;
+    in property <float> apps-progress: 0;
+    in property <length> workspace-offset: 0px;
+    in property <int> drop-target-workspace: -1;
+    in property <int> dragging-window-id: -1;
+    in property <length> grid-scroll: 0px;
+    in property <bool> drag-active;
+    in property <bool> drag-outside;
+    in property <length> drag-x;
+    in property <length> drag-y;
+    in-out property <float> drag-tilt <=> ov.drag-tilt;
+    in property <LauncherApp> drag-app;
+    in property <bool> settle-active: false;
+    in property <string> settle-id: "";
+    in property <bool> settle-in-folder: false;
+    in property <bool> settle-merge: false;
+    in property <length> settle-from-x: 0px;
+    in property <length> settle-from-y: 0px;
+    in property <length> settle-to-x: 0px;
+    in property <length> settle-to-y: 0px;
+    in property <float> settle-from-tilt: 0.0;
+    in property <length> settle-scroll: 0px;
+    in property <float> settle-progress-override: -1.0;
+    in property <bool> folder-open;
+    in-out property <string> folder-name <=> ov.folder-name;
+    in-out property <bool> renaming <=> ov.renaming;
+    in-out property <bool> rename-on-open <=> ov.rename-on-open;
+    in property <[LauncherApp]> folder-apps;
+    in property <int> folder-selected: -1;
+    in property <length> folder-from-x: 0px;
+    in property <length> folder-from-y: 0px;
+    in property <length> folder-from-w: 0px;
+    in property <length> folder-from-h: 0px;
+    in property <string> folder-origin-id: "";
+    in property <float> folder-progress-override: -1.0;
+    callback folder-renamed(string);
+    callback folder-close();
+    out property <string> tr-folder: @tr("Folder");
+    out property <string> tr-open: @tr("Open");
+    out property <string> tr-pin: @tr("Pin to dock");
+    out property <string> tr-unpin: @tr("Unpin from dock");
+    out property <string> tr-add-desktop: @tr("Add to desktop");
+    out property <string> tr-run-on-gpu: @tr("Run on graphics card");
+    out property <string> tr-run-as-admin: @tr("Run as administrator");
+    out property <string> tr-gpu-auto: @tr("Automatic");
+    out property <string> tr-show-device: @tr("Processor and phone model");
+    out property <string> tr-device-real: @tr("Real graphics card");
+    out property <string> tr-version: @tr("Version");
+    out property <string> tr-cores: @tr("Processor cores");
+    out property <string> tr-cores-all: @tr("All");
+    out property <string> tr-new-folder: @tr("New folder");
+    out property <string> tr-move-to: @tr("Move to “%1”");
+    out property <string> tr-remove-folder: @tr("Remove from folder");
+    out property <string> tr-show-store: @tr("Show in Store");
+    out property <string> tr-uninstall: @tr("Uninstall…");
+    out property <string> tr-rename-folder: @tr("Rename folder");
+    out property <string> tr-dissolve: @tr("Ungroup folder");
+    out property <string> tr-sort-alpha: @tr("Sort alphabetically");
+    out property <string> tr-change-icon: @tr("Change icon…");
+    out property <string> tr-reset-icon: @tr("Reset icon");
+    out property <string> tr-pick-icon-title: @tr("Choose an icon");
+    in property <[FileResult]> files;
+    in property <int> selected-file: -1;
+    callback open-file(int);
+    callback search(string);
+    callback activate-window(int);
+    in property <bool> can-close-all: false;
+    callback close-all();
+    callback close-window(int);
+    callback switch-workspace(int);
+    callback add-workspace();
+    callback launch(string);
+    callback dismiss();
+    callback mode-changed(int);
+    public function focus-search() { ov.focus-search(); }
+    public function clear-search-focus() { ov.clear-search-focus(); }
+    public function trigger-settle() { ov.trigger-settle(); }
+    public function reset-settle() { ov.reset-settle(); }
+
+    background: transparent;
+
+    ov := Overview {
+        cell-inset: root.cell-inset;
+        width: parent.width;
+        height: parent.height;
+        compact: root.compact;
+        compact-bottom: root.compact-bottom;
+        sheet: root.sheet;
+        tablet: root.tablet;
+        row-bottom: root.row-bottom;
+        power-menu => { root.power-menu(); }
+        windows: root.windows;
+        workspaces: root.workspaces;
+        current-workspace: root.current-workspace;
+        apps: root.apps;
+        draw-content: false;
+        wallpaper: root.wallpaper;
+        mode <=> root.mode;
+        query <=> root.query;
+        selected-app: root.selected-app;
+        show-selection: root.show-selection;
+        progress: root.progress;
+        apps-progress: root.apps-progress;
+        workspace-offset: root.workspace-offset;
+        drop-target-workspace: root.drop-target-workspace;
+        dragging-window-id: root.dragging-window-id;
+        grid-scroll: root.grid-scroll;
+        drag-active: root.drag-active;
+        drag-outside: root.drag-outside;
+        drag-x: root.drag-x;
+        drag-y: root.drag-y;
+        drag-app: root.drag-app;
+        settle-active: root.settle-active;
+        settle-id: root.settle-id;
+        settle-in-folder: root.settle-in-folder;
+        settle-merge: root.settle-merge;
+        settle-from-x: root.settle-from-x;
+        settle-from-y: root.settle-from-y;
+        settle-to-x: root.settle-to-x;
+        settle-to-y: root.settle-to-y;
+        settle-from-tilt: root.settle-from-tilt;
+        settle-scroll: root.settle-scroll;
+        settle-progress-override: root.settle-progress-override;
+        folder-open: root.folder-open;
+        folder-apps: root.folder-apps;
+        folder-selected: root.folder-selected;
+        folder-from-x: root.folder-from-x;
+        folder-from-y: root.folder-from-y;
+        folder-from-w: root.folder-from-w;
+        folder-from-h: root.folder-from-h;
+        folder-origin-id: root.folder-origin-id;
+        folder-progress-override: root.folder-progress-override;
+        folder-renamed(n) => { root.folder-renamed(n); }
+        folder-close => { root.folder-close(); }
+        files: root.files;
+        selected-file: root.selected-file;
+        open-file(i) => { root.open-file(i); }
+        search(q) => { root.search(q); }
+        activate-window(id) => { root.activate-window(id); }
+        close-window(id) => { root.close-window(id); }
+        can-close-all: root.can-close-all;
+        close-all => { root.close-all(); }
+        switch-workspace(i) => { root.switch-workspace(i); }
+        add-workspace => { root.add-workspace(); }
+        launch(id) => { root.launch(id); }
+        dismiss => { root.dismiss(); }
+        mode-changed(m) => { root.mode-changed(m); }
+    }
+}
+
+// Alt+Tab window switcher layer, padded for drop-shadow.
+export component WindowSwitcherWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[SwitcherItem]> items;
+    in property <int> current;
+    callback picked(int);
+    out property <length> switcher-width: sw.width;
+    out property <length> switcher-height: sw.height;
+
+    background: transparent;
+
+    sw := WindowSwitcher {
+        x: 48px;
+        y: 36px;
+        items: root.items;
+        current: root.current;
+        picked(i) => { root.picked(i); }
+    }
+}
+
+// Control centre popover layer, padded for drop-shadow.
+export component ControlCenterWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in-out property <int> expanded-drawer <=> cc.expanded-drawer;
+    in-out property <string> pending-wifi-ssid <=> cc.pending-wifi-ssid;
+    in-out property <string> wifi-password <=> cc.wifi-password;
+    in-out property <bool> show-wifi-password <=> cc.show-wifi-password;
+    in-out property <bool> sinks-open <=> cc.sinks-open;
+    in-out property <bool> displays-open <=> cc.displays-open;
+    in property <[AppVolume]> app-volumes <=> cc.app-volumes;
+    in property <bool> fx-on <=> cc.fx-on;
+    in property <string> fx-preset <=> cc.fx-preset;
+    in property <bool> denoise-on <=> cc.denoise-on;
+    in property <[QuickTileItem]> quick-tiles <=> cc.quick-tiles;
+    in property <int> quick-rows <=> cc.quick-rows;
+    in property <int> shelf-rows <=> cc.shelf-rows;
+    in property <int> columns <=> cc.columns;
+    in property <bool> beside <=> cc.beside;
+    in property <length> max-panel-h <=> cc.max-panel-h;
+    public function to-top() { cc.to-top(); }
+    out property <length> buttons-bottom: cc.buttons-bottom;
+    out property <length> buttons-over: cc.buttons-over;
+    out property <length> sliders-cut: cc.sliders-cut;
+    out property <length> tiles-seen: cc.tiles-seen;
+    in-out property <bool> editing <=> cc.editing;
+    callback tile-placed <=> cc.tile-placed;
+    callback tile-hidden <=> cc.tile-hidden;
+    callback tile-resized <=> cc.tile-resized;
+    callback tiles-reset <=> cc.tiles-reset;
+    callback tiles-done <=> cc.tiles-done;
+    callback tablet-mode-selected <=> cc.tablet-mode-selected;
+    callback power-mode-selected <=> cc.power-mode-selected;
+    callback fx-toggled();
+    callback denoise-toggled();
+    callback open-sound-settings();
+    callback app-volume-changed(int, float);
+    callback app-mute-toggled(int);
+    callback wifi-toggled();
+    callback wifi-drawer-opened();
+    callback wifi-rescan();
+    callback wifi-connect(string, string);
+    callback open-wifi-settings();
+    callback bt-toggled();
+    callback bt-drawer-opened();
+    callback bt-rescan();
+    callback bt-device-toggled(string, bool);
+    callback open-bt-settings();
+    callback password-input-active(bool);
+    callback dnd-toggled();
+    callback theme-toggled();
+    callback airplane-toggled();
+    callback power-mode-clicked();
+    callback night-light-toggled();
+    callback keep-awake-toggled();
+    callback auto-rotate-toggled();
+    callback auto-light-toggled();
+    callback torch-toggled();
+    callback mobile-toggled();
+    callback nfc-toggled();
+    callback game-bar();
+    callback screen-keyboard-toggled();
+    callback vpn-toggled();
+    callback hotspot-toggled <=> cc.hotspot-toggled;
+    callback hotspot-drawer-opened <=> cc.hotspot-drawer-opened;
+    callback sink-selected(int);
+    callback screenshot();
+    callback record-toggled();
+    callback volume-changed(float);
+    callback mute-toggled();
+    callback brightness-changed(float);
+    callback display-brightness-changed(int, float);
+    callback kbd-light-changed(float);
+    callback open-settings();
+    callback lock();
+    callback power-menu();
+    in property <length> panel-w <=> cc.panel-w;
+    out property <bool> at-end: cc.at-end;
+    out property <length> panel-width: cc.width;
+    out property <length> panel-height: cc.height;
+
+    background: transparent;
+
+    cc := ControlCenter {
+        x: 32px;
+        y: 24px;
+        wifi-toggled => { root.wifi-toggled(); }
+        wifi-drawer-opened => { root.wifi-drawer-opened(); }
+        wifi-rescan => { root.wifi-rescan(); }
+        wifi-connect(ssid, pw) => { root.wifi-connect(ssid, pw); }
+        open-wifi-settings => { root.open-wifi-settings(); }
+        bt-toggled => { root.bt-toggled(); }
+        bt-drawer-opened => { root.bt-drawer-opened(); }
+        bt-rescan => { root.bt-rescan(); }
+        bt-device-toggled(mac, connect) => { root.bt-device-toggled(mac, connect); }
+        open-bt-settings => { root.open-bt-settings(); }
+        password-input-active(active) => { root.password-input-active(active); }
+        dnd-toggled => { root.dnd-toggled(); }
+        theme-toggled => { root.theme-toggled(); }
+        airplane-toggled => { root.airplane-toggled(); }
+        power-mode-clicked => { root.power-mode-clicked(); }
+        night-light-toggled => { root.night-light-toggled(); }
+        keep-awake-toggled => { root.keep-awake-toggled(); }
+        auto-rotate-toggled => { root.auto-rotate-toggled(); }
+        auto-light-toggled => { root.auto-light-toggled(); }
+        torch-toggled => { root.torch-toggled(); }
+        mobile-toggled => { root.mobile-toggled(); }
+        nfc-toggled => { root.nfc-toggled(); }
+        game-bar => { root.game-bar(); }
+        screen-keyboard-toggled => { root.screen-keyboard-toggled(); }
+        vpn-toggled => { root.vpn-toggled(); }
+        sink-selected(i) => { root.sink-selected(i); }
+        app-volume-changed(i, v) => { root.app-volume-changed(i, v); }
+        app-mute-toggled(i) => { root.app-mute-toggled(i); }
+        fx-toggled => { root.fx-toggled(); }
+        denoise-toggled => { root.denoise-toggled(); }
+        open-sound-settings => { root.open-sound-settings(); }
+        screenshot => { root.screenshot(); }
+        record-toggled => { root.record-toggled(); }
+        volume-changed(v) => { root.volume-changed(v); }
+        mute-toggled => { root.mute-toggled(); }
+        brightness-changed(v) => { root.brightness-changed(v); }
+        display-brightness-changed(i, v) => { root.display-brightness-changed(i, v); }
+        kbd-light-changed(v) => { root.kbd-light-changed(v); }
+        open-settings => { root.open-settings(); }
+        lock => { root.lock(); }
+        power-menu => { root.power-menu(); }
+    }
+}
+
+// Calendar and notification history popover layer, padded for drop-shadow.
+export component CalendarPopoverWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <string> month-title;
+    in property <length> max-panel-h <=> cal.max-panel-h;
+    in property <[string]> weekdays;
+    in property <bool> sunday-first: false;
+    in property <[DayCell]> days;
+    in property <[Notice]> notices;
+    callback prev-month();
+    callback next-month();
+    callback clear-notices();
+    callback dismiss(int);
+    callback open-notice(int);
+    callback toggle-group(int);
+    callback use-action(int, int);
+    callback typing(int, bool);
+    callback reply(int, string);
+    // The keys went elsewhere: an empty field closes.
+    in-out property <int> keys-left;
+    in property <length> panel-w <=> cal.panel-w;
+    out property <bool> at-end: cal.at-end;
+    out property <length> panel-width: cal.width;
+    out property <length> panel-height: cal.height;
+
+    background: transparent;
+
+    cal := CalendarPopover {
+        x: 32px;
+        y: 24px;
+        month-title: root.month-title;
+        weekdays: root.weekdays;
+        sunday-first: root.sunday-first;
+        days: root.days;
+        notices: root.notices;
+        prev-month => { root.prev-month(); }
+        next-month => { root.next-month(); }
+        clear-notices => { root.clear-notices(); }
+        dismiss(i) => { root.dismiss(i); }
+        open-notice(i) => { root.open-notice(i); }
+        toggle-group(i) => { root.toggle-group(i); }
+        use-action(i, a) => { root.use-action(i, a); }
+        typing(i, on) => { root.typing(i, on); }
+        reply(i, text) => { root.reply(i, text); }
+        keys-left: root.keys-left;
+    }
+}
+
+// Volume / brightness OSD layer, padded for drop-shadow.
+export component OsdWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <image> osd-icon;
+    in property <float> value;
+    in property <bool> muted;
+    // Keyboard layouts instead of the level bar (layout switching).
+    in property <bool> layout-mode;
+    // Compact text toast (e.g. graphics tablet screen / mode / ring switch).
+    in property <bool> toast-mode;
+    in property <string> toast-text;
+    // The indicator rises into place and fades in; it leaves the same way (the layer stays up
+    // until that is over).
+    in property <bool> shown;
+    property <float> t: root.shown ? 1.0 : 0.0;
+    animate t { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.1, 0.36, 1.0); }
+    in property <[LayoutTile]> layouts;
+    in property <int> layout-index;
+    out property <length> osd-width: osd.width;
+    out property <length> osd-height: osd.height;
+
+    background: transparent;
+
+    osd := Osd {
+        visible: !root.layout-mode && !root.toast-mode;
+        x: 32px;
+        y: 24px + (1.0 - min(1.0, root.t)) * 16px;
+        opacity: clamp(root.t, 0.0, 1.0);
+        icon: root.osd-icon;
+        value: root.value;
+        muted: root.muted;
+    }
+    if root.layout-mode && !root.toast-mode: LayoutPill {
+        x: 32px;
+        y: 24px + (1.0 - min(1.0, root.t)) * 16px;
+        opacity: clamp(root.t, 0.0, 1.0);
+        tiles: root.layouts;
+        current: root.layout-index;
+    }
+    if root.toast-mode: Rectangle {
+        x: 32px;
+        y: 24px + (1.0 - min(1.0, root.t)) * 16px;
+        opacity: clamp(root.t, 0.0, 1.0);
+        width: 268px;
+        height: 44px;
+        border-radius: 22px;
+        background: Theme.dark ? #101A2EE8 : #FFFFFFEE;
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF28 : #0F172A1A;
+        drop-shadow-blur: 22px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000055;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 10px;
+            alignment: center;
+            Image {
+                source: Icons.edit;
+                width: Theme.icon-l;
+                height: Theme.icon-l;
+                y: (parent.height - self.height) / 2;
+                colorize: Theme.accent;
+            }
+            Text {
+                text: root.toast-text;
+                font-size: Theme.font-m;
+                font-weight: 600;
+                color: Theme.dark ? #F1F5F9 : #0F172A;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// Radial Pie Menu for graphics tablets (opened around the pen tip, supports flick-and-release).
+export struct RadialSliceItem {
+    label: string,
+    cx: float,
+    cy: float,
+    active: bool,
+}
+
+export component RadialMenuWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <bool> shown: false;
+    in property <[RadialSliceItem]> slices;
+    in property <string> active-label: "";
+
+    property <float> t: root.shown ? 1.0 : 0.0;
+    animate t { duration: Theme.animations ? 160ms : 0ms; easing: cubic-bezier(0.22, 1.1, 0.36, 1.0); }
+
+    width: 340px;
+    height: 340px;
+    background: transparent;
+
+    // Outer frosted ring guide
+    Rectangle {
+        x: 36px;
+        y: 36px;
+        width: 268px;
+        height: 268px;
+        border-radius: 134px;
+        opacity: clamp(root.t, 0.0, 1.0);
+        background: Theme.dark ? #0F172AA8 : #FFFFFFB8;
+        border-width: 1.5px;
+        border-color: Theme.dark ? #FFFFFF22 : #0F172A18;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000055;
+    }
+
+    // Center hub (cancel zone when pen stays inside, or shows active slice title)
+    Rectangle {
+        x: 132px;
+        y: 132px;
+        width: 76px;
+        height: 76px;
+        border-radius: 38px;
+        opacity: clamp(root.t, 0.0, 1.0);
+        background: root.active-label != ""
+            ? (Theme.dark ? #1E293BF0 : #F8FAFCF0)
+            : (Theme.dark ? #101A2EE8 : #FFFFFFEE);
+        border-width: 1.5px;
+        border-color: root.active-label != "" ? Theme.accent : (Theme.dark ? #FFFFFF28 : #0F172A20);
+        Text {
+            width: parent.width - 12px;
+            x: 6px;
+            text: root.active-label != "" ? root.active-label : "✕";
+            font-size: root.active-label != "" ? Theme.font-xs : Theme.font-l;
+            font-weight: 700;
+            color: root.active-label != "" ? Theme.accent : (Theme.dark ? #94A3B8 : #64748B);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    // Radial action pills arranged around the center
+    for s in root.slices: Rectangle {
+        property <length> pw: 108px;
+        property <length> ph: 34px;
+        x: (170px + (s.cx * 112px) * root.t) - pw / 2;
+        y: (170px + (s.cy * 112px) * root.t) - ph / 2;
+        width: pw;
+        height: ph;
+        border-radius: 17px;
+        opacity: clamp(root.t, 0.0, 1.0);
+        background: s.active
+            ? Theme.accent
+            : (Theme.dark ? #1E293BF2 : #FFFFFFF2);
+        border-width: s.active ? 2px : 1px;
+        border-color: s.active
+            ? #FFFFFF88
+            : (Theme.dark ? #FFFFFF26 : #0F172A1E);
+        drop-shadow-blur: s.active ? 16px : 10px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: s.active ? Theme.accent.transparentize(0.45) : #00000044;
+
+        Text {
+            x: 8px;
+            width: parent.width - 16px;
+            text: s.label;
+            font-size: Theme.font-xs;
+            font-weight: 600;
+            color: s.active ? #FFFFFF : (Theme.dark ? #F1F5F9 : #0F172A);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// Files dragged out of a window: a small fanned stack of their icons with a count and a name,
+// carried by the pointer. It pops up when the drag leaves the window and shrinks away on drop.
+export struct DragGhostItem {
+    kind: string,
+}
+
+export component DragGhostWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[DragGhostItem]> items;
+    in property <int> count;
+    in property <string> label;
+    // A program's icon taken out of the dock instead of files.
+    in property <bool> app;
+    in property <image> app-icon;
+    // 1 while carried, 0 when let go (it shrinks into the drop point and fades).
+    in property <bool> shown;
+    property <float> t: root.shown ? 1.0 : 0.0;
+    animate t { duration: Theme.animations ? (root.shown ? 300ms : 180ms) : 0ms; easing: root.shown ? cubic-bezier(0.2, 1.4, 0.4, 1.0) : ease-in; }
+
+    width: 240px;
+    height: 180px;
+    background: transparent;
+
+    stack := Rectangle {
+        x: 28px;
+        y: 22px;
+        width: 92px;
+        height: 92px;
+        opacity: clamp(root.t * 1.4, 0.0, 1.0);
+        transform-origin: { x: 0px, y: 0px };
+        transform-scale: 0.55 + 0.45 * root.t;
+        transform-rotation: -4deg * root.t;
+
+        for it[i] in root.items: Rectangle {
+            // The first file on top; the others fan out behind it.
+            property <int> depth: root.items.length - 1 - i;
+            x: 8px + (i == 0 ? 0px : i == 1 ? 9px : -7px) * root.t;
+            y: 8px + (i == 0 ? 0px : i == 1 ? -5px : -3px) * root.t;
+            width: 76px;
+            height: 76px;
+            transform-rotation: (i == 0 ? 0deg : i == 1 ? 10deg : -9deg) * root.t;
+            border-radius: 20px;
+            background: Theme.dark ? #101A2EE6 : #FFFFFFEE;
+            border-width: 1px;
+            border-color: Theme.dark ? #FFFFFF30 : #0F172A1C;
+            drop-shadow-blur: i == 0 ? 22px : 10px;
+            drop-shadow-offset-y: i == 0 ? 10px : 4px;
+            drop-shadow-color: #00000066;
+            Image {
+                source: DeskKinds.icon(it.kind);
+                width: 40px;
+                height: 40px;
+                colorize: DeskKinds.tint(it.kind, !Theme.dark);
+                opacity: i == 0 ? 1.0 : 0.75;
+            }
+        }
+
+        if root.count > 1: Rectangle {
+            x: 66px;
+            y: -2px;
+            width: max(26px, cnt.preferred-width + 14px);
+            height: 26px;
+            border-radius: 13px;
+            background: Theme.accent;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: #00000055;
+            cnt := Text {
+                text: root.count;
+                color: #FFFFFF;
+                font-size: Theme.font-m;
+                font-weight: 700;
+            }
+        }
+    }
+
+    if root.app: Rectangle {
+        x: 38px;
+        y: 30px;
+        width: 72px;
+        height: 72px;
+        opacity: clamp(root.t * 1.4, 0.0, 1.0);
+        transform-scale: 0.7 + 0.3 * root.t;
+        Rectangle {
+            x: 6px;
+            y: 6px;
+            width: 60px;
+            height: 60px;
+            border-radius: 17px;
+            background: #00000030;
+            drop-shadow-blur: 22px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000080;
+        }
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.app-icon;
+            image-fit: contain;
+        }
+    }
+
+    if root.label != "": Rectangle {
+        x: 22px;
+        y: 118px;
+        width: min(200px, lbl.preferred-width + 24px);
+        height: 28px;
+        opacity: clamp(root.t * 1.4 - 0.3, 0.0, 1.0);
+        border-radius: 14px;
+        background: Theme.dark ? #0B1222D9 : #F8FAFFE6;
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF26 : #0F172A1A;
+        drop-shadow-blur: 12px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000050;
+        lbl := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: root.label;
+            color: Theme.dark ? #F1F5F9 : #0F172A;
+            font-size: Theme.font-s;
+            font-weight: 600;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Top-right notification banner stack layer, padded for drop-shadow.
+export component BannerStackWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <[BannerItem]> banners;
+    in property <length> card-width: 380px;
+    callback clicked(int);
+    callback action(int, int);
+    callback dismiss(int);
+    // A field for an answer opened or closed (with what is in it), an answer was sent.
+    callback typing(int, bool, string);
+    callback reply(int, string);
+    // The keys went elsewhere: an empty field closes.
+    in-out property <int> keys-left;
+    out property <length> stack-width: stack.width;
+    out property <length> stack-height: stack.height;
+
+    background: transparent;
+
+    stack := VerticalLayout {
+        x: 32px;
+        y: 24px;
+        width: root.card-width;
+        height: self.preferred-height;
+        for b[i] in root.banners: BannerRow {
+            width: root.card-width;
+            item: b;
+            clicked => { root.clicked(i); }
+            action(ai) => { root.action(i, ai); }
+            dismiss => { root.dismiss(i); }
+            keys-left: root.keys-left;
+            typing(on, text) => { root.typing(i, on, text); }
+            reply(text) => { root.reply(i, text); }
+        }
+    }
+}
+
+// The always-on screen, shown while the display rests.
+export component AmbientWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <int> face;
+    in property <string> hh;
+    in property <string> mm;
+    in property <string> suffix;
+    in property <int> minutes;
+    in property <bool> tinted: true;
+    in property <string> date;
+    in property <int> weather: -1;
+    in property <string> temperature;
+    in property <int> battery: -1;
+    in property <bool> charging;
+    in property <[AmbientNote]> notes;
+    in property <string> note-title;
+    in property <string> note-body;
+    in property <length> drift-x;
+    in property <length> drift-y;
+    in property <bool> glides;
+    in property <int> flash;
+    out property <length> clock-y: scene.clock-y;
+    out property <length> clock-size: scene.clock-size;
+    background: transparent;
+    scene := AmbientScene {
+        clear: true;
+        glides: root.glides;
+        width: parent.width;
+        height: parent.height;
+        face: root.face;
+        hh: root.hh;
+        mm: root.mm;
+        suffix: root.suffix;
+        minutes: root.minutes;
+        tinted: root.tinted;
+        date: root.date;
+        weather: root.weather;
+        temperature: root.temperature;
+        battery: root.battery;
+        charging: root.charging;
+        notes: root.notes;
+        note-title: root.note-title;
+        note-body: root.note-body;
+        drift-x: root.drift-x;
+        drift-y: root.drift-y;
+        flash: root.flash;
+    }
+}
+
+// Built-in lock / login screen layer rendered above blurred/dimmed live wallpaper.
+export component LockScreenWindow inherits Window {
+    in property <[LockNote]> notes;
+    in property <int> notes-more;
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <string> clock: "04:20";
+    in property <[string]> clock-glyphs;
+    in property <string> clock-suffix;
+    in property <string> long-date;
+    in property <string> user-name;
+    in property <image> avatar;
+    in property <int> live-avatar: -1;
+    in property <bool> needs-password: true;
+    in property <bool> checking: false;
+    in property <bool> wrong: false;
+    in property <int> lockout-seconds: 0;
+    in property <length> shake-x: 0px;
+    in property <int> battery: -1;
+    in property <[LockUser]> users;
+    in property <bool> picker;
+    in-out property <bool> chosen;
+    in-out property <string> password <=> ls.password;
+    in-out property <float> unlock-stage <=> ls.unlock-stage;
+    in property <bool> finger;
+    in property <length> keyboard: 0px;
+    out property <length> clock-y: ls.clock-y;
+    out property <length> clock-size: ls.clock-size;
+    out property <length> pad-x: ls.pad-x;
+    out property <length> pad-y: ls.pad-y;
+    out property <length> pad-side: ls.pad-side;
+    callback submit(string);
+    callback wake();
+    callback power-menu();
+    callback pick-user(int);
+    public function focus-password() { ls.focus-password(); }
+    public function clear-password() { ls.clear-password(); }
+
+    background: transparent;
+
+    ls := LockScreen {
+        finger: root.finger;
+        keyboard: root.keyboard;
+        notes: root.notes;
+        notes-more: root.notes-more;
+        width: parent.width;
+        height: parent.height;
+        clock: root.clock;
+        clock-glyphs: root.clock-glyphs;
+        clock-suffix: root.clock-suffix;
+        long-date: root.long-date;
+        user-name: root.user-name;
+        avatar: root.avatar;
+        live-avatar: root.live-avatar;
+        needs-password: root.needs-password;
+        checking: root.checking;
+        wrong: root.wrong;
+        lockout-seconds: root.lockout-seconds;
+        shake-x: root.shake-x;
+        battery: root.battery;
+        users: root.users;
+        picker: root.picker;
+        chosen <=> root.chosen;
+        submit(pw) => { root.submit(pw); }
+        wake => { root.wake(); }
+        power-menu => { root.power-menu(); }
+        pick-user(i) => { root.pick-user(i); }
+    }
+}
+
+// Full-screen modal power menu layer (Lock, Log out, Sleep, Restart, Shut down).
+export component PowerMenuWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <string> user-name;
+    in property <bool> show-lock: true;
+    in property <bool> show-logout: true;
+    in property <bool> show-hibernate;
+    in property <float> progress: 1.0;
+    callback lock();
+    callback logout();
+    callback sleep();
+    callback hibernate();
+    callback restart();
+    callback shutdown();
+    callback cancel();
+
+    background: transparent;
+
+    pm := PowerMenu {
+        width: parent.width;
+        height: parent.height;
+        user-name: root.user-name;
+        show-lock: root.show-lock;
+        show-logout: root.show-logout;
+        show-hibernate: root.show-hibernate;
+        hibernate => { root.hibernate(); }
+        progress: root.progress;
+        lock => { root.lock(); }
+        logout => { root.logout(); }
+        sleep => { root.sleep(); }
+        restart => { root.restart(); }
+        shutdown => { root.shutdown(); }
+        cancel => { root.cancel(); }
+    }
+}
+
+export component CallWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <CallStage> stage <=> cs.stage;
+    in property <string> name <=> cs.name;
+    in property <string> line <=> cs.line;
+    in property <string> letters <=> cs.letters;
+    in property <color> tone <=> cs.tone;
+    in property <string> time <=> cs.time;
+    in property <bool> muted <=> cs.muted;
+    in property <bool> speaker <=> cs.speaker;
+    in property <bool> has-speaker <=> cs.has-speaker;
+    in property <bool> can-mute <=> cs.can-mute;
+    in property <string> waiting <=> cs.waiting;
+    in-out property <bool> keypad <=> cs.keypad;
+    in-out property <string> tones <=> cs.tones;
+    in property <bool> mini <=> cs.mini;
+    in property <float> progress <=> cs.progress;
+    callback answer <=> cs.answer;
+    callback hang-up <=> cs.hang-up;
+    callback mute <=> cs.mute;
+    callback louder <=> cs.louder;
+    callback tone-key <=> cs.tone-key;
+    callback hide-call <=> cs.hide;
+    callback show-call <=> cs.show;
+    callback take-waiting <=> cs.take-waiting;
+    callback refuse-waiting <=> cs.refuse-waiting;
+    background: transparent;
+    cs := CallScreen { width: root.width; height: root.height; }
+}
+
+// Interactive GNOME-style Screenshot & Screen Recording overlay layer.
+export component ScreenshotWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <int> mode: 0;
+    in property <int> capture-kind: 0;
+    in property <bool> show-pointer: false;
+    in property <float> progress: 1.0;
+    in property <length> sel-x: 240px;
+    in property <length> sel-y: 160px;
+    in property <length> sel-w: 640px;
+    in property <length> sel-h: 400px;
+    in property <string> size-label: "640 × 400";
+    in property <string> screen-label: "";
+    in property <bool> screen-selected: true;
+    in property <[ScreenshotWindowItem]> windows;
+    in property <int> selected-window-id: -1;
+    in property <bool> draw-window-content: false;
+    in property <[ScreenshotMonitor]> monitors;
+    callback monitor-selected(int);
+    callback mode-selected(int);
+    callback kind-selected(int);
+    callback toggle-pointer();
+    callback capture();
+    callback cancel();
+    callback select-window(int);
+    out property <length> pill-x: ov.pill-x;
+    out property <length> pill-y: ov.pill-y;
+    out property <length> pill-w: ov.pill-w;
+    out property <length> pill-h: ov.pill-h;
+
+    background: transparent;
+
+    ov := ScreenshotOverlay {
+        width: parent.width;
+        height: parent.height;
+        mode: root.mode;
+        capture-kind: root.capture-kind;
+        show-pointer: root.show-pointer;
+        progress: root.progress;
+        sel-x: root.sel-x;
+        sel-y: root.sel-y;
+        sel-w: root.sel-w;
+        sel-h: root.sel-h;
+        size-label: root.size-label;
+        screen-label: root.screen-label;
+        screen-selected: root.screen-selected;
+        windows: root.windows;
+        selected-window-id: root.selected-window-id;
+        draw-window-content: root.draw-window-content;
+        monitors: root.monitors;
+        monitor-selected(i) => { root.monitor-selected(i); }
+        mode-selected(m) => { root.mode-selected(m); }
+        kind-selected(k) => { root.kind-selected(k); }
+        toggle-pointer => { root.toggle-pointer(); }
+        capture => { root.capture(); }
+        cancel => { root.cancel(); }
+        select-window(id) => { root.select-window(id); }
+    }
+}
+
+export component ShellPreview inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in property <image> wallpaper;
+    in property <bool> light-wallpaper;
+    in property <[AppVolume]> mixer-apps;
+    in property <bool> mixer-open;
+    in property <[DockApp]> apps;
+    in property <[Notice]> notices;
+    in property <[DayCell]> days;
+    in property <string> month-title;
+    in property <[string]> weekdays;
+    in-out property <bool> control-open;
+    in-out property <int> control-expanded-drawer: 0;
+    in-out property <string> control-pending-wifi-ssid: "";
+    in-out property <string> control-wifi-password: "";
+    in-out property <bool> calendar-open;
+    in-out property <bool> power-open;
+    in property <bool> window-demo: true;
+    in-out property <bool> overview-open;
+    in-out property <int> overview-mode;
+    in property <[OverviewWindow]> overview-windows;
+    in property <[WorkspaceThumb]> workspace-thumbs;
+    in property <[LauncherApp]> launcher-apps;
+    in property <string> overview-query;
+    in property <bool> overview-folder-open: false;
+    in property <string> overview-folder-name: "";
+    in property <[LauncherApp]> overview-folder-apps;
+    in property <length> overview-folder-from-x: 0px;
+    in property <length> overview-folder-from-y: 0px;
+    in property <length> overview-folder-from-w: 0px;
+    in property <length> overview-folder-from-h: 0px;
+    in property <string> overview-folder-origin-id: "";
+    in property <float> overview-folder-progress: -1.0;
+    in property <bool> overview-drag-active: false;
+    in property <bool> overview-drag-outside: false;
+    in property <length> overview-drag-x: 0px;
+    in property <length> overview-drag-y: 0px;
+    in property <float> overview-drag-tilt: 0.0;
+    in property <LauncherApp> overview-drag-app;
+    in property <bool> overview-settle-active: false;
+    in property <string> overview-settle-id: "";
+    in property <bool> overview-settle-in-folder: false;
+    in property <bool> overview-settle-merge: false;
+    in property <length> overview-settle-from-x: 0px;
+    in property <length> overview-settle-from-y: 0px;
+    in property <length> overview-settle-to-x: 0px;
+    in property <length> overview-settle-to-y: 0px;
+    in property <float> overview-settle-from-tilt: 0.0;
+    in property <float> overview-settle-progress: -1.0;
+    in property <bool> lock-open;
+    in property <image> lock-wallpaper;
+    in property <image> lock-avatar;
+    in property <float> lock-stage;
+    in property <bool> lock-wrong;
+    in property <bool> osd-open;
+    in property <bool> banner-open;
+    in property <[DesktopItem]> desktop-items;
+    in property <length> desktop-cell-w: 96px;
+    in property <length> desktop-cell-h: 104px;
+    in property <length> desktop-icon-box: 54px;
+    in property <length> desktop-glyph-size: 30px;
+    in property <length> desktop-font-size: Theme.font-s;
+    in property <bool> desktop-band: false;
+    in property <length> desktop-band-x: 0px;
+    in property <length> desktop-band-y: 0px;
+    in property <length> desktop-band-w: 0px;
+    in property <length> desktop-band-h: 0px;
+    in property <bool> desktop-drag-badge-visible: false;
+    in property <length> desktop-drag-badge-x: 0px;
+    in property <length> desktop-drag-badge-y: 0px;
+    in property <string> desktop-drag-badge-text: "";
+    in property <int> desktop-drag-badge-kind: 0;
+    in property <bool> desktop-rename-active: false;
+    in property <length> desktop-rename-x: 0px;
+    in property <length> desktop-rename-y: 0px;
+    in property <length> desktop-rename-w: 148px;
+    in property <string> desktop-rename-prefix: "";
+    in property <string> desktop-rename-selected: "";
+    in property <string> desktop-rename-suffix: "";
+    in property <string> desktop-rename-error: "";
+    in property <bool> switcher-open;
+    in property <[SwitcherItem]> switcher-items;
+    in property <int> switcher-current;
+    in property <bool> menu-open;
+    in property <[MenuItem]> menu-items;
+    in property <length> menu-x;
+    in property <length> menu-y;
+    in property <length> menu-w: 256px;
+    in property <int> menu-forced-hover: -1;
+    in property <int> menu-active-submenu: -1;
+    in property <bool> menu-submenu-open: false;
+    in property <[MenuItem]> menu-submenu-items;
+    in property <length> menu-submenu-x: 0px;
+    in property <length> menu-submenu-y: 0px;
+    in property <length> menu-submenu-w: 232px;
+    in property <int> dock-position: 0;
+    in property <length> dock-full-span: 0px;
+    in property <bool> dock-panel: false;
+    in property <bool> dock-status: false;
+    in property <bool> menu-compact: false;
+    in property <length> dock-icon-size: 52px;
+    in property <bool> dock-preview-open: false;
+    in property <[DockPreviewItem]> dock-preview-items;
+    in property <bool> dock-preview-vertical: false;
+    in property <int> dock-preview-overflow: 0;
+    in property <length> dock-preview-x;
+    in property <length> dock-preview-y;
+    in property <length> dock-preview-w: 240px;
+    in property <length> dock-preview-h: 200px;
+    in property <length> dock-preview-card-w: 236px;
+    in property <length> dock-preview-card-h: 180px;
+    in property <int> dock-preview-hover-index: -1;
+    in property <bool> peek-demo: false;
+    in property <bool> screenshot-open: false;
+    in property <int> screenshot-mode: 0;
+    in property <int> screenshot-kind: 0;
+    in property <bool> screenshot-show-pointer: false;
+    in property <length> screenshot-sel-x: 340px;
+    in property <length> screenshot-sel-y: 170px;
+    in property <length> screenshot-sel-w: 760px;
+    in property <length> screenshot-sel-h: 460px;
+    in property <string> screenshot-size-label: "760 × 460";
+    in property <string> screenshot-screen-label: "eDP-1 · 1920 × 1200";
+    in property <[ScreenshotWindowItem]> screenshot-windows;
+    in property <[ScreenshotMonitor]> screenshot-monitors;
+    in property <int> screenshot-selected-window: 0;
+    in property <[string]> banner-actions: [@tr("Restart now"), @tr("Later")];
+    background: black;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.wallpaper;
+        image-fit: cover;
+    }
+    DesktopGreeting {
+        y: 34px;
+        width: parent.width;
+        height: 200px;
+        light-wallpaper: root.light-wallpaper;
+    }
+    DesktopIcons {
+        width: parent.width;
+        height: parent.height;
+        items: root.desktop-items;
+        light-wallpaper: root.light-wallpaper;
+        cell-w: root.desktop-cell-w;
+        cell-h: root.desktop-cell-h;
+        icon-box: root.desktop-icon-box;
+        glyph-size: root.desktop-glyph-size;
+        font-size: root.desktop-font-size;
+        band: root.desktop-band;
+        band-x: root.desktop-band-x;
+        band-y: root.desktop-band-y;
+        band-w: root.desktop-band-w;
+        band-h: root.desktop-band-h;
+        drag-badge-visible: root.desktop-drag-badge-visible;
+        drag-badge-x: root.desktop-drag-badge-x;
+        drag-badge-y: root.desktop-drag-badge-y;
+        drag-badge-text: root.desktop-drag-badge-text;
+        drag-badge-kind: root.desktop-drag-badge-kind;
+        rename-active: root.desktop-rename-active;
+        rename-x: root.desktop-rename-x;
+        rename-y: root.desktop-rename-y;
+        rename-w: root.desktop-rename-w;
+        rename-prefix: root.desktop-rename-prefix;
+        rename-selected: root.desktop-rename-selected;
+        rename-suffix: root.desktop-rename-suffix;
+        rename-error: root.desktop-rename-error;
+    }
+    // A sample window so the screenshot shows the panel and dock over real content.
+    if root.window-demo && !root.overview-open: Rectangle {
+        x: parent.width * 0.38;
+        y: 150px;
+        width: parent.width * 0.5;
+        height: parent.height * 0.58;
+        opacity: root.peek-demo ? 0.20 : 1.0;
+        border-radius: 12px;
+        background: Theme.window-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        Rectangle {
+            y: 0;
+            height: 38px;
+            background: Theme.surface;
+            Text { text: @tr("Files"); color: Theme.text; font-size: Theme.font-m; font-weight: 650; }
+            HorizontalLayout {
+                x: parent.width - self.preferred-width - 12px;
+                spacing: 8px;
+                for c in [#FBBF24, #34D399, #FB7185]: Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: c;
+                }
+            }
+        }
+        HorizontalLayout {
+            y: 38px;
+            height: parent.height - 38px;
+            Rectangle { width: 190px; background: Theme.surface-2; }
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    for n in 4: Rectangle {
+                        width: 92px;
+                        height: 84px;
+                        border-radius: 12px;
+                        background: Theme.surface-2;
+                        Image { y: 14px; source: Icons.folder; width: 36px; height: 36px; colorize: Theme.accent; }
+                    }
+                }
+            }
+        }
+    }
+    // Peeked foreground window shown prominently over dimmed background windows during Aero Peek.
+    if root.peek-demo && !root.overview-open: Rectangle {
+        x: 170px;
+        y: 110px;
+        width: 620px;
+        height: 410px;
+        border-radius: 12px;
+        background: #0F172A;
+        border-width: 1.5px;
+        border-color: Theme.accent.transparentize(0.35);
+        drop-shadow-blur: 44px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: #00000080;
+        clip: true;
+        Rectangle {
+            y: 0;
+            height: 36px;
+            background: #1E293B;
+            Text { text: "Терминал — cargo test"; color: #F1F5F9; font-size: Theme.font-m; font-weight: 650; }
+        }
+        VerticalLayout {
+            x: 18px;
+            y: 50px;
+            spacing: 8px;
+            alignment: start;
+            Text { text: "alex@favor:~/favoros$ cargo test --offline -p favor-shell"; color: #38BDF8; font-size: Theme.font-m; }
+            Text { text: "   Compiling favor-shell v0.1.0"; color: #94A3B8; font-size: Theme.font-s; }
+            Text { text: "test dock_preview::tests::layout_centers_and_clamps ... ok"; color: #34D399; font-size: Theme.font-s; }
+            Text { text: "test dock_preview::tests::hover_delay_and_slide ... ok"; color: #34D399; font-size: Theme.font-s; }
+            Text { text: "test result: ok. 18 passed; 0 failed"; color: #F8FAFC; font-size: Theme.font-s; font-weight: 600; }
+        }
+    }
+    if root.overview-open: Overview {
+        width: parent.width;
+        height: parent.height;
+        compact: root.menu-compact;
+        compact-bottom: parent.height - 92px;
+        windows: root.overview-windows;
+        workspaces: root.workspace-thumbs;
+        current-workspace: ShellState.workspace;
+        apps: root.launcher-apps;
+        wallpaper: root.wallpaper;
+        mode: root.overview-mode;
+        query: root.overview-query;
+        folder-open: root.overview-folder-open;
+        folder-name: root.overview-folder-name;
+        folder-apps: root.overview-folder-apps;
+        folder-from-x: root.overview-folder-from-x;
+        folder-from-y: root.overview-folder-from-y;
+        folder-from-w: root.overview-folder-from-w;
+        folder-from-h: root.overview-folder-from-h;
+        folder-origin-id: root.overview-folder-origin-id;
+        folder-progress-override: root.overview-folder-progress;
+        drag-active: root.overview-drag-active;
+        drag-outside: root.overview-drag-outside;
+        drag-x: root.overview-drag-x;
+        drag-y: root.overview-drag-y;
+        drag-tilt: root.overview-drag-tilt;
+        drag-app: root.overview-drag-app;
+        settle-active: root.overview-settle-active;
+        settle-id: root.overview-settle-id;
+        settle-in-folder: root.overview-settle-in-folder;
+        settle-merge: root.overview-settle-merge;
+        settle-from-x: root.overview-settle-from-x;
+        settle-from-y: root.overview-settle-from-y;
+        settle-to-x: root.overview-settle-to-x;
+        settle-to-y: root.overview-settle-to-y;
+        settle-from-tilt: root.overview-settle-from-tilt;
+        settle-progress-override: root.overview-settle-progress;
+        dismiss => { root.overview-open = false; }
+    }
+    if !root.dock-status: Panel {
+        y: 0;
+        width: parent.width;
+        control-open: root.control-open;
+        calendar-open: root.calendar-open;
+        toggle-control => { root.control-open = !root.control-open; root.calendar-open = false; }
+        toggle-calendar => { root.calendar-open = !root.calendar-open; root.control-open = false; }
+        empty-clicked => { root.calendar-open = false; root.control-open = false; }
+    }
+    Dock {
+        x: root.dock-panel ? 0px
+            : root.dock-position == 1 ? 10px
+            : root.dock-position == 2 ? (parent.width - self.width - 10px)
+            : (parent.width - self.width) / 2;
+        y: root.dock-panel ? (parent.height - self.height)
+            : root.dock-position == 0 ? (parent.height - self.height - 10px)
+            : (parent.height - self.height) / 2;
+        panel: root.dock-panel;
+        status: root.dock-status;
+        icon-size: root.dock-icon-size;
+        position: root.dock-position;
+        full-span: root.dock-full-span;
+        apps: root.apps;
+    }
+    if root.dock-preview-open: DockPreview {
+        x: root.dock-preview-x;
+        y: root.dock-preview-y;
+        items: root.dock-preview-items;
+        vertical: root.dock-preview-vertical;
+        overflow-count: root.dock-preview-overflow;
+        panel-width: root.dock-preview-w;
+        panel-height: root.dock-preview-h;
+        card-width: root.dock-preview-card-w;
+        card-height: root.dock-preview-card-h;
+        forced-hover-index: root.dock-preview-hover-index;
+    }
+    if root.control-open: ControlCenter {
+        app-volumes: root.mixer-apps;
+        sinks-open: root.mixer-open;
+        x: parent.width - self.width - 10px;
+        y: 42px;
+        expanded-drawer <=> root.control-expanded-drawer;
+        pending-wifi-ssid <=> root.control-pending-wifi-ssid;
+        wifi-password <=> root.control-wifi-password;
+        theme-toggled => { Theme.dark = !Theme.dark; }
+        dnd-toggled => { ShellState.dnd = !ShellState.dnd; }
+        wifi-toggled => { ShellState.wifi-on = !ShellState.wifi-on; }
+        bt-toggled => { ShellState.bt-on = !ShellState.bt-on; }
+        airplane-toggled => { ShellState.airplane = !ShellState.airplane; }
+        keep-awake-toggled => { ShellState.keep-awake = !ShellState.keep-awake; }
+        auto-rotate-toggled => { ShellState.auto-rotate = !ShellState.auto-rotate; }
+        auto-light-toggled => { ShellState.auto-light = !ShellState.auto-light; }
+        torch-toggled => { ShellState.torch = !ShellState.torch; }
+        screen-keyboard-toggled => { ShellState.screen-keyboard = !ShellState.screen-keyboard; }
+        power-menu => { root.power-open = true; root.control-open = false; }
+    }
+    if root.calendar-open: CalendarPopover {
+        x: (parent.width - self.width) / 2;
+        y: 42px;
+        notices: root.notices;
+        days: root.days;
+        month-title: root.month-title;
+        weekdays: root.weekdays;
+    }
+    if root.power-open: PowerMenu {
+        width: parent.width;
+        height: parent.height;
+        cancel => { root.power-open = false; }
+    }
+    if root.osd-open: Osd {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 190px;
+        icon: Icons.volume;
+        value: ShellState.volume;
+    }
+    if root.banner-open: Banner {
+        x: parent.width - self.width - 12px;
+        y: 44px;
+        notice: root.notices[0];
+        actions: root.banner-actions;
+    }
+    if root.screenshot-open: ScreenshotOverlay {
+        width: parent.width;
+        height: parent.height;
+        mode: root.screenshot-mode;
+        capture-kind: root.screenshot-kind;
+        show-pointer: root.screenshot-show-pointer;
+        monitors: root.screenshot-monitors;
+        sel-x: root.screenshot-sel-x;
+        sel-y: root.screenshot-sel-y;
+        sel-w: root.screenshot-sel-w;
+        sel-h: root.screenshot-sel-h;
+        size-label: root.screenshot-size-label;
+        screen-label: root.screenshot-screen-label;
+        screen-selected: true;
+        windows: root.screenshot-windows;
+        selected-window-id: root.screenshot-selected-window;
+        draw-window-content: true;
+    }
+    if root.lock-open: LockScreen {
+        width: parent.width;
+        height: parent.height;
+        wallpaper: root.lock-wallpaper;
+        clock: ShellState.clock;
+        long-date: Greeting.long-date;
+        user-name: Greeting.user-name;
+        avatar: root.lock-avatar;
+        battery: ShellState.battery;
+        unlock-stage: root.lock-stage;
+        wrong: root.lock-wrong;
+    }
+    if root.switcher-open: WindowSwitcher {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        items: root.switcher-items;
+        current: root.switcher-current;
+    }
+    if root.menu-open: ContextMenu {
+        x: root.menu-x;
+        y: root.menu-y;
+        menu-width: root.menu-w;
+        items: root.menu-items;
+        active-submenu-index: root.menu-active-submenu;
+        forced-hover-index: root.menu-forced-hover;
+    }
+    if root.menu-open && root.menu-submenu-open: ContextMenu {
+        x: root.menu-submenu-x;
+        y: root.menu-submenu-y;
+        menu-width: root.menu-submenu-w;
+        items: root.menu-submenu-items;
+    }
+}

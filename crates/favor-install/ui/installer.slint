@@ -1,0 +1,769 @@
+// FavorOS installer. Source strings are English; ru/uk come from po/ catalogues.
+import { Theme, Icons, Card, SectionTitle, Caption, ListRow, Toggle, Segmented, SearchField, SearchComboRow, SwitchRow, LiveAvatar, Button, ButtonKind, Spinner, GlassBackdrop} from "@favor";
+export { Theme }
+export { Setup, SetupLanguage, SetupNetwork, SetupPage, SetupState, SetupBio, SetupReader } from "setup.slint";
+
+export struct LangItem {
+    native: string,
+    english: string,
+    index: int,
+}
+
+export struct DiskItem {
+    title: string,
+    detail: string,
+    selected: bool,
+    usable: bool,
+}
+
+export struct RaidItem {
+    min-disks: int,
+    key: string,
+    enabled: bool,
+}
+
+export struct PartRow {
+    // existing | deleted | new | free
+    kind: string,
+    number: int,
+    index: int,
+    label: string,
+    detail: string,
+    size: string,
+    // "", "esp", "system"
+    role: string,
+}
+
+global Names {
+    public pure function raid-title(key: string) -> string {
+        if key == "single" { return @tr("One disk"); }
+        if key == "raid0" { return @tr("RAID 0 · speed"); }
+        if key == "raid1" { return @tr("RAID 1 · mirror"); }
+        if key == "raid5" { return @tr("RAID 5 · balance"); }
+        return @tr("RAID 10 · speed and safety");
+    }
+    public pure function raid-detail(key: string) -> string {
+        if key == "single" { return @tr("The whole disk is used for FavorOS"); }
+        if key == "raid0" { return @tr("Disks work together, no protection from a disk failure"); }
+        if key == "raid1" { return @tr("Every disk holds a full copy; survives a failed disk"); }
+        if key == "raid5" { return @tr("Three or more disks; survives one failed disk"); }
+        return @tr("Four or more disks; fast and survives a failed disk");
+    }
+    public pure function role-title(role: string) -> string {
+        if role == "esp" { return @tr("Boot (EFI)"); }
+        if role == "system" { return @tr("Drive C:"); }
+        return "";
+    }
+}
+
+component StepDot inherits HorizontalLayout {
+    in property <string> title;
+    in property <int> index;
+    in property <int> current;
+    // Only the number: the steps in a row above a narrow page.
+    in property <bool> short;
+    spacing: 8px;
+    Rectangle {
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        background: root.index < root.current ? Theme.accent : root.index == root.current ? Theme.accent-soft : Theme.surface-2;
+        border-width: root.index == root.current ? 2px : 0px;
+        border-color: Theme.accent;
+        animate background { duration: Theme.normal; }
+        if root.index < root.current: Image { source: Icons.check; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-on-accent; }
+        if root.index >= root.current: Text { text: root.index + 1; color: root.index == root.current ? Theme.accent : Theme.text-faint; font-size: Theme.font-s; font-weight: 700; }
+    }
+    if !root.short: Text {
+        text: root.title;
+        vertical-alignment: center;
+        color: root.index == root.current ? Theme.text : Theme.text-dim;
+        font-weight: root.index == root.current ? 650 : 400;
+    }
+}
+
+component Choice inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-height: detail != "" ? 64px : 48px;
+    border-radius: Theme.radius-m;
+    opacity: enabled ? 1 : 0.45;
+    background: selected ? Theme.accent-soft : ta.has-hover && enabled ? Theme.surface-hover : Theme.surface-2;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : Theme.border;
+    animate background, border-color { duration: Theme.fast; }
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: Theme.text; font-size: Theme.font-m; font-weight: 600; overflow: elide; }
+            if root.detail != "": Text { text: root.detail; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+        if root.selected: Image { source: Icons.check; width: Theme.icon-l; height: Theme.icon-l; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Brand inherits HorizontalLayout {
+    spacing: 12px;
+    Rectangle {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+        Image { source: @image-url("../../../assets/brand/favoros-mark-mono.svg"); width: parent.width * 0.68; height: parent.height * 0.68; image-fit: contain; }
+    }
+    Text { text: "FavorOS"; color: Theme.text; font-size: Theme.font-l; font-weight: 700; vertical-alignment: center; }
+}
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in-out property <string> text;
+    in property <bool> password;
+    in property <bool> takes-keys;
+    callback edited();
+    spacing: 6px;
+    Text { text: root.label; color: Theme.text-dim; font-size: Theme.font-s; }
+    Rectangle {
+        height: Theme.tall(40px, 48px);
+        border-radius: Theme.radius-m;
+        background: Theme.surface-2;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Theme.accent : Theme.border;
+        animate border-color { duration: Theme.fast; }
+        TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+        input := TextInput {
+            init => { if root.takes-keys { self.focus(); } }
+            x: 12px;
+            width: parent.width - 24px;
+            text <=> root.text;
+            input-type: root.password ? InputType.password : InputType.text;
+            color: Theme.text;
+            font-size: Theme.font-m;
+            vertical-alignment: center;
+            single-line: true;
+            edited => { root.edited(); }
+        }
+        if input.text == "": Text {
+            x: 12px;
+            text: root.placeholder;
+            color: Theme.text-faint;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export struct SummaryLine {
+    kind: int,      // 0 plain (indented), 1 disks, 2 user, 3 time zone, 4 storage layout
+    text: string,
+    key: string,    // RAID key for kind 4
+}
+
+export component Installer inherits Window {
+    title: @tr("FavorOS installation");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <int> step: 0;
+    callback step-changed(int);
+    changed step => { root.step-changed(root.step); }
+
+    // Language
+    in property <[string]> languages;
+    in-out property <int> language;
+    // The languages shown under the search box (all of them when it is empty).
+    in property <[LangItem]> language-items;
+    callback language-query(string);
+    callback language-changed(int);
+    // Disks
+    in property <[DiskItem]> disks;
+    in-out property <bool> manual;
+    in property <bool> raid-mode;
+    in property <int> chosen-count;
+    in property <[RaidItem]> raid-levels;
+    in-out property <int> raid;
+    in property <string> capacity;
+    in property <string> disk-error;
+    in property <[PartRow]> parts;
+    in property <bool> wipe-all;
+    in-out property <string> new-size;
+    callback toggle-disk(int);
+    callback set-mode(int);  // 0 one disk, 1 RAID, 2 manual
+    callback set-raid(int);
+    callback part-action(string, int, int);
+    callback set-wipe-all(bool);
+    // User
+    in-out property <string> user-name;
+    in-out property <string> password;
+    in-out property <string> password2;
+    in-out property <string> hostname;
+    in-out property <bool> auto-login;
+    in property <[image]> avatars;
+    // -1: no picture (the default silhouette).
+    in-out property <int> avatar-index: -1;
+    // Animated picture 0..9 (shown after the still ones), -1 = none.
+    in-out property <int> live-index: 0;  // the first live picture by default
+    in-out property <string> timezone-id: "Europe/Kyiv";
+    // The user chose the zone by hand: the installed system keeps it instead of following the network.
+    in-out property <bool> timezone-manual;
+    // Light by day, dark after sunset in the installed system.
+    in-out property <bool> auto-theme;
+    in property <string> timezone-label;
+    in property <[string]> timezone-items;
+    callback timezone-query(string);
+    callback timezone-picked(int);
+    // 0 ok, 1 empty name, 2 password too short, 3 passwords differ
+    in property <int> user-error;
+    callback user-edited();
+    // Review / install
+    in property <[SummaryLine]> summary;
+    in property <float> progress;
+    in property <string> progress-text;
+    in property <bool> finished;
+    in property <string> install-error;
+    in property <bool> demo;
+    callback start-install();
+    callback reboot();
+    // An installed FavorOS found on the disks ("FavorOS 0.6.13 · /dev/sda2"), empty if none:
+    // offers updating it instead of a new installation (data, settings and programs stay).
+    in property <string> update-target;
+    in property <string> update-note;
+    in-out property <bool> updating;
+    callback start-update();
+    // Live session: leave the installer and start the normal desktop (exit code 3).
+    in property <bool> live;
+    callback try-live();
+
+    private property <[string]> steps: [@tr("Language"), @tr("Disk"), @tr("User"), @tr("Review"), root.updating ? @tr("Update") : @tr("Install")];
+    private property <bool> can-next:
+        step == 0 ? true :
+        step == 1 ? disk-error == "" :
+        step == 2 ? user-error == 0 :
+        true;
+
+    // Soft gradient backdrop with a glow (static: a drifting one redraws the window 60×/s).
+    Rectangle {
+        background: @linear-gradient(160deg, Theme.dark ? #0B1230 : #EAF0FB 0%, Theme.dark ? #111C44 : #F7F9FE 100%);
+        Rectangle {
+            x: parent.width * 0.55;
+            y: -parent.height * 0.25;
+            width: parent.width * 0.7;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @radial-gradient(circle, Theme.accent.transparentize(Theme.dark ? 0.82 : 0.88) 0%, transparent 70%);
+        }
+    }
+
+    HorizontalLayout {
+        padding: Theme.narrow ? 10px : 36px;
+        // The camera of a phone looks through the top of the screen.
+        padding-top: Theme.narrow ? 40px : 36px;
+        spacing: 32px;
+        // Steps column
+        if !Theme.narrow: VerticalLayout {
+            width: Theme.wide(230px, 230px);
+            spacing: 18px;
+            alignment: start;
+            Brand { }
+            Rectangle { height: 12px; }
+            for s[i] in root.steps: StepDot { title: s; index: i; current: root.step; }
+        }
+        // Page
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 22px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #00000040;
+            VerticalLayout {
+                x: 0px;
+                width: parent.width;
+                padding: Theme.narrow ? 16px : 32px;
+                spacing: Theme.narrow ? 14px : 20px;
+                if Theme.narrow: HorizontalLayout {
+                    spacing: 8px;
+                    Brand { }
+                    Rectangle { horizontal-stretch: 1; }
+                    for s[i] in root.steps: VerticalLayout {
+                        alignment: center;
+                        StepDot { short: true; title: s; index: i; current: root.step; }
+                    }
+                }
+                // Language
+                if root.step == 0: VerticalLayout {
+                    spacing: 16px;
+                    Text { text: @tr("Welcome to FavorOS"); color: Theme.text; font-size: Theme.narrow ? Theme.font-xl : Theme.font-d; font-weight: 750; wrap: word-wrap; }
+                    if root.update-target != "": Rectangle {
+                        border-radius: Theme.radius-m;
+                        background: Theme.accent-soft;
+                        border-width: 1px;
+                        border-color: Theme.accent;
+                        HorizontalLayout {
+                            padding: 14px;
+                            spacing: 14px;
+                            alignment: space-between;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 3px;
+                                Text {
+                                    text: @tr("Update {}", root.update-target);
+                                    color: Theme.text;
+                                    font-size: Theme.font-m;
+                                    font-weight: 700;
+                                }
+                                if root.update-note != "": Text {
+                                    text: root.update-note;
+                                    color: Theme.text-dim;
+                                    font-size: Theme.font-s;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            Button {
+                                text: @tr("Update");
+                                kind: ButtonKind.primary;
+                                clicked => { root.updating = true; root.step = 4; root.start-update(); }
+                            }
+                        }
+                    }
+                    Caption { text: @tr("Choose the language of the system. You can change it later in Settings."); }
+                    SearchField {
+                        placeholder: @tr("Search languages");
+                        edited(t) => { root.language-query(t); }
+                    }
+                    // Every language as a tile: native name, the English one below.
+                    Flickable {
+                        mouse-drag-pan-enabled: Theme.touch;
+                        vertical-stretch: 1;
+                        min-height: 200px;
+                        property <length> tile-w: (self.width - 10px) / 2;
+                        content-width: self.width;
+                        property <length> tile-h: 62px * max(1, Theme.text-scale);
+                        content-height: ceil(root.language-items.length / 2) * (self.tile-h + 8px);
+                        for it[k] in root.language-items: Choice {
+                            x: Math.mod(k, 2) * (parent.tile-w + 10px);
+                            y: floor(k / 2) * (parent.tile-h + 8px);
+                            width: parent.tile-w;
+                            height: parent.tile-h;
+                            title: it.native;
+                            detail: it.english == it.native ? "" : it.english;
+                            selected: root.language == it.index;
+                            clicked => { root.language = it.index; root.language-changed(it.index); }
+                        }
+                        if root.language-items.length == 0: Text {
+                            text: @tr("Nothing found");
+                            color: Theme.text-dim;
+                        }
+                    }
+                    Text { text: @tr("Appearance"); color: Theme.text-dim; font-size: Theme.font-s; }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            width: min(330px, root.width - 60px);
+                            items: [@tr("Dark"), @tr("Light"), @tr("Auto")];
+                            current: root.auto-theme ? 2 : Theme.dark ? 0 : 1;
+                            selected(i) => {
+                                root.auto-theme = i == 2;
+                                if i < 2 { Theme.dark = i == 0; }
+                            }
+                        }
+                    }
+                }
+                // Disk
+                if root.step == 1: Flickable {
+                    mouse-drag-pan-enabled: Theme.touch;
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: disk-page.preferred-height;
+                    disk-page := VerticalLayout {
+                    width: parent.width;
+                    spacing: 14px;
+                    alignment: start;
+                    Text { text: @tr("Where to install"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; wrap: word-wrap; }
+                    if root.update-target != "": Rectangle {
+                        border-radius: Theme.radius-m;
+                        background: Theme.accent-soft;
+                        border-width: 1px;
+                        border-color: Theme.accent;
+                        HorizontalLayout {
+                            padding: 14px;
+                            spacing: 14px;
+                            alignment: space-between;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 3px;
+                                Text {
+                                    text: @tr("Update {}", root.update-target);
+                                    color: Theme.text;
+                                    font-size: Theme.font-m;
+                                    font-weight: 700;
+                                }
+                                if root.update-note != "": Text {
+                                    text: root.update-note;
+                                    color: Theme.text-dim;
+                                    font-size: Theme.font-s;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            Button {
+                                text: @tr("Update");
+                                kind: ButtonKind.primary;
+                                clicked => { root.updating = true; root.step = 4; root.start-update(); }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            width: min(520px, root.width - 60px);
+                            items: [@tr("One disk"), @tr("RAID array"), @tr("Manual partitioning")];
+                            current: root.manual ? 2 : root.raid-mode ? 1 : 0;
+                            selected(i) => { root.set-mode(i); }
+                        }
+                    }
+                    if !root.manual: Caption {
+                        text: root.raid-mode
+                            ? @tr("Tick two or more disks — they become one drive C:. Everything on them will be erased.")
+                            : root.disks.length > 1
+                                ? @tr("The whole disk is erased. Have several disks? Choose «RAID array» to combine them.")
+                                : @tr("The whole disk is erased and used for FavorOS.");
+                    }
+                    if !root.raid-mode || root.manual: VerticalLayout {
+                        spacing: 14px;
+                        for d[i] in root.disks: Choice {
+                            title: d.title;
+                            detail: d.detail;
+                            selected: d.selected;
+                            enabled: d.usable;
+                            clicked => { root.toggle-disk(i); }
+                        }
+                    }
+                    if root.raid-mode && !root.manual: HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            alignment: start;
+                            Text { text: @tr("Disks"); color: Theme.text; font-size: Theme.font-m; font-weight: 700; }
+                            for d[i] in root.disks: Choice {
+                                title: d.title;
+                                detail: d.detail;
+                                selected: d.selected;
+                                enabled: d.usable;
+                                clicked => { root.toggle-disk(i); }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            alignment: start;
+                            Text { text: @tr("Array type"); color: Theme.text; font-size: Theme.font-m; font-weight: 700; }
+                            for r[i] in root.raid-levels: Choice {
+                                title: Names.raid-title(r.key);
+                                detail: r.enabled ? Names.raid-detail(r.key) : @tr("Needs {} disks", r.min-disks);
+                                selected: root.raid == i;
+                                enabled: r.enabled;
+                                clicked => { root.set-raid(i); }
+                            }
+                        }
+                    }
+                    if !root.manual && root.capacity != "": Caption { text: root.capacity; }
+                    if root.manual: VerticalLayout {
+                        spacing: 6px;
+                        Caption { text: @tr("Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones."); }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: end;
+                            Text { text: @tr("Size, GB"); color: Theme.text-dim; vertical-alignment: center; font-size: Theme.font-s; }
+                            SearchField { width: 90px; text <=> root.new-size; placeholder: @tr("all"); }
+                            Button {
+                                text: root.wipe-all ? @tr("Keep partitions") : @tr("Erase disk");
+                                kind: root.wipe-all ? ButtonKind.secondary : ButtonKind.danger;
+                                clicked => { root.set-wipe-all(!root.wipe-all); }
+                            }
+                        }
+                        for p in root.parts: Rectangle {
+                            height: 50px;
+                            border-radius: Theme.radius-m;
+                            background: p.role != "" ? Theme.accent-soft : Theme.surface-2;
+                            opacity: p.kind == "deleted" ? 0.55 : 1;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 8px;
+                                spacing: 10px;
+                                cross-axis-alignment: center;
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: p.kind == "free" ? @tr("Free space") : p.kind == "new" ? @tr("New partition") : p.label;
+                                        color: Theme.text;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: p.kind == "deleted" ? @tr("Will be deleted") : p.detail;
+                                        color: Theme.text-dim;
+                                        font-size: Theme.font-s;
+                                    }
+                                }
+                                Text { text: p.size; color: Theme.text-dim; vertical-alignment: center; width: 80px; horizontal-alignment: right; }
+                                if p.role != "": Text { text: Names.role-title(p.role); color: Theme.accent; vertical-alignment: center; font-weight: 600; }
+                                if p.kind == "existing": Button { text: @tr("Drive C:"); kind: ButtonKind.flat; clicked => { root.part-action("system", p.number, p.index); } }
+                                if p.kind == "existing": Button { text: "EFI"; kind: ButtonKind.flat; clicked => { root.part-action("esp", p.number, p.index); } }
+                                if p.kind == "existing" && p.role != "": Button { text: @tr("Clear"); kind: ButtonKind.flat; clicked => { root.part-action("unset", p.number, p.index); } }
+                                if p.kind == "existing": Button { text: @tr("Delete"); kind: ButtonKind.flat; clicked => { root.part-action("delete", p.number, p.index); } }
+                                if p.kind == "deleted": Button { text: @tr("Restore"); kind: ButtonKind.flat; clicked => { root.part-action("restore", p.number, p.index); } }
+                                if p.kind == "new": Button { text: @tr("Remove"); kind: ButtonKind.flat; clicked => { root.part-action("remove-new", p.number, p.index); } }
+                                if p.kind == "free": Button { text: @tr("+ Drive C:"); kind: ButtonKind.flat; clicked => { root.part-action("create-system", p.number, p.index); } }
+                                if p.kind == "free": Button { text: @tr("+ EFI"); kind: ButtonKind.flat; clicked => { root.part-action("create-esp", p.number, p.index); } }
+                            }
+                        }
+                    }
+                    if root.disk-error != "": Text { text: root.disk-error; color: Theme.warn; wrap: word-wrap; }
+                    }
+                }
+                // User (scrolls on small screens, e.g. 1024×768 in a VM; the buttons below stay in place)
+                if root.step == 2: Rectangle {
+                    vertical-stretch: 1;
+                    user-flick := Flickable {
+                        mouse-drag-pan-enabled: Theme.touch;
+                    content-width: self.width;
+                    content-height: user-page.preferred-height;
+                    user-page := VerticalLayout {
+                    width: parent.width;
+                    spacing: 14px;
+                    alignment: start;
+                    Text { text: @tr("About you"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; wrap: word-wrap; }
+                    // Account picture: shown on the lock screen and in Settings.
+                    // All pictures visible at once: wrapped rows instead of a hidden scroll.
+                    // Live pictures first (the first one is the default), then still pictures and «none».
+                    Caption { text: @tr("Live pictures"); }
+                    Rectangle {
+                        property <int> cols: max(1, floor((self.width + 10px) / 62px));
+                        height: ceil(10 / self.cols) * 62px - 6px;
+                        for k in 10: Rectangle {
+                            x: Math.mod(k, parent.cols) * 62px;
+                            y: floor(k / parent.cols) * 62px;
+                            width: 56px;
+                            height: 56px;
+                            border-radius: 28px;
+                            border-width: k == root.live-index ? 3px : 0px;
+                            border-color: Theme.accent;
+                            LiveAvatar { x: 3px; y: 3px; width: 50px; height: 50px; kind: k; }
+                            lva := TouchArea { mouse-cursor: pointer; clicked => { root.live-index = k; root.avatar-index = -1; } }
+                        }
+                    }
+                    Caption { text: @tr("Pictures"); }
+                    Rectangle {
+                        property <int> cols: max(1, floor((self.width + 10px) / 62px));
+                        height: ceil((root.avatars.length + 1) / self.cols) * 62px - 6px;
+                        Rectangle {
+                            x: 0;
+                            y: 0;
+                            width: 56px;
+                            height: 56px;
+                            border-radius: 28px;
+                            border-width: root.avatar-index < 0 && root.live-index < 0 ? 3px : 1px;
+                            border-color: root.avatar-index < 0 && root.live-index < 0 ? Theme.accent : Theme.border;
+                            background: nta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                            Image { source: Icons.user; width: Theme.icon-xl; height: Theme.icon-xl; colorize: Theme.text-dim; }
+                            nta := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = -1; root.live-index = -1; } }
+                        }
+                        for img[i] in root.avatars: Rectangle {
+                            x: Math.mod(i + 1, parent.cols) * 62px;
+                            y: floor((i + 1) / parent.cols) * 62px;
+                            width: 56px;
+                            height: 56px;
+                            border-radius: 28px;
+                            border-width: i == root.avatar-index && root.live-index < 0 ? 3px : 0px;
+                            border-color: Theme.accent;
+                            Rectangle {
+                                x: 3px;
+                                y: 3px;
+                                width: 50px;
+                                height: 50px;
+                                border-radius: 25px;
+                                clip: true;
+                                Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
+                                Rectangle { background: ata.has-hover ? #FFFFFF26 : transparent; animate background { duration: Theme.fast; } }
+                            }
+                            ata := TouchArea { mouse-cursor: pointer; clicked => { root.avatar-index = i; root.live-index = -1; } }
+                        }
+                    }
+                    GridLayout {
+                        spacing: Theme.narrow ? 12px : 16px;
+                        Field { row: 0; col: 0; takes-keys: !Theme.touch; label: @tr("Your name"); placeholder: @tr("For example, Alex"); text <=> root.user-name; edited => { root.user-edited(); } }
+                        Field { row: Theme.narrow ? 1 : 0; col: Theme.narrow ? 0 : 1; label: @tr("Computer name"); text <=> root.hostname; edited => { root.user-edited(); } }
+                        Field { row: Theme.narrow ? 2 : 1; col: 0; label: @tr("Password"); password: true; text <=> root.password; edited => { root.user-edited(); } }
+                        Field { row: Theme.narrow ? 3 : 1; col: Theme.narrow ? 0 : 1; label: @tr("Repeat the password"); password: true; text <=> root.password2; edited => { root.user-edited(); } }
+                    }
+                    Caption { text: @tr("The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password."); }
+                    Card {
+                        pad: 0px;
+                        VerticalLayout {
+                        SwitchRow {
+                            icon: Icons.lock;
+                            title: @tr("Sign in automatically");
+                            subtitle: @tr("Skip the lock screen when the computer starts");
+                            checked <=> root.auto-login;
+                            toggled => { root.user-edited(); }
+                        }
+                        SearchComboRow {
+                            icon: Icons.globe;
+                            title: @tr("Time zone");
+                            current-label: root.timezone-label;
+                            items: root.timezone-items;
+                            search-placeholder: @tr("City, country or UTC offset");
+                            empty-text: @tr("Nothing found");
+                            divider: false;
+                            query(q) => { root.timezone-query(q); }
+                            picked(i) => { root.timezone-manual = true; root.timezone-picked(i); root.user-edited(); }
+                        }
+                        }
+                    }
+                    Text {
+                        text: root.user-error == 1 ? @tr("Enter your name.")
+                            : root.user-error == 2 ? @tr("The password must have at least 4 characters.")
+                            : root.user-error == 3 ? @tr("The passwords do not match.") : "";
+                        color: Theme.warn;
+                    }
+                    }
+                    }
+                    // More below: a soft fade over the cut edge and a slim position bar.
+                    property <length> hidden-below: user-flick.content-height - user-flick.height + user-flick.content-y;
+                    Rectangle {
+                        y: parent.height - self.height;
+                        height: 48px;
+                        opacity: clamp(parent.hidden-below / 48px, 0, 1);
+                        background: @linear-gradient(180deg, Theme.surface.transparentize(1) 0%, Theme.surface 100%);
+                        animate opacity { duration: Theme.fast; }
+                    }
+                    if user-flick.content-height > user-flick.height: Rectangle {
+                        property <float> frac: user-flick.height / user-flick.content-height;
+                        x: parent.width + 14px;
+                        width: 4px;
+                        border-radius: 2px;
+                        height: parent.height * self.frac;
+                        y: -user-flick.content-y * self.frac;
+                        background: Theme.text-faint;
+                        opacity: bar-ta.has-hover ? 0.9 : 0.45;
+                        animate opacity { duration: Theme.normal; }
+                        bar-ta := TouchArea { }
+                    }
+                }
+                // Review
+                if root.step == 3: VerticalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    Text { text: @tr("Ready to install"); color: Theme.text; font-size: Theme.font-xl; font-weight: 750; wrap: word-wrap; }
+                    Card {
+                        for line in root.summary: HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle {
+                                width: 20px;
+                                if line.kind > 0 && line.kind < 4: Image {
+                                    width: Theme.icon-l;
+                                    height: Theme.icon-l;
+                                    source: line.kind == 1 ? Icons.storage : line.kind == 2 ? Icons.user : Icons.globe;
+                                    colorize: Theme.accent;
+                                }
+                            }
+                            Text {
+                                text: line.kind == 4 ? Names.raid-title(line.key) + " · " + @tr("drive C: {}", line.text) : line.text;
+                                color: line.kind == 0 || line.kind == 4 ? Theme.text-dim : Theme.text;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.install-error != "" ? root.install-error
+                            : root.demo ? @tr("Preview mode: disks will not be changed.")
+                            : @tr("All data on the selected disks or partitions marked for erasing will be lost.");
+                        color: root.install-error != "" ? Theme.danger : (root.demo ? Theme.text-dim : Theme.warn);
+                        wrap: word-wrap;
+                    }
+                }
+                // Install
+                if root.step == 4: VerticalLayout {
+                    spacing: 18px;
+                    alignment: center;
+                    Text {
+                        text: root.updating
+                            ? (root.install-error != "" ? @tr("Update failed") : root.finished ? @tr("FavorOS is updated") : @tr("Updating FavorOS…"))
+                            : (root.install-error != "" ? @tr("Installation failed") : root.finished ? @tr("FavorOS is installed") : @tr("Installing FavorOS…"));
+                        color: Theme.text;
+                        font-size: Theme.font-d;
+                        font-weight: 750;
+                        horizontal-alignment: center;
+                    }
+                    Rectangle {
+                        height: 10px;
+                        border-radius: 5px;
+                        background: Theme.surface-2;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * clamp(root.progress, 0, 1);
+                            border-radius: 5px;
+                            background: @linear-gradient(90deg, Theme.accent 0%, #6366F1 100%);
+                            animate width { duration: 400ms; easing: ease-out; }
+                        }
+                    }
+                    Text { text: root.install-error != "" ? root.install-error
+                        : root.finished ? @tr("Remove the installation media and restart the computer.")
+                        : root.updating ? (root.progress < 0.8 ? @tr("Copying the new system…") : @tr("Updating the kernel and boot loader…"))
+                        : root.progress < 0.2 ? @tr("Preparing the disks…")
+                        : root.progress < 0.45 ? @tr("Creating drive C:…")
+                        : root.progress < 0.85 ? @tr("Copying the system…")
+                        : @tr("Finishing the setup…"); color: root.install-error != "" ? Theme.danger : Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                    if root.finished: HorizontalLayout {
+                        alignment: center;
+                        Button { text: @tr("Restart now"); kind: ButtonKind.primary; clicked => { root.reboot(); } }
+                    }
+                }
+                if root.step == 1 || root.step > 2: Rectangle { vertical-stretch: 1; }
+                // Navigation
+                if root.step < 4: HorizontalLayout {
+                    spacing: 10px;
+                    if root.step > 0: Button {
+                        text: @tr("Back");
+                        clicked => { root.step -= 1; }
+                    }
+                    if root.step == 0 && root.live: Button { text: @tr("Try FavorOS without installing"); kind: ButtonKind.flat; clicked => { root.try-live(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: root.step == 3 ? @tr("Install now") : @tr("Next");
+                        kind: ButtonKind.primary;
+                        enabled: root.can-next;
+                        clicked => {
+                            if root.step == 3 {
+                                root.step = 4;
+                                root.start-install();
+                            } else {
+                                root.step += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

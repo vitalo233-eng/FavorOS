@@ -1,0 +1,1073 @@
+Compound files (ole32 storage) with more operations and stricter reading of damaged files; IsTextUnicode with
+the tests of Windows.
+
+--- a/dlls/ntdll/Makefile.in
++++ b/dlls/ntdll/Makefile.in
+@@ -21,6 +21,7 @@ SOURCES = \
+ 	exception.c \
+ 	handletable.c \
+ 	heap.c \
++	istextunicode.c \
+ 	large_int.c \
+ 	loader.c \
+ 	locale.c \
+--- /dev/null
++++ b/dlls/ntdll/istextunicode.c
+@@ -0,0 +1,261 @@
++/*
++ * PROJECT:     LiberNT Runtime Library (from there, adapted to Wine)
++ * LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
++ * PURPOSE:     Tells UTF-16 text from 8-bit text
++ * COPYRIGHT:   Copyright 2026 LiberNT
++ */
++
++#include <stdarg.h>
++
++#include "ntstatus.h"
++#define WIN32_NO_STATUS
++#include "windef.h"
++#include "winbase.h"
++#include "winnls.h"
++#include "winternl.h"
++#include "ntdll_misc.h"
++
++extern BYTE NlsMbCodePageTag;
++
++#define ITU_ANALYSED_CHARS 256
++#define ITU_SHORT_TEXT_CHARS 40
++#define ITU_STATISTICS_WEIGHT 3
++#define ITU_ASCII16_SPREAD 127
++#define ITU_BUFFER_TOO_SMALL (IS_TEXT_UNICODE_ASCII16 | IS_TEXT_UNICODE_CONTROLS)
++#define ITU_END_OF_FILE 0x1A
++
++static const WCHAR RtlpTextControls[] = { L'\t', L'\n', L'\r', L' ', 0x3000 };
++static const WCHAR RtlpReversedControls[] = { 0x0900, 0x0A00, 0x0D00, 0x2000 };
++
++static BOOLEAN
++RtlpIsOneOf(
++    WCHAR Char,
++    const WCHAR *Set,
++    ULONG Count)
++{
++    ULONG Index;
++
++    for (Index = 0; Index < Count; ++Index)
++    {
++        if (Set[Index] == Char)
++            return TRUE;
++    }
++    return FALSE;
++}
++
++static BOOLEAN
++RtlpIsCrLfPair(
++    UCHAR First,
++    UCHAR Second)
++{
++    return (First == '\r' && Second == '\n') || (First == '\n' && Second == '\r');
++}
++
++static INT
++RtlpTestIllegalChars(
++    const WCHAR *Text,
++    ULONG Count,
++    BOOLEAN ShortText)
++{
++    ULONG Index;
++
++
++    for (Index = 0; Index < Count; ++Index)
++    {
++        if (Text[Index] == UNICODE_NULL || Text[Index] == 0x0A0D || Text[Index] == 0xFFFE || Text[Index] == 0xFFFF)
++            return IS_TEXT_UNICODE_ILLEGAL_CHARS;
++    }
++
++    /* Below 40 characters, misaligned line breaks and an ending that only 8-bit text has also rule UTF-16 out */
++    if (!ShortText)
++        return 0;
++    for (Index = 0; Index + 1 < Count; ++Index)
++    {
++        if (RtlpIsCrLfPair(HIBYTE(Text[Index]), LOBYTE(Text[Index + 1])))
++            return IS_TEXT_UNICODE_ILLEGAL_CHARS;
++    }
++    if (HIBYTE(Text[Count - 1]) == ITU_END_OF_FILE || Text[Count - 1] == 0x0D0A)
++        return IS_TEXT_UNICODE_ILLEGAL_CHARS;
++    return 0;
++}
++
++static INT
++RtlpTestStatistics(
++    const WCHAR *Text,
++    ULONG Count,
++    ULONG Weight)
++{
++    ULONG Index, LowSpread = 0, HighSpread = 0;
++    UCHAR LastLow = 0, LastHigh = 0;
++    INT Flags = 0;
++
++
++    for (Index = 0; Index < Count; ++Index)
++    {
++        UCHAR Low = LOBYTE(Text[Index]);
++        UCHAR High = HIBYTE(Text[Index]);
++
++        LowSpread += Low > LastLow ? Low - LastLow : LastLow - Low;
++        HighSpread += High > LastHigh ? High - LastHigh : LastHigh - High;
++        LastLow = Low;
++        LastHigh = High;
++    }
++
++
++    if (!HighSpread && LowSpread < ITU_ASCII16_SPREAD)
++        Flags |= IS_TEXT_UNICODE_ASCII16;
++    if (!LowSpread && HighSpread)
++        Flags |= IS_TEXT_UNICODE_REVERSE_ASCII16;
++    if (Weight * HighSpread < LowSpread)
++        Flags |= IS_TEXT_UNICODE_STATISTICS;
++    if (Weight * LowSpread < HighSpread)
++        Flags |= IS_TEXT_UNICODE_REVERSE_STATISTICS;
++    return Flags;
++}
++
++static INT
++RtlpTestControls(
++    const WCHAR *Text,
++    ULONG Count)
++{
++    ULONG Index;
++    INT Flags = 0;
++
++    for (Index = 0; Index < Count; ++Index)
++    {
++        if (RtlpIsOneOf(Text[Index], RtlpTextControls, ARRAY_SIZE(RtlpTextControls)))
++            Flags |= IS_TEXT_UNICODE_CONTROLS;
++        if (RtlpIsOneOf(Text[Index], RtlpReversedControls, ARRAY_SIZE(RtlpReversedControls)))
++            Flags |= IS_TEXT_UNICODE_REVERSE_CONTROLS;
++    }
++    return Flags;
++}
++
++/* The last analysed byte does not count: it may be the terminator of 8-bit text */
++static INT
++RtlpTestNullBytes(
++    const UCHAR *Bytes,
++    ULONG Size)
++{
++    ULONG Index;
++
++
++    for (Index = 0; Index + 1 < Size; ++Index)
++    {
++        if (!Bytes[Index])
++            return IS_TEXT_UNICODE_NULL_BYTES;
++    }
++    return 0;
++}
++
++static INT
++RtlpTestLeadBytes(
++    const UCHAR *Bytes,
++    ULONG Size,
++    PULONG Weight)
++{
++    ULONG Index, Leads = 0, Groups;
++    CPTABLEINFO Info;
++
++    if (!NlsMbCodePageTag)
++        return 0;
++    RtlInitCodePageTable(NtCurrentTeb()->Peb->AnsiCodePageData, &Info);
++    if (!Info.DBCSOffsets)
++        return 0;
++    for (Index = 0; Index < Size; ++Index)
++    {
++        if (Info.DBCSOffsets[Bytes[Index]])
++        {
++            ++Leads;
++            ++Index;
++        }
++    }
++    if (!Leads)
++        return 0;
++
++    /* Windows 11 CP932 changes the weight at thirds of the four-byte groups after the first. */
++    Groups = Size / 4;
++    if (Groups)
++    {
++        --Groups;
++        if (Leads >= (2 * Groups) / 3)
++            *Weight = 1;
++        else if (Leads >= Groups / 3)
++            *Weight = 2;
++    }
++    return IS_TEXT_UNICODE_DBCS_LEADBYTE;
++}
++
++static BOOLEAN
++RtlpIsUnicodeVerdict(
++    INT Flags)
++{
++    /* A UTF-16 signature outweighs heuristic results, but not malformed input. */
++    if (Flags & IS_TEXT_UNICODE_SIGNATURE)
++        return (Flags & (IS_TEXT_UNICODE_ILLEGAL_CHARS | IS_TEXT_UNICODE_ODD_LENGTH)) == 0;
++    if (Flags & (IS_TEXT_UNICODE_REVERSE_MASK | IS_TEXT_UNICODE_NOT_UNICODE_MASK))
++        return FALSE;
++    if (Flags & IS_TEXT_UNICODE_NOT_ASCII_MASK)
++        return TRUE;
++    return (Flags & IS_TEXT_UNICODE_UNICODE_MASK) != 0;
++}
++
++/*
++ * @implemented
++ */
++BOOLEAN
++WINAPI
++RtlIsTextUnicode(
++    const VOID *Buffer,
++    INT Size,
++    INT *Flags)
++{
++    const UCHAR *Bytes = Buffer;
++    const WCHAR *Text = Buffer;
++    INT Tests = Flags ? *Flags : ~IS_TEXT_UNICODE_DBCS_LEADBYTE;
++    INT Result = 0;
++    ULONG Weight = ITU_STATISTICS_WEIGHT;
++    ULONG Length, Count;
++
++
++    if (Size < (INT)sizeof(WCHAR) || (Size == sizeof(WCHAR) && Bytes[0] && !Bytes[1]))
++    {
++        if (Flags)
++            *Flags = ITU_BUFFER_TOO_SMALL;
++        return FALSE;
++    }
++
++    Length = (ULONG)Size;
++    if (Length & 1)
++        Result |= IS_TEXT_UNICODE_ODD_LENGTH;
++
++    /* A trailing zero byte is the terminator of 8-bit text, unless it completes the only character */
++    if (Length > sizeof(WCHAR) && !Bytes[Length - 1])
++        --Length;
++
++    Count = min(Length / sizeof(WCHAR), ITU_ANALYSED_CHARS);
++
++    if (Text[0] == 0xFEFF)
++        Result |= IS_TEXT_UNICODE_SIGNATURE;
++    else if (Text[0] == 0xFFFE)
++        Result |= IS_TEXT_UNICODE_REVERSE_SIGNATURE;
++
++    if (Tests & IS_TEXT_UNICODE_DBCS_LEADBYTE)
++        Result |= RtlpTestLeadBytes(Bytes, min((ULONG)Size, ITU_ANALYSED_CHARS * sizeof(WCHAR)), &Weight);
++    if (Tests & (IS_TEXT_UNICODE_ASCII16 | IS_TEXT_UNICODE_REVERSE_ASCII16 | IS_TEXT_UNICODE_STATISTICS |
++                 IS_TEXT_UNICODE_REVERSE_STATISTICS))
++    {
++        Result |= RtlpTestStatistics(Text, Count, Weight);
++    }
++    if (Tests & (IS_TEXT_UNICODE_CONTROLS | IS_TEXT_UNICODE_REVERSE_CONTROLS))
++        Result |= RtlpTestControls(Text, Count);
++    if (Tests & IS_TEXT_UNICODE_ILLEGAL_CHARS)
++        Result |= RtlpTestIllegalChars(Text, Count, (ULONG)Size / sizeof(WCHAR) < ITU_SHORT_TEXT_CHARS);
++    if (Tests & IS_TEXT_UNICODE_NULL_BYTES)
++        Result |= RtlpTestNullBytes(Bytes, Count * sizeof(WCHAR));
++
++    Result &= Tests;
++    if (Flags)
++        *Flags = Result;
++    return RtlpIsUnicodeVerdict(Result);
++}
+--- a/dlls/ntdll/rtlstr.c
++++ b/dlls/ntdll/rtlstr.c
+@@ -1144,123 +1144,6 @@ NTSTATUS WINAPI RtlFindCharInUnicodeString(
+         MISC
+ */
+ 
+-/**************************************************************************
+- *	RtlIsTextUnicode (NTDLL.@)
+- *
+- * Attempt to guess whether a text buffer is Unicode.
+- *
+- * PARAMS
+- *  buf [I] Text buffer to test
+- *  len [I] Length of buf
+- *  pf  [O] Destination for test results
+- *
+- * RETURNS
+- *  TRUE if the buffer is likely Unicode, FALSE otherwise.
+- *
+- * FIXME
+- *  Should implement more tests.
+- */
+-BOOLEAN WINAPI RtlIsTextUnicode( LPCVOID buf, INT len, INT *pf )
+-{
+-    const WCHAR *s = buf;
+-    int i;
+-    unsigned int flags = ~0U, out_flags = 0;
+-
+-    if (len < sizeof(WCHAR))
+-    {
+-        /* FIXME: MSDN documents IS_TEXT_UNICODE_BUFFER_TOO_SMALL but there is no such thing... */
+-        if (pf) *pf = 0;
+-        return FALSE;
+-    }
+-    if (pf)
+-        flags = *pf;
+-    /*
+-     * Apply various tests to the text string. According to the
+-     * docs, each test "passed" sets the corresponding flag in
+-     * the output flags. But some of the tests are mutually
+-     * exclusive, so I don't see how you could pass all tests ...
+-     */
+-
+-    /* Check for an odd length ... pass if even. */
+-    if (len & 1) out_flags |= IS_TEXT_UNICODE_ODD_LENGTH;
+-
+-    if (((const char *)buf)[len - 1] == 0)
+-        len--;  /* Windows seems to do something like that to avoid e.g. false IS_TEXT_UNICODE_NULL_BYTES  */
+-
+-    len /= sizeof(WCHAR);
+-    /* Windows only checks the first 256 characters */
+-    if (len > 256) len = 256;
+-
+-    /* Check for the special byte order unicode marks. */
+-    if (*s == 0xFEFF) out_flags |= IS_TEXT_UNICODE_SIGNATURE;
+-    if (*s == 0xFFFE) out_flags |= IS_TEXT_UNICODE_REVERSE_SIGNATURE;
+-
+-    /* apply some statistical analysis */
+-    if (flags & IS_TEXT_UNICODE_STATISTICS)
+-    {
+-        int stats = 0;
+-        /* FIXME: checks only for ASCII characters in the unicode stream */
+-        for (i = 0; i < len; i++)
+-        {
+-            if (s[i] <= 255) stats++;
+-        }
+-        if (stats > len / 2)
+-            out_flags |= IS_TEXT_UNICODE_STATISTICS;
+-    }
+-
+-    /* Check for unicode NULL chars */
+-    if (flags & IS_TEXT_UNICODE_NULL_BYTES)
+-    {
+-        for (i = 0; i < len; i++)
+-        {
+-            if (!(s[i] & 0xff) || !(s[i] >> 8))
+-            {
+-                out_flags |= IS_TEXT_UNICODE_NULL_BYTES;
+-                break;
+-            }
+-        }
+-    }
+-
+-    if (flags & IS_TEXT_UNICODE_CONTROLS)
+-    {
+-        for (i = 0; i < len; i++)
+-        {
+-            if (wcschr(L"\r\n\t \x3000", s[i]))
+-            {
+-                out_flags |= IS_TEXT_UNICODE_CONTROLS;
+-                break;
+-            }
+-        }
+-    }
+-
+-    if (flags & IS_TEXT_UNICODE_REVERSE_CONTROLS)
+-    {
+-        for (i = 0; i < len; i++)
+-        {
+-            if (wcschr(L"\x0d00\x0a00\x0900\x2000", s[i]))
+-            {
+-                out_flags |= IS_TEXT_UNICODE_REVERSE_CONTROLS;
+-                break;
+-            }
+-        }
+-    }
+-
+-    if (pf)
+-    {
+-        out_flags &= *pf;
+-        *pf = out_flags;
+-    }
+-    /* check for flags that indicate it's definitely not valid Unicode */
+-    if (out_flags & (IS_TEXT_UNICODE_REVERSE_MASK | IS_TEXT_UNICODE_NOT_UNICODE_MASK)) return FALSE;
+-    /* now check for invalid ASCII, and assume Unicode if so */
+-    if (out_flags & IS_TEXT_UNICODE_NOT_ASCII_MASK) return TRUE;
+-    /* now check for Unicode flags */
+-    if (out_flags & IS_TEXT_UNICODE_UNICODE_MASK) return TRUE;
+-    /* no flags set */
+-    return FALSE;
+-}
+-
+-
+ /**************************************************************************
+  *      RtlCharToInteger   (NTDLL.@)
+  *
+--- a/dlls/ole32/storage32.c
++++ b/dlls/ole32/storage32.c
+@@ -528,10 +528,40 @@ static LONG entryNameCmp(
+  *
+  * Find and read the element of a storage with the given name.
+  */
++struct dirref_cycle
++{
++  DirRef saved;
++  ULONG power;
++  ULONG length;
++};
++
++static void dirref_cycle_init(struct dirref_cycle *cycle)
++{
++  cycle->saved = DIRENTRY_NULL;
++  cycle->power = 1;
++  cycle->length = 0;
++}
++
++static BOOL dirref_cycle_step(struct dirref_cycle *cycle, DirRef next)
++{
++  if (next != DIRENTRY_NULL && next == cycle->saved)
++    return TRUE;
++  if (++cycle->length == cycle->power)
++  {
++    cycle->saved = next;
++    cycle->power <<= 1;
++    cycle->length = 0;
++  }
++  return FALSE;
++}
++
+ static DirRef findElement(StorageBaseImpl *storage, DirRef storageEntry,
+     const OLECHAR *name, DirEntry *data)
+ {
+   DirRef currentEntry;
++  struct dirref_cycle cycle;
++
++  dirref_cycle_init(&cycle);
+ 
+   /* Read the storage entry to find the root of the tree. */
+   StorageBaseImpl_ReadDirEntry(storage, storageEntry, data);
+@@ -555,6 +585,8 @@ static DirRef findElement(StorageBaseImpl *storage, DirRef storageEntry,
+ 
+     else if (cmp > 0)
+       currentEntry = data->rightChild;
++    if (dirref_cycle_step(&cycle, currentEntry))
++      return DIRENTRY_NULL;
+   }
+ 
+   return currentEntry;
+@@ -574,6 +606,7 @@ static HRESULT findTreeParent(StorageBaseImpl *storage, DirRef storageEntry,
+     ULONG *relation)
+ {
+   DirRef childEntry;
++  struct dirref_cycle cycle;
+   DirEntry childData;
+ 
+   /* Read the storage entry to find the root of the tree. */
+@@ -583,11 +616,14 @@ static HRESULT findTreeParent(StorageBaseImpl *storage, DirRef storageEntry,
+   *relation = DIRENTRY_RELATION_DIR;
+ 
+   childEntry = parentData->dirRootEntry;
++  dirref_cycle_init(&cycle);
+ 
+   while (childEntry != DIRENTRY_NULL)
+   {
+     LONG cmp;
+ 
++    if (dirref_cycle_step(&cycle, childEntry))
++      return STG_E_DOCFILECORRUPT;
+     StorageBaseImpl_ReadDirEntry(storage, childEntry, &childData);
+ 
+     cmp = entryNameCmp(childName, childData.name);
+@@ -816,9 +852,14 @@ static HRESULT removeFromTree(
+        */
+       DirRef newRightChildParent = entryToDelete.leftChild;
+       DirEntry newRightChildParentEntry;
++      struct dirref_cycle cycle;
++
++      dirref_cycle_init(&cycle);
+ 
+       do
+       {
++        if (dirref_cycle_step(&cycle, newRightChildParent))
++          return STG_E_DOCFILECORRUPT;
+         hr = StorageBaseImpl_ReadDirEntry(
+                 This,
+                 newRightChildParent,
+@@ -894,6 +935,7 @@ static inline IEnumSTATSTGImpl *impl_from_IEnumSTATSTG(IEnumSTATSTG *iface)
+ 
+ static void IEnumSTATSTGImpl_Destroy(IEnumSTATSTGImpl* This)
+ {
++  InterlockedDecrement(&This->parentStorage->enumRef);
+   IStorage_Release(&This->parentStorage->IStorage_iface);
+   HeapFree(GetProcessHeap(), 0, This);
+ }
+@@ -958,6 +1000,9 @@ static HRESULT IEnumSTATSTGImpl_GetNextRef(
+   DirEntry entry;
+   HRESULT hr;
+   WCHAR result_name[DIRENTRY_NAME_MAX_LEN];
++  struct dirref_cycle cycle;
++
++  dirref_cycle_init(&cycle);
+ 
+   TRACE("%p,%p\n", This, ref);
+ 
+@@ -967,6 +1012,11 @@ static HRESULT IEnumSTATSTGImpl_GetNextRef(
+ 
+   while (SUCCEEDED(hr) && searchNode != DIRENTRY_NULL)
+   {
++    if (dirref_cycle_step(&cycle, searchNode))
++    {
++      hr = STG_E_DOCFILECORRUPT;
++      break;
++    }
+     hr = StorageBaseImpl_ReadDirEntry(This->parentStorage, searchNode, &entry);
+ 
+     if (SUCCEEDED(hr))
+@@ -1202,6 +1252,7 @@ static IEnumSTATSTGImpl* IEnumSTATSTGImpl_Construct(
+      */
+     newEnumeration->parentStorage = parentStorage;
+     IStorage_AddRef(&newEnumeration->parentStorage->IStorage_iface);
++    InterlockedIncrement(&newEnumeration->parentStorage->enumRef);
+ 
+     newEnumeration->storageDirEntry = storageDirEntry;
+   }
+@@ -1282,7 +1333,7 @@ static ULONG WINAPI StorageBaseImpl_AddRef(
+ 
+   TRACE("%p, refcount %lu.\n", iface, ref);
+ 
+-  return ref;
++  return ref - This->enumRef;
+ }
+ 
+ /************************************************************************
+@@ -1310,9 +1361,10 @@ static ULONG WINAPI StorageBaseImpl_Release(
+      * using virtual functions to implement the destructor.
+      */
+     StorageBaseImpl_Destroy(This);
++    return 0;
+   }
+ 
+-  return ref;
++  return ref - This->enumRef;
+ }
+ 
+ static HRESULT StorageBaseImpl_CopyStorageEntryTo(StorageBaseImpl *This,
+@@ -1815,7 +1867,6 @@ static HRESULT WINAPI StorageBaseImpl_Stat(
+       grfStatFlag);
+ 
+     pstatstg->grfMode = This->openFlags;
+-    pstatstg->grfStateBits = This->stateBits;
+   }
+ 
+ end:
+@@ -2750,12 +2801,19 @@ static HRESULT WINAPI StorageBaseImpl_SetStateBits(
+   DWORD         grfMask)     /* [in] */
+ {
+   StorageBaseImpl *This = impl_from_IStorage(iface);
++  DirEntry data;
++  HRESULT hr;
+ 
+   if (This->reverted)
+     return STG_E_REVERTED;
+ 
+-  This->stateBits = (This->stateBits & ~grfMask) | (grfStateBits & grfMask);
+-  return S_OK;
++  hr = StorageBaseImpl_ReadDirEntry(This, This->storageDirEntry, &data);
++  if (SUCCEEDED(hr))
++  {
++    data.stateBits = (data.stateBits & ~grfMask) | (grfStateBits & grfMask);
++    hr = StorageBaseImpl_WriteDirEntry(This, This->storageDirEntry, &data);
++  }
++  return hr;
+ }
+ 
+ /******************************************************************************
+@@ -3051,7 +3109,15 @@ static HRESULT StorageImpl_LoadFileHeader(
+ 	hr = STG_E_INVALIDHEADER;
+     }
+     else
++    {
++	STATSTG stat;
++
+ 	hr = S_OK;
++	if (SUCCEEDED(ILockBytes_Stat(This->lockBytes, &stat, STATFLAG_NONAME)) &&
++	    (This->bigBlockDepotCount > stat.cbSize.QuadPart / This->bigBlockSize ||
++	     This->extBigBlockDepotCount > stat.cbSize.QuadPart / This->bigBlockSize))
++	    hr = STG_E_DOCFILECORRUPT;
++    }
+   }
+ 
+   return hr;
+@@ -3298,6 +3364,11 @@ static void UpdateRawDirEntry(BYTE *buffer, const DirEntry *newData)
+       OFFSET_PS_GUID,
+       &newData->clsid);
+ 
++  StorageUtl_WriteDWord(
++    buffer,
++      OFFSET_PS_STATEBITS,
++      newData->stateBits);
++
+   StorageUtl_WriteDWord(
+     buffer,
+       OFFSET_PS_CTIMELOW,
+@@ -3497,6 +3568,11 @@ static HRESULT StorageImpl_ReadDirEntry(
+       OFFSET_PS_GUID,
+       &buffer->clsid);
+ 
++    StorageUtl_ReadDWord(
++      currentEntry,
++      OFFSET_PS_STATEBITS,
++      &buffer->stateBits);
++
+     StorageUtl_ReadDWord(
+       currentEntry,
+       OFFSET_PS_CTIMELOW,
+@@ -3566,7 +3642,21 @@ static HRESULT StorageImpl_WriteDirEntry(
+ 
+ static ULONGLONG StorageImpl_GetBigBlockOffset(StorageImpl* This, ULONG index)
+ {
+-    return (ULONGLONG)(index+1) * This->bigBlockSize;
++    return ((ULONGLONG)index + 1) * This->bigBlockSize;
++}
++
++static ULONG StorageImpl_GetMaxChainLength(StorageImpl* This)
++{
++    ULONGLONG count = (ULONGLONG)This->bigBlockDepotCount * (This->bigBlockSize / sizeof(ULONG));
++
++    return count > ULONG_MAX ? ULONG_MAX : (ULONG)count;
++}
++
++static ULONG SmallBlockChainStream_GetMaxChainLength(StorageImpl* This)
++{
++    ULONGLONG count = BlockChainStream_GetSize(This->smallBlockDepotChain).QuadPart / sizeof(ULONG);
++
++    return count > ULONG_MAX ? ULONG_MAX : (ULONG)count;
+ }
+ 
+ static HRESULT StorageImpl_ReadBigBlock(
+@@ -5898,7 +5988,7 @@ static void TransactedSnapshotImpl_DestroyTemporaryCopy(
+ }
+ 
+ /* Make a copy of our edited tree that we can use in the parent. */
+-static HRESULT TransactedSnapshotImpl_CopyTree(TransactedSnapshotImpl* This)
++static HRESULT TransactedSnapshotImpl_CopyTree(TransactedSnapshotImpl* This, BOOL overwrite)
+ {
+   DirRef cursor;
+   TransactedDirEntry *entry;
+@@ -5926,6 +6016,46 @@ static HRESULT TransactedSnapshotImpl_CopyTree(TransactedSnapshotImpl* This)
+          !TransactedSnapshotImpl_MadeCopy(This, entry->data.rightChild) &&
+          !TransactedSnapshotImpl_MadeCopy(This, entry->data.dirRootEntry)))
+       entry->newTransactedParentEntry = entry->transactedParentEntry;
++    else if (overwrite && entry->transactedParentEntry != DIRENTRY_NULL)
++    {
++      DirEntry newData;
++      ULARGE_INTEGER size;
++      ULONG startingBlock;
++
++      entry->newTransactedParentEntry = entry->transactedParentEntry;
++
++      hr = StorageBaseImpl_ReadDirEntry(This->transactedParent,
++        entry->transactedParentEntry, &newData);
++
++      if (SUCCEEDED(hr))
++      {
++        size = newData.size;
++        startingBlock = newData.startingBlock;
++
++        memcpy(&newData, &entry->data, sizeof(DirEntry));
++
++        newData.size = size;
++        newData.startingBlock = startingBlock;
++
++        if (newData.leftChild != DIRENTRY_NULL)
++          newData.leftChild = This->entries[newData.leftChild].newTransactedParentEntry;
++
++        if (newData.rightChild != DIRENTRY_NULL)
++          newData.rightChild = This->entries[newData.rightChild].newTransactedParentEntry;
++
++        if (newData.dirRootEntry != DIRENTRY_NULL)
++          newData.dirRootEntry = This->entries[newData.dirRootEntry].newTransactedParentEntry;
++
++        hr = StorageBaseImpl_WriteDirEntry(This->transactedParent,
++          entry->transactedParentEntry, &newData);
++      }
++
++      if (FAILED(hr))
++      {
++        TransactedSnapshotImpl_DestroyTemporaryCopy(This, cursor);
++        return hr;
++      }
++    }
+     else
+     {
+       DirEntry newData;
+@@ -6035,7 +6165,17 @@ static HRESULT WINAPI TransactedSnapshotImpl_Commit(
+     if (!root_entry->read)
+       goto end;
+ 
+-    hr = TransactedSnapshotImpl_CopyTree(This);
++    if (grfCommitFlags & STGC_OVERWRITE)
++    {
++      for (i=0; i<This->entries_size; i++)
++      {
++        if (This->entries[i].inuse && This->entries[i].deleted)
++          StorageBaseImpl_StreamSetSize(This->transactedParent,
++            This->entries[i].transactedParentEntry, zero);
++      }
++    }
++
++    hr = TransactedSnapshotImpl_CopyTree(This, (grfCommitFlags & STGC_OVERWRITE) != 0);
+     if (FAILED(hr)) goto end;
+ 
+     if (root_entry->data.dirRootEntry == DIRENTRY_NULL)
+@@ -6054,6 +6194,7 @@ static HRESULT WINAPI TransactedSnapshotImpl_Commit(
+     {
+       data.dirRootEntry = dir_root_ref;
+       data.clsid = root_entry->data.clsid;
++      data.stateBits = root_entry->data.stateBits;
+       data.ctime = root_entry->data.ctime;
+       data.mtime = root_entry->data.mtime;
+ 
+@@ -6097,6 +6238,10 @@ static HRESULT WINAPI TransactedSnapshotImpl_Commit(
+             entry->dirty = FALSE;
+             entry->transactedParentEntry = entry->newTransactedParentEntry;
+           }
++          else if ((grfCommitFlags & STGC_OVERWRITE) && entry->read && entry->dirty)
++          {
++            entry->dirty = FALSE;
++          }
+         }
+       }
+     }
+@@ -6733,6 +6878,21 @@ static HRESULT WINAPI TransactedSharedImpl_Commit(
+     if (SUCCEEDED(hr))
+       hr = StorageBaseImpl_ReadDirEntry(&This->scratch->base, This->scratch->base.storageDirEntry, &src_data);
+ 
++    if (SUCCEEDED(hr) && (grfCommitFlags & STGC_OVERWRITE))
++    {
++      hr = StorageBaseImpl_ReadDirEntry(This->transactedParent, This->transactedParent->storageDirEntry, &dst_data);
++
++      if (SUCCEEDED(hr))
++      {
++        prev_storage_ref = dst_data.dirRootEntry;
++        dst_data.dirRootEntry = DIRENTRY_NULL;
++        hr = StorageBaseImpl_WriteDirEntry(This->transactedParent, This->transactedParent->storageDirEntry, &dst_data);
++      }
++
++      if (SUCCEEDED(hr))
++        hr = StorageBaseImpl_DeleteStorageTree(This->transactedParent, prev_storage_ref, TRUE);
++    }
++
+     /* FIXME: If we're current, we should be able to copy only the changes in scratch. */
+     if (SUCCEEDED(hr))
+       hr = StorageBaseImpl_DupStorageTree(This->transactedParent, &new_storage_ref, &This->scratch->base, src_data.dirRootEntry);
+@@ -6748,6 +6908,7 @@ static HRESULT WINAPI TransactedSharedImpl_Commit(
+       prev_storage_ref = dst_data.dirRootEntry;
+       dst_data.dirRootEntry = new_storage_ref;
+       dst_data.clsid = src_data.clsid;
++      dst_data.stateBits = src_data.stateBits;
+       dst_data.ctime = src_data.ctime;
+       dst_data.mtime = src_data.mtime;
+       hr = StorageBaseImpl_WriteDirEntry(This->transactedParent, This->transactedParent->storageDirEntry, &dst_data);
+@@ -7082,15 +7243,13 @@ void StorageUtl_CopyDirEntryToSTATSTG(
+   }
+ 
+   destination->cbSize            = source->size;
+-/*
+-  currentReturnStruct->mtime     = {0}; TODO
+-  currentReturnStruct->ctime     = {0};
+-  currentReturnStruct->atime     = {0};
+-*/
++  destination->mtime             = source->mtime;
++  destination->ctime             = source->ctime;
++  destination->atime             = source->mtime;
+   destination->grfMode           = 0;
+   destination->grfLocksSupported = 0;
+   destination->clsid             = source->clsid;
+-  destination->grfStateBits      = 0;
++  destination->grfStateBits      = source->stateBits;
+   destination->reserved          = 0;
+ }
+ 
+@@ -7154,6 +7313,8 @@ static HRESULT BlockChainStream_UpdateIndexCache(BlockChainStream* This)
+ 
+   while (next_sector != BLOCK_END_OF_CHAIN)
+   {
++    if (next_offset >= StorageImpl_GetMaxChainLength(This->parentStorage))
++      return STG_E_DOCFILECORRUPT;
+     if (!last_run || next_sector != last_run->firstSector + next_offset - last_run->firstOffset)
+     {
+       /* Add the current block to the cache. */
+@@ -7503,6 +7664,8 @@ static BOOL BlockChainStream_Enlarge(BlockChainStream* This,
+ 
+     while (blockIndex != BLOCK_END_OF_CHAIN)
+     {
++      if (This->numBlocks >= StorageImpl_GetMaxChainLength(This->parentStorage))
++        return FALSE;
+       This->numBlocks++;
+       currentBlock = blockIndex;
+ 
+@@ -8391,6 +8554,8 @@ static BOOL SmallBlockChainStream_Enlarge(
+    */
+   while (blockIndex != BLOCK_END_OF_CHAIN)
+   {
++    if (oldNumBlocks >= SmallBlockChainStream_GetMaxChainLength(This->parentStorage))
++      return FALSE;
+     oldNumBlocks++;
+     currentBlock = blockIndex;
+     if(FAILED(SmallBlockChainStream_GetNextBlockInChain(This, currentBlock, &blockIndex)))
+@@ -8464,6 +8629,8 @@ static ULONG SmallBlockChainStream_GetCount(SmallBlockChainStream* This)
+ 
+     while(blockIndex != BLOCK_END_OF_CHAIN)
+     {
++        if (count >= SmallBlockChainStream_GetMaxChainLength(This->parentStorage))
++            return 0;
+         count++;
+ 
+         if(FAILED(SmallBlockChainStream_GetNextBlockInChain(This,
+@@ -8548,7 +8715,8 @@ static HRESULT create_storagefile(
+   }
+ 
+   /* in direct mode, can only use SHARE_EXCLUSIVE */
+-  if (!(grfMode & STGM_TRANSACTED) && (STGM_SHARE_MODE(grfMode) != STGM_SHARE_EXCLUSIVE))
++  if (!(grfMode & STGM_TRANSACTED) && (STGM_SHARE_MODE(grfMode) != STGM_SHARE_EXCLUSIVE) &&
++      !((grfMode & STGM_DIRECT_SWMR) && STGM_SHARE_MODE(grfMode) == STGM_SHARE_DENY_WRITE))
+     goto end;
+ 
+   /* but in transacted mode, any share mode is valid */
+@@ -9242,8 +9410,109 @@ static HRESULT STREAM_ReadString( IStream *stm, LPWSTR *string )
+ }
+ 
+ 
++static HRESULT STREAM_WriteClipFormat( IStream *stm, CLIPFORMAT cf )
++{
++    DWORD data[2];
++    char name[256];
++    int len;
++
++    if (!cf)
++    {
++        data[0] = 0;
++        return IStream_Write( stm, data, sizeof(DWORD), NULL );
++    }
++    if (cf < 0xc000)
++    {
++        data[0] = 0xffffffff;
++        data[1] = cf;
++        return IStream_Write( stm, data, sizeof(data), NULL );
++    }
++    len = GetClipboardFormatNameA( cf, name, sizeof(name) );
++    data[0] = len + 1;
++    name[len] = 0;
++    if (FAILED(IStream_Write( stm, data, sizeof(DWORD), NULL )))
++        return E_FAIL;
++    return IStream_Write( stm, name, len + 1, NULL );
++}
++
++static HRESULT STREAM_ReadClipFormat( IStream *stm, CLIPFORMAT *cf )
++{
++    DWORD marker, count = 0;
++    HRESULT r;
++    char *name;
++
++    r = IStream_Read( stm, &marker, sizeof(marker), &count );
++    if (FAILED(r) || count != sizeof(marker))
++        return FAILED(r) ? r : E_FAIL;
++    if (!marker)
++    {
++        *cf = 0;
++        return S_OK;
++    }
++    if (marker == 0xffffffff || marker == 0xfffffffe)
++    {
++        DWORD id;
++        r = IStream_Read( stm, &id, sizeof(id), &count );
++        if (FAILED(r) || count != sizeof(id))
++            return FAILED(r) ? r : E_FAIL;
++        *cf = id;
++        return S_OK;
++    }
++    if (!(name = CoTaskMemAlloc( marker + 1 )))
++        return E_OUTOFMEMORY;
++    r = IStream_Read( stm, name, marker, &count );
++    if (FAILED(r) || count != marker)
++    {
++        CoTaskMemFree( name );
++        return FAILED(r) ? r : E_FAIL;
++    }
++    name[marker] = 0;
++    *cf = RegisterClipboardFormatA( name );
++    CoTaskMemFree( name );
++    return S_OK;
++}
++
++static HRESULT STORAGE_ReadCompObjStrings( LPSTORAGE pstg, LPWSTR *user_type, LPWSTR *progid )
++{
++    unsigned char header[12];
++    IStream *stm;
++    CLIPFORMAT cf;
++    DWORD count;
++    CLSID clsid;
++    HRESULT r;
++
++    *user_type = NULL;
++    *progid = NULL;
++    r = IStorage_OpenStream( pstg, L"\1CompObj", NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, 0, &stm );
++    if (FAILED(r))
++        return r;
++    r = IStream_Read( stm, header, sizeof(header), &count );
++    if (SUCCEEDED(r) && count == sizeof(header))
++        r = ReadClassStm( stm, &clsid );
++    else
++        r = E_FAIL;
++    if (SUCCEEDED(r))
++        r = STREAM_ReadString( stm, user_type );
++    if (SUCCEEDED(r))
++        r = STREAM_ReadClipFormat( stm, &cf );
++    if (SUCCEEDED(r))
++        r = STREAM_ReadString( stm, progid );
++    IStream_Release( stm );
++    if (*user_type && !**user_type)
++    {
++        CoTaskMemFree( *user_type );
++        *user_type = NULL;
++    }
++    if (*progid && !**progid)
++    {
++        CoTaskMemFree( *progid );
++        *progid = NULL;
++    }
++    return r;
++}
++
+ static HRESULT STORAGE_WriteCompObj( LPSTORAGE pstg, CLSID *clsid,
+-    LPCWSTR lpszUserType, LPCWSTR szClipName, LPCWSTR szProgIDName )
++    LPCWSTR lpszUserType, CLIPFORMAT cf, LPCWSTR szProgIDName )
+ {
+     IStream *pstm;
+     HRESULT r = S_OK;
+@@ -9255,13 +9524,12 @@ static HRESULT STORAGE_WriteCompObj( LPSTORAGE pstg, CLSID *clsid,
+        { 0xF4, 0x39, 0xB2, 0x71, 0x00, 0x00, 0x00, 0x00,
+          0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+ 
+-    TRACE("%p %s %s %s %s\n", pstg, debugstr_guid(clsid),
+-           debugstr_w(lpszUserType), debugstr_w(szClipName),
+-           debugstr_w(szProgIDName));
++    TRACE("%p %s %s %x %s\n", pstg, debugstr_guid(clsid),
++           debugstr_w(lpszUserType), cf, debugstr_w(szProgIDName));
+ 
+     /*  Create a CompObj stream */
+     r = IStorage_CreateStream(pstg, L"\1CompObj",
+-        STGM_CREATE | STGM_WRITE  | STGM_SHARE_EXCLUSIVE, 0, 0, &pstm );
++        STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE, 0, 0, &pstm );
+     if( FAILED (r) )
+         return r;
+ 
+@@ -9274,7 +9542,7 @@ static HRESULT STORAGE_WriteCompObj( LPSTORAGE pstg, CLSID *clsid,
+     if( SUCCEEDED( r ) )
+         r = STREAM_WriteString( pstm, lpszUserType );
+     if( SUCCEEDED( r ) )
+-        r = STREAM_WriteString( pstm, szClipName );
++        r = STREAM_WriteClipFormat( pstm, cf );
+     if( SUCCEEDED( r ) )
+         r = STREAM_WriteString( pstm, szProgIDName );
+     if( SUCCEEDED( r ) )
+@@ -9291,23 +9559,14 @@ static HRESULT STORAGE_WriteCompObj( LPSTORAGE pstg, CLSID *clsid,
+ HRESULT WINAPI WriteFmtUserTypeStg(
+ 	  LPSTORAGE pstg, CLIPFORMAT cf, LPOLESTR lpszUserType)
+ {
++    LPWSTR old_user_type = NULL, old_progid = NULL, progid = NULL;
+     STATSTG stat;
+-    HRESULT r;
+-    WCHAR szwClipName[0x40];
+     CLSID clsid;
+-    LPWSTR wstrProgID = NULL;
+-    DWORD n;
++    HRESULT r;
+ 
+     TRACE("(%p,%x,%s)\n",pstg,cf,debugstr_w(lpszUserType));
+ 
+-    /* get the clipboard format name */
+-    if( cf )
+-    {
+-        n = GetClipboardFormatNameW(cf, szwClipName, ARRAY_SIZE(szwClipName));
+-        szwClipName[n]=0;
+-    }
+-
+-    TRACE("Clipboard name is %s\n", debugstr_w(szwClipName));
++    STORAGE_ReadCompObjStrings( pstg, &old_user_type, &old_progid );
+ 
+     r = IStorage_Stat(pstg, &stat, STATFLAG_NONAME);
+     if(SUCCEEDED(r))
+@@ -9315,14 +9574,15 @@ HRESULT WINAPI WriteFmtUserTypeStg(
+     else
+         clsid = CLSID_NULL;
+ 
+-    ProgIDFromCLSID(&clsid, &wstrProgID);
+-
+-    TRACE("progid is %s\n",debugstr_w(wstrProgID));
++    if (FAILED(ProgIDFromCLSID(&clsid, &progid)))
++        progid = NULL;
+ 
+-    r = STORAGE_WriteCompObj( pstg, &clsid, lpszUserType,
+-            cf ? szwClipName : NULL, wstrProgID );
++    r = STORAGE_WriteCompObj( pstg, &clsid, lpszUserType ? lpszUserType : old_user_type,
++            cf, progid ? progid : old_progid );
+ 
+-    CoTaskMemFree(wstrProgID);
++    CoTaskMemFree(progid);
++    CoTaskMemFree(old_progid);
++    CoTaskMemFree(old_user_type);
+ 
+     return r;
+ }
+@@ -9340,6 +9600,7 @@ HRESULT WINAPI ReadFmtUserTypeStg (LPSTORAGE pstg, CLIPFORMAT* pcf, LPOLESTR* lp
+     DWORD count;
+     LPWSTR szProgIDName = NULL, szCLSIDName = NULL, szOleTypeName = NULL;
+     CLSID clsid;
++    CLIPFORMAT cf = 0;
+ 
+     TRACE("(%p,%p,%p)\n", pstg, pcf, lplpszUserType);
+ 
+@@ -9362,7 +9623,7 @@ HRESULT WINAPI ReadFmtUserTypeStg (LPSTORAGE pstg, CLIPFORMAT* pcf, LPOLESTR* lp
+     if( FAILED( r ) )
+         goto end;
+ 
+-    r = STREAM_ReadString( stm, &szOleTypeName );
++    r = STREAM_ReadClipFormat( stm, &cf );
+     if( FAILED( r ) )
+         goto end;
+ 
+@@ -9376,7 +9637,7 @@ HRESULT WINAPI ReadFmtUserTypeStg (LPSTORAGE pstg, CLIPFORMAT* pcf, LPOLESTR* lp
+ 
+     /* ok, success... now we just need to store what we found */
+     if( pcf )
+-        *pcf = RegisterClipboardFormatW( szOleTypeName );
++        *pcf = cf;
+ 
+     if( lplpszUserType )
+     {
+--- a/dlls/ole32/storage32.h
++++ b/dlls/ole32/storage32.h
+@@ -65,6 +65,7 @@ static const ULONG OFFSET_PS_LEFTCHILD       = 0x00000044;
+ static const ULONG OFFSET_PS_RIGHTCHILD      = 0x00000048;
+ static const ULONG OFFSET_PS_DIRROOT	     = 0x0000004C;
+ static const ULONG OFFSET_PS_GUID            = 0x00000050;
++static const ULONG OFFSET_PS_STATEBITS       = 0x00000060;
+ static const ULONG OFFSET_PS_CTIMELOW        = 0x00000064;
+ static const ULONG OFFSET_PS_CTIMEHIGH       = 0x00000068;
+ static const ULONG OFFSET_PS_MTIMELOW        = 0x0000006C;
+@@ -151,6 +152,7 @@ struct DirEntry
+   DirRef         rightChild;
+   DirRef         dirRootEntry;
+   GUID           clsid;
++  DWORD          stateBits;
+   FILETIME       ctime;
+   FILETIME       mtime;
+   ULONG          startingBlock;
+@@ -188,6 +190,7 @@ struct StorageBaseImpl
+   IPropertySetStorage IPropertySetStorage_iface; /* interface for adding a properties stream */
+   IDirectWriterLock IDirectWriterLock_iface;
+   LONG ref;
++  LONG enumRef;
+ 
+   /*
+    * Stream tracking list

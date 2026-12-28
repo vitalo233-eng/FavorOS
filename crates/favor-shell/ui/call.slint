@@ -1,0 +1,272 @@
+// A call: over the whole screen and over the lock, or a small sign of it at the top.
+import { Theme, Icons } from "@favor";
+
+export enum CallStage { incoming, dialing, ringing, talking, held, over }
+
+component CallButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <length> size: 74px;
+    in property <color> tone: #FFFFFF1C;
+    in property <color> ink: #F8FAFC;
+    in property <bool> on;
+    // It calls for a finger.
+    in property <bool> beats;
+    callback clicked();
+    width: max(root.size, 88px);
+    height: root.size + 30px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    property <float> beat: root.beats && Theme.animations ? mod(animation-tick() / 1600ms, 1) : 0;
+    if root.beats && Theme.animations: Rectangle {
+        y: (root.size - self.height) / 2;
+        width: root.size * (1 + root.beat * 0.55);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.tone.with-alpha((1 - root.beat) * 0.35);
+    }
+    Rectangle {
+        y: (root.size - self.height) / 2;
+        width: root.size * (ta.pressed ? 0.92 : 1);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.on ? #F8FAFC : ta.has-hover ? root.tone.brighter(0.1) : root.tone;
+        animate width, background { duration: Theme.fast; easing: ease-out; }
+        Image { width: root.size * 0.42; height: self.width; source: root.icon; colorize: root.on ? #0F172A : root.ink; }
+    }
+    Text {
+        y: root.size + 9px;
+        width: parent.width + 24px;
+        text: root.label;
+        font-size: Theme.font-m;
+        color: #CBD5E1;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea { height: root.size; y: 0; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component ToneKey inherits Rectangle {
+    preferred-width: 62px;
+    in property <string> digit;
+    callback press();
+    height: 62px;
+    Rectangle {
+        width: 62px;
+        height: 62px;
+        border-radius: 31px;
+        background: ta.pressed ? #FFFFFF40 : #FFFFFF16;
+        animate background { duration: Theme.fast; }
+        Text { text: root.digit; font-size: Theme.font-xl; font-weight: 500; color: #F8FAFC; }
+    }
+    accessible-role: button;
+    accessible-label: root.digit;
+    accessible-action-default => { root.press(); }
+    ta := TouchArea { clicked => { root.press(); } }
+}
+
+export component CallScreen inherits Rectangle {
+    in property <CallStage> stage;
+    in property <string> name;
+    in property <string> line;
+    in property <string> letters;
+    in property <color> tone: #38BDF8;
+    in property <string> time;
+    in property <bool> muted;
+    in property <bool> speaker;
+    // There is a way to choose where the voice goes.
+    in property <bool> has-speaker;
+    in property <bool> can-mute;
+    in property <string> waiting;
+    in-out property <bool> keypad;
+    in-out property <string> tones;
+    in property <bool> mini;
+    in property <float> progress: 1;
+    callback answer();
+    callback hang-up();
+    callback mute();
+    callback louder();
+    callback tone-key(string);
+    callback hide();
+    callback show();
+    callback take-waiting();
+    callback refuse-waiting();
+
+    property <bool> asks: root.stage == CallStage.incoming;
+    property <bool> moves: Theme.animations && root.stage != CallStage.over && root.stage != CallStage.held;
+    property <string> words: root.stage == CallStage.incoming ? @tr("Incoming call")
+        : root.stage == CallStage.dialing ? @tr("Calling…")
+        : root.stage == CallStage.ringing ? @tr("Ringing…")
+        : root.stage == CallStage.held ? @tr("On hold")
+        : root.stage == CallStage.over ? @tr("Call ended") : root.time;
+
+    // The small sign
+    if root.mini: Rectangle {
+        border-radius: self.height / 2;
+        background: root.stage == CallStage.over ? #475569 : #16A34A;
+        opacity: root.progress;
+        accessible-role: button;
+        accessible-label: root.name + ", " + root.words;
+        accessible-action-default => { root.show(); }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 16px;
+            spacing: 8px;
+            alignment: center;
+            VerticalLayout { alignment: center; Image { width: Theme.icon-m; height: Theme.icon-m; source: Icons.call; colorize: #FFFFFF; } }
+            Text { max-width: root.width - 110px; text: root.name; font-size: Theme.font-m; font-weight: 600; color: #FFFFFF; vertical-alignment: center; overflow: elide; }
+            Text { text: root.words; font-size: Theme.font-m; color: #DCFCE7; vertical-alignment: center; }
+        }
+        TouchArea { mouse-cursor: pointer; clicked => { root.show(); } }
+    }
+
+    if !root.mini: whole := Rectangle {
+        opacity: root.progress;
+        clip: true;
+        background: @linear-gradient(180deg, root.tone.mix(#0B1220, 0.38) 0%, #0B1220 58%, #070B14 100%);
+        TouchArea { }
+
+        // Light that drifts behind the person.
+        for i in 3: Rectangle {
+            property <float> t: root.moves ? animation-tick() / (9s + i * 4s) * 360 : i * 120;
+            width: min(root.width, root.height) * 0.9;
+            height: self.width;
+            x: root.width / 2 - self.width / 2 + sin(self.t * 1deg + i * 2rad) * root.width * 0.28;
+            y: root.height * 0.24 - self.height / 2 + cos(self.t * 1.3deg + i * 1rad) * root.height * 0.08;
+            background: @radial-gradient(circle, root.tone.with-alpha(0.20) 0%, root.tone.with-alpha(0) 70%);
+        }
+
+        property <bool> low: root.height < 560px;
+        property <length> face: self.low ? 88px : 132px;
+        // A phone on its side: the person on one half, what can be done on the other.
+        property <length> person-w: self.low ? root.width / 2 : root.width;
+        property <length> hands-x: self.low ? root.width / 2 : 0px;
+        property <length> middle: self.low ? root.height * 0.3 : max(root.height * (root.keypad ? 0.17 : 0.27), root.waiting != "" ? 182px + self.face / 2 : 0px);
+        animate middle { duration: Theme.slow; easing: cubic-bezier(0.2, 0.8, 0.2, 1.0); }
+
+        if root.stage == CallStage.talking || root.stage == CallStage.held || root.stage == CallStage.dialing || root.stage == CallStage.ringing: Rectangle {
+            x: 18px;
+            y: 44px;
+            width: 48px;
+            height: 48px;
+            border-radius: 24px;
+            background: ht.pressed ? #FFFFFF30 : ht.has-hover ? #FFFFFF1C : transparent;
+            accessible-role: button;
+            accessible-label: @tr("Hide the call");
+            accessible-action-default => { root.hide(); }
+            Image { width: Theme.icon-xl; height: Theme.icon-xl; source: Icons.chevron-down; colorize: #E2E8F0; }
+            ht := TouchArea { mouse-cursor: pointer; clicked => { root.hide(); } }
+        }
+
+        // Rings run from the person while it rings.
+        for i in 3: Rectangle {
+            property <float> t: root.moves && root.stage != CallStage.talking ? mod(animation-tick() / 2400ms + i / 3, 1) : 0;
+            visible: self.t > 0;
+            width: whole.face * (1 + self.t * 1.1);
+            height: self.width;
+            x: (whole.person-w - self.width) / 2;
+            y: whole.middle - self.height / 2;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: root.tone.with-alpha((1 - self.t) * (1 - self.t) * 0.7);
+        }
+        Rectangle {
+            width: whole.face;
+            height: self.width;
+            x: (whole.person-w - self.width) / 2;
+            y: whole.middle - self.height / 2;
+            border-radius: self.width / 2;
+            background: @linear-gradient(160deg, root.tone.mix(#FFFFFF, 0.86) 0%, root.tone.mix(#0F172A, 0.72) 100%);
+            drop-shadow-blur: 34px;
+            drop-shadow-color: root.tone.with-alpha(0.5);
+            opacity: root.stage == CallStage.over ? 0.5 : 1;
+            animate opacity { duration: Theme.slow; }
+            if root.letters != "": Text { text: root.letters; font-size: whole.face * 0.38; font-weight: 700; color: #FFFFFF; }
+            if root.letters == "": Image { width: whole.face * 0.5; height: self.width; source: Icons.user; colorize: #FFFFFF; }
+        }
+        VerticalLayout {
+            x: 24px;
+            y: whole.middle + whole.face / 2 + 22px;
+            width: whole.person-w - 48px;
+            alignment: start;
+            spacing: 7px;
+            Text { text: root.name; font-size: whole.low ? Theme.font-xl : Theme.font-d; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; overflow: elide; }
+            if root.line != "" && !root.keypad: Text { text: root.line; font-size: Theme.font-m; color: #94A3B8; horizontal-alignment: center; overflow: elide; }
+            Text { text: root.keypad && root.tones != "" ? root.tones : root.words; font-size: Theme.font-l; font-weight: 500; color: root.stage == CallStage.talking ? #86EFAC : #CBD5E1; horizontal-alignment: center; overflow: elide; }
+        }
+
+        // Somebody else calls meanwhile.
+        if root.waiting != "": Rectangle {
+            x: whole.hands-x + (whole.person-w - self.width) / 2;
+            y: whole.low ? 16px : 100px;
+            width: min(whole.person-w - 32px, 420px);
+            height: 68px;
+            border-radius: 22px;
+            background: #1E293BF0;
+            border-width: 1px;
+            border-color: #FFFFFF24;
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 12px;
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: root.waiting; font-size: Theme.font-m; font-weight: 650; color: #F8FAFC; overflow: elide; }
+                    Text { text: @tr("Also calling you"); font-size: Theme.font-s; color: #94A3B8; overflow: elide; }
+                }
+                for yes in [false, true]: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 46px;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: yes ? #22C55E : #EF4444;
+                        accessible-role: button;
+                        accessible-label: yes ? @tr("Answer") : @tr("Decline");
+                        accessible-action-default => { if yes { root.take-waiting(); } else { root.refuse-waiting(); } }
+                        Image { width: Theme.icon-l; height: Theme.icon-l; source: yes ? Icons.call : Icons.call-end; colorize: #FFFFFF; }
+                        TouchArea { clicked => { if yes { root.take-waiting(); } else { root.refuse-waiting(); } } }
+                    }
+                }
+            }
+        }
+
+        if root.keypad && root.stage == CallStage.talking: VerticalLayout {
+            width: min(whole.person-w - 60px, 300px);
+            x: whole.hands-x + (whole.person-w - self.width) / 2;
+            y: whole.low ? (root.height - self.preferred-height) / 2 : root.height - 190px - self.preferred-height;
+            spacing: 10px;
+            for row in [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["*", "0", "#"]]: HorizontalLayout {
+                spacing: 10px;
+                for k in row: ToneKey { horizontal-stretch: 1; digit: k; press => { root.tones += k; root.tone-key(k); } }
+            }
+        }
+
+        // What can be done now
+        if !root.asks && !root.keypad && root.stage != CallStage.over: HorizontalLayout {
+            x: whole.hands-x;
+            y: whole.low ? root.height / 2 - 92px : root.height - 300px;
+            width: whole.person-w;
+            height: 104px;
+            alignment: center;
+            spacing: 14px;
+            if root.can-mute: CallButton { size: 64px; icon: root.muted ? Icons.microphone-off : Icons.microphone; label: @tr("Microphone"); on: root.muted; clicked => { root.mute(); } }
+            if root.stage == CallStage.talking: CallButton { size: 64px; icon: Icons.dialpad; label: @tr("Keypad"); clicked => { root.keypad = true; } }
+            if root.has-speaker: CallButton { size: 64px; icon: Icons.volume; label: @tr("Speaker"); on: root.speaker; clicked => { root.louder(); } }
+        }
+        if root.stage != CallStage.over: HorizontalLayout {
+            x: root.keypad ? 0px : whole.hands-x;
+            y: whole.low ? (root.asks ? root.height / 2 - 52px : root.keypad ? root.height - 122px : root.height / 2 + 32px) : root.height - 156px;
+            width: whole.person-w;
+            height: 110px;
+            alignment: center;
+            spacing: root.asks ? max(40px, min(140px, whole.person-w - 290px)) : 24px;
+            if root.keypad && !root.asks: CallButton { icon: Icons.chevron-down; label: @tr("Hide the keypad"); clicked => { root.keypad = false; } }
+            CallButton { icon: Icons.call-end; tone: #EF4444; label: root.asks ? @tr("Decline") : @tr("End"); clicked => { root.hang-up(); } }
+            if root.asks: CallButton { icon: Icons.call; tone: #22C55E; label: @tr("Answer"); beats: true; clicked => { root.answer(); } }
+        }
+    }
+}

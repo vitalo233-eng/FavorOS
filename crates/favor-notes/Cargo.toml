@@ -1,0 +1,29 @@
+[package]
+name = "favor-notes"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Notes: Markdown notes as files, quick note window, search, pin, undo"
+
+[lib]
+name = "favor_notes"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-notes"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software", "unstable-winit-030"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+libc.workspace = true
+favor-ui.workspace = true
+favor-config.workspace = true
+serde = { workspace = true }
+toml = { workspace = true }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

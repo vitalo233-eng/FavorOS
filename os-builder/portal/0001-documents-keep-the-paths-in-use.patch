@@ -1,0 +1,496 @@
+--- a/document-portal/document-portal-fuse.c
++++ b/document-portal/document-portal-fuse.c
+@@ -51,8 +51,11 @@
+ #if HAVE_SYS_EXTATTR_H
+ #include <sys/extattr.h>
+ #endif
++#include <sys/ioctl.h>
++#include <sys/statvfs.h>
+ #include <sys/time.h>
+ #include <sys/resource.h>
++#include <linux/fs.h>
+ 
+ #include "document-portal-fuse.h"
+ #include "document-store.h"
+@@ -129,6 +132,12 @@
+  * To work around this we regularly emit entry invalidation calls
+  * to the kernel, which will make it forget the inodes that are
+  * only pinned by the dcache.
++ *
++ * An invalidated entry is unhashed even while it is used, and then
++ * its path is gone: getcwd() fails with ENOENT in a process that works
++ * in the directory, and /proc/self/fd, exe and maps say "(deleted)"
++ * for an open file. So what was looked up is invalidated only when
++ * nobody has it open or works in it.
+  */
+ 
+ 
+@@ -190,6 +199,7 @@
+   guint64 doc_dir_device;
+   guint64 doc_dir_inode;
+   guint32 doc_flags;
++  XdpInode *link_inode; /* Not a reference, protected by domain_inodes */
+ 
+   /* Below is mutable, protected by mutex */
+   GMutex  tempfile_mutex;
+@@ -230,6 +240,8 @@
+   guint64 ino;
+   gint ref_count; /* atomic, includes one ref if kernel_ref_count != 0 */
+   gint kernel_ref_count; /* atomic */
++  gint open_count; /* atomic, open files and directories */
++  gboolean is_link; /* the folder of a document shown as a link, see caller_sees_folder() */
+ 
+   XdpDomain *domain;
+ 
+@@ -245,6 +257,7 @@
+ typedef struct {
+   int fd;
+   GList *link;
++  XdpInode *inode; /* Counted in its open_count */
+ } XdpFile;
+ 
+ 
+@@ -255,6 +268,8 @@
+ 
+   char *dirbuf;
+   gsize dirbuf_size;
++
++  XdpInode *inode; /* Counted in its open_count */
+ } XdpDir;
+ 
+ XdpInode *root_inode;
+@@ -266,12 +281,22 @@
+ } XdpInvalidateData;
+ 
+ typedef struct {
++  ino_t parent_ino;
++  guint64 ino;
++  gboolean seen; /* Waited for one round */
++  char name[0];
++} XdpIdleEntry;
++
++typedef struct {
+   gboolean use_splice;
+ } XdpFuseOptions;
+ 
+ static GList *invalidate_list;
+ G_LOCK_DEFINE (invalidate_list);
+ 
++static GHashTable *idle_entries; /* XdpIdleEntry set */
++G_LOCK_DEFINE (idle_entries);
++
+ static XdpInode *xdp_inode_ref (XdpInode *inode);
+ static void xdp_inode_unref (XdpInode *inode);
+ 
+@@ -282,12 +307,27 @@
+ 
+ G_DEFINE_AUTOPTR_CLEANUP_FUNC (XdpInode, xdp_inode_unref)
+ 
++static XdpInode *
++xdp_inode_opened (XdpInode *inode)
++{
++  g_atomic_int_inc (&inode->open_count);
++  return xdp_inode_ref (inode);
++}
++
++static void
++xdp_inode_closed (XdpInode *inode)
++{
++  g_atomic_int_add (&inode->open_count, -1);
++  xdp_inode_unref (inode);
++}
++
+ static int ensure_docdir_inode (XdpInode *parent,
+                                 int o_path_fd_in, /* Takes ownership */
+                                 struct fuse_entry_param *e,
+                                 XdpInode **inode_out);
+ 
+ static void queue_invalidate_dentry (XdpInode *parent, const char *name);
++static void queue_invalidate_idle_dentry (XdpInode *parent, const char *name, guint64 ino);
+ 
+ static gboolean
+ app_can_write_doc (PermissionDbEntry *entry, const char *app_id)
+@@ -895,7 +935,12 @@
+         g_hash_table_remove (domain->parent->inodes, domain->app_id);
+       else if (domain->type == XDP_DOMAIN_DOCUMENT)
+         {
+-          if (inode->physical)
++          if (inode->is_link)
++            {
++              if (domain->link_inode == inode)
++                domain->link_inode = NULL;
++            }
++          else if (inode->physical)
+             {
+               g_hash_table_remove (domain->inodes, inode->physical);
+             }
+@@ -1416,6 +1461,14 @@
+   buf->st_uid = my_uid;
+   buf->st_gid = my_gid;
+ 
++  if (inode->is_link)
++    {
++      buf->st_mode = S_IFLNK | 0777;
++      buf->st_size = strlen (inode->domain->doc_path);
++      buf->st_nlink = 1;
++      return;
++    }
++
+   switch (inode->domain->type)
+     {
+     case XDP_DOMAIN_ROOT:
+@@ -1834,6 +1887,178 @@
+   invalidate_list = g_list_append (invalidate_list, data);
+ }
+ 
++static guint
++idle_entry_hash (gconstpointer v)
++{
++  const XdpIdleEntry *entry = v;
++
++  return g_str_hash (entry->name) ^ (guint) entry->parent_ino;
++}
++
++static gboolean
++idle_entry_equal (gconstpointer v1, gconstpointer v2)
++{
++  const XdpIdleEntry *a = v1, *b = v2;
++
++  return a->parent_ino == b->parent_ino && strcmp (a->name, b->name) == 0;
++}
++
++/* The inodes of this filesystem that are the working directory of a process.
++ * Asks the kernel only for what it has: a real stat() would come back to us. */
++static GHashTable *
++collect_working_dirs (void)
++{
++  g_autoptr(GHashTable) inodes = g_hash_table_new_full (g_int64_hash, g_int64_equal, g_free, NULL);
++  g_autoptr(GDir) proc = NULL;
++  struct statx own, stx;
++  const char *pid;
++
++  if (statx (AT_FDCWD, xdp_fuse_get_mountpoint (), AT_STATX_DONT_SYNC, STATX_INO, &own) != 0)
++    return g_steal_pointer (&inodes);
++
++  proc = g_dir_open ("/proc", 0, NULL);
++  while (proc != NULL && (pid = g_dir_read_name (proc)) != NULL)
++    {
++      char path[64];
++
++      if (!g_ascii_isdigit (pid[0]))
++        continue;
++
++      g_snprintf (path, sizeof (path), "/proc/%s/cwd", pid);
++      if (statx (AT_FDCWD, path, AT_STATX_DONT_SYNC, STATX_INO, &stx) == 0 &&
++          stx.stx_dev_major == own.stx_dev_major &&
++          stx.stx_dev_minor == own.stx_dev_minor)
++        {
++          guint64 ino = stx.stx_ino;
++          g_hash_table_add (inodes, g_memdup2 (&ino, sizeof (ino)));
++        }
++    }
++
++  return g_steal_pointer (&inodes);
++}
++
++static gboolean
++is_open (guint64 ino)
++{
++  XdpInode *inode;
++
++  XDP_AUTOLOCK (all_inodes);
++  inode = g_hash_table_lookup (all_inodes, &ino);
++  return inode != NULL && g_atomic_int_get (&inode->open_count) > 0;
++}
++
++static gboolean
++invalidate_idle_cb (gpointer user_data)
++{
++  g_autoptr(GHashTable) working_dirs = collect_working_dirs ();
++  g_autoptr(GPtrArray) idle = g_ptr_array_new_with_free_func (g_free);
++  gboolean again;
++
++  {
++    XDP_AUTOLOCK (idle_entries);
++    GHashTableIter iter;
++    gpointer key;
++
++    g_hash_table_iter_init (&iter, idle_entries);
++    while (g_hash_table_iter_next (&iter, &key, NULL))
++      {
++        XdpIdleEntry *entry = key;
++
++        if (!entry->seen)
++          entry->seen = TRUE; /* Its user may be on the way to open it */
++        else if (!is_open (entry->ino) && !g_hash_table_contains (working_dirs, &entry->ino))
++          {
++            g_hash_table_iter_steal (&iter);
++            g_ptr_array_add (idle, entry);
++          }
++      }
++    again = g_hash_table_size (idle_entries) != 0;
++  }
++
++  XDP_AUTOLOCK (session);
++  for (guint i = 0; session != NULL && i < idle->len; i++)
++    {
++      XdpIdleEntry *entry = g_ptr_array_index (idle, i);
++      fuse_lowlevel_notify_inval_entry (session, entry->parent_ino, entry->name,
++                                        strlen (entry->name));
++    }
++
++  return again ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
++}
++
++/* The same as queue_invalidate_dentry(), but not before the inode it leads to
++ * is neither open nor a working directory.
++ */
++static void
++queue_invalidate_idle_dentry (XdpInode   *parent,
++                              const char *name,
++                              guint64     ino)
++{
++  XdpIdleEntry *entry = g_malloc0 (sizeof (XdpIdleEntry) + strlen (name) + 1);
++
++  entry->parent_ino = parent->ino;
++  entry->ino = ino;
++  strcpy (entry->name, name);
++
++  XDP_AUTOLOCK (idle_entries);
++
++  if (idle_entries == NULL)
++    idle_entries = g_hash_table_new_full (idle_entry_hash, idle_entry_equal, g_free, NULL);
++
++  if (g_hash_table_size (idle_entries) == 0)
++    g_timeout_add_seconds (1, invalidate_idle_cb, NULL);
++
++  g_hash_table_add (idle_entries, entry); /* Replaces the older one */
++}
++
++/* The caller has the folder of the document in its own file system, at the
++ * same path and with no less access: the sandbox was given the folder. Then it
++ * gets a link to it and works with the files directly; a game that looks at
++ * tens of thousands of files starts ten times faster than through here. */
++static gboolean
++caller_sees_folder (fuse_req_t  req,
++                    XdpInode   *parent,
++                    const char *name)
++{
++  XdpDomain *domain = parent->domain;
++  g_autofree char *path = NULL;
++  struct stat buf;
++  struct statvfs fs;
++
++  if (parent->physical != NULL || domain->app_id == NULL ||
++      !xdp_document_domain_is_dir (domain) || strcmp (name, domain->doc_file) != 0)
++    return FALSE;
++
++  path = g_strdup_printf ("/proc/%d/root%s", (int) fuse_req_ctx (req)->pid, domain->doc_path);
++  if (stat (path, &buf) != 0 || !S_ISDIR (buf.st_mode) ||
++      buf.st_dev != domain->doc_dir_device || buf.st_ino != domain->doc_dir_inode)
++    return FALSE;
++
++  return !xdp_document_domain_can_write (domain) ||
++         (statvfs (path, &fs) == 0 && (fs.f_flag & ST_RDONLY) == 0);
++}
++
++static XdpInode *
++ensure_link_inode (XdpInode *parent)
++{
++  XdpDomain *domain = parent->domain;
++  XdpInode *inode;
++
++  G_LOCK (domain_inodes);
++  if (domain->link_inode != NULL)
++    inode = xdp_inode_ref (domain->link_inode);
++  else
++    {
++      inode = xdp_inode_new (domain, NULL);
++      inode->is_link = TRUE;
++      inode->domain_root_inode = xdp_inode_ref (parent);
++      domain->link_inode = inode;
++    }
++  G_UNLOCK (domain_inodes);
++
++  return inode;
++}
++
+ static void
+ xdp_fuse_lookup (fuse_req_t  req,
+                  fuse_ino_t  parent_ino,
+@@ -1882,6 +2107,13 @@
+ 
+       prepare_reply_virtual_entry (inode, &e);
+     }
++  else if (caller_sees_folder (req, parent, name))
++    {
++      inode = ensure_link_inode (parent);
++      prepare_reply_virtual_entry (inode, &e);
++      /* Another caller may see less */
++      e.entry_timeout = 0.0;
++    }
+   else
+     {
+       g_assert (parent_domain->type == XDP_DOMAIN_DOCUMENT);
+@@ -1894,7 +2126,7 @@
+       if (res != 0)
+         return xdp_reply_err (op, req, -res);
+ 
+-      queue_invalidate_dentry (parent, name);
++      queue_invalidate_idle_dentry (parent, name, e.ino);
+     }
+ 
+   g_debug ("LOOKUP %" G_GINT64_MODIFIER "x:%s => %" G_GINT64_MODIFIER "x", parent_ino, name, e.ino);
+@@ -1904,10 +2136,12 @@
+ }
+ 
+ static XdpFile *
+-xdp_file_new (int fd)
++xdp_file_new (int       fd,
++              XdpInode *inode)
+ {
+   XdpFile *file = g_new0 (XdpFile, 1);
+   file->fd = fd;
++  file->inode = xdp_inode_opened (inode);
+ 
+   XDP_AUTOLOCK (open_files);
+   open_files = g_list_prepend (open_files, file);
+@@ -1925,6 +2159,7 @@
+   open_files = g_list_delete_link (open_files, link);
+ 
+   close (file->fd);
++  xdp_inode_closed (file->inode);
+   g_free (file);
+ }
+ 
+@@ -1980,7 +2215,7 @@
+   if (fd == -1)
+     return xdp_reply_err (op, req, errno);
+ 
+-  file = xdp_file_new (fd);
++  file = xdp_file_new (fd, inode);
+ 
+   fi->fh = (gsize)file;
+   if (fuse_reply_open (req, fi) == -ENOENT)
+@@ -2005,6 +2240,7 @@
+   g_autofd int fd = -1;
+   g_autofd int o_path_fd = -1;
+   g_autofree char *fd_path = NULL;
++  g_autoptr(XdpInode) inode = NULL;
+   XdpFile *file = NULL;
+   const char *op = "CREATE";
+ 
+@@ -2024,11 +2260,11 @@
+   if (o_path_fd < 0)
+     return xdp_reply_err (op, req, errno);
+ 
+-  res = ensure_docdir_inode (parent, g_steal_fd (&o_path_fd), &e, NULL); /* Takes ownership of o_path_fd */
++  res = ensure_docdir_inode (parent, g_steal_fd (&o_path_fd), &e, &inode); /* Takes ownership of o_path_fd */
+   if (res != 0)
+     return xdp_reply_err (op, req, -res);
+ 
+-  file = xdp_file_new (g_steal_fd (&fd)); /* Takes ownership of fd */
++  file = xdp_file_new (g_steal_fd (&fd), inode); /* Takes ownership of fd */
+ 
+   fi->fh = (gsize)file;
+   if (fuse_reply_create (req, &e, fi) == -ENOENT)
+@@ -2038,7 +2274,7 @@
+       abort_reply_entry (&e);
+     }
+ 
+-  queue_invalidate_dentry (parent, filename);
++  queue_invalidate_idle_dentry (parent, filename, xdp_inode_to_ino (inode));
+ }
+ 
+ static void
+@@ -2231,6 +2467,7 @@
+ {
+   if (d->dir)
+     closedir (d->dir);
++  g_clear_pointer (&d->inode, xdp_inode_closed);
+   g_free (d->dirbuf);
+   g_free (d);
+ }
+@@ -2418,8 +2655,18 @@
+         }
+     }
+ 
++  d->inode = xdp_inode_opened (inode);
+   fi->fh = (gsize)d;
+ 
++  /* The kernel may keep the listing of a real directory: it compares the
++   * mtime each time and asks again after a change. Programs that look for a
++   * name in any case (Wine) read the whole directory for every missing file. */
++  if (d->dir != NULL)
++    {
++      fi->cache_readdir = 1;
++      fi->keep_cache = 1;
++    }
++
+   if (fuse_reply_open (req, fi) == -ENOENT)
+     {
+       /* The opendir syscall was interrupted, so it must be cancelled */
+@@ -2519,6 +2766,42 @@
+     }
+ }
+ 
++/* Only the reading of the inode flags: from them programs learn whether the
++ * names in a directory differ by case (FS_CASEFOLD_FL). */
++static void
++xdp_fuse_ioctl (fuse_req_t             req,
++                fuse_ino_t             ino,
++                unsigned int           cmd,
++                void                  *arg,
++                struct fuse_file_info *fi,
++                unsigned int           ioctl_flags,
++                const void            *in_buf,
++                size_t                 in_bufsz,
++                size_t                 out_bufsz)
++{
++  g_autoptr(XdpInode) inode = xdp_inode_from_ino (ino);
++  g_autofd int fd = -1;
++  g_autofree char *path = NULL;
++  int flags = 0;
++  const char *op = "IOCTL";
++
++  g_debug ("IOCTL %" G_GINT64_MODIFIER "x 0x%x", ino, cmd);
++
++  if (cmd != (unsigned int) FS_IOC_GETFLAGS || inode->physical == NULL ||
++      out_bufsz < sizeof (flags))
++    return xdp_reply_err (op, req, ENOTTY);
++
++  path = fd_to_path (inode->physical->fd);
++  fd = open (path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
++  if (fd < 0)
++    return xdp_reply_err (op, req, errno);
++
++  if (ioctl (fd, FS_IOC_GETFLAGS, &flags) != 0)
++    return xdp_reply_err (op, req, errno);
++
++  fuse_reply_ioctl (req, 0, &flags, sizeof (flags));
++}
++
+ static void
+ xdp_fuse_releasedir (fuse_req_t             req,
+                      fuse_ino_t             ino,
+@@ -2929,6 +3212,12 @@
+ 
+   g_debug ("READLINK %" G_GINT64_MODIFIER "x", ino);
+ 
++  if (inode->is_link)
++    {
++      fuse_reply_readlink (req, inode->domain->doc_path);
++      return;
++    }
++
+   if (!xdp_document_inode_checks (op, req, inode,
+                                   CHECK_IS_DIRECTORY |
+                                   CHECK_IS_PHYSICAL))
+@@ -3461,6 +3750,7 @@
+  .forget       = xdp_fuse_forget,
+  .forget_multi = xdp_fuse_forget_multi,
+  .releasedir   = xdp_fuse_releasedir,
++ .ioctl        = xdp_fuse_ioctl,
+  .release      = xdp_fuse_release,
+  .opendir      = xdp_fuse_opendir,
+  .fsyncdir     = xdp_fuse_fsyncdir,

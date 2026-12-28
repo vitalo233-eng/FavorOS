@@ -1,0 +1,50 @@
+diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -520,6 +520,33 @@
+     return ret;
+ }
+ 
++/* Options some programs need to work, added however they are started: the launcher of EVE Online
++ * (Electron) stays a white window when its graphics run in a process of their own, and its
++ * installer and updater start it without favor-win. Returns a new command line or NULL. */
++static WCHAR *add_needed_options( const WCHAR *app_name, const WCHAR *cmd_line )
++{
++    static const struct { const WCHAR *exe, *option; } programs[] =
++    {
++        { L"eve-online.exe", L"--in-process-gpu" },
++    };
++    const WCHAR *name = app_name, *p;
++    WCHAR *ret;
++    SIZE_T len;
++
++    for (p = app_name; *p; p++) if (*p == '\\' || *p == '/') name = p + 1;
++    for (unsigned int i = 0; i < ARRAY_SIZE(programs); i++)
++    {
++        if (wcsicmp( name, programs[i].exe )) continue;
++        /* the program's own helper processes have a --type */
++        if (wcsstr( cmd_line, L"--type=" ) || wcsstr( cmd_line, programs[i].option )) return NULL;
++        len = lstrlenW( cmd_line ) + lstrlenW( programs[i].option ) + 2;
++        if (!(ret = RtlAllocateHeap( GetProcessHeap(), 0, len * sizeof(WCHAR) ))) return NULL;
++        swprintf( ret, len, L"%s %s", cmd_line, programs[i].option );
++        return ret;
++    }
++    return NULL;
++}
++
+ /**********************************************************************
+  *           CreateProcessInternalW   (kernelbase.@)
+  */
+@@ -560,6 +587,12 @@
+         app_name = name;
+     }
+ 
++    if ((p = add_needed_options( app_name, tidy_cmdline )))
++    {
++        if (tidy_cmdline != cmd_line) RtlFreeHeap( GetProcessHeap(), 0, tidy_cmdline );
++        tidy_cmdline = p;
++    }
++
+     /* Warn if unsupported features are used */
+ 
+     if (flags & (IDLE_PRIORITY_CLASS | HIGH_PRIORITY_CLASS | REALTIME_PRIORITY_CLASS |

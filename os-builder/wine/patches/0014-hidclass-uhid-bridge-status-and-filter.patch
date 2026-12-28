@@ -1,0 +1,55 @@
+From 7e8552834735212c88c420fd07be67e2de492549 Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Sat, 12 Dec 2026 14:27:34 +0200
+Subject: [PATCH] hidclass.sys: fix HIDP_STATUS_SUCCESS check and skip winehid
+ in uhid bridge
+
+---
+ dlls/hidclass.sys/bridge.c | 4 +++-
+ dlls/hidclass.sys/pnp.c    | 8 +++++---
+ 2 files changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/hidclass.sys/bridge.c b/dlls/hidclass.sys/bridge.c
+index d05292c..1277b1c 100644
+--- a/dlls/hidclass.sys/bridge.c
++++ b/dlls/hidclass.sys/bridge.c
+@@ -107,7 +107,9 @@ void uhid_bridge_start( DEVICE_OBJECT *device )
+     if (!fdo->bridge || !fdo->report_desc) return;
+     if (!init_done)
+     {
+-        init_ok = !__wine_init_unix_call();
++        status = __wine_init_unix_call();
++        init_ok = !status;
++        if (!init_ok) WARN( "hidclass unixlib init failed, status %#lx\n", status );
+         init_done = TRUE;
+     }
+     if (!init_ok) return;
+diff --git a/dlls/hidclass.sys/pnp.c b/dlls/hidclass.sys/pnp.c
+index c981e61..b6f91fa 100644
+--- a/dlls/hidclass.sys/pnp.c
++++ b/dlls/hidclass.sys/pnp.c
+@@ -143,8 +143,10 @@ static NTSTATUS WINAPI driver_add_device(DRIVER_OBJECT *driver, DEVICE_OBJECT *b
+     is_xinput_class = !wcsncmp(device_id, L"WINEXINPUT\\", 7) && wcsstr(device_id, L"&XI_") != NULL;
+     if (is_xinput_class) fdo->base.class_guid = &GUID_DEVINTERFACE_WINEXINPUT;
+     else fdo->base.class_guid = &GUID_DEVINTERFACE_HID;
+-    /* FavorOS: USB devices in Windows mode come from wineusb.sys ("USB\..."), not winebus.sys */
+-    fdo->bridge = !wcsncmp( device_id, L"USB\\", 4 );
++    /* FavorOS: bridge HID devices driven by a real Windows minidriver (not winehid.sys on
++     * winebus.sys, which mirrors Linux evdev/hidraw into Wine and also uses USB\... IDs). */
++    fdo->bridge = !wcsncmp( device_id, L"USB\\", 4 ) &&
++                  !(driver->DriverName.Buffer && !wcsicmp( driver->DriverName.Buffer, L"\\Driver\\winehid" ));
+ 
+     status = minidriver->AddDevice( minidriver->minidriver.DriverObject, device );
+     if (status != STATUS_SUCCESS)
+@@ -180,7 +182,7 @@ static NTSTATUS get_hid_device_desc( minidriver *minidriver, DEVICE_OBJECT *devi
+                      descriptor.DescriptorList[i].wReportLength, &io );
+     if (!io.Status) io.Status = HidP_GetCollectionDescription( report_desc, descriptor.DescriptorList[i].wReportLength,
+                                                                PagedPool, desc );
+-    if (!io.Status)
++    if (!io.Status || io.Status == HIDP_STATUS_SUCCESS)
+     {
+         struct func_device *fdo = fdo_from_DEVICE_OBJECT( device );
+         free( fdo->report_desc );
+-- 
+2.55.0
+

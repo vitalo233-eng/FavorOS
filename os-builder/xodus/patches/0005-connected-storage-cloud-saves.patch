@@ -1,0 +1,1110 @@
+From: FavorOS
+Subject: xodus-service: Xbox Live Connected Storage cloud saves
+
+SAVE_SYNC_REQUEST (27) reconciles a game's local save root with
+titlestorage.xboxlive.com for Windows.Gaming.XboxLive.Storage in Wine:
+op=sync downloads containers changed only in the cloud, uploads containers
+changed only locally and reports containers changed on both sides as a
+conflict; op=resolve applies the user's choice (cloud or local, the losing
+local copy is kept as .backup-*); op=upload pushes local changes in the
+background. Uploads take the SCID lock, put new atoms (blocks for blobs over
+4 MiB), commit the container manifest and release the lock. Requests use a
+device+user XSTS token without the Xbox app title claim and x-xbl-pfn.
+
+diff -ruN a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock	2026-12-14 23:48:54.946674303 +0200
++++ b/Cargo.lock	2026-12-14 23:48:54.948674304 +0200
+@@ -7349,15 +7349,19 @@
+ name = "xodus-service"
+ version = "0.1.0"
+ dependencies = [
++ "base64 0.23.1",
+  "chrono",
+  "console-subscriber",
+  "quick-xml 0.42.0",
+  "reqwest 0.13.5",
++ "serde",
+  "serde_json",
++ "sha2 0.11.1",
+  "tokio",
+  "tokio-util",
+  "tracing",
+  "tracing-subscriber",
++ "url",
+  "xodus",
+ ]
+ 
+diff -ruN a/crates/xodus/proto/xodus/common.proto b/crates/xodus/proto/xodus/common.proto
+--- a/crates/xodus/proto/xodus/common.proto	2026-12-14 23:48:55.024674356 +0200
++++ b/crates/xodus/proto/xodus/common.proto	2026-12-14 23:48:55.026674357 +0200
+@@ -30,4 +30,6 @@
+     GAME_LAUNCH_RESPONSE=24;
+     STORE_PRODUCT_QUERY_REQUEST=25;
+     STORE_PRODUCT_QUERY_RESPONSE=26;
++    SAVE_SYNC_REQUEST=27;
++    SAVE_SYNC_RESPONSE=28;
+ }
+diff -ruN a/crates/xodus/src/auth.rs b/crates/xodus/src/auth.rs
+--- a/crates/xodus/src/auth.rs	2026-12-14 23:48:55.013674348 +0200
++++ b/crates/xodus/src/auth.rs	2026-12-14 23:48:55.015674350 +0200
+@@ -384,6 +384,30 @@
+         Ok(tok)
+     }
+ 
++    /// Device+user XSTS without the Xbox app's title claim. Connected Storage
++    /// rejects tokens that carry a title other than the game's (code 2019); the
++    /// game is identified by the x-xbl-pfn header instead.
++    pub async fn get_xsts_device_user(
++        &mut self,
++        relying_party: &str,
++        force: bool,
++    ) -> Result<XTokenResponse<XSTSDisplayClaims>, xal::Error> {
++        let key = format!("device+user:{relying_party}");
++        let now = chrono::Utc::now() + chrono::Duration::minutes(2);
++        if !force
++            && let Some(cached) = self.xsts_cache.get(&key)
++            && cached.not_after > now
++        {
++            return Ok(cached.clone());
++        }
++        let tok = self
++            .auth
++            .get_xsts_token(Some(&self.device_token), None, Some(&self.user_token), relying_party)
++            .await?;
++        self.xsts_cache.insert(key, tok.clone());
++        Ok(tok)
++    }
++
+     pub async fn sign_http(
+         &mut self,
+         method: &str,
+diff -ruN a/crates/xodus-service/Cargo.toml b/crates/xodus-service/Cargo.toml
+--- a/crates/xodus-service/Cargo.toml	2026-12-14 23:48:54.957674311 +0200
++++ b/crates/xodus-service/Cargo.toml	2026-12-14 23:48:54.959674312 +0200
+@@ -15,6 +15,10 @@
+ quick-xml = { version = "0.42.0", features = ["serialize", "overlapped-lists"] }
+ tokio-util = "0.7.20"
+ serde_json = "1.0.154"
++serde = { version = "1.0.229", features = ["derive"] }
++sha2 = "0.11.1"
++base64 = { workspace = true }
++url = "2.5.9"
+ 
+ [features]
+ tokio_console = ["dep:console-subscriber"]
+diff -ruN a/crates/xodus-service/src/connection/mod.rs b/crates/xodus-service/src/connection/mod.rs
+--- a/crates/xodus-service/src/connection/mod.rs	2026-12-14 23:48:54.980674326 +0200
++++ b/crates/xodus-service/src/connection/mod.rs	2026-12-14 23:48:54.982674328 +0200
+@@ -1,6 +1,7 @@
+ pub mod games;
+ pub mod proto;
+ pub mod router;
++pub mod saves;
+ pub mod xbl;
+ pub mod xml;
+ 
+diff -ruN a/crates/xodus-service/src/connection/saves.rs b/crates/xodus-service/src/connection/saves.rs
+--- a/crates/xodus-service/src/connection/saves.rs	1970-01-01 03:00:00.000000000 +0300
++++ b/crates/xodus-service/src/connection/saves.rs	2026-12-14 23:48:55.034674363 +0200
+@@ -0,0 +1,940 @@
++//! Xbox Live Connected Storage (cloud saves) for Windows.Gaming.XboxLive.Storage.
++//!
++//! Wine keeps the game's containers as plain files under a per-user, per-SCID root:
++//! `<root>/<container>/<blob>` (names percent-encoded, see [`encode_name`]), with an
++//! optional `<root>/<container>/.displayname`. This module reconciles that root with
++//! titlestorage.xboxlive.com the way Gaming Services does on Windows:
++//!
++//! * `sync` (when the game opens its GameSaveProvider): containers changed only in the
++//!   cloud are downloaded, containers changed only here are uploaded, and containers
++//!   changed on both sides since the last sync are reported as a conflict without
++//!   touching either copy.
++//! * `resolve`: the user picked the cloud or the local copy of the conflicting saves.
++//! * `upload` (after SubmitUpdatesAsync / DeleteContainerAsync): local changes are
++//!   uploaded in the background under the SCID lock.
++//!
++//! Uploads follow the Connected Storage protocol: PUT `/lock`, PUT new atoms
++//! (`<GUID>,binary`; blobs over 4 MiB in blocks), PUT the container manifest
++//! (`<name>,savedgame` with `{"atoms":{blob: atom}}`), DELETE `/lock?newSavesUploaded=...`.
++//! Atoms are never overwritten: changed blobs get a new atom, unchanged ones keep theirs.
++//! The last synced state is kept in `<root>/.favor-cloud.json`.
++
++use std::collections::BTreeMap;
++use std::path::{Path, PathBuf};
++use std::sync::Arc;
++use std::time::{Duration, SystemTime, UNIX_EPOCH};
++
++use base64::Engine;
++use serde::{Deserialize, Serialize};
++use sha2::{Digest, Sha256};
++
++use crate::simple_context::SimpleContext;
++
++type Error = Box<dyn std::error::Error + Send + Sync>;
++
++const BASE: &str = "https://titlestorage.xboxlive.com/connectedstorage";
++const CONTRACT: &str = "107";
++const STATE_FILE: &str = ".favor-cloud.json";
++const SINGLE_PUT_MAX: usize = 4 * 1024 * 1024;
++const BLOCK_SIZE: usize = 4 * 1024 * 1024;
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase", default)]
++pub struct SaveSyncRequest {
++    /// sync | resolve | upload
++    pub op: String,
++    pub scid: String,
++    pub pfn: String,
++    /// Unix path of the local root for this user and SCID
++    pub root: String,
++    /// for resolve: cloud | local
++    pub choice: String,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct SaveSyncResponse {
++    /// ok | conflict | offline | error | queued
++    pub status: String,
++    /// FILETIME (100 ns since 1601) of the newest local save in conflict
++    pub local_time: i64,
++    /// FILETIME of the newest cloud save in conflict
++    pub cloud_time: i64,
++    /// Containers changed by this sync, one per line
++    pub changed: String,
++    pub message: String,
++}
++
++#[derive(Serialize, Deserialize, Default, Clone)]
++struct SyncedBlob {
++    atom: String,
++    sha: String,
++}
++
++#[derive(Serialize, Deserialize, Default, Clone)]
++struct SyncedContainer {
++    /// clientFileTime exactly as the container list returned it
++    cloud_time: String,
++    display_name: String,
++    blobs: BTreeMap<String, SyncedBlob>,
++}
++
++#[derive(Serialize, Deserialize, Default)]
++struct SyncState {
++    containers: BTreeMap<String, SyncedContainer>,
++}
++
++#[derive(Clone)]
++struct CloudContainer {
++    file_name: String,
++    display_name: String,
++    client_time: String,
++}
++
++struct LocalContainer {
++    display_name: String,
++    /// blob name -> (sha256 hex, file path)
++    blobs: BTreeMap<String, (String, PathBuf)>,
++    newest: SystemTime,
++}
++
++#[derive(PartialEq, Clone, Copy, Debug)]
++enum Action {
++    None,
++    Download,
++    Upload,
++    DeleteLocal,
++    DeleteCloud,
++    Conflict,
++    /// first sync with both copies present: compare contents
++    Compare,
++}
++
++/// Name encoding shared with Wine: [A-Za-z0-9_-] and non-leading '.' are kept,
++/// every other UTF-8 byte becomes %XX.
++pub fn encode_name(name: &str) -> String {
++    let mut out = String::new();
++    for (i, b) in name.bytes().enumerate() {
++        let keep = b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || (b == b'.' && i > 0);
++        if keep {
++            out.push(b as char);
++        } else {
++            out.push_str(&format!("%{b:02X}"));
++        }
++    }
++    out
++}
++
++pub fn decode_name(enc: &str) -> Option<String> {
++    let bytes = enc.as_bytes();
++    let mut out = Vec::with_capacity(bytes.len());
++    let mut i = 0;
++    while i < bytes.len() {
++        if bytes[i] == b'%' {
++            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
++            out.push(u8::from_str_radix(hex, 16).ok()?);
++            i += 3;
++        } else {
++            out.push(bytes[i]);
++            i += 1;
++        }
++    }
++    String::from_utf8(out).ok()
++}
++
++fn url_component(s: &str) -> String {
++    url::form_urlencoded::byte_serialize(s.as_bytes())
++        .collect::<String>()
++        .replace('+', "%20")
++}
++
++fn path_component(s: &str) -> String {
++    let mut out = String::new();
++    for b in s.bytes() {
++        if b.is_ascii_alphanumeric() || b"-._~,".contains(&b) {
++            out.push(b as char);
++        } else {
++            out.push_str(&format!("%{b:02X}"));
++        }
++    }
++    out
++}
++
++fn sha_hex(data: &[u8]) -> String {
++    Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
++}
++
++fn new_atom_id() -> String {
++    use std::hash::{BuildHasher, Hasher};
++    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    let mut h = Sha256::new();
++    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
++    h.update(now.as_nanos().to_le_bytes());
++    h.update(std::process::id().to_le_bytes());
++    h.update(COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_le_bytes());
++    let mut rs = std::collections::hash_map::RandomState::new().build_hasher();
++    rs.write_u64(now.as_secs());
++    h.update(rs.finish().to_le_bytes());
++    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
++        use std::io::Read;
++        let mut r = [0u8; 16];
++        if f.read_exact(&mut r).is_ok() {
++            h.update(r);
++        }
++    }
++    let d = h.finalize();
++    let mut b = [0u8; 16];
++    b.copy_from_slice(&d[..16]);
++    b[6] = (b[6] & 0x0f) | 0x40;
++    b[8] = (b[8] & 0x3f) | 0x80;
++    format!(
++        "{:02X}{:02X}{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X},binary",
++        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
++    )
++}
++
++fn system_to_filetime(t: SystemTime) -> i64 {
++    let d = t.duration_since(UNIX_EPOCH).unwrap_or_default();
++    (d.as_secs() as i64 + 11_644_473_600) * 10_000_000 + (d.subsec_nanos() / 100) as i64
++}
++
++fn parse_cloud_time(s: &str) -> Option<SystemTime> {
++    let dt = chrono::DateTime::parse_from_rfc3339(s)
++        .map(|d| d.with_timezone(&chrono::Utc))
++        .or_else(|_| {
++            chrono::NaiveDateTime::parse_from_str(s.trim_end_matches('Z'), "%Y-%m-%dT%H:%M:%S%.f")
++                .map(|n| n.and_utc())
++        })
++        .ok()?;
++    let nanos = dt.timestamp_nanos_opt()?;
++    if nanos < 0 {
++        return None;
++    }
++    Some(UNIX_EPOCH + Duration::from_nanos(nanos as u64))
++}
++
++fn iso_time(t: SystemTime) -> String {
++    let dt: chrono::DateTime<chrono::Utc> = t.into();
++    dt.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
++}
++
++// ---------------------------------------------------------------- local side
++
++fn load_state(root: &Path) -> SyncState {
++    std::fs::read(root.join(STATE_FILE))
++        .ok()
++        .and_then(|d| serde_json::from_slice(&d).ok())
++        .unwrap_or_default()
++}
++
++fn save_state(root: &Path, state: &SyncState) -> Result<(), Error> {
++    let tmp = root.join(format!("{STATE_FILE}~tmp"));
++    std::fs::write(&tmp, serde_json::to_vec_pretty(state)?)?;
++    std::fs::rename(tmp, root.join(STATE_FILE))?;
++    Ok(())
++}
++
++fn scan_local(root: &Path) -> Result<BTreeMap<String, LocalContainer>, Error> {
++    let mut out = BTreeMap::new();
++    let Ok(rd) = std::fs::read_dir(root) else {
++        return Ok(out);
++    };
++    for entry in rd.flatten() {
++        let fname = entry.file_name().to_string_lossy().into_owned();
++        if fname.starts_with('.') || fname.starts_with('~') || !entry.path().is_dir() {
++            continue;
++        }
++        let Some(name) = decode_name(&fname) else { continue };
++        let dir = entry.path();
++        let mut blobs = BTreeMap::new();
++        let mut newest = entry.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
++        let mut display_name = name.clone();
++        for f in std::fs::read_dir(&dir)?.flatten() {
++            let bname = f.file_name().to_string_lossy().into_owned();
++            if bname == ".displayname" {
++                if let Ok(s) = std::fs::read_to_string(f.path()) {
++                    if !s.is_empty() {
++                        display_name = s;
++                    }
++                }
++                continue;
++            }
++            if bname.starts_with('.') || bname.starts_with('~') || !f.path().is_file() {
++                continue;
++            }
++            let Some(blob) = decode_name(&bname) else { continue };
++            let data = std::fs::read(f.path())?;
++            if let Ok(m) = f.metadata().and_then(|m| m.modified()) {
++                newest = newest.max(m);
++            }
++            blobs.insert(blob, (sha_hex(&data), f.path()));
++        }
++        out.insert(name, LocalContainer { display_name, blobs, newest });
++    }
++    Ok(out)
++}
++
++fn local_matches(local: &LocalContainer, synced: &SyncedContainer) -> bool {
++    local.blobs.len() == synced.blobs.len()
++        && local
++            .blobs
++            .iter()
++            .all(|(k, (sha, _))| synced.blobs.get(k).map(|s| &s.sha == sha).unwrap_or(false))
++}
++
++// ---------------------------------------------------------------- cloud side
++
++struct Cloud<'a> {
++    ctx: &'a SimpleContext,
++    base: String,
++    pfn: String,
++}
++
++struct Reply {
++    status: u16,
++    body: Vec<u8>,
++}
++
++impl<'a> Cloud<'a> {
++    async fn send(
++        &self,
++        method: reqwest::Method,
++        url: &str,
++        body: Option<(Vec<u8>, &str)>,
++        extra: &[(&str, &str)],
++    ) -> Result<Reply, Error> {
++        let mut force = false;
++        loop {
++            let body_bytes = body.as_ref().map(|(b, _)| b.as_slice()).unwrap_or(&[]);
++            let (auth, sig) =
++                super::xbl::storage_token(self.ctx, method.as_str(), url, body_bytes, force).await?;
++            let mut rb = self
++                .ctx
++                .client
++                .request(method.clone(), url)
++                .header("Authorization", auth)
++                .header("x-xbl-contract-version", CONTRACT)
++                .header("Accept", "application/json, */*")
++                .header("Accept-Language", "en-US");
++            if !self.pfn.is_empty() {
++                rb = rb.header("x-xbl-pfn", &self.pfn);
++            }
++            if !sig.is_empty() {
++                rb = rb.header("Signature", sig);
++            }
++            for (k, v) in extra {
++                rb = rb.header(*k, *v);
++            }
++            if let Some((b, ct)) = &body {
++                rb = rb.header("Content-Type", *ct).body(b.clone());
++            } else if method == reqwest::Method::PUT || method == reqwest::Method::POST {
++                rb = rb.header("Content-Length", "0");
++            }
++            let resp = rb.send().await?;
++            let status = resp.status().as_u16();
++            let body = resp.bytes().await?.to_vec();
++            if status == 401 && !force {
++                force = true;
++                continue;
++            }
++            if status >= 400 {
++                tracing::debug!(
++                    "{method} {url} -> {status} {}",
++                    String::from_utf8_lossy(&body[..body.len().min(300)])
++                );
++            }
++            return Ok(Reply { status, body });
++        }
++    }
++
++    async fn list(&self) -> Result<BTreeMap<String, CloudContainer>, Error> {
++        let mut out = BTreeMap::new();
++        let mut token: Option<String> = None;
++        loop {
++            let url = match &token {
++                Some(t) => format!("{}?continuationToken={}", self.base, url_component(t)),
++                None => self.base.clone(),
++            };
++            let r = self.send(reqwest::Method::GET, &url, None, &[]).await?;
++            if r.status == 404 && token.is_none() {
++                return Ok(out);
++            }
++            if r.status != 200 {
++                return Err(format!("container list: HTTP {}", r.status).into());
++            }
++            let v: serde_json::Value = serde_json::from_slice(&r.body)?;
++            for b in v["blobs"].as_array().cloned().unwrap_or_default() {
++                let Some(file_name) = b["fileName"].as_str() else { continue };
++                let Some((name, kind)) = file_name.rsplit_once(',') else { continue };
++                if !kind.eq_ignore_ascii_case("savedgame") {
++                    continue;
++                }
++                out.insert(
++                    name.to_owned(),
++                    CloudContainer {
++                        file_name: file_name.to_owned(),
++                        display_name: b["displayName"].as_str().unwrap_or(name).to_owned(),
++                        client_time: b["clientFileTime"].as_str().unwrap_or_default().to_owned(),
++                    },
++                );
++            }
++            token = v["pagingInfo"]["continuationToken"]
++                .as_str()
++                .filter(|s| !s.is_empty())
++                .map(str::to_owned);
++            if token.is_none() {
++                return Ok(out);
++            }
++        }
++    }
++
++    async fn manifest(&self, c: &CloudContainer) -> Result<BTreeMap<String, String>, Error> {
++        let url = format!("{}/{}", self.base, path_component(&c.file_name));
++        let r = self.send(reqwest::Method::GET, &url, None, &[]).await?;
++        if r.status != 200 {
++            return Err(format!("container {}: HTTP {}", c.file_name, r.status).into());
++        }
++        let v: serde_json::Value = serde_json::from_slice(&r.body)?;
++        let mut out = BTreeMap::new();
++        if let Some(atoms) = v["atoms"].as_object() {
++            for (k, a) in atoms {
++                if let Some(a) = a.as_str() {
++                    out.insert(k.clone(), a.to_owned());
++                }
++            }
++        }
++        Ok(out)
++    }
++
++    async fn atom(&self, atom: &str) -> Result<Vec<u8>, Error> {
++        let url = format!("{}/{}", self.base, path_component(atom));
++        let r = self.send(reqwest::Method::GET, &url, None, &[]).await?;
++        if r.status != 200 {
++            return Err(format!("atom {atom}: HTTP {}", r.status).into());
++        }
++        Ok(r.body)
++    }
++
++    async fn lock(&self) -> Result<(), Error> {
++        let host = std::fs::read_to_string("/etc/hostname")
++            .map(|s| s.trim().to_owned())
++            .ok()
++            .filter(|s| !s.is_empty())
++            .unwrap_or_else(|| "FavorOS".to_owned());
++        let url = format!("{}/lock?friendlyName={}", self.base, url_component(&host));
++        let r = self
++            .send(
++                reqwest::Method::PUT,
++                &url,
++                None,
++                &[("x-xbl-lock-ver", "1")],
++            )
++            .await?;
++        if r.status == 200 || r.status == 201 {
++            return Ok(());
++        }
++        Err(format!(
++            "lock: HTTP {} {}",
++            r.status,
++            String::from_utf8_lossy(&r.body[..r.body.len().min(200)])
++        )
++        .into())
++    }
++
++    async fn unlock(&self, uploaded: bool) {
++        let url = format!("{}/lock?newSavesUploaded={uploaded}", self.base);
++        match self.send(reqwest::Method::DELETE, &url, None, &[]).await {
++            Ok(r) if r.status < 300 => {}
++            Ok(r) => tracing::warn!("cloud save unlock: HTTP {}", r.status),
++            Err(err) => tracing::warn!("cloud save unlock failed: {err}"),
++        }
++    }
++
++    async fn put_atom(&self, data: &[u8]) -> Result<String, Error> {
++        let atom = new_atom_id();
++        if data.len() <= SINGLE_PUT_MAX {
++            let url = format!("{}/{}", self.base, path_component(&atom));
++            let r = self
++                .send(
++                    reqwest::Method::PUT,
++                    &url,
++                    Some((data.to_vec(), "application/octet-stream")),
++                    &[],
++                )
++                .await?;
++            if !(200..300).contains(&r.status) {
++                return Err(format!("atom upload: HTTP {}", r.status).into());
++            }
++            return Ok(atom);
++        }
++        // Large blob: reserve an upload URL, put 4 MiB blocks, commit the block list.
++        let guid = atom.trim_end_matches(",binary");
++        let url = format!("{}/atoms/{guid}", self.base);
++        let body = serde_json::to_vec(&serde_json::json!({ "size": data.len() }))?;
++        let r = self
++            .send(reqwest::Method::POST, &url, Some((body, "application/json")), &[])
++            .await?;
++        if r.status != 200 {
++            return Err(format!("large atom init: HTTP {}", r.status).into());
++        }
++        let v: serde_json::Value = serde_json::from_slice(&r.body)?;
++        let blob_uri = v["blobUri"].as_str().ok_or("no blobUri")?.to_owned();
++        let mut ids = Vec::new();
++        for (i, chunk) in data.chunks(BLOCK_SIZE).enumerate() {
++            let id = base64::prelude::BASE64_STANDARD.encode(format!("{i:08}"));
++            let sep = if blob_uri.contains('?') { '&' } else { '?' };
++            let url = format!("{blob_uri}{sep}comp=block&blockid={}", url_component(&id));
++            let resp = self
++                .ctx
++                .client
++                .put(&url)
++                .header("x-ms-version", "2015-04-05")
++                .header("x-ms-blob-type", "BlockBlob")
++                .body(chunk.to_vec())
++                .send()
++                .await?;
++            if !resp.status().is_success() {
++                return Err(format!("block {i}: HTTP {}", resp.status()).into());
++            }
++            ids.push(id);
++        }
++        let url = format!("{}/atoms/{guid}?commit=true", self.base);
++        let body = serde_json::to_vec(&serde_json::json!({ "blockIds": ids, "size": data.len() }))?;
++        let r = self
++            .send(reqwest::Method::POST, &url, Some((body, "application/json")), &[])
++            .await?;
++        if !(200..300).contains(&r.status) {
++            return Err(format!("large atom commit: HTTP {}", r.status).into());
++        }
++        Ok(atom)
++    }
++
++    async fn put_container(
++        &self,
++        name: &str,
++        display_name: &str,
++        time: SystemTime,
++        atoms: &BTreeMap<String, String>,
++    ) -> Result<(), Error> {
++        let url = format!(
++            "{}/{}?clientFileTime={}&displayName={}",
++            self.base,
++            path_component(&format!("{name},savedgame")),
++            url_component(&iso_time(time)),
++            url_component(display_name)
++        );
++        let body = serde_json::to_vec(&serde_json::json!({ "atoms": atoms }))?;
++        let r = self
++            .send(reqwest::Method::PUT, &url, Some((body, "application/json")), &[])
++            .await?;
++        if !(200..300).contains(&r.status) {
++            return Err(format!("container {name} commit: HTTP {}", r.status).into());
++        }
++        Ok(())
++    }
++
++    async fn delete_container(&self, name: &str) -> Result<(), Error> {
++        let url = format!("{}/{}", self.base, path_component(&format!("{name},savedgame")));
++        let r = self.send(reqwest::Method::DELETE, &url, None, &[]).await?;
++        if r.status < 300 || r.status == 404 {
++            return Ok(());
++        }
++        Err(format!("container {name} delete: HTTP {}", r.status).into())
++    }
++}
++
++// ---------------------------------------------------------------- reconcile
++
++struct Plan {
++    actions: BTreeMap<String, Action>,
++    local: BTreeMap<String, LocalContainer>,
++    cloud: BTreeMap<String, CloudContainer>,
++}
++
++fn plan(state: &SyncState, local: BTreeMap<String, LocalContainer>, cloud: BTreeMap<String, CloudContainer>) -> Plan {
++    let mut names: Vec<String> = local.keys().cloned().collect();
++    names.extend(cloud.keys().cloned());
++    names.extend(state.containers.keys().cloned());
++    names.sort();
++    names.dedup();
++    let mut actions = BTreeMap::new();
++    for name in names {
++        let s = state.containers.get(&name);
++        let l = local.get(&name);
++        let c = cloud.get(&name);
++        let local_changed = match (l, s) {
++            (Some(l), Some(s)) => !local_matches(l, s),
++            (Some(_), None) => true,
++            (None, Some(_)) => true,
++            (None, None) => false,
++        };
++        let cloud_changed = match (c, s) {
++            (Some(c), Some(s)) => c.client_time != s.cloud_time,
++            (Some(_), None) => true,
++            (None, Some(_)) => true,
++            (None, None) => false,
++        };
++        let action = match (local_changed, cloud_changed) {
++            (false, false) => Action::None,
++            (false, true) => {
++                if c.is_some() { Action::Download } else { Action::DeleteLocal }
++            }
++            (true, false) => {
++                if l.is_some() { Action::Upload } else { Action::DeleteCloud }
++            }
++            (true, true) => match (l, c, s) {
++                (None, None, _) => Action::None,
++                (Some(_), Some(_), None) => Action::Compare,
++                _ => Action::Conflict,
++            },
++        };
++        actions.insert(name, action);
++    }
++    Plan { actions, local, cloud }
++}
++
++async fn download(
++    cloud: &Cloud<'_>,
++    root: &Path,
++    state: &mut SyncState,
++    name: &str,
++    c: &CloudContainer,
++    local: Option<&LocalContainer>,
++) -> Result<(), Error> {
++    let atoms = cloud.manifest(c).await?;
++    let time = parse_cloud_time(&c.client_time).unwrap_or_else(SystemTime::now);
++    let enc = encode_name(name);
++    let stage = root.join(format!("~stage-{enc}"));
++    let _ = std::fs::remove_dir_all(&stage);
++    std::fs::create_dir_all(&stage)?;
++    let mut synced = SyncedContainer {
++        cloud_time: c.client_time.clone(),
++        display_name: c.display_name.clone(),
++        blobs: BTreeMap::new(),
++    };
++    for (blob, atom) in &atoms {
++        let reuse = state
++            .containers
++            .get(name)
++            .and_then(|s| s.blobs.get(blob))
++            .filter(|s| &s.atom == atom)
++            .and_then(|s| local.and_then(|l| l.blobs.get(blob)).filter(|(sha, _)| *sha == s.sha))
++            .and_then(|(_, p)| std::fs::read(p).ok());
++        let data = match reuse {
++            Some(d) => d,
++            None => cloud.atom(atom).await?,
++        };
++        let path = stage.join(encode_name(blob));
++        std::fs::write(&path, &data)?;
++        if let Ok(f) = std::fs::File::options().write(true).open(&path) {
++            let _ = f.set_modified(time);
++        }
++        synced.blobs.insert(blob.clone(), SyncedBlob { atom: atom.clone(), sha: sha_hex(&data) });
++    }
++    if c.display_name != name {
++        std::fs::write(stage.join(".displayname"), &c.display_name)?;
++    }
++    let final_dir = root.join(&enc);
++    let old = root.join(format!("~old-{enc}"));
++    let _ = std::fs::remove_dir_all(&old);
++    if final_dir.exists() {
++        std::fs::rename(&final_dir, &old)?;
++    }
++    std::fs::rename(&stage, &final_dir)?;
++    let _ = std::fs::remove_dir_all(&old);
++    state.containers.insert(name.to_owned(), synced);
++    Ok(())
++}
++
++async fn upload(
++    cloud: &Cloud<'_>,
++    state: &mut SyncState,
++    name: &str,
++    l: &LocalContainer,
++) -> Result<(), Error> {
++    let prev = state.containers.get(name).cloned().unwrap_or_default();
++    let mut atoms = BTreeMap::new();
++    let mut blobs = BTreeMap::new();
++    for (blob, (sha, path)) in &l.blobs {
++        let atom = match prev.blobs.get(blob).filter(|p| &p.sha == sha) {
++            Some(p) => p.atom.clone(),
++            None => cloud.put_atom(&std::fs::read(path)?).await?,
++        };
++        atoms.insert(blob.clone(), atom.clone());
++        blobs.insert(blob.clone(), SyncedBlob { atom, sha: sha.clone() });
++    }
++    cloud.put_container(name, &l.display_name, l.newest, &atoms).await?;
++    state.containers.insert(
++        name.to_owned(),
++        SyncedContainer { cloud_time: String::new(), display_name: l.display_name.clone(), blobs },
++    );
++    tracing::info!("cloud save: uploaded container {name} ({} blobs)", l.blobs.len());
++    Ok(())
++}
++
++/// Uploads/deletes the given containers under the SCID lock, then records the
++/// cloud times the service assigned.
++async fn push(
++    cloud: &Cloud<'_>,
++    root: &Path,
++    state: &mut SyncState,
++    plan: &Plan,
++    names: &[(String, Action)],
++) -> Result<(), Error> {
++    if names.is_empty() {
++        return Ok(());
++    }
++    cloud.lock().await?;
++    let mut result = Ok(());
++    for (name, action) in names {
++        let r = match action {
++            Action::Upload => match plan.local.get(name) {
++                Some(l) => upload(cloud, state, name, l).await,
++                None => Ok(()),
++            },
++            Action::DeleteCloud => cloud.delete_container(name).await.map(|_| {
++                state.containers.remove(name);
++            }),
++            _ => Ok(()),
++        };
++        if let Err(err) = r {
++            result = Err(err);
++            break;
++        }
++    }
++    cloud.unlock(result.is_ok()).await;
++    // Record the service's clientFileTime so the next sync sees the cloud as unchanged.
++    if let Ok(list) = cloud.list().await {
++        for (name, _) in names {
++            if let (Some(s), Some(c)) = (state.containers.get_mut(name), list.get(name)) {
++                s.cloud_time = c.client_time.clone();
++            }
++        }
++    }
++    save_state(root, state)?;
++    result
++}
++
++async fn scid_lock(ctx: &SimpleContext, key: &str) -> Arc<tokio::sync::Mutex<()>> {
++    let mut map = ctx.xbl_state.saves.lock().await;
++    Arc::clone(map.entry(key.to_owned()).or_default())
++}
++
++fn cloud_for<'a>(ctx: &'a SimpleContext, req: &SaveSyncRequest, xuid: &str) -> Cloud<'a> {
++    let scid = req.scid.trim_matches(|c| c == '{' || c == '}').to_ascii_lowercase();
++    Cloud { ctx, base: format!("{BASE}/users/xuid({xuid})/scids/{scid}"), pfn: req.pfn.clone() }
++}
++
++async fn run(ctx: &SimpleContext, req: &SaveSyncRequest) -> Result<SaveSyncResponse, Error> {
++    let root = PathBuf::from(&req.root);
++    if req.root.is_empty() || req.scid.is_empty() {
++        return Err("missing root or scid".into());
++    }
++    std::fs::create_dir_all(&root)?;
++    let xuid = super::xbl::user(ctx).await?.xuid;
++    if xuid.is_empty() {
++        return Err("no Xbox Live user".into());
++    }
++    let cloud = cloud_for(ctx, req, &xuid);
++    let mutex = scid_lock(ctx, &req.root).await;
++    let _guard = mutex.lock().await;
++
++    let mut state = load_state(&root);
++    let remote = match cloud.list().await {
++        Ok(r) => r,
++        Err(err) => {
++            return Ok(SaveSyncResponse {
++                status: "offline".into(),
++                message: err.to_string(),
++                ..Default::default()
++            });
++        }
++    };
++    let mut p = plan(&state, scan_local(&root)?, remote);
++
++    // First sync with saves on both sides: equal contents just become the baseline.
++    let compare: Vec<String> = p
++        .actions
++        .iter()
++        .filter(|(_, a)| **a == Action::Compare)
++        .map(|(n, _)| n.clone())
++        .collect();
++    for name in compare {
++        let (Some(c), Some(l)) = (p.cloud.get(&name).cloned(), p.local.get(&name)) else { continue };
++        let atoms = cloud.manifest(&c).await?;
++        let mut same = atoms.len() == l.blobs.len();
++        let mut blobs = BTreeMap::new();
++        if same {
++            for (blob, atom) in &atoms {
++                let data = cloud.atom(atom).await?;
++                let sha = sha_hex(&data);
++                if l.blobs.get(blob).map(|(s, _)| s != &sha).unwrap_or(true) {
++                    same = false;
++                    break;
++                }
++                blobs.insert(blob.clone(), SyncedBlob { atom: atom.clone(), sha });
++            }
++        }
++        if same {
++            state.containers.insert(
++                name.clone(),
++                SyncedContainer { cloud_time: c.client_time.clone(), display_name: c.display_name.clone(), blobs },
++            );
++            p.actions.insert(name, Action::None);
++        } else {
++            p.actions.insert(name, Action::Conflict);
++        }
++    }
++
++    let choice = if req.op == "resolve" { req.choice.as_str() } else { "" };
++    let mut changed = Vec::new();
++    let mut to_push = Vec::new();
++    let mut conflict_local = 0i64;
++    let mut conflict_cloud = 0i64;
++    let mut conflicts = 0;
++    let only_push = req.op == "upload";
++
++    for (name, action) in p.actions.clone() {
++        let action = match (action, choice) {
++            (Action::Conflict, "cloud") => {
++                if p.cloud.contains_key(&name) { Action::Download } else { Action::DeleteLocal }
++            }
++            (Action::Conflict, "local") => {
++                // the cloud copy may no longer hold the atoms we synced last time
++                state.containers.remove(&name);
++                if p.local.contains_key(&name) { Action::Upload } else { Action::DeleteCloud }
++            }
++            (a, _) => a,
++        };
++        match action {
++            Action::None | Action::Compare => {}
++            Action::Download | Action::DeleteLocal if only_push => {}
++            Action::Download => {
++                let c = p.cloud.get(&name).cloned().ok_or("missing cloud container")?;
++                if choice == "cloud" {
++                    backup_local(&root, &name);
++                }
++                download(&cloud, &root, &mut state, &name, &c, p.local.get(&name)).await?;
++                changed.push(name.clone());
++            }
++            Action::DeleteLocal => {
++                if choice == "cloud" {
++                    backup_local(&root, &name);
++                }
++                let _ = std::fs::remove_dir_all(root.join(encode_name(&name)));
++                state.containers.remove(&name);
++                changed.push(name.clone());
++            }
++            Action::Upload | Action::DeleteCloud => to_push.push((name.clone(), action)),
++            Action::Conflict => {
++                conflicts += 1;
++                if let Some(l) = p.local.get(&name) {
++                    conflict_local = conflict_local.max(system_to_filetime(l.newest));
++                }
++                if let Some(t) = p.cloud.get(&name).and_then(|c| parse_cloud_time(&c.client_time)) {
++                    conflict_cloud = conflict_cloud.max(system_to_filetime(t));
++                }
++            }
++        }
++    }
++    save_state(&root, &state)?;
++    if let Err(err) = push(&cloud, &root, &mut state, &p, &to_push).await {
++        tracing::warn!("cloud save upload failed: {err}");
++        return Ok(SaveSyncResponse {
++            status: "offline".into(),
++            changed: changed.join("\n"),
++            message: err.to_string(),
++            ..Default::default()
++        });
++    }
++    if conflicts > 0 && !only_push {
++        return Ok(SaveSyncResponse {
++            status: "conflict".into(),
++            local_time: conflict_local,
++            cloud_time: conflict_cloud,
++            changed: changed.join("\n"),
++            message: format!("{conflicts} containers changed on this device and in the cloud"),
++        });
++    }
++    Ok(SaveSyncResponse { status: "ok".into(), changed: changed.join("\n"), ..Default::default() })
++}
++
++/// Keeps the local copy the user did not choose, as Windows keeps nothing but
++/// losing a save by a wrong click is worse.
++fn backup_local(root: &Path, name: &str) {
++    let src = root.join(encode_name(name));
++    if !src.exists() {
++        return;
++    }
++    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
++    let dst = root.join(format!(".backup-{stamp}-{}", encode_name(name)));
++    if let Err(err) = copy_dir(&src, &dst) {
++        tracing::warn!("cloud save: backup of {name} failed: {err}");
++    }
++}
++
++fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
++    std::fs::create_dir_all(dst)?;
++    for e in std::fs::read_dir(src)?.flatten() {
++        if e.path().is_file() {
++            std::fs::copy(e.path(), dst.join(e.file_name()))?;
++        }
++    }
++    Ok(())
++}
++
++pub async fn handle(ctx: &SimpleContext, req: SaveSyncRequest) -> Result<SaveSyncResponse, Error> {
++    tracing::info!("cloud save {} scid={} root={}", req.op, req.scid, req.root);
++    if req.op == "upload" {
++        // Background upload, as Gaming Services does after the game commits.
++        let ctx = ctx.clone();
++        tokio::spawn(async move {
++            let mut delay = Duration::from_secs(2);
++            for attempt in 0..5 {
++                match run(&ctx, &req).await {
++                    Ok(r) if r.status != "offline" => return,
++                    Ok(r) => tracing::warn!("cloud save upload attempt {attempt}: {}", r.message),
++                    Err(err) => tracing::warn!("cloud save upload attempt {attempt}: {err}"),
++                }
++                tokio::time::sleep(delay).await;
++                delay = (delay * 2).min(Duration::from_secs(60));
++            }
++        });
++        return Ok(SaveSyncResponse { status: "queued".into(), ..Default::default() });
++    }
++    match run(ctx, &req).await {
++        Ok(r) => Ok(r),
++        Err(err) => {
++            tracing::warn!("cloud save {} failed: {err}", req.op);
++            Ok(SaveSyncResponse { status: "error".into(), message: err.to_string(), ..Default::default() })
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn names_round_trip() {
++        for n in ["save1", ".hidden", "a/b c", "Слот", "x.y"] {
++            assert_eq!(decode_name(&encode_name(n)).as_deref(), Some(n));
++        }
++        assert_eq!(encode_name(".a.b"), "%2Ea.b");
++    }
++
++    #[test]
++    fn atom_format() {
++        let a = new_atom_id();
++        assert!(a.ends_with(",binary"));
++        assert_eq!(a.len(), 36 + 7);
++        assert_ne!(a, new_atom_id());
++    }
++
++    #[test]
++    fn times() {
++        let t = parse_cloud_time("2024-01-02T03:04:05.678Z").unwrap();
++        assert_eq!(iso_time(t), "2024-01-02T03:04:05.678Z");
++        assert!(parse_cloud_time("2024-01-02T03:04:05.1234567Z").is_some());
++    }
++}
+diff -ruN a/crates/xodus-service/src/connection/xbl.rs b/crates/xodus-service/src/connection/xbl.rs
+--- a/crates/xodus-service/src/connection/xbl.rs	2026-12-14 23:48:55.002674341 +0200
++++ b/crates/xodus-service/src/connection/xbl.rs	2026-12-14 23:48:55.004674342 +0200
+@@ -251,6 +251,25 @@
+     })
+ }
+ 
++/// Authorization and Signature headers for titlestorage.xboxlive.com Connected Storage.
++pub async fn storage_token(
++    context: &SimpleContext,
++    method: &str,
++    url: &str,
++    body: &[u8],
++    force: bool,
++) -> Result<(String, String), Error> {
++    let mut guard = context.xbl_state.sisu.lock().await;
++    let session = ensure_sisu_session(&mut guard, context, false).await?;
++    let tok = session.get_xsts_device_user(XBOXLIVE_RP, force).await?;
++    let auth_header = tok.authorization_header_value();
++    let signature = session
++        .sign_http(method, url, &auth_header, body)
++        .await
++        .unwrap_or_default();
++    Ok((auth_header, signature))
++}
++
+ /// Title-specific endpoints we can't fetch without a title token.
+ fn extra_relying_party(url: &str) -> Option<String> {
+     let host = reqwest::Url::parse(url).ok()?.host_str()?.to_ascii_lowercase();
+diff -ruN a/crates/xodus-service/src/connection/xml.rs b/crates/xodus-service/src/connection/xml.rs
+--- a/crates/xodus-service/src/connection/xml.rs	2026-12-14 23:48:54.991674333 +0200
++++ b/crates/xodus-service/src/connection/xml.rs	2026-12-14 23:48:54.993674335 +0200
+@@ -212,6 +212,13 @@
+             let resp = super::games::query_store_product(context, req).await?;
+             Ok(quick_xml::se::to_string(&resp)?.into_bytes())
+         }
++        XodusMessageType::SaveSyncRequest => {
++            let req = quick_xml::de::from_str::<super::saves::SaveSyncRequest>(std::str::from_utf8(
++                &buffer,
++            )?)?;
++            let resp = super::saves::handle(context, req).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
+         _ => Err("Unimplemented".into()),
+     }
+ }
+diff -ruN a/crates/xodus-service/src/simple_context.rs b/crates/xodus-service/src/simple_context.rs
+--- a/crates/xodus-service/src/simple_context.rs	2026-12-14 23:48:54.968674318 +0200
++++ b/crates/xodus-service/src/simple_context.rs	2026-12-14 23:48:54.971674320 +0200
+@@ -18,8 +18,11 @@
+     pub wam_tokens: Mutex<HashMap<(String, String), (String, i64)>>,
+     pub content_access: Mutex<Option<(String, String, u64, i64)>>,
+     pub games: SharedGameState,
++    /// per local save root: serializes cloud save sync and upload
++    pub saves: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+ }
+ 
++#[derive(Clone)]
+ pub struct SimpleContext {
+     pub client: reqwest::Client,
+     pub device_token: Option<LegacyToken>,

@@ -1,0 +1,852 @@
+// FavorOS Camera. The finder is large and everything else lies on it: the shutter where the thumb
+// is, on the right of a wide window and at the bottom of a tall one. Always dark, so that the
+// picture is what one sees.
+import { Theme, Icons, Slider, Toggle, Button, ButtonKind } from "@favor";
+export { Theme }
+
+export struct Knob { name: string, value: string, own: bool, there: bool }
+
+export struct FaceAt { x: float, y: float, w: float, h: float }
+
+component Glass inherits Rectangle {
+    background: #0B0E16A6;
+    border-width: 1px;
+    border-color: #FFFFFF1F;
+}
+
+component Dot inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    opacity: enabled ? 1 : 0.35;
+    background: ta.pressed ? #FFFFFF40 : on ? Theme.accent.with-alpha(0.92) : ta.has-hover ? #4A5166C0 : #2A3040B0;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { ta.clicked(); }
+    if root.text == "": Image {
+        source: root.icon;
+        width: Theme.icon-xl;
+        height: Theme.icon-xl;
+        colorize: root.on ? Theme.text-on-accent : #FFFFFF;
+    }
+    if root.text != "": Text {
+        text: root.text;
+        font-size: Theme.font-m;
+        font-weight: 700;
+        color: root.on ? Theme.text-on-accent : #FFFFFF;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { Theme.feel("tap"); root.clicked(); }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked();
+    height: 40px;
+    width: t.preferred-width + 30px;
+    border-radius: 20px;
+    background: on ? #FFFFFF : ta.pressed ? #FFFFFF33 : #FFFFFF14;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: text;
+    t := Text { text: root.text; font-size: Theme.font-m; font-weight: 600; color: root.on ? #0B0E16 : #FFFFFF; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.clicked(); } }
+}
+
+component Line inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    height: 52px;
+    HorizontalLayout {
+        spacing: 14px;
+        Text { text: root.text; color: #FFFFFF; font-size: Theme.font-m; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; Toggle { checked <=> root.checked; toggled(on) => { root.toggled(on); } } }
+    }
+}
+
+component Shutter inherits Rectangle {
+    in property <bool> film;
+    in property <bool> filming;
+    in property <bool> busy;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback clicked();
+    width: 84px;
+    height: 84px;
+    border-radius: 42px;
+    border-width: 4px;
+    border-color: #FFFFFF;
+    opacity: enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        width: root.filming ? 32px : ta.pressed ? 60px : 68px;
+        height: self.width;
+        border-radius: root.filming ? 8px : self.width / 2;
+        background: root.film ? #FF3B47 : #FFFFFF;
+        animate width, border-radius { duration: Theme.normal; easing: ease-out-back; }
+        animate background { duration: Theme.normal; }
+    }
+    if root.busy: Path {
+        width: 84px;
+        height: 84px;
+        viewbox-width: 84;
+        viewbox-height: 84;
+        stroke: Theme.accent;
+        stroke-width: 4px;
+        stroke-line-cap: round;
+        commands: "M42 2 A40 40 0 0 1 82 42";
+        transform-rotation: mod(animation-tick() / 1ms * 0.45, 360) * 1deg;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { Theme.feel("tap"); root.clicked(); }
+    }
+}
+
+export component CameraWindow inherits Window {
+    title: @tr("Camera");
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 380px;
+    min-height: 420px;
+    background: #000000;
+    default-font-size: Theme.font-m;
+    forward-focus: keys;
+
+    // The finder.
+    in property <image> picture;
+    in property <bool> live;
+    // What is wrong: "", "none", "busy", "silent" or anything else in words.
+    in property <string> trouble;
+    in property <float> ratio: 1.333;
+    in property <bool> bare;
+    in property <bool> has-lamp;
+    in property <int> cameras: 0;
+    // Work in progress.
+    in property <bool> holding;
+    in property <bool> developing;
+    in property <bool> filming;
+    in property <string> film-time;
+    in property <int> countdown;
+    in property <image> last;
+    in property <bool> has-last;
+    in property <string> note;
+    // Numbers.
+    in property <string> histogram;
+    in property <string> facts;
+    in property <[Knob]> knobs;
+    in property <bool> searching;
+    in property <[FaceAt]> faces;
+    // Portraits are possible, and one lacks a person.
+    in property <bool> portraits;
+    in property <bool> nobody;
+    // A QR code in sight: 0 none, 1 a link, 2 a wireless network, 3 text.
+    in property <int> code-kind;
+    in property <string> code;
+
+    // What is set.
+    in-out property <int> mode: 1; // 0 night, 1 photo, 2 video, 3 by hand, 4 portrait
+    in-out property <int> shape: 0; // 0 whole, 1 16:9, 2 square, 3 window
+    in-out property <int> flash: 0; // 0 off, 1 by itself, 2 on, 3 shines all the time
+    in-out property <int> timer: 0;
+    in-out property <int> style: 0;
+    in-out property <bool> grid: true;
+    in-out property <bool> show-histogram;
+    in-out property <bool> zebra;
+    in-out property <bool> peak;
+    in-out property <bool> raw;
+    in-out property <bool> mirror;
+    in-out property <bool> find-faces: true;
+    in-out property <bool> read-codes: true;
+    in-out property <float> blur: 0.5;
+    in-out property <int> mains: 50;
+    in-out property <float> zoom: 1;
+    in-out property <float> shift: 0;
+    in-out property <int> knob: -1;
+    in-out property <float> knob-at;
+
+    callback set();
+    callback shoot();
+    callback swap();
+    callback open-last();
+    callback use-code();
+    callback again();
+    callback touch(float, float);
+    callback everywhere();
+    callback knob-moved(int, float);
+    callback knob-auto(int);
+    callback knob-opened(int);
+    callback finder-size(length, length);
+
+    out property <string> t-saved-raw: @tr("Saved with RAW");
+    out property <string> t-copied: @tr("Copied");
+    out property <string> t-joining: @tr("Connecting…");
+    out property <string> t-joined: @tr("Connected to Wi-Fi");
+    out property <string> t-not-joined: @tr("Could not connect to Wi-Fi");
+    out property <string> t-shutter: @tr("Shutter");
+    out property <string> t-white: @tr("White balance");
+    out property <string> t-focus: @tr("Focus");
+    out property <string> t-light: @tr("Brightness");
+    out property <string> t-auto: @tr("Auto");
+    out property <string> t-not-saved: @tr("Could not save the picture");
+
+    // A menu over the finder: 0 none, 1 styles, 2 the rest.
+    property <int> menu: 0;
+    property <bool> wide: root.width >= root.height;
+    property <bool> small: min(root.width, root.height) < 560px;
+    property <length> rail: small ? 128px : 156px;
+    property <length> strip: 72px;
+    property <bool> whole: root.shape == 3 || root.mode == 2;
+    property <[string]> modes: [@tr("Night"), @tr("Photo"), @tr("Video"), @tr("Pro"), @tr("Portraits")];
+    // How they stand beside each other.
+    property <[int]> order: root.portraits ? [0, 4, 1, 2, 3] : [0, 1, 2, 3];
+    property <int> place: !root.portraits ? root.mode : root.mode == 0 ? 0 : root.mode == 4 ? 1 : root.mode + 1;
+    property <[string]> styles: [@tr("Natural"), @tr("Vivid"), @tr("Warm"), @tr("Cool"), @tr("Soft"), @tr("Black and white")];
+
+    // The place the finder may take, and what of it the shape leaves.
+    property <float> want: root.mode == 2 ? (root.ratio >= 1 ? 16 / 9 : 9 / 16) : root.shape == 0 ? root.ratio : root.shape == 1 ? (root.ratio >= 1 ? 16 / 9 : 9 / 16) : 1;
+    property <length> room-x: whole ? 0px : wide ? strip : 0px;
+    property <length> room-y: whole ? 0px : wide ? 12px : strip;
+    property <length> room-w: whole ? root.width : wide ? root.width - strip - rail : root.width;
+    property <length> room-h: whole ? root.height : wide ? root.height - 24px : root.height - strip - rail - 44px;
+    property <bool> filled: root.shape == 3 && root.mode != 2;
+    property <length> fit-w: filled ? room-w : min(room-w, room-h * want);
+    property <length> fit-h: filled ? room-h : min(room-h, room-w / want);
+
+    // Where what lies on the finder ends below: above the modes and the shutter of a tall window.
+    property <length> floor: root.wide ? finder.y + finder.height : min(finder.y + finder.height, root.height - root.rail - 44px);
+
+    function pick-mode(m: int) {
+        if m != root.mode && m >= 0 && m <= 4 && !root.filming && root.countdown == 0 {
+            Theme.feel("tap");
+            root.mode = m;
+            root.menu = 0;
+            root.knob = -1;
+            root.shift = 0;
+            root.set();
+        }
+    }
+    function next-mode(by: int) {
+        if root.place + by >= 0 && root.place + by < root.order.length { root.pick-mode(root.order[root.place + by]); }
+    }
+    function zoom-to(z: float) {
+        root.zoom = clamp(z, 1, 10);
+        root.set();
+    }
+    public function open-menu(m: int) { root.menu = m; }
+    public function quiet() {
+        ring.seen = false;
+        root.shift = 0;
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { if !e.repeat { root.shoot(); } return accept; }
+            if e.text == "+" || e.text == "=" { root.zoom-to(root.zoom * 1.15); return accept; }
+            if e.text == "-" { root.zoom-to(root.zoom / 1.15); return accept; }
+            if e.text == Key.LeftArrow { root.next-mode(-1); return accept; }
+            if e.text == Key.RightArrow { root.next-mode(1); return accept; }
+            if e.text == Key.Tab { root.swap(); return accept; }
+            if (e.text == Key.Escape || e.text == Key.Back) && (root.menu != 0 || root.knob >= 0) { root.menu = 0; root.knob = -1; return accept; }
+            reject
+        }
+    }
+
+    finder := Rectangle {
+        x: root.room-x + (root.room-w - self.width) / 2;
+        y: root.room-y + (root.room-h - self.height) / 2;
+        width: root.fit-w;
+        height: root.fit-h;
+        border-radius: root.whole ? 0px : 20px;
+        clip: true;
+        background: #0B0E16;
+        animate x, y, width, height { duration: Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+        animate border-radius { duration: Theme.normal; }
+        changed width => { root.finder-size(self.width, self.height); }
+        changed height => { root.finder-size(self.width, self.height); }
+
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.picture;
+            image-fit: cover;
+            opacity: root.live && root.trouble == "" ? 1 : 0;
+            animate opacity { duration: Theme.slow; easing: ease-out; }
+        }
+
+        // Thirds.
+        for i in 2: Rectangle { visible: root.grid && root.live; x: parent.width * (i + 1) / 3; width: 1px; height: 100%; background: #FFFFFF47; }
+        for i in 2: Rectangle { visible: root.grid && root.live; y: parent.height * (i + 1) / 3; height: 1px; width: 100%; background: #FFFFFF47; }
+
+        pinch := ScaleRotateGestureHandler {
+            property <float> from;
+            started => { self.from = root.zoom; }
+            updated => { root.zoom-to(self.from * self.scale); }
+
+            ta := TouchArea {
+                property <float> shift-from;
+                property <bool> sliding;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down {
+                        self.shift-from = root.shift;
+                        self.sliding = false;
+                        keys.focus();
+                    }
+                }
+                moved => {
+                    // Up and down beside the ring: brighter and darker.
+                    if self.pressed && ring.seen && root.mode != 3 && (self.sliding || abs(self.mouse-y - self.pressed-y) > 14px) {
+                        self.sliding = true;
+                        root.shift = clamp(self.shift-from - (self.mouse-y - self.pressed-y) / 90px, -3, 3);
+                        ring.wake();
+                        root.set();
+                    }
+                }
+                clicked => {
+                    if root.menu != 0 || root.knob >= 0 {
+                        root.menu = 0;
+                        root.knob = -1;
+                    } else if !self.sliding {
+                        if abs(self.mouse-x - self.pressed-x) > 90px {
+                            root.next-mode(self.mouse-x < self.pressed-x ? 1 : -1);
+                        } else if root.live && abs(self.mouse-y - self.pressed-y) < 30px {
+                            root.shift = 0;
+                            ring.show-at(self.mouse-x, self.mouse-y);
+                            root.touch(self.mouse-x / self.width, self.mouse-y / self.height);
+                            root.set();
+                        }
+                    }
+                }
+                double-clicked => { root.zoom-to(root.zoom > 1.05 ? 1 : 2); }
+                scroll-event(e) => {
+                    if e.delta-y != 0 { root.zoom-to(root.zoom * (e.delta-y > 0 ? 1.1 : 1 / 1.1)); return accept; }
+                    reject
+                }
+            }
+        }
+
+        // Whom it sees: a frame that glides along.
+        for f in root.find-faces && root.live && root.trouble == "" ? root.faces : []: Rectangle {
+            property <bool> shown;
+            init => { self.shown = true; }
+            x: f.x * parent.width - 6px;
+            y: f.y * parent.height - 6px;
+            width: f.w * parent.width + 12px;
+            height: f.h * parent.height + 12px;
+            border-radius: min(self.width, self.height) * 0.24;
+            border-width: 2px;
+            border-color: #FFFFFFC0;
+            opacity: self.shown && !root.holding ? 1 : 0;
+            animate x, y, width, height { duration: Theme.normal; easing: ease-out; }
+            animate opacity { duration: Theme.normal; }
+        }
+
+        // Where it is sharp.
+        ring := Rectangle {
+            property <bool> seen;
+            property <length> at-x;
+            property <length> at-y;
+            property <bool> fresh;
+            function wake() { sleep.running = false; sleep.running = true; }
+            function show-at(x: length, y: length) {
+                self.at-x = x;
+                self.at-y = y;
+                self.seen = true;
+                self.fresh = true;
+                settle.running = true;
+                wake();
+            }
+            width: fresh ? 104px : 76px;
+            height: self.width;
+            x: at-x - self.width / 2;
+            y: at-y - self.height / 2;
+            border-radius: 16px;
+            border-width: 2px;
+            border-color: root.searching ? #FFFFFF : Theme.accent;
+            opacity: seen ? 1 : 0;
+            animate width { duration: fresh ? 0ms : Theme.normal; easing: ease-out-back; }
+            animate opacity, border-color { duration: Theme.normal; }
+            settle := Timer { interval: 16ms; running: false; triggered => { ring.fresh = false; self.running = false; } }
+            sleep := Timer { interval: 4s; running: false; triggered => { ring.seen = false; self.running = false; } }
+
+            if root.mode != 3: Rectangle {
+                property <bool> left: ring.at-x > finder.width - 90px;
+                x: self.left ? -40px : parent.width + 14px;
+                y: (parent.height - self.height) / 2;
+                width: 26px;
+                height: 150px;
+                Rectangle { width: 2px; height: 100%; background: #FFFFFF66; border-radius: 1px; }
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 13px;
+                    y: (parent.height - self.height) * (0.5 - root.shift / 6);
+                    background: #0B0E16B0;
+                    Image { source: @image-url("sun.svg"); width: Theme.icon-l; height: Theme.icon-l; colorize: root.shift == 0 ? #FFFFFF : Theme.accent; }
+                }
+            }
+        }
+
+        // The shutter falls.
+        blink := Rectangle {
+            property <bool> held: root.holding;
+            background: #000000;
+            opacity: root.holding ? 0.35 : 0;
+            animate opacity { duration: Theme.fast; }
+        }
+    }
+
+    // Numbers in the corner of the finder.
+    if root.live && root.show-histogram && root.trouble == "": Glass {
+        x: finder.x + 14px;
+        y: finder.y + (root.whole && !root.wide ? root.strip + 8px : 14px);
+        width: 168px;
+        height: 84px;
+        border-radius: 12px;
+        Path {
+            x: 8px;
+            y: 8px;
+            width: parent.width - 16px;
+            height: 46px;
+            viewbox-width: 80;
+            viewbox-height: 24;
+            commands: root.histogram;
+            fill: #FFFFFFB0;
+        }
+        Text { x: 8px; y: parent.height - 24px; width: parent.width - 16px; text: root.facts; font-size: Theme.font-xs; color: #FFFFFFD0; overflow: elide; }
+    }
+
+    if root.countdown > 0: Text {
+        x: finder.x + (finder.width - self.width) / 2;
+        y: finder.y + (finder.height - self.height) / 2;
+        text: root.countdown;
+        font-size: 180px;
+        font-weight: 200;
+        color: #FFFFFF;
+        stroke: #00000040;
+        stroke-width: 2px;
+    }
+
+    if root.holding && root.mode == 0: Glass {
+        x: finder.x + (finder.width - self.width) / 2;
+        y: finder.y + finder.height * 0.2;
+        width: hold.preferred-width + 36px;
+        height: 42px;
+        border-radius: 21px;
+        hold := Text { text: @tr("Hold still"); font-size: Theme.font-l; font-weight: 600; color: #FFFFFF; }
+    }
+
+    // How long the film is.
+    if root.filming: Glass {
+        x: finder.x + (finder.width - self.width) / 2;
+        y: finder.y + 16px;
+        width: 118px;
+        height: 38px;
+        border-radius: 19px;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 9px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle { width: 10px; height: 10px; border-radius: 5px; background: #FF3B47; opacity: mod(animation-tick() / 1ms, 1200) < 700 ? 1 : 0.25; }
+            }
+            Text { text: root.film-time; color: #FFFFFF; font-size: Theme.font-l; font-weight: 600; vertical-alignment: center; }
+        }
+    }
+
+    if root.note != "": Glass {
+        x: finder.x + (finder.width - self.width) / 2;
+        y: root.floor - 120px;
+        width: min(finder.width - 24px, said.preferred-width + 36px);
+        height: 42px;
+        border-radius: 21px;
+        said := Text { width: min(self.preferred-width, finder.width - 60px); text: root.note; font-size: Theme.font-m; color: #FFFFFF; overflow: elide; }
+    }
+
+    // What a code offers.
+    if root.code-kind != 0 && root.note == "" && root.live && root.trouble == "": Glass {
+        property <bool> shown;
+        init => { self.shown = true; }
+        width: min(finder.width - 24px, 400px);
+        height: 60px;
+        border-radius: 30px;
+        background: offer.pressed ? #3A4258F0 : #0B0E16E0;
+        x: finder.x + (finder.width - self.width) / 2;
+        y: root.floor - 142px + (self.shown ? 0px : 18px);
+        opacity: self.shown ? 1 : 0;
+        animate opacity { duration: Theme.normal; }
+        animate y { duration: Theme.normal; easing: ease-out-back; }
+        accessible-role: button;
+        accessible-label: act.text;
+        accessible-description: root.code;
+        accessible-action-default => { root.use-code(); }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 22px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: Theme.accent;
+                    Image { source: root.code-kind == 1 ? Icons.globe : root.code-kind == 2 ? Icons.wifi : Icons.copy; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.text-on-accent; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                act := Text { text: root.code-kind == 1 ? @tr("Open link") : root.code-kind == 2 ? @tr("Connect to Wi-Fi") : @tr("Copy"); color: #FFFFFF; font-size: Theme.font-m; font-weight: 700; overflow: elide; }
+                Text { text: root.code; color: #FFFFFFB0; font-size: Theme.font-s; overflow: elide; }
+            }
+        }
+        offer := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.use-code(); } }
+    }
+
+    // Nothing to see.
+    if root.trouble != "": VerticalLayout {
+        x: finder.x + (finder.width - self.width) / 2;
+        y: finder.y + (finder.height - self.height) / 2;
+        width: min(finder.width - 32px, 420px);
+        spacing: 14px;
+        alignment: center;
+        HorizontalLayout { alignment: center; Rectangle { width: 84px; height: 84px; border-radius: 42px; background: #FFFFFF14; Image { source: Icons.camera; width: 38px; height: 38px; colorize: #FFFFFFB0; } } }
+        Text {
+            text: root.trouble == "none" ? @tr("No camera found") : root.trouble == "busy" ? @tr("Another program is using the camera") : @tr("The camera does not answer");
+            font-size: Theme.font-h; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; wrap: word-wrap;
+        }
+        Text {
+            text: root.trouble == "none" ? @tr("Connect a camera, or turn it on if the device has a switch for it.") : root.trouble == "busy" ? @tr("Close it and try again.") : root.trouble == "silent" ? "" : root.trouble;
+            visible: self.text != "";
+            color: #FFFFFFA0; horizontal-alignment: center; wrap: word-wrap;
+        }
+        HorizontalLayout { alignment: center; Button { text: @tr("Try again"); kind: ButtonKind.primary; clicked => { root.again(); } } }
+    }
+
+    // How near.
+    if root.live && root.trouble == "": Glass {
+        property <float> near: root.zoom;
+        x: root.wide ? min(finder.x + finder.width, root.width - root.rail) - self.width - 14px : (root.width - self.width) / 2;
+        y: root.wide ? (root.height - self.height) / 2 : root.floor - self.height - 14px;
+        width: root.wide ? 50px : 150px;
+        height: root.wide ? 150px : 50px;
+        border-radius: 25px;
+        for step[i] in [1, 2, 5]: Rectangle {
+            property <bool> on: i == 0 ? parent.near < 2 : i == 1 ? parent.near >= 2 && parent.near < 5 : parent.near >= 5;
+            x: root.wide ? 4px : 4px + i * 50px;
+            y: root.wide ? 4px + i * 50px : 4px;
+            width: 42px;
+            height: 42px;
+            border-radius: 21px;
+            background: self.on ? #FFFFFF26 : transparent;
+            animate background { duration: Theme.fast; }
+            Text {
+                text: parent.on ? (round(root.zoom * 10) / 10) + "×" : step;
+                font-size: parent.on ? Theme.font-m : Theme.font-m;
+                font-weight: 700;
+                color: parent.on ? Theme.accent : #FFFFFF;
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.zoom-to(step); } }
+        }
+    }
+
+    // What the program can do with light, time and style.
+    property <[int]> tools: root.has-lamp ? (root.bare ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 4, 5]) : root.bare ? [1, 2, 3, 4, 5] : [1, 2, 4, 5];
+    property <length> tool-step: 48px + (root.small ? 8px : 16px);
+    property <length> tools-long: root.tools.length * root.tool-step - (root.tool-step - 48px);
+
+    function tool(id: int) {
+        if id == 0 {
+            root.flash = mod(root.flash + 1, 4);
+        } else if id == 1 {
+            root.timer = root.timer == 0 ? 3 : root.timer == 3 ? 10 : 0;
+        } else if id == 2 {
+            root.shape = mod(root.shape + 1, 4);
+        } else if id == 3 {
+            root.raw = !root.raw;
+        } else {
+            root.menu = root.menu == id - 3 ? 0 : id - 3;
+        }
+        if id < 4 {
+            root.set();
+        }
+    }
+
+    for id[i] in root.tools: Dot {
+        property <length> along: ((root.wide ? root.height : root.width) - root.tools-long) / 2 + i * root.tool-step;
+        x: root.wide ? 12px : self.along;
+        y: root.wide ? self.along : 12px;
+        visible: !root.filming;
+        enabled: !(id == 2 && root.mode == 2) && !(id == 3 && root.mode == 2) && !(id == 1 && root.mode == 2);
+        icon: id == 0 ? (root.flash == 0 ? @image-url("flash-off.svg") : @image-url("flash.svg"))
+            : id == 1 ? @image-url("timer.svg") : id == 2 ? @image-url("aspect.svg") : id == 4 ? @image-url("style.svg") : Icons.settings;
+        text: id == 0 && root.flash == 1 ? "A" : id == 1 && root.timer > 0 ? root.timer : id == 2 && root.shape == 1 ? "16:9" : id == 2 && root.shape == 2 ? "1:1"
+            : id == 3 ? "RAW" : "";
+        on: id == 0 ? root.flash > 1 : id == 1 ? root.timer > 0 : id == 3 ? root.raw : id == 4 ? root.style > 0 || root.menu == 1 : id == 5 ? root.menu == 2 : root.shape == 3;
+        label: id == 0 ? @tr("Flash") : id == 1 ? @tr("Timer") : id == 2 ? @tr("Shape of the picture") : id == 3 ? "RAW" : id == 4 ? @tr("Style") : @tr("Settings");
+        clicked => { root.tool(id); }
+    }
+
+    // The shutter and what stands beside it.
+    property <length> mid-x: root.wide ? root.width - root.rail / 2 : root.width / 2;
+    property <length> mid-y: root.wide ? root.height / 2 : root.height - root.rail / 2;
+
+    Shutter {
+        x: root.mid-x - self.width / 2;
+        y: root.mid-y - self.height / 2;
+        film: root.mode == 2;
+        filming: root.filming;
+        busy: root.developing;
+        enabled: root.live && root.trouble == "" && !root.holding;
+        label: root.mode == 2 ? (root.filming ? @tr("Stop") : @tr("Record")) : @tr("Take a picture");
+        clicked => { root.shoot(); }
+    }
+
+    if root.cameras > 1 && !root.filming: Dot {
+        property <int> turns;
+        width: 56px;
+        height: 56px;
+        border-radius: 28px;
+        x: root.wide ? root.mid-x - 28px : root.width / 2 + min(root.width * 0.32, 190px) - 28px;
+        y: root.wide ? root.mid-y - 42px - 22px - 56px : root.mid-y - 28px;
+        icon: @image-url("swap.svg");
+        label: @tr("Switch camera");
+        clicked => { root.swap(); }
+    }
+
+    if root.has-last: Rectangle {
+        property <image> seen: root.last;
+        property <bool> big;
+        width: 58px;
+        height: 58px;
+        x: root.wide ? root.mid-x - 29px : root.width / 2 - min(root.width * 0.32, 190px) - 29px;
+        y: root.wide ? root.mid-y - 42px - 22px - (root.cameras > 1 ? 56px + 18px : 0px) - 58px : root.mid-y - 29px;
+        border-radius: 16px;
+        border-width: 2px;
+        border-color: #FFFFFF;
+        clip: true;
+        background: #161E36;
+        accessible-role: button;
+        accessible-label: @tr("Open the last picture");
+        Image { source: root.last; width: 100%; height: 100%; image-fit: cover; }
+        if root.last.width == 0: Image { source: Icons.file-video; width: 26px; height: 26px; colorize: #FFFFFF; }
+        TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.open-last(); } }
+    }
+
+    // Modes: the word chosen is lit, a pill slides behind it.
+    if !root.filming: Rectangle {
+        property <length> cell: root.wide ? 40px : min(100px, root.width / (root.order.length + 0.3));
+        width: root.wide ? root.rail - 24px : self.cell * root.order.length;
+        height: root.wide ? self.cell * root.order.length : 40px;
+        x: root.mid-x - self.width / 2;
+        y: root.wide ? root.mid-y + 42px + 18px : root.height - root.rail - 42px;
+        Rectangle {
+            x: root.wide ? 0px : root.place * parent.cell;
+            y: root.wide ? root.place * parent.cell + 2px : 2px;
+            width: root.wide ? parent.width : parent.cell;
+            height: 36px;
+            border-radius: 18px;
+            background: #0B0E16A6;
+            border-width: 1px;
+            border-color: #FFFFFF26;
+            animate x, y { duration: Theme.normal; easing: cubic-bezier(0.2, 1.2, 0.35, 1); }
+        }
+        for m[i] in root.order: Rectangle {
+            property <string> name: root.modes[m];
+            x: root.wide ? 0px : i * parent.cell;
+            y: root.wide ? i * parent.cell : 0px;
+            width: root.wide ? parent.width : parent.cell;
+            height: 40px;
+            accessible-role: button;
+            accessible-label: self.name;
+            Text {
+                width: parent.width - 6px;
+                horizontal-alignment: center;
+                text: parent.name;
+                font-size: root.small ? Theme.font-m : Theme.font-m;
+                font-weight: m == root.mode ? 700 : 500;
+                color: m == root.mode ? Theme.accent : #FFFFFFD0;
+                overflow: elide;
+                animate color { duration: Theme.normal; }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { root.pick-mode(m); } }
+        }
+    }
+
+    // How soft the background is.
+    if root.mode == 4 && root.live && root.trouble == "": Glass {
+        property <bool> shown;
+        init => { self.shown = true; }
+        width: min(380px, (root.wide ? root.width - root.strip - root.rail : root.width) - 24px);
+        height: 56px;
+        border-radius: 28px;
+        x: root.wide ? root.strip + (root.width - root.strip - root.rail - self.width) / 2 : (root.width - self.width) / 2;
+        y: (root.wide ? root.height - self.height - 24px : root.floor - 74px - self.height) + (self.shown ? 0px : 16px);
+        opacity: self.shown ? 1 : 0;
+        animate opacity { duration: Theme.normal; }
+        animate y { duration: Theme.normal; easing: ease-out; }
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 14px;
+            Text { text: @tr("Background blur"); color: #FFFFFF; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Slider { minimum: 0; maximum: 1; value: root.blur; wheel: true; wheel-step: 0.05; changed(v) => { root.blur = v; root.set(); } }
+            }
+        }
+    }
+    if root.mode == 4 && root.nobody && root.live && root.trouble == "" && root.note == "": Glass {
+        x: finder.x + (finder.width - self.width) / 2;
+        y: finder.y + 16px;
+        width: min(finder.width - 24px, lone.preferred-width + 36px);
+        height: 42px;
+        border-radius: 21px;
+        lone := Text { width: min(self.preferred-width, finder.width - 60px); text: @tr("Nobody in sight: everything stays sharp"); font-size: Theme.font-m; color: #FFFFFF; overflow: elide; }
+    }
+
+    // By hand.
+    if root.mode == 3 && root.live && root.trouble == "": Glass {
+        property <length> cell: min(104px, (root.wide ? root.width - root.strip - root.rail - 24px : root.width - 16px) / max(1, root.knobs.length));
+        width: self.cell * root.knobs.length;
+        height: 62px;
+        border-radius: 20px;
+        x: root.wide ? root.strip + (root.width - root.strip - root.rail - self.width) / 2 : (root.width - self.width) / 2;
+        y: root.wide ? root.height - self.height - 16px : root.floor - 74px - self.height;
+        for k[i] in root.knobs: Rectangle {
+            x: i * parent.cell;
+            width: parent.cell;
+            height: 62px;
+            opacity: k.there ? 1 : 0.35;
+            Rectangle { width: parent.width - 6px; height: 54px; border-radius: 16px; background: root.knob == i ? #FFFFFF26 : transparent; animate background { duration: Theme.fast; } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                padding-left: 6px;
+                padding-right: 6px;
+                Text { text: k.name; font-size: Theme.font-xs; color: #FFFFFFA0; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
+                Text { text: k.value; font-size: Theme.font-m; font-weight: 700; color: k.own ? Theme.accent : #FFFFFF; horizontal-alignment: center; overflow: elide; }
+            }
+            TouchArea {
+                enabled: k.there;
+                mouse-cursor: pointer;
+                clicked => {
+                    Theme.feel("tap");
+                    root.knob = root.knob == i ? -1 : i;
+                    if root.knob == i { root.knob-opened(i); }
+                }
+            }
+        }
+        if root.knob >= 0: Glass {
+            y: -self.height - 10px;
+            x: (parent.width - self.width) / 2;
+            width: max(parent.width, min(420px, root.width - 16px));
+            height: 62px;
+            border-radius: 20px;
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 12px;
+                spacing: 14px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Slider {
+                        minimum: 0;
+                        maximum: 1;
+                        value: root.knob-at;
+                        wheel: true;
+                        wheel-step: 0.02;
+                        changed(v) => { root.knob-at = v; root.knob-moved(root.knob, v); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Chip { text: root.t-auto; on: !root.knobs[root.knob].own; clicked => { root.knob-auto(root.knob); } }
+                }
+            }
+        }
+    }
+
+    // Styles and the rest, beside the buttons that open them.
+    if root.menu != 0: Glass {
+        property <bool> shown;
+        init => { self.shown = true; }
+        background: #0B0E16E6;
+        width: min(400px, root.width - 24px - (root.wide ? root.strip + root.rail : 0px));
+        height: min(root.height - 90px, inside.preferred-height);
+        border-radius: 24px;
+        clip: true;
+        x: root.wide ? root.strip + 8px + (self.shown ? 0px : -16px) : (root.width - self.width) / 2;
+        y: root.wide ? (root.height - self.height) / 2 : root.strip + (self.shown ? 0px : -16px);
+        opacity: self.shown ? 1 : 0;
+        animate opacity { duration: Theme.normal; }
+        animate x, y { duration: Theme.normal; easing: ease-out; }
+        TouchArea { }
+        list := Flickable {
+            content-width: self.width;
+            content-height: inside.preferred-height;
+            inside := VerticalLayout {
+                width: list.width;
+                padding: 20px;
+                spacing: 10px;
+                if root.menu == 1: VerticalLayout {
+                    spacing: 10px;
+                    for row in 3: HorizontalLayout {
+                        spacing: 10px;
+                        for col in 2: Rectangle {
+                            property <int> i: row * 2 + col;
+                            horizontal-stretch: 1;
+                            height: 74px;
+                            border-radius: 16px;
+                            border-width: root.style == self.i ? 2px : 0px;
+                            border-color: #FFFFFF;
+                            background: self.i == 0 ? @linear-gradient(135deg, #6D8F5F, #8FB7D8) : self.i == 1 ? @linear-gradient(135deg, #E11D74, #2563EB)
+                                : self.i == 2 ? @linear-gradient(135deg, #F59E0B, #B45309) : self.i == 3 ? @linear-gradient(135deg, #38BDF8, #1E3A8A)
+                                : self.i == 4 ? @linear-gradient(135deg, #C9B7C7, #9FB3C1) : @linear-gradient(135deg, #D4D4D8, #18181B);
+                            accessible-role: button;
+                            accessible-label: root.styles[self.i];
+                            Text { x: 14px; y: parent.height - self.height - 10px; width: parent.width - 24px; text: root.styles[parent.i]; color: #FFFFFF; font-size: Theme.font-m; font-weight: 700; overflow: elide; }
+                            TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.style = parent.i; root.set(); } }
+                        }
+                    }
+                }
+                if root.menu == 2: VerticalLayout {
+                    spacing: 2px;
+                    Line { text: @tr("Grid"); checked <=> root.grid; toggled => { root.set(); } }
+                    Line { text: @tr("Histogram"); checked <=> root.show-histogram; toggled => { root.set(); } }
+                    Line { text: @tr("Mark places that are too bright"); checked <=> root.zebra; toggled => { root.set(); } }
+                    Line { text: @tr("Mark what is sharp"); checked <=> root.peak; toggled => { root.set(); } }
+                    Line { text: @tr("Find faces"); checked <=> root.find-faces; toggled => { root.set(); } }
+                    Line { text: @tr("Read QR codes"); checked <=> root.read-codes; toggled => { root.set(); } }
+                    Line { text: @tr("Save selfies as in a mirror"); checked <=> root.mirror; toggled => { root.set(); } }
+                    Rectangle {
+                        height: 52px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: @tr("Flicker of lamps"); color: #FFFFFF; font-size: Theme.font-m; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                            for hz in [50, 60]: VerticalLayout { alignment: center; Chip { text: hz + " Hz"; on: root.mains == hz; clicked => { root.mains = hz; root.set(); } } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

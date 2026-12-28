@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: sv\n"
+
+msgid "Allow"
+msgstr "Tillåt"
+
+msgid "Block"
+msgstr "Blockera"
+
+msgid "Reject"
+msgstr "Neka"
+
+msgid "Home network"
+msgstr "Hemnätverk"
+
+msgid "Public network"
+msgstr "Offentligt nätverk"
+
+msgid "Strict"
+msgstr "Strikt"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Inkommande anslutningar är stängda; ping och upptäckt i det lokala nätverket fungerar."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Osynlig i nätverket: inga ping-svar, skydd mot skanningar och SYN-flood."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Maximal isolering: smygläge och varje blockerat paket loggas."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH-server (fjärrterminal)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP-server (fjärrskrivbord)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC-server (skärmdelning)"
+
+msgid "Device Link"
+msgstr "Enhetslänk"
+
+msgid "Firewall"
+msgstr "Brandvägg"
+
+msgid "Overview"
+msgstr "Översikt"
+
+msgid "Rules"
+msgstr "Regler"
+
+msgid "Open ports"
+msgstr "Öppna portar"
+
+msgid "Log"
+msgstr "Logg"
+
+msgid "Your computer is protected"
+msgstr "Din dator är skyddad"
+
+msgid "Protection is off"
+msgstr "Skyddet är av"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Alla inkommande anslutningar tillåts. Aktivera skyddet för att blockera dem."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables är inte tillgängligt här; regler sparas och verkställs i FavorOS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Reglerna är aktiva i kärnan. Profil: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Reglerna är sparade men inte aktiva ännu. Tryck på Verkställ."
+
+msgid "Packets allowed"
+msgstr "Tillåtna paket"
+
+msgid "Packets blocked"
+msgstr "Blockerade paket"
+
+msgid "Listening ports"
+msgstr "Lyssnande portar"
+
+msgid "Network profile"
+msgstr "Nätverksprofil"
+
+msgid "Protection"
+msgstr "Skydd"
+
+msgid "Answer ping"
+msgstr "Svara på ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "Andra datorer kan kontrollera att den här datorn är online."
+
+msgid "Local network discovery"
+msgstr "Upptäckt i lokalt nätverk"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, skrivare och fildelning i hemnätverket."
+
+msgid "Stealth mode"
+msgstr "Smygläge"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Släpp oönskade paket tyst i stället för att avvisa dem."
+
+msgid "SYN flood protection"
+msgstr "Skydd mot SYN-flood"
+
+msgid "Limit the rate of new connections."
+msgstr "Begränsa takten för nya anslutningar."
+
+msgid "Log blocked packets"
+msgstr "Logga blockerade paket"
+
+msgid "Shown on the Log page."
+msgstr "Visas på sidan Logg."
+
+msgid "Block outgoing by default"
+msgstr "Blockera utgående som standard"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Endast program som tillåts av regler kan ansluta utåt. För experter."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Reglerna kontrolleras uppifrån och ned; allt som inte tillåts blockeras."
+
+msgid "Cancel"
+msgstr "Avbryt"
+
+msgid "Add rule"
+msgstr "Lägg till regel"
+
+msgid "New rule"
+msgstr "Ny regel"
+
+msgid "Name"
+msgstr "Namn"
+
+msgid "For example, Game server"
+msgstr "Till exempel Spelserver"
+
+msgid "Port or range"
+msgstr "Port eller intervall"
+
+msgid "Source address"
+msgstr "Källadress"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any eller 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Inkommande"
+
+msgid "Outgoing"
+msgstr "Utgående"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Porten måste vara ett tal 1–65535, ett intervall som 6000-6010 eller en lista."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Källa måste vara any, en IP-adress eller ett nätverk som 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "Ange ett namn för regeln."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP har inga portar; lämna portfältet tomt."
+
+msgid "Add"
+msgstr "Lägg till"
+
+msgid "No rules yet."
+msgstr "Inga regler ännu."
+
+msgid "port {}"
+msgstr "port {}"
+
+msgid "from {}"
+msgstr "från {}"
+
+msgid "system"
+msgstr "system"
+
+msgid "Delete"
+msgstr "Ta bort"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Program på den här datorn som väntar på nätverksanslutningar. En port kan nås utifrån endast om en regel tillåter det."
+
+msgid "No programs are listening for connections."
+msgstr "Inga program lyssnar efter anslutningar."
+
+msgid "Unknown program"
+msgstr "Okänt program"
+
+msgid "Allowed"
+msgstr "Tillåten"
+
+msgid "Recently blocked connections."
+msgstr "Nyligen blockerade anslutningar."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Loggning av blockerade paket är avstängd (Översikt → Skydd)."
+
+msgid "Nothing was blocked recently."
+msgstr "Inget har blockerats nyligen."
+
+msgid "There are unsaved changes."
+msgstr "Det finns osparade ändringar."
+
+msgid "Rules applied."
+msgstr "Reglerna har verkställts."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Reglerna är sparade. De verkställs när FavorOS startar (behörighet saknas för att ändra dem nu)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Kunde inte verkställa reglerna: {}"
+
+msgid "Firewall turned off."
+msgstr "Brandväggen är avstängd."
+
+msgid "Revert"
+msgstr "Återställ"
+
+msgid "Applying…"
+msgstr "Verkställer…"
+
+msgid "Apply"
+msgstr "Verkställ"

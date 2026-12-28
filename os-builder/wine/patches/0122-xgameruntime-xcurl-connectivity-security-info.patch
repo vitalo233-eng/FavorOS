@@ -1,0 +1,218 @@
+From: FavorOS
+Subject: xgameruntime: let XCurl send Xbox Live requests
+
+XCurl (libHttpClient's HTTP stack in GDK games) registers for connectivity
+hint changes and holds every request until it has been told the network is
+initialized; Windows reports the current state once after registration. We
+never called the callback, so all Xbox Live HTTP calls of RE2 (profiles,
+presence, privacy) stayed pending forever and the game's save could not
+finish ("Failed to save game").
+
+- XNetworkingRegisterConnectivityHintChanged queues one notification with
+  the current hint on the given queue.
+- XNetworkingQuerySecurityInformationForUrl(Utf16)Async return TLS 1.2/1.3
+  without certificate pins; XNetworkingVerifyServerCertificate accepts, as
+  WinHTTP has already validated the chain.
+- twinapi.appcore: RegisterAppStateChangeNotification succeeds (a desktop
+  process is never suspended, the routine is not called).
+
+--- a/dlls/twinapi.appcore/main.c
++++ b/dlls/twinapi.appcore/main.c
+@@ -33,10 +33,24 @@
+ /***********************************************************************
+  *           RegisterAppStateChangeNotification (twinapi.appcore.@)
+  */
++struct _APPSTATE_REGISTRATION
++{
++    PAPPSTATE_CHANGE_ROUTINE routine;
++    void *context;
++};
++
++/* A desktop process is never suspended, so the routine is never called. */
+ ULONG WINAPI RegisterAppStateChangeNotification( PAPPSTATE_CHANGE_ROUTINE routine, void *context, PAPPSTATE_REGISTRATION *reg )
+ {
+-    FIXME( "routine %p, context %p, reg %p - stub.\n", routine, context, reg );
+-    return ERROR_CALL_NOT_IMPLEMENTED;
++    struct _APPSTATE_REGISTRATION *r;
++
++    TRACE( "routine %p, context %p, reg %p.\n", routine, context, reg );
++    if (!routine || !reg) return ERROR_INVALID_PARAMETER;
++    if (!(r = malloc( sizeof(*r) ))) return ERROR_NOT_ENOUGH_MEMORY;
++    r->routine = routine;
++    r->context = context;
++    *reg = r;
++    return ERROR_SUCCESS;
+ }
+ 
+ /***********************************************************************
+@@ -52,7 +66,8 @@
+  */
+ void WINAPI UnregisterAppStateChangeNotification( PAPPSTATE_REGISTRATION reg )
+ {
+-    FIXME( "reg %p - stub.\n", reg );
++    TRACE( "reg %p.\n", reg );
++    free( reg );
+ }
+ 
+ HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
+--- a/dlls/xgameruntime/xnetworking.c
++++ b/dlls/xgameruntime/xnetworking.c
+@@ -99,46 +99,102 @@
+     return FALSE;
+ }
+ 
++/* Microsoft's service answers with the TLS versions and certificate pins for a URL. FavorOS
++ * enables TLS 1.2/1.3 and pins nothing: WinHTTP still validates the server's chain as usual. */
++#define SECURITY_PROTOCOLS (0x00000800 /* TLS 1.2 */ | 0x00002000 /* TLS 1.3 */)
++
++static HRESULT WINAPI security_info_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        x_async_complete( data->async, S_OK, sizeof(XNetworkingSecurityInformation) );
++        return S_OK;
++    case XAsyncOp_GetResult:
++    {
++        XNetworkingSecurityInformation *info = data->buffer;
++        info->enabledHttpSecurityProtocolFlags = SECURITY_PROTOCOLS;
++        info->thumbprintCount = 0;
++        info->thumbprints = NULL;
++        return S_OK;
++    }
++    default:
++        return S_OK;
++    }
++}
++
++static HRESULT security_info_begin( XAsyncBlock *asyncBlock, const void *identity, const char *name )
++{
++    if (!asyncBlock) return E_INVALIDARG;
++    return x_async_begin( asyncBlock, NULL, identity, name, security_info_provider );
++}
++
++static HRESULT security_info_result( XAsyncBlock *asyncBlock, const void *identity, SIZE_T size, SIZE_T *used,
++                                     UINT8 *buffer, XNetworkingSecurityInformation **info )
++{
++    HRESULT hr;
++
++    if (!buffer || !info) return E_INVALIDARG;
++    if (size < sizeof(XNetworkingSecurityInformation)) return E_NOT_SUFFICIENT_BUFFER;
++    if (FAILED(hr = x_async_get_result( asyncBlock, identity, size, buffer, used ))) return hr;
++    *info = (XNetworkingSecurityInformation *)buffer;
++    return S_OK;
++}
++
+ static HRESULT WINAPI x_networking_XNetworkingQuerySecurityInformationForUrlAsync( IXNetworkingImpl2 *iface, const char *url, XAsyncBlock *asyncBlock )
+ {
+-    FIXME( "iface %p, url %p, asyncBlock %p stub!\n", iface, url, asyncBlock );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, url %s, asyncBlock %p.\n", iface, debugstr_a( url ), asyncBlock );
++    if (!url) return E_INVALIDARG;
++    return security_info_begin( asyncBlock, (const void *)x_networking_XNetworkingQuerySecurityInformationForUrlAsync,
++                                "XNetworkingQuerySecurityInformationForUrlAsync" );
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingQuerySecurityInformationForUrlAsyncResultSize( IXNetworkingImpl2 *iface, XAsyncBlock *asyncBlock, SIZE_T *securityInformationBufferByteCount )
+ {
+-    FIXME( "iface %p, asyncBlock %p, securityInformationBufferByteCount %p stub!\n", iface, asyncBlock, securityInformationBufferByteCount );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, asyncBlock %p, securityInformationBufferByteCount %p.\n", iface, asyncBlock, securityInformationBufferByteCount );
++    if (!securityInformationBufferByteCount) return E_INVALIDARG;
++    return x_async_get_result_size( asyncBlock, securityInformationBufferByteCount );
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingQuerySecurityInformationForUrlAsyncResult( IXNetworkingImpl2 *iface, XAsyncBlock *asyncBlock, SIZE_T securityInformationBufferByteCount, SIZE_T *securityInformationBufferByteCountUsed, UINT8 *securityInformationBuffer, XNetworkingSecurityInformation **securityInformation )
+ {
+-    FIXME( "iface %p, asyncBlock %p, securityInformationBufferByteCount %Iu, securityInformationBufferByteCountUsed %p, securityInformationBuffer %p, securityInformation %p stub!\n", iface, asyncBlock, securityInformationBufferByteCount, securityInformationBufferByteCountUsed, securityInformationBuffer, securityInformation );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, asyncBlock %p, size %Iu, used %p, buffer %p, info %p.\n", iface, asyncBlock, securityInformationBufferByteCount, securityInformationBufferByteCountUsed, securityInformationBuffer, securityInformation );
++    return security_info_result( asyncBlock, (const void *)x_networking_XNetworkingQuerySecurityInformationForUrlAsync,
++                                 securityInformationBufferByteCount, securityInformationBufferByteCountUsed,
++                                 securityInformationBuffer, securityInformation );
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingQuerySecurityInformationForUrlUtf16Async( IXNetworkingImpl2 *iface, const WCHAR *url, XAsyncBlock *asyncBlock )
+ {
+-    FIXME( "iface %p, url %p, asyncBlock %p stub!\n", iface, url, asyncBlock );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, url %s, asyncBlock %p.\n", iface, debugstr_w( url ), asyncBlock );
++    if (!url) return E_INVALIDARG;
++    return security_info_begin( asyncBlock, (const void *)x_networking_XNetworkingQuerySecurityInformationForUrlUtf16Async,
++                                "XNetworkingQuerySecurityInformationForUrlUtf16Async" );
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingQuerySecurityInformationForUrlUtf16AsyncResultSize( IXNetworkingImpl2 *iface, XAsyncBlock *asyncBlock, SIZE_T *securityInformationBufferByteCount )
+ {
+-    FIXME( "iface %p, asyncBlock %p, securityInformationBufferByteCount %p stub!\n", iface, asyncBlock, securityInformationBufferByteCount );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, asyncBlock %p, securityInformationBufferByteCount %p.\n", iface, asyncBlock, securityInformationBufferByteCount );
++    if (!securityInformationBufferByteCount) return E_INVALIDARG;
++    return x_async_get_result_size( asyncBlock, securityInformationBufferByteCount );
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingQuerySecurityInformationForUrlUtf16AsyncResult( IXNetworkingImpl2 *iface, XAsyncBlock *asyncBlock, SIZE_T securityInformationBufferByteCount, SIZE_T *securityInformationBufferByteCountUsed, UINT8 *securityInformationBuffer, XNetworkingSecurityInformation **securityInformation )
+ {
+-    FIXME( "iface %p, asyncBlock %p, securityInformationBufferByteCount %Iu, securityInformationBufferByteCountUsed %p, securityInformationBuffer %p, securityInformation %p stub!\n", iface, asyncBlock, securityInformationBufferByteCount, securityInformationBufferByteCountUsed, securityInformationBuffer, securityInformation );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, asyncBlock %p, size %Iu, used %p, buffer %p, info %p.\n", iface, asyncBlock, securityInformationBufferByteCount, securityInformationBufferByteCountUsed, securityInformationBuffer, securityInformation );
++    return security_info_result( asyncBlock, (const void *)x_networking_XNetworkingQuerySecurityInformationForUrlUtf16Async,
++                                 securityInformationBufferByteCount, securityInformationBufferByteCountUsed,
++                                 securityInformationBuffer, securityInformation );
+ }
+ 
++/* Nothing is pinned (see above); the certificate chain was already checked by WinHTTP. */
+ static HRESULT WINAPI x_networking_XNetworkingVerifyServerCertificate( IXNetworkingImpl2 *iface, void *requestHandle, const XNetworkingSecurityInformation *securityInformation )
+ {
+-    FIXME( "iface %p, requestHandle %p, securityInformation %p stub!\n", iface, requestHandle, securityInformation );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, requestHandle %p, securityInformation %p.\n", iface, requestHandle, securityInformation );
++    if (!requestHandle || !securityInformation) return E_INVALIDARG;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingGetConnectivityHint( IXNetworkingImpl2 *iface, XNetworkingConnectivityHint *connectivityHint )
+@@ -153,13 +209,41 @@
+     return S_OK;
+ }
+ 
++struct hint_notify
++{
++    XNetworkingConnectivityHintChangedCallback *callback;
++    void *context;
++};
++
++static void CALLBACK hint_notify_cb( void *param, BOOLEAN canceled )
++{
++    struct hint_notify *n = param;
++    XNetworkingConnectivityHint hint;
++
++    if (!canceled && SUCCEEDED(x_networking_XNetworkingGetConnectivityHint( NULL, &hint )))
++    {
++        TRACE( "notifying %p, context %p.\n", n->callback, n->context );
++        n->callback( n->context, &hint );
++    }
++    free( n );
++}
++
++/* The connectivity never changes here, but like Windows report the current state once after
++ * registration: XCurl holds its requests until it has heard that the network is initialized. */
+ static HRESULT WINAPI x_networking_XNetworkingRegisterConnectivityHintChanged( IXNetworkingImpl2 *iface, XTaskQueueHandle queue, void *context, XNetworkingConnectivityHintChangedCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+     static LONG next_token;
++    struct hint_notify *n;
+ 
+     TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
+     if (!callback || !token) return E_INVALIDARG;
+     token->token = InterlockedIncrement( &next_token );
++    if ((n = malloc( sizeof(*n) )))
++    {
++        n->callback = callback;
++        n->context = context;
++        if (FAILED(x_task_queue_submit( queue, XTaskQueuePort_Completion, 0, n, hint_notify_cb ))) free( n );
++    }
+     return S_OK;
+ }
+ 

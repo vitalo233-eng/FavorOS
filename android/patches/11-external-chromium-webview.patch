@@ -1,0 +1,14 @@
+# Target AOSP sub-repo: external/chromium-webview
+diff --git a/Android.bp b/Android.bp
+index c178529..d424dab 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -70,6 +70,8 @@ OPTIONAL_USES_LIBS = select(release_flag("RELEASE_PACKAGE_WEBVIEW_VERSION"), {
+ 
+ webview_app_import {
+     name: "webview",
++    // Both kinds, or Android refuses the package on a system that also runs 32-bit programs.
++    compile_multilib: "both",
+     product_specific: true,
+     default_dev_cert: true,
+     required: [

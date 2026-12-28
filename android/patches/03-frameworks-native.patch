@@ -1,0 +1,139 @@
+# Target AOSP sub-repo: frameworks/native
+diff --git a/cmds/servicemanager/Access.cpp b/cmds/servicemanager/Access.cpp
+index 6e2abf6..05ba3bf 100644
+--- a/cmds/servicemanager/Access.cpp
++++ b/cmds/servicemanager/Access.cpp
+@@ -100,9 +100,12 @@ Access::Access() {
+     cb.func_log = kIsVendor ? selinux_vendor_log_callback : selinux_log_callback;
+     selinux_set_callback(SELINUX_CB_LOG, cb);
+ 
+-    CHECK(selinux_status_open(true /*fallback*/) >= 0);
+-
+-    CHECK(getcon(&mThisProcessContext) == 0);
++    if (is_selinux_enabled() == 1) {
++        CHECK(selinux_status_open(true /*fallback*/) >= 0);
++        CHECK(getcon(&mThisProcessContext) == 0);
++    } else {
++        mThisProcessContext = strdup("u:r:servicemanager:s0");
++    }
+ #endif
+ }
+ 
+@@ -120,7 +123,8 @@ Access::CallingContext Access::getCallingContext() {
+     return CallingContext {
+         .debugPid = callingPid,
+         .uid = ipc->getCallingUid(),
+-        .sid = callingSid ? std::string(callingSid) : getPidcon(callingPid),
++        .sid = callingSid ? std::string(callingSid)
++                          : (is_selinux_enabled() == 1 ? getPidcon(callingPid) : "u:r:su:s0"),
+     };
+ #else
+     return CallingContext();
+@@ -142,6 +146,9 @@ bool Access::canList(const CallingContext& ctx) {
+ bool Access::actionAllowed(const CallingContext& sctx, const char* tctx, const char* perm,
+         const std::string& tname) {
+ #ifdef __ANDROID__
++    if (is_selinux_enabled() <= 0) {
++        return true;
++    }
+     const char* tclass = "service_manager";
+ 
+     AuditCallbackData data = {
+@@ -163,6 +170,9 @@ bool Access::actionAllowed(const CallingContext& sctx, const char* tctx, const c
+ 
+ bool Access::actionAllowedFromLookup(const CallingContext& sctx, const std::string& name, const char *perm) {
+ #ifdef __ANDROID__
++    if (is_selinux_enabled() <= 0) {
++        return true;
++    }
+     char *tctx = nullptr;
+     if (selabel_lookup(getSehandle(), &tctx, name.c_str(), SELABEL_CTX_ANDROID_SERVICE) != 0) {
+         LOG(ERROR) << "SELinux: No match for " << name << " in service_contexts.\n";
+diff --git a/vulkan/libvulkan/driver.cpp b/vulkan/libvulkan/driver.cpp
+index 4d3b92c..5dec2a6 100644
+--- a/vulkan/libvulkan/driver.cpp
++++ b/vulkan/libvulkan/driver.cpp
+@@ -22,6 +22,7 @@
+ #include <malloc.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <unistd.h>
+ 
+ #include <SurfaceFlingerProperties.h>
+ #include <android-base/properties.h>
+@@ -37,6 +38,7 @@
+ #include <array>
+ #include <climits>
+ #include <new>
++#include <string>
+ #include <vector>
+ 
+ #include <com_android_graphics_libvulkan_flags.h>
+@@ -142,6 +144,41 @@ const std::array<const char*, 2> HAL_SUBNAME_KEY_PROPERTIES = {{
+     "ro.hardware.vulkan",
+     "ro.board.platform",
+ }};
++
++// FavorOS: a computer may have several video cards. "driver@place", the place being the render node of
++// the card (renderD129) or, with the "virtio" driver, the socket of the renderer outside the container.
++// By the program's uid, then the common one for programs, then the system's own.
++// Settled once in a process: the driver cannot change under a program that draws.
++const std::string& FavorCard() {
++    static pid_t pid = 0;
++    static std::string card;
++    if (pid != getpid()) {
++        pid = getpid();
++        const uid_t uid = getuid();
++        card.clear();
++        if (uid >= 10000) {
++            card = android::base::GetProperty("favor.gpu.u" + std::to_string(uid), "");
++            if (card.empty()) card = android::base::GetProperty("favor.gpu.programs", "");
++        }
++        if (card.empty()) card = android::base::GetProperty("ro.favor.gpu.system", "");
++    }
++    return card;
++}
++
++// Tells the driver which card to take and returns its name.
++std::string FavorDriver() {
++    const std::string& card = FavorCard();
++    const size_t at = card.find('@');
++    const std::string name = card.substr(0, at);
++    if (at != std::string::npos) {
++        const char* place = card.c_str() + at + 1;
++        setenv(place[0] == '/' ? "VTEST_SOCKET_NAME" : "FAVOR_DRM_NODE", place, 1);
++    }
++    return name;
++}
++
++std::string g_favor_loaded;
++
+ constexpr int LIB_DL_FLAGS = RTLD_LOCAL | RTLD_NOW;
+ constexpr char RO_VULKAN_APEX_PROPERTY[] = "ro.vulkan.apex";
+ 
+@@ -156,7 +193,14 @@ int LoadDriver(android_namespace_t* library_namespace,
+     ATRACE_CALL();
+ 
+     void* so = nullptr;
++    g_favor_loaded = FavorCard();
++    if (const std::string name = FavorDriver(); !name.empty() && !library_namespace) {
++        so = android_load_sphal_library(("vulkan." + name + ".so").c_str(), LIB_DL_FLAGS);
++        if (!so) ALOGE("no Vulkan driver '%s': %s", name.c_str(), dlerror());
++    }
+     for (auto key : HAL_SUBNAME_KEY_PROPERTIES) {
++        if (so)
++            break;
+         std::string lib_name = android::base::GetProperty(key, "");
+         if (lib_name.empty())
+             continue;
+@@ -306,6 +350,10 @@ bool Hal::ShouldUnloadBuiltinDriver() {
+     if (android::GraphicsEnv::getInstance().getDriverNamespace())
+         return true;
+ 
++    // FavorOS: loaded in the zygote for the common card, and this program has its own.
++    if (g_favor_loaded != FavorCard())
++        return true;
++
+     return false;
+ }
+ 

@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: cs\n"
+
+msgid "Allow"
+msgstr "Povolit"
+
+msgid "Block"
+msgstr "Blokovat"
+
+msgid "Reject"
+msgstr "Odmítnout"
+
+msgid "Home network"
+msgstr "Domácí síť"
+
+msgid "Public network"
+msgstr "Veřejná síť"
+
+msgid "Strict"
+msgstr "Přísný"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Příchozí připojení jsou blokována; ping a zjišťování v místní síti fungují."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Neviditelnost v síti: bez odpovědí na ping, ochrana proti skenování a SYN floodu."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Maximální izolace: skrytý režim a zaznamenávání každého blokovaného paketu."
+
+msgid "SSH server (remote terminal)"
+msgstr "Server SSH (vzdálený terminál)"
+
+msgid "RDP server (remote desktop)"
+msgstr "Server RDP (vzdálená plocha)"
+
+msgid "VNC server (screen sharing)"
+msgstr "Server VNC (sdílení obrazovky)"
+
+msgid "Device Link"
+msgstr "Propojení zařízení"
+
+msgid "Firewall"
+msgstr "Firewall"
+
+msgid "Overview"
+msgstr "Přehled"
+
+msgid "Rules"
+msgstr "Pravidla"
+
+msgid "Open ports"
+msgstr "Otevřené porty"
+
+msgid "Log"
+msgstr "Protokol"
+
+msgid "Your computer is protected"
+msgstr "Váš počítač je chráněn"
+
+msgid "Protection is off"
+msgstr "Ochrana je vypnutá"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Všechna příchozí připojení jsou povolena. Zapněte ochranu, chcete-li je blokovat."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables zde není k dispozici; pravidla se uloží a použijí ve FavorOS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Pravidla jsou aktivní v jádru. Profil: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Pravidla jsou uložena, ale zatím nejsou aktivní. Stiskněte Použít."
+
+msgid "Packets allowed"
+msgstr "Povolené pakety"
+
+msgid "Packets blocked"
+msgstr "Blokované pakety"
+
+msgid "Listening ports"
+msgstr "Naslouchající porty"
+
+msgid "Network profile"
+msgstr "Síťový profil"
+
+msgid "Protection"
+msgstr "Ochrana"
+
+msgid "Answer ping"
+msgstr "Odpovídat na ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "Ostatní počítače mohou zjistit, zda je tento počítač v síti."
+
+msgid "Local network discovery"
+msgstr "Zjišťování v místní síti"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, tiskárny a sdílení souborů v domácí síti."
+
+msgid "Stealth mode"
+msgstr "Skrytý režim"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Tiše zahazovat nežádoucí pakety místo jejich odmítání."
+
+msgid "SYN flood protection"
+msgstr "Ochrana proti SYN floodu"
+
+msgid "Limit the rate of new connections."
+msgstr "Omezit rychlost nových připojení."
+
+msgid "Log blocked packets"
+msgstr "Zaznamenávat blokované pakety"
+
+msgid "Shown on the Log page."
+msgstr "Zobrazeno na stránce Protokol."
+
+msgid "Block outgoing by default"
+msgstr "Ve výchozím stavu blokovat odchozí"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Ven se mohou připojit jen programy povolené pravidly. Pro pokročilé."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Pravidla se kontrolují shora dolů; vše, co není povoleno, je blokováno."
+
+msgid "Cancel"
+msgstr "Zrušit"
+
+msgid "Add rule"
+msgstr "Přidat pravidlo"
+
+msgid "New rule"
+msgstr "Nové pravidlo"
+
+msgid "Name"
+msgstr "Název"
+
+msgid "For example, Game server"
+msgstr "Například Herní server"
+
+msgid "Port or range"
+msgstr "Port nebo rozsah"
+
+msgid "Source address"
+msgstr "Zdrojová adresa"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any nebo 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Příchozí"
+
+msgid "Outgoing"
+msgstr "Odchozí"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Port musí být číslo 1–65535, rozsah např. 6000-6010 nebo seznam."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Zdroj musí být any, IP adresa nebo síť typu 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "Zadejte název pravidla."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP nemá porty; ponechte pole portu prázdné."
+
+msgid "Add"
+msgstr "Přidat"
+
+msgid "No rules yet."
+msgstr "Zatím žádná pravidla."
+
+msgid "port {}"
+msgstr "port {}"
+
+msgid "from {}"
+msgstr "z {}"
+
+msgid "system"
+msgstr "systémové"
+
+msgid "Delete"
+msgstr "Smazat"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Programy na tomto počítači čekající na síťová připojení. Port je zvenčí dostupný jen tehdy, když to povoluje pravidlo."
+
+msgid "No programs are listening for connections."
+msgstr "Žádné programy nenaslouchají připojením."
+
+msgid "Unknown program"
+msgstr "Neznámý program"
+
+msgid "Allowed"
+msgstr "Povoleno"
+
+msgid "Recently blocked connections."
+msgstr "Nedávno zablokovaná připojení."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Zaznamenávání blokovaných paketů je vypnuto (Přehled → Ochrana)."
+
+msgid "Nothing was blocked recently."
+msgstr "V poslední době nebylo nic blokováno."
+
+msgid "There are unsaved changes."
+msgstr "Jsou zde neuložené změny."
+
+msgid "Rules applied."
+msgstr "Pravidla použita."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Pravidla byla uložena. Použijí se při spuštění FavorOS (nyní chybí oprávnění ke změně)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Nepodařilo se použít pravidla: {}"
+
+msgid "Firewall turned off."
+msgstr "Firewall je vypnutý."
+
+msgid "Revert"
+msgstr "Vrátit změny"
+
+msgid "Applying…"
+msgstr "Používání…"
+
+msgid "Apply"
+msgstr "Použít"

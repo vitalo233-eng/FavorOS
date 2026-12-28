@@ -1,0 +1,187 @@
+xgameruntime, ntdll: start the program a launcher names.
+
+XLaunchNewGame was a stub, so "Play" in the launcher of Hitman 3 did nothing. The program of a
+package is encrypted on disk: a new process reads the decrypted copy handed over in
+WINE_DLL_FILE_MAP, as opening the file does, and the path is compared without case.
+
+diff -u a/dlls/xgameruntime/xgame.c b/dlls/xgameruntime/xgame.c
+--- a/dlls/xgameruntime/xgame.c
++++ b/dlls/xgameruntime/xgame.c
+@@ -78,9 +78,41 @@
+     return S_OK;
+ }
+ 
++static WCHAR *strdup_utf8( const char *str )
++{
++    int len = MultiByteToWideChar( CP_UTF8, 0, str, -1, NULL, 0 );
++    WCHAR *ret = malloc( len * sizeof(*ret) );
++    if (ret) MultiByteToWideChar( CP_UTF8, 0, str, -1, ret, len );
++    return ret;
++}
++
++/* The path may be relative to the folder of the package, which is where games are started. */
+ static void WINAPI x_game_XLaunchNewGame( IXGameImpl3 *iface, const char *exePath, const char *args, XUserHandle defaultUser )
+ {
+-    FIXME( "iface %p exePath %s, args %s, defaultUser %p stub!\n", iface, debugstr_a( exePath ), debugstr_a( args ), defaultUser );
++    WCHAR *path = NULL, *params = NULL, *cmdline = NULL, full[MAX_PATH];
++    STARTUPINFOW si = { .cb = sizeof(si) };
++    PROCESS_INFORMATION pi;
++    SIZE_T len;
++
++    TRACE( "iface %p, exePath %s, args %s, defaultUser %p.\n", iface, debugstr_a( exePath ), debugstr_a( args ), defaultUser );
++
++    if (!exePath || !(path = strdup_utf8( exePath )) || !(params = strdup_utf8( args ? args : "" ))) goto done;
++    if (!(len = GetFullPathNameW( path, ARRAY_SIZE(full), full, NULL )) || len >= ARRAY_SIZE(full)) goto done;
++    len = wcslen( full ) + wcslen( params ) + 4;
++    if (!(cmdline = malloc( len * sizeof(*cmdline) ))) goto done;
++    swprintf( cmdline, len, *params ? L"\"%s\" %s" : L"\"%s\"", full, params );
++
++    if (CreateProcessW( full, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi ))
++    {
++        CloseHandle( pi.hThread );
++        CloseHandle( pi.hProcess );
++    }
++    else ERR( "could not start %s, error %lu.\n", debugstr_w( full ), GetLastError() );
++
++done:
++    free( cmdline );
++    free( params );
++    free( path );
+ }
+ 
+ static HRESULT WINAPI x_game_XLaunchRestartOnCrash( IXGameImpl3 *iface, const char *args, UINT32 reserved )
+diff -u a/dlls/ntdll/unix/file.c b/dlls/ntdll/unix/file.c
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -4323,7 +4323,7 @@
+  * file system does on Windows, so programs that read their own executable see
+  * the same bytes that were loaded.
+  */
+-static NTSTATUS open_mapped_file( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
++NTSTATUS open_mapped_file( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                   IO_STATUS_BLOCK *io, ULONG disposition )
+ {
+     static const ACCESS_MASK write_access = FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA |
+diff -u a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -85,7 +85,6 @@
+ #include "winnls.h"
+ #include "winioctl.h"
+ #include "winternl.h"
+-#include "locale_private.h"
+ #include "unix_private.h"
+ #include "wine/list.h"
+ #include "wine/debug.h"
+@@ -1052,64 +1051,25 @@
+ /***********************************************************************
+  *           open_mapped_dll_file
+  */
+-static NTSTATUS open_mapped_dll_file( const UNICODE_STRING *nt_name, HANDLE *mapping )
++static NTSTATUS open_mapped_dll_file( UNICODE_STRING *nt_name, HANDLE *mapping )
+ {
+-    const char *value = getenv( "WINE_DLL_FILE_MAP" );
+-    const char *entry, *sep, *end;
+-    char *utf8_name;
+-    unsigned int allocLen;
++    OBJECT_ATTRIBUTES attr;
++    IO_STATUS_BLOCK io;
++    LARGE_INTEGER size;
+     NTSTATUS status;
++    HANDLE handle;
+ 
+-    if (!value || !*value) return STATUS_DLL_NOT_FOUND;
+-
+-    if ((status = utf8_wcstombs_size(nt_name->Buffer, nt_name->Length / sizeof(WCHAR), &allocLen)))
+-    {
+-        return status;
+-    }
+-    utf8_name = alloca(allocLen);
+-    if ((status = utf8_wcstombs(utf8_name, allocLen, &allocLen, nt_name->Buffer, nt_name->Length / sizeof(WCHAR))))
+-    {
+-        return status;
+-    }
+-
+-    for (entry = value; *entry; entry = *end ? end + 1 : end)
+-    {
+-        HANDLE handle;
+-        LARGE_INTEGER size;
+-        size_t len;
+-        int fd = 0;
+-        const char *p;
+-
+-        end = strchr( entry, '|' );
+-        if (!end) end = entry + strlen( entry );
+-        if (end == entry) continue;
+-
+-        sep = strchr( entry, ':' );
+-        if (!sep || sep >= end) continue;
+-
+-        for (p = entry; p < sep; p++)
+-        {
+-            if (*p < '0' || *p > '9')
+-            {
+-                fd = -1;
+-                break;
+-            }
+-            fd = fd * 10 + (*p - '0');
+-        }
+-        if (fd < 0 || sep == entry || sep + 1 == end) continue;
+-        len = end - sep - 1;
+-        if (len != allocLen || strncmp( sep + 1, utf8_name, len )) continue;
+-
+-        if ((status = wine_server_fd_to_handle( fd, GENERIC_READ | SYNCHRONIZE, 0, &handle ))) return status;
+-
+-        size.QuadPart = 0;
+-        status = NtCreateSection( mapping, STANDARD_RIGHTS_REQUIRED | SECTION_QUERY |
+-                                  SECTION_MAP_READ | SECTION_MAP_EXECUTE,
+-                                  NULL, &size, PAGE_EXECUTE_READ, SEC_IMAGE, handle );
+-        NtClose( handle );
+-        return status;
+-    }
+-    return STATUS_DLL_NOT_FOUND;
++    InitializeObjectAttributes( &attr, nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
++    status = open_mapped_file( &handle, GENERIC_READ | SYNCHRONIZE, &attr, &io, FILE_OPEN );
++    if (status == STATUS_NOT_FOUND) return STATUS_DLL_NOT_FOUND;
++    if (status) return status;
++
++    size.QuadPart = 0;
++    status = NtCreateSection( mapping, STANDARD_RIGHTS_REQUIRED | SECTION_QUERY |
++                              SECTION_MAP_READ | SECTION_MAP_EXECUTE,
++                              NULL, &size, PAGE_EXECUTE_READ, SEC_IMAGE, handle );
++    NtClose( handle );
++    return status;
+ }
+ 
+ 
+diff -u a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -262,12 +262,14 @@
+ static unsigned int get_pe_file_info( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nt_name,
+                                       char **unix_name, HANDLE *handle, struct pe_image_info *info )
+ {
++    IO_STATUS_BLOCK io;
+     unsigned int status;
+     HANDLE mapping;
+ 
+     *handle = 0;
+     memset( info, 0, sizeof(*info) );
+-    if (!(status = get_nt_and_unix_names( attr, nt_name, unix_name, FILE_OPEN, FALSE )))
++    if (!(status = get_nt_and_unix_names( attr, nt_name, unix_name, FILE_OPEN, FALSE )) &&
++        (status = open_mapped_file( handle, GENERIC_READ | SYNCHRONIZE, attr, &io, FILE_OPEN )) == STATUS_NOT_FOUND)
+     {
+         status = open_unix_file( handle, *unix_name, GENERIC_READ | SYNCHRONIZE, attr, 0,
+                                  FILE_SHARE_READ | FILE_SHARE_DELETE,
+diff -u a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -390,6 +390,8 @@
+ extern NTSTATUS unix_to_nt_file_name( const char *unix_name, WCHAR **nt, UINT disposition );
+ extern NTSTATUS get_full_path( char *name, const WCHAR *curdir, UNICODE_STRING *nt_name );
+ extern NTSTATUS get_nt_path( const WCHAR *name, UNICODE_STRING *nt_name );
++extern NTSTATUS open_mapped_file( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
++                                  IO_STATUS_BLOCK *io, ULONG disposition );
+ extern NTSTATUS open_unix_file( HANDLE *handle, const char *unix_name, ACCESS_MASK access,
+                                 OBJECT_ATTRIBUTES *attr, ULONG attributes, ULONG sharing, ULONG disposition,
+                                 ULONG options, void *ea_buffer, ULONG ea_length );

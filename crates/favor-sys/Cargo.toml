@@ -1,0 +1,17 @@
+[package]
+name = "favor-sys"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS system actions: hardware, Wi-Fi/Bluetooth, remote access, updates"
+
+[dependencies]
+favor-config.workspace = true
+favor-fwcore.workspace = true
+libc.workspace = true
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile.workspace = true

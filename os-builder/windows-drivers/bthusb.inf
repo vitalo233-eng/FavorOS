@@ -1,0 +1,43 @@
+; FavorOS standard Windows KMDF USB Bluetooth HCI driver, built from LiberNT by build-kmdf.sh.
+
+[Version]
+Signature = "$Windows NT$"
+Class     = Bluetooth
+ClassGuid = {E0CBF06C-CD8B-4647-BB8A-263B43F0F974}
+Provider  = %FavorOS%
+DriverVer = 12/12/2026,10.0.26100.1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %Disk%,,,
+
+[SourceDisksFiles]
+bthusb.sys = 1
+
+[Manufacturer]
+%FavorOS% = Models,NTamd64
+
+[Models.NTamd64]
+%BthUsb% = BTHUSB, USB\Class_E0&SubClass_01&Prot_01
+
+[BTHUSB.NT]
+CopyFiles = BTHUSB_Files
+
+[BTHUSB_Files]
+bthusb.sys
+
+[BTHUSB.NT.Services]
+AddService = BTHUSB, 0x00000002, BTHUSB_Service
+
+[BTHUSB_Service]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\bthusb.sys
+
+[Strings]
+FavorOS = "FavorOS"
+Disk    = "FavorOS standard drivers"
+BthUsb  = "Generic Bluetooth USB Adapter"

@@ -1,0 +1,25 @@
+[package]
+name = "favor-fans"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS fans: curves, profiles and the root service that keeps them (Settings → Fans)"
+
+[lib]
+name = "favor_fans"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-fans"
+path = "src/main.rs"
+
+[dependencies]
+favor-config.workspace = true
+favor-sys.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+toml.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

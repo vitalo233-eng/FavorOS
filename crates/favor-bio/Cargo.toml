@@ -1,0 +1,18 @@
+[package]
+name = "favor-bio"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS biometric sign-in: the fingerprint reader (net.reactivated.Fprint), who may use it for what, wrong tries"
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+libc.workspace = true
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+futures-lite = "2"
+async-channel = "2"
+async-io = "2"
+
+[dev-dependencies]
+tempfile.workspace = true

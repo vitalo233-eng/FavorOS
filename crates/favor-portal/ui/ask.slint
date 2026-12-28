@@ -1,0 +1,261 @@
+// «May this program use the camera?»: the small window a program's request opens.
+import { Theme, Icons, GlassBackdrop, Toggle, ComboRow } from "@favor";
+
+export struct AskChoice {
+    label: string,
+    // Names to pick from; none for a plain yes or no.
+    options: [string],
+    current: int,
+    on: bool,
+}
+
+export struct PickItem {
+    name: string,
+    note: string,
+}
+
+component AnswerButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> focused;
+    callback clicked();
+    height: Theme.tall(42px, 48px);
+    horizontal-stretch: 1;
+    min-width: label.preferred-width + 36px;
+    border-radius: Theme.radius-m;
+    background: root.primary
+        ? (ta.pressed ? Theme.accent.darker(0.12) : ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface-2);
+    animate background { duration: Theme.fast; }
+    // Focus ring, outside of the button so it shows on both of them.
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: Theme.radius-m + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        opacity: root.focused ? 0.75 : 0;
+        animate opacity { duration: Theme.fast; }
+    }
+    label := Text {
+        text: root.text;
+        font-size: Theme.font-m;
+        font-weight: 650;
+        color: root.primary ? Theme.text-on-accent : Theme.text;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component AskWindow inherits Window {
+    in property <image> mark;
+    // The program's own picture in place of the mark.
+    in property <image> own-mark;
+    // What it is about, large.
+    in property <image> picture;
+    in property <bool> editable;
+    in-out property <string> edited;
+    in property <string> heading;
+    in property <string> subtitle;
+    in property <string> body;
+    in property <string> deny-text;
+    in property <string> grant-text;
+    in-out property <[AskChoice]> choices;
+    // One of several, chosen by a click or with the arrows.
+    in property <[PickItem]> picks;
+    in-out property <int> picked;
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    callback answer(bool);
+    out property <string> t-deny: @tr("Don't allow");
+    out property <string> t-grant: @tr("Allow");
+
+    private property <bool> shown: !Theme.animations;
+    // Enter answers with the marked button; «no» is marked first, so that a key typed at the
+    // wrong moment never gives anything away.
+    in-out property <bool> on-grant;
+    init => { root.shown = true; keys.focus(); }
+
+    title: root.heading;
+    no-frame: true;
+    width: 420px;
+    height: col.preferred-height;
+    // Never see-through: what is asked has to be readable over anything.
+    background: Theme.window-solid;
+    default-font-size: Theme.font-m;
+    GlassBackdrop { width: parent.width; height: parent.height; }
+    // Light behind the mark.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: -96px;
+        width: 320px;
+        height: 320px;
+        border-radius: 160px;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: Theme.slow; easing: ease-out; }
+        background: @radial-gradient(circle, Theme.accent.with-alpha(0.24) 0%, Theme.accent.with-alpha(0) 70%);
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Back) { root.answer(false); return accept; }
+            if e.text == Key.Return || e.text == Key.Space { root.answer(root.on-grant); return accept; }
+            if e.text == Key.Tab || e.text == Key.Backtab { root.on-grant = !root.on-grant; return accept; }
+            if root.picks.length > 0 && e.text == Key.UpArrow { root.picked = max(0, root.picked - 1); return accept; }
+            if root.picks.length > 0 && e.text == Key.DownArrow { root.picked = min(root.picks.length - 1, root.picked + 1); return accept; }
+            if e.text == Key.LeftArrow { root.on-grant = false; return accept; }
+            if e.text == Key.RightArrow { root.on-grant = true; return accept; }
+            reject
+        }
+    }
+
+    col := VerticalLayout {
+        padding: 26px;
+        spacing: 18px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 68px;
+                height: 68px;
+                Rectangle {
+                    y: root.shown ? 0px : 14px;
+                    width: 68px;
+                    height: 68px;
+                    border-radius: 22px;
+                    opacity: root.shown ? 1 : 0;
+                    animate y { duration: Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1.25); }
+                    animate opacity { duration: Theme.normal; easing: ease-out; }
+                    clip: root.own-mark.width > 0;
+                    background: root.own-mark.width > 0 ? transparent : @linear-gradient(150deg, Theme.accent.brighter(0.18) 0%, Theme.accent 45%, Theme.accent.darker(0.22) 100%);
+                    drop-shadow-blur: root.own-mark.width > 0 ? 0px : 18px;
+                    drop-shadow-offset-y: 6px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.30);
+                    if root.own-mark.width == 0: Image { source: root.mark; width: 34px; height: 34px; colorize: Theme.text-on-accent; }
+                    if root.own-mark.width > 0: Image { source: root.own-mark; width: 68px; height: 68px; image-fit: cover; }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            Text { text: root.heading; font-size: Theme.font-l; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; color: Theme.text; }
+            if root.subtitle != "": Text { text: root.subtitle; wrap: word-wrap; horizontal-alignment: center; color: Theme.text-dim; }
+            if root.body != "": Text { text: root.body; font-size: Theme.font-s; wrap: word-wrap; horizontal-alignment: center; color: Theme.text-dim; }
+        }
+        if root.picture.width > 0: Rectangle {
+            height: 207px;
+            border-radius: Theme.radius-m;
+            clip: true;
+            border-width: 1px;
+            border-color: Theme.border;
+            Image { width: parent.width; height: parent.height; source: root.picture; image-fit: cover; }
+        }
+        if root.editable: Rectangle {
+            height: Theme.tall(42px, 48px);
+            border-radius: Theme.radius-m;
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: name.has-focus ? Theme.accent : Theme.border;
+            animate border-color { duration: Theme.fast; }
+            name := TextInput {
+                x: 14px;
+                width: parent.width - 28px;
+                height: parent.height;
+                text <=> root.edited;
+                init => { self.focus(); self.select-all(); }
+                color: Theme.text;
+                selection-background-color: Theme.accent;
+                vertical-alignment: center;
+                single-line: true;
+                accepted => { if root.edited != "" { root.answer(true); } }
+                key-pressed(e) => {
+                    if e.text == Key.Escape || e.text == Key.Back { root.answer(false); return accept; }
+                    reject
+                }
+            }
+        }
+        if root.picks.length > 0: VerticalLayout {
+            spacing: 8px;
+            for p[i] in root.picks: Rectangle {
+                property <bool> on: root.picked == i;
+                height: 60px;
+                border-radius: Theme.radius-m;
+                background: self.on ? Theme.accent.with-alpha(0.14) : pick-ta.pressed ? Theme.surface-press : pick-ta.has-hover ? Theme.surface-hover : Theme.surface;
+                border-width: self.on ? 2px : 1px;
+                border-color: self.on ? Theme.accent : Theme.border;
+                animate background, border-color { duration: Theme.fast; easing: ease-out; }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 14px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 10px;
+                            border-width: on ? 0px : 2px;
+                            border-color: Theme.text-dim;
+                            background: on ? Theme.accent : transparent;
+                            animate background { duration: Theme.fast; }
+                            Rectangle {
+                                width: on ? 8px : 0px;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                background: Theme.text-on-accent;
+                                animate width { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1.4); }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: p.name; font-weight: 600; overflow: elide; color: Theme.text; }
+                        if p.note != "": Text { text: p.note; font-size: Theme.font-s; overflow: elide; color: Theme.text-dim; }
+                    }
+                }
+                pick-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.picked = i; }
+                    double-clicked => { root.picked = i; root.answer(true); }
+                }
+            }
+        }
+        if root.choices.length > 0: Rectangle {
+            border-radius: Theme.radius-m;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                for c[i] in root.choices: VerticalLayout {
+                    if c.options.length == 0: Rectangle {
+                        height: 50px;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 12px;
+                            Text { text: c.label; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; color: Theme.text; }
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle { checked: c.on; toggled(v) => { root.choices[i].on = v; } }
+                            }
+                        }
+                    }
+                    if c.options.length > 0: ComboRow {
+                        title: c.label;
+                        items: c.options;
+                        current: c.current;
+                        divider: i < root.choices.length - 1;
+                        selected(n) => { root.choices[i].current = n; }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            AnswerButton { text: root.deny-text; focused: !root.on-grant; clicked => { root.answer(false); } }
+            AnswerButton { text: root.grant-text; primary: true; focused: root.on-grant; clicked => { root.answer(true); } }
+        }
+    }
+}

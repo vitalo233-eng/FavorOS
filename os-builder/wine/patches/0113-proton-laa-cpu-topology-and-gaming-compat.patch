@@ -1,0 +1,147 @@
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -1168,6 +1168,61 @@
+     fclose(fpcore_list);
+ }
+ 
++static unsigned int cpu_override_count = 0;
++static unsigned int cpu_override_host_id[MAXIMUM_PROCESSORS];
++static BOOL cpu_override_has_map = FALSE;
++
++static void parse_cpu_topology_override(void)
++{
++    const char *env = getenv( "WINE_CPU_TOPOLOGY" );
++    char *end = NULL;
++    unsigned long count;
++    unsigned int idx = 0;
++
++    if (!env || !*env) return;
++
++    count = strtoul( env, &end, 10 );
++    if (end == env || !count) return;
++    if (count > MAXIMUM_PROCESSORS) count = MAXIMUM_PROCESSORS;
++
++    if (*end == ':')
++    {
++        const char *p = end + 1;
++        while (*p && idx < count)
++        {
++            unsigned long cid = strtoul( p, &end, 10 );
++            if (end == p) break;
++            cpu_override_host_id[idx++] = (unsigned int)cid;
++            p = end;
++            if (*p == ',') p++;
++        }
++        if (idx == count) cpu_override_has_map = TRUE;
++    }
++    if (!cpu_override_has_map)
++    {
++        for (idx = 0; idx < count; ++idx)
++            cpu_override_host_id[idx] = idx;
++    }
++    cpu_override_count = (unsigned int)count;
++    TRACE( "WINE_CPU_TOPOLOGY active: %u logical CPUs (explicit map=%d)\n",
++           cpu_override_count, cpu_override_has_map );
++
++#ifdef __linux__
++    if (cpu_override_has_map)
++    {
++        cpu_set_t set;
++        CPU_ZERO( &set );
++        for (idx = 0; idx < cpu_override_count; ++idx)
++        {
++            if (cpu_override_host_id[idx] < CPU_SETSIZE)
++                CPU_SET( cpu_override_host_id[idx], &set );
++        }
++        if (sched_setaffinity( 0, sizeof(set), &set ) < 0)
++            WARN( "sched_setaffinity for WINE_CPU_TOPOLOGY failed: %s\n", strerror( errno ) );
++    }
++#endif
++}
++
+ /* for 'data', max_len is the array count. for 'dataex', max_len is in bytes */
+ static NTSTATUS create_logical_proc_info(void)
+ {
+@@ -1180,6 +1235,24 @@
+     char op, name[MAX_PATH];
+     ULONG_PTR all_cpus_mask = 0;
+ 
++    if (cpu_override_count)
++    {
++        for (i = 0; i < cpu_override_count && i < 8 * sizeof(ULONG_PTR); ++i)
++        {
++            ULONG_PTR bit = (ULONG_PTR)1 << i;
++            all_cpus_mask |= bit;
++            if (!logical_proc_info_add_by_id( RelationProcessorPackage, 0, bit ))
++                return STATUS_NO_MEMORY;
++            if (!logical_proc_info_add_by_id( RelationProcessorCore, i, bit ))
++                return STATUS_NO_MEMORY;
++        }
++        num_cpus = count_bits( all_cpus_mask );
++        if (!logical_proc_info_add_numa_node( all_cpus_mask, 0 ))
++            return STATUS_NO_MEMORY;
++        logical_proc_info_add_group( num_cpus, all_cpus_mask );
++        return STATUS_SUCCESS;
++    }
++
+     /* On systems with a large number of CPU cores (32 or 64 depending on 32-bit or 64-bit),
+      * we have issues parsing processor information:
+      * - ULONG_PTR masks as used in data structures can't hold all cores. Requires splitting
+@@ -1775,6 +1848,9 @@
+ #else
+     FIXME("Detecting the number of processors is not supported.\n");
+ #endif
++    parse_cpu_topology_override();
++    if (cpu_override_count)
++        cpu_count = cpu_override_count;
+     init_cpu_model();
+     get_random( &process_cookie, sizeof(process_cookie) );
+ }
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -399,6 +399,13 @@
+ static void kernel_writewatch_init(void)
+ {
+     struct uffdio_api uffdio_api;
++    const char *disable_ww = getenv( "WINE_DISABLE_KERNEL_WRITEWATCH" );
++
++    if (disable_ww && atoi( disable_ww ))
++    {
++        TRACE( "Kernel write watches disabled via WINE_DISABLE_KERNEL_WRITEWATCH.\n" );
++        return;
++    }
+ 
+     uffd_fd = syscall( __NR_userfaultfd, O_CLOEXEC | O_NONBLOCK | UFFD_USER_MODE_ONLY );
+     if (uffd_fd == -1) return;
+@@ -3874,8 +3881,13 @@
+ /* enable use of a large address space when allowed by the application */
+ static void set_large_address_space(void)
+ {
++    const char *laa_env = getenv( "WINE_LARGE_ADDRESS_AWARE" );
++    BOOL is_laa = (main_image_info.ImageCharacteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE) != 0;
++
+     if (is_machine_64bit( main_image_info.Machine )) return;
+ 
++    if (laa_env && *laa_env) is_laa = (atoi( laa_env ) != 0);
++
+     if (main_image_info.Machine == IMAGE_FILE_MACHINE_I386)
+     {
+         /* reserve the DOS area, and make it accessible (except the low 64K)
+@@ -3888,7 +3900,7 @@
+ 
+     if (is_win64)
+     {
+-        if (main_image_info.ImageCharacteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE)
++        if (is_laa)
+         {
+             user_space_wow_limit = limit_4g - 1;
+             /* block a bit of top memory: some apps break if the entire high 2G is available */
+@@ -3900,7 +3912,7 @@
+             set_mem_area_state( (void *)0x7fff0000, 0x10000, AREA_BLOCKED );
+         }
+     }
+-    else if (!(main_image_info.ImageCharacteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE))
++    else if (!is_laa)
+     {
+         reserve_area( (void *)limit_2g, host_addr_space_limit );
+         return;

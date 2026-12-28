@@ -1,0 +1,11 @@
+import { Theme } from "@favor";
+
+export component PageHeader inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 4px;
+    padding-bottom: 4px;
+    // Long words stay whole on a phone with large text.
+    Text { text: root.title; font-size: root.title.character-count > 16 && Theme.narrow && Theme.text-scale > 1.15 ? Theme.font-h : Theme.font-xl; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+    if root.subtitle != "": Text { text: root.subtitle; font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+}

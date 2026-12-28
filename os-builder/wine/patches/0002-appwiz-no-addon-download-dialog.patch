@@ -1,0 +1,20 @@
+diff --git a/dlls/appwiz.cpl/addons.c b/dlls/appwiz.cpl/addons.c
+index 1b5aa19..ed53197 100644
+--- a/dlls/appwiz.cpl/addons.c
++++ b/dlls/appwiz.cpl/addons.c
+@@ -781,6 +781,15 @@ BOOL install_addon(addon_t addon_type)
+         && install_from_cache() == INSTALL_NEXT
+         && (url = get_url()))
+     {
++        /* FavorOS ships Wine Mono and Gecko: no download offer (it can show up during the
++         * background prefix set-up, where nobody sees it and wineboot would wait forever). */
++        if (!GetEnvironmentVariableW( L"FAVOROS_ADDON_DIALOG", NULL, 0 ))
++        {
++            WARN( "%s not found, not offering a download\n", debugstr_w(addon->file_name) );
++            free( url );
++            url = NULL;
++            return TRUE;
++        }
+         DialogBoxW(hInst, addon->dialog_template, 0, installer_proc);
+ 
+         if (msi_file)

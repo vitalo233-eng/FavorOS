@@ -1,0 +1,163 @@
+# Target AOSP sub-repo: frameworks/libs/binary_translation
+diff --git a/kernel_api/arm64/syscall_emulation.cc b/kernel_api/arm64/syscall_emulation.cc
+index 3680570..e11644c 100644
+--- a/kernel_api/arm64/syscall_emulation.cc
++++ b/kernel_api/arm64/syscall_emulation.cc
+@@ -26,8 +26,12 @@
+ #include <sys/utsname.h>
+ #include <time.h>
+ 
++#include <algorithm>
++#include <atomic>
+ #include <bit>
+ #include <cerrno>
++#include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ 
+ #include "berberis/base/macros.h"
+@@ -45,6 +49,11 @@
+ 
+ #include "epoll_emulation.h"
+ #include "guest_types.h"
++#include "visible_cores.h"
++
++#if defined(__BIONIC__)
++#include <sys/system_properties.h>
++#endif
+ 
+ namespace berberis {
+ 
+@@ -57,10 +66,71 @@ namespace {
+ // below read by name (mirrors kGuestO* in open_emulation.cc).
+ constexpr long kGuestNrFutex = 98;           // asm-generic __NR_futex
+ constexpr long kGuestNrClockGettime = 113;   // asm-generic __NR_clock_gettime
++constexpr long kGuestNrSchedSetaffinity = 122;  // asm-generic __NR_sched_setaffinity
++constexpr long kGuestNrSchedGetaffinity = 123;  // asm-generic __NR_sched_getaffinity
++constexpr long kGuestNrGetcpu = 168;            // asm-generic __NR_getcpu
+ constexpr long kGuestNrUname = 160;          // asm-generic __NR_uname
+ constexpr long kGuestNrGettimeofday = 169;   // asm-generic __NR_gettimeofday
+ constexpr long kGuestNrSeccomp = 277;        // asm-generic __NR_seccomp
+ 
++// How many cores this program sees (favor.cpu.u<uid>, set before it starts); 0: all.
++unsigned VisibleCores() {
++#if defined(__BIONIC__)
++  static std::atomic<int> cached{-1};
++  int cores = cached.load(std::memory_order_relaxed);
++  if (cores >= 0) return cores;
++  const uid_t uid = getuid();
++  // Still the zygote: the program is not known yet.
++  if (uid < 10000) return 0;
++  char name[PROP_NAME_MAX];
++  char value[PROP_VALUE_MAX] = "";
++  snprintf(name, sizeof(name), "favor.cpu.u%u", uid);
++  cores = __system_property_get(name, value) > 0 ? atoi(value) : 0;
++  if (cores < 0 || cores > 1024) cores = 0;
++  cached.store(cores, std::memory_order_relaxed);
++  return cores;
++#else
++  return 0;
++#endif
++}
++
++// Questions about cores of a program that sees only some of them. False: nothing special here.
++bool RunCoresSyscall(long guest_nr, ThreadState* state, long* result) {
++  if (guest_nr != kGuestNrGetcpu && guest_nr != kGuestNrSchedGetaffinity &&
++      guest_nr != kGuestNrSchedSetaffinity) {
++    return false;
++  }
++  const unsigned cores = VisibleCores();
++  if (cores == 0) return false;
++  const auto& x = state->cpu.x;
++  uint64_t mask[16] = {};
++  if (guest_nr == kGuestNrGetcpu) {
++    unsigned cpu;
++    *result = syscall(__NR_getcpu, &cpu, x[1], 0);
++    cpu %= cores;
++    if (*result == 0 && x[0] != 0) *ToHostAddr<unsigned>(x[0]) = cpu;
++    return true;
++  }
++  // Sizes the kernel refuses, or larger than any computer: let it answer.
++  if (x[1] % 8 != 0 || x[1] == 0 || x[1] > sizeof(mask) || x[2] == 0) return false;
++  if (guest_nr == kGuestNrSchedGetaffinity) {
++    // Into a mask of full size: the program's own may be too short for the real cores.
++    *result = syscall(__NR_sched_getaffinity, x[0], sizeof(mask), mask);
++    if (*result > 0) {
++      ToVisibleCores(mask, 16, cores);
++      const long bytes = std::min<long>(*result, x[1]);
++      memcpy(ToHostAddr<void>(x[2]), mask, bytes);
++      *result = bytes;
++    }
++    return true;
++  }
++  uint64_t wanted[16] = {};
++  memcpy(wanted, ToHostAddr<const void>(x[2]), x[1]);
++  ToRealCores(wanted, 16, cores, mask);
++  *result = syscall(__NR_sched_setaffinity, x[0], sizeof(mask), mask);
++  return true;
++}
++
+ int FstatatForGuest(int dirfd, const char* path, struct stat* buf, int flags) {
+   const char* real_path = nullptr;
+   if ((flags & AT_SYMLINK_NOFOLLOW) == 0) {
+@@ -279,6 +349,14 @@ void RunGuestSyscall(ThreadState* state) {
+   // likewise instantly SIGSYS the translator, so it is neutered too. The query
+   // operations (SECCOMP_GET_ACTION_AVAIL / SECCOMP_GET_NOTIF_SIZES) install
+   // nothing and fall through to the host.
++  if (long result; RunCoresSyscall(guest_nr, state, &result)) {
++    state->cpu.x[0] = result == -1 ? -errno : result;
++    if (kInstrumentSyscalls) {
++      OnSyscallReturn(state, guest_nr);
++    }
++    return;
++  }
++
+   if (guest_nr == kGuestNrSeccomp) {
+     unsigned int operation = static_cast<unsigned int>(state->cpu.x[0]);
+     if (operation == SECCOMP_SET_MODE_FILTER || operation == SECCOMP_SET_MODE_STRICT) {
+diff --git a/kernel_api/arm64/visible_cores.h b/kernel_api/arm64/visible_cores.h
+new file mode 100644
+index 0000000..ec3e85d
+--- /dev/null
++++ b/kernel_api/arm64/visible_cores.h
+@@ -0,0 +1,40 @@
++/*
++ * FavorOS: the desktop can let a program see fewer processor cores than the computer has.
++ *
++ * Programs made for phones keep tables for eight cores and write past their ends on a PC: AnTuTu
++ * counts in table[thread][getcpu()] over its own pointers. A visible core stands for every real
++ * core with the same remainder, so all of them are still used.
++ */
++
++#ifndef BERBERIS_KERNEL_API_ARM64_VISIBLE_CORES_H_
++#define BERBERIS_KERNEL_API_ARM64_VISIBLE_CORES_H_
++
++#include <cstddef>
++#include <cstdint>
++
++namespace berberis {
++
++// The mask of real cores as the program sees it, in place.
++inline void ToVisibleCores(uint64_t* mask, size_t words, unsigned cores) {
++  uint64_t seen[16] = {};
++  for (size_t cpu = 0; cpu < words * 64; ++cpu) {
++    if (mask[cpu / 64] >> (cpu % 64) & 1) {
++      const unsigned visible = cpu % cores;
++      seen[visible / 64] |= uint64_t{1} << (visible % 64);
++    }
++  }
++  for (size_t i = 0; i < words; ++i) mask[i] = i < 16 ? seen[i] : 0;
++}
++
++// The real cores behind the program's mask.
++inline void ToRealCores(const uint64_t* mask, size_t words, unsigned cores, uint64_t (&real)[16]) {
++  for (size_t cpu = 0; cpu < 1024; ++cpu) {
++    const unsigned visible = cpu % cores;
++    const bool set = visible / 64 < words && (mask[visible / 64] >> (visible % 64) & 1);
++    if (set) real[cpu / 64] |= uint64_t{1} << (cpu % 64);
++  }
++}
++
++}  // namespace berberis
++
++#endif  // BERBERIS_KERNEL_API_ARM64_VISIBLE_CORES_H_

@@ -1,0 +1,22 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/libs/hwui/renderthread/EglManager.cpp b/libs/hwui/renderthread/EglManager.cpp
+index 60104452f..a0f9d9059 100644
+--- a/libs/hwui/renderthread/EglManager.cpp
++++ b/libs/hwui/renderthread/EglManager.cpp
+@@ -607,8 +607,14 @@ void EglManager::damageFrame(const Frame& frame, const SkRect& dirty) {
+         EGLint rects[4];
+         frame.map(dirty, rects);
+         if (!eglSetDamageRegionKHR(mEglDisplay, frame.mSurface, rects, 1)) {
+-            LOG_ALWAYS_FATAL("Failed to set damage region on surface %p, error=%s",
+-                             (void*)frame.mSurface, eglErrorString());
++            // FavorOS: the region is a hint. Without it the whole frame is drawn, which is no
++            // reason to end the program (ANGLE refuses the call on some drivers).
++            static bool sLogged = false;
++            if (!sLogged) {
++                sLogged = true;
++                ALOGW("Failed to set damage region on surface %p, error=%s",
++                      (void*)frame.mSurface, eglErrorString());
++            }
+         }
+     }
+ #endif

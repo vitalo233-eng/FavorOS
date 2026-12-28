@@ -1,0 +1,17 @@
+--- a/dlls/windows.applicationmodel/main.c
++++ b/dlls/windows.applicationmodel/main.c
+@@ -5716,6 +5716,14 @@
+ 
+     if (!out) { free(esc); free(u); return E_POINTER; }
+     *out = NULL;
++    /* An empty filter lists every game: the first of them would come back as the product without
++     * an id, and the Xbox app ends itself over an item whose id is empty. */
++    if (WindowsIsStringEmpty(filter))
++    {
++        TRACE("no id\n");
++        free(esc); free(u);
++        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    }
+     xml = malloc(xlen);
+     if (xml)
+     {

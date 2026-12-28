@@ -1,0 +1,1088 @@
+// Favor Boot: a whole screen of its own, for a finger and for the three buttons of a phone.
+import { Theme, Icons, ButtonKind, Spinner, Slider, Toggle } from "@favor";
+export { Theme }
+
+export enum Page { home, source, wifi, password, files, work, language, copies, place, target }
+export enum Sheet { none, erase, unsigned, back, repair, power, recovery, copy, copy-anew, copy-delete }
+export enum Phase { running, address, done, failed }
+
+export struct Network { name: string, bars: int, secured: bool, joined: bool }
+export struct FileRow { name: string, line: string }
+// `fits`: made on such a device.
+export struct CopyRow { version: string, line: string, inside: bool, fits: bool }
+export struct RoomRow { name: string, line: string, inside: bool, enough: bool }
+
+// A system on a stick or a card.
+export struct OutsideRow { version: string, name: string }
+// Where a system can be put: the first one is the memory of the device.
+export struct DriveRow { inside: bool, name: string, line: string, enough: bool }
+// The menu: `ready`: the drive is there.
+export struct StartRow { version: string, inside: bool, name: string, ready: bool }
+
+export global Keys {
+    pure callback rows(int, bool) -> [string];
+    pure callback keys(string) -> [string];
+    pure callback dots(int) -> string;
+    pure callback shorter(string) -> string;
+}
+
+// What the buttons go through: volume down and up move, the power button presses.
+component Press inherits FocusScope {
+    in property <bool> active: true;
+    out property <bool> pressed: ta.pressed;
+    in property <length> round: 20px;
+    callback act();
+    enabled: root.active;
+    key-pressed(e) => {
+        if e.text == Key.Return { Theme.feel("tap"); root.act(); return accept; }
+        return reject;
+    }
+    accessible-role: button;
+    accessible-action-default => { root.act(); }
+    ta := TouchArea { enabled: root.active; clicked => { Theme.feel("tap"); root.act(); } }
+    if root.has-focus: Rectangle {
+        x: -3px; y: -3px; width: root.width + 6px; height: root.height + 6px;
+        border-radius: root.round + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+}
+
+component Wide inherits Rectangle {
+    in property <string> text;
+    in property <ButtonKind> kind: ButtonKind.primary;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    /// Letters of the text the size goes by: buttons side by side have one size.
+    in property <int> letters: root.text.character-count;
+    callback clicked();
+    height: 56px;
+    border-radius: 20px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: kind == ButtonKind.primary ? @linear-gradient(90deg, #38BDF8, #8B7BFA)
+        : kind == ButtonKind.danger ? @linear-gradient(90deg, #FB7185, #E8507A) : #FFFFFF12;
+    border-width: kind == ButtonKind.primary || kind == ButtonKind.danger ? 0px : 1px;
+    border-color: #FFFFFF1E;
+    Rectangle { border-radius: 20px; background: #000000; opacity: p.pressed ? 0.22 : 0; animate opacity { duration: 120ms; } }
+    p := Press { active: root.enabled; act => { root.clicked(); } accessible-label: root.text; }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        if root.icon.width > 0: Image { width: Theme.icon-l; source: root.icon; colorize: label.color; image-fit: contain; }
+        label := Text {
+            text: root.text;
+            font-size: min(Theme.font-l, max(14px, (root.width - 28px - (root.icon.width > 0 ? Theme.icon-l + 10px : 0px)) / (0.62 * max(1, root.letters))));
+            font-weight: 650;
+            vertical-alignment: center;
+            overflow: elide;
+            color: root.kind == ButtonKind.primary ? #04111F : root.kind == ButtonKind.danger ? #2A0810 : Theme.text;
+        }
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> line;
+    in property <color> tone: #38BDF8;
+    in property <bool> enabled: true;
+    in property <int> number;
+    in property <bool> more: true;
+    in property <length> least: 78px;
+    callback clicked();
+    property <bool> here;
+    forward-focus: p;
+    init => { root.here = true; }
+    min-height: max(root.least, words.preferred-height + (root.least < 78px ? 14px : 28px));
+    border-radius: 22px;
+    background: p.pressed ? #FFFFFF1C : #FFFFFF0E;
+    border-width: 1px;
+    border-color: #FFFFFF16;
+    opacity: root.here ? (root.enabled ? 1 : 0.42) : 0;
+    animate opacity { duration: 420ms; delay: root.number * 55ms; easing: ease-out; }
+    animate background { duration: 140ms; }
+    property <length> shift: root.here ? 0px : 46px;
+    animate shift { duration: 520ms; delay: root.number * 55ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    p := Press { round: 22px; active: root.enabled; act => { root.clicked(); } accessible-label: root.title; }
+    HorizontalLayout {
+        padding-left: 16px + root.shift;
+        padding-right: 14px;
+        spacing: 15px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 46px; height: 46px; border-radius: 15px;
+                background: root.tone.with-alpha(0.18);
+                Image { width: Theme.icon-xl; height: Theme.icon-xl; source: root.icon; colorize: root.tone; }
+            }
+        }
+        words := VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.title; font-size: Theme.font-l; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+            if root.line != "": Text { text: root.line; font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+        }
+        if root.more: VerticalLayout { alignment: center; Image { width: Theme.icon-m; height: Theme.icon-m; source: Icons.chevron-right; colorize: Theme.text-faint; } }
+    }
+}
+
+component Level inherits VerticalLayout {
+    in property <image> icon;
+    in property <color> tone;
+    in property <string> title;
+    in-out property <float> value;
+    in property <float> least;
+    callback changed(float);
+    callback released();
+    spacing: 2px;
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout { alignment: center; Image { width: Theme.icon-l; height: Theme.icon-l; source: root.icon; colorize: root.tone; } }
+        Text { horizontal-stretch: 1; text: root.title; font-size: Theme.font-l; font-weight: 600; color: Theme.text; overflow: elide; vertical-alignment: center; }
+        Text { text: round(root.value) + " %"; font-size: Theme.font-m; color: Theme.text-dim; vertical-alignment: center; }
+    }
+    Slider {
+        minimum: root.least;
+        value <=> root.value;
+        changed(v) => { root.changed(v); }
+        released(v) => { root.released(); }
+    }
+}
+
+component Choice inherits HorizontalLayout {
+    in property <image> icon;
+    in property <color> tone;
+    in property <string> title;
+    in-out property <bool> on;
+    callback changed(bool);
+    padding-bottom: 6px;
+    spacing: 10px;
+    VerticalLayout { alignment: center; Image { width: Theme.icon-l; height: Theme.icon-l; source: root.icon; colorize: root.on ? root.tone : Theme.text-dim; } }
+    Text { horizontal-stretch: 1; text: root.title; font-size: Theme.font-l; font-weight: 600; color: Theme.text; wrap: word-wrap; vertical-alignment: center; }
+    VerticalLayout { alignment: center; Toggle { checked <=> root.on; toggled(on) => { Theme.feel("toggle"); root.changed(on); } } }
+}
+
+component Round inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked();
+    width: 48px; height: 48px; border-radius: 24px;
+    background: p.pressed ? #FFFFFF24 : #FFFFFF10;
+    p := Press { round: 24px; act => { root.clicked(); } accessible-label: root.label; }
+    Image { width: Theme.icon-xl; height: Theme.icon-xl; source: root.icon; colorize: Theme.text; }
+}
+
+component Head inherits HorizontalLayout {
+    in property <string> title;
+    callback back();
+    height: 60px * max(1, Theme.text-scale);
+    spacing: 14px;
+    VerticalLayout { alignment: center; Round { icon: Icons.back; label: @tr("Back"); clicked => { root.back(); } } }
+    Text { horizontal-stretch: 1; text: root.title; font-size: root.title.character-count > 16 && Theme.narrow ? Theme.font-h : Theme.font-xl; font-weight: 700; color: Theme.text; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
+}
+
+// Held until it fills: what cannot be undone is not done by a touch in passing.
+component Hold inherits Rectangle {
+    in property <string> text;
+    callback done();
+    property <float> filled: 0;
+    height: 60px * max(1, Theme.text-scale);
+    border-radius: 20px;
+    background: Theme.danger.with-alpha(0.20);
+    clip: true;
+    forward-focus: f;
+    Rectangle { x: 0; width: root.width * root.filled; background: @linear-gradient(90deg, #FB7185, #E8507A); }
+    Text { width: root.width - 24px; horizontal-alignment: center; wrap: word-wrap; text: root.text; font-size: Theme.font-l; font-weight: 650; color: root.filled > 0.5 ? #2A0810 : #FFD5DC; }
+    f := FocusScope {
+        // With the buttons: the power button pressed three times.
+        key-pressed(e) => {
+            if e.text == Key.Return {
+                root.filled += 0.34;
+                if root.filled >= 1 { root.filled = 0; root.done(); }
+                return accept;
+            }
+            return reject;
+        }
+        ta := TouchArea { }
+        if f.has-focus: Rectangle { border-radius: 20px; border-width: 2px; border-color: Theme.accent; }
+    }
+    Timer {
+        interval: 16ms;
+        running: ta.pressed || (root.filled > 0 && !f.has-focus);
+        triggered => {
+            if ta.pressed {
+                if floor(root.filled * 6) != floor((root.filled + 0.0085) * 6) { Theme.feel("hold"); }
+                root.filled = min(1, root.filled + 0.0085);
+                if root.filled >= 1 { root.filled = 0; root.done(); }
+            } else { root.filled = max(0, root.filled - 0.05); }
+        }
+    }
+}
+
+component KeyCap inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> special;
+    in property <bool> lit;
+    callback clicked();
+    border-radius: 9px;
+    background: ta.pressed ? Theme.accent : root.lit ? #FFFFFF3A : root.special ? #FFFFFF10 : #FFFFFF1E;
+    if root.icon.width == 0: Text { text: root.text; font-size: root.special ? Theme.font-m : Theme.font-h; color: ta.pressed ? #04111F : Theme.text; }
+    if root.icon.width > 0: Image { width: Theme.icon-l; height: Theme.icon-l; source: root.icon; colorize: ta.pressed ? #04111F : Theme.text; }
+    ta := TouchArea { clicked => { Theme.feel("key"); root.clicked(); } }
+}
+
+// Latin letters, digits and signs: what a Wi-Fi password consists of.
+component Keyboard inherits Rectangle {
+    callback typed(string);
+    callback erased();
+    callback entered();
+    property <bool> shift;
+    property <int> layer: 0;
+    height: 262px;
+    VerticalLayout {
+        spacing: 7px;
+        for row[r] in Keys.rows(root.layer, root.shift): HorizontalLayout {
+            spacing: 5px;
+            padding-left: r == 2 && root.layer == 0 ? 18px : 0px;
+            padding-right: self.padding-left;
+            if r == 3: KeyCap {
+                width: 50px; special: true;
+                icon: root.layer == 0 ? Icons.key-shift : @image-url("");
+                text: root.layer == 1 ? "2/2" : "1/2";
+                lit: root.shift;
+                clicked => { if root.layer == 0 { root.shift = !root.shift; } else { root.layer = root.layer == 1 ? 2 : 1; } }
+            }
+            for k in Keys.keys(row): KeyCap { horizontal-stretch: 1; text: k; clicked => { root.typed(k); root.shift = false; } }
+            if r == 3: KeyCap { width: 50px; special: true; icon: Icons.key-backspace; clicked => { root.erased(); } }
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            KeyCap { width: 74px; special: true; text: root.layer == 0 ? "#+=" : "abc"; clicked => { root.layer = root.layer == 0 ? 1 : 0; root.shift = false; } }
+            KeyCap { horizontal-stretch: 1; clicked => { root.typed(" "); } }
+            KeyCap { width: 74px; special: true; lit: true; icon: Icons.key-enter; clicked => { root.entered(); } }
+        }
+    }
+}
+
+component Question inherits Rectangle {
+    in property <image> icon;
+    in property <color> tone: Theme.warn;
+    in property <string> title;
+    in property <string> text;
+    callback dismissed();
+    property <bool> open;
+    init => { root.open = true; Theme.feel("ask"); }
+    background: #02040ACC;
+    opacity: root.open ? 1 : 0;
+    animate opacity { duration: 200ms; }
+    TouchArea { clicked => { root.dismissed(); } }
+    card := Rectangle {
+        width: min(parent.width - 24px, 520px);
+        height: inner.preferred-height;
+        y: root.height - (root.open ? self.height + 14px : 0px);
+        border-radius: 30px;
+        background: #121A30;
+        border-width: 1px;
+        border-color: #FFFFFF1C;
+        animate y { duration: 340ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+        TouchArea { }
+        inner := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle { width: 64px; height: 64px; border-radius: 22px; background: root.tone.with-alpha(0.18); Image { width: 32px; height: 32px; source: root.icon; colorize: root.tone; } }
+            }
+            Text { text: root.title; font-size: Theme.font-h; font-weight: 700; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+            Text { text: root.text; font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+            @children
+        }
+    }
+}
+
+export component Rescue inherits Window {
+    changed width => { Theme.narrow = self.width > 0 && self.width < 600px; }
+    in property <image> backdrop;
+    in property <image> mark;
+    in property <image> ring;
+    in property <string> device;
+    in-out property <Page> page: Page.home;
+    in-out property <Sheet> sheet: Sheet.none;
+
+    // The system on the device.
+    in property <string> version;
+    in property <string> previous;
+    in property <bool> ours;
+    in property <bool> looked;
+    in property <bool> supported: true;
+    in property <bool> has-recovery-place;
+
+    in property <string> network;
+    in property <bool> scanning;
+    in property <bool> joining;
+    in property <string> trouble;
+    in property <[Network]> networks;
+    in-out property <string> chosen;
+    in-out property <string> password;
+    property <bool> shown;
+
+    in property <string> offered;
+    in property <string> offered-trouble;
+    in property <bool> asking;
+    in property <[FileRow]> files;
+    in property <bool> keep-possible;
+    in-out property <bool> keep: true;
+
+    // A copy was being put there and is not whole.
+    in property <bool> unfinished;
+    in property <bool> undo-possible;
+    in property <[CopyRow]> copies;
+    in property <[RoomRow]> rooms;
+    in property <string> copy-needs;
+    in-out property <int> copy;
+    in property <[OutsideRow]> outside;
+    // Seconds until the first of them starts by itself; less than zero: it does not.
+    in property <int> countdown: -1;
+    in property <[DriveRow]> drives;
+    in property <int> target;
+    // What was just installed is there.
+    in property <bool> can-start;
+    callback start-outside(int);
+    callback start-installed();
+    callback choose-target(int);
+    callback open-copies();
+    callback open-rooms();
+    callback make-copy(int);
+    callback restore-copy(int, bool);
+    callback delete-copy(int);
+    callback undo();
+
+    in-out property <Phase> phase;
+    in property <int> steps: 6;
+    in property <bool> stoppable: true;
+    in property <string> stage;
+    in property <int> stage-number;
+    in property <string> percent;
+    in property <string> speed;
+    in property <string> code;
+    in property <[string]> places;
+    in property <string> result;
+    in property <string> unsigned-version;
+    in property <string> note;
+    // Less than zero: the device has not told it yet.
+    in property <int> battery: -1;
+    in property <bool> charging;
+
+    in-out property <bool> drawer;
+    property <float> drawn: root.drawer ? 1 : 0;
+    animate drawn { duration: Theme.animations ? 360ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+    in property <bool> has-brightness;
+    in-out property <float> brightness: 80;
+    // The device feels the light around it.
+    in property <bool> has-light;
+    in-out property <bool> auto-brightness;
+    // The device feels how it is held.
+    in property <bool> has-turn;
+    in-out property <bool> auto-turn;
+    in property <bool> has-sound;
+    in-out property <float> volume: 90;
+    callback set-brightness(float);
+    callback set-auto(bool);
+    callback set-volume(float);
+
+    in property <[string]> languages;
+    in property <int> language;
+
+    callback start-system();
+    callback open-source();
+    callback open-wifi();
+    callback open-files();
+    callback join(string, string);
+    callback from-net();
+    callback from-computer();
+    callback from-file(int);
+    property <color> outcome: root.phase == Phase.done ? #34D399 : Theme.danger;
+    // 0 Internet, 1 computer, 2 a file.
+    property <int> way;
+    property <int> file;
+    callback stop();
+    callback answer(bool);
+    callback go-back();
+    callback check(bool);
+    callback save-log();
+    callback keep-recovery();
+    callback restart();
+    callback switch-off();
+    callback boot-loader();
+    callback choose-language(int);
+    callback go-home();
+
+    function begin() {
+        root.sheet = Sheet.none;
+        if root.way == 0 { root.from-net(); } else if root.way == 1 { root.from-computer(); } else { root.from-file(root.file); }
+    }
+    function want(way: int) {
+        root.way = way;
+        if root.keep-possible && root.keep { root.begin(); } else { root.sheet = Sheet.erase; }
+    }
+
+    title: "FavorOS";
+    background: #05070F;
+    default-font-size: Theme.font-m;
+    Image { width: 100%; height: 100%; source: root.backdrop; image-fit: cover; }
+
+    // The next page comes from the right, the one before from the left.
+    property <int> depth: root.page == Page.home ? 0 : root.page == Page.source || root.page == Page.wifi || root.page == Page.language || root.page == Page.copies ? 1 : root.page == Page.work ? 3 : 2;
+    property <int> depth-before;
+    property <float> arrive: 1;
+    property <float> from: 1;
+    changed page => {
+        root.from = root.depth >= root.depth-before ? 1 : -1;
+        root.depth-before = root.depth;
+        root.come-in();
+    }
+    public function turned() {
+        root.from = 0;
+        root.come-in();
+    }
+    function come-in() {
+        root.arrive = 0;
+        arriving.restart();
+        arriving.running = Theme.animations;
+        if !Theme.animations { root.arrive = 1; }
+    }
+    arriving := Timer {
+        interval: 8ms;
+        running: false;
+        triggered => {
+            root.arrive = min(1, root.arrive + max(0.004, (1 - root.arrive) * 0.13));
+            if root.arrive > 0.995 { root.arrive = 1; self.running = false; }
+        }
+    }
+    // A light runs round the ring while nobody knows how long it takes.
+    in property <bool> unknown;
+    callback spin();
+    Timer { interval: 33ms; running: root.unknown && root.page == Page.work && root.phase == Phase.running && Theme.animations; triggered => { root.spin(); } }
+
+    page-area := Rectangle {
+        property <length> side: max(20px, (root.width - 620px) / 2);
+        opacity: root.arrive;
+        x: self.side + (1 - root.arrive) * 70px * root.from;
+        width: root.width - 2 * self.side;
+        y: 44px;
+        height: root.height - 60px;
+
+        if root.page == Page.home: VerticalLayout {
+            HorizontalLayout {
+                height: 48px;
+                Text { horizontal-stretch: 1; text: root.device; font-size: Theme.font-m; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                spacing: 10px;
+                if root.battery >= 0: HorizontalLayout {
+                    spacing: 5px;
+                    VerticalLayout { alignment: center; Image { width: Theme.icon-l; height: Theme.icon-l; source: root.charging ? Icons.battery-charging : root.battery < 20 ? Icons.battery-low : Icons.battery; colorize: root.charging ? #34D399 : root.battery < 20 ? Theme.danger : Theme.text-dim; } }
+                    Text { text: root.battery + " %"; font-size: Theme.font-m; color: Theme.text-dim; vertical-alignment: center; }
+                }
+                Round { icon: Icons.language; label: @tr("Language"); clicked => { root.page = Page.language; } }
+                if root.has-brightness || root.has-sound: Round { icon: Icons.settings; label: @tr("Settings"); clicked => { root.drawer = true; } }
+                Round { icon: Icons.power; label: @tr("Power off"); clicked => { root.sheet = Sheet.power; } }
+            }
+            Rectangle {
+                // A phone on its side: a smaller mark, room for the list. On a tablet lying down the
+                // few lines come nearer to the middle.
+                property <bool> low: root.height < 560px;
+                property <length> tall: low ? max(124px, 68px + names.preferred-height) : max(214px, min(236px, root.height * 0.25), 148px + names.preferred-height);
+                property <length> lower: !low && root.width > root.height ? max(0px, min(72px, (page-area.height - 48px - self.tall - list.preferred-height) * 0.4)) : 0px;
+                height: self.tall + self.lower;
+                Image {
+                    property <float> breath: Theme.animations ? sin(mod(animation-tick() / 6000ms, 1) * 360deg) : 0;
+                    width: parent.low ? 56px : 112px; height: self.width;
+                    y: parent.lower + (parent.low ? 2px : 14px) + self.breath * 3px;
+                    source: root.mark;
+                }
+                names := VerticalLayout {
+                    y: parent.lower + (parent.low ? 62px : 138px);
+                    height: max(self.preferred-height, parent.low ? 56px : 66px);
+                    spacing: 4px;
+                    Text { text: "Favor Boot"; font-size: Theme.font-xl; font-weight: 750; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+                    Text {
+                        text: !root.supported ? @tr("This device is not supported") : !root.looked ? @tr("Looking at the disk…") : root.unfinished ? @tr("A backup was not fully restored") : root.version != "" ? @tr("Installed: FavorOS {}", root.version) : @tr("No system is installed");
+                        font-size: Theme.font-m; color: root.unfinished ? Theme.warn : Theme.text-dim; horizontal-alignment: center; wrap: word-wrap;
+                    }
+                }
+            }
+            Flickable {
+                content-width: self.width;
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    padding-top: 6px;
+                    padding-left: 3px;
+                    padding-right: 3px;
+                    padding-bottom: 10px;
+                    spacing: 10px;
+                    if root.version != "": Tile { number: 0; icon: Icons.power; tone: #34D399; title: @tr("Start the system"); clicked => { root.start-system(); } }
+                    for s[i] in root.outside: Tile {
+                        number: 0;
+                        icon: Icons.usb;
+                        tone: #34D399;
+                        title: @tr("Start FavorOS {}", s.version);
+                        line: (s.name != "" ? s.name : @tr("USB stick or memory card")) + (i == 0 && root.countdown >= 0 ? " · " + @tr("Starts in {} s", root.countdown) : "");
+                        clicked => { root.start-outside(i); }
+                    }
+                    if root.undo-possible: Tile { number: 0; icon: Icons.restore; tone: #34D399; title: @tr("Bring back the system from before"); line: @tr("As it was before the backup"); more: false; clicked => { root.undo(); } }
+                    Tile { number: 1; enabled: root.supported; icon: Icons.download; title: root.ours ? @tr("Reinstall the system") : @tr("Install FavorOS"); line: @tr("Over Wi-Fi, from a computer or from a file"); clicked => { root.open-source(); } }
+                    if root.supported && root.looked: Tile { number: 2; icon: Icons.backup; tone: #2DD4BF; title: @tr("Backups"); line: root.version != "" ? @tr("Save the whole system or bring a saved one back") : @tr("Bring back a saved system"); clicked => { root.open-copies(); } }
+                    if root.previous != "": Tile { number: 2; icon: Icons.restore; tone: #A78BFA; title: @tr("Go back to the version before"); line: "FavorOS " + root.previous; clicked => { root.sheet = Sheet.back; } }
+                    if root.ours: Tile { number: 3; icon: Icons.drive; tone: #FBBF24; title: @tr("Check the disk"); line: @tr("Finds errors, repairs them after a question"); clicked => { root.check(false); } }
+                    if root.version != "" && root.has-recovery-place: Tile { number: 4; icon: Icons.shield; tone: #F472B6; title: @tr("Keep Favor Boot on the device"); line: @tr("It will open with volume up and power"); clicked => { root.sheet = Sheet.recovery; } }
+                    Tile { number: 5; icon: Icons.wifi; tone: #38BDF8; title: "Wi-Fi"; line: root.network != "" ? root.network : @tr("Not connected"); clicked => { root.open-wifi(); } }
+                    Tile { number: 6; icon: Icons.file-text; tone: #94A3B8; title: @tr("Save the journal"); line: root.note != "" ? root.note : @tr("To a USB stick or a memory card"); more: false; clicked => { root.save-log(); } }
+                }
+            }
+        }
+
+        if root.page == Page.source: VerticalLayout {
+            spacing: 12px;
+            Head { title: root.ours && root.target == 0 ? @tr("Reinstall the system") : @tr("Install FavorOS"); back => { root.page = Page.home; } }
+            if root.drives.length > 1: Tile {
+                number: 0;
+                least: 64px;
+                icon: root.target == 0 ? Icons.phone : Icons.usb;
+                tone: root.target == 0 ? #A78BFA : #34D399;
+                title: @tr("Where to put it");
+                line: root.target == 0 ? @tr("Memory of the device") : root.drives[root.target].name != "" ? root.drives[root.target].name : @tr("USB stick or memory card");
+                clicked => { root.page = Page.target; }
+            }
+            if root.keep-possible: Rectangle {
+                height: 64px;
+                border-radius: 22px;
+                background: #FFFFFF0E;
+                HorizontalLayout {
+                    padding: 6px;
+                    spacing: 6px;
+                    for t[i] in [@tr("Keep my files"), @tr("Erase everything")]: Rectangle {
+                        property <bool> on: root.keep == (i == 0);
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        border-radius: 17px;
+                        background: self.on ? (i == 0 ? #38BDF830 : #FB718538) : transparent;
+                        animate background { duration: 180ms; }
+                        Press { round: 17px; act => { root.keep = i == 0; } accessible-label: t; }
+                        Text { width: parent.width - 12px; text: t; font-size: Theme.font-m; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; color: root.keep == (i == 0) ? Theme.text : Theme.text-dim; }
+                    }
+                }
+            }
+            Tile {
+                number: 0;
+                icon: Icons.wifi;
+                enabled: !root.asking;
+                title: @tr("Over the air");
+                line: root.asking ? @tr("Asking the server…") : root.network == "" ? @tr("Connect to Wi-Fi") : root.offered-trouble != "" ? root.offered-trouble : root.offered;
+                clicked => { if root.network == "" { root.open-wifi(); } else if root.offered-trouble == "" { root.want(0); } else { root.open-source(); } }
+            }
+            Tile { number: 1; icon: Icons.monitor; tone: #A78BFA; title: @tr("From a computer"); line: @tr("By Wi-Fi or by the USB cable, in any browser"); clicked => { root.want(1); } }
+            Tile { number: 2; icon: Icons.usb; tone: #34D399; title: @tr("From a file"); line: @tr("On a USB stick or a memory card"); clicked => { root.open-files(); } }
+            Rectangle { }
+        }
+
+        if root.page == Page.target: VerticalLayout {
+            spacing: 12px;
+            Head { title: @tr("Where to put it"); back => { root.page = Page.source; } }
+            Flickable {
+                content-width: self.width;
+                content-height: targets.preferred-height;
+                targets := VerticalLayout {
+                    alignment: start;
+                    padding: 3px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    for d[i] in root.drives: Tile {
+                        number: i;
+                        enabled: d.enough;
+                        icon: d.inside ? Icons.phone : Icons.usb;
+                        tone: d.inside ? #A78BFA : #34D399;
+                        title: d.inside ? @tr("Memory of the device") : d.name != "" ? d.name : @tr("USB stick or memory card");
+                        line: d.line;
+                        clicked => { root.choose-target(i); }
+                    }
+                    Text { text: @tr("A system on a stick or a card starts on this device from the menu. What is in the memory of the device stays as it is."); font-size: Theme.font-m; color: Theme.text-faint; horizontal-alignment: center; wrap: word-wrap; }
+                }
+            }
+        }
+
+        if root.page == Page.files: VerticalLayout {
+            spacing: 12px;
+            Head { title: @tr("From a file"); back => { root.page = Page.source; } }
+            for f[i] in root.files: Tile { number: i; icon: Icons.file-disk-image; tone: #34D399; title: f.name; line: f.line; clicked => { root.file = i; root.want(2); } }
+            if root.files.length == 0: VerticalLayout {
+                spacing: 18px;
+                alignment: center;
+                HorizontalLayout { alignment: center; Image { width: 72px; height: 72px; source: Icons.usb; colorize: Theme.text-faint; } }
+                Text { text: root.scanning ? @tr("Looking for files…") : @tr("No system files were found. Connect a USB stick or a memory card with a .sqsh file."); font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                Wide { text: @tr("Look again"); kind: ButtonKind.secondary; icon: Icons.refresh; enabled: !root.scanning; clicked => { root.open-files(); } }
+            }
+            Rectangle { }
+        }
+
+        if root.page == Page.copies: VerticalLayout {
+            spacing: 12px;
+            HorizontalLayout {
+                Head { horizontal-stretch: 1; title: @tr("Backups"); back => { root.page = Page.home; } }
+                VerticalLayout { alignment: center; if root.scanning: Spinner { width: 26px; height: 26px; } if !root.scanning: Round { icon: Icons.refresh; label: @tr("Look again"); clicked => { root.open-copies(); } } }
+            }
+            if root.version != "": Tile { number: 0; icon: Icons.plus; tone: #2DD4BF; title: @tr("Make a backup"); line: @tr("The kernel, the system, settings, programs and all files"); clicked => { root.open-rooms(); } }
+            Flickable {
+                content-width: self.width;
+                content-height: saved.preferred-height;
+                saved := VerticalLayout {
+                    alignment: start;
+                    padding: 3px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    for c[i] in root.copies: Tile {
+                        number: min(i + 1, 8);
+                        enabled: c.fits;
+                        icon: c.inside ? Icons.phone : Icons.usb;
+                        tone: c.inside ? #A78BFA : #34D399;
+                        title: "FavorOS " + c.version;
+                        line: c.line;
+                        clicked => { root.copy = i; root.sheet = Sheet.copy; }
+                    }
+                    if root.copies.length == 0: VerticalLayout {
+                        padding-top: 40px;
+                        spacing: 18px;
+                        HorizontalLayout { alignment: center; Image { width: 72px; height: 72px; source: Icons.backup; colorize: Theme.text-faint; } }
+                        Text { text: root.scanning ? @tr("Looking for backups…") : @tr("There are no backups yet. Those on a USB stick or a memory card appear here once it is connected."); font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                    }
+                }
+            }
+        }
+
+        if root.page == Page.place: VerticalLayout {
+            spacing: 12px;
+            HorizontalLayout {
+                Head { horizontal-stretch: 1; title: @tr("Where to save?"); back => { root.page = Page.copies; } }
+                VerticalLayout { alignment: center; if root.scanning: Spinner { width: 26px; height: 26px; } if !root.scanning: Round { icon: Icons.refresh; label: @tr("Look again"); clicked => { root.open-rooms(); } } }
+            }
+            Flickable {
+                content-width: self.width;
+                content-height: places.preferred-height;
+                places := VerticalLayout {
+                    alignment: start;
+                    padding: 3px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    for r[i] in root.rooms: Tile {
+                        number: i;
+                        enabled: r.enough;
+                        icon: r.inside ? Icons.phone : Icons.usb;
+                        tone: r.inside ? #A78BFA : #34D399;
+                        title: r.inside ? @tr("Memory of the device") : r.name != "" ? r.name : @tr("USB stick or memory card");
+                        line: r.line;
+                        clicked => { root.make-copy(i); }
+                    }
+                    if !root.scanning: Text { text: root.copy-needs; font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                    if !root.scanning: Text { text: @tr("A backup holds all your files and is not locked with a password. Keep it where nobody else takes it."); font-size: Theme.font-m; color: Theme.text-faint; horizontal-alignment: center; wrap: word-wrap; }
+                }
+            }
+        }
+
+        if root.page == Page.wifi: VerticalLayout {
+            spacing: 12px;
+            HorizontalLayout {
+                Head { horizontal-stretch: 1; title: "Wi-Fi"; back => { root.page = Page.home; } }
+                VerticalLayout { alignment: center; if root.scanning: Spinner { width: 26px; height: 26px; } if !root.scanning: Round { icon: Icons.refresh; label: @tr("Look again"); clicked => { root.open-wifi(); } } }
+            }
+            if root.trouble != "": Text { text: root.trouble; font-size: Theme.font-m; color: Theme.danger; wrap: word-wrap; }
+            Flickable {
+                content-width: self.width;
+                content-height: nets.preferred-height;
+                nets := VerticalLayout {
+                    padding: 3px;
+                    spacing: 8px;
+                    for n[i] in root.networks: Tile {
+                        number: min(i, 8);
+                        least: 64px;
+                        icon: n.bars >= 3 ? Icons.wifi : n.bars == 2 ? Icons.wifi-2 : Icons.wifi-1;
+                        tone: n.joined ? #34D399 : #38BDF8;
+                        title: n.name;
+                        line: n.joined ? @tr("Connected") : n.secured ? "" : @tr("Open network");
+                        clicked => {
+                            if n.joined { root.page = Page.source; root.open-source(); }
+                            else { root.chosen = n.name; root.password = ""; if n.secured { root.page = Page.password; } else { root.join(n.name, ""); } }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.page == Page.password: VerticalLayout {
+            spacing: 14px;
+            Head { title: root.chosen; back => { root.page = Page.wifi; } }
+            Rectangle {
+                height: 60px;
+                border-radius: 20px;
+                background: #FFFFFF12;
+                border-width: 2px;
+                border-color: root.trouble != "" ? Theme.danger : Theme.accent.with-alpha(0.7);
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 6px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.password == "" ? @tr("Password") : root.shown ? root.password : Keys.dots(root.password.character-count);
+                        color: root.password == "" ? Theme.text-faint : Theme.text;
+                        font-size: Theme.font-l;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    VerticalLayout { alignment: center; Round { icon: root.shown ? Icons.eye-off : Icons.eye; label: @tr("Show the password"); clicked => { root.shown = !root.shown; } } }
+                }
+            }
+            if root.trouble != "": Text { text: root.trouble; font-size: Theme.font-m; color: Theme.danger; wrap: word-wrap; }
+            Wide { text: root.joining ? @tr("Connecting…") : @tr("Connect"); enabled: !root.joining && root.password.character-count >= 8; clicked => { root.join(root.chosen, root.password); } }
+            Rectangle { }
+            Keyboard {
+                typed(k) => { root.password += k; }
+                erased => { root.password = Keys.shorter(root.password); }
+                entered => { if !root.joining && root.password.character-count >= 8 { root.join(root.chosen, root.password); } }
+            }
+        }
+
+        if root.page == Page.language: VerticalLayout {
+            spacing: 12px;
+            Head { title: @tr("Language"); back => { root.page = Page.home; } }
+            Flickable {
+                content-width: self.width;
+                content-height: langs.preferred-height;
+                langs := VerticalLayout {
+                    padding: 3px;
+                    spacing: 6px;
+                    for l[i] in root.languages: Rectangle {
+                        height: 54px;
+                        border-radius: 17px;
+                        background: i == root.language ? #38BDF82E : #FFFFFF0C;
+                        Press { round: 17px; act => { root.choose-language(i); root.page = Page.home; } accessible-label: l; }
+                        HorizontalLayout {
+                            padding-left: 18px;
+                            padding-right: 18px;
+                            Text { horizontal-stretch: 1; text: l; font-size: Theme.font-l; color: Theme.text; vertical-alignment: center; }
+                            if i == root.language: VerticalLayout { alignment: center; Image { width: Theme.icon-l; height: Theme.icon-l; source: Icons.check; colorize: Theme.accent; } }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.page == Page.work: VerticalLayout {
+            alignment: center;
+            spacing: 22px;
+            if root.phase == Phase.address: VerticalLayout {
+                spacing: 16px;
+                HorizontalLayout { alignment: center; Rectangle { width: 76px; height: 76px; border-radius: 26px; background: #A78BFA2E; Image { width: 38px; height: 38px; source: Icons.monitor; colorize: #A78BFA; } } }
+                Text { text: @tr("Open this address on the computer"); font-size: Theme.font-l; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                for p in root.places: Text { text: p; font-size: Theme.font-xl; font-weight: 700; color: Theme.accent; horizontal-alignment: center; }
+                if root.places.length == 0: Text { text: @tr("Connect the cable or Wi-Fi first"); font-size: Theme.font-l; color: Theme.warn; horizontal-alignment: center; wrap: word-wrap; }
+                Text { text: @tr("and type this code"); font-size: Theme.font-l; color: Theme.text-dim; horizontal-alignment: center; }
+                Text { text: root.code; font-size: Theme.font-hero; font-weight: 750; letter-spacing: 3px; color: Theme.text; horizontal-alignment: center; }
+            }
+            if root.phase == Phase.running: VerticalLayout {
+                spacing: 24px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 220px; height: 220px;
+                        Image { width: 100%; height: 100%; source: root.ring; }
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: root.percent; font-size: Theme.font-hero; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+                            if root.speed != "": Text { text: root.speed; font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; }
+                        }
+                    }
+                }
+                Text { text: root.stage; font-size: Theme.font-h; font-weight: 650; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 7px;
+                    for i in root.steps: Rectangle {
+                        width: i == root.stage-number ? 34px : 12px; height: 6px; border-radius: 3px;
+                        background: i <= root.stage-number ? Theme.accent : #FFFFFF22;
+                        animate width, background { duration: 300ms; easing: ease-out; }
+                    }
+                }
+                Text { text: @tr("Do not switch the device off. It is better to keep it on a charger."); font-size: Theme.font-m; color: Theme.text-faint; horizontal-alignment: center; wrap: word-wrap; }
+            }
+            if root.phase == Phase.done || root.phase == Phase.failed: VerticalLayout {
+                spacing: 18px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        property <bool> here;
+                        init => { self.here = true; }
+                        property <float> grown: self.here ? 1 : 0.2;
+                        animate grown { duration: 700ms; easing: ease-out-elastic; }
+                        width: 112px; height: 112px;
+                        Rectangle { width: 112px * parent.grown; height: self.width; border-radius: self.width / 2; background: root.outcome.with-alpha(0.18); }
+                        Image { width: 56px * parent.grown; height: self.width; source: root.phase == Phase.done ? Icons.check : Icons.warning; colorize: root.outcome; }
+                    }
+                }
+                Text { text: root.phase == Phase.done ? @tr("Done") : @tr("It did not work"); font-size: Theme.font-xl; font-weight: 750; color: Theme.text; horizontal-alignment: center; }
+                Text { text: root.result; font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                Rectangle { height: 8px; }
+                if root.phase == Phase.done && root.can-start: Wide { text: @tr("Start the system"); clicked => { root.start-installed(); } }
+                Wide { text: @tr("To the beginning"); kind: ButtonKind.secondary; clicked => { root.go-home(); } }
+            }
+            if (root.phase == Phase.running && root.stoppable) || root.phase == Phase.address: Wide { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.stop(); } }
+        }
+    }
+
+    // Comes out of the right edge, below the button that calls it.
+    shade := Rectangle {
+        visible: root.drawn > 0;
+        background: #02040A.with-alpha(0.62 * root.drawn);
+        TouchArea { enabled: root.drawer; clicked => { root.drawer = false; } }
+        Rectangle {
+            width: min(root.width - 28px, 392px);
+            height: settings.preferred-height;
+            x: root.width - (self.width + 14px) * root.drawn;
+            y: 30px;
+            border-radius: 30px;
+            background: #121A30;
+            border-width: 1px;
+            border-color: #FFFFFF1C;
+            TouchArea { }
+            settings := VerticalLayout {
+                padding: 22px;
+                padding-top: 16px;
+                spacing: 20px;
+                HorizontalLayout {
+                    Text { horizontal-stretch: 1; text: @tr("Settings"); font-size: Theme.font-h; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    Round { icon: Icons.close; label: @tr("Close"); clicked => { root.drawer = false; } }
+                }
+                if root.has-brightness: Level {
+                    icon: Icons.brightness;
+                    tone: #FBBF24;
+                    title: @tr("Brightness");
+                    least: 8;
+                    value <=> root.brightness;
+                    changed(v) => { root.set-brightness(v); }
+                }
+                if root.has-brightness && root.has-light: Choice {
+                    icon: Icons.brightness-auto;
+                    tone: #FBBF24;
+                    title: @tr("Auto brightness");
+                    on <=> root.auto-brightness;
+                    changed(on) => { root.set-auto(on); }
+                }
+                if root.has-sound: Level {
+                    icon: root.volume < 1 ? Icons.volume-mute : root.volume < 40 ? Icons.volume-low : Icons.volume;
+                    tone: #38BDF8;
+                    title: @tr("Volume");
+                    value <=> root.volume;
+                    changed(v) => { root.set-volume(v); }
+                    released => { Theme.feel("tap"); }
+                }
+                if root.has-turn: Choice {
+                    icon: Icons.rotate;
+                    tone: #A78BFA;
+                    title: @tr("Rotate automatically");
+                    on <=> root.auto-turn;
+                }
+            }
+        }
+    }
+
+    if root.sheet == Sheet.erase: Question {
+        icon: Icons.trash;
+        tone: Theme.danger;
+        title: root.target == 0 ? @tr("Erase everything on the device?") : @tr("Erase the whole drive?");
+        text: root.target == 0 ? @tr("All programs, photos and files in its memory will be deleted. This cannot be undone.")
+            : (root.drives[root.target].name != "" ? root.drives[root.target].name : @tr("USB stick or memory card")) + " · " + root.drives[root.target].line + "\n" + @tr("All files on it will be deleted. This cannot be undone.");
+        dismissed => { root.sheet = Sheet.none; }
+        Hold { text: @tr("Hold to erase"); done => { root.begin(); } }
+        Wide { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.none; } }
+    }
+    if root.sheet == Sheet.unsigned: Question {
+        icon: Icons.shield;
+        title: @tr("This system is not signed");
+        text: @tr("FavorOS {} came without the signature of its makers. Install it only if you built it yourself or trust who gave it to you.", root.unsigned-version);
+        dismissed => { }
+        Wide { text: @tr("Install anyway"); kind: ButtonKind.danger; clicked => { root.sheet = Sheet.none; root.answer(true); } }
+        Wide { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.none; root.answer(false); } }
+    }
+    if root.sheet == Sheet.back: Question {
+        icon: Icons.restore;
+        tone: #A78BFA;
+        title: @tr("Go back to FavorOS {}?", root.previous);
+        text: @tr("Files and settings stay. The present version stays too, you can return to it.");
+        dismissed => { root.sheet = Sheet.none; }
+        Wide { text: @tr("Go back"); clicked => { root.sheet = Sheet.none; root.go-back(); } }
+        Wide { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.none; } }
+    }
+    if root.sheet == Sheet.repair: Question {
+        icon: Icons.drive;
+        title: @tr("The disk has errors");
+        text: @tr("They can be repaired. Files that were damaged may be lost.");
+        dismissed => { root.sheet = Sheet.none; }
+        Wide { text: @tr("Repair"); clicked => { root.sheet = Sheet.none; root.check(true); } }
+        Wide { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.none; root.go-home(); } }
+    }
+    if root.sheet == Sheet.recovery: Question {
+        icon: Icons.shield;
+        tone: #F472B6;
+        title: @tr("Replace the recovery of the device?");
+        text: @tr("Favor Boot takes the place of the one the device has now.");
+        dismissed => { root.sheet = Sheet.none; }
+        Wide { text: @tr("Replace"); clicked => { root.sheet = Sheet.none; root.keep-recovery(); } }
+        Wide { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.none; } }
+    }
+    if root.sheet == Sheet.copy: Question {
+        icon: Icons.backup;
+        tone: #2DD4BF;
+        title: "FavorOS " + root.copies[root.copy].version;
+        text: root.copies[root.copy].line;
+        dismissed => { root.sheet = Sheet.none; }
+        if root.ours && !root.unfinished: Tile { icon: Icons.layers; title: @tr("Over the present system"); line: @tr("The system, its settings and accounts become as in the backup. Your files and programs stay as they are now."); more: false; clicked => { root.sheet = Sheet.none; root.restore-copy(root.copy, false); } }
+        Tile { number: 1; icon: Icons.download; tone: #A78BFA; title: @tr("As a new installation"); line: @tr("The device is erased and becomes exactly what it was in the backup."); more: false; clicked => { root.sheet = Sheet.copy-anew; } }
+        pair := Rectangle {
+            height: 56px;
+            Wide { x: 0; width: (pair.width - 10px) / 2; text: @tr("Delete"); icon: Icons.trash; kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.copy-delete; } }
+            Wide { x: (pair.width + 10px) / 2; width: (pair.width - 10px) / 2; text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.none; } }
+        }
+    }
+    if root.sheet == Sheet.copy-anew: Question {
+        icon: Icons.trash;
+        tone: Theme.danger;
+        title: @tr("Erase everything on the device?");
+        text: @tr("First the backup is read and checked. Then everything on the device is replaced by it, what is newer is lost.");
+        dismissed => { root.sheet = Sheet.none; }
+        Hold { text: @tr("Hold to erase"); done => { root.sheet = Sheet.none; root.restore-copy(root.copy, true); } }
+        Wide { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.none; } }
+    }
+    if root.sheet == Sheet.copy-delete: Question {
+        icon: Icons.trash;
+        tone: Theme.danger;
+        title: @tr("Delete this backup?");
+        text: "FavorOS " + root.copies[root.copy].version + "\n" + root.copies[root.copy].line;
+        dismissed => { root.sheet = Sheet.none; }
+        Hold { text: @tr("Hold to delete"); done => { root.sheet = Sheet.none; root.delete-copy(root.copy); } }
+        Wide { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.sheet = Sheet.none; } }
+    }
+    if root.sheet == Sheet.power: Question {
+        icon: Icons.power;
+        tone: #38BDF8;
+        title: @tr("What to do with the device?");
+        dismissed => { root.sheet = Sheet.none; }
+        Wide { text: @tr("Restart"); icon: Icons.restart; clicked => { root.restart(); } }
+        Wide { text: @tr("Power off"); icon: Icons.power; kind: ButtonKind.secondary; clicked => { root.switch-off(); } }
+        Wide { text: @tr("To the boot loader (fastboot)"); icon: Icons.usb; kind: ButtonKind.secondary; clicked => { root.boot-loader(); } }
+        Wide { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.sheet = Sheet.none; } }
+    }
+}
+
+// The menu at every start: the system starts by itself when the ring is empty.
+export component Start inherits Window {
+    changed width => { Theme.narrow = self.width > 0 && self.width < 600px; }
+    in property <image> backdrop;
+    in property <image> mark;
+    in property <image> ring;
+    // It starts by itself.
+    in property <StartRow> first;
+    in property <[StartRow]> others;
+    // Sticks and cards are being looked for.
+    in property <bool> searching;
+    in property <int> seconds: 5;
+    // Its place and size are those of the picture that follows, so nothing jumps.
+    in property <length> rest-size: 100px;
+    in-out property <bool> leaving;
+    // 0: the first one.
+    callback start(int);
+    callback open-favor-boot();
+    callback restart();
+    callback switch-off();
+
+    title: "FavorOS";
+    background: #05070F;
+    default-font-size: Theme.font-m;
+    forward-focus: top-one;
+    // The night of the picture that follows.
+    Rectangle { background: @linear-gradient(180deg, #0B1226, #03050B); }
+    Image { width: 100%; height: 100%; source: root.backdrop; image-fit: cover; opacity: 1 - root.gone; }
+
+    property <bool> low: root.height < 620px;
+    // Lying on its side a phone has the ring beside the list.
+    property <bool> beside: root.low && root.width > 760px;
+    property <length> ring-x: root.beside ? root.width * 0.24 : root.width / 2;
+    property <length> large: root.low && !root.beside ? 60px : 104px;
+    property <length> gap: root.low ? 14px : 34px;
+    property <length> all: root.beside ? root.large * 1.7 : root.large * 1.7 + root.gap + list.preferred-height;
+    property <length> top: max(16px, (root.height - root.all) * (root.beside ? 0.5 : 0.42));
+    // A drive that shows up makes the list longer.
+    animate top { duration: 320ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+    property <float> gone: root.leaving ? 1 : 0;
+    animate gone { duration: 380ms; easing: cubic-bezier(0.3, 0, 0.2, 1); }
+
+    Image {
+        width: root.large * 1.7; height: self.width;
+        x: root.ring-x - self.width / 2;
+        y: root.top;
+        source: root.ring;
+        opacity: 1 - root.gone;
+    }
+    Image {
+        width: root.large + (root.rest-size - root.large) * root.gone; height: self.width;
+        x: root.ring-x + (root.width / 2 - root.ring-x) * root.gone - self.width / 2;
+        property <length> middle: root.top + root.large * 0.85;
+        y: self.middle + (root.height * 0.46 - self.middle) * root.gone - self.height / 2;
+        source: root.mark;
+    }
+    list := VerticalLayout {
+        width: root.beside ? min(root.width * 0.54 - 20px, 460px) : min(root.width - 40px, 460px);
+        height: self.preferred-height;
+        x: root.beside ? root.width * 0.46 : (root.width - self.width) / 2;
+        y: (root.beside ? max(12px, (root.height - self.height) / 2) : root.top + root.large * 1.7 + root.gap) + root.gone * 26px;
+        opacity: 1 - root.gone;
+        spacing: 10px;
+        property <bool> many: root.others.length > 0;
+        property <length> least: root.low ? 58px : self.many ? 68px : 78px;
+        top-one := Tile {
+            property <string> place: root.first.inside ? (list.many ? @tr("Memory of the device") : "") : root.first.name != "" ? root.first.name : @tr("USB stick or memory card");
+            number: 0;
+            least: list.least;
+            icon: !list.many ? Icons.power : root.first.inside ? Icons.phone : Icons.usb;
+            tone: #34D399;
+            title: root.first.version != "" ? "FavorOS " + root.first.version : "FavorOS";
+            line: (self.place != "" ? self.place + "\n" : "") + (root.first.ready ? @tr("Starts in {} s", root.seconds) : @tr("Waiting for this drive: {} s", root.seconds));
+            enabled: root.first.ready;
+            clicked => { root.start(0); }
+        }
+        for s[i] in root.others: Tile {
+            number: 0;
+            least: list.least;
+            icon: s.inside ? Icons.phone : Icons.usb;
+            tone: s.inside ? #A78BFA : #38BDF8;
+            title: "FavorOS " + s.version;
+            line: s.inside ? @tr("Memory of the device") : s.name != "" ? s.name : @tr("USB stick or memory card");
+            clicked => { root.start(i + 1); }
+        }
+        Tile {
+            number: 1;
+            least: list.least;
+            icon: Icons.settings;
+            tone: #94A3B8;
+            title: @tr("Settings");
+            line: @tr("Favor Boot: installation, backups, repair");
+            clicked => { root.open-favor-boot(); }
+        }
+        pair := Rectangle {
+            height: 56px;
+            property <int> letters: max(again.text.character-count, off.text.character-count);
+            again := Wide { x: 0; width: (pair.width - 10px) / 2; letters: pair.letters; text: @tr("Restart"); icon: Icons.restart; kind: ButtonKind.secondary; clicked => { root.restart(); } }
+            off := Wide { x: (pair.width + 10px) / 2; width: (pair.width - 10px) / 2; letters: pair.letters; text: @tr("Power off"); icon: Icons.power; kind: ButtonKind.secondary; clicked => { root.switch-off(); } }
+        }
+        Text { text: root.searching ? @tr("Looking for systems on USB sticks and cards…") : @tr("The volume buttons choose, the power button confirms"); font-size: Theme.font-s; color: Theme.text-faint; horizontal-alignment: center; wrap: word-wrap; }
+    }
+}

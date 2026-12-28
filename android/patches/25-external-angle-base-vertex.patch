@@ -1,0 +1,121 @@
+# Target AOSP sub-repo: external/angle
+diff --git a/src/libANGLE/renderer/vulkan/ContextVk.cpp b/src/libANGLE/renderer/vulkan/ContextVk.cpp
+index a51214a..b2342e3 100644
+--- a/src/libANGLE/renderer/vulkan/ContextVk.cpp
++++ b/src/libANGLE/renderer/vulkan/ContextVk.cpp
+@@ -1683,7 +1683,7 @@ angle::Result ContextVk::setupDraw(const gl::Context *context,
+         // All client attribs & any emulated buffered attribs will be updated
+         ANGLE_TRY(vertexArrayVk->updateStreamedAttribs(
+             context, firstVertexOrInvalid, vertexOrIndexCount, baseInstance, instanceCount,
+-            indexTypeOrInvalid, indices, &strideDirtyAttribMask));
++            indexTypeOrInvalid, indices, mStreamedBaseVertex, &strideDirtyAttribMask));
+ 
+         // We may switch between merged attrib and non-merged. If stride changed, and
+         // mGraphicsPipelineDesc is using it, we must update mGraphicsPipelineDesc and
+@@ -3978,6 +3978,24 @@ angle::Result ContextVk::drawElements(const gl::Context *context,
+     return angle::Result::Continue;
+ }
+ 
++namespace
++{
++// Vertices in the client's memory are copied for the draw: those the indices reach after the base
++// vertex is added to them.
++class [[nodiscard]] ScopedStreamedBaseVertex final : angle::NonCopyable
++{
++  public:
++    ScopedStreamedBaseVertex(GLint *current, GLint baseVertex) : mCurrent(current)
++    {
++        *mCurrent = baseVertex;
++    }
++    ~ScopedStreamedBaseVertex() { *mCurrent = 0; }
++
++  private:
++    GLint *mCurrent;
++};
++}  // anonymous namespace
++
+ angle::Result ContextVk::drawElementsBaseVertex(const gl::Context *context,
+                                                 gl::PrimitiveMode mode,
+                                                 GLsizei count,
+@@ -3985,6 +4003,7 @@ angle::Result ContextVk::drawElementsBaseVertex(const gl::Context *context,
+                                                 const void *indices,
+                                                 GLint baseVertex)
+ {
++    ScopedStreamedBaseVertex streamedBaseVertex(&mStreamedBaseVertex, baseVertex);
+     if (mode == gl::PrimitiveMode::LineLoop)
+     {
+         uint32_t indexCount;
+@@ -4031,6 +4050,7 @@ angle::Result ContextVk::drawElementsInstancedBaseVertex(const gl::Context *cont
+                                                          GLsizei instances,
+                                                          GLint baseVertex)
+ {
++    ScopedStreamedBaseVertex streamedBaseVertex(&mStreamedBaseVertex, baseVertex);
+     if (mode == gl::PrimitiveMode::LineLoop)
+     {
+         uint32_t indexCount;
+@@ -4056,6 +4076,7 @@ angle::Result ContextVk::drawElementsInstancedBaseVertexBaseInstance(const gl::C
+                                                                      GLint baseVertex,
+                                                                      GLuint baseInstance)
+ {
++    ScopedStreamedBaseVertex streamedBaseVertex(&mStreamedBaseVertex, baseVertex);
+     if (mode == gl::PrimitiveMode::LineLoop)
+     {
+         uint32_t indexCount;
+diff --git a/src/libANGLE/renderer/vulkan/ContextVk.h b/src/libANGLE/renderer/vulkan/ContextVk.h
+index 49c2654..88015cd 100644
+--- a/src/libANGLE/renderer/vulkan/ContextVk.h
++++ b/src/libANGLE/renderer/vulkan/ContextVk.h
+@@ -1729,6 +1729,9 @@ class ContextVk : public ContextImpl, public vk::Context, public MultisampleText
+     uint32_t mCommandsPendingSubmissionCount;
+ 
+     GraphicsDriverUniforms mGraphicsDriverUniforms;
++
++    // The base vertex of the current draw, 0 outside of the draws that have one.
++    GLint mStreamedBaseVertex = 0;
+ };
+ 
+ ANGLE_INLINE angle::Result ContextVk::endRenderPassIfTransformFeedbackBuffer(
+diff --git a/src/libANGLE/renderer/vulkan/VertexArrayVk.cpp b/src/libANGLE/renderer/vulkan/VertexArrayVk.cpp
+index 7f5d958..d84f350 100644
+--- a/src/libANGLE/renderer/vulkan/VertexArrayVk.cpp
++++ b/src/libANGLE/renderer/vulkan/VertexArrayVk.cpp
+@@ -1428,6 +1428,7 @@ angle::Result VertexArrayVk::updateStreamedAttribs(const gl::Context *context,
+                                                    GLsizei instanceCount,
+                                                    gl::DrawElementsType indexTypeOrInvalid,
+                                                    const void *indices,
++                                                   GLint baseVertex,
+                                                    gl::AttributesMask *strideDirtyAttribMaskOut)
+ {
+     ContextVk *contextVk   = vk::GetImpl(context);
+@@ -1446,7 +1447,7 @@ angle::Result VertexArrayVk::updateStreamedAttribs(const gl::Context *context,
+     GLint startVertex;
+     size_t vertexCount;
+     ANGLE_TRY(GetVertexRangeInfo(context, firstVertex, vertexOrIndexCount, indexTypeOrInvalid,
+-                                 indices, 0, &startVertex, &vertexCount));
++                                 indices, baseVertex, &startVertex, &vertexCount));
+ 
+     ASSERT(vertexCount > 0);
+     const auto &attribs  = mState.getVertexAttributes();
+@@ -1543,8 +1544,8 @@ angle::Result VertexArrayVk::updateStreamedAttribs(const gl::Context *context,
+             {
+                 ASSERT(getVertexArrayBuffer(attrib.bindingIndex) == nullptr);
+                 size_t count           = UnsignedCeilDivide(instanceCount, divisor);
+-                size_t srcOffset       = baseInstance * stride;
+-                size_t dstOffset       = srcOffset;
++                size_t srcOffset       = static_cast<size_t>(baseInstance) * binding.getStride();
++                size_t dstOffset       = static_cast<size_t>(baseInstance) * stride;
+                 size_t bytesToAllocate = count * stride + dstOffset;
+ 
+                 // Allocate buffer for results
+diff --git a/src/libANGLE/renderer/vulkan/VertexArrayVk.h b/src/libANGLE/renderer/vulkan/VertexArrayVk.h
+index 40406fc..7cbc3ff 100644
+--- a/src/libANGLE/renderer/vulkan/VertexArrayVk.h
++++ b/src/libANGLE/renderer/vulkan/VertexArrayVk.h
+@@ -52,6 +52,7 @@ class VertexArrayVk : public VertexArrayImpl
+                                         GLsizei instanceCount,
+                                         gl::DrawElementsType indexTypeOrInvalid,
+                                         const void *indices,
++                                        GLint baseVertex,
+                                         gl::AttributesMask *strideDirtyAttribMaskOut);
+ 
+     void resetInactiveStreamedAttribs(const gl::Context *context);

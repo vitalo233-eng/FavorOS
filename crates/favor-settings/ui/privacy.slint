@@ -1,0 +1,91 @@
+// Settings → Privacy: who hears and sees, passwords and copies of what is dear.
+import { Theme, Icons, PreferencesGroup, SwitchRow, Row, Button } from "@favor";
+import { PageHeader } from "header.slint";
+import { SensorsNow, SensorsHistory, SensorsUi } from "sensors.slint";
+
+export component PrivacyPage inherits VerticalLayout {
+    in-out property <bool> indicators: true;
+    in-out property <bool> history: true;
+    in-out property <bool> camera-off;
+    in-out property <bool> microphone-off;
+    callback changed();
+    callback open(string);
+    callback go(int);
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader {
+        title: @tr("Privacy");
+        subtitle: @tr("Camera, microphone, passwords and backups");
+    }
+
+    SensorsNow { camera-off: root.camera-off; mic-off: root.microphone-off; }
+
+    PreferencesGroup {
+        title: @tr("Camera and microphone");
+        description: SensorsUi.camera-note;
+        SwitchRow {
+            icon: Icons.camera;
+            title: @tr("Turn off the camera");
+            subtitle: @tr("No program sees the camera until it is turned on again. Works for USB cameras and those built into laptops");
+            checked <=> root.camera-off;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.microphone;
+            title: @tr("Turn off the microphone");
+            subtitle: @tr("All microphones stay silent for every program");
+            checked <=> root.microphone-off;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.eye;
+            title: @tr("Show in the top bar when they are in use");
+            subtitle: @tr("A sign appears while a program uses the camera, the microphone or records the screen");
+            checked <=> root.indicators;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.time;
+            title: @tr("Keep a history");
+            subtitle: @tr("Which program used what and when. It stays on this computer");
+            checked <=> root.history;
+            divider: false;
+            toggled => { root.changed(); }
+        }
+    }
+
+    if SensorsUi.running: SensorsHistory { keep-history: root.history; }
+
+    PreferencesGroup {
+        title: @tr("Your data");
+        Row {
+            icon: Icons.password;
+            title: @tr("Passwords");
+            subtitle: @tr("Passwords, one-time codes, keys and notes under one master password");
+            VerticalLayout { alignment: center; Button { text: @tr("Open"); clicked => { root.open("favor-vault"); } } }
+        }
+        Row {
+            icon: Icons.backup;
+            title: @tr("Time Capsule");
+            subtitle: @tr("Copies of your files on another disk, by themselves");
+            VerticalLayout { alignment: center; Button { text: @tr("Open"); clicked => { root.open("favor-timecapsule"); } } }
+        }
+        Row {
+            icon: Icons.refresh;
+            title: @tr("Settings on other devices");
+            subtitle: @tr("Take the settings of this computer to another one, encrypted");
+            clickable: true;
+            show-chevron: true;
+            clicked => { root.go(30); }
+        }
+        Row {
+            icon: Icons.download;
+            title: @tr("Move from another computer");
+            subtitle: @tr("From a {} disk in this computer or connected by USB", "Windows, macOS, Linux");
+            divider: false;
+            VerticalLayout { alignment: center; Button { text: @tr("Open"); clicked => { root.open("favor-migrate"); } } }
+        }
+    }
+}

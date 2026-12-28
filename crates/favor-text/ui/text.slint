@@ -1,0 +1,250 @@
+// FavorOS Text Editor. Source strings are English; ru/uk in po/.
+import { Theme, Icons, SearchField, Button, ButtonKind, Caption, Toggle, FilePicker, PickerPlace, PickerEntry, GlassBackdrop} from "@favor";
+import { TextEdit, Palette } from "std-widgets.slint";
+export { Theme, Icons }
+
+component Tool inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    in property <bool> active;
+    callback clicked();
+    width: Theme.sized(34px, 44px);
+    height: self.width;
+    border-radius: 10px;
+    background: active ? Theme.accent-soft : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    Image { source: root.icon; width: Theme.icon-l; height: Theme.icon-l; colorize: root.active ? Theme.accent : Theme.text; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component TextWindow inherits Window {
+    title: (root.modified ? "• " : "") + (root.file-name == "" ? @tr("Untitled") : root.file-name) + " — " + @tr("Text Editor");
+    preferred-width: 980px;
+    preferred-height: 700px;
+    min-width: 320px;
+    min-height: 360px;
+    background: Theme.window-bg;
+    GlassBackdrop { width: parent.width; height: parent.height; }
+    default-font-size: Theme.font-m;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <string> text <=> editor.text;
+    in property <string> file-name;
+    in property <string> file-path;
+    in-out property <bool> modified;
+    in-out property <bool> wrap: true;
+    in-out property <float> font-size: 15;
+    in property <string> message;
+    in property <bool> message-error;
+    // Find / replace
+    in-out property <bool> finding;
+    // The second line of the toolbar in a narrow window.
+    private property <bool> more;
+    property <int> find-focus-requests;
+    in-out property <string> find-text;
+    in-out property <string> replace-text;
+    in property <string> find-status;
+    // Save-as / open dialog
+    in-out property <bool> asking-path;
+    in-out property <bool> asking-open;
+    in-out property <string> path-text;
+    // Unsaved-changes prompt (then: 0 new, 1 open, 2 close)
+    in-out property <bool> confirm-discard;
+    // The file's encoding (status bar).
+    in property <string> encoding-name: "UTF-8";
+
+    in property <[PickerPlace]> pk-places;
+    in property <[PickerEntry]> pk-entries;
+    in property <string> pk-current;
+    in property <string> pk-location;
+    in property <bool> pk-can-up;
+    in-out property <int> pk-selected: -1;
+    callback pk-go(string);
+    callback pk-up();
+    callback pk-open(int);
+    callback pk-accept();
+    callback ask-save-as();
+    out property <string> t-untitled: @tr("Untitled");
+    out property <string> t-home: @tr("Home");
+    out property <string> t-desktop: @tr("Desktop");
+    out property <string> t-documents: @tr("Documents");
+    out property <string> t-downloads: @tr("Downloads");
+    out property <string> t-pictures: @tr("Pictures");
+    out property <string> t-music: @tr("Music");
+    out property <string> t-videos: @tr("Videos");
+    callback new-file();
+    callback open-file();
+    callback open-path(string);
+    callback save();
+    callback save-as(string);
+    callback find-next();
+    callback replace-one();
+    callback replace-all();
+    callback discard-confirmed();
+    callback save-and-continue();
+    callback picker-cancelled();
+    callback edited();
+
+    out property <string> t-saved: @tr("Saved");
+    out property <string> t-not-found: @tr("Not found");
+    out property <string> t-replaced: @tr("Replaced: {}", "{}");
+
+    FocusScope {
+        key-pressed(e) => {
+            if e.modifiers.control && (e.text == "s" || e.text == "ы") {
+                if e.modifiers.shift { root.ask-save-as(); } else { root.save(); }
+                return accept;
+            }
+            if e.modifiers.control && (e.text == "o" || e.text == "щ") { root.open-file(); return accept; }
+            if e.modifiers.control && (e.text == "n" || e.text == "т") { root.new-file(); return accept; }
+            if e.modifiers.control && (e.text == "f" || e.text == "а") { root.finding = true; root.find-focus-requests += 1; return accept; }
+            if e.modifiers.control && (e.text == "=" || e.text == "+") { root.font-size = min(40, root.font-size + 1); return accept; }
+            if e.modifiers.control && e.text == "-" { root.font-size = max(9, root.font-size - 1); return accept; }
+            if (e.text == Key.Escape || e.text == Key.Back) && root.finding { root.finding = false; editor.focus(); return accept; }
+            if e.text == Key.F3 { root.find-next(); return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            // Toolbar
+            Rectangle {
+                height: Theme.tall(52px, 56px);
+                background: Theme.surface;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 4px;
+                    VerticalLayout { alignment: center; Tool { icon: Icons.file; clicked => { root.new-file(); } } }
+                    VerticalLayout { alignment: center; Tool { icon: Icons.folder-open; clicked => { root.open-file(); } } }
+                    VerticalLayout { alignment: center; Button { text: @tr("Save"); kind: root.modified ? ButtonKind.primary : ButtonKind.flat; clicked => { root.save(); } } }
+                    if !Theme.narrow: VerticalLayout { alignment: center; Button { text: @tr("Save as…"); kind: ButtonKind.flat; clicked => { root.ask-save-as(); } } }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; Tool { icon: Icons.search; active: root.finding; clicked => { root.finding = !root.finding; if !root.finding { editor.focus(); } } } }
+                    if Theme.narrow: VerticalLayout { alignment: center; Tool { icon: Icons.more; active: root.more; clicked => { root.more = !root.more; } } }
+                    if !Theme.narrow: VerticalLayout { alignment: center; Tool { icon: Icons.minus; clicked => { root.font-size = max(9, root.font-size - 1); } } }
+                    if !Theme.narrow: Text { text: round(root.font-size); color: Theme.text-dim; vertical-alignment: center; width: 26px; horizontal-alignment: center; }
+                    if !Theme.narrow: VerticalLayout { alignment: center; Tool { icon: Icons.plus; clicked => { root.font-size = min(40, root.font-size + 1); } } }
+                    if !Theme.narrow: Text { text: @tr("Wrap"); color: Theme.text-dim; vertical-alignment: center; }
+                    if !Theme.narrow: VerticalLayout { alignment: center; Toggle { checked <=> root.wrap; } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+            }
+            Rectangle {
+                height: Theme.narrow && root.more ? Theme.tall(52px, 56px) : 0px;
+                visible: self.height > 0px;
+                animate height { duration: Theme.normal; easing: ease-out; }
+                clip: true;
+                background: Theme.surface;
+                if Theme.narrow: HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 14px;
+                    spacing: 4px;
+                    VerticalLayout { alignment: center; Button { text: @tr("Save as…"); kind: ButtonKind.flat; clicked => { root.more = false; root.ask-save-as(); } } }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; Tool { icon: Icons.minus; clicked => { root.font-size = max(9, root.font-size - 1); } } }
+                    Text { text: round(root.font-size); color: Theme.text-dim; vertical-alignment: center; width: 24px; horizontal-alignment: center; }
+                    VerticalLayout { alignment: center; Tool { icon: Icons.plus; clicked => { root.font-size = min(40, root.font-size + 1); } } }
+                    Text { text: @tr("Wrap"); color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                    VerticalLayout { alignment: center; Toggle { checked <=> root.wrap; } }
+                }
+            }
+            if root.finding: Rectangle {
+                height: Theme.narrow ? finder.preferred-height + 16px : Theme.tall(50px, 56px);
+                background: Theme.surface-2;
+                // Typing right after Ctrl+F goes into "Find", not into the text.
+                property <int> focus-requests: root.find-focus-requests;
+                changed focus-requests => { find-field.focus-input(); }
+                init => { find-field.focus-input(); }
+                finder := GridLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: root.width;
+                    height: parent.height;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    VerticalLayout { row: 0; col: 0; alignment: center; width: Theme.narrow ? root.width - 196px : 220px; find-field := SearchField { placeholder: @tr("Find"); text <=> root.find-text; accepted => { root.find-next(); } } }
+                    VerticalLayout { row: Theme.narrow ? 1 : 0; col: Theme.narrow ? 0 : 1; alignment: center; width: Theme.narrow ? root.width - 196px : 220px; SearchField { placeholder: @tr("Replace with"); text <=> root.replace-text; } }
+                    VerticalLayout { row: 0; col: Theme.narrow ? 1 : 2; alignment: center; Button { text: @tr("Next"); clicked => { root.find-next(); } } }
+                    VerticalLayout { row: Theme.narrow ? 1 : 0; col: Theme.narrow ? 1 : 3; alignment: center; Button { text: @tr("Replace"); kind: ButtonKind.flat; clicked => { root.replace-one(); } } }
+                    VerticalLayout { row: Theme.narrow ? 2 : 0; col: Theme.narrow ? 1 : 4; alignment: center; Button { text: @tr("Replace all"); kind: ButtonKind.flat; clicked => { root.replace-all(); } } }
+                    Text { row: Theme.narrow ? 2 : 0; col: Theme.narrow ? 0 : 5; text: root.find-status; color: Theme.text-dim; vertical-alignment: center; horizontal-stretch: 1; }
+                }
+            }
+            editor := TextEdit {
+                vertical-stretch: 1;
+                font-size: root.font-size * 1px;
+                wrap: root.wrap ? word-wrap : no-wrap;
+                edited => { root.modified = true; root.edited(); }
+            }
+            Rectangle {
+                height: 28px;
+                background: Theme.surface;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 16px;
+                    Text { text: root.message; color: root.message-error ? Theme.danger : Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: @tr("Lines: {}", root.text.character-count == 0 ? 1 : lines-count(root.text)); color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; }
+                    Text { text: @tr("Characters: {}", root.text.character-count); color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; }
+                    Text { text: root.encoding-name; color: Theme.text-faint; font-size: Theme.font-s; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // File chooser (save as / open)
+        if root.asking-path || root.asking-open: FilePicker {
+            title: root.asking-open ? @tr("Open file") : @tr("Save as");
+            ok-text: root.asking-open ? @tr("Open") : @tr("Save");
+            cancel-text: @tr("Cancel");
+            name-label: @tr("Name");
+            save-mode: root.asking-path;
+            file-name <=> root.path-text;
+            places: root.pk-places;
+            entries: root.pk-entries;
+            current: root.pk-current;
+            location: root.pk-location;
+            can-up: root.pk-can-up;
+            selected <=> root.pk-selected;
+            go(p) => { root.pk-go(p); }
+            up => { root.pk-up(); }
+            open-entry(i) => { root.pk-open(i); }
+            accept => { root.pk-accept(); }
+            cancel => { root.asking-path = false; root.asking-open = false; root.picker-cancelled(); }
+        }
+        if root.confirm-discard: Rectangle {
+            background: Theme.scrim;
+            TouchArea { }
+            Rectangle {
+                width: min(440px, root.width - 24px);
+                height: max(150px, question.preferred-height);
+                border-radius: Theme.radius-l;
+                background: Theme.window-bg;
+                border-width: 1px;
+                border-color: Theme.border;
+                question := VerticalLayout {
+                    padding: Theme.narrow ? 16px : 20px;
+                    spacing: 14px;
+                    Text { text: @tr("The document has unsaved changes. Save them?"); color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.confirm-discard = false; } }
+                        Button { text: @tr("Don't save"); kind: ButtonKind.danger; clicked => { root.confirm-discard = false; root.discard-confirmed(); } }
+                        Button { text: @tr("Save"); kind: ButtonKind.primary; clicked => { root.confirm-discard = false; root.save-and-continue(); } }
+                    }
+                }
+            }
+        }
+    }
+    pure callback lines-count(string) -> int;
+    public function select-range(a: int, b: int) {
+        editor.set-selection-offsets(a, b);
+        editor.focus();
+    }
+    init => {
+        Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
+        editor.focus();
+    }
+    changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+}

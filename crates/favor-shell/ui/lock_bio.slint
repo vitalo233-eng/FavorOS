@@ -1,0 +1,111 @@
+// Signing in by a fingerprint on the lock screen: the mark below the person and the line that
+// says what the reader wants. Filled from `src/lock_bio.rs`.
+import { Theme, Icons } from "@favor";
+
+export enum BioState { hidden, waiting, reading, wrong, right }
+export enum BioNote { none, wrong, again, lift, centre, short, fast, used-up }
+
+export global LockBio {
+    in property <BioState> state;
+    in property <BioNote> note;
+    out property <bool> shown: root.state != BioState.hidden;
+    out property <bool> bad: root.note == BioNote.wrong || root.note == BioNote.used-up;
+    // Two lines in most languages.
+    out property <bool> long: root.note == BioNote.used-up;
+    out property <string> line: root.note == BioNote.wrong ? @tr("Fingerprint not recognised")
+        : root.note == BioNote.again ? @tr("Place the finger again")
+        : root.note == BioNote.lift ? @tr("Lift the finger and place it again")
+        : root.note == BioNote.centre ? @tr("Place the finger in the middle of the reader")
+        : root.note == BioNote.short ? @tr("Too short. Swipe the whole finger.")
+        : root.note == BioNote.fast ? @tr("Too fast. Move the finger more slowly.")
+        : root.note == BioNote.used-up ? @tr("Too many wrong fingerprints. Enter the password.")
+        : "";
+}
+
+export component BioMark inherits Rectangle {
+    in property <color> ink;
+    in property <color> bad-ink;
+    in property <color> ok-ink;
+    property <BioState> state: LockBio.state;
+    property <bool> right: root.state == BioState.right;
+    property <bool> wrong: root.state == BioState.wrong;
+    property <bool> reading: root.state == BioState.reading;
+    width: 56px;
+    height: 56px;
+    opacity: LockBio.shown ? 1 : 0;
+    visible: self.opacity > 0.01;
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+
+    // A gentle shake: one run each time the finger is the wrong one.
+    property <float> kick: root.wrong ? 1 : 0;
+    animate kick { duration: root.wrong && Theme.animations ? 420ms : 0ms; easing: linear; }
+    property <length> shake: 7px * (1 - root.kick) * sin(root.kick * 1080deg);
+
+    // The ring that leaves when the finger is right.
+    property <float> burst: root.right ? 1 : 0;
+    animate burst { duration: root.right && Theme.animations ? 320ms : 0ms; easing: cubic-bezier(0.2, 0.7, 0.3, 1.0); }
+    if root.burst > 0 && root.burst < 1: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 56px + root.burst * 36px;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.ok-ink;
+        opacity: 1 - root.burst;
+    }
+
+    disc := Rectangle {
+        property <float> size: root.reading ? 0.93 : root.right ? 1.06 : 1;
+        animate size { duration: Theme.normal; easing: cubic-bezier(0.3, 1.5, 0.5, 1.0); }
+        x: (parent.width - self.width) / 2 + root.shake;
+        y: (parent.height - self.height) / 2;
+        width: 56px * self.size;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.wrong ? #EF444438 : root.right ? root.ok-ink.with-alpha(0.22) : root.ink.with-alpha(root.reading ? 0.2 : 0.12);
+        border-width: 1px;
+        border-color: root.wrong ? root.bad-ink.with-alpha(0.6) : root.right ? root.ok-ink.with-alpha(0.7) : root.ink.with-alpha(0.2);
+        animate background, border-color { duration: Theme.normal; easing: ease-out; }
+
+        Rectangle {
+            x: (parent.width - 32px) / 2;
+            y: (parent.height - 32px) / 2;
+            width: 32px;
+            height: 32px;
+            opacity: root.right ? 0 : 1;
+            animate opacity { duration: Theme.fast; }
+            Image {
+                source: Icons.fingerprint;
+                width: 32px;
+                height: 32px;
+                colorize: root.wrong ? root.bad-ink : root.ink.with-alpha(root.reading ? 0.35 : 0.85);
+                animate colorize { duration: Theme.normal; }
+            }
+            // While the finger is read, the ridges fill from below.
+            sweep := Rectangle {
+                property <float> t: root.reading || root.right ? 1 : 0;
+                animate t { duration: root.reading && Theme.animations ? 340ms : 0ms; easing: ease-in-out; }
+                y: parent.height * (1 - self.t);
+                height: parent.height * self.t;
+                clip: true;
+                Image {
+                    y: -sweep.y;
+                    source: Icons.fingerprint;
+                    width: 32px;
+                    height: 32px;
+                    colorize: root.ink;
+                }
+            }
+        }
+        Image {
+            property <float> t: root.right ? 1 : 0;
+            animate t { duration: Theme.normal; easing: cubic-bezier(0.3, 1.6, 0.5, 1.0); }
+            source: Icons.check;
+            width: 30px * max(0.01, self.t);
+            height: self.width;
+            colorize: root.ok-ink;
+            opacity: clamp(self.t * 1.4, 0, 1);
+        }
+    }
+}

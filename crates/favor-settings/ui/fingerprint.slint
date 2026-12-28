@@ -1,0 +1,252 @@
+// Settings → Users → Fingerprints: the list of fingers, what they may do, and adding one.
+// Filled from `src/fingerprint.rs`.
+import { Theme, Icons, Button, ButtonKind, IconButton, Caption, SearchField, Spinner, PreferencesGroup, Row, SwitchRow } from "@favor";
+import { FingerScene, FingerPlace } from "fingerscene.slint";
+
+export enum FingerStep { closed, ask, touch, done, failed, rename }
+// What the dialog asks about.
+export enum FingerTask { add, remove, unlock, admin }
+
+export global FingerprintUi {
+    in property <bool> has-reader;
+    // The finger is drawn across the reader, not laid on it.
+    in property <bool> swipe;
+    in property <FingerPlace> place;
+    in property <bool> has-password;
+    in property <bool> may-admin;
+    in property <[string]> fingers;
+    in property <bool> room: true;
+    in-out property <bool> unlock;
+    in-out property <bool> admin;
+
+    in-out property <FingerStep> step;
+    in-out property <FingerTask> task;
+    in-out property <int> target;
+    in property <bool> need-password: true;
+    in-out property <string> password;
+    in-out property <string> name;
+    in property <bool> wrong;
+    in property <bool> busy;
+    // Adding: readings done of all, a finger on the reader now, what the reader wants.
+    in property <int> readings;
+    in property <int> all: 1;
+    in property <bool> touched;
+    in property <string> hint;
+    in property <string> error;
+
+    // The page came up.
+    callback look();
+    callback ask(FingerTask, int);
+    callback go();
+    callback cancel();
+    callback save-name();
+}
+
+export component FingerprintGroup inherits VerticalLayout {
+    init => { FingerprintUi.look(); }
+    if FingerprintUi.has-reader || FingerprintUi.fingers.length > 0: PreferencesGroup {
+        title: @tr("Fingerprints");
+        description: @tr("A touch instead of the password. After five wrong tries the password is asked for.");
+        if !FingerprintUi.has-password: Row {
+            icon: Icons.fingerprint;
+            title: @tr("Set a password first");
+            subtitle: @tr("A fingerprint only stands in for the password of this account");
+            divider: false;
+        }
+        for finger[i] in FingerprintUi.fingers: Row {
+            icon: Icons.fingerprint;
+            title: finger;
+            IconButton {
+                icon: Icons.edit;
+                clicked => {
+                    FingerprintUi.target = i;
+                    FingerprintUi.name = finger;
+                    FingerprintUi.step = FingerStep.rename;
+                }
+            }
+            IconButton { icon: Icons.trash; clicked => { FingerprintUi.ask(FingerTask.remove, i); } }
+        }
+        if FingerprintUi.has-password && FingerprintUi.has-reader && FingerprintUi.room: Row {
+            icon: Icons.plus;
+            title: @tr("Add a fingerprint");
+            clickable: true;
+            show-chevron: true;
+            divider: FingerprintUi.fingers.length > 0;
+            clicked => { FingerprintUi.ask(FingerTask.add, 0); }
+        }
+        if FingerprintUi.has-password && FingerprintUi.fingers.length > 0: SwitchRow {
+            title: @tr("Unlock the screen");
+            checked <=> FingerprintUi.unlock;
+            divider: FingerprintUi.may-admin;
+            toggled => { FingerprintUi.ask(FingerTask.unlock, 0); }
+        }
+        if FingerprintUi.has-password && FingerprintUi.fingers.length > 0 && FingerprintUi.may-admin: SwitchRow {
+            title: @tr("Confirm as administrator");
+            subtitle: @tr("When a program is run with full access to the system");
+            checked <=> FingerprintUi.admin;
+            divider: false;
+            toggled => { FingerprintUi.ask(FingerTask.admin, 0); }
+        }
+    }
+}
+
+export component FingerprintDialog inherits Rectangle {
+    property <FingerStep> step: FingerprintUi.step;
+    property <bool> asks: root.step == FingerStep.ask;
+    if root.step != FingerStep.closed: Rectangle {
+        background: Theme.scrim;
+        TouchArea { }
+        FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape || e.text == Key.Back { FingerprintUi.cancel(); return accept; }
+                reject
+            }
+        }
+        card := Rectangle {
+            property <bool> up;
+            property <float> t: self.up || !Theme.animations ? 1 : 0;
+            animate t { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+            init => { self.up = true; }
+            y: (parent.height - self.height) / 2 + (1 - self.t) * 18px;
+            width: min(400px, parent.width - 32px);
+            height: body.preferred-height;
+            opacity: min(1, self.t);
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 40px;
+            drop-shadow-offset-y: 14px;
+            drop-shadow-color: #00000066;
+            clip: true;
+            TouchArea { }
+            body := VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+
+                if root.asks || root.step == FingerStep.rename: VerticalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.step == FingerStep.rename ? @tr("Name of the finger")
+                            : FingerprintUi.task == FingerTask.add ? @tr("Add a fingerprint")
+                            : FingerprintUi.task == FingerTask.remove ? @tr("Delete “{}”?", FingerprintUi.name)
+                            : FingerprintUi.task == FingerTask.unlock ? @tr("Unlock the screen")
+                            : @tr("Confirm as administrator");
+                        font-size: Theme.font-l;
+                        font-weight: 650;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    if root.asks && FingerprintUi.need-password: VerticalLayout {
+                        spacing: 6px;
+                        Caption { text: @tr("Current password"); }
+                        pw := SearchField {
+                            password: true;
+                            text <=> FingerprintUi.password;
+                            init => { self.focus-input(); }
+                            accepted => { FingerprintUi.go(); }
+                        }
+                        if FingerprintUi.wrong: Text { text: @tr("Wrong password. Try again."); font-size: Theme.font-s; color: Theme.danger; wrap: word-wrap; }
+                    }
+                    if root.step == FingerStep.rename: SearchField {
+                        text <=> FingerprintUi.name;
+                        init => { self.focus-input(); self.select-all(); }
+                        accepted => { FingerprintUi.save-name(); }
+                    }
+                }
+
+                if root.step == FingerStep.touch || root.step == FingerStep.done: VerticalLayout {
+                    spacing: 14px;
+                    HorizontalLayout {
+                        alignment: center;
+                        FingerScene {
+                            place: FingerprintUi.place;
+                            readings: FingerprintUi.readings;
+                            all: FingerprintUi.all;
+                            touched: FingerprintUi.touched;
+                            done: root.step == FingerStep.done;
+                            again: FingerprintUi.hint != "";
+                        }
+                    }
+                    if root.step == FingerStep.touch && FingerprintUi.readings > 0: Text {
+                        text: round(100 * FingerprintUi.readings / max(1, FingerprintUi.all)) + " %";
+                        font-size: Theme.font-xl;
+                        font-weight: 700;
+                        color: FingerprintUi.hint != "" ? Theme.warn : Theme.accent;
+                        animate color { duration: Theme.slow; }
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.step == FingerStep.done ? @tr("The fingerprint is added")
+                            : FingerprintUi.swipe ? @tr("Swipe a finger across the reader")
+                            : FingerprintUi.readings * 3 >= FingerprintUi.all * 2 ? @tr("Now the edges of the finger")
+                            : FingerprintUi.place == FingerPlace.button ? @tr("Place a finger on the power button")
+                            : FingerprintUi.place == FingerPlace.screen ? @tr("Place a finger on the spot of light on the screen")
+                            : @tr("Place a finger on the reader");
+                        font-size: Theme.font-l;
+                        font-weight: 650;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.step == FingerStep.touch: Text {
+                        min-height: 34px;
+                        text: FingerprintUi.hint != "" ? FingerprintUi.hint : FingerprintUi.swipe ? ""
+                            : FingerprintUi.place == FingerPlace.button && FingerprintUi.readings == 0 ? @tr("Do not press the button: just hold the finger on it for a second, then lift it")
+                            : @tr("Lift it and place it again, a little differently each time");
+                        font-size: Theme.font-m;
+                        color: FingerprintUi.hint != "" ? Theme.warn : Theme.text-dim;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                        animate color { duration: Theme.fast; }
+                    }
+                    if root.step == FingerStep.done: VerticalLayout {
+                        spacing: 6px;
+                        Caption { text: @tr("Name of the finger"); }
+                        SearchField { text <=> FingerprintUi.name; accepted => { FingerprintUi.save-name(); } }
+                    }
+                }
+
+                if root.step == FingerStep.failed: VerticalLayout {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 72px;
+                            height: 72px;
+                            border-radius: 36px;
+                            background: Theme.danger.with-alpha(0.16);
+                            Image { source: Icons.fingerprint; width: 38px; height: 38px; colorize: Theme.danger; }
+                        }
+                    }
+                    Text { text: FingerprintUi.error; font-size: Theme.font-m; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    padding-top: 4px;
+                    if FingerprintUi.busy: VerticalLayout { alignment: center; Spinner { } }
+                    if root.step != FingerStep.done: Button { text: @tr("Cancel"); clicked => { FingerprintUi.cancel(); } }
+                    if root.asks: Button {
+                        text: FingerprintUi.task == FingerTask.remove ? @tr("Delete") : @tr("Next");
+                        kind: FingerprintUi.task == FingerTask.remove ? ButtonKind.danger : ButtonKind.primary;
+                        enabled: !FingerprintUi.busy && (!FingerprintUi.need-password || FingerprintUi.password != "");
+                        clicked => { FingerprintUi.go(); }
+                    }
+                    if root.step == FingerStep.failed: Button {
+                        text: @tr("Try again");
+                        kind: ButtonKind.primary;
+                        clicked => { FingerprintUi.ask(FingerprintUi.task, FingerprintUi.target); }
+                    }
+                    if root.step == FingerStep.done || root.step == FingerStep.rename: Button {
+                        text: root.step == FingerStep.done ? @tr("Done") : @tr("Save");
+                        kind: ButtonKind.primary;
+                        enabled: FingerprintUi.name != "";
+                        clicked => { FingerprintUi.save-name(); }
+                    }
+                }
+            }
+        }
+    }
+}

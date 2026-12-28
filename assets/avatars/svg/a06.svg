@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="20" y1="0" x2="236" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="50%" stop-color="#3B0764"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="128" cy="128" r="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.40"/>
+      <stop offset="58%" stop-color="#6366F1" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="56" cy="50" r="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E9D5FF" stop-opacity="0.20"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="crown-l" x1="88" y1="54" x2="128" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5F3FF"/>
+      <stop offset="48%" stop-color="#BAE6FD"/>
+      <stop offset="100%" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="crown-r" x1="128" y1="44" x2="182" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F9A8D4"/>
+      <stop offset="52%" stop-color="#F472B6"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="flank-l" x1="74" y1="100" x2="104" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="58%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="flank-r" x1="182" y1="100" x2="152" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#4C1D95"/>
+    </linearGradient>
+    <linearGradient id="table" x1="104" y1="86" x2="152" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="30%" stop-color="#F3E8FF"/>
+      <stop offset="72%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="pav-l" x1="74" y1="128" x2="128" y2="212" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="58%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#312E81"/>
+    </linearGradient>
+    <linearGradient id="pav-r" x1="182" y1="128" x2="128" y2="212" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="56%" stop-color="#6B21A8"/>
+      <stop offset="100%" stop-color="#4C1D95"/>
+    </linearGradient>
+    <radialGradient id="glint" cx="128" cy="86" r="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg)"/>
+  <circle cx="128" cy="128" r="102" fill="url(#aura)"/>
+  <path d="M 128 44 L 128 86 L 104 128 L 74 100 Z" fill="url(#crown-l)"/>
+  <path d="M 128 44 L 182 100 L 152 128 L 128 86 Z" fill="url(#crown-r)"/>
+  <path d="M 74 100 L 104 128 L 74 156 Z" fill="url(#flank-l)"/>
+  <path d="M 182 100 L 182 156 L 152 128 Z" fill="url(#flank-r)"/>
+  <path d="M 128 86 L 152 128 L 128 170 L 104 128 Z" fill="url(#table)"/>
+  <path d="M 74 156 L 104 128 L 128 170 L 128 212 Z" fill="url(#pav-l)"/>
+  <path d="M 182 156 L 128 212 L 128 170 L 152 128 Z" fill="url(#pav-r)"/>
+  <path d="M 74 100 L 128 44 L 182 100" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity="0.48" stroke-linejoin="round"/>
+  <path d="M 74 156 L 128 212 L 182 156" fill="none" stroke="#C084FC" stroke-width="1.4" stroke-opacity="0.42" stroke-linejoin="round"/>
+  <path d="M 128 44 L 128 86 L 104 128" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.52" stroke-linejoin="round"/>
+  <circle cx="128" cy="86" r="24" fill="url(#glint)"/>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>

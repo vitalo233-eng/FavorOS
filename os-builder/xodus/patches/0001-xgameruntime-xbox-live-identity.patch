@@ -1,0 +1,3279 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 5f744d3..83dbc7b 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -7288,6 +7288,7 @@ dependencies = [
+  "keyring-core",
+  "kryptering",
+  "num_enum",
++ "p256 0.13.2",
+  "prost",
+  "prost-build",
+  "quick-xml 0.42.0",
+diff --git a/crates/xodus-cli/Cargo.toml b/crates/xodus-cli/Cargo.toml
+index d69f8f5..16a923e 100644
+--- a/crates/xodus-cli/Cargo.toml
++++ b/crates/xodus-cli/Cargo.toml
+@@ -14,8 +14,8 @@ reqwest = { workspace = true }
+ tracing = { workspace = true }
+ tracing-subscriber = { workspace = true }
+ console-subscriber = { workspace = true, optional = true }
+-tao = "0.37.3"
+-wry = "0.57.3"
++tao = { version = "0.37.3", optional = true }
++wry = { version = "0.57.3", optional = true }
+ async-trait = "0.1.92"
+ clap = { version = "4.6.9", features = ["derive"] }
+ serde_json = "1.0.154"
+@@ -33,4 +33,7 @@ nix = "0.32.0"
+ tempfile = "3.27.0"
+ 
+ [features]
++default = ["webview"]
++# browser login window (WebKitGTK on Linux); without it log in on another machine
++webview = ["dep:tao", "dep:wry"]
+ tokio_console = ["dep:console-subscriber"]
+diff --git a/crates/xodus-cli/src/commands/login.rs b/crates/xodus-cli/src/commands/login.rs
+index 281ef9c..f54ca6e 100644
+--- a/crates/xodus-cli/src/commands/login.rs
++++ b/crates/xodus-cli/src/commands/login.rs
+@@ -1,13 +1,18 @@
+ use std::process::ExitCode;
+ 
++#[cfg(feature = "webview")]
+ use xodus::models::live::{DAProperty, ExchangeUserTokenOutcome};
+ use xodus::models::{secrets, soap};
+ use xodus::tokens::TokenManager;
+ 
++#[cfg(not(feature = "webview"))]
++use crate::firefox_login;
++#[cfg(feature = "webview")]
+ use crate::webview;
+ 
+ const CLIENT_ID: &str = "000000004424da1f";
+ const LOGIN_MARKET: &str = "en-US";
++#[cfg(feature = "webview")]
+ const USER_AUTH_SCOPE: &str = "scope=service::user.auth.xboxlive.com::MBI_SSL&api-version=2.0";
+ 
+ pub async fn run(client: &reqwest::Client, tokens: &TokenManager) -> ExitCode {
+@@ -16,10 +21,21 @@ pub async fn run(client: &reqwest::Client, tokens: &TokenManager) -> ExitCode {
+         eprintln!("Invalid STS token");
+         return ExitCode::FAILURE;
+     };
+-    let handler = LoginHandler::new(client.clone(), token, tokens.clone());
+-    let output = webview::run_sessions(handler)
+-        .expect("failed to login")
+-        .flatten();
++    #[cfg(feature = "webview")]
++    let output = {
++        let handler = LoginHandler::new(client.clone(), token, tokens.clone());
++        webview::run_sessions(handler)
++            .expect("failed to login")
++            .flatten()
++    };
++    #[cfg(not(feature = "webview"))]
++    let output = match firefox_login::run_login(client, token, tokens, CLIENT_ID, LOGIN_MARKET).await {
++        Ok(out) => out,
++        Err(err) => {
++            eprintln!("Login failed: {err}");
++            return ExitCode::FAILURE;
++        }
++    };
+     let issued_tokens = match output {
+         Some(soap::BodyContent::RequestSecurityTokenResponseCollection(collection)) => {
+             collection.security_tokens
+@@ -27,7 +43,7 @@ pub async fn run(client: &reqwest::Client, tokens: &TokenManager) -> ExitCode {
+         Some(soap::BodyContent::RequestSecurityTokenResponse(token)) => vec![*token],
+         None => {
+             eprintln!("Didn't log in");
+-            vec![]
++            return ExitCode::FAILURE;
+         }
+         _ => unreachable!(),
+     };
+@@ -46,6 +62,7 @@ pub async fn run(client: &reqwest::Client, tokens: &TokenManager) -> ExitCode {
+     ExitCode::SUCCESS
+ }
+ 
++#[cfg(feature = "webview")]
+ struct LoginHandler {
+     client: reqwest::Client,
+     device: xodus::models::secrets::LegacyToken,
+@@ -54,6 +71,7 @@ struct LoginHandler {
+     tokens: TokenManager,
+ }
+ 
++#[cfg(feature = "webview")]
+ impl LoginHandler {
+     fn new(
+         client: reqwest::Client,
+@@ -118,6 +136,7 @@ impl LoginHandler {
+     }
+ }
+ 
++#[cfg(feature = "webview")]
+ impl webview::SessionHandler for LoginHandler {
+     type Output = Option<soap::BodyContent>;
+ 
+diff --git a/crates/xodus-cli/src/commands/run.rs b/crates/xodus-cli/src/commands/run.rs
+index bc62549..e84b02b 100644
+--- a/crates/xodus-cli/src/commands/run.rs
++++ b/crates/xodus-cli/src/commands/run.rs
+@@ -209,8 +209,52 @@ pub async fn run(
+     }
+ 
+     let mut env_value = String::new();
+-    let nt_prefix = out_absolute.to_string_lossy().replace("/", "\\");
+-    let nt_prefix = nt_prefix.trim_end_matches('\\');
++    // Prefer C:\... when the game lives inside WINEPREFIX/drive_c (e.g. FavorOS
++    // system prefix which intentionally has no Z: drive), falling back to Z:\...
++    let drive_prefix = {
++        let mut mapped = None;
++        let mut candidates: Vec<std::path::PathBuf> = Vec::new();
++        if let Ok(wp) = std::env::var("WINEPREFIX") {
++            let dc = std::path::PathBuf::from(wp).join("drive_c");
++            if let Ok(c) = std::fs::canonicalize(&dc) {
++                candidates.push(c);
++            }
++            candidates.push(dc);
++        }
++        let sys_dc = std::path::PathBuf::from("/var/lib/favoros/drive_c");
++        if sys_dc.exists() {
++            if let Ok(c) = std::fs::canonicalize(&sys_dc) {
++                candidates.push(c);
++            }
++            candidates.push(sys_dc);
++        }
++        for dc in &candidates {
++            if let Ok(rel) = out.strip_prefix(dc) {
++                let s = rel.to_string_lossy().replace("/", "\\");
++                let s = s.trim_matches('\\');
++                mapped = Some(if s.is_empty() {
++                    "C:".to_string()
++                } else {
++                    format!("C:\\{}", s)
++                });
++                break;
++            }
++            if let Ok(rel) = out_absolute.strip_prefix(dc) {
++                let s = rel.to_string_lossy().replace("/", "\\");
++                let s = s.trim_matches('\\');
++                mapped = Some(if s.is_empty() {
++                    "C:".to_string()
++                } else {
++                    format!("C:\\{}", s)
++                });
++                break;
++            }
++        }
++        mapped.unwrap_or_else(|| {
++            let nt = out_absolute.to_string_lossy().replace("/", "\\");
++            format!("Z:{}", nt.trim_end_matches('\\'))
++        })
++    };
+ 
+     let mut nt_entry = None;
+ 
+@@ -220,7 +264,7 @@ pub async fn run(
+         }
+ 
+         let nt_suffix = fd.0.trim_start_matches('\\');
+-        let nt_path = format!("\\??\\Z:{}\\{}", nt_prefix, nt_suffix);
++        let nt_path = format!("\\??\\{}\\{}", drive_prefix, nt_suffix);
+         if let Some(exe) = &exe {
+             if exe == fd.0 {
+                 nt_entry = Some(nt_path)
+@@ -229,7 +273,7 @@ pub async fn run(
+             nt_entry = Some(nt_path)
+         }
+ 
+-        env_value.push_str(&format!("{}:\\??\\Z:{}\\{}", fd.1, nt_prefix, nt_suffix))
++        env_value.push_str(&format!("{}:\\??\\{}\\{}", fd.1, drive_prefix, nt_suffix))
+     }
+ 
+     let Some(nt_entry) = nt_entry else {
+@@ -239,7 +283,11 @@ pub async fn run(
+ 
+     let mut wn = Command::new(wine)
+         .arg(nt_entry)
++        .current_dir(&out_absolute)
+         .env("WINE_DLL_FILE_MAP", env_value)
++        // licensing.mp.microsoft.com issued this account a content license above;
++        // xgameruntime reports the game license as active only when this is set.
++        .env("XODUS_LICENSE_VERIFIED", "1")
+         .spawn()
+         .unwrap();
+ 
+diff --git a/crates/xodus-cli/src/firefox_login.rs b/crates/xodus-cli/src/firefox_login.rs
+new file mode 100644
+index 0000000..f7a9bc9
+--- /dev/null
++++ b/crates/xodus-cli/src/firefox_login.rs
+@@ -0,0 +1,632 @@
++use std::collections::HashSet;
++use std::io;
++use std::net::TcpListener;
++use std::os::unix::fs::PermissionsExt;
++use std::path::PathBuf;
++use std::process::Stdio;
++use std::time::Duration;
++
++use base64::Engine;
++use base64::prelude::BASE64_STANDARD;
++use serde_json::{Value, json};
++use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
++use tokio::net::TcpStream;
++use tokio::process::{Child, Command};
++use xodus::models::live::{DAProperty, ExchangeUserTokenOutcome, HostBridgeMessage};
++use xodus::models::{secrets, soap};
++use xodus::tokens::TokenManager;
++
++const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; MSAppHost/3.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.26100";
++const USER_AUTH_SCOPE: &str = "scope=service::user.auth.xboxlive.com::MBI_SSL&api-version=2.0";
++
++struct ProfileGuard {
++    dir: PathBuf,
++    child: Option<Child>,
++}
++
++impl Drop for ProfileGuard {
++    fn drop(&mut self) {
++        if let Some(child) = self.child.as_mut() {
++            let _ = child.start_kill();
++        }
++        let _ = std::fs::remove_dir_all(&self.dir);
++    }
++}
++
++struct BiDiWs {
++    stream: BufReader<TcpStream>,
++}
++
++impl BiDiWs {
++    async fn connect(port: u16) -> io::Result<Self> {
++        let mut tcp = TcpStream::connect(("127.0.0.1", port)).await?;
++        let key_uuid = uuid::Uuid::new_v4();
++        let ws_key = BASE64_STANDARD.encode(key_uuid.as_bytes());
++        let req = format!(
++            "GET /session HTTP/1.1\r\n\
++             Host: 127.0.0.1:{port}\r\n\
++             Upgrade: websocket\r\n\
++             Connection: Upgrade\r\n\
++             Sec-WebSocket-Key: {ws_key}\r\n\
++             Sec-WebSocket-Version: 13\r\n\r\n"
++        );
++        tcp.write_all(req.as_bytes()).await?;
++        tcp.flush().await?;
++
++        let mut reader = BufReader::new(tcp);
++        let mut status_line = String::new();
++        let n = reader.read_line(&mut status_line).await?;
++        if n == 0 || !status_line.contains(" 101 ") {
++            return Err(io::Error::other(format!(
++                "WebSocket handshake failed: {}",
++                status_line.trim()
++            )));
++        }
++        loop {
++            let mut line = String::new();
++            let n = reader.read_line(&mut line).await?;
++            if n == 0 || line == "\r\n" || line == "\n" {
++                break;
++            }
++        }
++        Ok(Self { stream: reader })
++    }
++
++    async fn send_frame(&mut self, opcode: u8, payload: &[u8]) -> io::Result<()> {
++        let mut frame = Vec::with_capacity(14 + payload.len());
++        frame.push(0x80 | (opcode & 0x0f));
++        let len = payload.len();
++        if len < 126 {
++            frame.push(0x80 | (len as u8));
++        } else if len < 65536 {
++            frame.push(0x80 | 126);
++            frame.extend_from_slice(&(len as u16).to_be_bytes());
++        } else {
++            frame.push(0x80 | 127);
++            frame.extend_from_slice(&(len as u64).to_be_bytes());
++        }
++        let mask_uuid = uuid::Uuid::new_v4();
++        let mask = &mask_uuid.as_bytes()[..4];
++        frame.extend_from_slice(mask);
++        for (i, &b) in payload.iter().enumerate() {
++            frame.push(b ^ mask[i & 3]);
++        }
++        let inner = self.stream.get_mut();
++        inner.write_all(&frame).await?;
++        inner.flush().await
++    }
++
++    async fn send_json(&mut self, value: &Value) -> io::Result<()> {
++        let text = serde_json::to_string(value).map_err(io::Error::other)?;
++        self.send_frame(0x1, text.as_bytes()).await
++    }
++
++    async fn recv_text(&mut self) -> io::Result<Option<String>> {
++        let mut message = Vec::new();
++        let mut assembling = false;
++        loop {
++            let mut hdr = [0u8; 2];
++            match self.stream.read_exact(&mut hdr).await {
++                Ok(_) => {}
++                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
++                Err(e) => return Err(e),
++            }
++            let fin = (hdr[0] & 0x80) != 0;
++            let opcode = hdr[0] & 0x0f;
++            let masked = (hdr[1] & 0x80) != 0;
++            let mut len = (hdr[1] & 0x7f) as u64;
++            if len == 126 {
++                let mut ext = [0u8; 2];
++                self.stream.read_exact(&mut ext).await?;
++                len = u16::from_be_bytes(ext) as u64;
++            } else if len == 127 {
++                let mut ext = [0u8; 8];
++                self.stream.read_exact(&mut ext).await?;
++                len = u64::from_be_bytes(ext);
++            }
++            let mask = if masked {
++                let mut m = [0u8; 4];
++                self.stream.read_exact(&mut m).await?;
++                Some(m)
++            } else {
++                None
++            };
++            let mut payload = vec![0u8; len as usize];
++            self.stream.read_exact(&mut payload).await?;
++            if let Some(m) = mask {
++                for (i, b) in payload.iter_mut().enumerate() {
++                    *b ^= m[i & 3];
++                }
++            }
++
++            match opcode {
++                0x8 => return Ok(None), // Close
++                0x9 => {
++                    // Ping -> Pong
++                    let _ = self.send_frame(0xA, &payload).await;
++                }
++                0xA => {} // Pong
++                0x1 => {
++                    message.clear();
++                    message.extend_from_slice(&payload);
++                    if fin {
++                        return Ok(Some(String::from_utf8_lossy(&message).into_owned()));
++                    }
++                    assembling = true;
++                }
++                0x0 if assembling => {
++                    message.extend_from_slice(&payload);
++                    if fin {
++                        return Ok(Some(String::from_utf8_lossy(&message).into_owned()));
++                    }
++                }
++                _ => {}
++            }
++        }
++    }
++}
++
++fn pick_free_port() -> io::Result<u16> {
++    let listener = TcpListener::bind("127.0.0.1:0")?;
++    Ok(listener.local_addr()?.port())
++}
++
++fn create_temp_profile() -> io::Result<PathBuf> {
++    let dir = std::env::temp_dir().join(format!("xodus-login-{}", uuid::Uuid::new_v4()));
++    std::fs::create_dir_all(&dir)?;
++    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
++    let user_js = format!(
++        "user_pref(\"general.useragent.override\", \"{USER_AGENT}\");\n\
++         user_pref(\"browser.shell.checkDefaultBrowser\", false);\n\
++         user_pref(\"browser.tabs.warnOnClose\", false);\n\
++         user_pref(\"browser.aboutwelcome.enabled\", false);\n\
++         user_pref(\"trailhead.firstrun.didSeeAboutWelcome\", true);\n\
++         user_pref(\"datareporting.policy.firstRunURL\", \"\");\n\
++         user_pref(\"browser.startup.homepage_override.mstone\", \"ignore\");\n\
++         user_pref(\"browser.startup.page\", 0);\n\
++         user_pref(\"browser.startup.homepage\", \"about:blank\");\n\
++         user_pref(\"browser.newtabpage.enabled\", false);\n"
++    );
++    std::fs::write(dir.join("user.js"), user_js)?;
++    Ok(dir)
++}
++
++async fn bidi_call(
++    ws: &mut BiDiWs,
++    next_id: &mut u64,
++    method: &str,
++    params: Value,
++) -> Result<Value, Box<dyn std::error::Error>> {
++    let id = *next_id;
++    *next_id += 1;
++    ws.send_json(&json!({
++        "id": id,
++        "method": method,
++        "params": params,
++    }))
++    .await?;
++    loop {
++        let Some(text) = ws.recv_text().await? else {
++            return Err("Firefox BiDi connection closed".into());
++        };
++        let msg: Value = serde_json::from_str(&text)?;
++        if msg.get("id").and_then(Value::as_u64) == Some(id) {
++            if msg.get("type").and_then(Value::as_str) == Some("error") {
++                return Err(format!("BiDi {method} error: {msg}").into());
++            }
++            return Ok(msg);
++        }
++    }
++}
++
++fn cxh_headers(correlation_id: &str) -> Vec<(&'static str, String)> {
++    vec![
++        (
++            "cxh-capabilities",
++            r#"{"PrivatePropertyBag":1,"PasswordlessConnect":1,"PreferAssociate":1,"ChromelessUI":0}"#.to_string(),
++        ),
++        ("cxh-correlationId", correlation_id.to_string()),
++        ("cxh-msaBinaryVersion", "55".to_string()),
++        ("cxh-identityClientBinaryVersion", "3".to_string()),
++        (
++            "cxh-osVersionInfo",
++            r#"{"platformId":2,"majorVersion":10,"minorVersion":0,"buildNumber":26100}"#.to_string(),
++        ),
++        (
++            "cxh-platform",
++            "CloudExperienceHost.Platform.DESKTOP".to_string(),
++        ),
++        ("cxh-protocol", "TokenBroker".to_string()),
++        ("cxh-source", "TokenBroker".to_string()),
++        ("hostApp", "CloudExperienceHost".to_string()),
++    ]
++}
++
++async fn exchange_da(
++    client: &reqwest::Client,
++    device_token: &secrets::LegacyToken,
++    client_id: &str,
++    finish: bool,
++    prop: &DAProperty,
++) -> Result<ExchangeUserTokenOutcome, Box<dyn std::error::Error>> {
++    let user_token = secrets::LegacyToken {
++        key_name: None,
++        token: prop.da_token.clone(),
++        binary_secret: None,
++        tpm_key: None,
++        lifetime: soap::Timestamp {
++            id: None,
++            created: prop.da_start_time.clone(),
++            expires: prop.da_expires.clone(),
++        },
++    };
++    let mut scopes = vec![(
++        USER_AUTH_SCOPE.to_string(),
++        Some(soap::PolicyReference::token_broker()),
++    )];
++    if finish {
++        scopes.push(("http://Passport.NET/tb".to_string(), None));
++    }
++    xodus::api::live::exchange_user_token(
++        client,
++        user_token,
++        prop.username.clone(),
++        device_token.clone(),
++        Some(prop.sts_inline_flow_token.clone()),
++        None,
++        client_id.to_string(),
++        &scopes,
++    )
++    .await
++    .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)
++}
++
++pub async fn run_login(
++    client: &reqwest::Client,
++    device_token: secrets::LegacyToken,
++    tokens: &TokenManager,
++    client_id: &str,
++    market: &str,
++) -> Result<Option<soap::BodyContent>, Box<dyn std::error::Error>> {
++    let port = pick_free_port()?;
++    let profile_dir = create_temp_profile()?;
++    let browser = std::env::var("XODUS_BROWSER").unwrap_or_else(|_| "firefox".to_string());
++
++    let mut cmd = Command::new(&browser);
++    cmd.args([
++        "--no-remote",
++        "--new-instance",
++        "--profile",
++        profile_dir.to_str().ok_or("invalid temp profile path")?,
++        "--remote-debugging-port",
++        &port.to_string(),
++        "--width",
++        "520",
++        "--height",
++        "740",
++        "about:blank",
++    ])
++    .stdin(Stdio::null())
++    .stdout(Stdio::null())
++    .stderr(Stdio::null());
++
++    let child = cmd.spawn().map_err(|e| {
++        let _ = std::fs::remove_dir_all(&profile_dir);
++        format!("failed to launch {browser} for login: {e}")
++    })?;
++
++    let mut guard = ProfileGuard {
++        dir: profile_dir,
++        child: Some(child),
++    };
++
++    let mut ws = None;
++    for _ in 0..60 {
++        if let Some(child) = guard.child.as_mut()
++            && let Ok(Some(status)) = child.try_wait()
++        {
++            return Err(format!("{browser} exited before opening login window ({status})").into());
++        }
++        match BiDiWs::connect(port).await {
++            Ok(conn) => {
++                ws = Some(conn);
++                break;
++            }
++            Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
++        }
++    }
++    let mut ws = ws.ok_or("timed out waiting for Firefox WebDriver BiDi")?;
++
++    let mut next_id = 1u64;
++    let _ = bidi_call(&mut ws, &mut next_id, "session.new", json!({ "capabilities": {} })).await?;
++    let tree = bidi_call(&mut ws, &mut next_id, "browsingContext.getTree", json!({})).await?;
++    let ctx = tree["result"]["contexts"][0]["context"]
++        .as_str()
++        .ok_or("Firefox did not return a browsing context")?
++        .to_string();
++
++    let _ = bidi_call(
++        &mut ws,
++        &mut next_id,
++        "session.subscribe",
++        json!({
++            "events": [
++                "network.beforeRequestSent",
++                "script.message",
++                "browsingContext.load",
++                "browsingContext.contextDestroyed"
++            ]
++        }),
++    )
++    .await?;
++
++    let _ = bidi_call(
++        &mut ws,
++        &mut next_id,
++        "network.addIntercept",
++        json!({
++            "phases": ["beforeRequestSent"],
++            "urlPatterns": [{
++                "type": "pattern",
++                "protocol": "https",
++                "hostname": "login.live.com",
++                "pathname": "/ppsecure/InlineLogin.srf"
++            }]
++        }),
++    )
++    .await?;
++
++    let _ = bidi_call(
++        &mut ws,
++        &mut next_id,
++        "script.addPreloadScript",
++        json!({
++            "functionDeclaration": "(ch) => { window.external = { notify: (m) => ch(String(m)) }; }",
++            "arguments": [{
++                "type": "channel",
++                "value": { "channel": "xodus_notify" }
++            }]
++        }),
++    )
++    .await?;
++
++    let correlation_id = uuid::Uuid::new_v4().to_string();
++    let login_url = format!(
++        "https://login.live.com/ppsecure/InlineLogin.srf?id=80604&scid=3&mkt={market}&Platform=Windows10&clientid={client_id}&hosted=1"
++    );
++    let nav_id = next_id;
++    next_id += 1;
++    ws.send_json(&json!({
++        "id": nav_id,
++        "method": "browsingContext.navigate",
++        "params": {
++            "context": ctx,
++            "url": login_url,
++            "wait": "none"
++        }
++    }))
++    .await?;
++
++    let mut finish = false;
++    let mut server_data_eval_ids: HashSet<u64> = HashSet::new();
++
++    while let Some(text) = ws.recv_text().await? {
++        let msg: Value = match serde_json::from_str(&text) {
++            Ok(v) => v,
++            Err(_) => continue,
++        };
++
++        if let Some(id) = msg.get("id").and_then(Value::as_u64) {
++            if server_data_eval_ids.remove(&id) {
++                if let Some(raw) = msg
++                    .pointer("/result/result/value")
++                    .and_then(Value::as_str)
++                    && !raw.is_empty()
++                    && let Ok(data) = serde_json::from_str::<DAProperty>(raw)
++                {
++                    match handle_da(
++                        client,
++                        &device_token,
++                        tokens,
++                        client_id,
++                        &mut finish,
++                        &data,
++                        &mut ws,
++                        &mut next_id,
++                        &ctx,
++                    )
++                    .await?
++                    {
++                        DaAction::Continue => {}
++                        DaAction::Complete(out) => return Ok(out),
++                    }
++                }
++            }
++            continue;
++        }
++
++        let Some(method) = msg.get("method").and_then(Value::as_str) else {
++            continue;
++        };
++        let params = &msg["params"];
++
++        match method {
++            "network.beforeRequestSent" => {
++                if params.get("isBlocked").and_then(Value::as_bool) != Some(true) {
++                    continue;
++                }
++                let Some(req_id) = params.pointer("/request/request").and_then(Value::as_str) else {
++                    continue;
++                };
++                let extra = cxh_headers(&correlation_id);
++                let extra_names: HashSet<String> =
++                    extra.iter().map(|(k, _)| k.to_ascii_lowercase()).collect();
++                let mut headers: Vec<Value> = params
++                    .pointer("/request/headers")
++                    .and_then(Value::as_array)
++                    .cloned()
++                    .unwrap_or_default()
++                    .into_iter()
++                    .filter(|h| {
++                        h.get("name")
++                            .and_then(Value::as_str)
++                            .map(|n| !extra_names.contains(&n.to_ascii_lowercase()))
++                            .unwrap_or(true)
++                    })
++                    .collect();
++                for (k, v) in extra {
++                    headers.push(json!({
++                        "name": k,
++                        "value": { "type": "string", "value": v }
++                    }));
++                }
++                let id = next_id;
++                next_id += 1;
++                ws.send_json(&json!({
++                    "id": id,
++                    "method": "network.continueRequest",
++                    "params": {
++                        "request": req_id,
++                        "headers": headers
++                    }
++                }))
++                .await?;
++            }
++            "script.message" => {
++                if params.get("channel").and_then(Value::as_str) != Some("xodus_notify") {
++                    continue;
++                }
++                let Some(body) = params.pointer("/data/value").and_then(Value::as_str) else {
++                    continue;
++                };
++                if let Ok(data) = serde_json::from_str::<DAProperty>(body) {
++                    match handle_da(
++                        client,
++                        &device_token,
++                        tokens,
++                        client_id,
++                        &mut finish,
++                        &data,
++                        &mut ws,
++                        &mut next_id,
++                        &ctx,
++                    )
++                    .await?
++                    {
++                        DaAction::Continue => {}
++                        DaAction::Complete(out) => return Ok(out),
++                    }
++                } else if let Ok(bridge) = serde_json::from_str::<HostBridgeMessage>(body)
++                    && let Some(bridge_ctx) = bridge.get_context_invoke()
++                {
++                    let payload = json!({
++                        "type": "callback",
++                        "value": {
++                            "name": "CloudExperienceHost.getContext",
++                            "args": [
++                                "CloudExperienceHost",
++                                "TokenBroker",
++                                "TokenBroker",
++                                r#"{"PrivatePropertyBag":1,"PasswordlessConnect":1,"PreferAssociate":1,"ChromelessUI":0}"#
++                            ],
++                            "context": bridge_ctx
++                        }
++                    });
++                    let expr = format!(
++                        r#"window["CloudExperienceHost.Bridge.dispatchMessage"]({})"#,
++                        serde_json::to_string(&payload.to_string())?
++                    );
++                    let id = next_id;
++                    next_id += 1;
++                    ws.send_json(&json!({
++                        "id": id,
++                        "method": "script.evaluate",
++                        "params": {
++                            "expression": expr,
++                            "target": { "context": ctx },
++                            "awaitPromise": false
++                        }
++                    }))
++                    .await?;
++                }
++            }
++            "browsingContext.load" => {
++                let url = params.get("url").and_then(Value::as_str).unwrap_or("");
++                if url.starts_with("https://login.live.com/ppsecure/post.srf") {
++                    let id = next_id;
++                    next_id += 1;
++                    server_data_eval_ids.insert(id);
++                    ws.send_json(&json!({
++                        "id": id,
++                        "method": "script.evaluate",
++                        "params": {
++                            "expression": r#"typeof ServerData !== "undefined" ? JSON.stringify(ServerData) : """#,
++                            "target": { "context": ctx },
++                            "awaitPromise": false
++                        }
++                    }))
++                    .await?;
++                }
++            }
++            "browsingContext.contextDestroyed" => {
++                if params.get("context").and_then(Value::as_str) == Some(ctx.as_str()) {
++                    return Ok(None);
++                }
++            }
++            _ => {}
++        }
++    }
++
++    Ok(None)
++}
++
++enum DaAction {
++    Continue,
++    Complete(Option<soap::BodyContent>),
++}
++
++#[allow(clippy::too_many_arguments)]
++async fn handle_da(
++    client: &reqwest::Client,
++    device_token: &secrets::LegacyToken,
++    tokens: &TokenManager,
++    client_id: &str,
++    finish: &mut bool,
++    data: &DAProperty,
++    ws: &mut BiDiWs,
++    next_id: &mut u64,
++    ctx: &str,
++) -> Result<DaAction, Box<dyn std::error::Error>> {
++    let exchanged = exchange_da(client, device_token, client_id, *finish, data).await?;
++    match exchanged {
++        ExchangeUserTokenOutcome::Fault(pp) => {
++            if let Some(pp) = pp
++                && let Some(auth_url) = pp.inline_auth_url
++            {
++                *finish = true;
++                let id = *next_id;
++                *next_id += 1;
++                ws.send_json(&json!({
++                    "id": id,
++                    "method": "browsingContext.navigate",
++                    "params": {
++                        "context": ctx,
++                        "url": auth_url,
++                        "wait": "none"
++                    }
++                }))
++                .await?;
++                return Ok(DaAction::Continue);
++            }
++            eprintln!("User token exchange returned a fault without inline auth");
++            Ok(DaAction::Complete(None))
++        }
++        ExchangeUserTokenOutcome::Issued(da) => {
++            tokens.save_user(&secrets::User {
++                puid: data.puid.clone(),
++                username: data.username.clone(),
++            })?;
++            Ok(DaAction::Complete(Some(da)))
++        }
++    }
++}
+diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
+index b01ecf8..3781121 100644
+--- a/crates/xodus-cli/src/main.rs
++++ b/crates/xodus-cli/src/main.rs
+@@ -7,8 +7,11 @@ use tracing_subscriber::util::SubscriberInitExt;
+ use xodus::tokens::TokenManager;
+ 
+ mod commands;
++#[cfg(not(feature = "webview"))]
++mod firefox_login;
+ mod license;
+ mod package;
++#[cfg(feature = "webview")]
+ mod webview;
+ 
+ #[derive(Subcommand)]
+diff --git a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+new file mode 100644
+index 0000000..22062f9
+--- /dev/null
++++ b/crates/xodus-service/src/connection/games.rs
+@@ -0,0 +1,1014 @@
++use std::collections::HashMap;
++use std::path::{Path, PathBuf};
++use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use serde_json::{Value, json};
++use tokio::process::Command;
++use tokio::sync::Mutex;
++use xodus::models::xgameruntime::xuser::{
++    GameInstallRequest, GameInstallResponse, GameLaunchRequest, GameLaunchResponse,
++    GameListRequest, GameListResponse, GameQueueControlRequest, GameQueueControlResponse,
++    GameQueueItem, GameQueueStatusRequest, GameQueueStatusResponse, InstalledGameInfo,
++    StoreProductQueryRequest, StoreProductQueryResponse,
++};
++
++use crate::simple_context::SimpleContext;
++
++#[derive(Default)]
++pub struct SharedGameState {
++    pub installs: Mutex<HashMap<String, InstallJob>>,
++    pub running: Mutex<HashMap<String, u32>>,
++    pub products: Mutex<HashMap<String, StoreProductQueryResponse>>,
++}
++
++pub struct InstallJob {
++    pub item: GameQueueItem,
++    pub target_dir: PathBuf,
++    pub child_pid: Option<u32>,
++}
++
++fn default_games_dir() -> PathBuf {
++    if let Ok(dir) = std::env::var("XODUS_GAMES_DIR") {
++        let p = PathBuf::from(dir);
++        let _ = std::fs::create_dir_all(&p);
++        return p;
++    }
++    let drive_c = PathBuf::from("/var/lib/favoros/drive_c/XboxGames");
++    if drive_c.exists() || std::fs::create_dir_all(&drive_c).is_ok() {
++        return drive_c;
++    }
++    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
++    let fallback = PathBuf::from(home).join("Games").join("XboxGames");
++    let _ = std::fs::create_dir_all(&fallback);
++    fallback
++}
++
++fn find_xodus_cli() -> PathBuf {
++    if let Ok(p) = std::env::var("XODUS_CLI_PATH") {
++        let pb = PathBuf::from(p);
++        if pb.exists() {
++            return pb;
++        }
++    }
++    if let Ok(exe) = std::env::current_exe() {
++        if let Some(dir) = exe.parent() {
++            let sibling = dir.join("xodus-cli");
++            if sibling.exists() {
++                return sibling;
++            }
++        }
++    }
++    let sys = PathBuf::from("/usr/libexec/favoros/xodus-cli");
++    if sys.exists() {
++        return sys;
++    }
++    PathBuf::from("xodus-cli")
++}
++
++fn find_wine_bin() -> PathBuf {
++    if let Ok(p) = std::env::var("XODUS_WINE_PATH") {
++        let pb = PathBuf::from(p);
++        if pb.exists() {
++            return pb;
++        }
++    }
++    let stable = PathBuf::from("/opt/wine-stable/bin/wine");
++    if stable.exists() {
++        return stable;
++    }
++    PathBuf::from("wine")
++}
++
++fn default_wineprefix() -> String {
++    if let Ok(p) = std::env::var("XODUS_WINEPREFIX") {
++        if !p.is_empty() {
++            return p;
++        }
++    }
++    if Path::new("/var/lib/favoros/wineprefix").exists() {
++        return "/var/lib/favoros/wineprefix".to_string();
++    }
++    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
++    format!("{home}/.wine")
++}
++
++fn make_deterministic_guid(seed: &str) -> String {
++    let mut h1: u64 = 0xcbf29ce484222325;
++    let mut h2: u64 = 0x100000001b3;
++    for b in seed.as_bytes() {
++        h1 ^= *b as u64;
++        h1 = h1.wrapping_mul(0x100000001b3);
++        h2 ^= (*b as u64).wrapping_add(0x9e);
++        h2 = h2.wrapping_mul(0x9e3779b97f4a7c15);
++    }
++    let d1 = (h1 >> 32) as u32;
++    let d2 = ((h1 >> 16) & 0xffff) as u16;
++    let d3 = (((h1 & 0xffff) as u16) & 0x0fff) | 0x4000;
++    let d4 = (((h2 >> 48) as u16) & 0x3fff) | 0x8000;
++    let d5 = h2 & 0x0000_ffff_ffff_ffff;
++    format!("{d1:08x}-{d2:04x}-{d3:04x}-{d4:04x}-{d5:012x}")
++}
++
++fn dir_size_bytes(path: &Path) -> u64 {
++    let mut total = 0u64;
++    let Ok(entries) = std::fs::read_dir(path) else {
++        return 0;
++    };
++    for entry in entries.flatten() {
++        let p = entry.path();
++        if let Ok(meta) = entry.metadata() {
++            if meta.is_file() {
++                total = total.saturating_add(meta.len());
++            } else if meta.is_dir() {
++                total = total.saturating_add(dir_size_bytes(&p));
++            }
++        }
++    }
++    total
++}
++
++fn extract_xml_tag(xml: &str, tag: &str) -> Option<String> {
++    let open = format!("<{tag}>");
++    let close = format!("</{tag}>");
++    let start = xml.find(&open)? + open.len();
++    let end = xml[start..].find(&close)?;
++    Some(xml[start..start + end].trim().to_string())
++}
++
++fn extract_xml_attr(xml: &str, elem: &str, attr: &str) -> Option<String> {
++    let needle = format!("<{elem}");
++    let mut search = xml;
++    while let Some(pos) = search.find(&needle) {
++        let rest = &search[pos + needle.len()..];
++        let end = rest.find('>')?;
++        let tag_body = &rest[..end];
++        let attr_pat = format!("{attr}=\"");
++        if let Some(apos) = tag_body.find(&attr_pat) {
++            let vstart = apos + attr_pat.len();
++            if let Some(vend) = tag_body[vstart..].find('"') {
++                return Some(tag_body[vstart..vstart + vend].to_string());
++            }
++        }
++        search = &rest[end + 1..];
++    }
++    None
++}
++
++fn unix_to_win_path(path: &Path) -> String {
++    let s = path.to_string_lossy();
++    if let Some(rel) = s.strip_prefix("/var/lib/favoros/drive_c/") {
++        return format!("C:\\{}", rel.replace('/', "\\"));
++    }
++    if let Some(rel) = s.strip_prefix("/var/lib/favoros/drive_c") {
++        return format!("C:\\{}", rel.trim_start_matches('/').replace('/', "\\"));
++    }
++    format!("C:\\XboxGames\\{}", path.file_name().unwrap_or_default().to_string_lossy())
++}
++
++fn register_windowsapps_package(dir: &Path, info: &InstalledGameInfo, cfg: &str) {
++    let winapps = PathBuf::from("/var/lib/favoros/drive_c/Program Files/WindowsApps");
++    if !winapps.is_dir() || info.package_full_name.is_empty() {
++        return;
++    }
++    let id_name = extract_xml_attr(cfg, "Identity", "Name")
++        .unwrap_or_else(|| info.package_family_name.split('_').next().unwrap_or(&info.store_id).to_string());
++    let id_pub = extract_xml_attr(cfg, "Identity", "Publisher")
++        .unwrap_or_else(|| "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US".to_string());
++    let id_ver = extract_xml_attr(cfg, "Identity", "Version")
++        .unwrap_or_else(|| "1.0.0.0".to_string());
++    let pub_id = info.package_family_name.rsplit('_').next().unwrap_or("8wekyb3d8bbwe");
++    let link_path = winapps.join(&info.package_full_name);
++    let ini_path = dir.join(".favor-package.ini");
++    if !ini_path.exists() {
++        let ini = format!(
++            "[Package]\r\nFullName={}\r\nFamilyName={}\r\nName={}\r\nPublisher={}\r\nPublisherId={}\r\nVersion={}\r\nArchitecture=x64\r\nResourceId=\r\nDisplayName={}\r\nAppId={}\r\nExecutable={}\r\nIsFramework=0\r\nRootPath={}\r\n",
++            info.package_full_name,
++            info.package_family_name,
++            id_name,
++            id_pub,
++            pub_id,
++            id_ver,
++            info.display_name,
++            info.executable_id,
++            info.executable,
++            info.install_path
++        );
++        let _ = std::fs::write(&ini_path, ini);
++    }
++    if !link_path.exists() {
++        let _ = std::os::unix::fs::symlink(dir, &link_path);
++    }
++}
++
++fn unregister_windowsapps_package(full_name: &str) {
++    if full_name.is_empty() {
++        return;
++    }
++    let link_path = PathBuf::from("/var/lib/favoros/drive_c/Program Files/WindowsApps").join(full_name);
++    if link_path.symlink_metadata().is_ok() {
++        let _ = std::fs::remove_file(&link_path);
++    }
++}
++
++fn find_file_ci(dir: &Path, name: &str) -> Option<PathBuf> {
++    let exact = dir.join(name);
++    if exact.exists() {
++        return Some(exact);
++    }
++    if let Ok(entries) = std::fs::read_dir(dir) {
++        for entry in entries.flatten() {
++            if entry
++                .file_name()
++                .to_string_lossy()
++                .eq_ignore_ascii_case(name)
++            {
++                return Some(entry.path());
++            }
++        }
++    }
++    None
++}
++
++fn parse_installed_game_dir(dir: &Path, running: &HashMap<String, u32>) -> Option<InstalledGameInfo> {
++    let msixvc = dir.join(".xodus-streaming.msixvc");
++    let game_cfg_path = find_file_ci(dir, "MicrosoftGame.config");
++    let meta_path = dir.join(".xodus-meta.json");
++    if !msixvc.exists() && game_cfg_path.is_none() && !meta_path.exists() {
++        return None;
++    }
++
++    let folder_name = dir.file_name()?.to_string_lossy().to_string();
++    let cfg = game_cfg_path
++        .as_ref()
++        .and_then(|p| std::fs::read_to_string(p).ok())
++        .unwrap_or_default();
++    let meta: Value = std::fs::read_to_string(&meta_path)
++        .ok()
++        .and_then(|s| serde_json::from_str(&s).ok())
++        .unwrap_or(Value::Null);
++
++    let id_name = extract_xml_attr(&cfg, "Identity", "Name").unwrap_or_default();
++    let id_ver = extract_xml_attr(&cfg, "Identity", "Version")
++        .unwrap_or_else(|| "1.0.0.0".to_string());
++
++    let store_id = meta
++        .get("store_id")
++        .and_then(|v| v.as_str())
++        .filter(|s| !s.is_empty())
++        .map(|s| s.to_string())
++        .or_else(|| extract_xml_tag(&cfg, "StoreId"))
++        .unwrap_or_else(|| folder_name.clone());
++
++    let content_id = meta
++        .get("content_id")
++        .and_then(|v| v.as_str())
++        .filter(|s| !s.is_empty())
++        .map(|s| s.to_string())
++        .unwrap_or_else(|| make_deterministic_guid(&store_id));
++
++    let family_name = meta
++        .get("family_name")
++        .and_then(|v| v.as_str())
++        .filter(|s| !s.is_empty())
++        .map(|s| s.to_string())
++        .unwrap_or_else(|| {
++            if !id_name.is_empty() {
++                format!("{id_name}_8wekyb3d8bbwe")
++            } else {
++                format!("FavorOS.{store_id}_8wekyb3d8bbwe")
++            }
++        });
++
++    let pub_id = family_name
++        .rsplit('_')
++        .next()
++        .filter(|s| !s.is_empty())
++        .unwrap_or("8wekyb3d8bbwe");
++    let package_full_name = if !id_name.is_empty() {
++        format!("{id_name}_{id_ver}_x64__{pub_id}")
++    } else {
++        format!("FavorOS.{store_id}_{id_ver}_x64__{pub_id}")
++    };
++
++    let display_name = meta
++        .get("display_name")
++        .and_then(|v| v.as_str())
++        .filter(|s| !s.is_empty())
++        .map(|s| s.to_string())
++        .or_else(|| extract_xml_attr(&cfg, "ShellVisuals", "DefaultDisplayName"))
++        .unwrap_or_else(|| folder_name.clone());
++
++    let title_id = extract_xml_tag(&cfg, "TitleId")
++        .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x").trim_start_matches("0X"), 16).ok())
++        .unwrap_or(0);
++
++    let executable = extract_xml_attr(&cfg, "Executable", "Name")
++        .or_else(|| meta.get("executable").and_then(|v| v.as_str()).map(|s| s.to_string()))
++        .unwrap_or_default();
++    let executable_id = extract_xml_attr(&cfg, "Executable", "Id")
++        .unwrap_or_else(|| "Game".to_string());
++
++    let install_path = unix_to_win_path(dir);
++    let join_win = |rel: Option<String>| -> String {
++        match rel {
++            Some(r) if !r.is_empty() => format!("{install_path}\\{}", r.replace('/', "\\")),
++            _ => String::new(),
++        }
++    };
++    let logo44 = join_win(extract_xml_attr(&cfg, "ShellVisuals", "Square44x44Logo"));
++    let logo150 = join_win(extract_xml_attr(&cfg, "ShellVisuals", "Square150x150Logo"));
++    let splash = join_win(extract_xml_attr(&cfg, "ShellVisuals", "SplashScreenImage"));
++
++    let total_size = meta
++        .get("total_size")
++        .and_then(|v| v.as_u64())
++        .filter(|&n| n > 0)
++        .unwrap_or_else(|| dir_size_bytes(dir));
++
++    let instance_id = make_deterministic_guid(&format!("inst:{store_id}"));
++    let pid = running
++        .get(&instance_id)
++        .or_else(|| running.get(&store_id))
++        .copied()
++        .filter(|p| Path::new(&format!("/proc/{p}")).exists())
++        .unwrap_or(0);
++
++    let info = InstalledGameInfo {
++        instance_id,
++        store_id,
++        content_id,
++        package_full_name,
++        package_family_name: family_name,
++        display_name,
++        title_id,
++        install_path,
++        unix_path: dir.to_string_lossy().to_string(),
++        executable,
++        executable_id,
++        logo44,
++        logo150,
++        splash,
++        total_size,
++        running_pid: pid,
++    };
++    register_windowsapps_package(dir, &info, &cfg);
++    Some(info)
++}
++
++fn scan_installed_games(running: &HashMap<String, u32>) -> Vec<InstalledGameInfo> {
++    let mut dirs = vec![default_games_dir()];
++    if let Ok(home) = std::env::var("HOME") {
++        let gp = PathBuf::from(&home).join("gamepass").join("games");
++        if gp.exists() && !dirs.contains(&gp) {
++            dirs.push(gp);
++        }
++        let user_games = PathBuf::from(&home).join("Games").join("XboxGames");
++        if user_games.exists() && !dirs.contains(&user_games) {
++            dirs.push(user_games);
++        }
++    }
++    let mut seen_store_ids = std::collections::HashSet::new();
++    let mut out = Vec::new();
++    for root in dirs {
++        let Ok(entries) = std::fs::read_dir(&root) else {
++            continue;
++        };
++        for entry in entries.flatten() {
++            let p = entry.path();
++            if !p.is_dir() {
++                continue;
++            }
++            if let Some(info) = parse_installed_game_dir(&p, running) {
++                if seen_store_ids.insert(info.store_id.to_uppercase()) {
++                    out.push(info);
++                }
++            }
++        }
++    }
++    out
++}
++
++pub async fn query_store_product(
++    context: &SimpleContext,
++    req: StoreProductQueryRequest,
++) -> Result<StoreProductQueryResponse, Box<dyn std::error::Error + Send + Sync>> {
++    let sid = req.store_id.trim().to_uppercase();
++    if sid.is_empty() {
++        return Ok(StoreProductQueryResponse::default());
++    }
++    {
++        let cache = context.xbl_state.games.products.lock().await;
++        if let Some(hit) = cache.get(&sid) {
++            return Ok(hit.clone());
++        }
++    }
++
++    let url = format!(
++        "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={sid}&market=US&languages=en-us&MS-CV=FavorOS.1"
++    );
++    let resp = context.client.get(&url).send().await?;
++    if !resp.status().is_success() {
++        tracing::warn!("displaycatalog HTTP {} for {}", resp.status(), sid);
++        return Ok(StoreProductQueryResponse {
++            store_id: sid,
++            ..Default::default()
++        });
++    }
++    let root: Value = resp.json().await?;
++    let Some(prod) = root.get("Products").and_then(|v| v.as_array()).and_then(|a| a.first()) else {
++        return Ok(StoreProductQueryResponse {
++            store_id: sid,
++            ..Default::default()
++        });
++    };
++
++    let display_name = prod
++        .pointer("/LocalizedProperties/0/ProductTitle")
++        .and_then(|v| v.as_str())
++        .unwrap_or(&sid)
++        .to_string();
++
++    let product_kind = prod
++        .get("ProductKind")
++        .and_then(|v| v.as_str())
++        .unwrap_or("Game");
++
++    let mut content_id = String::new();
++    let mut family_name = String::new();
++    let mut total_size = 0u64;
++    let mut is_uwp = false;
++    let mut bundle_children: Vec<String> = Vec::new();
++
++    if let Some(dsas) = prod.get("DisplaySkuAvailabilities").and_then(|v| v.as_array()) {
++        for dsa in dsas {
++            let Some(props) = dsa.pointer("/Sku/Properties") else {
++                continue;
++            };
++            if let Some(bskus) = props.get("BundledSkus").and_then(|v| v.as_array()) {
++                for b in bskus {
++                    if let Some(bid) = b.get("BigId").and_then(|v| v.as_str()) {
++                        let up = bid.to_uppercase();
++                        if !bundle_children.contains(&up) {
++                            bundle_children.push(up);
++                        }
++                    }
++                }
++            }
++            if let Some(pkgs) = props.get("Packages").and_then(|v| v.as_array()) {
++                for pkg in pkgs {
++                    let pf = pkg.get("PackageFormat").and_then(|v| v.as_str()).unwrap_or("");
++                    if pf.eq_ignore_ascii_case("XVC") {
++                        continue;
++                    }
++                    let plat_ok = pkg
++                        .get("PlatformDependencies")
++                        .and_then(|v| v.as_array())
++                        .map(|arr| {
++                            arr.iter().any(|p| {
++                                p.get("PlatformName")
++                                    .and_then(|n| n.as_str())
++                                    .map(|n| n.eq_ignore_ascii_case("Windows.Desktop"))
++                                    .unwrap_or(false)
++                            })
++                        })
++                        .unwrap_or(true);
++                    if !plat_ok {
++                        continue;
++                    }
++                    if let Some(cid) = pkg.get("ContentId").and_then(|v| v.as_str()) {
++                        if !cid.is_empty() {
++                            content_id = cid.to_string();
++                        }
++                    }
++                    if let Some(pfn) = pkg.get("PackageFamilyName").and_then(|v| v.as_str()) {
++                        if !pfn.is_empty() {
++                            family_name = pfn.to_string();
++                        }
++                    }
++                    if let Some(sz) = pkg.get("MaxDownloadSizeInBytes").and_then(|v| v.as_u64()) {
++                        if sz > total_size {
++                            total_size = sz;
++                        }
++                    }
++                    if let Some(fd) = pkg.get("FulfillmentData").and_then(|v| v.as_str()) {
++                        if let Ok(fdj) = serde_json::from_str::<Value>(fd) {
++                            if content_id.is_empty() {
++                                if let Some(cid) = fdj.get("ContentId").and_then(|v| v.as_str()) {
++                                    content_id = cid.to_string();
++                                } else if let Some(wu) = fdj.get("WuCategoryId").and_then(|v| v.as_str()) {
++                                    content_id = wu.to_string();
++                                }
++                            }
++                        }
++                    }
++                    if pf.eq_ignore_ascii_case("Uwp") || pf.eq_ignore_ascii_case("Appx") {
++                        is_uwp = true;
++                    }
++                }
++            }
++            if content_id.is_empty() {
++                if let Some(fd) = props.get("FulfillmentData").and_then(|v| v.as_str()) {
++                    if let Ok(fdj) = serde_json::from_str::<Value>(fd) {
++                        if let Some(cid) = fdj.get("ContentId").and_then(|v| v.as_str()) {
++                            content_id = cid.to_string();
++                        } else if let Some(wu) = fdj.get("WuCategoryId").and_then(|v| v.as_str()) {
++                            content_id = wu.to_string();
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    let product_type = if !bundle_children.is_empty() && content_id.is_empty() {
++        3 // StoreProductType::Bundle
++    } else if product_kind.eq_ignore_ascii_case("Game") {
++        0 // Game
++    } else if product_kind.eq_ignore_ascii_case("Durable") {
++        1 // Dlc
++    } else {
++        2 // Other/App
++    };
++
++    let res = StoreProductQueryResponse {
++        store_id: sid.clone(),
++        content_id,
++        family_name,
++        display_name,
++        total_size,
++        product_type,
++        is_uwp,
++        bundle_children: bundle_children.join(","),
++    };
++    context.xbl_state.games.products.lock().await.insert(sid, res.clone());
++    Ok(res)
++}
++
++async fn run_installers_once(game_dir: &Path) {
++    let marker = game_dir.join(".favoros-redists-done");
++    if marker.exists() {
++        return;
++    }
++    let installers_dir = game_dir.join("Installers");
++    if !installers_dir.is_dir() {
++        let _ = std::fs::write(&marker, b"none\n");
++        return;
++    }
++    let wine = find_wine_bin();
++    let prefix = default_wineprefix();
++    let Ok(entries) = std::fs::read_dir(&installers_dir) else {
++        return;
++    };
++    for entry in entries.flatten() {
++        let p = entry.path();
++        if !p.is_file() {
++            continue;
++        }
++        let name = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
++        if !name.ends_with(".exe") {
++            continue;
++        }
++        // Skip GameInputRedist (FavorOS has builtin gameinput.dll) and GamingServices
++        if name.contains("gameinput") || name.contains("gamingservices") {
++            tracing::info!("Skipping bundled installer {name} (handled natively by FavorOS)");
++            continue;
++        }
++        // Run VC++ / DirectX redistributables silently
++        if name.contains("vc_redist") || name.contains("vcredist") || name.contains("dxsetup") {
++            tracing::info!("Running bundled redistributable: {}", p.display());
++            let mut cmd = Command::new(&wine);
++            cmd.arg(&p)
++                .env("WINEPREFIX", &prefix)
++                .env("DISPLAY", std::env::var("DISPLAY").unwrap_or_else(|_| ":0".to_string()));
++            if name.contains("vc") {
++                cmd.args(["/install", "/quiet", "/norestart"]);
++            } else {
++                cmd.arg("/silent");
++            }
++            match cmd.status().await {
++                Ok(st) => tracing::info!("Redist {name} exited with {st}"),
++                Err(e) => tracing::warn!("Failed running redist {name}: {e}"),
++            }
++        }
++    }
++    let _ = std::fs::write(&marker, b"done\n");
++}
++
++pub async fn start_game_install(
++    context: &SimpleContext,
++    req: GameInstallRequest,
++) -> Result<GameInstallResponse, Box<dyn std::error::Error + Send + Sync>> {
++    let mut store_id = req.store_id.trim().to_uppercase();
++    let mut content_id = req.content_id.trim().to_string();
++    if store_id.is_empty() && content_id.is_empty() {
++        return Ok(GameInstallResponse {
++            state: 4,
++            error: -2147024809, // E_INVALIDARG
++            ..Default::default()
++        });
++    }
++
++    let mut prod = if !store_id.is_empty() {
++        query_store_product(context, StoreProductQueryRequest { store_id: store_id.clone() }).await.unwrap_or_default()
++    } else {
++        StoreProductQueryResponse::default()
++    };
++
++    // If the user clicked Install on a bundle (e.g. Minecraft Java & Bedrock), resolve the largest playable Windows PC game child
++    if prod.product_type == 3 && content_id.is_empty() && !prod.bundle_children.is_empty() {
++        let mut best: Option<StoreProductQueryResponse> = None;
++        for child_id in prod.bundle_children.split(',').filter(|s| !s.is_empty()) {
++            if let Ok(cp) = query_store_product(context, StoreProductQueryRequest { store_id: child_id.to_string() }).await {
++                if !cp.content_id.is_empty() {
++                    let is_launcher = cp.display_name.to_lowercase().contains("launcher");
++                    let replace = match &best {
++                        None => true,
++                        Some(cur) => {
++                            let cur_launcher = cur.display_name.to_lowercase().contains("launcher");
++                            (cur_launcher && !is_launcher) || (cur_launcher == is_launcher && cp.total_size > cur.total_size)
++                        }
++                    };
++                    if replace {
++                        best = Some(cp);
++                    }
++                }
++            }
++        }
++        if let Some(cp) = best {
++            tracing::info!("Resolved bundle {} -> playable game {} ({}, {} bytes)", store_id, cp.store_id, cp.display_name, cp.total_size);
++            content_id = cp.content_id.clone();
++            prod = cp;
++            store_id = prod.store_id.clone();
++        }
++    }
++    if content_id.is_empty() && !prod.content_id.is_empty() {
++        content_id = prod.content_id.clone();
++    }
++
++    let key = if !store_id.is_empty() { store_id.clone() } else { content_id.clone() };
++    let instance_id = make_deterministic_guid(&format!("inst:{key}"));
++    let installation_id = make_deterministic_guid(&format!("job:{key}"));
++
++    let games_root = default_games_dir();
++    let target_dir = games_root.join(&key);
++    let _ = std::fs::create_dir_all(&target_dir);
++
++    let source_arg = if !content_id.is_empty() { content_id.clone() } else { store_id.clone() };
++    let total_bytes = if prod.total_size > 0 { prod.total_size } else { 1024 * 1024 * 1024 };
++
++    {
++        let mut installs = context.xbl_state.games.installs.lock().await;
++        if let Some(existing) = installs.get(&instance_id) {
++            if existing.item.state == 2 {
++                return Ok(GameInstallResponse {
++                    instance_id,
++                    installation_id: existing.item.installation_id.clone(),
++                    store_id: existing.item.store_id.clone(),
++                    state: existing.item.state,
++                    error: 0,
++                });
++            }
++        }
++        installs.insert(
++            instance_id.clone(),
++            InstallJob {
++                item: GameQueueItem {
++                    instance_id: instance_id.clone(),
++                    installation_id: installation_id.clone(),
++                    store_id: key.clone(),
++                    state: 2, // Streaming
++                    streamed_bytes: 0,
++                    total_bytes,
++                    data_rate: 0,
++                    error: 0,
++                },
++                target_dir: target_dir.clone(),
++                child_pid: None,
++            },
++        );
++    }
++
++    let xbl_state = Arc::clone(&context.xbl_state);
++    let inst_id_bg = instance_id.clone();
++    let target_bg = target_dir.clone();
++    let prod_bg = prod.clone();
++    let key_bg = key.clone();
++    let cid_bg = content_id.clone();
++
++    tokio::spawn(async move {
++        let cli = find_xodus_cli();
++        tracing::info!("Starting xodus-cli streaming {} -> {}", source_arg, target_bg.display());
++        let mut cmd = Command::new(&cli);
++        cmd.arg("streaming")
++            .arg(&source_arg)
++            .arg(&target_bg);
++
++        let Ok(mut child) = cmd.spawn() else {
++            tracing::error!("Failed to spawn {}", cli.display());
++            let mut installs = xbl_state.games.installs.lock().await;
++            if let Some(job) = installs.get_mut(&inst_id_bg) {
++                job.item.state = 4; // Failed
++                job.item.error = -2147467259; // E_FAIL
++            }
++            return;
++        };
++
++        let pid = child.id();
++        {
++            let mut installs = xbl_state.games.installs.lock().await;
++            if let Some(job) = installs.get_mut(&inst_id_bg) {
++                job.child_pid = pid;
++            }
++        }
++
++        let mut prev_bytes = dir_size_bytes(&target_bg);
++        let mut prev_time = Instant::now();
++
++        loop {
++            match child.try_wait() {
++                Ok(Some(status)) => {
++                    let final_sz = dir_size_bytes(&target_bg);
++                    if status.success() {
++                        let meta = json!({
++                            "store_id": key_bg,
++                            "content_id": cid_bg,
++                            "family_name": prod_bg.family_name,
++                            "display_name": prod_bg.display_name,
++                            "total_size": final_sz.max(prod_bg.total_size),
++                        });
++                        let _ = std::fs::write(target_bg.join(".xodus-meta.json"), meta.to_string());
++                        run_installers_once(&target_bg).await;
++                        let mut installs = xbl_state.games.installs.lock().await;
++                        if let Some(job) = installs.get_mut(&inst_id_bg) {
++                            job.item.state = 3; // Completed
++                            job.item.streamed_bytes = final_sz.max(job.item.total_bytes);
++                            job.item.total_bytes = job.item.streamed_bytes;
++                            job.item.data_rate = 0;
++                            job.item.error = 0;
++                            job.child_pid = None;
++                        }
++                        tracing::info!("Game install {} completed ({final_sz} bytes)", key_bg);
++                    } else {
++                        let mut installs = xbl_state.games.installs.lock().await;
++                        if let Some(job) = installs.get_mut(&inst_id_bg) {
++                            if job.item.state != 5 {
++                                job.item.state = 4; // Failed
++                                job.item.error = -2147467259; // E_FAIL
++                            }
++                            job.item.data_rate = 0;
++                            job.child_pid = None;
++                        }
++                        tracing::error!("Game install {} failed with {status}", key_bg);
++                    }
++                    break;
++                }
++                Ok(None) => {
++                    tokio::time::sleep(Duration::from_secs(1)).await;
++                    let cur = dir_size_bytes(&target_bg);
++                    let elapsed = prev_time.elapsed().as_secs_f64().max(0.1);
++                    let rate = if cur > prev_bytes {
++                        ((cur - prev_bytes) as f64 / elapsed) as u32
++                    } else {
++                        0
++                    };
++                    prev_bytes = cur;
++                    prev_time = Instant::now();
++                    let mut installs = xbl_state.games.installs.lock().await;
++                    if let Some(job) = installs.get_mut(&inst_id_bg) {
++                        job.item.streamed_bytes = cur;
++                        if cur > job.item.total_bytes {
++                            job.item.total_bytes = cur;
++                        }
++                        job.item.data_rate = rate;
++                    }
++                }
++                Err(e) => {
++                    tracing::error!("wait error for install {}: {e}", key_bg);
++                    break;
++                }
++            }
++        }
++    });
++
++    Ok(GameInstallResponse {
++        instance_id,
++        installation_id,
++        store_id: key,
++        state: 2,
++        error: 0,
++    })
++}
++
++pub async fn query_queue_status(
++    context: &SimpleContext,
++    req: GameQueueStatusRequest,
++) -> Result<GameQueueStatusResponse, Box<dyn std::error::Error + Send + Sync>> {
++    let installs = context.xbl_state.games.installs.lock().await;
++    let items: Vec<GameQueueItem> = installs
++        .values()
++        .filter(|j| {
++            req.instance_id.is_empty()
++                || j.item.instance_id.eq_ignore_ascii_case(&req.instance_id)
++                || j.item.installation_id.eq_ignore_ascii_case(&req.instance_id)
++                || j.item.store_id.eq_ignore_ascii_case(&req.instance_id)
++        })
++        .map(|j| j.item.clone())
++        .collect();
++    Ok(GameQueueStatusResponse { item: items })
++}
++
++pub async fn control_queue(
++    context: &SimpleContext,
++    req: GameQueueControlRequest,
++) -> Result<GameQueueControlResponse, Box<dyn std::error::Error + Send + Sync>> {
++    let action = req.action.to_lowercase();
++    if action == "uninstall" {
++        let running = context.xbl_state.games.running.lock().await.clone();
++        let games = scan_installed_games(&running);
++        for g in games {
++            if g.instance_id.eq_ignore_ascii_case(&req.instance_id)
++                || g.store_id.eq_ignore_ascii_case(&req.instance_id)
++            {
++                let p = PathBuf::from(&g.unix_path);
++                unregister_windowsapps_package(&g.package_full_name);
++                if p.starts_with(default_games_dir()) {
++                    let _ = std::fs::remove_dir_all(&p);
++                    return Ok(GameQueueControlResponse { ok: true });
++                }
++            }
++        }
++        return Ok(GameQueueControlResponse { ok: false });
++    }
++
++    let mut installs = context.xbl_state.games.installs.lock().await;
++    let mut matched = false;
++    for job in installs.values_mut() {
++        let is_target = (req.instance_id.is_empty() && req.installation_id.is_empty())
++            || (!req.instance_id.is_empty()
++                && (job.item.instance_id.eq_ignore_ascii_case(&req.instance_id)
++                    || job.item.store_id.eq_ignore_ascii_case(&req.instance_id)))
++            || (!req.installation_id.is_empty()
++                && job.item.installation_id.eq_ignore_ascii_case(&req.installation_id));
++        if !is_target {
++            continue;
++        }
++        matched = true;
++        if let Some(pid) = job.child_pid {
++            let sig = match action.as_str() {
++                "pause" => Some("-STOP"),
++                "resume" => Some("-CONT"),
++                "cancel" => Some("-TERM"),
++                _ => None,
++            };
++            if let Some(s) = sig {
++                let _ = std::process::Command::new("kill")
++                    .arg(s)
++                    .arg(pid.to_string())
++                    .status();
++            }
++        }
++        match action.as_str() {
++            "pause" => job.item.state = 1,
++            "resume" => job.item.state = 2,
++            "cancel" => {
++                job.item.state = 5;
++                if !req.non_destructive && job.target_dir.starts_with(default_games_dir()) {
++                    let _ = std::fs::remove_dir_all(&job.target_dir);
++                }
++            }
++            _ => {}
++        }
++    }
++    Ok(GameQueueControlResponse { ok: matched })
++}
++
++pub async fn list_games(
++    context: &SimpleContext,
++    req: GameListRequest,
++) -> Result<GameListResponse, Box<dyn std::error::Error + Send + Sync>> {
++    let running = context.xbl_state.games.running.lock().await.clone();
++    let mut games = scan_installed_games(&running);
++    let filt = req.filter.trim();
++    if !filt.is_empty() {
++        games.retain(|g| {
++            g.instance_id.eq_ignore_ascii_case(filt)
++                || g.store_id.eq_ignore_ascii_case(filt)
++                || g.content_id.eq_ignore_ascii_case(filt)
++                || g.package_full_name.eq_ignore_ascii_case(filt)
++                || g.package_family_name.eq_ignore_ascii_case(filt)
++        });
++    }
++    tracing::info!(
++        "list_games(filter={:?}) -> {} games: {:?}",
++        req.filter,
++        games.len(),
++        games.iter().map(|g| (&g.store_id, &g.instance_id, &g.display_name)).collect::<Vec<_>>()
++    );
++    Ok(GameListResponse { game: games })
++}
++
++pub async fn launch_game(
++    context: &SimpleContext,
++    req: GameLaunchRequest,
++) -> Result<GameLaunchResponse, Box<dyn std::error::Error + Send + Sync>> {
++    let running = context.xbl_state.games.running.lock().await.clone();
++    let games = scan_installed_games(&running);
++    let target = games.into_iter().find(|g| {
++        g.instance_id.eq_ignore_ascii_case(&req.instance_id)
++            || g.store_id.eq_ignore_ascii_case(&req.instance_id)
++            || g.package_full_name.eq_ignore_ascii_case(&req.instance_id)
++            || g.package_family_name.eq_ignore_ascii_case(&req.instance_id)
++            || g.content_id.eq_ignore_ascii_case(&req.instance_id)
++    });
++
++    let Some(game) = target else {
++        tracing::warn!("launch_game: no installed game matches '{}'", req.instance_id);
++        return Ok(GameLaunchResponse {
++            pid: 0,
++            error: -2147024894, // ERROR_FILE_NOT_FOUND
++        });
++    };
++
++    let game_dir = PathBuf::from(&game.unix_path);
++    run_installers_once(&game_dir).await;
++
++    let cli = find_xodus_cli();
++    let wine = find_wine_bin();
++    let prefix = default_wineprefix();
++    let exe = if !req.executable.trim().is_empty() {
++        req.executable.trim().to_string()
++    } else {
++        game.executable.clone()
++    };
++
++    tracing::info!(
++        "Launching {} via {} run -e {:?} {} {}",
++        game.display_name,
++        cli.display(),
++        exe,
++        game_dir.display(),
++        wine.display()
++    );
++
++    let mut cmd = Command::new(&cli);
++    cmd.arg("run");
++    if !exe.is_empty() {
++        cmd.arg("-e").arg(&exe);
++    }
++    cmd.arg(&game_dir)
++        .arg(&wine)
++        .env("WINEPREFIX", &prefix)
++        .env("DISPLAY", std::env::var("DISPLAY").unwrap_or_else(|_| ":0".to_string()))
++        .env(
++            "WAYLAND_DISPLAY",
++            std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".to_string()),
++        );
++    // Point Wine's winepulse/pipewire audio drivers at FavorOS's session audio sockets.
++    if std::env::var_os("PULSE_SERVER").is_none()
++        && Path::new("/run/user/0/pulse/native").exists()
++    {
++        cmd.env("PULSE_SERVER", "unix:/run/user/0/pulse/native");
++    }
++    if std::env::var_os("PIPEWIRE_REMOTE").is_none()
++        && Path::new("/run/user/0/pipewire-0").exists()
++    {
++        cmd.env("PIPEWIRE_REMOTE", "/run/user/0/pipewire-0");
++    }
++    // Use native DXVK / vkd3d-proton when hardware GPU and FavorOS graphics DLLs are available.
++    if std::env::var_os("WINEDLLOVERRIDES").is_none()
++        && Path::new("/dev/dri/renderD128").exists()
++        && Path::new("/opt/favoros/runtime/dxvk/x64/d3d11.dll").exists()
++    {
++        cmd.env("WINEDLLOVERRIDES", "d3d8,d3d9,d3d10core,d3d11,d3d12,d3d12core,dxgi=n,b");
++    }
++
++    match cmd.spawn() {
++        Ok(mut child) => {
++            let pid = child.id().unwrap_or(0);
++            {
++                let mut r = context.xbl_state.games.running.lock().await;
++                r.insert(game.instance_id.clone(), pid);
++                r.insert(game.store_id.clone(), pid);
++            }
++            let state_bg = Arc::clone(&context.xbl_state);
++            let inst_bg = game.instance_id.clone();
++            let sid_bg = game.store_id.clone();
++            tokio::spawn(async move {
++                let st = child.wait().await;
++                tracing::info!("Launched game {} (pid {pid}) exited: {st:?}", sid_bg);
++                let mut r = state_bg.games.running.lock().await;
++                r.remove(&inst_bg);
++                r.remove(&sid_bg);
++            });
++            Ok(GameLaunchResponse { pid, error: 0 })
++        }
++        Err(e) => {
++            tracing::error!("Failed spawning xodus-cli run: {e}");
++            Ok(GameLaunchResponse {
++                pid: 0,
++                error: -2147467259,
++            })
++        }
++    }
++}
+diff --git a/crates/xodus-service/src/connection/mod.rs b/crates/xodus-service/src/connection/mod.rs
+index 4f5948a..0e66513 100644
+--- a/crates/xodus-service/src/connection/mod.rs
++++ b/crates/xodus-service/src/connection/mod.rs
+@@ -1,5 +1,7 @@
++pub mod games;
+ pub mod proto;
+ pub mod router;
++pub mod xbl;
+ pub mod xml;
+ 
+ pub fn encode_message(magic: u32, msg_type: u16, message_buffer: Vec<u8>) -> Vec<u8> {
+diff --git a/crates/xodus-service/src/connection/router.rs b/crates/xodus-service/src/connection/router.rs
+index 8deefbe..207cce9 100644
+--- a/crates/xodus-service/src/connection/router.rs
++++ b/crates/xodus-service/src/connection/router.rs
+@@ -5,18 +5,19 @@ use tokio_util::sync::CancellationToken;
+ use xodus::models::secrets::LegacyToken;
+ use xodus::tokens::TokenManager;
+ 
+-use crate::simple_context::SimpleContext;
++use crate::simple_context::{SharedXblState, SimpleContext};
+ 
+ pub async fn route(
+     mut socket: tokio::net::UnixStream,
+     token: CancellationToken,
+     device_token: LegacyToken,
+     tokens: Arc<TokenManager>,
++    xbl_state: Arc<SharedXblState>,
+ ) {
+     let cred = socket.peer_cred().ok().and_then(|cred| cred.pid());
+     tracing::debug!("Connection from pid {cred:?}");
+ 
+-    let mut context = SimpleContext::new(device_token, tokens);
++    let mut context = SimpleContext::new(device_token, tokens, xbl_state);
+     loop {
+         let mut read_magic = [0; 4];
+         if token.is_cancelled() {
+diff --git a/crates/xodus-service/src/connection/xbl.rs b/crates/xodus-service/src/connection/xbl.rs
+new file mode 100644
+index 0000000..9409768
+--- /dev/null
++++ b/crates/xodus-service/src/connection/xbl.rs
+@@ -0,0 +1,488 @@
++//! Xbox Live identity for xgameruntime and Xbox App:
++//! user profile (XUser), SISU Device+Title+User XSTS tokens, and ECDSA P-256 request signing.
++
++use std::sync::Arc;
++
++use xodus::api::xbox::{authenticate_xbox_user, get_xsts_auth_header, request_xsts_token};
++use xodus::auth::SisuSession;
++use xodus::models::live::ExchangeUserTokenOutcome;
++use xodus::models::secrets::Token;
++use xodus::models::soap;
++use xodus::models::xbox::{TitleMgtResponse, XstsResponse};
++
++use crate::simple_context::SimpleContext;
++
++type Error = Box<dyn std::error::Error + Send + Sync>;
++
++const USER_TOKEN_KEY: &str = "xodus:user.auth.xboxlive.com";
++const XBOXLIVE_RP: &str = "http://xboxlive.com";
++const XBOX_APP_CLIENT_ID: &str = "000000004424da1f";
++const XBOX_APP_TITLE_ID: i64 = 704208617;
++
++/// MSA user ticket for user.auth.xboxlive.com, from the stored STS token.
++async fn msa_user_ticket(context: &SimpleContext) -> Result<String, Error> {
++    let Token::Legacy(sts) = context.tokens().get_user_sts_token()? else {
++        return Err("no legacy user STS token, run xodus login".into());
++    };
++    let device_token = context
++        .device_token
++        .clone()
++        .ok_or("no device token")?;
++    let outcome = xodus::api::live::exchange_user_token(
++        &context.client,
++        sts,
++        "USERNAME".to_string(),
++        device_token,
++        None,
++        Some("Silent".to_string()),
++        XBOX_APP_CLIENT_ID.to_string(),
++        &[(
++            "scope=service::user.auth.xboxlive.com::mbi_ssl&api-version=2.0&clientid=000000004424da1f&ssoappgroup=none".to_owned(),
++            Some(soap::PolicyReference::token_broker()),
++        )],
++    )
++    .await?;
++    let token: Token = match outcome {
++        ExchangeUserTokenOutcome::Issued(soap::BodyContent::RequestSecurityTokenResponseCollection(
++            mut collection,
++        )) => {
++            if collection.security_tokens.is_empty() {
++                return Err("empty token collection".into());
++            }
++            collection.security_tokens.remove(0).into()
++        }
++        ExchangeUserTokenOutcome::Issued(soap::BodyContent::RequestSecurityTokenResponse(token)) => {
++            (*token).into()
++        }
++        ExchangeUserTokenOutcome::Fault(fault) => {
++            return Err(format!("MSA exchange fault: {fault:?}").into());
++        }
++        _ => return Err("unexpected MSA exchange response".into()),
++    };
++    match token {
++        Token::Compact(t) => Ok(t),
++        Token::DelegatedCompact(t) => Ok(format!("d={t}")),
++        Token::Legacy(_) => Err("unsupported legacy MSA token".into()),
++    }
++}
++
++async fn user_token(context: &SimpleContext, force: bool) -> Result<XstsResponse, Error> {
++    if !force {
++        if let Some(cached) = context.tokens().get_cached_xsts(USER_TOKEN_KEY) {
++            return Ok(cached);
++        }
++    }
++    let ticket = msa_user_ticket(context).await?;
++    let token = authenticate_xbox_user(&context.client, ticket).await?;
++    context.tokens().cache_xsts(USER_TOKEN_KEY, &token);
++    Ok(token)
++}
++
++async fn fallback_xsts(context: &SimpleContext, relying_party: &str, force: bool) -> Result<XstsResponse, Error> {
++    if !force {
++        if let Some(cached) = context.tokens().get_cached_xsts(relying_party) {
++            return Ok(cached);
++        }
++    }
++    let user = user_token(context, force).await?;
++    let token = request_xsts_token(&context.client, user.token, relying_party).await?;
++    context.tokens().cache_xsts(relying_party, &token);
++    Ok(token)
++}
++
++async fn ensure_sisu_session<'a>(
++    guard: &'a mut Option<SisuSession>,
++    context: &SimpleContext,
++    force: bool,
++) -> Result<&'a mut SisuSession, Error> {
++    let needs_init = match guard.as_ref() {
++        None => true,
++        Some(s) => force || s.is_expired(),
++    };
++    if needs_init {
++        tracing::info!("Initializing SISU session (client={XBOX_APP_CLIENT_ID}, title={XBOX_APP_TITLE_ID})");
++        match SisuSession::create(
++            &context.client,
++            context.tokens(),
++            XBOX_APP_CLIENT_ID,
++            XBOX_APP_TITLE_ID,
++        )
++        .await
++        {
++            Ok(session) => {
++                tracing::info!("SISU session initialized successfully!");
++                *guard = Some(session);
++            }
++            Err(err) => {
++                tracing::warn!("SISU session init failed: {err}");
++                return Err(err);
++            }
++        }
++    }
++    Ok(guard.as_mut().unwrap())
++}
++
++async fn title_endpoints(context: &SimpleContext, title_id: u32) -> Result<Arc<TitleMgtResponse>, Error> {
++    let mut cache = context.xbl_state.endpoints.lock().await;
++    if let Some(ep) = cache.get(&title_id) {
++        return Ok(Arc::clone(ep));
++    }
++    let url = if title_id != 0 {
++        format!("https://title.mgt.xboxlive.com/titles/{title_id}/endpoints?type=1")
++    } else {
++        "https://title.mgt.xboxlive.com/titles/default/endpoints?type=1".to_owned()
++    };
++    let resp = context
++        .client
++        .get(url)
++        .header("x-xbl-contract-version", "1")
++        .send()
++        .await?
++        .error_for_status()?;
++    let parsed = Arc::new(resp.json::<TitleMgtResponse>().await?);
++    cache.insert(title_id, Arc::clone(&parsed));
++    Ok(parsed)
++}
++
++pub async fn user(context: &SimpleContext) -> Result<xodus::models::xgameruntime::xuser::XblUserResponse, Error> {
++    let mut guard = context.xbl_state.sisu.lock().await;
++    if let Ok(session) = ensure_sisu_session(&mut guard, context, false).await {
++        if let Ok(tok) = session.get_xsts(XBOXLIVE_RP, false).await {
++            let xui = tok
++                .display_claims
++                .as_ref()
++                .and_then(|c| c.xui.first());
++            return Ok(xodus::models::xgameruntime::xuser::XblUserResponse {
++                xuid: xui.and_then(|m| m.get("xid")).cloned().unwrap_or_default(),
++                gamertag: xui.and_then(|m| m.get("gtg")).cloned().unwrap_or_default(),
++                age_group: xui.and_then(|m| m.get("agg")).cloned().unwrap_or_else(|| "Adult".to_owned()),
++                user_hash: xui.and_then(|m| m.get("uhs")).cloned().unwrap_or_default(),
++            });
++        }
++    }
++    drop(guard);
++
++    let token = fallback_xsts(context, XBOXLIVE_RP, false).await?;
++    Ok(xodus::models::xgameruntime::xuser::XblUserResponse {
++        xuid: token.xuid().unwrap_or_default().to_owned(),
++        gamertag: token.gamertag().unwrap_or_default().to_owned(),
++        age_group: token.age_group().unwrap_or("Adult").to_owned(),
++        user_hash: token.user_hash().unwrap_or_default().to_owned(),
++    })
++}
++
++pub async fn token_for_url(
++    context: &SimpleContext,
++    url: &str,
++    title_id: u32,
++    force: bool,
++    method: &str,
++    body_b64: &str,
++) -> Result<xodus::models::xgameruntime::xuser::XblTokenResponse, Error> {
++    let endpoints = match title_endpoints(context, title_id).await {
++        Ok(e) => e,
++        Err(err) => {
++            tracing::warn!("title {title_id:#x} endpoints failed ({err}), using defaults");
++            let defaults = title_endpoints(context, 0).await?;
++            if title_id != 0 {
++                context.xbl_state.endpoints.lock().await.insert(title_id, Arc::clone(&defaults));
++            }
++            defaults
++        }
++    };
++    // Xbox Live lists its websocket hosts under https
++    let lookup_url = match url.strip_prefix("wss://") {
++        Some(rest) => format!("https://{rest}"),
++        None => url.to_owned(),
++    };
++    let matched_ep = xodus::api::xbox::title::get_endpoint(&lookup_url, &endpoints);
++    let host_override = reqwest::Url::parse(&lookup_url)
++        .ok()
++        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()))
++        .and_then(|h| {
++            if h == "contentaccess.exp.xboxservices.com" {
++                Some("http://mp.microsoft.com/".to_string())
++            } else {
++                None
++            }
++        });
++    let Some(rp) = host_override
++        .or_else(|| matched_ep.and_then(|e| e.relying_party.clone()))
++        .or_else(|| extra_relying_party(url))
++    else {
++        tracing::info!("{url} has no relying party, no token");
++        return Ok(Default::default());
++    };
++    tracing::debug!("{method} {url} -> {rp}");
++
++    let body_bytes = SisuSession::decode_body_b64(body_b64);
++    let mut guard = context.xbl_state.sisu.lock().await;
++    match ensure_sisu_session(&mut guard, context, false).await {
++        Ok(session) => match session.get_xsts(&rp, force).await {
++            Ok(tok) => {
++                let auth_header = tok.authorization_header_value();
++                let signature = session
++                    .sign_http(method, &lookup_url, &auth_header, &body_bytes)
++                    .await
++                    .unwrap_or_default();
++                tracing::debug!(
++                    "SISU token+sig for {method} {url} (rp={rp}, sig_len={})",
++                    signature.len()
++                );
++                return Ok(xodus::models::xgameruntime::xuser::XblTokenResponse {
++                    token: auth_header,
++                    signature,
++                });
++            }
++            Err(err) => {
++                tracing::warn!("SISU XSTS failed for {rp} ({err}), falling back to user-only XSTS");
++            }
++        },
++        Err(err) => {
++            tracing::warn!("SISU init failed ({err}), falling back to user-only XSTS");
++        }
++    }
++    drop(guard);
++
++    let token = fallback_xsts(context, &rp, force).await?;
++    Ok(xodus::models::xgameruntime::xuser::XblTokenResponse {
++        token: get_xsts_auth_header(token),
++        signature: String::new(),
++    })
++}
++
++/// Title-specific endpoints we can't fetch without a title token.
++fn extra_relying_party(url: &str) -> Option<String> {
++    let host = reqwest::Url::parse(url).ok()?.host_str()?.to_ascii_lowercase();
++    let rp = if host == "playfabapi.com" || host.ends_with(".playfabapi.com") {
++        "http://playfab.xboxlive.com/"
++    } else if host == "multiplayer.minecraft.net" {
++        "https://multiplayer.minecraft.net/"
++    } else if host == "pocket.realms.minecraft.net" {
++        "https://pocket.realms.minecraft.net/"
++    } else if host == "collections.mp.microsoft.com" || host == "licensing.mp.microsoft.com" {
++        "http://licensing.xboxlive.com"
++    } else if host.ends_with(".mp.microsoft.com") || host == "contentaccess.exp.xboxservices.com" {
++        "http://mp.microsoft.com/"
++    } else if host.ends_with(".xboxlive.com") || host == "xboxlive.com" {
++        "http://xboxlive.com"
++    } else if host.ends_with(".xboxservices.com") || host == "play.xbox.com" {
++        "http://mp.microsoft.com/"
++    } else {
++        return None;
++    };
++    Some(rp.to_owned())
++}
++
++pub async fn xsts_for_rp(
++    context: &SimpleContext,
++    relying_party: &str,
++    force: bool,
++) -> Result<xodus::models::xgameruntime::xuser::XblTokenResponse, Error> {
++    let rp = if relying_party.is_empty() {
++        XBOXLIVE_RP
++    } else {
++        relying_party
++    };
++    let mut guard = context.xbl_state.sisu.lock().await;
++    if let Ok(session) = ensure_sisu_session(&mut guard, context, false).await {
++        if let Ok(tok) = session.get_xsts(rp, force).await {
++            return Ok(xodus::models::xgameruntime::xuser::XblTokenResponse {
++                token: tok.authorization_header_value(),
++                signature: String::new(),
++            });
++        }
++    }
++    drop(guard);
++
++    let token = fallback_xsts(context, rp, force).await?;
++    Ok(xodus::models::xgameruntime::xuser::XblTokenResponse {
++        token: get_xsts_auth_header(token),
++        signature: String::new(),
++    })
++}
++
++async fn exchange_wam_once(
++    context: &SimpleContext,
++    effective_scope: &str,
++    cid: &str,
++) -> Result<(String, i64), Error> {
++    let Token::Legacy(sts) = context.tokens().get_user_sts_token()? else {
++        return Err("no legacy user STS token, run xodus login".into());
++    };
++    let device_token = context
++        .device_token
++        .clone()
++        .ok_or("no device token")?;
++    let address = format!("scope={effective_scope}&api-version=2.0&clientid={cid}");
++    let outcome = xodus::api::live::exchange_user_token(
++        &context.client,
++        sts,
++        "USERNAME".to_string(),
++        device_token,
++        None,
++        Some("Silent".to_string()),
++        cid.to_string(),
++        &[
++            (address, Some(soap::PolicyReference::token_broker())),
++            ("http://Passport.NET/tb".to_string(), None),
++        ],
++    )
++    .await?;
++
++    let (token, expiry) = match outcome {
++        ExchangeUserTokenOutcome::Issued(
++            soap::BodyContent::RequestSecurityTokenResponseCollection(mut collection),
++        ) => {
++            if collection.security_tokens.len() > 1 {
++                if let Some(refreshed) = collection.security_tokens.pop() {
++                    let addr = refreshed.applies_to.endpoint_reference.address.clone();
++                    let refreshed: Token = refreshed.into();
++                    let addr = if let Token::Legacy(legacy) = &refreshed {
++                        legacy.key_name.clone().unwrap_or(addr)
++                    } else {
++                        addr
++                    };
++                    let _ = context.tokens().save_user_token(addr, refreshed);
++                }
++            }
++            if collection.security_tokens.is_empty() {
++                return Err("empty token collection".into());
++            }
++            let first = collection.security_tokens.remove(0);
++            let exp = chrono::DateTime::parse_from_rfc3339(&first.lifetime.expires)
++                .map(|dt| dt.timestamp())
++                .unwrap_or(0);
++            (Token::from(first), exp)
++        }
++        ExchangeUserTokenOutcome::Issued(soap::BodyContent::RequestSecurityTokenResponse(tok)) => {
++            let exp = chrono::DateTime::parse_from_rfc3339(&tok.lifetime.expires)
++                .map(|dt| dt.timestamp())
++                .unwrap_or(0);
++            (Token::from(*tok), exp)
++        }
++        ExchangeUserTokenOutcome::Fault(fault) => {
++            return Err(format!("WAM MSA exchange fault: {fault:?}").into());
++        }
++        _ => return Err("unexpected WAM MSA exchange response".into()),
++    };
++
++    let token_str = match token {
++        Token::Compact(t) => t,
++        Token::DelegatedCompact(t) => format!("d={t}"),
++        Token::Legacy(_) => return Err("unsupported legacy MSA token".into()),
++    };
++    Ok((token_str, expiry))
++}
++
++pub async fn wam_token(
++    context: &SimpleContext,
++    scope: &str,
++    client_id: &str,
++) -> Result<xodus::models::xgameruntime::xuser::WamTokenResponse, Error> {
++    let cid = if client_id.is_empty() {
++        XBOX_APP_CLIENT_ID.to_string()
++    } else {
++        client_id.to_string()
++    };
++    let effective_scope = if scope.is_empty() {
++        "service::user.auth.xboxlive.com::MBI_SSL"
++    } else {
++        scope
++    };
++    let cache_key = (effective_scope.to_string(), cid.clone());
++    let now = chrono::Utc::now().timestamp();
++    {
++        let cache = context.xbl_state.wam_tokens.lock().await;
++        if let Some((tok, exp)) = cache.get(&cache_key)
++            && *exp > now + 120
++        {
++            return Ok(xodus::models::xgameruntime::xuser::WamTokenResponse {
++                token: tok.clone(),
++                expiry: *exp,
++            });
++        }
++    }
++
++    tracing::info!("WAM token request: scope={effective_scope:?} client_id={cid:?}");
++    let (token_str, expiry) = match exchange_wam_once(context, effective_scope, &cid).await {
++        Ok(res) => res,
++        Err(err) if cid != XBOX_APP_CLIENT_ID => {
++            tracing::warn!(
++                "WAM exchange failed for client_id={cid} ({err}), retrying with {XBOX_APP_CLIENT_ID}"
++            );
++            exchange_wam_once(context, effective_scope, XBOX_APP_CLIENT_ID).await?
++        }
++        Err(err) => return Err(err),
++    };
++
++    {
++        let mut cache = context.xbl_state.wam_tokens.lock().await;
++        cache.insert(cache_key, (token_str.clone(), expiry));
++    }
++
++    Ok(xodus::models::xgameruntime::xuser::WamTokenResponse {
++        token: token_str,
++        expiry,
++    })
++}
++
++pub async fn content_access(
++    context: &SimpleContext,
++    market: &str,
++    force: bool,
++) -> Result<xodus::models::xgameruntime::xuser::ContentAccessResponse, Error> {
++    use std::os::unix::fs::PermissionsExt;
++
++    let mut cache = context.xbl_state.content_access.lock().await;
++    let now = chrono::Utc::now().timestamp();
++    if !force
++        && let Some((path, cv, size, ts)) = cache.as_ref()
++        && now - *ts < 300
++        && std::path::Path::new(path).exists()
++    {
++        return Ok(xodus::models::xgameruntime::xuser::ContentAccessResponse {
++            path: path.clone(),
++            cv: cv.clone(),
++            size: *size,
++        });
++    }
++
++    let mkt = if market.is_empty() { "US" } else { market };
++    let xsts_resp = xsts_for_rp(context, "http://mp.microsoft.com/", force).await?;
++    if xsts_resp.token.is_empty() {
++        return Err("failed to obtain http://mp.microsoft.com/ XSTS token".into());
++    }
++
++    let cv = format!("FavorOS{now:015}.0");
++    let url = format!(
++        "https://contentaccess.exp.xboxservices.com/all/v1?market={mkt}&offering=xgpuweb"
++    );
++    let resp = context
++        .client
++        .get(&url)
++        .header("Authorization", &xsts_resp.token)
++        .header("MS-CV", &cv)
++        .header("X-Calling-App-Name", "Microsoft.GamingApp")
++        .header("X-Calling-App-Version", "2701.1001.36.0")
++        .send()
++        .await?
++        .error_for_status()?;
++    let bytes = resp.bytes().await?;
++    let size = bytes.len() as u64;
++
++    let runtime_dir = crate::utils::get_runtime_dir();
++    let final_path = format!("{runtime_dir}/xodus-contentaccess.bin");
++    let tmp_path = format!("{runtime_dir}/xodus-contentaccess.tmp");
++    tokio::fs::write(&tmp_path, &bytes).await?;
++    let _ = tokio::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o600)).await;
++    tokio::fs::rename(&tmp_path, &final_path).await?;
++
++    tracing::info!("Fetched ContentAccess protobuf ({size} bytes) -> {final_path}");
++    *cache = Some((final_path.clone(), cv.clone(), size, now));
++    Ok(xodus::models::xgameruntime::xuser::ContentAccessResponse {
++        path: final_path,
++        cv,
++        size,
++    })
++}
+diff --git a/crates/xodus-service/src/connection/xml.rs b/crates/xodus-service/src/connection/xml.rs
+index 8ce765b..ed4e48f 100644
+--- a/crates/xodus-service/src/connection/xml.rs
++++ b/crates/xodus-service/src/connection/xml.rs
+@@ -2,7 +2,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
+ use xodus::models::live::ExchangeUserTokenOutcome;
+ use xodus::models::secrets::Token;
+ use xodus::models::soap;
+-use xodus::models::xgameruntime::xuser::{MSATokenRequest, MSATokenResponse};
++use xodus::models::xgameruntime::xuser::{
++    ContentAccessRequest, GameInstallRequest, GameLaunchRequest, GameListRequest,
++    GameQueueControlRequest, GameQueueStatusRequest, MSATokenRequest, MSATokenResponse,
++    StoreProductQueryRequest, WamTokenRequest, XblTokenRequest, XstsRpRequest,
++};
+ use xodus::proto::xodus::XodusMessageType;
+ 
+ use crate::XML_MAGIC;
+@@ -127,6 +131,87 @@ pub async fn parse_message(
+                 _ => todo!("Error handling sill sucks"),
+             }
+         }
++        XodusMessageType::XblUserRequest => {
++            let user = super::xbl::user(context).await?;
++            Ok(quick_xml::se::to_string(&user)?.into_bytes())
++        }
++        XodusMessageType::XblTokenRequest => {
++            let req = quick_xml::de::from_str::<XblTokenRequest>(std::str::from_utf8(&buffer)?)?;
++            let resp = super::xbl::token_for_url(
++                context,
++                &req.url,
++                req.title_id,
++                req.force_refresh,
++                &req.method,
++                &req.body_b64,
++            )
++            .await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::WamTokenRequest => {
++            let req = quick_xml::de::from_str::<WamTokenRequest>(std::str::from_utf8(&buffer)?)?;
++            let resp = super::xbl::wam_token(context, &req.scope, &req.client_id).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::XstsRpRequest => {
++            let req = quick_xml::de::from_str::<XstsRpRequest>(std::str::from_utf8(&buffer)?)?;
++            let resp =
++                super::xbl::xsts_for_rp(context, &req.relying_party, req.force_refresh).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::ContentAccessRequest => {
++            let req = if buffer.is_empty() {
++                ContentAccessRequest::default()
++            } else {
++                quick_xml::de::from_str::<ContentAccessRequest>(std::str::from_utf8(&buffer)?)
++                    .unwrap_or_default()
++            };
++            let resp = super::xbl::content_access(context, &req.market, req.force_refresh).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::GameInstallRequest => {
++            let req = quick_xml::de::from_str::<GameInstallRequest>(std::str::from_utf8(&buffer)?)?;
++            let resp = super::games::start_game_install(context, req).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::GameQueueStatusRequest => {
++            let req = if buffer.is_empty() {
++                GameQueueStatusRequest::default()
++            } else {
++                quick_xml::de::from_str::<GameQueueStatusRequest>(std::str::from_utf8(&buffer)?)
++                    .unwrap_or_default()
++            };
++            let resp = super::games::query_queue_status(context, req).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::GameQueueControlRequest => {
++            let req =
++                quick_xml::de::from_str::<GameQueueControlRequest>(std::str::from_utf8(&buffer)?)?;
++            let resp = super::games::control_queue(context, req).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::GameListRequest => {
++            let req = if buffer.is_empty() {
++                GameListRequest::default()
++            } else {
++                quick_xml::de::from_str::<GameListRequest>(std::str::from_utf8(&buffer)?)
++                    .unwrap_or_default()
++            };
++            let resp = super::games::list_games(context, req).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::GameLaunchRequest => {
++            let req = quick_xml::de::from_str::<GameLaunchRequest>(std::str::from_utf8(&buffer)?)?;
++            let resp = super::games::launch_game(context, req).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
++        XodusMessageType::StoreProductQueryRequest => {
++            let req = quick_xml::de::from_str::<StoreProductQueryRequest>(std::str::from_utf8(
++                &buffer,
++            )?)?;
++            let resp = super::games::query_store_product(context, req).await?;
++            Ok(quick_xml::se::to_string(&resp)?.into_bytes())
++        }
+         _ => Err("Unimplemented".into()),
+     }
+ }
+diff --git a/crates/xodus-service/src/main.rs b/crates/xodus-service/src/main.rs
+index 392bd90..e51a09d 100644
+--- a/crates/xodus-service/src/main.rs
++++ b/crates/xodus-service/src/main.rs
+@@ -48,6 +48,7 @@ async fn main() {
+     };
+ 
+     let runtime_dir = utils::get_runtime_dir();
++    let xbl_state = Arc::new(simple_context::SharedXblState::default());
+     let cancellation = CancellationToken::new();
+     let socket_path = format!("{runtime_dir}/xodus.sock");
+     let trigger = cancellation.clone();
+@@ -58,6 +59,11 @@ async fn main() {
+         trigger.cancel();
+     });
+     {
++        if std::path::Path::new(&socket_path).exists() {
++            if std::os::unix::net::UnixStream::connect(&socket_path).is_err() {
++                let _ = std::fs::remove_file(&socket_path);
++            }
++        }
+         let listener = UnixListener::bind(&socket_path).expect("Unable to bind to socket");
+         let mode = 0o600;
+         let perms = Permissions::from_mode(mode);
+@@ -72,8 +78,9 @@ async fn main() {
+             let token = cancellation.clone();
+             let device_token = device_token.clone();
+             let tokens = tokens.clone();
++            let xbl_state = xbl_state.clone();
+             tokio::spawn(async move {
+-                connection::router::route(accept.0, token, device_token, tokens).await
++                connection::router::route(accept.0, token, device_token, tokens, xbl_state).await
+             });
+         }
+     }
+diff --git a/crates/xodus-service/src/simple_context.rs b/crates/xodus-service/src/simple_context.rs
+index 2900465..5798ce4 100644
+--- a/crates/xodus-service/src/simple_context.rs
++++ b/crates/xodus-service/src/simple_context.rs
+@@ -1,18 +1,38 @@
+ // Temporary context, full service design will be much more extensive
+ 
++use std::collections::HashMap;
+ use std::sync::Arc;
+ 
++use tokio::sync::Mutex;
++use xodus::auth::SisuSession;
+ use xodus::models::secrets::LegacyToken;
++use xodus::models::xbox::TitleMgtResponse;
+ use xodus::tokens::TokenManager;
+ 
++use crate::connection::games::SharedGameState;
++
++#[derive(Default)]
++pub struct SharedXblState {
++    pub sisu: Mutex<Option<SisuSession>>,
++    pub endpoints: Mutex<HashMap<u32, Arc<TitleMgtResponse>>>,
++    pub wam_tokens: Mutex<HashMap<(String, String), (String, i64)>>,
++    pub content_access: Mutex<Option<(String, String, u64, i64)>>,
++    pub games: SharedGameState,
++}
++
+ pub struct SimpleContext {
+     pub client: reqwest::Client,
+     pub device_token: Option<LegacyToken>,
++    pub xbl_state: Arc<SharedXblState>,
+     tokens: Arc<TokenManager>,
+ }
+ 
+ impl SimpleContext {
+-    pub fn new(device_token: LegacyToken, tokens: Arc<TokenManager>) -> Self {
++    pub fn new(
++        device_token: LegacyToken,
++        tokens: Arc<TokenManager>,
++        xbl_state: Arc<SharedXblState>,
++    ) -> Self {
+         let client = reqwest::ClientBuilder::new()
+             .user_agent(format!("xodus-service/{}", env!("CARGO_PKG_VERSION")))
+             .connection_verbose(true)
+@@ -22,6 +42,7 @@ impl SimpleContext {
+         Self {
+             client,
+             device_token: Some(device_token),
++            xbl_state,
+             tokens,
+         }
+     }
+diff --git a/crates/xodus/Cargo.toml b/crates/xodus/Cargo.toml
+index 92bc2dc..91b5c53 100644
+--- a/crates/xodus/Cargo.toml
++++ b/crates/xodus/Cargo.toml
+@@ -32,6 +32,7 @@ num_enum = "0.7.6"
+ prost = "0.14.6"
+ globset = "0.4.21"
+ kryptering = "0.7.1"
++p256 = "0.13"
+ 
+ [target.'cfg(not(target_os = "linux"))'.dependencies]
+ smbios-lib = "0.9.4"
+diff --git a/crates/xodus/proto/xodus/common.proto b/crates/xodus/proto/xodus/common.proto
+index c7741a6..70bdf4b 100644
+--- a/crates/xodus/proto/xodus/common.proto
++++ b/crates/xodus/proto/xodus/common.proto
+@@ -8,4 +8,26 @@ enum XodusMessageType {
+     PONG = 2;
+     MSA_TOKEN_REQUEST=3;
+     MSA_TOKEN_RESPONSE=4;
++    XBL_USER_REQUEST=5;
++    XBL_USER_RESPONSE=6;
++    XBL_TOKEN_REQUEST=7;
++    XBL_TOKEN_RESPONSE=8;
++    WAM_TOKEN_REQUEST=9;
++    WAM_TOKEN_RESPONSE=10;
++    XSTS_RP_REQUEST=11;
++    XSTS_RP_RESPONSE=12;
++    CONTENT_ACCESS_REQUEST=13;
++    CONTENT_ACCESS_RESPONSE=14;
++    GAME_INSTALL_REQUEST=15;
++    GAME_INSTALL_RESPONSE=16;
++    GAME_QUEUE_STATUS_REQUEST=17;
++    GAME_QUEUE_STATUS_RESPONSE=18;
++    GAME_QUEUE_CONTROL_REQUEST=19;
++    GAME_QUEUE_CONTROL_RESPONSE=20;
++    GAME_LIST_REQUEST=21;
++    GAME_LIST_RESPONSE=22;
++    GAME_LAUNCH_REQUEST=23;
++    GAME_LAUNCH_RESPONSE=24;
++    STORE_PRODUCT_QUERY_REQUEST=25;
++    STORE_PRODUCT_QUERY_RESPONSE=26;
+ }
+diff --git a/crates/xodus/src/auth.rs b/crates/xodus/src/auth.rs
+index 4c01c2b..ab58c37 100644
+--- a/crates/xodus/src/auth.rs
++++ b/crates/xodus/src/auth.rs
+@@ -78,7 +78,7 @@ pub async fn do_sisu(
+         xal::response::SisuRPSAuthorizationResponse,
+         xal::response::DeviceToken,
+     ),
+-    Box<dyn std::error::Error>,
++    Box<dyn std::error::Error + Send + Sync>,
+ > {
+     let Token::Legacy(token) = manager.get_user_sts_token()? else {
+         return Err(Box::new(std::io::Error::new(
+@@ -185,11 +185,260 @@ pub async fn do_sisu(
+         .await?;
+     let resp = auth
+         .sisu_authorize_rps(&user_token, &data.token, None)
+-        .await
+-        .expect("ok");
++        .await?;
+     Ok((auth, resp, data))
+ }
+ 
++pub struct SisuSession {
++    pub auth: XalAuthenticator,
++    pub device_token: xal::response::DeviceToken,
++    pub title_token: Option<xal::response::TitleToken>,
++    pub user_token: xal::response::UserToken,
++    pub signer: xal::RequestSigner,
++    pub xsts_cache: std::collections::HashMap<String, XTokenResponse<XSTSDisplayClaims>>,
++}
++
++impl SisuSession {
++    pub async fn create(
++        client: &Client,
++        manager: &TokenManager,
++        client_id: &str,
++        title_id: i64,
++    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
++        let Token::Legacy(user_sts) = manager.get_user_sts_token()? else {
++            return Err(std::io::Error::other("no legacy user STS token").into());
++        };
++        let Token::Legacy(device_sts) = manager.get_device_sts_token()? else {
++            return Err(std::io::Error::other("no legacy device STS token").into());
++        };
++
++        let device_token_resp: soap::RequestSecurityTokenResponse =
++            crate::api::live::exchange_device_token(
++                client,
++                device_sts.clone(),
++                "{28C08266-F973-4AE6-FFE4-409B249F138F}".to_string(),
++                "scope=service::user.auth.xboxlive.com::MBI_SSL&api-version=2.0".to_owned(),
++                Some(soap::PolicyReference::token_broker()),
++            )
++            .await
++            .map_err(|e| std::io::Error::other(format!("exchange_device_token: {e}")))?;
++        let ms_device_token = match Token::from(device_token_resp) {
++            Token::Compact(t) => t,
++            Token::DelegatedCompact(t) => format!("d={t}"),
++            Token::Legacy(_) => {
++                return Err(std::io::Error::other("device token exchange returned Legacy token").into());
++            }
++        };
++
++        let user_outcome = crate::api::live::exchange_user_token(
++            client,
++            user_sts,
++            "USERNAME".to_string(),
++            device_sts,
++            None,
++            Some("Silent".to_string()),
++            client_id.to_string(),
++            &[(
++                format!("scope=service::user.auth.xboxlive.com::mbi_ssl&api-version=2.0&clientid={client_id}&ssoappgroup=none"),
++                Some(soap::PolicyReference::token_broker()),
++            )],
++        )
++        .await
++        .map_err(|e| std::io::Error::other(format!("exchange_user_token: {e}")))?;
++
++        let user_tok: Token = match user_outcome {
++            ExchangeUserTokenOutcome::Issued(
++                soap::BodyContent::RequestSecurityTokenResponseCollection(mut collection),
++            ) => {
++                if collection.security_tokens.is_empty() {
++                    return Err(std::io::Error::other("empty MSA token collection").into());
++                }
++                collection.security_tokens.remove(0).into()
++            }
++            ExchangeUserTokenOutcome::Issued(
++                soap::BodyContent::RequestSecurityTokenResponse(tok),
++            ) => (*tok).into(),
++            ExchangeUserTokenOutcome::Fault(f) => {
++                return Err(std::io::Error::other(format!("MSA user exchange fault: {f:?}")).into());
++            }
++            _ => return Err(std::io::Error::other("unexpected MSA user exchange response").into()),
++        };
++
++        let user_rps = match user_tok {
++            Token::Compact(t) => t,
++            Token::DelegatedCompact(t) => format!("d={t}"),
++            Token::Legacy(_) => {
++                return Err(std::io::Error::other("unexpected Legacy user token").into());
++            }
++        };
++
++        let mut auth = XalAuthenticator::new(
++            XalAppParameters {
++                client_id: client_id.to_owned(),
++                title_id: Some(title_id.to_string()),
++                auth_scopes: vec![],
++                redirect_uri: None,
++                client_secret: None,
++            },
++            xal::XalClientParameters {
++                user_agent: "XAL GRTS 2025.11.20251105.000".to_string(),
++                device_type: DeviceType::WIN32,
++                client_version: "10.0.22621".to_string(),
++                query_display: String::new(),
++            },
++            "RETAIL".to_owned(),
++        );
++
++        let device_token = match auth.get_device_token_rps(ms_device_token).await {
++            Ok(dt) => dt,
++            Err(err) => {
++                tracing::warn!("get_device_token_rps failed ({err}), falling back to ProofOfPossession device token");
++                auth.get_device_token()
++                    .await
++                    .map_err(|e| std::io::Error::other(format!("get_device_token: {e}")))?
++            }
++        };
++        let title_token = match auth.get_title_token_win(&device_token.token, title_id).await {
++            Ok(tt) => {
++                tracing::info!("Acquired Windows TitleToken for title_id={title_id}");
++                Some(tt)
++            }
++            Err(err) => {
++                tracing::warn!("get_title_token_win({title_id}) failed ({err}), continuing with device+user");
++                None
++            }
++        };
++
++        let live_tok = StandardTokenResponse::new(
++            xal::oauth2::AccessToken::new(user_rps),
++            BasicTokenType::Bearer,
++            EmptyExtraTokenFields {},
++        );
++        let user_token = auth
++            .get_user_token(&live_tok, xal::AccessTokenPrefix::None)
++            .await
++            .map_err(|e| std::io::Error::other(format!("get_user_token: {e}")))?;
++
++        let signer = auth.request_signer();
++        Ok(Self {
++            auth,
++            device_token,
++            title_token,
++            user_token,
++            signer,
++            xsts_cache: std::collections::HashMap::new(),
++        })
++    }
++
++    pub fn is_expired(&self) -> bool {
++        let margin = chrono::Duration::minutes(5);
++        let now = chrono::Utc::now() + margin;
++        self.device_token.not_after <= now
++            || self
++                .title_token
++                .as_ref()
++                .map(|t| t.not_after <= now)
++                .unwrap_or(false)
++            || self.user_token.not_after <= now
++    }
++
++    pub async fn get_xsts(
++        &mut self,
++        relying_party: &str,
++        force: bool,
++    ) -> Result<XTokenResponse<XSTSDisplayClaims>, xal::Error> {
++        let now = chrono::Utc::now() + chrono::Duration::minutes(2);
++        if !force
++            && let Some(cached) = self.xsts_cache.get(relying_party)
++            && cached.not_after > now
++        {
++            return Ok(cached.clone());
++        }
++        let tok = match self
++            .auth
++            .get_xsts_token(
++                Some(&self.device_token),
++                self.title_token.as_ref(),
++                Some(&self.user_token),
++                relying_party,
++            )
++            .await
++        {
++            Ok(t) => t,
++            Err(err) if self.title_token.is_some() => {
++                tracing::debug!(
++                    "XSTS with device+title+user failed for {relying_party} ({err}), retrying without title token"
++                );
++                self.auth
++                    .get_xsts_token(
++                        Some(&self.device_token),
++                        None,
++                        Some(&self.user_token),
++                        relying_party,
++                    )
++                    .await?
++            }
++            Err(err) => return Err(err),
++        };
++        self.xsts_cache.insert(relying_party.to_string(), tok.clone());
++        Ok(tok)
++    }
++
++    pub async fn sign_http(
++        &mut self,
++        method: &str,
++        url: &str,
++        auth_header: &str,
++        body: &[u8],
++    ) -> Option<String> {
++        use base64::Engine;
++        use p256::ecdsa::signature::hazmat::PrehashSigner;
++
++        let policy = self
++            .signer
++            .signature_policy_cache
++            .find_policy_for_url(url)
++            .await
++            .ok()??;
++        let parsed = url::Url::parse(url).ok()?;
++        let path_and_query = match parsed.query() {
++            Some(q) => format!("{}?{}", parsed.path(), q),
++            None => parsed.path().to_string(),
++        };
++        let m = if method.is_empty() { "GET" } else { method };
++        let policy_ver = (policy.version as u32).to_be_bytes();
++        let unix_secs = chrono::Utc::now().timestamp() as u64;
++        let filetime = (unix_secs + 11_644_473_600) * 10_000_000;
++        let ts_bytes = filetime.to_be_bytes();
++        let prehash = xal::RequestSigner::prehash_message_data(
++            &policy_ver,
++            &ts_bytes,
++            m,
++            &path_and_query,
++            auth_header,
++            body,
++            policy.max_body_bytes,
++        );
++        let signing_key = p256::ecdsa::SigningKey::from(&self.signer.keypair);
++        let sig: p256::ecdsa::Signature = signing_key.sign_prehash(&prehash).ok()?;
++        let mut out = Vec::with_capacity(4 + 8 + 64);
++        out.extend_from_slice(&policy_ver);
++        out.extend_from_slice(&ts_bytes);
++        out.extend_from_slice(&sig.to_bytes());
++        Some(base64::prelude::BASE64_STANDARD.encode(&out))
++    }
++
++    pub fn decode_body_b64(b64: &str) -> Vec<u8> {
++        use base64::Engine;
++        if b64.is_empty() {
++            return Vec::new();
++        }
++        base64::prelude::BASE64_STANDARD
++            .decode(b64.trim())
++            .unwrap_or_default()
++    }
++}
++
+ #[ignore]
+ #[tokio::test]
+ async fn test_minecraft_win_auth() {
+diff --git a/crates/xodus/src/models/soap/tokens.rs b/crates/xodus/src/models/soap/tokens.rs
+index 8d1a87e..a4177e1 100644
+--- a/crates/xodus/src/models/soap/tokens.rs
++++ b/crates/xodus/src/models/soap/tokens.rs
+@@ -22,7 +22,7 @@ pub struct RequestSecurityToken {
+ 
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ pub struct RequestSecurityTokenResponse {
+-    #[serde(rename = "wst:TokenType", alias = "TokenType")]
++    #[serde(default, rename = "wst:TokenType", alias = "TokenType")]
+     pub token_type: String,
+     #[serde(rename = "wsp:AppliesTo", alias = "AppliesTo")]
+     pub applies_to: AppliesTo,
+diff --git a/crates/xodus/src/models/xbox.rs b/crates/xodus/src/models/xbox.rs
+index b7cd989..8b0ba37 100644
+--- a/crates/xodus/src/models/xbox.rs
++++ b/crates/xodus/src/models/xbox.rs
+@@ -55,6 +55,22 @@ impl XstsResponse {
+             .first()
+             .map(|claim| claim.uhs.as_str())
+     }
++
++    fn xui(&self) -> Option<&XuiClaim> {
++        self.display_claims.xui.first()
++    }
++
++    pub fn xuid(&self) -> Option<&str> {
++        self.xui().and_then(|c| c.xid.as_deref())
++    }
++
++    pub fn gamertag(&self) -> Option<&str> {
++        self.xui().and_then(|c| c.gtg.as_deref())
++    }
++
++    pub fn age_group(&self) -> Option<&str> {
++        self.xui().and_then(|c| c.agg.as_deref())
++    }
+ }
+ 
+ #[derive(Debug, Serialize)]
+diff --git a/crates/xodus/src/models/xgameruntime/xuser.rs b/crates/xodus/src/models/xgameruntime/xuser.rs
+index 10d2158..0d3a820 100644
+--- a/crates/xodus/src/models/xgameruntime/xuser.rs
++++ b/crates/xodus/src/models/xgameruntime/xuser.rs
+@@ -18,3 +18,216 @@ pub struct MSATokenResponse {
+     pub device_rps: String,
+     pub device_expiry: i64,
+ }
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct XblUserResponse {
++    pub xuid: String,
++    pub gamertag: String,
++    pub age_group: String,
++    pub user_hash: String,
++}
++
++#[derive(Deserialize)]
++#[serde(rename_all = "PascalCase")]
++pub struct XblTokenRequest {
++    pub url: String,
++    #[serde(default)]
++    pub title_id: u32,
++    #[serde(default)]
++    pub force_refresh: bool,
++    #[serde(default)]
++    pub method: String,
++    #[serde(default)]
++    pub body_b64: String,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct XblTokenResponse {
++    /// "XBL3.0 x=<uhs>;<token>", empty when the URL needs no Xbox token
++    pub token: String,
++    pub signature: String,
++}
++
++#[derive(Deserialize)]
++#[serde(rename_all = "PascalCase")]
++pub struct WamTokenRequest {
++    pub scope: String,
++    #[serde(default)]
++    pub client_id: String,
++    #[serde(default)]
++    pub force_refresh: bool,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct WamTokenResponse {
++    pub token: String,
++    pub expiry: i64,
++}
++
++#[derive(Deserialize)]
++#[serde(rename_all = "PascalCase")]
++pub struct XstsRpRequest {
++    pub relying_party: String,
++    #[serde(default)]
++    pub force_refresh: bool,
++}
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct ContentAccessRequest {
++    #[serde(default)]
++    pub market: String,
++    #[serde(default)]
++    pub force_refresh: bool,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct ContentAccessResponse {
++    pub path: String,
++    pub cv: String,
++    pub size: u64,
++}
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameInstallRequest {
++    #[serde(default)]
++    pub store_id: String,
++    #[serde(default)]
++    pub content_id: String,
++    #[serde(default)]
++    pub install_dir: String,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameInstallResponse {
++    pub instance_id: String,
++    pub installation_id: String,
++    pub store_id: String,
++    pub state: i32,
++    pub error: i32,
++}
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameQueueStatusRequest {
++    #[serde(default)]
++    pub instance_id: String,
++}
++
++#[derive(Serialize, Default, Clone)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameQueueItem {
++    pub instance_id: String,
++    pub installation_id: String,
++    pub store_id: String,
++    pub state: i32,
++    pub streamed_bytes: u64,
++    pub total_bytes: u64,
++    pub data_rate: u32,
++    pub error: i32,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameQueueStatusResponse {
++    #[serde(default)]
++    pub item: Vec<GameQueueItem>,
++}
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameQueueControlRequest {
++    #[serde(default)]
++    pub action: String,
++    #[serde(default)]
++    pub instance_id: String,
++    #[serde(default)]
++    pub installation_id: String,
++    #[serde(default)]
++    pub non_destructive: bool,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameQueueControlResponse {
++    pub ok: bool,
++}
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameListRequest {
++    #[serde(default)]
++    pub filter: String,
++}
++
++#[derive(Serialize, Default, Clone)]
++#[serde(rename_all = "PascalCase")]
++pub struct InstalledGameInfo {
++    pub instance_id: String,
++    pub store_id: String,
++    pub content_id: String,
++    pub package_full_name: String,
++    pub package_family_name: String,
++    pub display_name: String,
++    pub title_id: u32,
++    pub install_path: String,
++    pub unix_path: String,
++    pub executable: String,
++    pub executable_id: String,
++    pub logo44: String,
++    pub logo150: String,
++    pub splash: String,
++    pub total_size: u64,
++    pub running_pid: u32,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameListResponse {
++    #[serde(default)]
++    pub game: Vec<InstalledGameInfo>,
++}
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameLaunchRequest {
++    #[serde(default)]
++    pub instance_id: String,
++    #[serde(default)]
++    pub executable: String,
++    #[serde(default)]
++    pub parameters: String,
++}
++
++#[derive(Serialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct GameLaunchResponse {
++    pub pid: u32,
++    pub error: i32,
++}
++
++#[derive(Deserialize, Default)]
++#[serde(rename_all = "PascalCase")]
++pub struct StoreProductQueryRequest {
++    #[serde(default)]
++    pub store_id: String,
++}
++
++#[derive(Serialize, Default, Clone)]
++#[serde(rename_all = "PascalCase")]
++pub struct StoreProductQueryResponse {
++    pub store_id: String,
++    pub content_id: String,
++    pub family_name: String,
++    pub display_name: String,
++    pub total_size: u64,
++    pub product_type: i32,
++    pub is_uwp: bool,
++    pub bundle_children: String,
++}
+diff --git a/crates/xodus/src/secrets.rs b/crates/xodus/src/secrets.rs
+index dba6b2f..0829560 100644
+--- a/crates/xodus/src/secrets.rs
++++ b/crates/xodus/src/secrets.rs
+@@ -1,14 +1,26 @@
+ pub static SERVICE_NAME: &str = "Xodus Service";
+ 
++#[cfg(feature = "key-chain-file")]
++static BACKING_MTIME: std::sync::Mutex<Option<std::time::SystemTime>> = std::sync::Mutex::new(None);
++
++#[cfg(feature = "key-chain-file")]
++fn current_backing_mtime() -> Option<std::time::SystemTime> {
++    std::fs::metadata(secrets_backing_file())
++        .ok()
++        .and_then(|m| m.modified().ok())
++}
++
+ pub fn init_secrets() -> Result<(), keyring_core::Error> {
+     #[cfg(feature = "key-chain-file")]
+     {
++        let path = secrets_backing_file();
+         let store = keyring_core::sample::Store::new_with_backing(
+-            secrets_backing_file()
+-                .to_str()
+-                .expect("Invalid secrets backing path"),
++            path.to_str().expect("Invalid secrets backing path"),
+         )?;
+         keyring_core::set_default_store(store);
++        if let Ok(mut guard) = BACKING_MTIME.lock() {
++            *guard = current_backing_mtime();
++        }
+     }
+ 
+     #[cfg(not(feature = "key-chain-file"))]
+@@ -35,7 +47,39 @@ pub fn init_secrets() -> Result<(), keyring_core::Error> {
+     Ok(())
+ }
+ 
++pub fn reload_if_changed() {
++    #[cfg(feature = "key-chain-file")]
++    {
++        let disk_mtime = current_backing_mtime();
++        let needs_reload = BACKING_MTIME
++            .lock()
++            .map(|g| *g != disk_mtime)
++            .unwrap_or(false);
++        if needs_reload {
++            let _ = init_secrets();
++        }
++    }
++}
++
++pub fn note_written() {
++    #[cfg(feature = "key-chain-file")]
++    {
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            let _ = std::fs::set_permissions(
++                secrets_backing_file(),
++                std::fs::Permissions::from_mode(0o600),
++            );
++        }
++        if let Ok(mut guard) = BACKING_MTIME.lock() {
++            *guard = current_backing_mtime();
++        }
++    }
++}
++
+ pub fn get_entry(user: &str) -> Result<keyring_core::Entry, keyring_core::Error> {
++    reload_if_changed();
+     keyring_core::Entry::new(SERVICE_NAME, user)
+ }
+ 
+diff --git a/crates/xodus/src/tokens/backend/keychain.rs b/crates/xodus/src/tokens/backend/keychain.rs
+index 6aa6cde..5b1a8c9 100644
+--- a/crates/xodus/src/tokens/backend/keychain.rs
++++ b/crates/xodus/src/tokens/backend/keychain.rs
+@@ -13,10 +13,14 @@ impl TokenBackend for KeychainBackend {
+     }
+ 
+     fn set(&self, key: &str, value: &[u8]) -> Result<(), TokenStoreError> {
+-        Ok(crate::secrets::get_entry(key)?.set_secret(value)?)
++        crate::secrets::get_entry(key)?.set_secret(value)?;
++        crate::secrets::note_written();
++        Ok(())
+     }
+ 
+     fn remove(&self, key: &str) -> Result<(), TokenStoreError> {
+-        Ok(crate::secrets::get_entry(key)?.delete_credential()?)
++        crate::secrets::get_entry(key)?.delete_credential()?;
++        crate::secrets::note_written();
++        Ok(())
+     }
+ }

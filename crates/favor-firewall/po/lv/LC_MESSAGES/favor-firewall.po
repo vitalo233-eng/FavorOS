@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: lv\n"
+
+msgid "Allow"
+msgstr "Atļaut"
+
+msgid "Block"
+msgstr "Bloķēt"
+
+msgid "Reject"
+msgstr "Noraidīt"
+
+msgid "Home network"
+msgstr "Mājas tīkls"
+
+msgid "Public network"
+msgstr "Publisks tīkls"
+
+msgid "Strict"
+msgstr "Stingrs"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Ienākošie savienojumi ir slēgti; ping un ierīču atrašana lokālajā tīklā darbojas."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Neredzams tīklā: bez ping atbildēm, aizsardzība pret skenēšanu un SYN plūdiem."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Maksimāla izolācija: slēptais režīms un katras bloķētās paketes reģistrēšana."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH serveris (attālais terminālis)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP serveris (attālā darbvirsma)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC serveris (ekrāna koplietošana)"
+
+msgid "Device Link"
+msgstr "Ierīču saite"
+
+msgid "Firewall"
+msgstr "Ugunsmūris"
+
+msgid "Overview"
+msgstr "Pārskats"
+
+msgid "Rules"
+msgstr "Kārtulas"
+
+msgid "Open ports"
+msgstr "Atvērtie porti"
+
+msgid "Log"
+msgstr "Žurnāls"
+
+msgid "Your computer is protected"
+msgstr "Jūsu dators ir aizsargāts"
+
+msgid "Protection is off"
+msgstr "Aizsardzība ir izslēgta"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Visi ienākošie savienojumi ir atļauti. Ieslēdziet aizsardzību, lai tos bloķētu."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables šeit nav pieejams; kārtulas tiek saglabātas un lietotas FavorOS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Kārtulas ir aktīvas kodolā. Profils: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Kārtulas ir saglabātas, bet vēl nav aktīvas. Nospiediet Lietot."
+
+msgid "Packets allowed"
+msgstr "Atļautās paketes"
+
+msgid "Packets blocked"
+msgstr "Bloķētās paketes"
+
+msgid "Listening ports"
+msgstr "Klausīšanās porti"
+
+msgid "Network profile"
+msgstr "Tīkla profils"
+
+msgid "Protection"
+msgstr "Aizsardzība"
+
+msgid "Answer ping"
+msgstr "Atbildēt uz ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "Citi datori var pārbaudīt, vai šis ir tiešsaistē."
+
+msgid "Local network discovery"
+msgstr "Lokālā tīkla noteikšana"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, printeri un failu koplietošana mājas tīklā."
+
+msgid "Stealth mode"
+msgstr "Slēptais režīms"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Klusām atmest nevēlamās paketes, nevis tās noraidīt."
+
+msgid "SYN flood protection"
+msgstr "Aizsardzība pret SYN plūdiem"
+
+msgid "Limit the rate of new connections."
+msgstr "Ierobežot jaunu savienojumu biežumu."
+
+msgid "Log blocked packets"
+msgstr "Reģistrēt bloķētās paketes"
+
+msgid "Shown on the Log page."
+msgstr "Redzams lapā Žurnāls."
+
+msgid "Block outgoing by default"
+msgstr "Pēc noklusējuma bloķēt izejošos"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Savienoties uz āru var tikai kārtulās atļautās programmas. Pieredzējušiem lietotājiem."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Kārtulas tiek pārbaudītas no augšas uz leju; viss, kas nav atļauts, tiek bloķēts."
+
+msgid "Cancel"
+msgstr "Atcelt"
+
+msgid "Add rule"
+msgstr "Pievienot kārtulu"
+
+msgid "New rule"
+msgstr "Jauna kārtula"
+
+msgid "Name"
+msgstr "Nosaukums"
+
+msgid "For example, Game server"
+msgstr "Piemēram, Spēļu serveris"
+
+msgid "Port or range"
+msgstr "Ports vai diapazons"
+
+msgid "Source address"
+msgstr "Avota adrese"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any vai 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Ienākošie"
+
+msgid "Outgoing"
+msgstr "Izejošie"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Portam jābūt skaitlim 1–65535, diapazonam kā 6000-6010 vai sarakstam."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Avotam jābūt any, IP adresei vai tīklam kā 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "Ievadiet kārtulas nosaukumu."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP nav portu; atstājiet porta lauku tukšu."
+
+msgid "Add"
+msgstr "Pievienot"
+
+msgid "No rules yet."
+msgstr "Vēl nav kārtulu."
+
+msgid "port {}"
+msgstr "ports {}"
+
+msgid "from {}"
+msgstr "no {}"
+
+msgid "system"
+msgstr "sistēmas"
+
+msgid "Delete"
+msgstr "Dzēst"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Programmas šajā datorā, kas gaida tīkla savienojumus. Ports ir sasniedzams no ārpuses tikai tad, ja to atļauj kārtula."
+
+msgid "No programs are listening for connections."
+msgstr "Neviena programma neklausās savienojumus."
+
+msgid "Unknown program"
+msgstr "Nezināma programma"
+
+msgid "Allowed"
+msgstr "Atļauts"
+
+msgid "Recently blocked connections."
+msgstr "Nesen bloķētie savienojumi."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Bloķēto pakešu reģistrēšana ir izslēgta (Pārskats → Aizsardzība)."
+
+msgid "Nothing was blocked recently."
+msgstr "Pēdējā laikā nekas netika bloķēts."
+
+msgid "There are unsaved changes."
+msgstr "Ir nesaglabātas izmaiņas."
+
+msgid "Rules applied."
+msgstr "Kārtulas lietotas."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Kārtulas saglabātas. Tās tiks lietotas, kad startēs FavorOS (pašlaik nav atļaujas tās mainīt)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Neizdevās lietot kārtulas: {}"
+
+msgid "Firewall turned off."
+msgstr "Ugunsmūris ir izslēgts."
+
+msgid "Revert"
+msgstr "Atgriezt"
+
+msgid "Applying…"
+msgstr "Lieto…"
+
+msgid "Apply"
+msgstr "Lietot"

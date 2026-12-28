@@ -1,0 +1,1378 @@
+conhost: control sequences in the output of programs (ENABLE_VIRTUAL_TERMINAL_PROCESSING), as in the
+console of Windows 10 and later: colors, styles, cursor, erasing, scrolling regions, the alternate
+screen, line drawing, title, answers. Wide characters and surrogate pairs take two cells.
+In a Linux terminal only relative movements are used until a program clears the screen.
+
+--- a/dlls/kernel32/tests/console.c
++++ b/dlls/kernel32/tests/console.c
+@@ -6037,6 +6037,93 @@ static void test_FreeConsoleStd(void)
+     }
+ }
+ 
++static void check_vt_( int line, HANDLE sb, const WCHAR *text, short x, short y, const WCHAR *row, WORD attr )
++{
++    CONSOLE_SCREEN_BUFFER_INFO info;
++    WCHAR buf[41];
++    COORD c = { 0, y };
++    WORD got;
++    DWORD n;
++    BOOL ret;
++
++    ret = WriteConsoleW( sb, text, wcslen( text ), &n, NULL );
++    ok_(__FILE__, line)( ret && n == wcslen( text ), "WriteConsoleW failed: %lu\n", GetLastError() );
++    ret = GetConsoleScreenBufferInfo( sb, &info );
++    ok_(__FILE__, line)( ret, "GetConsoleScreenBufferInfo failed: %lu\n", GetLastError() );
++    ok_(__FILE__, line)( info.dwCursorPosition.X == x && info.dwCursorPosition.Y == y, "cursor at %d,%d\n",
++                         info.dwCursorPosition.X, info.dwCursorPosition.Y );
++    memset( buf, 0, sizeof(buf) );
++    ReadConsoleOutputCharacterW( sb, buf, wcslen( row ), c, &n );
++    ok_(__FILE__, line)( !wcscmp( buf, row ), "row is %s\n", wine_dbgstr_w( buf ) );
++    got = 0;
++    ReadConsoleOutputAttribute( sb, &got, 1, c, &n );
++    ok_(__FILE__, line)( got == attr, "attribute is %#x\n", got );
++}
++#define check_vt( text, x, y, row, attr ) check_vt_( __LINE__, sb, text, x, y, row, attr )
++
++static void test_control_sequences(void)
++{
++    static const COORD origin;
++    CONSOLE_SCREEN_BUFFER_INFO info;
++    CONSOLE_CURSOR_INFO cursor;
++    HANDLE sb;
++    DWORD n;
++    WORD def;
++    BOOL ret;
++
++    sb = CreateConsoleScreenBuffer( GENERIC_READ | GENERIC_WRITE, 0, NULL, CONSOLE_TEXTMODE_BUFFER, NULL );
++    ok( sb != INVALID_HANDLE_VALUE, "CreateConsoleScreenBuffer failed: %lu\n", GetLastError() );
++    GetConsoleScreenBufferInfo( sb, &info );
++    def = info.wAttributes;
++    SetConsoleCursorPosition( sb, origin );
++
++    ret = SetConsoleMode( sb, ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING );
++    if (!ret)
++    {
++        win_skip( "control sequences are not supported\n" );
++        CloseHandle( sb );
++        return;
++    }
++
++    /* text, then the cursor, its row and the attribute of the first cell of the row */
++    check_vt( L"\x1b[H\x1b[2J", 0, 0, L"   ", def );
++    check_vt( L"\x1b[32mab\x1b[mc", 3, 0, L"abc ", (def & 0xf0) | 2 );
++    check_vt( L"\r\x1b[1;31mx\x1b[0m", 1, 0, L"xbc ", 0xc );
++    check_vt( L"\r\x1b[44;93my\x1b[0m", 1, 0, L"ybc ", 0x1e );
++    check_vt( L"\r\x1b[4mz\x1b[24m", 1, 0, L"zbc ", 0x8000 | def );
++    check_vt( L"\r\x1b[7mz\x1b[27m", 1, 0, L"zbc ", 0x4000 | def );
++    check_vt( L"\x1b[2;3Hde", 4, 1, L"  de ", def );
++    check_vt( L"\x1b[3Dq", 2, 1, L" qde ", def );
++    check_vt( L"\x1b[2P\x1b[1Gw", 1, 1, L"wq   ", def );
++    check_vt( L"\x1b[2@", 1, 1, L"w  q ", def );
++    check_vt( L"\x1b[K", 1, 1, L"w    ", def );
++    check_vt( L"\x1b[1;1H\x1b[X", 0, 0, L" bc", def );
++    /* a sequence in two writes, title and unknown strings are not shown */
++    check_vt( L"\x1b[", 0, 0, L" bc", def );
++    check_vt( L"3Gn", 3, 0, L" bn", def );
++    check_vt( L"\x1b]8;;http://winehq.org\x1b\\link\x1b]8;;\a", 7, 0, L" bnlink ", def );
++    check_vt( L"\x1bPskip\x1b\\!", 8, 0, L" bnlink! ", def );
++    /* insert and delete lines, scrolling region */
++    check_vt( L"\x1b[H\x1b[2J1\r\n2\r\n3\r\n4\x1b[2;1H\x1b[L", 0, 1, L"  ", def );
++    check_vt( L"\x1b[M\x1b[M", 0, 1, L"3 ", def );
++    check_vt( L"\x1b[H\x1b[2J1\r\n2\r\n3\r\n4\x1b[1;3r\x1b[3;1H\n", 0, 2, L"  ", def );
++    check_vt( L"\x1b[2;1H", 0, 1, L"3 ", def );
++    check_vt( L"\x1b[r\x1b[4;1H", 0, 3, L"4 ", def );
++    /* line drawing, save and restore of the cursor */
++    check_vt( L"\x1b" L"7\x1b[H\x1b(0lqk\x1b(B\x1b" L"8", 0, 3, L"4 ", def );
++    check_vt( L"\x1b[1;4H", 3, 0, L"\x250c\x2500\x2510", def );
++    /* the other screen */
++    check_vt( L"\x1b[?1049h\x1b[Hfull", 4, 0, L"full", def );
++    check_vt( L"\x1b[?1049l", 3, 0, L"\x250c\x2500\x2510 ", def );
++
++    GetConsoleCursorInfo( sb, &cursor );
++    ok( cursor.bVisible, "cursor is hidden\n" );
++    WriteConsoleW( sb, L"\x1b[?25l", 6, &n, NULL );
++    GetConsoleCursorInfo( sb, &cursor );
++    ok( !cursor.bVisible, "cursor is visible\n" );
++    CloseHandle( sb );
++}
++
+ START_TEST(console)
+ {
+     HANDLE hConIn, hConOut, revert_output = NULL, unbound_output;
+@@ -6315,6 +6402,7 @@ START_TEST(console)
+     test_WriteConsoleOutput(hConOut);
+     test_FillConsoleOutputCharacterA(hConOut);
+     test_FillConsoleOutputCharacterW(hConOut);
++    test_control_sequences();
+     test_FillConsoleOutputAttribute(hConOut);
+     test_ReadConsoleOutputCharacterA(hConOut);
+     test_ReadConsoleOutputCharacterW(hConOut);
+--- a/programs/conhost/conhost.c
++++ b/programs/conhost/conhost.c
+@@ -30,7 +30,7 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(console);
+ 
+-static const char_info_t empty_char_info = { ' ', 0x0007 };  /* white on black space */
++static const struct cell empty_char_info = { ' ', 0x0007 };  /* white on black space */
+ 
+ static CRITICAL_SECTION console_section;
+ static CRITICAL_SECTION_DEBUG critsect_debug =
+@@ -71,6 +71,7 @@ static void destroy_screen_buffer( struct screen_buffer *screen_buffer )
+     wine_rb_remove( &screen_buffer_map, &screen_buffer->entry );
+     free( screen_buffer->font.face_name );
+     free( screen_buffer->data );
++    free( screen_buffer->vt.main_data );
+     free( screen_buffer );
+ }
+ 
+@@ -124,6 +125,8 @@ static struct screen_buffer *create_screen_buffer( struct console *console, int
+         screen_buffer->font.pitch_family = FIXED_PITCH | FF_DONTCARE;
+     }
+ 
++    screen_buffer->default_attr = screen_buffer->attr;
++
+     if (wine_rb_put( &screen_buffer_map, LongToPtr(id), &screen_buffer->entry ))
+     {
+         free( screen_buffer );
+@@ -143,7 +146,7 @@ static struct screen_buffer *create_screen_buffer( struct console *console, int
+     /* and copy it to all other rows */
+     for (i = 1; i < screen_buffer->height; i++)
+         memcpy( &screen_buffer->data[i * screen_buffer->width], screen_buffer->data,
+-                screen_buffer->width * sizeof(char_info_t) );
++                screen_buffer->width * sizeof(struct cell) );
+ 
+     return screen_buffer;
+ }
+@@ -210,6 +213,31 @@ static void set_tty_cursor( struct console *console, unsigned int x, unsigned in
+ 
+     if (console->tty_cursor_x == x && console->tty_cursor_y == y) return;
+ 
++    if (console->is_unix && y != console->tty_cursor_y)
++    {
++        /* Where our screen begins on the terminal is not known: only relative movements are right.
++         * update_output() starts from the corner when the screen is cleared. */
++        if (y < console->tty_cursor_y)
++        {
++            hide_tty_cursor( console );
++            sprintf( buf, "\x1b[%uA", console->tty_cursor_y - y );
++            tty_write( console, buf, strlen(buf) );
++            if (console->tty_cursor_x >= console->active->width) console->tty_cursor_x = console->active->width - 1;
++        }
++        else
++        {
++            if (y > console->tty_cursor_y + 1) hide_tty_cursor( console );
++            while (console->tty_cursor_y < y)
++            {
++                tty_write( console, "\r\n", 2 );
++                console->tty_cursor_y++;
++            }
++            console->tty_cursor_x = 0;
++        }
++        console->tty_cursor_y = y;
++        if (console->tty_cursor_x == x) return;
++    }
++
+     if (!x && y == console->tty_cursor_y + 1) strcpy( buf, "\r\n" );
+     else if (!x && y == console->tty_cursor_y) strcpy( buf, "\r" );
+     else if (y == console->tty_cursor_y)
+@@ -299,6 +327,68 @@ static void set_tty_attr( struct console *console, unsigned int attr )
+     console->tty_attr = attr;
+ }
+ 
++/* Color table of terminals: 16 of the palette, a cube of 6x6x6, 24 grays */
++COLORREF vt_color( const unsigned int *color_map, unsigned int color )
++{
++    static const BYTE ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
++    static const BYTE level[6] = { 0, 95, 135, 175, 215, 255 };
++    unsigned int i = color & 0xff;
++
++    if (color & VT_COLOR_RGB) return color & 0xffffff;
++    if (i < 16) return color_map[ansi[i & 7] | (i & 8)];
++    if (i >= 232) return RGB( 8 + (i - 232) * 10, 8 + (i - 232) * 10, 8 + (i - 232) * 10 );
++    i -= 16;
++    return RGB( level[i / 36], level[i / 6 % 6], level[i % 6] );
++}
++
++static void append_tty_color( char *buf, unsigned int base, unsigned int color )
++{
++    if (color & VT_COLOR_RGB)
++        sprintf( buf + strlen(buf), ";%u;2;%u;%u;%u", base, GetRValue(color), GetGValue(color), GetBValue(color) );
++    else
++        sprintf( buf + strlen(buf), ";%u;5;%u", base, color & 0xff );
++}
++
++static unsigned int attr_to_ansi( unsigned int attr )
++{
++    return ((attr & FOREGROUND_BLUE) ? 4 : 0) + ((attr & FOREGROUND_GREEN) ? 2 : 0) +
++           ((attr & FOREGROUND_RED) ? 1 : 0) + ((attr & FOREGROUND_INTENSITY) ? 60 : 0);
++}
++
++/* Look of the next characters, with what control sequences have set */
++static void set_tty_look( struct console *console, const struct cell *cell )
++{
++    static const char styles[] = "12345789";
++    unsigned int i, attr = cell->attr & 0xff;
++    char buf[96];
++
++    if (!cell->style && !cell->fg && !cell->bg)
++    {
++        if (console->tty_look.style || console->tty_look.fg || console->tty_look.bg)
++        {
++            tty_write( console, "\x1b[m", 3 );
++            console->tty_attr = 7;
++        }
++        memset( &console->tty_look, 0, sizeof(console->tty_look) );
++        set_tty_attr( console, cell->attr );
++        return;
++    }
++    if (cell->style == console->tty_look.style && cell->fg == console->tty_look.fg &&
++        cell->bg == console->tty_look.bg && attr == (console->tty_attr & 0xff)) return;
++
++    strcpy( buf, "\x1b[0" );
++    for (i = 0; i < 8; i++)
++        if (cell->style & (1 << i)) sprintf( buf + strlen(buf), ";%c", styles[i] );
++    if (cell->fg) append_tty_color( buf, 38, cell->fg );
++    else if ((attr & 0x0f) != 7) sprintf( buf + strlen(buf), ";%u", 30 + attr_to_ansi( attr & 0x0f ));
++    if (cell->bg) append_tty_color( buf, 48, cell->bg );
++    else if (attr & 0xf0) sprintf( buf + strlen(buf), ";%u", 40 + attr_to_ansi( attr >> 4 ));
++    strcat( buf, "m" );
++    tty_write( console, buf, strlen(buf) );
++    console->tty_look = *cell;
++    console->tty_attr = attr;
++}
++
+ static void tty_sync( struct console *console )
+ {
+     if (!console->tty_output) return;
+@@ -357,10 +447,10 @@ static void scroll_to_cursor( struct screen_buffer *screen_buffer )
+ 
+ static void update_output( struct screen_buffer *screen_buffer, RECT *rect )
+ {
+-    int x, y, size, trailing_spaces;
+-    char_info_t *ch;
+-    char buf[8];
+-    WCHAR wch;
++    int x, y, size, width, trailing_spaces;
++    struct cell *ch;
++    char buf[16];
++    WCHAR wch[2];
+     const unsigned int mask = (1u << '\0') | (1u << '\b') | (1u << '\t') | (1u << '\n') | (1u << '\a') | (1u << '\r');
+ 
+     if (!is_active( screen_buffer ) || rect->top > rect->bottom || rect->right < rect->left)
+@@ -377,19 +467,38 @@ static void update_output( struct screen_buffer *screen_buffer, RECT *rect )
+ 
+     hide_tty_cursor( screen_buffer->console );
+ 
++    if (screen_buffer->console->is_unix && !rect->left && !rect->top &&
++        rect->right == screen_buffer->width - 1 && rect->bottom == screen_buffer->height - 1)
++    {
++        /* All is cleared: from here on both screens begin at the same place. */
++        ch = screen_buffer->data;
++        for (x = 0; x < screen_buffer->width * screen_buffer->height; x++)
++            if (ch[x].ch != ' ' || !same_look( &ch[x], &empty_char_info )) break;
++        if (x == screen_buffer->width * screen_buffer->height)
++        {
++            set_tty_look( screen_buffer->console, &empty_char_info );
++            tty_write( screen_buffer->console, "\x1b[H\x1b[2J", 7 );
++            screen_buffer->console->tty_cursor_x = screen_buffer->console->tty_cursor_y = 0;
++            empty_update_rect( screen_buffer, rect );
++            return;
++        }
++    }
++
+     for (y = rect->top; y <= rect->bottom; y++)
+     {
+         for (trailing_spaces = 0; trailing_spaces < screen_buffer->width; trailing_spaces++)
+         {
+             ch = &screen_buffer->data[(y + 1) * screen_buffer->width - trailing_spaces - 1];
+-            if (ch->ch != ' ' || ch->attr != 7) break;
++            if (ch->ch != ' ' || !same_look( ch, &empty_char_info )) break;
+         }
+         if (trailing_spaces < 4) trailing_spaces = 0;
+ 
+         for (x = rect->left; x <= rect->right; x++)
+         {
+             ch = &screen_buffer->data[y * screen_buffer->width + x];
+-            set_tty_attr( screen_buffer->console, ch->attr );
++            /* second half of a wide character or of a surrogate pair */
++            if (x > rect->left && (ch->attr & COMMON_LVB_TRAILING_BYTE)) continue;
++            set_tty_look( screen_buffer->console, ch );
+             set_tty_cursor( screen_buffer->console, x, y );
+ 
+             if (x + trailing_spaces >= screen_buffer->width)
+@@ -397,13 +506,18 @@ static void update_output( struct screen_buffer *screen_buffer, RECT *rect )
+                 tty_write( screen_buffer->console, "\x1b[K", 3 );
+                 break;
+             }
+-            wch = ch->ch;
+-            if (screen_buffer->console->is_unix && wch < L' ' && mask & (1u << wch))
+-                wch = L'?';
++            wch[0] = ch->ch;
++            size = 1;
++            if (screen_buffer->console->is_unix && wch[0] < L' ' && mask & (1u << wch[0]))
++                wch[0] = L'?';
++            if (IS_HIGH_SURROGATE( wch[0] ) && x + 1 < screen_buffer->width && IS_LOW_SURROGATE( ch[1].ch ))
++                wch[size++] = ch[1].ch;
++            width = size == 2 || (ch->attr & COMMON_LVB_LEADING_BYTE) ? 2 : 1;
+             size = WideCharToMultiByte( get_tty_cp( screen_buffer->console ), 0,
+-                                        &wch, 1, buf, sizeof(buf), NULL, NULL );
++                                        wch, size, buf, sizeof(buf), NULL, NULL );
+             tty_write( screen_buffer->console, buf, size );
+-            screen_buffer->console->tty_cursor_x++;
++            screen_buffer->console->tty_cursor_x += width;
++            x += width - 1;
+         }
+     }
+ 
+@@ -437,6 +551,8 @@ static void new_line( struct screen_buffer *screen_buffer, RECT *update_rect )
+ 
+ static void write_char( struct screen_buffer *screen_buffer, WCHAR ch, RECT *update_rect, unsigned int *home_y )
+ {
++    struct cell *cell;
++
+     if (screen_buffer->cursor_x == screen_buffer->width)
+     {
+         screen_buffer->cursor_x = 0;
+@@ -452,8 +568,10 @@ static void write_char( struct screen_buffer *screen_buffer, WCHAR ch, RECT *upd
+         new_line( screen_buffer, update_rect );
+     }
+ 
+-    screen_buffer->data[screen_buffer->cursor_y * screen_buffer->width + screen_buffer->cursor_x].ch = ch;
+-    screen_buffer->data[screen_buffer->cursor_y * screen_buffer->width + screen_buffer->cursor_x].attr = screen_buffer->attr;
++    cell = &screen_buffer->data[screen_buffer->cursor_y * screen_buffer->width + screen_buffer->cursor_x];
++    *cell = screen_buffer->pen;
++    cell->ch = ch;
++    cell->attr = screen_buffer->attr;
+     update_rect->left   = min( update_rect->left,   screen_buffer->cursor_x );
+     update_rect->top    = min( update_rect->top,    screen_buffer->cursor_y );
+     update_rect->right  = max( update_rect->right,  screen_buffer->cursor_x );
+@@ -1942,7 +2060,7 @@ void notify_screen_buffer_size( struct screen_buffer *screen_buffer )
+ NTSTATUS change_screen_buffer_size( struct screen_buffer *screen_buffer, int new_width, int new_height )
+ {
+     int i, old_width, old_height, copy_width, copy_height;
+-    char_info_t *new_data;
++    struct cell *new_data;
+ 
+     if (!(new_data = malloc( new_width * new_height * sizeof(*new_data) ))) return STATUS_NO_MEMORY;
+ 
+@@ -1955,7 +2073,7 @@ NTSTATUS change_screen_buffer_size( struct screen_buffer *screen_buffer, int new
+     for (i = 0; i < copy_height; i++)
+     {
+         memcpy( &new_data[i * new_width], &screen_buffer->data[i * old_width],
+-                copy_width * sizeof(char_info_t) );
++                copy_width * sizeof(struct cell) );
+     }
+ 
+     /* clear the end of each row */
+@@ -1966,7 +2084,7 @@ NTSTATUS change_screen_buffer_size( struct screen_buffer *screen_buffer, int new
+         /* and blast it to the other rows */
+         for (i = 1; i < copy_height; i++)
+             memcpy( &new_data[i * new_width + old_width], &new_data[old_width],
+-                    (new_width - old_width) * sizeof(char_info_t) );
++                    (new_width - old_width) * sizeof(struct cell) );
+     }
+ 
+     /* clear remaining rows */
+@@ -1977,7 +2095,7 @@ NTSTATUS change_screen_buffer_size( struct screen_buffer *screen_buffer, int new
+         /* and blast it to the other rows */
+         for (i = old_height+1; i < new_height; i++)
+             memcpy( &new_data[i * new_width], &new_data[old_height * new_width],
+-                    new_width * sizeof(char_info_t) );
++                    new_width * sizeof(struct cell) );
+     }
+     free( screen_buffer->data );
+     screen_buffer->data   = new_data;
+@@ -2050,6 +2168,7 @@ static NTSTATUS set_output_info( struct screen_buffer *screen_buffer,
+     if (params->mask & SET_CONSOLE_OUTPUT_INFO_ATTR)
+     {
+         screen_buffer->attr = info->attr;
++        memset( &screen_buffer->pen, 0, sizeof(screen_buffer->pen) );
+     }
+     if (params->mask & SET_CONSOLE_OUTPUT_INFO_POPUP_ATTR)
+     {
+@@ -2121,6 +2240,621 @@ static void play_console_beep( struct console *console )
+     }
+ }
+ 
++static NTSTATUS set_console_title( struct console *console, const WCHAR *in_title, size_t size );
++
++/* ---- Control sequences in the output of programs, as in the console of Windows 10 and later ---- */
++
++enum vt_parser_state
++{
++    VT_GROUND,
++    VT_ESCAPE,
++    VT_ESCAPE_CHARSET,  /* ESC ( and the like: one more character */
++    VT_CSI,
++    VT_OSC,
++    VT_STRING,          /* DCS, SOS, PM, APC: skipped */
++    VT_STRING_ESCAPE,   /* ESC within a string, perhaps its end */
++};
++
++static BOOL is_wide_char( WCHAR ch )
++{
++    return ch >= 0x1100 && (ch <= 0x115f || (ch >= 0x2e80 && ch <= 0x303e) || (ch >= 0x3041 && ch <= 0xa4cf) ||
++                            (ch >= 0xa960 && ch <= 0xa97c) || (ch >= 0xac00 && ch <= 0xd7a3) ||
++                            (ch >= 0xf900 && ch <= 0xfaff) || (ch >= 0xfe30 && ch <= 0xfe6f) ||
++                            (ch >= 0xff01 && ch <= 0xff60) || (ch >= 0xffe0 && ch <= 0xffe6));
++}
++
++static unsigned int vt_window_height( const struct screen_buffer *screen_buffer )
++{
++    return screen_buffer->win.bottom - screen_buffer->win.top + 1;
++}
++
++/* First and last row of the scrolling region in the buffer */
++static void vt_region( const struct screen_buffer *screen_buffer, unsigned int *top, unsigned int *bottom )
++{
++    unsigned int height = vt_window_height( screen_buffer );
++
++    *top = screen_buffer->win.top;
++    *bottom = screen_buffer->win.bottom;
++    if (screen_buffer->vt.bottom > screen_buffer->vt.top && screen_buffer->vt.bottom < height)
++    {
++        *top += screen_buffer->vt.top;
++        *bottom = screen_buffer->win.top + screen_buffer->vt.bottom;
++    }
++    else if (screen_buffer->vt.top < height) *top += screen_buffer->vt.top;
++}
++
++static void vt_erase( struct screen_buffer *screen_buffer, unsigned int x, unsigned int y, unsigned int count, RECT *rect )
++{
++    struct cell blank = screen_buffer->pen;
++    unsigned int i;
++
++    if (!count) return;
++    blank.ch = ' ';
++    blank.attr = screen_buffer->attr & 0xff;
++    blank.style &= ~(VT_UNDERLINE | VT_STRIKEOUT | VT_REVERSE | VT_BLINK | VT_BOLD | VT_DIM | VT_ITALIC | VT_HIDDEN);
++    blank.fg = 0;
++    /* a blank has only a background */
++    blank.attr = (blank.attr & 0xf0) | (screen_buffer->default_attr & 0x0f);
++    for (i = 0; i < count; i++) screen_buffer->data[y * screen_buffer->width + x + i] = blank;
++    rect->top    = min( rect->top, y );
++    rect->bottom = max( rect->bottom, y );
++    rect->left   = min( rect->left, x );
++    rect->right  = max( rect->right, x + count - 1 );
++}
++
++/* Moves the rows top..bottom by count rows, up when positive */
++static void vt_scroll( struct screen_buffer *screen_buffer, unsigned int top, unsigned int bottom, int count, RECT *rect )
++{
++    unsigned int width = screen_buffer->width, rows = bottom - top + 1, n, i;
++
++    if (top > bottom || !count) return;
++    n = min( abs( count ), rows );
++    if (count > 0)
++    {
++        memmove( &screen_buffer->data[top * width], &screen_buffer->data[(top + n) * width],
++                 (rows - n) * width * sizeof(struct cell) );
++        for (i = 0; i < n; i++) vt_erase( screen_buffer, 0, bottom - i, width, rect );
++    }
++    else
++    {
++        memmove( &screen_buffer->data[(top + n) * width], &screen_buffer->data[top * width],
++                 (rows - n) * width * sizeof(struct cell) );
++        for (i = 0; i < n; i++) vt_erase( screen_buffer, 0, top + i, width, rect );
++    }
++    rect->left   = 0;
++    rect->right  = width - 1;
++    rect->top    = min( rect->top, top );
++    rect->bottom = max( rect->bottom, bottom );
++}
++
++/* A line feed at the end of a scrolling region or on the alternate screen; FALSE: an ordinary one */
++static BOOL vt_line_feed( struct screen_buffer *screen_buffer, RECT *rect )
++{
++    unsigned int top, bottom;
++
++    if (!screen_buffer->vt.top && !screen_buffer->vt.bottom && !screen_buffer->vt.main_data) return FALSE;
++    vt_region( screen_buffer, &top, &bottom );
++    if (screen_buffer->cursor_y == bottom) vt_scroll( screen_buffer, top, bottom, 1, rect );
++    else if (screen_buffer->cursor_y < screen_buffer->win.bottom) screen_buffer->cursor_y++;
++    return TRUE;
++}
++
++static void vt_set_cursor( struct screen_buffer *screen_buffer, int x, int y )
++{
++    screen_buffer->cursor_x = max( 0, min( x, (int)screen_buffer->width - 1 ));
++    screen_buffer->cursor_y = max( screen_buffer->win.top, min( y, screen_buffer->win.bottom ));
++}
++
++/* The answer of the terminal to a program */
++static void vt_answer( struct console *console, const char *answer )
++{
++    INPUT_RECORD records[2];
++
++    for (; *answer; answer++)
++    {
++        set_key_input_record( &records[0], *answer, 0, TRUE, 0 );
++        set_key_input_record( &records[1], *answer, 0, FALSE, 0 );
++        write_console_input( console, records, 2, !answer[1] );
++    }
++}
++
++static void vt_save_cursor( struct screen_buffer *screen_buffer )
++{
++    struct vt_cursor *saved = &screen_buffer->vt.saved;
++
++    saved->x = screen_buffer->cursor_x;
++    saved->y = max( screen_buffer->cursor_y, screen_buffer->win.top ) - screen_buffer->win.top;
++    saved->pen = screen_buffer->pen;
++    saved->pen.attr = screen_buffer->attr;
++    saved->pen.ch = 1; /* something is saved */
++    saved->graphics = screen_buffer->vt.graphics;
++}
++
++static void vt_restore_cursor( struct screen_buffer *screen_buffer )
++{
++    const struct vt_cursor *saved = &screen_buffer->vt.saved;
++
++    vt_set_cursor( screen_buffer, saved->x, screen_buffer->win.top + saved->y );
++    if (!saved->pen.ch) return;
++    screen_buffer->pen = saved->pen;
++    screen_buffer->attr = saved->pen.attr;
++    screen_buffer->vt.graphics = saved->graphics;
++}
++
++/* The alternate screen of full screen programs: what was there before comes back after them */
++static void vt_alternate_screen( struct screen_buffer *screen_buffer, BOOL enable, RECT *rect )
++{
++    struct console *console = screen_buffer->console;
++    struct vt_state *vt = &screen_buffer->vt;
++    size_t size = screen_buffer->width * screen_buffer->height * sizeof(struct cell);
++    unsigned int y;
++
++    if (enable == !!vt->main_data) return;
++    update_output( screen_buffer, rect );
++    if (enable)
++    {
++        if (!(vt->main_data = malloc( size ))) return;
++        memcpy( vt->main_data, screen_buffer->data, size );
++        vt->main_width  = screen_buffer->width;
++        vt->main_height = screen_buffer->height;
++        vt->main_x      = screen_buffer->cursor_x;
++        vt->main_y      = screen_buffer->cursor_y;
++        if (console->is_unix && is_active( screen_buffer ))
++        {
++            vt->main_tty_x = console->tty_cursor_x;
++            vt->main_tty_y = console->tty_cursor_y;
++            tty_write( console, "\x1b[?1049h\x1b[H", 11 );
++            console->tty_cursor_x = console->tty_cursor_y = 0;
++        }
++        for (y = screen_buffer->win.top; y <= screen_buffer->win.bottom; y++)
++            vt_erase( screen_buffer, 0, y, screen_buffer->width, rect );
++    }
++    else
++    {
++        for (y = 0; y < min( vt->main_height, screen_buffer->height ); y++)
++            memcpy( &screen_buffer->data[y * screen_buffer->width], &vt->main_data[y * vt->main_width],
++                    min( vt->main_width, screen_buffer->width ) * sizeof(struct cell) );
++        free( vt->main_data );
++        vt->main_data = NULL;
++        screen_buffer->cursor_x = min( vt->main_x, screen_buffer->width - 1 );
++        screen_buffer->cursor_y = min( vt->main_y, screen_buffer->height - 1 );
++        if (console->is_unix && is_active( screen_buffer ))
++        {
++            /* the terminal has its own copy */
++            tty_write( console, "\x1b[?1049l", 8 );
++            console->tty_cursor_x = vt->main_tty_x;
++            console->tty_cursor_y = vt->main_tty_y;
++        }
++        else SetRect( rect, 0, screen_buffer->win.top, screen_buffer->width - 1, screen_buffer->win.bottom );
++    }
++    vt->top = vt->bottom = 0;
++}
++
++static unsigned int vt_param( const struct vt_state *vt, unsigned int i, unsigned int def )
++{
++    return i < vt->count && vt->params[i] ? vt->params[i] : def;
++}
++
++/* Nearest of the 16 colors, for programs that read attributes */
++static unsigned int nearest_color( const struct screen_buffer *screen_buffer, unsigned int color )
++{
++    COLORREF rgb = vt_color( screen_buffer->color_map, color );
++    unsigned int i, best = 0, distance, min_distance = ~0u;
++
++    for (i = 0; i < 16; i++)
++    {
++        int r = GetRValue(rgb) - GetRValue(screen_buffer->color_map[i]);
++        int g = GetGValue(rgb) - GetGValue(screen_buffer->color_map[i]);
++        int b = GetBValue(rgb) - GetBValue(screen_buffer->color_map[i]);
++        distance = r * r + g * g + b * b;
++        if (distance < min_distance) { min_distance = distance; best = i; }
++    }
++    return best;
++}
++
++/* SGR: colors and styles */
++static void vt_set_look( struct screen_buffer *screen_buffer )
++{
++    static const BYTE to_attr[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
++    struct vt_state *vt = &screen_buffer->vt;
++    struct cell *pen = &screen_buffer->pen;
++    unsigned int i, n, color, attr;
++
++    if (!vt->count) vt->params[vt->count++] = 0;
++    for (i = 0; i < vt->count; i++)
++    {
++        n = vt->params[i];
++        if (vt->sub & (1u << i)) continue; /* detail of the one before */
++        attr = screen_buffer->attr;
++        switch (n)
++        {
++        case 0:
++            memset( pen, 0, sizeof(*pen) );
++            attr = screen_buffer->default_attr;
++            break;
++        case 1: case 2: case 3: case 5: case 7: case 8: case 9:
++            pen->style |= n < 6 ? 1 << (n - 1) : 1 << (n - 2);
++            break;
++        case 4:
++            if (i + 1 < vt->count && (vt->sub & (1u << (i + 1))) && !vt->params[i + 1]) pen->style &= ~VT_UNDERLINE;
++            else pen->style |= VT_UNDERLINE;
++            break;
++        case 21: pen->style |= VT_UNDERLINE; break;
++        case 22: pen->style &= ~(VT_BOLD | VT_DIM); break;
++        case 23: pen->style &= ~VT_ITALIC; break;
++        case 24: pen->style &= ~VT_UNDERLINE; break;
++        case 25: pen->style &= ~VT_BLINK; break;
++        case 27: pen->style &= ~VT_REVERSE; break;
++        case 28: pen->style &= ~VT_HIDDEN; break;
++        case 29: pen->style &= ~VT_STRIKEOUT; break;
++        case 39: pen->fg = 0; attr = (attr & 0xf0) | (screen_buffer->default_attr & 0x0f); break;
++        case 49: pen->bg = 0; attr = (attr & 0x0f) | (screen_buffer->default_attr & 0xf0); break;
++        case 38: case 48: case 58:
++            color = 0;
++            if (i + 2 < vt->count && vt->params[i + 1] == 5)
++            {
++                color = VT_COLOR_INDEX | (vt->params[i + 2] & 0xff);
++                i += 2;
++            }
++            else if (i + 4 < vt->count && vt->params[i + 1] == 2)
++            {
++                /* 38:2::r:g:b has a color space in between */
++                if (i + 5 < vt->count && (vt->sub & (1u << (i + 5)))) i++;
++                color = VT_COLOR_RGB | RGB( min( vt->params[i + 2], 255 ), min( vt->params[i + 3], 255 ),
++                                            min( vt->params[i + 4], 255 ));
++                i += 4;
++            }
++            if (!color || n == 58) break;
++            if ((color & VT_COLOR_INDEX) && (color & 0xff) < 16)
++            {
++                attr = n == 38 ? (attr & 0xf0) | to_attr[color & 7] | (color & 8)
++                               : (attr & 0x0f) | (to_attr[color & 7] | (color & 8)) << 4;
++                color = 0;
++            }
++            else if (n == 38) attr = (attr & 0xf0) | nearest_color( screen_buffer, color );
++            else attr = (attr & 0x0f) | nearest_color( screen_buffer, color ) << 4;
++            if (n == 38) pen->fg = color; else pen->bg = color;
++            break;
++        default:
++            if (n >= 30 && n <= 37) { pen->fg = 0; attr = (attr & 0xf0) | to_attr[n - 30]; }
++            else if (n >= 90 && n <= 97) { pen->fg = 0; attr = (attr & 0xf0) | to_attr[n - 90] | 0x08; }
++            else if (n >= 40 && n <= 47) { pen->bg = 0; attr = (attr & 0x0f) | to_attr[n - 40] << 4; }
++            else if (n >= 100 && n <= 107) { pen->bg = 0; attr = (attr & 0x0f) | (to_attr[n - 100] | 0x08) << 4; }
++            break;
++        }
++        screen_buffer->attr = attr & 0xff;
++    }
++}
++
++static void vt_mode( struct screen_buffer *screen_buffer, unsigned int mode, BOOL set, RECT *rect )
++{
++    switch (mode)
++    {
++    case 7:
++        screen_buffer->vt.no_wrap = !set;
++        break;
++    case 25:
++        screen_buffer->cursor_visible = set;
++        break;
++    case 47:
++    case 1047:
++        vt_alternate_screen( screen_buffer, set, rect );
++        break;
++    case 1048:
++        if (set) vt_save_cursor( screen_buffer );
++        else vt_restore_cursor( screen_buffer );
++        break;
++    case 1049:
++        if (set) vt_save_cursor( screen_buffer );
++        vt_alternate_screen( screen_buffer, set, rect );
++        if (!set) vt_restore_cursor( screen_buffer );
++        break;
++    default:
++        TRACE( "mode %u %d\n", mode, set );
++        break;
++    }
++}
++
++static void vt_csi( struct screen_buffer *screen_buffer, WCHAR ch, RECT *rect )
++{
++    struct vt_state *vt = &screen_buffer->vt;
++    unsigned int width = screen_buffer->width, x = get_bounded_cursor_x( screen_buffer ), y = screen_buffer->cursor_y;
++    unsigned int n = vt_param( vt, 0, 1 ), top, bottom, i;
++    struct cell *row = &screen_buffer->data[y * width];
++    char buf[32];
++
++    vt_region( screen_buffer, &top, &bottom );
++
++    if (vt->prefix == '?')
++    {
++        if (ch == 'h' || ch == 'l')
++            for (i = 0; i < vt->count; i++) vt_mode( screen_buffer, vt->params[i], ch == 'h', rect );
++        else if (ch == 'J' || ch == 'K') vt->prefix = 0;
++        if (vt->prefix) return;
++    }
++    if (vt->prefix)
++    {
++        if (vt->prefix == '!' && ch == 'p') /* soft reset */
++        {
++            memset( &screen_buffer->pen, 0, sizeof(screen_buffer->pen) );
++            memset( &vt->saved, 0, sizeof(vt->saved) );
++            screen_buffer->attr = screen_buffer->default_attr;
++            screen_buffer->cursor_visible = TRUE;
++            vt->top = vt->bottom = vt->graphics = vt->no_wrap = 0;
++        }
++        return;
++    }
++
++    switch (ch)
++    {
++    case 'A': vt_set_cursor( screen_buffer, x, max( (int)(y - min( n, y )), y >= top ? (int)top : 0 )); break;
++    case 'B':
++    case 'e': vt_set_cursor( screen_buffer, x, min( y + min( n, 0xffff ), y <= bottom ? bottom : screen_buffer->win.bottom )); break;
++    case 'C':
++    case 'a': vt_set_cursor( screen_buffer, x + min( n, width ), y ); break;
++    case 'D': vt_set_cursor( screen_buffer, x - min( n, x ), y ); break;
++    case 'E': vt_set_cursor( screen_buffer, 0, y + min( n, 0xffff )); break;
++    case 'F': vt_set_cursor( screen_buffer, 0, y - min( n, y )); break;
++    case 'G':
++    case '`': vt_set_cursor( screen_buffer, min( n, width ) - 1, y ); break;
++    case 'd': vt_set_cursor( screen_buffer, x, screen_buffer->win.top + min( n, 0xffff ) - 1 ); break;
++    case 'H':
++    case 'f':
++        vt_set_cursor( screen_buffer, min( vt_param( vt, 1, 1 ), width ) - 1, screen_buffer->win.top + min( n, 0xffff ) - 1 );
++        break;
++    case 'I': vt_set_cursor( screen_buffer, (x / 8 + min( n, width )) * 8, y ); break;
++    case 'Z': vt_set_cursor( screen_buffer, ((int)(x + 7) / 8 - (int)min( n, width )) * 8, y ); break;
++    case 's': vt_save_cursor( screen_buffer ); break;
++    case 'u': vt_restore_cursor( screen_buffer ); break;
++    case 'm': vt_set_look( screen_buffer ); break;
++
++    case 'J':
++        n = vt_param( vt, 0, 0 );
++        if (n == 0)
++        {
++            vt_erase( screen_buffer, x, y, width - x, rect );
++            for (i = y + 1; i <= screen_buffer->win.bottom; i++) vt_erase( screen_buffer, 0, i, width, rect );
++        }
++        else if (n == 1)
++        {
++            for (i = screen_buffer->win.top; i < y; i++) vt_erase( screen_buffer, 0, i, width, rect );
++            vt_erase( screen_buffer, 0, y, x + 1, rect );
++        }
++        else if (n == 2)
++        {
++            for (i = screen_buffer->win.top; i <= screen_buffer->win.bottom; i++)
++                vt_erase( screen_buffer, 0, i, width, rect );
++            /* the terminal is cleared at once, before the next text */
++            if (screen_buffer->console->is_unix) update_output( screen_buffer, rect );
++        }
++        else if (n == 3 && screen_buffer->console->is_unix) tty_write( screen_buffer->console, "\x1b[3J", 4 );
++        break;
++    case 'K':
++        n = vt_param( vt, 0, 0 );
++        if (n == 0) vt_erase( screen_buffer, x, y, width - x, rect );
++        else if (n == 1) vt_erase( screen_buffer, 0, y, x + 1, rect );
++        else if (n == 2) vt_erase( screen_buffer, 0, y, width, rect );
++        break;
++    case 'X':
++        vt_erase( screen_buffer, x, y, min( n, width - x ), rect );
++        break;
++    case 'P':
++        n = min( n, width - x );
++        memmove( &row[x], &row[x + n], (width - x - n) * sizeof(*row) );
++        vt_erase( screen_buffer, width - n, y, n, rect );
++        rect->left = min( rect->left, x );
++        break;
++    case '@':
++        n = min( n, width - x );
++        memmove( &row[x + n], &row[x], (width - x - n) * sizeof(*row) );
++        vt_erase( screen_buffer, x, y, n, rect );
++        rect->right = width - 1;
++        break;
++    case 'L':
++        if (y >= top && y <= bottom) vt_scroll( screen_buffer, y, bottom, -(int)min( n, 0xffff ), rect );
++        break;
++    case 'M':
++        if (y >= top && y <= bottom) vt_scroll( screen_buffer, y, bottom, min( n, 0xffff ), rect );
++        break;
++    case 'S': vt_scroll( screen_buffer, top, bottom, min( n, 0xffff ), rect ); break;
++    case 'T': vt_scroll( screen_buffer, top, bottom, -(int)min( n, 0xffff ), rect ); break;
++    case 'b':
++        if (vt->last) for (i = 0; i < min( n, width * screen_buffer->height ); i++)
++            write_char( screen_buffer, vt->last, rect, NULL );
++        break;
++    case 'r':
++        top = min( n, vt_window_height( screen_buffer )) - 1;
++        bottom = min( vt_param( vt, 1, vt_window_height( screen_buffer )), vt_window_height( screen_buffer )) - 1;
++        if (top >= bottom) break;
++        vt->top = top;
++        vt->bottom = bottom;
++        if (!top && bottom == vt_window_height( screen_buffer ) - 1) vt->bottom = 0;
++        vt_set_cursor( screen_buffer, 0, screen_buffer->win.top );
++        break;
++    case 'n':
++        if (n == 5) vt_answer( screen_buffer->console, "\x1b[0n" );
++        else if (n == 6)
++        {
++            sprintf( buf, "\x1b[%u;%uR", (unsigned int)(y - min( y, screen_buffer->win.top ) + 1), x + 1 );
++            vt_answer( screen_buffer->console, buf );
++        }
++        break;
++    case 'c':
++        if (!vt_param( vt, 0, 0 )) vt_answer( screen_buffer->console, "\x1b[?1;0c" );
++        break;
++    default:
++        TRACE( "unsupported sequence %s\n", debugstr_wn( &ch, 1 ));
++        break;
++    }
++}
++
++static void vt_osc( struct screen_buffer *screen_buffer )
++{
++    struct vt_state *vt = &screen_buffer->vt;
++
++    /* 0 and 2: title. Links, colors, progress and marks have no place in the console. */
++    if (vt->string_len >= 2 && (vt->string[0] == '0' || vt->string[0] == '2') && vt->string[1] == ';')
++        set_console_title( screen_buffer->console, vt->string + 2, (vt->string_len - 2) * sizeof(WCHAR) );
++}
++
++static void vt_escape( struct screen_buffer *screen_buffer, WCHAR ch, RECT *rect )
++{
++    unsigned int top, bottom, i;
++
++    vt_region( screen_buffer, &top, &bottom );
++    switch (ch)
++    {
++    case '7': vt_save_cursor( screen_buffer ); break;
++    case '8': vt_restore_cursor( screen_buffer ); break;
++    case 'E':
++        screen_buffer->cursor_x = 0;
++        /* fall through */
++    case 'D':
++        if (screen_buffer->cursor_y == bottom)
++        {
++            if (vt_line_feed( screen_buffer, rect )) break;
++            if (++screen_buffer->cursor_y == screen_buffer->height) new_line( screen_buffer, rect );
++        }
++        else if (screen_buffer->cursor_y < screen_buffer->win.bottom) screen_buffer->cursor_y++;
++        break;
++    case 'M':
++        if (screen_buffer->cursor_y == top) vt_scroll( screen_buffer, top, bottom, -1, rect );
++        else if (screen_buffer->cursor_y > screen_buffer->win.top) screen_buffer->cursor_y--;
++        break;
++    case 'c':
++        vt_alternate_screen( screen_buffer, FALSE, rect );
++        memset( &screen_buffer->pen, 0, sizeof(screen_buffer->pen) );
++        memset( &screen_buffer->vt.saved, 0, sizeof(screen_buffer->vt.saved) );
++        screen_buffer->attr = screen_buffer->default_attr;
++        screen_buffer->cursor_visible = TRUE;
++        screen_buffer->vt.top = screen_buffer->vt.bottom = 0;
++        screen_buffer->vt.graphics = screen_buffer->vt.no_wrap = 0;
++        for (i = screen_buffer->win.top; i <= screen_buffer->win.bottom; i++)
++            vt_erase( screen_buffer, 0, i, screen_buffer->width, rect );
++        vt_set_cursor( screen_buffer, 0, screen_buffer->win.top );
++        break;
++    }
++}
++
++/* Takes a character of a control sequence; FALSE: an ordinary one, or a control character */
++static BOOL vt_output( struct screen_buffer *screen_buffer, WCHAR ch, RECT *rect )
++{
++    /* line drawing of DEC terminals, from '`' */
++    static const WCHAR graphics[] =
++        L"\x25c6\x2592\x2409\x240c\x240d\x240a\x00b0\x00b1\x2424\x240b\x2518\x2510\x250c\x2514\x253c\x23ba"
++        L"\x23bb\x2500\x23bc\x23bd\x251c\x2524\x2534\x252c\x2502\x2264\x2265\x03c0\x2260\x00a3\x00b7";
++    struct vt_state *vt = &screen_buffer->vt;
++
++    /* CAN and SUB end a sequence, ESC begins a new one */
++    if (vt->state != VT_GROUND && (ch == 0x18 || ch == 0x1a)) { vt->state = VT_GROUND; return TRUE; }
++
++    switch (vt->state)
++    {
++    case VT_GROUND:
++        if (ch == 0x1b) { vt->state = VT_ESCAPE; return TRUE; }
++        if (ch < ' ') return FALSE;
++        if (vt->graphics && ch >= '`' && ch <= '~') ch = graphics[ch - '`'];
++        vt->last = ch;
++        if (vt->no_wrap && screen_buffer->cursor_x >= screen_buffer->width) screen_buffer->cursor_x = screen_buffer->width - 1;
++        if (vt->top || vt->bottom || vt->main_data)
++        {
++            /* the wrapped line scrolls the region, not the buffer */
++            if (screen_buffer->cursor_x >= screen_buffer->width)
++            {
++                screen_buffer->cursor_x = 0;
++                vt_line_feed( screen_buffer, rect );
++            }
++        }
++        if (is_wide_char( ch ) && screen_buffer->width > 1)
++        {
++            struct cell *cell;
++
++            if (screen_buffer->cursor_x == screen_buffer->width - 1) write_char( screen_buffer, ' ', rect, NULL );
++            write_char( screen_buffer, ch, rect, NULL );
++            write_char( screen_buffer, ch, rect, NULL );
++            cell = &screen_buffer->data[screen_buffer->cursor_y * screen_buffer->width + screen_buffer->cursor_x - 2];
++            cell[0].attr |= COMMON_LVB_LEADING_BYTE;
++            cell[1].attr |= COMMON_LVB_TRAILING_BYTE;
++        }
++        else write_char( screen_buffer, ch, rect, NULL );
++        return TRUE;
++
++    case VT_ESCAPE:
++        vt->state = VT_GROUND;
++        switch (ch)
++        {
++        case 0x1b: vt->state = VT_ESCAPE; break;
++        case '[':
++            vt->state = VT_CSI;
++            vt->count = vt->sub = vt->prefix = 0;
++            memset( vt->params, 0, sizeof(vt->params) );
++            break;
++        case ']': vt->state = VT_OSC; vt->string_len = 0; break;
++        case 'P': case 'X': case '^': case '_': vt->state = VT_STRING; vt->string_len = 0; break;
++        case '(': case ')': case '*': case '+': case '#': case '%': case ' ':
++            vt->state = VT_ESCAPE_CHARSET;
++            vt->prefix = ch;
++            break;
++        default: vt_escape( screen_buffer, ch, rect ); break;
++        }
++        return TRUE;
++
++    case VT_ESCAPE_CHARSET:
++        if (vt->prefix == '(') vt->graphics = ch == '0';
++        vt->state = VT_GROUND;
++        return TRUE;
++
++    case VT_CSI:
++        if (ch == 0x1b) { vt->state = VT_ESCAPE; return TRUE; }
++        if (ch < ' ') return FALSE;
++        if (ch >= '0' && ch <= '9')
++        {
++            if (!vt->count) vt->count = 1;
++            if (vt->params[vt->count - 1] < 100000)
++                vt->params[vt->count - 1] = vt->params[vt->count - 1] * 10 + ch - '0';
++        }
++        else if (ch == ';' || ch == ':')
++        {
++            if (!vt->count) vt->count = 1;
++            if (vt->count < ARRAY_SIZE(vt->params))
++            {
++                if (ch == ':') vt->sub |= 1u << vt->count;
++                vt->count++;
++            }
++        }
++        else if (ch >= '@' && ch <= '~')
++        {
++            vt->state = VT_GROUND;
++            vt_csi( screen_buffer, ch, rect );
++        }
++        else if (ch < '@') vt->prefix = ch;
++        else vt->state = VT_GROUND;
++        return TRUE;
++
++    case VT_OSC:
++    case VT_STRING:
++        if (ch == 0x1b) { vt->prefix = vt->state; vt->state = VT_STRING_ESCAPE; }
++        else if (ch == '\a')
++        {
++            if (vt->state == VT_OSC) vt_osc( screen_buffer );
++            vt->state = VT_GROUND;
++        }
++        else if (vt->state == VT_OSC && vt->string_len < ARRAY_SIZE(vt->string)) vt->string[vt->string_len++] = ch;
++        return TRUE;
++
++    case VT_STRING_ESCAPE:
++        if (vt->prefix == VT_OSC && ch == '\\') vt_osc( screen_buffer );
++        vt->state = VT_GROUND;
++        if (ch != '\\')
++        {
++            vt->state = VT_ESCAPE;
++            return vt_output( screen_buffer, ch, rect );
++        }
++        return TRUE;
++    }
++    return FALSE;
++}
++
+ static NTSTATUS write_console( struct screen_buffer *screen_buffer, const WCHAR *buffer, size_t len )
+ {
+     RECT update_rect;
+@@ -2132,6 +2866,10 @@ static NTSTATUS write_console( struct screen_buffer *screen_buffer, const WCHAR
+ 
+     for (i = 0; i < len; i++)
+     {
++        if ((screen_buffer->mode & (ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) ==
++            (ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) &&
++            vt_output( screen_buffer, buffer[i], &update_rect )) continue;
++
+         if (screen_buffer->mode & ENABLE_PROCESSED_OUTPUT)
+         {
+             switch (buffer[i])
+@@ -2146,7 +2884,10 @@ static NTSTATUS write_console( struct screen_buffer *screen_buffer, const WCHAR
+                 while (j--) write_char( screen_buffer, ' ', &update_rect, NULL );
+                 continue;
+             case '\n':
+-                screen_buffer->cursor_x = 0;
++                if ((screen_buffer->mode & (ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN)) !=
++                    (ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN))
++                    screen_buffer->cursor_x = 0;
++                if (vt_line_feed( screen_buffer, &update_rect )) continue;
+                 if (++screen_buffer->cursor_y == screen_buffer->height)
+                     new_line( screen_buffer, &update_rect );
+                 else if (screen_buffer->mode & ENABLE_WRAP_AT_EOL_OUTPUT)
+@@ -2189,11 +2930,29 @@ static NTSTATUS write_console( struct screen_buffer *screen_buffer, const WCHAR
+     return STATUS_SUCCESS;
+ }
+ 
++/* Attributes of the console API for a cell that control sequences have styled */
++static unsigned short get_cell_attr( const struct cell *cell )
++{
++    unsigned short attr = cell->attr;
++
++    if (cell->style & VT_BOLD) attr |= FOREGROUND_INTENSITY;
++    if (cell->style & VT_REVERSE) attr |= COMMON_LVB_REVERSE_VIDEO;
++    if (cell->style & VT_UNDERLINE) attr |= COMMON_LVB_UNDERSCORE;
++    return attr;
++}
++
++static void set_cell_attr( struct cell *cell, unsigned short attr )
++{
++    cell->attr  = attr;
++    cell->style = 0;
++    cell->fg    = cell->bg = 0;
++}
++
+ static NTSTATUS write_output( struct screen_buffer *screen_buffer, const struct condrv_output_params *params,
+                               size_t in_size, size_t *out_size )
+ {
+     unsigned int i, entry_size, entry_cnt, x, y;
+-    char_info_t *dest;
++    struct cell *dest;
+     char *src;
+ 
+     enter_absolute_mode( screen_buffer->console );
+@@ -2232,10 +2991,11 @@ static NTSTATUS write_output( struct screen_buffer *screen_buffer, const struct
+             dest->ch = *(const WCHAR *)src;
+             break;
+         case CHAR_INFO_MODE_ATTR:
+-            dest->attr = *(const unsigned short *)src;
++            set_cell_attr( dest, *(const unsigned short *)src );
+             break;
+         case CHAR_INFO_MODE_TEXTATTR:
+-            *dest = *(const char_info_t *)src;
++            dest->ch = ((const char_info_t *)src)->ch;
++            set_cell_attr( dest, ((const char_info_t *)src)->attr );
+             break;
+         default:
+             return STATUS_INVALID_PARAMETER;
+@@ -2311,7 +3071,7 @@ static NTSTATUS read_output( struct screen_buffer *screen_buffer, const struct c
+     case CHAR_INFO_MODE_TEXT:
+         {
+             WCHAR *data;
+-            char_info_t *src;
++            struct cell *src;
+             if (x >= screen_buffer->width || y >= screen_buffer->height)
+             {
+                 *out_size = 0;
+@@ -2328,7 +3088,7 @@ static NTSTATUS read_output( struct screen_buffer *screen_buffer, const struct c
+     case CHAR_INFO_MODE_ATTR:
+         {
+             unsigned short *data;
+-            char_info_t *src;
++            struct cell *src;
+             if (x >= screen_buffer->width || y >= screen_buffer->height)
+             {
+                 *out_size = 0;
+@@ -2339,7 +3099,7 @@ static NTSTATUS read_output( struct screen_buffer *screen_buffer, const struct c
+                          *out_size / sizeof(*data) );
+             *out_size = count * sizeof(*data);
+             if (!(data = alloc_ioctl_buffer( *out_size ))) return STATUS_NO_MEMORY;
+-            for (i = 0; i < count; i++) data[i] = src[i].attr;
++            for (i = 0; i < count; i++) data[i] = get_cell_attr( &src[i] );
+         }
+         break;
+     case CHAR_INFO_MODE_TEXTATTR:
+@@ -2359,8 +3119,14 @@ static NTSTATUS read_output( struct screen_buffer *screen_buffer, const struct c
+             data = (char_info_t *)(region + 1);
+             for (i = 0; i < count; i++)
+             {
+-                memcpy( &data[i * width], &screen_buffer->data[(y + i) * screen_buffer->width + x],
+-                        width * sizeof(*data) );
++                const struct cell *src = &screen_buffer->data[(y + i) * screen_buffer->width + x];
++                unsigned int j;
++
++                for (j = 0; j < width; j++)
++                {
++                    data[i * width + j].ch   = src[j].ch;
++                    data[i * width + j].attr = get_cell_attr( &src[j] );
++                }
+             }
+         }
+         break;
+@@ -2373,7 +3139,7 @@ static NTSTATUS read_output( struct screen_buffer *screen_buffer, const struct c
+ 
+ static NTSTATUS fill_output( struct screen_buffer *screen_buffer, const struct condrv_fill_output_params *params )
+ {
+-    char_info_t *end, *dest;
++    struct cell *end, *dest;
+     DWORD i, count, *result;
+ 
+     TRACE( "(%u %u) mode %u\n", params->x, params->y, params->mode );
+@@ -2394,13 +3160,13 @@ static NTSTATUS fill_output( struct screen_buffer *screen_buffer, const struct c
+         for (i = 0; i < count; i++) dest[i].ch = params->ch;
+         break;
+     case CHAR_INFO_MODE_ATTR:
+-        for (i = 0; i < count; i++) dest[i].attr = params->attr;
++        for (i = 0; i < count; i++) set_cell_attr( &dest[i], params->attr );
+         break;
+     case CHAR_INFO_MODE_TEXTATTR:
+         for (i = 0; i < count; i++)
+         {
+             dest[i].ch   = params->ch;
+-            dest[i].attr = params->attr;
++            set_cell_attr( &dest[i], params->attr );
+         }
+         break;
+     default:
+@@ -2427,7 +3193,7 @@ static NTSTATUS fill_output( struct screen_buffer *screen_buffer, const struct c
+ static NTSTATUS scroll_output( struct screen_buffer *screen_buffer, const struct condrv_scroll_params *params )
+ {
+     int x, y, xsrc, ysrc, w, h;
+-    char_info_t *psrc, *pdst;
++    struct cell *psrc, *pdst;
+     SMALL_RECT src, dst;
+     RECT update_rect;
+     SMALL_RECT clip;
+@@ -2516,7 +3282,12 @@ static NTSTATUS scroll_output( struct screen_buffer *screen_buffer, const struct
+             if (dst.Left <= src.Left) left  = max( left, dst.Right + 1 );
+             if (dst.Left >= src.Left) right = min( right, dst.Left - 1 );
+         }
+-        for (x = left; x <= right; x++) screen_buffer->data[y * screen_buffer->width + x] = params->fill;
++        for (x = left; x <= right; x++)
++        {
++            struct cell *cell = &screen_buffer->data[y * screen_buffer->width + x];
++            cell->ch = params->fill.ch;
++            set_cell_attr( cell, params->fill.attr );
++        }
+     }
+ 
+     SetRect( &update_rect, min( src.Left, dst.Left ), min( src.Top, dst.Top ),
+--- a/programs/conhost/conhost.h
++++ b/programs/conhost/conhost.h
+@@ -71,6 +71,28 @@ struct edit_line
+     unsigned int           ctrl_mask;           /* mask for ctrl characters for completion */
+ };
+ 
++/* Colors of a cell beyond the 16 of its attributes: index into the 256 color table, or RGB */
++#define VT_COLOR_INDEX   0x01000000
++#define VT_COLOR_RGB     0x02000000
++/* Styles set by control sequences */
++#define VT_BOLD          0x0001
++#define VT_DIM           0x0002
++#define VT_ITALIC        0x0004
++#define VT_UNDERLINE     0x0008
++#define VT_BLINK         0x0010
++#define VT_REVERSE       0x0020
++#define VT_HIDDEN        0x0040
++#define VT_STRIKEOUT     0x0080
++
++struct cell
++{
++    WCHAR                  ch;
++    unsigned short         attr;                /* attributes of the console API */
++    unsigned short         style;               /* VT_* styles */
++    unsigned int           fg;                  /* 0: from attr */
++    unsigned int           bg;
++};
++
+ struct console
+ {
+     HANDLE                 server;              /* console server handle */
+@@ -111,6 +133,36 @@ struct console
+     unsigned int           tty_cursor_y;
+     unsigned int           tty_attr;            /* current tty char attributes */
+     int                    tty_cursor_visible;  /* tty cursor visibility flag */
++    struct cell            tty_look;            /* current styles and colors beyond tty_attr */
++};
++
++struct vt_cursor
++{
++    unsigned int           x;
++    unsigned int           y;                   /* relative to the window */
++    struct cell            pen;
++    int                    graphics;
++};
++
++/* Control sequences in the output of programs (ENABLE_VIRTUAL_TERMINAL_PROCESSING) */
++struct vt_state
++{
++    unsigned int           state;               /* parser state */
++    WCHAR                  prefix;              /* private marker or intermediate character */
++    unsigned int           params[32];
++    unsigned int           sub;                 /* bit mask of parameters that follow a colon */
++    unsigned int           count;
++    WCHAR                  string[512];         /* operating system command */
++    unsigned int           string_len;
++    struct vt_cursor       saved;
++    int                    graphics;            /* line drawing characters */
++    int                    no_wrap;             /* ?7l */
++    unsigned int           top, bottom;         /* scrolling region relative to the window, 0,0: none */
++    WCHAR                  last;                /* last printed character */
++    struct cell           *main_data;           /* main screen while the alternate one is shown */
++    unsigned int           main_width, main_height;
++    unsigned int           main_x, main_y;
++    unsigned int           main_tty_x, main_tty_y;
+ };
+ 
+ struct screen_buffer
+@@ -128,10 +180,13 @@ struct screen_buffer
+     unsigned short         popup_attr;          /* pop-up color attributes */
+     unsigned int           max_width;           /* size (w-h) of the window given font size */
+     unsigned int           max_height;
+-    char_info_t           *data;                /* the data for each cell - a width x height matrix */
++    struct cell           *data;                /* the data for each cell - a width x height matrix */
+     unsigned int           color_map[16];       /* color table */
+     RECT                   win;                 /* current visible window on the screen buffer */
+     struct font_info       font;                /* console font information */
++    struct cell            pen;                 /* style and colors of new cells, except for attr */
++    unsigned short         default_attr;        /* what SGR 0 returns to */
++    struct vt_state        vt;
+     struct wine_rb_entry   entry;               /* map entry */
+ };
+ 
+@@ -151,6 +206,13 @@ void update_window_region( struct console *console, const RECT *update );
+ void update_window_config( struct console *console, BOOL delay );
+ void teardown_window( struct console *console );
+ 
++static inline BOOL same_look( const struct cell *a, const struct cell *b )
++{
++    return a->attr == b->attr && a->style == b->style && a->fg == b->fg && a->bg == b->bg;
++}
++
++COLORREF vt_color( const unsigned int *color_map, unsigned int color );
++
+ static inline void empty_update_rect( struct screen_buffer *screen_buffer, RECT *rect )
+ {
+     SetRect( rect, screen_buffer->width, screen_buffer->height, 0, 0 );
+--- a/programs/conhost/window.c
++++ b/programs/conhost/window.c
+@@ -448,12 +448,53 @@ static void save_config( const WCHAR *key_name, const struct console_config *con
+     RegCloseKey(key);
+ }
+ 
++static COLORREF mix_colors( COLORREF a, COLORREF b )
++{
++    return RGB( (GetRValue(a) * 3 + GetRValue(b) * 2) / 5, (GetGValue(a) * 3 + GetGValue(b) * 2) / 5,
++                (GetBValue(a) * 3 + GetBValue(b) * 2) / 5 );
++}
++
++static void get_cell_colors( const struct screen_buffer *screen_buffer, const struct cell *cell, COLORREF *fg, COLORREF *bg )
++{
++    unsigned int index = cell->attr & 0x0f;
++    COLORREF tmp;
++
++    if (cell->style & VT_BOLD) index |= FOREGROUND_INTENSITY;
++    *fg = cell->fg ? vt_color( screen_buffer->color_map, cell->fg ) : screen_buffer->color_map[index];
++    *bg = cell->bg ? vt_color( screen_buffer->color_map, cell->bg ) : screen_buffer->color_map[(cell->attr >> 4) & 0x0f];
++    if (cell->style & VT_DIM) *fg = mix_colors( *fg, *bg );
++    if (cell->style & VT_REVERSE) { tmp = *fg; *fg = *bg; *bg = tmp; }
++    if (cell->style & VT_HIDDEN) *fg = *bg;
++}
++
++/* cells that are drawn in one go */
++static BOOL same_cell_run( const struct cell *a, const struct cell *b )
++{
++    return !((a->attr ^ b->attr) & 0xff) && a->style == b->style && a->fg == b->fg && a->bg == b->bg;
++}
++
++static void draw_cell_lines( struct console *console, unsigned int style, unsigned int x, unsigned int y,
++                             unsigned int count, COLORREF color )
++{
++    unsigned int width = console->active->font.width, height = console->active->font.height;
++    unsigned int thickness = max( height / 16, 1 );
++    HBRUSH brush = CreateSolidBrush( color );
++    RECT r;
++
++    SetRect( &r, x * width, (y + 1) * height - 2 * thickness, (x + count) * width, (y + 1) * height - thickness );
++    if (style & VT_UNDERLINE) FillRect( console->window->mem_dc, &r, brush );
++    r.top = y * height + height / 2;
++    r.bottom = r.top + thickness;
++    if (style & VT_STRIKEOUT) FillRect( console->window->mem_dc, &r, brush );
++    DeleteObject( brush );
++}
++
+ /* fill memory DC with current cells values */
+ static void fill_mem_dc( struct console *console, const RECT *update )
+ {
+-    unsigned int i, j, k;
+-    unsigned int attr;
+-    char_info_t *cell;
++    unsigned int i, j, k, n;
++    COLORREF fg, bg;
++    struct cell *cell;
+     HFONT old_font;
+     HBRUSH brush;
+     WCHAR *line;
+@@ -472,18 +513,25 @@ static void fill_mem_dc( struct console *console, const RECT *update )
+         cell = &console->active->data[j * console->active->width];
+         for (i = update->left; i <= update->right; i++)
+         {
+-            attr = cell[i].attr;
+-            SetBkColor( console->window->mem_dc, console->active->color_map[(attr >> 4) & 0x0F] );
+-            SetTextColor( console->window->mem_dc, console->active->color_map[attr & 0x0F] );
+-            for (k = i; k <= update->right && cell[k].attr == attr; k++)
++            get_cell_colors( console->active, &cell[i], &fg, &bg );
++            SetBkColor( console->window->mem_dc, bg );
++            SetTextColor( console->window->mem_dc, fg );
++            for (k = i, n = 0; k <= update->right && same_cell_run( &cell[i], &cell[k] ); k++)
+             {
+-                line[k - i] = cell[k].ch;
+-                dx[k - i] = console->active->font.width;
++                if (k > i && (cell[k].attr & COMMON_LVB_TRAILING_BYTE))
++                {
++                    dx[n - 1] += console->active->font.width;
++                    continue;
++                }
++                line[n] = cell[k].ch;
++                dx[n++] = console->active->font.width;
+             }
+             ExtTextOutW( console->window->mem_dc, i * console->active->font.width,
+-                         j * console->active->font.height, 0, NULL, line, k - i, dx );
++                         j * console->active->font.height, 0, NULL, line, n, dx );
++            if (cell[i].style & (VT_UNDERLINE | VT_STRIKEOUT))
++                draw_cell_lines( console, cell[i].style, i, j, k - i, fg );
+             if (console->window->ext_leading &&
+-                (brush = CreateSolidBrush( console->active->color_map[(attr >> 4) & 0x0F] )))
++                (brush = CreateSolidBrush( bg )))
+             {
+                 r.left   = i * console->active->font.width;
+                 r.top    = (j + 1) * console->active->font.height - console->window->ext_leading;
+@@ -1803,7 +1851,11 @@ static void apply_config( struct console *console, const struct console_config *
+ 
+     console->active->cursor_size = config->cursor_size;
+     console->active->cursor_visible = config->cursor_visible;
+-    console->active->attr = config->attr;
++    if (console->active->attr != config->attr)
++    {
++        console->active->attr = console->active->default_attr = config->attr;
++        memset( &console->active->pen, 0, sizeof(console->active->pen) );
++    }
+     console->active->popup_attr = config->popup_attr;
+     console->active->win.left   = config->win_pos.X;
+     console->active->win.top    = config->win_pos.Y;

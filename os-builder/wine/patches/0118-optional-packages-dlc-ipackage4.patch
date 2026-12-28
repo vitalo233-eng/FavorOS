@@ -1,0 +1,454 @@
+From: FavorOS
+Subject: windows.applicationmodel: optional packages in Package.Dependencies, IPackage4
+
+Package.Current.Dependencies lists the optional packages (DLC) in
+FAVOR_OPTIONAL_PACKAGES, which xodus-cli sets only for packages the account
+holds a license for. Each one reads its identity and display name from its
+AppxManifest, shares the main package's publisher id and reports its folder
+as InstalledLocation. IPackage4: IsOptional, SignatureKind (Store).
+
+--- a/dlls/windows.applicationmodel/package.c
++++ b/dlls/windows.applicationmodel/package.c
+@@ -399,13 +399,34 @@
+     storage_item_IsOfType,
+ };
+ 
++/* Windows.ApplicationModel.IPackage4 (not in Wine's IDL). */
++static const GUID IID_IPackage4_local = { 0x65aed1ae, 0xb95b, 0x450c, { 0x88, 0x2b, 0x62, 0x55, 0x18, 0x7f, 0x39, 0x7e } };
++typedef struct IPackage4_local { const struct IPackage4_localVtbl *lpVtbl; } IPackage4_local;
++struct IPackage4_localVtbl
++{
++    HRESULT (WINAPI *QueryInterface)( IPackage4_local *, REFIID, void ** );
++    ULONG (WINAPI *AddRef)( IPackage4_local * );
++    ULONG (WINAPI *Release)( IPackage4_local * );
++    HRESULT (WINAPI *GetIids)( IPackage4_local *, ULONG *, IID ** );
++    HRESULT (WINAPI *GetRuntimeClassName)( IPackage4_local *, HSTRING * );
++    HRESULT (WINAPI *GetTrustLevel)( IPackage4_local *, TrustLevel * );
++    HRESULT (WINAPI *get_SignatureKind)( IPackage4_local *, INT32 * );
++    HRESULT (WINAPI *get_IsOptional)( IPackage4_local *, boolean * );
++    HRESULT (WINAPI *VerifyContentIntegrityAsync)( IPackage4_local *, void ** );
++};
++
+ struct package
+ {
+     IPackage IPackage_iface;
++    IPackage4_local IPackage4_iface;
+     IPackage2 IPackage2_iface;
+     IPackage3 IPackage3_iface;
+     IPackageStatus IPackageStatus_iface;
+     LONG ref;
++    /* optional package (DLC) of the running game; NULL for Package.Current */
++    WCHAR *dir;
++    HSTRING name, publisher, publisher_id, full_name, family_name, display_name;
++    PackageVersion version;
+ };
+ 
+ static inline struct package *impl_from_IPackage( IPackage *iface )
+@@ -440,6 +461,12 @@
+         IInspectable_AddRef( *out );
+         return S_OK;
+     }
++    if (IsEqualGUID( iid, &IID_IPackage4_local ))
++    {
++        *out = &impl->IPackage4_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
+ 
+     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+     *out = NULL;
+@@ -461,7 +488,17 @@
+ 
+     TRACE( "iface %p decreasing refcount to %lu.\n", iface, ref );
+ 
+-    if (!ref) free( impl );
++    if (!ref)
++    {
++        free( impl->dir );
++        WindowsDeleteString( impl->name );
++        WindowsDeleteString( impl->publisher );
++        WindowsDeleteString( impl->publisher_id );
++        WindowsDeleteString( impl->full_name );
++        WindowsDeleteString( impl->family_name );
++        WindowsDeleteString( impl->display_name );
++        free( impl );
++    }
+     return ref;
+ }
+ 
+@@ -561,6 +598,8 @@
+     BYTE id_buf[1024];
+     UINT32 len;
+ 
++    struct package *pkg = impl_from_IPackage( iface );
++
+     TRACE( "iface %p, value %p\n", iface, value );
+     if (!value) return E_POINTER;
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+@@ -569,6 +608,19 @@
+     impl->arch = ProcessorArchitecture_X64;
+     impl->version.Major = 1;
+ 
++    if (pkg->dir)
++    {
++        WindowsDuplicateString( pkg->name, &impl->name );
++        WindowsCreateString( L"", 0, &impl->resource_id );
++        WindowsDuplicateString( pkg->publisher, &impl->publisher );
++        WindowsDuplicateString( pkg->publisher_id, &impl->publisher_id );
++        WindowsDuplicateString( pkg->full_name, &impl->full_name );
++        WindowsDuplicateString( pkg->family_name, &impl->family_name );
++        impl->version = pkg->version;
++        *value = &impl->IPackageId_iface;
++        return S_OK;
++    }
++
+     len = ARRAY_SIZE(full);
+     GetCurrentPackageFullName( &len, full );
+     len = ARRAY_SIZE(family);
+@@ -630,7 +682,9 @@
+     if (!value) return E_INVALIDARG;
+     *value = NULL;
+ 
+-    if (GetCurrentPackagePath( &len, buffer ) != ERROR_SUCCESS)
++    if (impl_from_IPackage( iface )->dir)
++        lstrcpynW( buffer, impl_from_IPackage( iface )->dir, ARRAY_SIZE(buffer) );
++    else if (GetCurrentPackagePath( &len, buffer ) != ERROR_SUCCESS)
+     {
+         if (!GetModuleFileNameW( NULL, buffer, ARRAY_SIZE(buffer) ) ||
+             FAILED(PathCchRemoveFileSpec( buffer, ARRAY_SIZE(buffer) )))
+@@ -680,15 +734,17 @@
+     return S_OK;
+ }
+ 
+-/* Empty IVectorView<Package> / IIterable<Package> / IIterator<Package>: games read the
+- * dependency list to look for their DLC; FavorOS installs no framework or optional
+- * packages into the package graph, so the list is empty. */
++/* IVectorView<Package> / IIterable<Package> / IIterator<Package>: games read the
++ * dependency list to look for their DLC. It holds the optional packages xodus-cli
++ * found licensed for this account (FAVOR_OPTIONAL_PACKAGES); one iterator per vector. */
+ struct empty_pkg_vector
+ {
+     IVectorView_Package IVectorView_Package_iface;
+     IIterable_Package IIterable_Package_iface;
+     IIterator_Package IIterator_Package_iface;
+     LONG ref;
++    IPackage **items;
++    UINT32 count, pos;
+ };
+ 
+ static struct empty_pkg_vector *epv_from_view( IVectorView_Package *iface ) { return CONTAINING_RECORD( iface, struct empty_pkg_vector, IVectorView_Package_iface ); }
+@@ -716,7 +772,13 @@
+ static ULONG epv_release( struct empty_pkg_vector *impl )
+ {
+     ULONG ref = InterlockedDecrement( &impl->ref );
+-    if (!ref) free( impl );
++    if (!ref)
++    {
++        UINT32 i;
++        for (i = 0; i < impl->count; i++) IPackage_Release( impl->items[i] );
++        free( impl->items );
++        free( impl );
++    }
+     return ref;
+ }
+ 
+@@ -726,10 +788,39 @@
+ static HRESULT WINAPI epv_view_GetIids( IVectorView_Package *iface, ULONG *count, IID **iids ) { return E_NOTIMPL; }
+ static HRESULT WINAPI epv_view_GetRuntimeClassName( IVectorView_Package *iface, HSTRING *name ) { return E_NOTIMPL; }
+ static HRESULT WINAPI epv_view_GetTrustLevel( IVectorView_Package *iface, TrustLevel *level ) { return E_NOTIMPL; }
+-static HRESULT WINAPI epv_view_GetAt( IVectorView_Package *iface, UINT32 index, IPackage **value ) { *value = NULL; return E_BOUNDS; }
+-static HRESULT WINAPI epv_view_get_Size( IVectorView_Package *iface, UINT32 *value ) { *value = 0; return S_OK; }
+-static HRESULT WINAPI epv_view_IndexOf( IVectorView_Package *iface, IPackage *element, UINT32 *index, BOOLEAN *found ) { *index = 0; *found = FALSE; return S_OK; }
+-static HRESULT WINAPI epv_view_GetMany( IVectorView_Package *iface, UINT32 start, UINT32 count, IPackage **items, UINT32 *written ) { *written = 0; return S_OK; }
++static HRESULT WINAPI epv_view_GetAt( IVectorView_Package *iface, UINT32 index, IPackage **value )
++{
++    struct empty_pkg_vector *impl = epv_from_view( iface );
++    *value = NULL;
++    if (index >= impl->count) return E_BOUNDS;
++    IPackage_AddRef( (*value = impl->items[index]) );
++    return S_OK;
++}
++static HRESULT WINAPI epv_view_get_Size( IVectorView_Package *iface, UINT32 *value ) { *value = epv_from_view( iface )->count; return S_OK; }
++static HRESULT WINAPI epv_view_IndexOf( IVectorView_Package *iface, IPackage *element, UINT32 *index, BOOLEAN *found )
++{
++    struct empty_pkg_vector *impl = epv_from_view( iface );
++    for (*index = 0; *index < impl->count; (*index)++)
++        if (impl->items[*index] == element)
++        {
++            *found = TRUE;
++            return S_OK;
++        }
++    *index = 0;
++    *found = FALSE;
++    return S_OK;
++}
++static HRESULT WINAPI epv_view_GetMany( IVectorView_Package *iface, UINT32 start, UINT32 count, IPackage **items, UINT32 *written )
++{
++    struct empty_pkg_vector *impl = epv_from_view( iface );
++    *written = 0;
++    while (start + *written < impl->count && *written < count)
++    {
++        IPackage_AddRef( (items[*written] = impl->items[start + *written]) );
++        (*written)++;
++    }
++    return S_OK;
++}
+ 
+ static const struct IVectorView_PackageVtbl epv_view_vtbl =
+ {
+@@ -748,6 +839,7 @@
+ {
+     struct empty_pkg_vector *impl = epv_from_iterable( iface );
+     InterlockedIncrement( &impl->ref );
++    impl->pos = 0;
+     *value = &impl->IIterator_Package_iface;
+     return S_OK;
+ }
+@@ -765,10 +857,31 @@
+ static HRESULT WINAPI epv_iterator_GetIids( IIterator_Package *iface, ULONG *count, IID **iids ) { return E_NOTIMPL; }
+ static HRESULT WINAPI epv_iterator_GetRuntimeClassName( IIterator_Package *iface, HSTRING *name ) { return E_NOTIMPL; }
+ static HRESULT WINAPI epv_iterator_GetTrustLevel( IIterator_Package *iface, TrustLevel *level ) { return E_NOTIMPL; }
+-static HRESULT WINAPI epv_iterator_get_Current( IIterator_Package *iface, IPackage **value ) { *value = NULL; return E_BOUNDS; }
+-static HRESULT WINAPI epv_iterator_get_HasCurrent( IIterator_Package *iface, boolean *value ) { *value = FALSE; return S_OK; }
+-static HRESULT WINAPI epv_iterator_MoveNext( IIterator_Package *iface, boolean *value ) { *value = FALSE; return S_OK; }
+-static HRESULT WINAPI epv_iterator_GetMany( IIterator_Package *iface, UINT32 count, IPackage **items, UINT32 *written ) { *written = 0; return S_OK; }
++static HRESULT WINAPI epv_iterator_get_Current( IIterator_Package *iface, IPackage **value )
++{
++    struct empty_pkg_vector *impl = epv_from_iterator( iface );
++    return epv_view_GetAt( &impl->IVectorView_Package_iface, impl->pos, value );
++}
++static HRESULT WINAPI epv_iterator_get_HasCurrent( IIterator_Package *iface, boolean *value )
++{
++    struct empty_pkg_vector *impl = epv_from_iterator( iface );
++    *value = impl->pos < impl->count;
++    return S_OK;
++}
++static HRESULT WINAPI epv_iterator_MoveNext( IIterator_Package *iface, boolean *value )
++{
++    struct empty_pkg_vector *impl = epv_from_iterator( iface );
++    if (impl->pos < impl->count) impl->pos++;
++    *value = impl->pos < impl->count;
++    return S_OK;
++}
++static HRESULT WINAPI epv_iterator_GetMany( IIterator_Package *iface, UINT32 count, IPackage **items, UINT32 *written )
++{
++    struct empty_pkg_vector *impl = epv_from_iterator( iface );
++    HRESULT hr = epv_view_GetMany( &impl->IVectorView_Package_iface, impl->pos, count, items, written );
++    impl->pos += *written;
++    return hr;
++}
+ 
+ static const struct IIterator_PackageVtbl epv_iterator_vtbl =
+ {
+@@ -777,9 +890,13 @@
+     epv_iterator_get_Current, epv_iterator_get_HasCurrent, epv_iterator_MoveNext, epv_iterator_GetMany,
+ };
+ 
++static IPackage *package_create_optional( const WCHAR *dir );
++
+ static HRESULT WINAPI package_get_Dependencies( IPackage *iface, IVectorView_Package **value )
+ {
+     struct empty_pkg_vector *impl;
++    WCHAR list[4096], *dir, *next;
++    IPackage *pkg, **tmp;
+ 
+     TRACE( "iface %p, value %p\n", iface, value );
+ 
+@@ -789,6 +906,25 @@
+     impl->IIterable_Package_iface.lpVtbl = &epv_iterable_vtbl;
+     impl->IIterator_Package_iface.lpVtbl = &epv_iterator_vtbl;
+     impl->ref = 1;
++
++    /* Package.Current only: optional packages have no dependencies of their own here. */
++    if (!impl_from_IPackage( iface )->dir
++        && GetEnvironmentVariableW( L"FAVOR_OPTIONAL_PACKAGES", list, ARRAY_SIZE(list) ) < ARRAY_SIZE(list))
++    {
++        for (dir = list; dir && *dir; dir = next)
++        {
++            if ((next = wcschr( dir, ';' ))) *next++ = 0;
++            if (!*dir || !(pkg = package_create_optional( dir ))) continue;
++            if (!(tmp = realloc( impl->items, (impl->count + 1) * sizeof(*tmp) )))
++            {
++                IPackage_Release( pkg );
++                break;
++            }
++            impl->items = tmp;
++            impl->items[impl->count++] = pkg;
++        }
++    }
++    TRACE( "%u dependencies\n", impl->count );
+     *value = &impl->IVectorView_Package_iface;
+     return S_OK;
+ }
+@@ -810,7 +946,12 @@
+ };
+ 
+ DEFINE_IINSPECTABLE( pkg2, IPackage2, struct package, IPackage_iface )
+-static HRESULT WINAPI pkg2_get_DisplayName( IPackage2 *i, HSTRING *v ) { return WindowsCreateString( L"FavorOS App", 11, v ); }
++static HRESULT WINAPI pkg2_get_DisplayName( IPackage2 *i, HSTRING *v )
++{
++    struct package *impl = impl_from_IPackage2( i );
++    if (impl->display_name) return WindowsDuplicateString( impl->display_name, v );
++    return WindowsCreateString( L"FavorOS App", 11, v );
++}
+ static HRESULT WINAPI pkg2_get_PublisherDisplayName( IPackage2 *i, HSTRING *v ) { return WindowsCreateString( L"Microsoft Corporation", 21, v ); }
+ static HRESULT WINAPI pkg2_get_Description( IPackage2 *i, HSTRING *v ) { return WindowsCreateString( L"", 0, v ); }
+ static HRESULT WINAPI pkg2_get_Logo( IPackage2 *i, IUriRuntimeClass **v ) { *v = NULL; return E_NOTIMPL; }
+@@ -843,6 +984,34 @@
+     pkg3_get_Status, pkg3_get_InstalledDate, pkg3_GetAppListEntriesAsync,
+ };
+ 
++static inline struct package *impl_from_IPackage4( IPackage4_local *i ) { return CONTAINING_RECORD( i, struct package, IPackage4_iface ); }
++static HRESULT WINAPI pkg4_QueryInterface( IPackage4_local *i, REFIID iid, void **out ) { return IPackage_QueryInterface( &impl_from_IPackage4( i )->IPackage_iface, iid, out ); }
++static ULONG WINAPI pkg4_AddRef( IPackage4_local *i ) { return IPackage_AddRef( &impl_from_IPackage4( i )->IPackage_iface ); }
++static ULONG WINAPI pkg4_Release( IPackage4_local *i ) { return IPackage_Release( &impl_from_IPackage4( i )->IPackage_iface ); }
++static HRESULT WINAPI pkg4_GetIids( IPackage4_local *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI pkg4_GetRuntimeClassName( IPackage4_local *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.Package", 32, n ); }
++static HRESULT WINAPI pkg4_GetTrustLevel( IPackage4_local *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++/* PackageSignatureKind_Store */
++static HRESULT WINAPI pkg4_get_SignatureKind( IPackage4_local *i, INT32 *v ) { *v = 3; return S_OK; }
++static HRESULT WINAPI pkg4_get_IsOptional( IPackage4_local *i, boolean *v )
++{
++    *v = impl_from_IPackage4( i )->dir != NULL;
++    TRACE( "-> %d\n", *v );
++    return S_OK;
++}
++static HRESULT WINAPI pkg4_VerifyContentIntegrityAsync( IPackage4_local *i, void **op )
++{
++    FIXME( "stub\n" );
++    *op = NULL;
++    return E_NOTIMPL;
++}
++static const struct IPackage4_localVtbl package4_vtbl =
++{
++    pkg4_QueryInterface, pkg4_AddRef, pkg4_Release,
++    pkg4_GetIids, pkg4_GetRuntimeClassName, pkg4_GetTrustLevel,
++    pkg4_get_SignatureKind, pkg4_get_IsOptional, pkg4_VerifyContentIntegrityAsync,
++};
++
+ static inline struct package *impl_from_IPackageStatus( IPackageStatus *i ) { return CONTAINING_RECORD( i, struct package, IPackageStatus_iface ); }
+ static HRESULT WINAPI pstat_QI( IPackageStatus *i, REFIID iid, void **out )
+ {
+@@ -881,6 +1050,7 @@
+     impl->IPackage_iface.lpVtbl = &package_vtbl;
+     impl->IPackage2_iface.lpVtbl = &package2_vtbl;
+     impl->IPackage3_iface.lpVtbl = &package3_vtbl;
++    impl->IPackage4_iface.lpVtbl = &package4_vtbl;
+     impl->IPackageStatus_iface.lpVtbl = &package_status_vtbl;
+     impl->ref = 1;
+ 
+@@ -889,6 +1059,114 @@
+     return S_OK;
+ }
+ 
++/* Text of attribute `attr` in the first `<tag ...>` element of an AppxManifest. */
++static WCHAR *manifest_attr( const char *xml, const char *tag, const char *attr )
++{
++    char open[64], key[64];
++    const char *elem, *end, *v, *q;
++    WCHAR *out;
++    int len;
++
++    snprintf( open, sizeof(open), "<%s ", tag );
++    snprintf( key, sizeof(key), " %s=\"", attr );
++    if (!(elem = strstr( xml, open )) || !(end = strchr( elem, '>' ))) return NULL;
++    if (!(v = strstr( elem, key )) || v > end) return NULL;
++    v += strlen( key );
++    if (!(q = strchr( v, '"' )) || q > end) return NULL;
++    len = MultiByteToWideChar( CP_UTF8, 0, v, q - v, NULL, 0 );
++    if (!(out = calloc( len + 1, sizeof(WCHAR) ))) return NULL;
++    MultiByteToWideChar( CP_UTF8, 0, v, q - v, out, len );
++    return out;
++}
++
++static WCHAR *manifest_text( const char *xml, const char *tag )
++{
++    char open[64], close[64];
++    const char *v, *e;
++    WCHAR *out;
++    int len;
++
++    snprintf( open, sizeof(open), "<%s>", tag );
++    snprintf( close, sizeof(close), "</%s>", tag );
++    if (!(v = strstr( xml, open )) || !(e = strstr( v, close ))) return NULL;
++    v += strlen( open );
++    len = MultiByteToWideChar( CP_UTF8, 0, v, e - v, NULL, 0 );
++    if (!(out = calloc( len + 1, sizeof(WCHAR) ))) return NULL;
++    MultiByteToWideChar( CP_UTF8, 0, v, e - v, out, len );
++    return out;
++}
++
++/* An optional package (DLC) from its folder's AppxManifest.xml. It shares the
++ * publisher of the main package, so it also shares its publisher id. */
++static IPackage *package_create_optional( const WCHAR *dir )
++{
++    WCHAR path[MAX_PATH], family[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1], full[512], *pub_id;
++    WCHAR *name = NULL, *publisher = NULL, *version = NULL, *display = NULL;
++    UINT32 len = ARRAY_SIZE(family);
++    struct package *impl = NULL;
++    unsigned int v[4] = { 0 };
++    char *xml = NULL;
++    HANDLE file;
++    DWORD size, got;
++
++    swprintf( path, ARRAY_SIZE(path), L"%s\\AppxManifest.xml", dir );
++    file = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL );
++    if (file == INVALID_HANDLE_VALUE)
++    {
++        WARN( "no manifest in %s\n", debugstr_w(dir) );
++        return NULL;
++    }
++    size = GetFileSize( file, NULL );
++    if (size != INVALID_FILE_SIZE && size < (8 << 20) && (xml = malloc( size + 1 ))
++        && ReadFile( file, xml, size, &got, NULL ))
++        xml[got] = 0;
++    else
++    {
++        free( xml );
++        xml = NULL;
++    }
++    CloseHandle( file );
++    if (!xml) return NULL;
++
++    name = manifest_attr( xml, "Identity", "Name" );
++    publisher = manifest_attr( xml, "Identity", "Publisher" );
++    version = manifest_attr( xml, "Identity", "Version" );
++    display = manifest_text( xml, "DisplayName" );
++    free( xml );
++    if (!name || GetCurrentPackageFamilyName( &len, family ) != ERROR_SUCCESS || !(pub_id = wcsrchr( family, '_' )))
++        goto done;
++    pub_id++;
++    if (!(impl = calloc( 1, sizeof(*impl) ))) goto done;
++    impl->IPackage_iface.lpVtbl = &package_vtbl;
++    impl->IPackage2_iface.lpVtbl = &package2_vtbl;
++    impl->IPackage3_iface.lpVtbl = &package3_vtbl;
++    impl->IPackage4_iface.lpVtbl = &package4_vtbl;
++    impl->IPackageStatus_iface.lpVtbl = &package_status_vtbl;
++    impl->ref = 1;
++    impl->dir = wcsdup( dir );
++    if (version) swscanf( version, L"%u.%u.%u.%u", &v[0], &v[1], &v[2], &v[3] );
++    impl->version.Major = v[0];
++    impl->version.Minor = v[1];
++    impl->version.Build = v[2];
++    impl->version.Revision = v[3];
++    WindowsCreateString( name, wcslen( name ), &impl->name );
++    WindowsCreateString( publisher ? publisher : L"", publisher ? wcslen( publisher ) : 0, &impl->publisher );
++    WindowsCreateString( pub_id, wcslen( pub_id ), &impl->publisher_id );
++    swprintf( full, ARRAY_SIZE(full), L"%s_%s_x64__%s", name, version ? version : L"1.0.0.0", pub_id );
++    WindowsCreateString( full, wcslen( full ), &impl->full_name );
++    swprintf( full, ARRAY_SIZE(full), L"%s_%s", name, pub_id );
++    WindowsCreateString( full, wcslen( full ), &impl->family_name );
++    if (display) WindowsCreateString( display, wcslen( display ), &impl->display_name );
++    TRACE( "optional package %s in %s\n", debugstr_w(name), debugstr_w(dir) );
++
++done:
++    free( name );
++    free( publisher );
++    free( version );
++    free( display );
++    return impl ? &impl->IPackage_iface : NULL;
++}
++
+ static const struct IPackageStaticsVtbl package_statics_vtbl =
+ {
+     package_statics_QueryInterface,

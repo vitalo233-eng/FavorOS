@@ -1,0 +1,423 @@
+// Xbox game dialogs shown over a starting game: who is playing (account picker), cloud save
+// sync, save conflict choice and "couldn't sync". The window is one opaque card (the compositor
+// rounds its corners); its content fades in. All motion follows Theme.fast/normal/slow, so it
+// stops when animations are off.
+import { Theme, Icons, Button, ButtonKind, Spinner } from "@favor";
+export { Theme }
+
+export struct AccountItem {
+    gamertag: string,
+    initial: string,
+    current: bool,
+}
+
+// Cloud outline (24x24 viewbox), used for the cloud copy and the sync animation.
+component CloudGlyph inherits Path {
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke-width: 1.8px;
+    fill: transparent;
+    commands: "M 7 18 L 17.5 18 A 4.5 4.5 0 0 0 17.9 9 A 6 6 0 0 0 6.2 10.6 A 3.75 3.75 0 0 0 7 18 Z";
+}
+
+// Round avatar with the gamertag's first letter and a glass rim.
+component Avatar inherits Rectangle {
+    in property <string> initial;
+    in property <length> size: 48px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    clip: true;
+    background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+    Text {
+        text: root.initial;
+        font-size: root.size * 0.44;
+        font-weight: 800;
+        color: #FFFFFF;
+    }
+    Rectangle {
+        border-radius: root.size / 2;
+        border-width: 1.5px;
+        border-color: #FFFFFF59;
+        background: @linear-gradient(180deg, #FFFFFF2E 0%, #FFFFFF00 50%);
+    }
+}
+
+// One account in the picker.
+component AccountRow inherits Rectangle {
+    in property <AccountItem> account;
+    in property <bool> selected;
+    in property <string> current-text;
+    callback clicked();
+    callback activated();
+
+    height: 72px;
+    border-radius: Theme.radius-l;
+    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: root.selected ? 1.5px : 1px;
+    border-color: root.selected ? Theme.accent : Theme.border;
+    animate background, border-color { duration: Theme.fast; easing: ease-out; }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        double-clicked => { root.activated(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Avatar { initial: root.account.initial; size: 46px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: root.account.gamertag; font-size: Theme.font-l; font-weight: 700; color: Theme.text; overflow: elide; }
+            if root.account.current: Text { text: root.current-text; font-size: Theme.font-s; color: Theme.text-dim; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                border-width: root.selected ? 0px : 1.5px;
+                border-color: Theme.border-strong;
+                background: root.selected ? Theme.accent : transparent;
+                animate background { duration: Theme.fast; }
+                if root.selected: Image { source: Icons.check; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-on-accent; }
+            }
+        }
+    }
+}
+
+// One side of the conflict: a big clickable card.
+component ChoiceCard inherits Rectangle {
+    in property <string> heading;
+    in property <string> when;
+    in property <bool> cloud;
+    in property <bool> newer;
+    in property <string> newer-text;
+    callback clicked();
+
+    border-radius: Theme.radius-l;
+    background: touch.pressed ? Theme.surface-press : touch.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: root.newer || touch.has-hover ? 1.5px : 1px;
+    border-color: touch.has-hover ? Theme.accent : root.newer ? Theme.accent.with-alpha(0.6) : Theme.border;
+    animate background, border-color { duration: Theme.fast; easing: ease-out; }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 10px;
+        alignment: start;
+        HorizontalLayout {
+            alignment: space-between;
+            Rectangle {
+                width: 52px;
+                height: 52px;
+                border-radius: 16px;
+                background: Theme.accent-soft;
+                if !root.cloud: Image { source: Icons.monitor; width: 26px; height: 26px; colorize: Theme.accent; }
+                if root.cloud: CloudGlyph { width: 28px; height: 28px; stroke: Theme.accent; }
+            }
+            if root.newer: Rectangle {
+                y: 2px;
+                height: 20px;
+                width: badge.preferred-width + 16px;
+                border-radius: 10px;
+                background: Theme.accent-soft;
+                badge := Text { text: root.newer-text; font-size: Theme.font-xs; font-weight: 700; color: Theme.accent; }
+            }
+        }
+        Text { text: root.heading; font-size: Theme.font-l; font-weight: 700; color: Theme.text; }
+        Text { text: root.when; font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+    }
+}
+
+export component GameSyncWindow inherits Window {
+    // "account" | "sync" | "conflict" | "offline"
+    in property <string> mode: "account";
+    in property <string> game;
+    in property <[AccountItem]> accounts;
+    in-out property <int> selected: 0;
+    // account picker: "list" or "login" (waiting for the Microsoft sign-in in the browser)
+    in property <string> page: "list";
+    in property <string> error;
+    in property <string> local-when;
+    in property <string> cloud-when;
+    in property <bool> local-newer;
+    in property <bool> cloud-newer;
+    in property <string> detail;
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <bool> leaving: false;
+
+    callback choose(string);
+    callback play();
+    callback add-account();
+    callback cancel-login();
+
+    title: root.game;
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.window-solid;
+    width: 560px;
+    height: body.preferred-height;
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (root.mode == "account" && root.page == "list") {
+                if (e.text == Key.Return) {
+                    root.play();
+                    return accept;
+                }
+                if (e.text == Key.UpArrow && root.selected > 0) {
+                    root.selected -= 1;
+                    return accept;
+                }
+                if (e.text == Key.DownArrow && root.selected < root.accounts.length - 1) {
+                    root.selected += 1;
+                    return accept;
+                }
+            }
+            return reject;
+        }
+    }
+
+    private property <bool> shown: !Theme.animations;
+    private property <bool> visible-now: root.shown && !root.leaving;
+    init => { root.shown = true; }
+
+    // Soft accent glow in the top-left corner of the opaque window, and a hairline edge.
+    Rectangle {
+        x: -parent.width * 0.35;
+        y: -parent.height * 0.6;
+        width: parent.width;
+        height: parent.width;
+        border-radius: parent.width / 2;
+        background: @radial-gradient(circle, Theme.accent.with-alpha(Theme.dark ? 0.20 : 0.12) 0%, Theme.accent.with-alpha(0) 70%);
+    }
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+    }
+
+    body := VerticalLayout {
+        padding: 28px;
+        spacing: 18px;
+        opacity: root.visible-now ? 1 : 0;
+        animate opacity { duration: Theme.normal; easing: ease-out; }
+
+        // Header: Xbox + game name
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: 10px;
+                background: @linear-gradient(135deg, #22C55E 0%, #16A34A 100%);
+                Image { source: Icons.gamepad; width: Theme.icon-l; height: Theme.icon-l; colorize: #FFFFFF; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Text { text: "Xbox · " + root.game; font-size: Theme.font-s; font-weight: 600; color: Theme.text-dim; overflow: elide; }
+            }
+        }
+
+        // ---------------- account: who is playing ----------------
+        if root.mode == "account" && root.page == "list": VerticalLayout {
+            spacing: 14px;
+            Text { text: @tr("Who's playing?"); font-size: Theme.font-xl; font-weight: 800; color: Theme.text; }
+            Text {
+                text: @tr("Choose the Microsoft account to play with. Progress, achievements and saved data belong to it.");
+                font-size: Theme.font-m;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+            VerticalLayout {
+                spacing: 8px;
+                for acc[i] in root.accounts: AccountRow {
+                    account: acc;
+                    selected: i == root.selected;
+                    current-text: @tr("Signed in");
+                    clicked => { root.selected = i; }
+                    activated => {
+                        root.selected = i;
+                        root.play();
+                    }
+                }
+            }
+            if root.error != "": Text { text: root.error; font-size: Theme.font-s; color: Theme.danger; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 10px;
+                Button { text: @tr("Add account"); icon: Icons.plus; kind: ButtonKind.secondary; clicked => { root.add-account(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: @tr("Play"); kind: ButtonKind.primary; clicked => { root.play(); } }
+            }
+        }
+
+        // ---------------- account: signing in another account ----------------
+        if root.mode == "account" && root.page == "login": VerticalLayout {
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 18px;
+                Rectangle {
+                    width: 64px;
+                    height: 64px;
+                    border-radius: 20px;
+                    background: Theme.accent-soft;
+                    Image { source: Icons.user; width: 30px; height: 30px; colorize: Theme.accent; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Text { text: @tr("Sign in with Microsoft"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; }
+                    Text {
+                        text: @tr("Finish signing in in the browser window. This window continues by itself.");
+                        font-size: Theme.font-s;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Spinner { }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: @tr("Cancel"); kind: ButtonKind.secondary; clicked => { root.cancel-login(); } }
+            }
+        }
+
+        // ---------------- sync ----------------
+        if root.mode == "sync": HorizontalLayout {
+            spacing: 22px;
+            Rectangle {
+                width: 88px;
+                height: 88px;
+                border-radius: 26px;
+                background: Theme.accent-soft;
+                property <float> t: animation-tick() / 1400ms;
+                CloudGlyph {
+                    width: 52px;
+                    height: 52px;
+                    stroke: Theme.accent;
+                    y: (parent.height - self.height) / 2 - 6px + (Theme.animations ? Math.sin(parent.t * 360deg) * 3px : 0px);
+                }
+                // arrows rising and fading through the cloud
+                for i in 2: Rectangle {
+                    property <float> phase: Theme.animations ? Math.mod(parent.t + i * 0.5, 1) : 0.5;
+                    x: parent.width / 2 - 9px + i * 18px - 6px;
+                    y: parent.height - 22px - self.phase * 26px;
+                    width: 12px;
+                    height: 12px;
+                    opacity: Math.sin(self.phase * 180deg);
+                    Path {
+                        width: 100%;
+                        height: 100%;
+                        viewbox-width: 12;
+                        viewbox-height: 12;
+                        stroke: Theme.accent;
+                        stroke-width: 1.8px;
+                        commands: i == 0 ? "M 6 11 L 6 2 M 2.5 5.5 L 6 2 L 9.5 5.5" : "M 6 1 L 6 10 M 2.5 6.5 L 6 10 L 9.5 6.5";
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                Text { text: @tr("Syncing your saved data"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                Text { text: @tr("Getting your latest progress from the cloud…"); font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+                Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.surface-2;
+                    clip: true;
+                    Rectangle {
+                        property <float> p: Theme.animations ? Math.mod(animation-tick() / 1300ms, 1) : 0.3;
+                        width: parent.width * 0.35;
+                        x: (parent.width * 1.35) * self.p - self.width;
+                        border-radius: 2px;
+                        background: @linear-gradient(90deg, Theme.accent.with-alpha(0) 0%, Theme.accent 50%, #6366F1 100%);
+                    }
+                }
+            }
+        }
+
+        // ---------------- conflict ----------------
+        if root.mode == "conflict": VerticalLayout {
+            spacing: 16px;
+            Text { text: @tr("Which saved data do you want to use?"); font-size: Theme.font-xl; font-weight: 800; color: Theme.text; wrap: word-wrap; }
+            Text {
+                text: @tr("The saved data on this device is different from the saved data in the cloud. The copy you don't choose will be replaced.");
+                font-size: Theme.font-m;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                ChoiceCard {
+                    horizontal-stretch: 1;
+                    heading: @tr("This device");
+                    when: root.local-when;
+                    cloud: false;
+                    newer: root.local-newer;
+                    newer-text: @tr("Newer");
+                    clicked => { root.choose("local"); }
+                }
+                ChoiceCard {
+                    horizontal-stretch: 1;
+                    heading: @tr("Cloud");
+                    when: root.cloud-when;
+                    cloud: true;
+                    newer: root.cloud-newer;
+                    newer-text: @tr("Newer");
+                    clicked => { root.choose("cloud"); }
+                }
+            }
+        }
+
+        // ---------------- offline ----------------
+        if root.mode == "offline": VerticalLayout {
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 16px;
+                Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 18px;
+                    background: Theme.warn.with-alpha(0.18);
+                    Image { source: Icons.wifi-off; width: 28px; height: 28px; colorize: Theme.warn; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Text { text: @tr("Couldn't sync your saved data"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                    Text {
+                        text: @tr("Try again, or play with the saved data on this device. It will be uploaded when the connection is back.");
+                        font-size: Theme.font-s;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            if root.detail != "": Text { text: root.detail; font-size: Theme.font-xs; color: Theme.text-faint; overflow: elide; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                Button { text: @tr("Play offline"); kind: ButtonKind.secondary; clicked => { root.choose("offline"); } }
+                Button { text: @tr("Try again"); kind: ButtonKind.primary; clicked => { root.choose("retry"); } }
+            }
+        }
+    }
+}

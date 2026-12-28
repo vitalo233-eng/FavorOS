@@ -1,0 +1,37 @@
+xgameruntime: XTaskQueueDispatch returns when its queue is terminated; RESIDENT EVIL 2 waited for
+its dispatching threads for ever when its window was closed.
+
+diff -urN a/dlls/xgameruntime/xasync.c b/dlls/xgameruntime/xasync.c
+--- a/dlls/xgameruntime/xasync.c	2026-12-16 18:22:41.384360395 +0200
++++ b/dlls/xgameruntime/xasync.c	2026-12-16 18:22:41.395360397 +0200
+@@ -588,6 +588,7 @@
+     struct tq_item *item = NULL;
+     struct list *entry;
+     ULONGLONG deadline = timeout_ms == INFINITE ? 0 : GetTickCount64() + timeout_ms;
++    BOOL terminated;
+ 
+     if (which > XTaskQueuePort_Completion) return FALSE;
+     if (!(queue = queue_resolve( queue ))) return FALSE;
+@@ -606,9 +607,11 @@
+             list_remove( entry );
+             item = LIST_ENTRY( entry, struct tq_item, entry );
+         }
+-        if (list_empty( &port->items )) ResetEvent( port->ready );
++        /* a terminated port gets no more work: nobody may keep waiting for it */
++        terminated = port->terminated;
++        if (list_empty( &port->items ) && !terminated) ResetEvent( port->ready );
+         LeaveCriticalSection( &port->cs );
+-        if (item || !timeout_ms) break;
++        if (item || terminated || !timeout_ms) break;
+         if (timeout_ms == INFINITE)
+             WaitForSingleObject( port->ready, INFINITE );
+         else
+@@ -759,7 +762,7 @@
+     {
+         EnterCriticalSection( &port->cs );
+         if ((entry = list_head( &port->items ))) list_remove( entry );
+-        else ResetEvent( port->ready );
++        else SetEvent( port->ready ); /* wakes the threads in XTaskQueueDispatch */
+         LeaveCriticalSection( &port->cs );
+         if (!entry) break;
+         item_run( LIST_ENTRY( entry, struct tq_item, entry ), TRUE );

@@ -1,0 +1,6 @@
+@ stdcall -private DllCanUnloadNow()
+@ stdcall -private DllGetActivationFactory(ptr ptr)
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
+@ stdcall FavorXodusRequest(long ptr ptr)
+@ stdcall FavorXodusReadFile(ptr ptr ptr)
+@ stdcall FavorXodusFree(ptr)

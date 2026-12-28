@@ -1,0 +1,49 @@
+A folder is not copied or moved into itself
+
+Since 0169 a folder copied onto its own path was copied into itself, level after
+level, until the path was too long and the program crashed. The answer is an
+error again, as before 0169; a copy beside it under a new name still works. A
+path that gets too long is an error too.
+
+--- a/dlls/shell32/shlfileop.c
++++ b/dlls/shell32/shlfileop.c
+@@ -985,6 +985,7 @@ static void file_entry_init(FILE_ENTRY *file_entry,
+     size_t file_name_len = wcslen(file_name) + 1;
+     const WCHAR *ptr;
+ 
++    memset(file_entry, 0, sizeof(*file_entry));
+     file_entry->szFullPath = malloc(file_name_len * sizeof(WCHAR));
+     wcscpy(file_entry->szFullPath, file_name);
+ 
+@@ -1187,7 +1188,8 @@ static DWORD copy_move_dir(FILE_OPERATION *op, const WCHAR *dir, const WCHAR *ta
+     if (op->req->fFlags & FOF_FILESONLY)
+         return ERROR_SUCCESS;
+ 
+-    PathCombineW(buffer, dir, L"*.*");
++    if (!PathCombineW(buffer, dir, L"*.*"))
++        return DE_PATHTOODEEP;
+     file_entry_init(&from_dir, buffer, INVALID_FILE_ATTRIBUTES, TRUE);
+     file_entry_init(&to_dir, target, GetFileAttributesW(target), FALSE);
+ 
+@@ -1213,8 +1215,8 @@ static DWORD do_copy_move(FILE_OPERATION *op, const FILE_ENTRY *from, const FILE
+     wcscpy(target, to->szFullPath);
+     if (append_file_name)
+     {
+-        PathAppendW(target_dir, to->szFilename);
+-        PathAppendW(target, from->szFilename);
++        if (!PathAppendW(target_dir, to->szFilename) || !PathAppendW(target, from->szFilename))
++            return DE_PATHTOODEEP;
+     }
+ 
+     /* Fail if target is illegal. */
+@@ -1235,7 +1237,9 @@ static DWORD do_copy_move(FILE_OPERATION *op, const FILE_ENTRY *from, const FILE
+                         PathFindFileNameW(target), op))
+             return DE_OPCANCELLED;
+     }
+-    if (wcsicmp(from->szFullPath, to->szFullPath) && PathIsPrefixW(from->szFullPath, to->szFullPath))
++    /* a folder is not put into itself; onto itself only under a new name, chosen above */
++    if (PathIsPrefixW(from->szFullPath, to->szFullPath)
++            && (append_file_name || wcsicmp(from->szFullPath, to->szFullPath)))
+         return DE_DESTSUBTREE;
+ 
+     /* Create target dir. */

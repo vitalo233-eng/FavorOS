@@ -1,0 +1,281 @@
+From: FavorOS
+Subject: xodus-cli: licensed optional packages (DLC) for EAppx games
+
+run finds optional packages installed next to the game (sibling folders whose
+AppxManifest names the game as uap3:MainPackageDependency), fetches a license
+for each one's content id and decrypts its encrypted files like the game's.
+Only packages the account holds a license for are passed to Wine, in
+FAVOR_OPTIONAL_PACKAGES (C:\ paths, ';'-separated).
+
+--- a/crates/xodus-cli/src/commands/run.rs
++++ b/crates/xodus-cli/src/commands/run.rs
+@@ -165,6 +165,102 @@
+     })
+ }
+ 
++/// Decrypts the encrypted files of one EAppx package into memfds with a fresh license for
++/// its content id. Returns (NT path, fd) pairs.
++async fn decrypt_eappx_package(
++    client: &reqwest::Client,
++    tokens: &TokenManager,
++    dir: &Path,
++    drive_prefix: &str,
++    manifest: &EAppxInstallManifest,
++    market: &str,
++) -> Result<Vec<(String, i32)>, String> {
++    let (device_key, game_splicense) =
++        get_license(client, tokens, manifest.content_id.clone(), market.to_string())
++            .await
++            .map_err(|err| format!("Failed to verify EAppx license: {err}"))?;
++    let key_collection = build_key_collection_from_splicense(&device_key, &game_splicense)?;
++
++    let mut resolved_keys: Vec<[u8; 32]> = Vec::with_capacity(manifest.key_ids.len());
++    for pair in &manifest.key_ids {
++        let kid = key_id_from_pair(pair)?;
++        let Some(kb) = key_collection.keys.get(&kid) else {
++            return Err(format!("Account license does not provide required key {kid}"));
++        };
++        let Ok(arr) = <[u8; 32]>::try_from(kb.as_slice()) else {
++            return Err(format!("Invalid 32-byte key length for {kid}"));
++        };
++        resolved_keys.push(arr);
++    }
++
++    let mut fds: Vec<(String, i32)> = Vec::new();
++    for ef in &manifest.encrypted_files {
++        let Some(&key_arr) = resolved_keys.get(ef.key_id_index as usize) else {
++            return Err(format!(
++                "Invalid key_id_index {} for encrypted file {}",
++                ef.key_id_index, ef.name
++            ));
++        };
++        let mut mem_file = make_temp_file("")
++            .map_err(|e| format!("Failed to create memfd for {}: {e}", ef.name))?;
++        let source_path = dir.join(ef.name.replace('\\', "/"));
++        let disk_file = std::fs::File::open(&source_path)
++            .map_err(|e| format!("Failed to open encrypted file {}: {e}", source_path.display()))?;
++        let expected_hash = ef.file_hash.as_deref().and_then(|h| hex::decode(h).ok());
++        let ctx = CryptoFileContext {
++            cipher: create_cipher(&key_arr),
++            tweak: get_tweak_for_file(&manifest.app_name, &manifest.publisher_id, &ef.name),
++        };
++        decrypt_eappx_stream(
++            disk_file,
++            &mut mem_file,
++            ef.compression_type,
++            ef.uncompressed_length,
++            Some(ctx),
++            expected_hash.as_deref(),
++        )
++        .map_err(|e| format!("Failed to decrypt {} into memory: {e}", ef.name))?;
++        mem_file
++            .seek(SeekFrom::Start(0))
++            .map_err(|e| format!("Failed to rewind memfd for {}: {e}", ef.name))?;
++        let mut flags = fcntl_getfd(mem_file.as_fd()).unwrap();
++        flags.remove(FdFlags::CLOEXEC);
++        fcntl_setfd(mem_file.as_fd(), flags).unwrap();
++        let nt_suffix = ef.name.trim_start_matches('\\');
++        fds.push((format!("\\??\\{}\\{}", drive_prefix, nt_suffix), mem_file.into_raw_fd()));
++    }
++    Ok(fds)
++}
++
++/// Value of the Name attribute of the first `<tag ...>` element in an AppxManifest.
++fn manifest_attr(xml: &str, tag: &str, attr: &str) -> Option<String> {
++    let start = xml.find(&format!("<{tag} "))?;
++    let elem = &xml[start..start + xml[start..].find('>')?];
++    let key = format!(" {attr}=\"");
++    let v = elem.find(&key)? + key.len();
++    Some(elem[v..v + elem[v..].find('"')?].to_string())
++}
++
++/// Optional packages (DLC) installed next to the game: sibling folders whose AppxManifest
++/// names this package as its main package.
++fn find_optional_packages(game_dir: &Path, main_name: &str) -> Vec<std::path::PathBuf> {
++    let mut found = Vec::new();
++    let Some(root) = game_dir.parent() else { return found };
++    let Ok(entries) = std::fs::read_dir(root) else { return found };
++    for entry in entries.flatten() {
++        let dir = entry.path();
++        if dir == game_dir || !dir.join(EAPPX_MANIFEST_FILENAME).exists() {
++            continue;
++        }
++        let Ok(xml) = std::fs::read_to_string(dir.join("AppxManifest.xml")) else { continue };
++        if manifest_attr(&xml, "uap3:MainPackageDependency", "Name").as_deref() == Some(main_name) {
++            found.push(dir);
++        }
++    }
++    found.sort();
++    found
++}
++
+ async fn run_eappx(
+     client: &reqwest::Client,
+     tokens: &TokenManager,
+@@ -191,124 +287,59 @@
+     };
+ 
+     // Re-fetch a fresh genuine Microsoft content license on every launch.
+-    let (device_key, game_splicense) = match get_license(
+-        client,
+-        tokens,
+-        manifest.content_id.clone(),
+-        market.unwrap_or_else(|| "neutral".to_string()),
+-    )
+-    .await
+-    {
+-        Ok(pair) => pair,
+-        Err(err) => {
+-            eprintln!("Failed to verify EAppx license: {err}");
+-            return ExitCode::FAILURE;
+-        }
+-    };
+-
+-    let key_collection = match build_key_collection_from_splicense(&device_key, &game_splicense) {
+-        Ok(k) => k,
++    let market = market.unwrap_or_else(|| "neutral".to_string());
++    let drive_prefix = compute_drive_prefix(out, out_absolute);
++    let mut fds = match decrypt_eappx_package(client, tokens, out, &drive_prefix, &manifest, &market).await {
++        Ok(f) => f,
+         Err(err) => {
+             eprintln!("{err}");
+             return ExitCode::FAILURE;
+         }
+     };
+ 
+-    let mut resolved_keys: Vec<[u8; 32]> = Vec::with_capacity(manifest.key_ids.len());
+-    for pair in &manifest.key_ids {
+-        let kid = match key_id_from_pair(pair) {
+-            Ok(k) => k,
+-            Err(e) => {
+-                eprintln!("{e}");
+-                return ExitCode::FAILURE;
+-            }
+-        };
+-        let Some(kb) = key_collection.keys.get(&kid) else {
+-            eprintln!("Account license does not provide required key {kid}");
+-            return ExitCode::FAILURE;
+-        };
+-        let Ok(arr) = <[u8; 32]>::try_from(kb.as_slice()) else {
+-            eprintln!("Invalid 32-byte key length for {kid}");
+-            return ExitCode::FAILURE;
+-        };
+-        resolved_keys.push(arr);
+-    }
+-
+-    let mut fds: Vec<(String, i32)> = Vec::new();
+-    for ef in &manifest.encrypted_files {
+-        let Some(&key_arr) = resolved_keys.get(ef.key_id_index as usize) else {
+-            eprintln!(
+-                "Invalid key_id_index {} for encrypted file {}",
+-                ef.key_id_index, ef.name
+-            );
+-            return ExitCode::FAILURE;
+-        };
+-        let mut mem_file = match make_temp_file("") {
+-            Ok(f) => f,
+-            Err(e) => {
+-                eprintln!("Failed to create memfd for {}: {e}", ef.name);
+-                return ExitCode::FAILURE;
+-            }
+-        };
+-        let source_path = out.join(ef.name.replace('\\', "/"));
+-        let disk_file = match std::fs::File::open(&source_path) {
+-            Ok(f) => f,
+-            Err(e) => {
+-                eprintln!("Failed to open encrypted file {}: {e}", source_path.display());
+-                return ExitCode::FAILURE;
++    // DLC: only optional packages the account holds a license for reach the game.
++    let mut optional_dirs: Vec<String> = Vec::new();
++    for dir in find_optional_packages(out, &manifest.app_name) {
++        let opt_manifest: EAppxInstallManifest = match std::fs::read(dir.join(EAPPX_MANIFEST_FILENAME))
++            .ok()
++            .and_then(|b| serde_json::from_slice(&b).ok())
++        {
++            Some(m) => m,
++            None => continue,
++        };
++        let abs = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
++        let prefix = compute_drive_prefix(&dir, &abs);
++        match decrypt_eappx_package(client, tokens, &dir, &prefix, &opt_manifest, &market).await {
++            Ok(f) => {
++                eprintln!("Optional package {} licensed: {}", opt_manifest.app_name, prefix);
++                fds.extend(f);
++                optional_dirs.push(prefix);
+             }
+-        };
+-        let expected_hash = ef
+-            .file_hash
+-            .as_deref()
+-            .and_then(|h| hex::decode(h).ok());
+-        let ctx = CryptoFileContext {
+-            cipher: create_cipher(&key_arr),
+-            tweak: get_tweak_for_file(&manifest.app_name, &manifest.publisher_id, &ef.name),
+-        };
+-        if let Err(e) = decrypt_eappx_stream(
+-            disk_file,
+-            &mut mem_file,
+-            ef.compression_type,
+-            ef.uncompressed_length,
+-            Some(ctx),
+-            expected_hash.as_deref(),
+-        ) {
+-            eprintln!("Failed to decrypt {} into memory: {e}", ef.name);
+-            return ExitCode::FAILURE;
+-        }
+-        if let Err(e) = mem_file.seek(SeekFrom::Start(0)) {
+-            eprintln!("Failed to rewind memfd for {}: {e}", ef.name);
+-            return ExitCode::FAILURE;
++            Err(err) => eprintln!("Optional package {} skipped: {err}", opt_manifest.app_name),
+         }
+-        let mut flags = fcntl_getfd(mem_file.as_fd()).unwrap();
+-        flags.remove(FdFlags::CLOEXEC);
+-        fcntl_setfd(mem_file.as_fd(), flags).unwrap();
+-
+-        fds.push((ef.name.clone(), mem_file.into_raw_fd()));
+     }
+ 
+-    let drive_prefix = compute_drive_prefix(out, out_absolute);
+     let mut env_value = String::new();
+     let mut nt_entry = None;
+     let normalized_exe = exe
+         .as_deref()
+         .map(|s| s.replace('/', "\\").trim_start_matches('\\').to_string());
+ 
+-    for (name, raw_fd) in &fds {
++    let base_nt = format!("\\??\\{}\\", drive_prefix);
++    for (nt_path, raw_fd) in &fds {
+         if !env_value.is_empty() {
+             env_value.push('|');
+         }
+-        let nt_suffix = name.trim_start_matches('\\');
+-        let nt_path = format!("\\??\\{}\\{}", drive_prefix, nt_suffix);
+-        if let Some(ref wanted) = normalized_exe {
+-            if wanted.eq_ignore_ascii_case(nt_suffix) {
+-                nt_entry = Some(nt_path);
++        if let Some(nt_suffix) = nt_path.strip_prefix(&base_nt) {
++            if let Some(ref wanted) = normalized_exe {
++                if wanted.eq_ignore_ascii_case(nt_suffix) {
++                    nt_entry = Some(nt_path.clone());
++                }
++            } else if nt_entry.is_none() {
++                nt_entry = Some(nt_path.clone());
+             }
+-        } else if nt_entry.is_none() {
+-            nt_entry = Some(nt_path);
+         }
+-        env_value.push_str(&format!("{}:\\??\\{}\\{}", raw_fd, drive_prefix, nt_suffix));
++        env_value.push_str(&format!("{}:{}", raw_fd, nt_path));
+     }
+ 
+     if nt_entry.is_none() {
+@@ -332,6 +363,9 @@
+     if !env_value.is_empty() {
+         cmd.env("WINE_DLL_FILE_MAP", env_value);
+     }
++    if !optional_dirs.is_empty() {
++        cmd.env("FAVOR_OPTIONAL_PACKAGES", optional_dirs.join(";"));
++    }
+ 
+     let mut wn = match cmd.spawn() {
+         Ok(c) => c,

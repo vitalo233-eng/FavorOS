@@ -1,0 +1,222 @@
+diff -ruN a/configure b/configure
+--- a/configure	2026-12-13 14:54:53.509696568 +0200
++++ b/configure	2026-12-13 14:54:53.513425182 +0200
+@@ -22774,6 +22774,7 @@
+ wine_fn_config_makefile dlls/scsiport.sys enable_scsiport_sys
+ wine_fn_config_makefile dlls/sechost enable_sechost
+ wine_fn_config_makefile dlls/secur32 enable_secur32
++wine_fn_config_makefile dlls/sensorsapi enable_sensorsapi
+ wine_fn_config_makefile dlls/secur32/tests enable_tests
+ wine_fn_config_makefile dlls/security enable_security
+ wine_fn_config_makefile dlls/sensapi enable_sensapi
+@@ -22904,6 +22905,7 @@
+ wine_fn_config_makefile dlls/wbemdisp enable_wbemdisp
+ wine_fn_config_makefile dlls/wbemdisp/tests enable_tests
+ wine_fn_config_makefile dlls/wbemprox enable_wbemprox
++wine_fn_config_makefile dlls/webauthn enable_webauthn
+ wine_fn_config_makefile dlls/wbemprox/tests enable_tests
+ wine_fn_config_makefile dlls/wdscore enable_wdscore
+ wine_fn_config_makefile dlls/webservices enable_webservices
+@@ -22928,6 +22930,7 @@
+ wine_fn_config_makefile dlls/windows.applicationmodel enable_windows_applicationmodel
+ wine_fn_config_makefile dlls/windows.applicationmodel/tests enable_tests
+ wine_fn_config_makefile dlls/windows.data.pdf enable_windows_data_pdf
++wine_fn_config_makefile dlls/windows.data.xml.dom enable_windows_data_xml_dom
+ wine_fn_config_makefile dlls/windows.devices.bluetooth enable_windows_devices_bluetooth
+ wine_fn_config_makefile dlls/windows.devices.bluetooth/tests enable_tests
+ wine_fn_config_makefile dlls/windows.devices.enumeration enable_windows_devices_enumeration
+@@ -22959,6 +22962,7 @@
+ wine_fn_config_makefile dlls/windows.networking.connectivity enable_windows_networking_connectivity
+ wine_fn_config_makefile dlls/windows.networking.connectivity/tests enable_tests
+ wine_fn_config_makefile dlls/windows.networking.hostname enable_windows_networking_hostname
++wine_fn_config_makefile dlls/windows.security.credentials enable_windows_security_credentials
+ wine_fn_config_makefile dlls/windows.networking.hostname/tests enable_tests
+ wine_fn_config_makefile dlls/windows.networking enable_windows_networking
+ wine_fn_config_makefile dlls/windows.perception.stub enable_windows_perception_stub
+@@ -22980,6 +22984,7 @@
+ wine_fn_config_makefile dlls/windows.ui.xaml enable_windows_ui_xaml
+ wine_fn_config_makefile dlls/windows.ui.xaml/tests enable_tests
+ wine_fn_config_makefile dlls/windows.ui enable_windows_ui
++wine_fn_config_makefile dlls/windows.ui.notifications enable_windows_ui_notifications
+ wine_fn_config_makefile dlls/windows.ui/tests enable_tests
+ wine_fn_config_makefile dlls/windows.web enable_windows_web
+ wine_fn_config_makefile dlls/windows.web/tests enable_tests
+@@ -23059,6 +23064,8 @@
+ wine_fn_config_makefile dlls/wmvdecod enable_wmvdecod
+ wine_fn_config_makefile dlls/wnaspi32 enable_wnaspi32
+ wine_fn_config_makefile dlls/wofutil enable_wofutil
++wine_fn_config_makefile dlls/wpd_ci enable_wpd_ci
++wine_fn_config_makefile dlls/wpdshext enable_wpdshext
+ wine_fn_config_makefile dlls/wow32 enable_wow32
+ wine_fn_config_makefile dlls/wow64 enable_wow64
+ wine_fn_config_makefile dlls/wow64cpu enable_wow64cpu
+diff -ruN a/configure.ac b/configure.ac
+--- a/configure.ac	2026-12-13 14:54:53.508517907 +0200
++++ b/configure.ac	2026-12-13 14:54:53.511123073 +0200
+@@ -3124,6 +3124,7 @@
+ WINE_CONFIG_MAKEFILE(dlls/scsiport.sys)
+ WINE_CONFIG_MAKEFILE(dlls/sechost)
+ WINE_CONFIG_MAKEFILE(dlls/secur32)
++WINE_CONFIG_MAKEFILE(dlls/sensorsapi)
+ WINE_CONFIG_MAKEFILE(dlls/secur32/tests)
+ WINE_CONFIG_MAKEFILE(dlls/security)
+ WINE_CONFIG_MAKEFILE(dlls/sensapi)
+@@ -3254,6 +3255,7 @@
+ WINE_CONFIG_MAKEFILE(dlls/wbemdisp)
+ WINE_CONFIG_MAKEFILE(dlls/wbemdisp/tests)
+ WINE_CONFIG_MAKEFILE(dlls/wbemprox)
++WINE_CONFIG_MAKEFILE(dlls/webauthn)
+ WINE_CONFIG_MAKEFILE(dlls/wbemprox/tests)
+ WINE_CONFIG_MAKEFILE(dlls/wdscore)
+ WINE_CONFIG_MAKEFILE(dlls/webservices)
+@@ -3278,6 +3280,7 @@
+ WINE_CONFIG_MAKEFILE(dlls/windows.applicationmodel)
+ WINE_CONFIG_MAKEFILE(dlls/windows.applicationmodel/tests)
+ WINE_CONFIG_MAKEFILE(dlls/windows.data.pdf)
++WINE_CONFIG_MAKEFILE(dlls/windows.data.xml.dom)
+ WINE_CONFIG_MAKEFILE(dlls/windows.devices.bluetooth)
+ WINE_CONFIG_MAKEFILE(dlls/windows.devices.bluetooth/tests)
+ WINE_CONFIG_MAKEFILE(dlls/windows.devices.enumeration)
+@@ -3309,6 +3312,7 @@
+ WINE_CONFIG_MAKEFILE(dlls/windows.networking.connectivity)
+ WINE_CONFIG_MAKEFILE(dlls/windows.networking.connectivity/tests)
+ WINE_CONFIG_MAKEFILE(dlls/windows.networking.hostname)
++WINE_CONFIG_MAKEFILE(dlls/windows.security.credentials)
+ WINE_CONFIG_MAKEFILE(dlls/windows.networking.hostname/tests)
+ WINE_CONFIG_MAKEFILE(dlls/windows.networking)
+ WINE_CONFIG_MAKEFILE(dlls/windows.perception.stub)
+@@ -3330,6 +3334,7 @@
+ WINE_CONFIG_MAKEFILE(dlls/windows.ui.xaml)
+ WINE_CONFIG_MAKEFILE(dlls/windows.ui.xaml/tests)
+ WINE_CONFIG_MAKEFILE(dlls/windows.ui)
++WINE_CONFIG_MAKEFILE(dlls/windows.ui.notifications)
+ WINE_CONFIG_MAKEFILE(dlls/windows.ui/tests)
+ WINE_CONFIG_MAKEFILE(dlls/windows.web)
+ WINE_CONFIG_MAKEFILE(dlls/windows.web/tests)
+@@ -3409,6 +3414,8 @@
+ WINE_CONFIG_MAKEFILE(dlls/wmvdecod)
+ WINE_CONFIG_MAKEFILE(dlls/wnaspi32)
+ WINE_CONFIG_MAKEFILE(dlls/wofutil)
++WINE_CONFIG_MAKEFILE(dlls/wpd_ci)
++WINE_CONFIG_MAKEFILE(dlls/wpdshext)
+ WINE_CONFIG_MAKEFILE(dlls/wow32)
+ WINE_CONFIG_MAKEFILE(dlls/wow64)
+ WINE_CONFIG_MAKEFILE(dlls/wow64cpu)
+diff -ruN a/include/Makefile.in b/include/Makefile.in
+--- a/include/Makefile.in	2026-12-13 14:54:53.508292779 +0200
++++ b/include/Makefile.in	2026-12-13 14:54:53.510570375 +0200
+@@ -803,6 +803,9 @@
+ 	physicalmonitorenumerationapi.h \
+ 	pktdef.h \
+ 	poppack.h \
++	portabledevice.h \
++	portabledeviceapi.idl \
++	portabledevicetypes.idl \
+ 	powersetting.h \
+ 	powrprof.h \
+ 	prntvpt.h \
+@@ -882,6 +885,8 @@
+ 	schemadef.h \
+ 	schnlsp.h \
+ 	sddl.h \
++	sensors.h \
++	sensorsapi.idl \
+ 	sdkddkver.h \
+ 	secext.h \
+ 	security.h \
+@@ -995,6 +1000,7 @@
+ 	wbemcli.idl \
+ 	wbemdisp.idl \
+ 	wbemprov.idl \
++	webauthn.h \
+ 	wct.h \
+ 	wdbgexts.h \
+ 	weakreference.idl \
+diff -ruN a/include/windows.security.credentials.idl b/include/windows.security.credentials.idl
+--- a/include/windows.security.credentials.idl	2026-12-13 14:54:53.505333761 +0200
++++ b/include/windows.security.credentials.idl	2026-12-13 14:54:53.510605048 +0200
+@@ -44,6 +44,8 @@
+     interface IKeyCredentialOperationResult;
+     interface IKeyCredentialRetrievalResult;
+     interface IPasswordCredential;
++    interface IPasswordCredentialFactory;
++    interface IPasswordVault;
+ 
+     runtimeclass KeyCredential;
+     runtimeclass KeyCredentialAttestationResult;
+@@ -51,9 +53,11 @@
+     runtimeclass KeyCredentialOperationResult;
+     runtimeclass KeyCredentialRetrievalResult;
+     runtimeclass PasswordCredential;
++    runtimeclass PasswordVault;
+ 
+     declare {
+         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Security.Credentials.KeyCredentialAttestationResult *>;
++        interface Windows.Foundation.Collections.IVectorView<Windows.Security.Credentials.PasswordCredential *>;
+         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Security.Credentials.KeyCredentialOperationResult *>;
+         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Security.Credentials.KeyCredentialRetrievalResult *>;
+         interface Windows.Foundation.IAsyncOperation<Windows.Security.Credentials.KeyCredentialAttestationResult *>;
+@@ -222,7 +226,37 @@
+     }
+ 
+     [
++        contract(Windows.Foundation.UniversalApiContract, 1.0),
++        exclusiveto(Windows.Security.Credentials.PasswordCredential),
++        uuid(54ef13a1-bf26-47b5-97dd-de779b7cad58)
++    ]
++    interface IPasswordCredentialFactory : IInspectable
++    {
++        HRESULT CreatePasswordCredential([in] HSTRING resource, [in] HSTRING userName, [in] HSTRING password,
++                                         [out, retval] Windows.Security.Credentials.PasswordCredential **credential);
++    }
++
++    [
++        contract(Windows.Foundation.UniversalApiContract, 1.0),
++        exclusiveto(Windows.Security.Credentials.PasswordVault),
++        uuid(61fd2c0b-c8d4-48c1-a54f-bc5a64205af2)
++    ]
++    interface IPasswordVault : IInspectable
++    {
++        HRESULT Add([in] Windows.Security.Credentials.PasswordCredential *credential);
++        HRESULT Remove([in] Windows.Security.Credentials.PasswordCredential *credential);
++        HRESULT Retrieve([in] HSTRING resource, [in] HSTRING userName,
++                         [out, retval] Windows.Security.Credentials.PasswordCredential **credential);
++        HRESULT FindAllByResource([in] HSTRING resource,
++                                  [out, retval] Windows.Foundation.Collections.IVectorView<Windows.Security.Credentials.PasswordCredential *> **credentials);
++        HRESULT FindAllByUserName([in] HSTRING userName,
++                                  [out, retval] Windows.Foundation.Collections.IVectorView<Windows.Security.Credentials.PasswordCredential *> **credentials);
++        HRESULT RetrieveAll([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Security.Credentials.PasswordCredential *> **credentials);
++    }
++
++    [
+         activatable(Windows.Foundation.UniversalApiContract, 1.0),
++        activatable(Windows.Security.Credentials.IPasswordCredentialFactory, Windows.Foundation.UniversalApiContract, 1.0),
+         contract(Windows.Foundation.UniversalApiContract, 1.0),
+         marshaling_behavior(agile),
+         threading(both)
+@@ -231,4 +265,15 @@
+     {
+         [default] interface Windows.Security.Credentials.IPasswordCredential;
+     }
++
++    [
++        activatable(Windows.Foundation.UniversalApiContract, 1.0),
++        contract(Windows.Foundation.UniversalApiContract, 1.0),
++        marshaling_behavior(agile),
++        threading(both)
++    ]
++    runtimeclass PasswordVault
++    {
++        [default] interface Windows.Security.Credentials.IPasswordVault;
++    }
+ }
+--- a/loader/wine.inf.in
++++ b/loader/wine.inf.in
+@@ -723,6 +723,7 @@
+ 11,,wintrust.dll,1
+ 11,,wmadmod.dll,1
+ 11,,wmvdecod.dll,1
++11,,wpdshext.dll,1
+ 11,,iexplore.exe,1
+ 
+ ; 32bit-only fake dlls

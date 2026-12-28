@@ -1,0 +1,34 @@
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -1923,7 +1923,12 @@
+         if (!data->state_locks++) TRACE( "Locked window %p/%lx state\n", data->hwnd, data->whole_window );
+         *state_cmd = window_update_client_state( data );
+         *swp_flags = window_update_client_config( data );
+-        *rect = window_rect_from_visible( &data->rects, data->current_state.rect );
++        /* The size to restore to has the frame of the restored window. A window that draws its own
++         * title bar has another one while it is maximized, and would grow each time. */
++        if (LOWORD(*state_cmd) == SC_RESTORE && !IsRectEmpty( &data->normal_rects.window ))
++            *rect = window_rect_from_visible( &data->normal_rects, data->current_state.rect );
++        else
++            *rect = window_rect_from_visible( &data->rects, data->current_state.rect );
+         release_win_data( data );
+     }
+ 
+@@ -3381,6 +3386,7 @@
+     old_rects = data->rects;
+     was_fullscreen = data->is_fullscreen;
+     if (!(new_style & WS_MINIMIZE) || is_virtual_desktop()) data->rects = *new_rects;
++    if (!(new_style & (WS_MINIMIZE | WS_MAXIMIZE)) && !fullscreen) data->normal_rects = *new_rects;
+     data->is_fullscreen = fullscreen;
+     data->is_resizable = !!(swp_flags & WINE_SWP_RESIZABLE);
+ 
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -687,6 +687,7 @@
+     Window      whole_window;   /* X window for the complete window */
+     Window      client_window;  /* X window for the client area */
+     struct window_rects rects;  /* window rects in monitor DPI, relative to parent client area */
++    struct window_rects normal_rects; /* the last rects while neither maximized, minimized nor fullscreen */
+     struct host_window *parent; /* the host window parent, frame or embedder, NULL if root_window */
+     XIC         xic;            /* X input context */
+     UINT        managed : 1;    /* is window managed? */

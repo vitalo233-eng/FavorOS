@@ -1,0 +1,1021 @@
+// Settings → Disks: drives with their health, the partition map, software RAID and the
+// speed test (CrystalDiskMark / KDiskMark profiles).
+import {
+    Theme,
+    Icons,
+    PreferencesGroup,
+    Row,
+    SwitchRow,
+    Toggle,
+    ComboRow,
+    Segmented,
+    SearchField,
+    Button,
+    ButtonKind,
+    Spinner,
+    IconButton,
+    Slider,
+} from "@favor";
+
+export struct DiskCard {
+    name: string,
+    model: string,
+    subtitle: string,
+    // 0 NVMe, 1 SSD, 2 HDD, 3 USB, 4 image file
+    kind: int,
+    // 0 unknown, 1 good, 2 attention, 3 failing
+    health: int,
+    health-text: string,
+    temp: string,
+    system: bool,
+}
+
+export struct DiskSeg {
+    title: string,
+    subtitle: string,
+    // 0 free, 1 ext, 2 ntfs, 3 fat/exfat, 4 raid member, 5 swap, 6 btrfs/xfs, 7 other/unformatted
+    color: int,
+    frac: float,
+    used: float,
+    free: bool,
+    mounted: bool,
+}
+
+export struct InfoRow {
+    title: string,
+    value: string,
+}
+
+export struct RaidChip {
+    name: string,
+    // 0 working, 1 failed, 2 spare, 3 rebuilding
+    state: int,
+}
+
+export struct RaidCard {
+    name: string,
+    title: string,
+    subtitle: string,
+    // 0 healthy, 1 degraded, 2 syncing, 3 stopped
+    state: int,
+    state-text: string,
+    progress: float,
+    members: [RaidChip],
+    system: bool,
+    can-grow: bool,
+    // 0 no file system, 1 can be mounted, 2 mounted
+    mount: int,
+    // "Mount at startup" is offered / switched on.
+    auto-shown: bool,
+    auto-mount: bool,
+}
+
+export struct BenchCell {
+    value: string,
+    unit: string,
+    frac: float,
+    active: bool,
+    done: bool,
+}
+
+export struct PickItem {
+    title: string,
+    subtitle: string,
+    checked: bool,
+}
+
+export global DiskColors {
+    public pure function seg(c: int) -> color {
+        if c == 1 { return #3b82f6; }
+        if c == 2 { return #8b5cf6; }
+        if c == 3 { return #f59e0b; }
+        if c == 4 { return #ec4899; }
+        if c == 5 { return #64748b; }
+        if c == 6 { return #14b8a6; }
+        if c == 7 { return #94a3b8; }
+        return transparent;
+    }
+    public pure function kind-a(k: int) -> color {
+        if k == 0 { return #6366f1; }
+        if k == 1 { return #0ea5e9; }
+        if k == 2 { return #f97316; }
+        if k == 3 { return #22c55e; }
+        return #64748b;
+    }
+    public pure function kind-b(k: int) -> color {
+        if k == 0 { return #a855f7; }
+        if k == 1 { return #22d3ee; }
+        if k == 2 { return #f43f5e; }
+        if k == 3 { return #84cc16; }
+        return #94a3b8;
+    }
+}
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <color> tone;
+    height: 22px;
+    width: t.preferred-width + 18px;
+    border-radius: 11px;
+    background: root.tone.transparentize(0.82);
+    border-width: 1px;
+    border-color: root.tone.transparentize(0.55);
+    t := Text {
+        text: root.text;
+        font-size: Theme.font-s;
+        font-weight: 600;
+        color: root.tone;
+    }
+}
+
+component DriveTile inherits Rectangle {
+    in property <int> kind;
+    in property <length> size: 44px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.28;
+    background: @linear-gradient(135deg, DiskColors.kind-a(root.kind) 0%, DiskColors.kind-b(root.kind) 100%);
+    drop-shadow-blur: 12px;
+    drop-shadow-color: DiskColors.kind-a(root.kind).transparentize(0.6);
+    Image {
+        source: root.kind == 3 ? Icons.usb : Icons.drive;
+        width: root.size * 0.52;
+        height: root.size * 0.52;
+        colorize: white;
+    }
+    if root.kind == 0: Text {
+        x: parent.width - self.width - 4px;
+        y: parent.height - self.height - 2px;
+        text: "M.2";
+        font-size: Theme.font-xs;
+        font-weight: 800;
+        color: #ffffffcc;
+    }
+}
+
+component BenchTile inherits Rectangle {
+    in property <BenchCell> cell;
+    in property <bool> write;
+    height: 64px;
+    border-radius: Theme.radius-m;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: root.cell.active ? (root.write ? #f97316 : Theme.accent) : Theme.border;
+    clip: true;
+    animate border-color { duration: Theme.normal; }
+    // Speed bar (log scale), filling from the left.
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.cell.frac, 0, 1);
+        height: parent.height;
+        animate width { duration: Theme.animations ? 420ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1.0); }
+        background: root.write
+            ? @linear-gradient(90deg, #f9731600 0%, #f9731655 100%)
+            : @linear-gradient(90deg, #3b82f600 0%, #3b82f655 100%);
+    }
+    if root.cell.active: Rectangle {
+        x: parent.width * clamp(root.cell.frac, 0, 1) - 2px;
+        width: 2px;
+        background: root.write ? #f97316 : Theme.accent;
+        animate x { duration: Theme.animations ? 420ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1.0); }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: end;
+        spacing: 6px;
+        Text {
+            text: root.cell.value == "" ? "—" : root.cell.value;
+            font-size: Theme.font-xl;
+            font-weight: 700;
+            color: root.cell.done || root.cell.active ? Theme.text : Theme.text-faint;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.cell.unit;
+            font-size: Theme.font-s;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component DisksPage inherits VerticalLayout {
+    in property <[DiskCard]> disks;
+    in-out property <int> selected-disk;
+    in property <[DiskSeg]> segments;
+    in-out property <int> selected-seg: -1;
+    in property <[InfoRow]> disk-info;
+    in property <[InfoRow]> seg-info;
+    in property <string> seg-title;
+    in property <bool> disk-locked;
+    in property <bool> can-mount;
+    in property <bool> auto-shown;
+    in-out property <bool> auto-mount;
+    in property <bool> can-unmount;
+    in property <bool> can-format;
+    in property <bool> can-resize;
+    in property <bool> can-rename;
+    in property <bool> can-repair;
+    // The status line is good news (a check found nothing), not an error.
+    in property <bool> status-ok;
+    in property <bool> can-delete;
+    in property <bool> can-create;
+    in property <bool> can-table;
+    in property <bool> busy;
+    in property <string> status;
+    in property <bool> loading;
+    in property <[RaidCard]> raids;
+    in property <bool> can-raid;
+    in property <[string]> bench-targets;
+    in-out property <int> bench-target;
+    in-out property <int> bench-size: 1;
+    in-out property <int> bench-runs: 1;
+    in property <[BenchCell]> bench-read;
+    in property <[BenchCell]> bench-write;
+    in property <bool> bench-running;
+    in property <bool> bench-can-write;
+    in property <string> bench-status;
+    in property <float> bench-prepare: -1;
+    callback select-disk(int);
+    callback select-seg(int);
+    callback action(string);
+    callback raid-action(string, int, int);
+    callback bench-start();
+    callback bench-stop();
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    Rectangle {
+        min-height: 58px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text { text: @tr("Disks"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
+                Text { text: @tr("Drives, partitions, software RAID and speed test"); font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                if root.loading || root.busy: Spinner { width: 22px; height: 22px; }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.refresh; size: 34px; clicked => { root.action("refresh"); } }
+            }
+        }
+    }
+
+    if root.status != "": Rectangle {
+        height: st.preferred-height + 20px;
+        border-radius: Theme.radius-m;
+        background: (root.status-ok ? Theme.ok : Theme.danger).transparentize(0.85);
+        border-width: 1px;
+        border-color: (root.status-ok ? Theme.ok : Theme.danger).transparentize(0.6);
+        st := Text {
+            x: 14px;
+            width: parent.width - 28px;
+            text: root.status;
+            color: Theme.text;
+            wrap: word-wrap;
+            font-size: Theme.font-m;
+        }
+    }
+
+    // ---- Drives ----
+    PreferencesGroup {
+        title: @tr("Drives");
+        for d[i] in root.disks: Rectangle {
+            height: 72px;
+            background: i == root.selected-disk ? Theme.accent-soft : dta.has-hover ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.fast; }
+            dta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.select-disk(i); }
+            }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 16px;
+                spacing: 14px;
+                VerticalLayout {
+                    alignment: center;
+                    DriveTile { kind: d.kind; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 3px;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: d.model;
+                            font-size: Theme.font-m;
+                            font-weight: 650;
+                            color: Theme.text;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    Text { text: d.subtitle; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 6px;
+                        if d.system: Pill { text: @tr("System"); tone: Theme.accent; }
+                        if d.health != 0: Pill {
+                            text: d.health-text;
+                            tone: d.health == 1 ? Theme.ok : d.health == 2 ? Theme.warn : Theme.danger;
+                        }
+                    }
+                    if d.temp != "": HorizontalLayout {
+                        alignment: end;
+                        Text { text: d.temp; font-size: Theme.font-s; color: Theme.text-dim; }
+                    }
+                }
+            }
+            if i < root.disks.length - 1: Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                x: 72px;
+                width: parent.width - 72px;
+                background: Theme.border;
+            }
+        }
+        if root.disks.length == 0 && !root.loading: Row {
+            title: @tr("No drives found");
+            divider: false;
+        }
+    }
+
+    // ---- The chosen drive: partition map, details, actions ----
+    if root.disks.length > 0: PreferencesGroup {
+        title: root.selected-disk >= 0 && root.selected-disk < root.disks.length ? root.disks[root.selected-disk].model : "";
+        description: root.disk-locked
+            ? @tr("This drive holds the running system: it can be viewed, not changed.")
+            : @tr("Click a partition or free space to see what can be done with it.");
+
+        // Partition map.
+        Rectangle {
+            height: 96px;
+            map := Rectangle {
+                x: 14px;
+                y: 14px;
+                width: parent.width - 28px;
+                height: 50px;
+                border-radius: 10px;
+                background: Theme.surface-2;
+                clip: true;
+                HorizontalLayout {
+                    spacing: 2px;
+                    for s[k] in root.segments: Rectangle {
+                        horizontal-stretch: max(0.012, s.frac);
+                        min-width: 10px;
+                        background: s.free ? transparent : DiskColors.seg(s.color).transparentize(sta.has-hover || k == root.selected-seg ? 0.0 : 0.25);
+                        animate background { duration: Theme.fast; }
+                        // Free space: diagonal stripes.
+                        if s.free: Rectangle {
+                            background: @linear-gradient(135deg, Theme.surface-hover 0%, Theme.surface-2 50%, Theme.surface-hover 100%);
+                            border-width: 1px;
+                            border-color: Theme.border-strong;
+                            border-radius: 6px;
+                        }
+                        // How full the filesystem is.
+                        if !s.free && s.used > 0: Rectangle {
+                            x: 0;
+                            y: parent.height - 6px;
+                            height: 6px;
+                            width: parent.width * clamp(s.used, 0, 1);
+                            background: #ffffff66;
+                        }
+                        if k == root.selected-seg: Rectangle {
+                            border-width: 3px;
+                            border-color: white;
+                            border-radius: 6px;
+                        }
+                        if self.width > 70px: VerticalLayout {
+                            alignment: center;
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: s.title;
+                                font-size: Theme.font-s;
+                                font-weight: 650;
+                                color: s.free ? Theme.text-dim : white;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: s.subtitle;
+                                font-size: Theme.font-xs;
+                                color: s.free ? Theme.text-faint : #ffffffcc;
+                                overflow: elide;
+                            }
+                        }
+                        sta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-seg(k); }
+                        }
+                    }
+                }
+            }
+            // Legend line under the map.
+            Text {
+                x: 14px;
+                y: map.y + map.height + 8px;
+                text: root.seg-title;
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+            }
+        }
+
+        for r in root.seg-info: Row {
+            title: r.title;
+            value: r.value;
+        }
+
+        if root.auto-shown: SwitchRow {
+            icon: Icons.power;
+            title: @tr("Mount at startup");
+            subtitle: root.auto-mount
+                ? @tr("Ready in Files as soon as the computer starts.")
+                : @tr("Stays unmounted until you open it in Files.");
+            enabled: !root.busy;
+            checked <=> root.auto-mount;
+            toggled(v) => { root.action(v ? "auto-on" : "auto-off"); }
+        }
+
+        // Actions for the chosen part of the drive: everyday ones first, then checking and
+        // deleting on their own row, so nothing is cut off on a narrow window.
+        Rectangle {
+            height: acts.preferred-height + 24px;
+            acts := VerticalLayout {
+                x: 14px;
+                y: 12px;
+                width: parent.width - 28px;
+                height: parent.height - 24px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    if root.can-create: Button { text: @tr("Create partition"); kind: ButtonKind.primary; icon: Icons.plus; enabled: !root.busy; clicked => { root.action("create"); } }
+                    if root.can-mount: Button { text: @tr("Mount"); enabled: !root.busy; clicked => { root.action("mount"); } }
+                    if root.can-unmount: Button { text: @tr("Unmount"); enabled: !root.busy; clicked => { root.action("unmount"); } }
+                    if root.can-format: Button { text: @tr("Format…"); enabled: !root.busy; clicked => { root.action("format"); } }
+                    if root.can-resize: Button { text: @tr("Size…"); enabled: !root.busy; clicked => { root.action("resize"); } }
+                    if root.can-rename: Button { text: @tr("Rename…"); enabled: !root.busy; clicked => { root.action("rename"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if root.can-repair || root.can-delete: HorizontalLayout {
+                    spacing: 8px;
+                    if root.can-repair: Button { text: @tr("Repair…"); enabled: !root.busy; clicked => { root.action("repair"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.can-delete: Button { text: @tr("Delete"); kind: ButtonKind.danger; icon: Icons.trash; enabled: !root.busy; clicked => { root.action("delete"); } }
+                }
+            }
+        }
+
+        for r[k] in root.disk-info: Row {
+            title: r.title;
+            value: r.value;
+        }
+
+        if root.can-table: Rectangle {
+            height: 60px;
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 14px;
+                alignment: start;
+                Button { text: @tr("New partition table…"); enabled: !root.busy; clicked => { root.action("table"); } }
+            }
+        }
+    }
+
+    // ---- Software RAID ----
+    PreferencesGroup {
+        title: @tr("Software RAID");
+        description: @tr("Several drives working as one: faster (RAID 0), safer (RAID 1, 5, 6) or both (RAID 10).");
+        for r[i] in root.raids: Rectangle {
+            height: rcol.preferred-height + 24px;
+            rcol := VerticalLayout {
+                x: 16px;
+                y: 12px;
+                width: parent.width - 32px;
+                height: parent.height - 24px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 12px;
+                        background: @linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);
+                        Text { text: "R"; color: white; font-size: Theme.font-l; font-weight: 800; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: r.title; font-size: Theme.font-m; font-weight: 650; color: Theme.text; overflow: elide; }
+                        Text { text: r.subtitle; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            if r.system: Pill { text: @tr("System"); tone: Theme.accent; }
+                            Pill {
+                                text: r.state-text;
+                                tone: r.state == 0 ? Theme.ok : r.state == 2 ? Theme.accent : r.state == 1 ? Theme.warn : Theme.text-dim;
+                            }
+                        }
+                    }
+                }
+                if r.progress >= 0: Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.surface-2;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * clamp(r.progress, 0, 1);
+                        border-radius: 3px;
+                        background: @linear-gradient(90deg, #8b5cf6 0%, #ec4899 100%);
+                        animate width { duration: Theme.slow; }
+                    }
+                }
+                // Members.
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for m[j] in r.members: Rectangle {
+                        height: 28px;
+                        width: mt.preferred-width + (r.system || !r.can-grow ? 20px : 40px);
+                        border-radius: 14px;
+                        background: m.state == 1 ? Theme.danger.transparentize(0.8) : m.state == 3 ? Theme.accent-soft : Theme.surface-2;
+                        border-width: 1px;
+                        border-color: m.state == 1 ? Theme.danger : m.state == 2 ? Theme.border-strong : Theme.border;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: r.system || !r.can-grow ? 10px : 4px;
+                            spacing: 2px;
+                            mt := Text {
+                                text: m.name + (m.state == 1 ? " ✕" : m.state == 2 ? " · " + @tr("spare") : m.state == 3 ? " · " + @tr("rebuilding") : "");
+                                font-size: Theme.font-s;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                            }
+                            if !r.system && r.can-grow: Rectangle {
+                                width: 22px;
+                                Image {
+                                    source: Icons.close;
+                                    width: Theme.icon-xs;
+                                    height: Theme.icon-xs;
+                                    colorize: xta.has-hover ? Theme.danger : Theme.text-dim;
+                                }
+                                xta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.raid-action("remove", i, j); }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !r.system && r.auto-shown: HorizontalLayout {
+                    spacing: 10px;
+                    Toggle {
+                        checked: r.auto-mount;
+                        enabled: !root.busy;
+                        toggled(v) => { root.raid-action(v ? "auto-on" : "auto-off", i, -1); }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: @tr("Mount at startup"); color: Theme.text; font-size: Theme.font-m; }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if !r.system: HorizontalLayout {
+                    spacing: 8px;
+                    if r.mount == 1: Button { text: @tr("Mount"); enabled: !root.busy; clicked => { root.raid-action("mount", i, -1); } }
+                    if r.mount == 2: Button { text: @tr("Unmount"); enabled: !root.busy; clicked => { root.raid-action("unmount", i, -1); } }
+                    if r.mount == 0: Button { text: @tr("Format…"); enabled: !root.busy; clicked => { root.raid-action("format", i, -1); } }
+                    if r.can-grow: Button { text: @tr("Add drive…"); icon: Icons.plus; enabled: !root.busy; clicked => { root.raid-action("add", i, -1); } }
+                    if r.can-grow: Button { text: @tr("Check"); enabled: !root.busy && r.state != 3; clicked => { root.raid-action("check", i, -1); } }
+                    if r.mount != 0: Button { text: @tr("Repair…"); enabled: !root.busy && r.state != 3; clicked => { root.raid-action("repair", i, -1); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: @tr("Delete RAID…"); kind: ButtonKind.danger; enabled: !root.busy; clicked => { root.raid-action("delete", i, -1); } }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+        Rectangle {
+            min-height: Theme.tall(60px, 72px);
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 10px;
+                Text {
+                    text: root.raids.length == 0 ? @tr("No RAID arrays yet.") : "";
+                    color: Theme.text-dim;
+                    font-size: Theme.font-m;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+                Button {
+                    text: @tr("Create RAID…");
+                    kind: ButtonKind.primary;
+                    icon: Icons.plus;
+                    enabled: root.can-raid && !root.busy;
+                    clicked => { root.action("raid-create"); }
+                }
+            }
+        }
+    }
+
+    // ---- Speed test ----
+    PreferencesGroup {
+        title: @tr("Speed test");
+        description: root.bench-can-write
+            ? @tr("Reads and writes a temporary file on the chosen drive, the way CrystalDiskMark does. Close other programs for exact numbers.")
+            : @tr("This drive is not mounted, so it is only read: nothing on it changes.");
+        ComboRow {
+            title: @tr("Drive");
+            items: root.bench-targets;
+            current <=> root.bench-target;
+            popup-width: 380px;
+            enabled: !root.bench-running;
+        }
+        ComboRow {
+            title: @tr("Test size");
+            items: ["256 MiB", "1 GiB", "4 GiB", "16 GiB"];
+            current <=> root.bench-size;
+            popup-width: 200px;
+            enabled: !root.bench-running;
+        }
+        ComboRow {
+            title: @tr("Runs");
+            items: ["1", "3", "5"];
+            current <=> root.bench-runs;
+            popup-width: 140px;
+            enabled: !root.bench-running;
+        }
+        Rectangle {
+            height: grid.preferred-height + 32px;
+            grid := VerticalLayout {
+                x: 16px;
+                y: 16px;
+                width: parent.width - 32px;
+                height: parent.height - 32px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { width: 128px; }
+                    Text { text: @tr("Read"); horizontal-stretch: 1; horizontal-alignment: center; font-weight: 650; color: Theme.accent; font-size: Theme.font-m; }
+                    Text { text: @tr("Write"); horizontal-stretch: 1; horizontal-alignment: center; font-weight: 650; color: #f97316; font-size: Theme.font-m; }
+                }
+                for title[k] in ["SEQ1M Q8T1", "SEQ1M Q1T1", "RND4K Q32T1", "RND4K Q1T1"]: HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 128px;
+                        border-radius: Theme.radius-m;
+                        background: (root.bench-read[k].active || root.bench-write[k].active)
+                            ? @linear-gradient(135deg, Theme.accent 0%, #8b5cf6 100%)
+                            : Theme.surface-hover;
+                        animate background { duration: Theme.normal; }
+                        VerticalLayout {
+                            alignment: center;
+                            padding-left: 12px;
+                            Text {
+                                text: title;
+                                font-size: Theme.font-m;
+                                font-weight: 700;
+                                color: (root.bench-read[k].active || root.bench-write[k].active) ? white : Theme.text;
+                            }
+                            Text {
+                                text: k < 2 ? @tr("sequential") : @tr("random 4K");
+                                font-size: Theme.font-xs;
+                                color: (root.bench-read[k].active || root.bench-write[k].active) ? #ffffffcc : Theme.text-dim;
+                            }
+                        }
+                    }
+                    BenchTile { cell: root.bench-read[k]; write: false; horizontal-stretch: 1; preferred-width: 100px; min-width: 100px; }
+                    BenchTile { cell: root.bench-write[k]; write: true; horizontal-stretch: 1; preferred-width: 100px; min-width: 100px; opacity: root.bench-can-write ? 1 : 0.35; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-top: 6px;
+                    min-height: 48px;
+                    Text {
+                        text: root.bench-prepare >= 0
+                            ? @tr("Preparing the test file… {}%", round(root.bench-prepare * 100))
+                            : root.bench-status;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-s;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                    if !root.bench-running: Button {
+                        text: @tr("Start");
+                        kind: ButtonKind.primary;
+                        enabled: root.bench-targets.length > 0;
+                        clicked => { root.bench-start(); }
+                    }
+                    if root.bench-running: Button {
+                        text: @tr("Stop");
+                        clicked => { root.bench-stop(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A sheet over the window for every change: create, format, resize, rename, new table, RAID.
+export component DiskSheet inherits Rectangle {
+    // "create", "format", "resize", "rename", "table", "delete", "raid-create", "raid-add",
+    // "raid-delete", "raid-remove"
+    in property <string> mode;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> warning;
+    in property <[string]> fs-items;
+    in-out property <int> fs-index;
+    in-out property <string> label-text;
+    in property <float> size-min;
+    in property <float> size-max;
+    in-out property <float> size-value;
+    in property <string> size-text;
+    in-out property <int> table-kind;
+    in-out property <int> raid-level;
+    in property <[PickItem]> picks;
+    in property <string> summary;
+    in-out property <string> raid-name;
+    in-out property <bool> raid-grow;
+    in property <bool> can-grow;
+    in property <string> ok-text;
+    in property <bool> ok-enabled: true;
+    in property <bool> danger;
+    in property <bool> busy;
+    in property <string> error;
+    callback toggle-pick(int);
+    callback changed();
+    callback ok();
+    callback cancel();
+
+    private property <bool> shown: !Theme.animations;
+    init => { root.shown = true; }
+
+    background: Theme.scrim;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+    TouchArea { clicked => { if !root.busy { root.cancel(); } } }
+
+    sheet := Rectangle {
+        width: min(560px, parent.width - 40px);
+        height: min(col.preferred-height, parent.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + (root.shown ? 0px : 24px);
+        animate y { duration: Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+        border-radius: Theme.radius-l;
+        background: Theme.window-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        TouchArea { }
+
+        col := VerticalLayout {
+            padding: 22px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 12px;
+                    background: root.danger
+                        ? @linear-gradient(135deg, #ef4444 0%, #f97316 100%)
+                        : @linear-gradient(135deg, Theme.accent 0%, #8b5cf6 100%);
+                    Image {
+                        source: root.danger ? Icons.warning : Icons.drive;
+                        width: Theme.icon-xl;
+                        height: Theme.icon-xl;
+                        colorize: white;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text { text: root.title; font-size: Theme.font-l; font-weight: 650; color: Theme.text; wrap: word-wrap; }
+                    if root.subtitle != "": Text { text: root.subtitle; font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+                }
+            }
+
+            if root.mode == "table": Segmented {
+                items: ["GPT", "MBR"];
+                current <=> root.table-kind;
+            }
+
+            if root.mode == "raid-create": VerticalLayout {
+                spacing: 8px;
+                Text { text: @tr("Level"); font-size: Theme.font-s; color: Theme.text-dim; }
+                Segmented {
+                    items: ["RAID 0", "RAID 1", "RAID 5", "RAID 6", "RAID 10"];
+                    current: root.raid-level;
+                    selected(i) => {
+                        root.raid-level = i;
+                        root.changed();
+                    }
+                }
+                Text {
+                    text: root.raid-level == 0 ? @tr("Speed: data is spread over all drives. One failed drive loses everything.")
+                        : root.raid-level == 1 ? @tr("Copies: every drive holds the same data. Survives all but one failed drive.")
+                        : root.raid-level == 2 ? @tr("Parity: one drive's worth of space for safety. Survives one failed drive.")
+                        : root.raid-level == 3 ? @tr("Double parity: survives two failed drives.")
+                        : @tr("Mirrored pairs, striped: fast and survives one failed drive per pair.");
+                    font-size: Theme.font-s;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+            }
+
+            if root.mode == "raid-create" || root.mode == "raid-add": VerticalLayout {
+                spacing: 6px;
+                Text { text: @tr("Drives and partitions"); font-size: Theme.font-s; color: Theme.text-dim; }
+                Rectangle {
+                    border-radius: Theme.radius-m;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    height: min(picklist.preferred-height, 240px);
+                    clip: true;
+                    picklist := VerticalLayout {
+                        for p[i] in root.picks: Rectangle {
+                            height: 48px;
+                            background: pta.has-hover ? Theme.surface-hover : transparent;
+                            pta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.toggle-pick(i);
+                                    root.changed();
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 20px;
+                                        height: 20px;
+                                        border-radius: root.mode == "raid-add" ? 10px : 6px;
+                                        background: p.checked ? Theme.accent : transparent;
+                                        border-width: p.checked ? 0px : 2px;
+                                        border-color: Theme.border-strong;
+                                        animate background { duration: Theme.fast; }
+                                        if p.checked: Image { source: Icons.check; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-on-accent; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text { text: p.title; font-size: Theme.font-m; color: Theme.text; overflow: elide; }
+                                    Text { text: p.subtitle; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                                }
+                            }
+                        }
+                        if root.picks.length == 0: Rectangle {
+                            height: 48px;
+                            Text {
+                                text: @tr("No free drives or partitions. Delete partitions or connect a drive first.");
+                                color: Theme.text-dim;
+                                font-size: Theme.font-s;
+                                wrap: word-wrap;
+                                width: parent.width - 24px;
+                            }
+                        }
+                    }
+                }
+                if root.mode == "raid-add" && root.can-grow: HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: @tr("Use it to make the array bigger (otherwise it waits as a spare)");
+                        color: Theme.text;
+                        font-size: Theme.font-m;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                    grow-sw := Rectangle {
+                        width: 44px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: root.raid-grow ? Theme.accent : Theme.surface-press;
+                        animate background { duration: Theme.fast; }
+                        Rectangle {
+                            x: root.raid-grow ? parent.width - self.width - 3px : 3px;
+                            width: 18px;
+                            height: 18px;
+                            border-radius: 9px;
+                            background: white;
+                            animate x { duration: Theme.fast; }
+                        }
+                        TouchArea { clicked => { root.raid-grow = !root.raid-grow; root.changed(); } }
+                    }
+                }
+            }
+
+            if root.mode == "create" || root.mode == "resize": VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    Text { text: @tr("Partition size"); font-size: Theme.font-s; color: Theme.text-dim; horizontal-stretch: 1; }
+                    Text { text: root.size-text; font-size: Theme.font-m; font-weight: 650; color: Theme.text; }
+                }
+                Slider {
+                    minimum: root.size-min;
+                    maximum: root.size-max;
+                    value <=> root.size-value;
+                    changed(v) => { root.size-value = v; root.changed(); }
+                }
+            }
+
+            if root.mode == "create" || root.mode == "format" || root.mode == "raid-create": VerticalLayout {
+                spacing: 6px;
+                Text { text: @tr("File system"); font-size: Theme.font-s; color: Theme.text-dim; }
+                Segmented {
+                    items: root.fs-items;
+                    current: root.fs-index;
+                    selected(i) => { root.fs-index = i; root.changed(); }
+                }
+            }
+
+            if root.mode == "create" || root.mode == "format" || root.mode == "rename" || root.mode == "raid-create": VerticalLayout {
+                spacing: 6px;
+                Text { text: root.mode == "raid-create" ? @tr("Name") : @tr("Label"); font-size: Theme.font-s; color: Theme.text-dim; }
+                SearchField {
+                    takes-keys: true;
+                    text <=> root.label-text;
+                    placeholder: root.mode == "raid-create" ? "favor-raid" : @tr("For example: Games");
+                    edited => { root.changed(); }
+                }
+            }
+
+            if root.summary != "": Text {
+                text: root.summary;
+                font-size: Theme.font-m;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+
+            if root.warning != "": Rectangle {
+                height: wt.preferred-height + 20px;
+                border-radius: Theme.radius-m;
+                background: (root.danger ? Theme.danger : Theme.accent).transparentize(0.86);
+                border-width: 1px;
+                border-color: (root.danger ? Theme.danger : Theme.accent).transparentize(0.6);
+                wt := Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: root.warning;
+                    color: Theme.text;
+                    font-size: Theme.font-s;
+                    wrap: word-wrap;
+                }
+            }
+
+            if root.error != "": Text {
+                text: root.error;
+                color: Theme.danger;
+                font-size: Theme.font-s;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                if root.busy: VerticalLayout { alignment: center; Spinner { width: 20px; height: 20px; } }
+                if root.mode != "done": Button { text: @tr("Cancel"); enabled: !root.busy; clicked => { root.cancel(); } }
+                Button {
+                    text: root.ok-text;
+                    kind: root.danger ? ButtonKind.danger : ButtonKind.primary;
+                    enabled: root.ok-enabled && !root.busy;
+                    clicked => { root.ok(); }
+                }
+            }
+        }
+    }
+}

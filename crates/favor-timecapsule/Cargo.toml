@@ -1,0 +1,31 @@
+[package]
+name = "favor-timecapsule"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Time Capsule: copies of a person's files over time, on this or another disk"
+
+[lib]
+name = "favor_timecapsule"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-timecapsule"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+blake3 = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+libc.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+toml = { workspace = true }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

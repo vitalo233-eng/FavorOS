@@ -1,0 +1,452 @@
+Verify and repair: installed files are compared with the hashes of the package, the damaged
+ones are downloaded again.
+
+diff -urN -x '*.orig' a/crates/msixvc/src/xvd.rs b/crates/msixvc/src/xvd.rs
+--- a/crates/msixvc/src/xvd.rs	2026-12-16 20:21:25.374556876 +0200
++++ b/crates/msixvc/src/xvd.rs	2026-12-16 20:21:25.391574650 +0200
+@@ -18,7 +18,7 @@
+ use uuid::Uuid;
+ use zerocopy::IntoBytes;
+ 
+-use crate::crypt::{TweakGenerator, decrypt_page_xts};
++use crate::crypt::{TweakGenerator, decrypt_page_xts, encrypt_page_xts};
+ use crate::layout::{Bytes, PAGE_SIZE, PAGES_PER_BLOCK, Pages};
+ use crate::math::calculate_hash_block_num_and_run_for_block_num;
+ use crate::models::xvd::layout::XvdLayout;
+@@ -296,6 +296,14 @@
+     pub length: u64,
+ }
+ 
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum FileCheck {
++    Good,
++    Damaged,
++    /// Good but for the last, incomplete page, whose hash covers bytes that are not in the file.
++    EndUnknown,
++}
++
+ pub struct SegmentFile {
+     pub offset: u64,
+     pub length: u64,
+@@ -729,6 +737,54 @@
+         })
+     }
+ 
++    /// Compares an installed file with the hashes of the package. They are of the encrypted pages,
++    /// so a file kept decrypted is encrypted again page by page.
++    pub fn check_file(&self, path: &std::path::Path, sfile: &SegmentFile, full_key: &[u8; 32]) -> io::Result<FileCheck> {
++        use sha2::{Digest, Sha256};
++
++        let pages = sfile.length.div_ceil(PAGE_SIZE as u64);
++        let on_disk = if sfile.keep_encrypted { pages * PAGE_SIZE as u64 } else { sfile.length };
++        let mut file = std::fs::File::open(path)?;
++        if file.metadata()?.len() != on_disk || sfile.data_hashs.len() as u64 != pages {
++            return Ok(FileCheck::Damaged);
++        }
++        let Some(section) = self.encrypted_section_infos.iter().find(|s| {
++            sfile.offset >= s.section_offset && sfile.offset < s.section_offset + s.section_length
++        }) else {
++            return Ok(FileCheck::Damaged);
++        };
++        let tweak = TweakGenerator::new(section.header_id, section.vduid);
++        let tweak_cipher = Aes128Enc::new_from_slice(&full_key[..16]).map_err(io::Error::other)?;
++        let data_cipher = Aes128Enc::new_from_slice(&full_key[16..]).map_err(io::Error::other)?;
++        let first = (sfile.offset - section.section_offset) / PAGE_SIZE as u64;
++
++        let mut buf = vec![0u8; 256 * PAGE_SIZE];
++        let mut done = 0;
++        while done < pages {
++            let part = (pages - done).min(256) as usize;
++            let bytes = (on_disk - done * PAGE_SIZE as u64).min((part * PAGE_SIZE) as u64) as usize;
++            file.read_exact(&mut buf[..bytes])?;
++            buf[bytes..part * PAGE_SIZE].fill(0);
++            for (i, page) in buf[..part * PAGE_SIZE].as_chunks_mut::<PAGE_SIZE>().0.iter_mut().enumerate() {
++                let n = done + i as u64;
++                if !sfile.keep_encrypted {
++                    let unit = match &section.data_units {
++                        Some(units) => *units.get((first + n) as usize).ok_or(ErrorKind::InvalidData)?,
++                        None => (first + n) as u32,
++                    };
++                    encrypt_page_xts(page, tweak.with_data_unit(unit), &tweak_cipher, &data_cipher);
++                }
++                if Sha256::digest(page.as_slice())[..20] != sfile.data_hashs[n as usize] {
++                    // What follows the end of the file in its last page is not on the disk.
++                    let cut = n + 1 == pages && !on_disk.is_multiple_of(PAGE_SIZE as u64);
++                    return Ok(if cut { FileCheck::EndUnknown } else { FileCheck::Damaged });
++                }
++            }
++            done += part as u64;
++        }
++        Ok(FileCheck::Good)
++    }
++
+     pub async fn download_file_http<Writer, Progress>(
+         &self,
+         client: &reqwest::Client,
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/extract.rs b/crates/xodus-cli/src/commands/extract.rs
+--- a/crates/xodus-cli/src/commands/extract.rs	2026-12-16 20:21:25.375772410 +0200
++++ b/crates/xodus-cli/src/commands/extract.rs	2026-12-16 20:21:25.392045351 +0200
+@@ -21,6 +21,7 @@
+         Some(market),
+         None,
+         None,
++        false,
+     )
+     .await
+ }
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/streaming.rs b/crates/xodus-cli/src/commands/streaming.rs
+--- a/crates/xodus-cli/src/commands/streaming.rs	2026-12-16 20:21:25.375816665 +0200
++++ b/crates/xodus-cli/src/commands/streaming.rs	2026-12-16 20:21:25.392078093 +0200
+@@ -7,7 +7,7 @@
+ use futures_util::{StreamExt, stream};
+ use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
+ use msixvc::streaming;
+-use msixvc::xvd::{SegmentFile, XvdFile};
++use msixvc::xvd::{FileCheck, SegmentFile, XvdFile};
+ use tokio::fs::{File, OpenOptions};
+ use tokio::io::AsyncRead;
+ use tokio::sync::mpsc::{Receiver, Sender};
+@@ -103,6 +103,7 @@
+     market: Option<String>,
+     wu_category_id: Option<String>,
+     base: Option<String>,
++    verify: bool,
+ ) -> ExitCode {
+     let (tx, rx) = tokio::sync::mpsc::channel::<ProgressEvent>(256);
+     if source.starts_with("file://") {
+@@ -134,6 +135,7 @@
+             &tx,
+             rx,
+             base.as_deref(),
++            verify,
+         )
+         .await
+         {
+@@ -301,6 +303,7 @@
+             &tx,
+             rx,
+             base.as_deref(),
++            verify,
+         )
+         .await
+         {
+@@ -324,6 +327,7 @@
+     tx: &Sender<ProgressEvent>,
+     mut rx: Receiver<ProgressEvent>,
+     base: Option<&str>,
++    verify: bool,
+ ) -> bool
+ where
+     Reader: AsyncRead + Unpin,
+@@ -383,6 +387,7 @@
+         url,
+         tx,
+         base,
++        verify,
+     )
+     .await
+ }
+@@ -399,6 +404,7 @@
+     url: &str,
+     tx: &Sender<ProgressEvent>,
+     base: Option<&str>,
++    verify: bool,
+ ) -> bool
+ where
+     Reader: AsyncRead + Unpin,
+@@ -496,7 +502,28 @@
+ 
+     let full_key = content_key.unpack(&key).expect("failed to unpack");
+ 
+-    let needed = |name: &str, new: &SegmentFile| match lfiles.get(name) {
++    let same = |name: &str, new: &SegmentFile| {
++        !new.data_hashs.is_empty() && lfiles.get(name).is_some_and(|old| old.data_hashs == new.data_hashs)
++    };
++    let mut damaged = std::collections::HashSet::new();
++    if let Some(base) = base.filter(|_| verify) {
++        let files: Vec<(&String, &SegmentFile)> = rfiles.iter().filter(|(n, f)| same(n, f)).collect();
++        eprintln!("checking {} files", files.len());
++        for (name, check) in check_files(&remote_xvd, base, &files, &full_key) {
++            let good = match check {
++                FileCheck::Good => true,
++                FileCheck::Damaged => false,
++                FileCheck::EndUnknown => same_end(client, url, &remote_xvd, base, name, &rfiles[name], *full_key).await,
++            };
++            if !good {
++                eprintln!("damaged: {name}");
++                damaged.insert(name.clone());
++            }
++        }
++        eprintln!("{} damaged", damaged.len());
++    }
++
++    let needed = |name: &str, new: &SegmentFile| damaged.contains(name) || match lfiles.get(name) {
+         Some(old) => {
+             new.data_hashs != old.data_hashs
+                 || new.data_hashs.is_empty()
+@@ -551,7 +578,7 @@
+ 
+     if base.is_some() {
+         let removed: Vec<&String> = lfiles.keys().filter(|k| !rfiles.contains_key(*k)).collect();
+-        let plan = serde_json::json!({ "total": total_size, "removed": removed });
++        let plan = serde_json::json!({ "total": total_size, "removed": removed, "damaged": damaged.len() });
+         if let Err(err) = std::fs::write(out.join(".xodus-update.json"), plan.to_string()) {
+             eprintln!("cannot write to {}: {err}", out.display());
+             return false;
+@@ -615,6 +642,57 @@
+     true
+ }
+ 
++fn check_files<'a>(
++    xvd: &XvdFile,
++    base: &Path,
++    files: &[(&'a String, &SegmentFile)],
++    full_key: &[u8; 32],
++) -> Vec<(&'a String, FileCheck)> {
++    let next = std::sync::atomic::AtomicUsize::new(0);
++    let results = std::sync::Mutex::new(Vec::new());
++    // Half of the processors: the computer stays usable meanwhile.
++    let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 8);
++    tokio::task::block_in_place(|| {
++        std::thread::scope(|s| {
++            for _ in 0..threads {
++                s.spawn(|| {
++                    while let Some((name, file)) = files.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
++                        let path = base.join(name.replace('\\', "/"));
++                        let check = xvd.check_file(&path, file, full_key).unwrap_or(FileCheck::Damaged);
++                        results.lock().unwrap().push((*name, check));
++                    }
++                });
++            }
++        })
++    });
++    results.into_inner().unwrap()
++}
++
++/// Compares the last, incomplete page of a file with the one on the server.
++async fn same_end(
++    client: &reqwest::Client,
++    url: &str,
++    xvd: &XvdFile,
++    base: &Path,
++    name: &str,
++    file: &SegmentFile,
++    full_key: [u8; 32],
++) -> bool {
++    let start = file.length / PAGE * PAGE;
++    let end = SegmentFile {
++        offset: file.offset + start,
++        length: file.length - start,
++        data_hashs: vec![],
++        keep_encrypted: false,
++    };
++    let mut remote = std::io::Cursor::new(Vec::new());
++    if xvd.download_file_http(client, url, &mut remote, &end, full_key, |_, _| ()).await.is_err() {
++        return false;
++    }
++    let local = std::fs::read(base.join(name.replace('\\', "/")));
++    local.is_ok_and(|l| l.get(start as usize..) == Some(remote.get_ref().as_slice()))
++}
++
+ #[allow(clippy::too_many_arguments)]
+ async fn fetch_file(
+     client: &reqwest::Client,
+diff -urN -x '*.orig' a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
+--- a/crates/xodus-cli/src/main.rs	2026-12-16 20:21:25.376617167 +0200
++++ b/crates/xodus-cli/src/main.rs	2026-12-16 20:21:25.392352022 +0200
+@@ -72,6 +72,9 @@
+         /// Folder with an installed version of the game: only what differs from it is downloaded
+         #[arg(long)]
+         base: Option<String>,
++        /// Also compare the files in that folder with the package and download the damaged ones
++        #[arg(long, requires = "base")]
++        verify: bool,
+     },
+     /// Ask whether newer packages exist for installed games (one JSON line per folder)
+     CheckUpdate {
+@@ -219,6 +222,7 @@
+             parallel,
+             wu_category_id,
+             base,
++            verify,
+         } => {
+             commands::streaming::run(
+                 &client,
+@@ -230,6 +234,7 @@
+                 market,
+                 wu_category_id,
+                 base,
++                verify,
+             )
+             .await
+         }
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+--- a/crates/xodus-service/src/connection/games.rs	2026-12-16 20:21:25.378627087 +0200
++++ b/crates/xodus-service/src/connection/games.rs	2026-12-16 20:21:25.392888857 +0200
+@@ -45,6 +45,7 @@
+     display_name: String,
+     total_size: u64,
+     paused: bool,
++    repair: bool,
+     installation_id: String,
+ }
+ 
+@@ -60,7 +61,7 @@
+             "store_id": self.key, "source": self.source, "content_id": self.content_id,
+             "wu_category": self.wu_category, "family_name": self.family_name,
+             "display_name": self.display_name, "total_size": self.total_size, "paused": self.paused,
+-            "installation_id": self.installation_id,
++            "repair": self.repair, "installation_id": self.installation_id,
+         });
+         let _ = std::fs::write(dir.join(INSTALL_MARK), v.to_string());
+     }
+@@ -79,6 +80,7 @@
+             display_name: text("display_name"),
+             total_size: v.get("total_size").and_then(|x| x.as_u64()).unwrap_or(0),
+             paused: v.get("paused").and_then(|x| x.as_bool()).unwrap_or(false),
++            repair: v.get("repair").and_then(|x| x.as_bool()).unwrap_or(false),
+         })
+     }
+ }
+@@ -141,6 +143,17 @@
+     }
+ }
+ 
++fn repaired_text(damaged: u64) -> &'static str {
++    match (std::env::var("LANG").unwrap_or_default().get(..2), damaged) {
++        (Some("ru"), 0) => "Проверка закончена: файлы игры в порядке",
++        (Some("ru"), _) => "Повреждённые файлы игры восстановлены",
++        (Some("uk"), 0) => "Перевірку завершено: файли гри справні",
++        (Some("uk"), _) => "Пошкоджені файли гри відновлено",
++        (_, 0) => "The files of the game are fine",
++        _ => "The damaged files of the game have been restored",
++    }
++}
++
+ fn installed_text() -> &'static str {
+     match std::env::var("LANG").unwrap_or_default().get(..2) {
+         Some("ru") => "Игра установлена.",
+@@ -1104,6 +1117,7 @@
+         display_name: prod.display_name.clone(),
+         total_size: prod.total_size,
+         paused: false,
++        repair: false,
+         installation_id: installation_id.clone(),
+     };
+     spec.save(&target_dir);
+@@ -1147,6 +1161,9 @@
+         }
+         if let Some(game) = target.parent().filter(|_| updates::is_stage(&target)) {
+             cmd.arg("--base").arg(game);
++            if spec.repair {
++                cmd.arg("--verify");
++            }
+         }
+ 
+         // What it prints tells why it failed.
+@@ -1314,6 +1331,7 @@
+ 
+ /// Puts a downloaded update in place as soon as the game is closed.
+ async fn finish_update(xbl_state: &Arc<crate::simple_context::SharedXblState>, inst_id: &str, stage: &Path, spec: &InstallSpec) {
++    let damaged = updates::damaged_files(stage);
+     let Some(game) = stage.parent().map(Path::to_path_buf) else { return };
+     {
+         let mut installs = xbl_state.games.installs.lock().await;
+@@ -1364,7 +1382,10 @@
+     run_installers_once(&game).await;
+     games_changed();
+     if main_package(&manifest_of(&game)).is_none() {
+-        notify(&spec.display_name, updated_text());
++        notify(&spec.display_name, if spec.repair { repaired_text(damaged) } else { updated_text() });
++    }
++    if spec.repair {
++        tracing::info!("Repair of {}: {damaged} files were damaged", spec.key);
+     }
+     tracing::info!("Update of {} installed", spec.key);
+ }
+@@ -1474,10 +1495,11 @@
+         // Packages of the older kind come whole, and nothing else tells their size.
+         total_size: if update.wu_category.is_some() { update.size.max(game.total_size) } else { 0 },
+         paused: false,
++        repair: update.repair,
+         installation_id: new_installation_id(&game.store_id),
+     };
+     spec.save(&stage);
+-    tracing::info!("Update of {} to {}", game.display_name, update.version);
++    tracing::info!("{} of {} to {}", if update.repair { "Repair" } else { "Update" }, game.display_name, update.version);
+     let item = GameQueueItem {
+         instance_id: game.instance_id.clone(),
+         installation_id: spec.installation_id.clone(),
+@@ -1602,6 +1624,25 @@
+         return Ok(GameQueueControlResponse { ok: known, updates });
+     }
+ 
++    if action == "repair" {
++        // The store packages of the older kind have no hashes of their files to compare with.
++        let game = store_id_of(&req.instance_id).and_then(|id| {
++            scan_installed_games(&HashMap::new()).into_iter().find(|g| g.store_id == id && !g.content_id.is_empty())
++        });
++        let Some(dir) = game.map(|g| (PathBuf::from(&g.unix_path), g)).filter(|(d, _)| d.join(".xodus-streaming.msixvc").is_file()) else {
++            return Ok(GameQueueControlResponse::default());
++        };
++        let update = updates::Update {
++            source: dir.1.content_id.clone(),
++            wu_category: None,
++            version: dir.1.package_full_name.split('_').nth(1).unwrap_or_default().to_string(),
++            dir: dir.0,
++            size: 0,
++            repair: true,
++        };
++        return Ok(GameQueueControlResponse { ok: start_update(&context.xbl_state, &update).await, ..Default::default() });
++    }
++
+     if action == "update" {
+         let found = update_games(&context.xbl_state, Some(&req.instance_id).filter(|i| !i.is_empty()), false).await;
+         return Ok(GameQueueControlResponse { ok: found > 0, ..Default::default() });
+@@ -1966,12 +2007,12 @@
+         assert!(!install_unfinished(&dir), "an update of an installed game");
+         let spec = InstallSpec {
+             key: "X".into(), source: "id".into(), content_id: "id".into(), wu_category: None,
+-            family_name: "F".into(), display_name: "Name".into(), total_size: 5, paused: true, installation_id: "I".into(),
++            family_name: "F".into(), display_name: "Name".into(), total_size: 5, paused: true, repair: true, installation_id: "I".into(),
+         };
+         spec.save(&dir);
+         assert!(install_unfinished(&dir));
+         let back = InstallSpec::load(&dir).unwrap();
+-        assert!(back.paused && back.installation_id == "I" && back.key == "X" && back.wu_category.is_none() && back.total_size == 5);
++        assert!(back.paused && back.repair && back.installation_id == "I" && back.key == "X" && back.wu_category.is_none() && back.total_size == 5);
+         let _ = std::fs::remove_dir_all(&dir);
+     }
+ 
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/updates.rs b/crates/xodus-service/src/connection/updates.rs
+--- a/crates/xodus-service/src/connection/updates.rs	2026-12-16 20:21:25.378902672 +0200
++++ b/crates/xodus-service/src/connection/updates.rs	2026-12-16 20:21:25.392948461 +0200
+@@ -27,6 +27,8 @@
+     pub version: String,
+     /// Of the whole new package; 0 when the store does not say it.
+     pub size: u64,
++    /// The same version again: what is damaged is downloaded anew.
++    pub repair: bool,
+ }
+ 
+ pub fn is_stage(dir: &Path) -> bool {
+@@ -46,6 +48,11 @@
+     read_json(&stage.join(PLAN))["total"].as_u64()
+ }
+ 
++/// How many files a repair found damaged.
++pub fn damaged_files(stage: &Path) -> u64 {
++    read_json(&stage.join(PLAN))["damaged"].as_u64().unwrap_or(0)
++}
++
+ fn read_json(path: &Path) -> Value {
+     std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
+ }
+@@ -126,6 +133,7 @@
+                 wu_category: Some(get("wu_category")).filter(|w| !w.is_empty()),
+                 version: get("version"),
+                 size: v["size"].as_u64().unwrap_or(0),
++                repair: false,
+             });
+         }
+     }

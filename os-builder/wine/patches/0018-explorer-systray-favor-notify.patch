@@ -1,0 +1,47 @@
+--- a/programs/explorer/systray.c
++++ b/programs/explorer/systray.c
+@@ -21,6 +21,7 @@
+ #include <assert.h>
+ 
+ #include <windows.h>
++#include <winternl.h>
+ #include <ntuser.h>
+ #include <commctrl.h>
+ #include <shellapi.h>
+@@ -300,8 +301,36 @@
+         if (show_balloon( icon )) break;
+ }
+ 
++/* Forward Windows tray balloon notifications (NIF_INFO) to FavorOS's native notification daemon. */
++static BOOL forward_favor_notification( struct icon *icon )
++{
++    const WCHAR *wtitle;
++    char title[256], body[1024];
++    char *argv[5];
++
++    if (!icon->info_text[0]) return FALSE;
++    wtitle = icon->info_title[0] ? icon->info_title : (icon->tiptext[0] ? icon->tiptext : L"Windows");
++    if (!WideCharToMultiByte( CP_UTF8, 0, wtitle, -1, title, sizeof(title), NULL, NULL ))
++        lstrcpynA( title, "Windows", sizeof(title) );
++    if (!WideCharToMultiByte( CP_UTF8, 0, icon->info_text, -1, body, sizeof(body), NULL, NULL ))
++        return FALSE;
++
++    argv[0] = (char *)"/usr/bin/favor-ctl";
++    argv[1] = (char *)"notify";
++    argv[2] = title;
++    argv[3] = body;
++    argv[4] = NULL;
++    if (!__wine_unix_spawnvp( argv, FALSE ))
++    {
++        icon->info_text[0] = 0;
++        return TRUE;
++    }
++    return FALSE;
++}
++
+ static void update_balloon( struct icon *icon )
+ {
++    if (forward_favor_notification( icon )) return;
+     if (balloon_icon == icon)
+     {
+         hide_balloon( icon );

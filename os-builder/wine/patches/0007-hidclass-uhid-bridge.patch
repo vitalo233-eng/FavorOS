@@ -1,0 +1,597 @@
+From 7cf87b465381d6257066903b4caa53e8ff7bcac8 Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Fri, 11 Dec 2026 23:41:44 +0200
+Subject: [PATCH] hidclass: show HID devices run by Windows drivers to Linux
+ through uhid
+
+---
+ dlls/hidclass.sys/Makefile.in |   5 +-
+ dlls/hidclass.sys/bridge.c    | 165 +++++++++++++++++++++++++++++
+ dlls/hidclass.sys/device.c    |   1 +
+ dlls/hidclass.sys/hid.h       |  11 ++
+ dlls/hidclass.sys/pnp.c       |  15 ++-
+ dlls/hidclass.sys/uhid.c      | 188 ++++++++++++++++++++++++++++++++++
+ dlls/hidclass.sys/uhid.h      |  81 +++++++++++++++
+ dlls/winebus.sys/bus_udev.c   |   8 ++
+ 8 files changed, 472 insertions(+), 2 deletions(-)
+ create mode 100644 dlls/hidclass.sys/bridge.c
+ create mode 100644 dlls/hidclass.sys/uhid.c
+ create mode 100644 dlls/hidclass.sys/uhid.h
+
+diff --git a/dlls/hidclass.sys/Makefile.in b/dlls/hidclass.sys/Makefile.in
+index 9324642..bed6347 100644
+--- a/dlls/hidclass.sys/Makefile.in
++++ b/dlls/hidclass.sys/Makefile.in
+@@ -1,11 +1,14 @@
+ MODULE    = hidclass.sys
++UNIXLIB   = hidclass.so
+ IMPORTLIB = hidclass
+ IMPORTS   = hal ntoskrnl user32 hidparse win32u
+ 
+ EXTRADLLFLAGS = -Wl,--subsystem,native
+ 
+ SOURCES = \
++	bridge.c \
+ 	device.c \
+ 	hidclass.rc \
+ 	hidclass.sys.spec \
+-	pnp.c
++	pnp.c \
++	uhid.c
+diff --git a/dlls/hidclass.sys/bridge.c b/dlls/hidclass.sys/bridge.c
+new file mode 100644
+index 0000000..d05292c
+--- /dev/null
++++ b/dlls/hidclass.sys/bridge.c
+@@ -0,0 +1,165 @@
++/*
++ * FavorOS: HID devices run by a Windows driver, shown to Linux through /dev/uhid
++ *
++ * A HID device on the wineusb bus (a USB device switched to Windows mode in FavorOS Settings)
++ * is read by its Windows minidriver. Its input reports also go to a uhid device, so the whole
++ * system sees it as an ordinary HID device: keyboards, mice and gamepads work outside Wine
++ * too. Output and feature reports from Linux (keyboard LEDs, force feedback, settings) go back
++ * to the minidriver.
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ */
++
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include "hid.h"
++#include "uhid.h"
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(hid);
++
++static BOOL has_report_ids( struct func_device *fdo )
++{
++    return fdo->device_desc.ReportIDsLength && fdo->device_desc.ReportIDs[0].ReportID;
++}
++
++static NTSTATUS transfer( DEVICE_OBJECT *device, ULONG code, BYTE *data, ULONG size, ULONG *done )
++{
++    struct func_device *fdo = fdo_from_DEVICE_OBJECT( device );
++    HID_XFER_PACKET packet = {0};
++    IO_STATUS_BLOCK io = {0};
++    BOOL ids = has_report_ids( fdo );
++
++    packet.reportId = ids ? data[0] : 0;
++    packet.reportBuffer = data;
++    packet.reportBufferLen = size;
++    if (code == IOCTL_HID_GET_FEATURE || code == IOCTL_HID_GET_INPUT_REPORT)
++        call_minidriver( code, device, NULL, 0, &packet, sizeof(packet), &io );
++    else
++        call_minidriver( code, device, NULL, sizeof(packet), &packet, 0, &io );
++    if (done) *done = io.Information;
++    return io.Status;
++}
++
++static DWORD CALLBACK bridge_thread( void *args )
++{
++    DEVICE_OBJECT *device = args;
++    struct func_device *fdo = fdo_from_DEVICE_OBJECT( device );
++    struct uhid_bridge_request *req;
++    LARGE_INTEGER zero = {0};
++
++    if (!(req = malloc( sizeof(*req) ))) return 0;
++    while (KeWaitForSingleObject( &fdo->halt_event, Executive, KernelMode, FALSE, &zero ) == STATUS_TIMEOUT)
++    {
++        struct uhid_wait_params wait = { .handle = fdo->uhid, .timeout_ms = 250, .request = req };
++        struct uhid_reply_params reply = { .handle = fdo->uhid };
++        BOOL ids = has_report_ids( fdo );
++        BYTE buffer[UHID_BRIDGE_MAX_REPORT + 1];
++        ULONG done = 0, code;
++        NTSTATUS status;
++
++        if (WINE_UNIX_CALL( unix_uhid_wait, &wait )) break;
++        switch (req->type)
++        {
++        case UHID_BRIDGE_OUTPUT:
++            if (req->size) transfer( device, IOCTL_HID_WRITE_REPORT, req->data, req->size, NULL );
++            break;
++        case UHID_BRIDGE_GET_REPORT:
++            code = req->report_type == 0 ? IOCTL_HID_GET_INPUT_REPORT : IOCTL_HID_GET_FEATURE;
++            memset( buffer, 0, sizeof(buffer) );
++            buffer[0] = req->report_num;
++            status = transfer( device, code, ids ? buffer : buffer + 1, UHID_BRIDGE_MAX_REPORT, &done );
++            reply.id = req->id;
++            reply.is_get = TRUE;
++            reply.err = status ? 5 /* EIO */ : 0;
++            reply.data = ids ? buffer : buffer + 1;
++            reply.size = status ? 0 : done;
++            WINE_UNIX_CALL( unix_uhid_reply, &reply );
++            break;
++        case UHID_BRIDGE_SET_REPORT:
++            code = req->report_type == 2 ? IOCTL_HID_SET_FEATURE : IOCTL_HID_SET_OUTPUT_REPORT;
++            status = req->size ? transfer( device, code, req->data, req->size, NULL ) : STATUS_INVALID_PARAMETER;
++            reply.id = req->id;
++            reply.err = status ? 5 : 0;
++            WINE_UNIX_CALL( unix_uhid_reply, &reply );
++            break;
++        case UHID_BRIDGE_CLOSED:
++            free( req );
++            return 0;
++        }
++    }
++    free( req );
++    return 0;
++}
++
++void uhid_bridge_start( DEVICE_OBJECT *device )
++{
++    static BOOL init_done, init_ok;
++    struct func_device *fdo = fdo_from_DEVICE_OBJECT( device );
++    struct uhid_create_params params = {0};
++    NTSTATUS status;
++    UINT i;
++
++    if (!fdo->bridge || !fdo->report_desc) return;
++    if (!init_done)
++    {
++        init_ok = !__wine_init_unix_call();
++        init_done = TRUE;
++    }
++    if (!init_ok) return;
++
++    params.desc = fdo->report_desc;
++    params.desc_size = fdo->report_desc_len;
++    params.vid = fdo->attrs.VendorID;
++    params.pid = fdo->attrs.ProductID;
++    params.version = fdo->attrs.VersionNumber;
++    sprintf( params.name, "%04x:%04x (Windows driver)", params.vid & 0xffff, params.pid & 0xffff );
++    for (i = 0; i < sizeof(params.uniq) - 1 && fdo->base.instance_id[i]; i++)
++        params.uniq[i] = fdo->base.instance_id[i] < 0x80 ? fdo->base.instance_id[i] : '_';
++    if ((status = WINE_UNIX_CALL( unix_uhid_create, &params )))
++    {
++        WARN( "cannot create uhid device for %s, status %#lx\n", debugstr_w(fdo->base.device_id), status );
++        return;
++    }
++    fdo->uhid = params.handle;
++    if (!(fdo->uhid_thread = CreateThread( NULL, 0, bridge_thread, device, 0, NULL )))
++    {
++        WINE_UNIX_CALL( unix_uhid_destroy, &fdo->uhid );
++        fdo->uhid = 0;
++        return;
++    }
++    TRACE( "%s bridged to uhid\n", debugstr_w(fdo->base.device_id) );
++}
++
++void uhid_bridge_input( struct func_device *fdo, const BYTE *buffer, ULONG size )
++{
++    struct uhid_input_params params = { .handle = fdo->uhid };
++
++    if (!fdo->uhid) return;
++    /* hidclass keeps a zero report id in front of unnumbered reports; uhid takes them raw */
++    if (!has_report_ids( fdo ) && size)
++    {
++        buffer++;
++        size--;
++    }
++    params.data = buffer;
++    params.size = size;
++    WINE_UNIX_CALL( unix_uhid_input, &params );
++}
++
++/* halt_event is already set */
++void uhid_bridge_stop( struct func_device *fdo )
++{
++    if (fdo->uhid_thread)
++    {
++        WaitForSingleObject( fdo->uhid_thread, INFINITE );
++        CloseHandle( fdo->uhid_thread );
++        fdo->uhid_thread = NULL;
++    }
++    if (fdo->uhid) WINE_UNIX_CALL( unix_uhid_destroy, &fdo->uhid );
++    fdo->uhid = 0;
++}
+diff --git a/dlls/hidclass.sys/device.c b/dlls/hidclass.sys/device.c
+index 4a28ec0..c3d0857 100644
+--- a/dlls/hidclass.sys/device.c
++++ b/dlls/hidclass.sys/device.c
+@@ -359,6 +359,7 @@ DWORD CALLBACK hid_device_thread(void *args)
+                 packet.reportBuffer = buffer;
+                 packet.reportBufferLen = io->Information;
+                 hid_device_queue_input( pdo, &packet, !!fdo->poll_interval );
++                uhid_bridge_input( fdo, buffer, io->Information );
+             }
+         }
+ 
+diff --git a/dlls/hidclass.sys/hid.h b/dlls/hidclass.sys/hid.h
+index c594af5..c59c269 100644
+--- a/dlls/hidclass.sys/hid.h
++++ b/dlls/hidclass.sys/hid.h
+@@ -66,8 +66,19 @@ struct func_device
+ 
+     DEVICE_OBJECT **child_pdos;
+     UINT child_count;
++
++    /* FavorOS: uhid bridge for devices on the wineusb bus (bridge.c) */
++    BOOL bridge;
++    BYTE *report_desc;
++    ULONG report_desc_len;
++    UINT64 uhid;
++    HANDLE uhid_thread;
+ };
+ 
++void uhid_bridge_start( DEVICE_OBJECT *device );
++void uhid_bridge_input( struct func_device *fdo, const BYTE *buffer, ULONG size );
++void uhid_bridge_stop( struct func_device *fdo );
++
+ struct phys_device
+ {
+     struct device base;
+diff --git a/dlls/hidclass.sys/pnp.c b/dlls/hidclass.sys/pnp.c
+index 81bd3c7..c981e61 100644
+--- a/dlls/hidclass.sys/pnp.c
++++ b/dlls/hidclass.sys/pnp.c
+@@ -143,6 +143,8 @@ static NTSTATUS WINAPI driver_add_device(DRIVER_OBJECT *driver, DEVICE_OBJECT *b
+     is_xinput_class = !wcsncmp(device_id, L"WINEXINPUT\\", 7) && wcsstr(device_id, L"&XI_") != NULL;
+     if (is_xinput_class) fdo->base.class_guid = &GUID_DEVINTERFACE_WINEXINPUT;
+     else fdo->base.class_guid = &GUID_DEVINTERFACE_HID;
++    /* FavorOS: USB devices in Windows mode come from wineusb.sys ("USB\..."), not winebus.sys */
++    fdo->bridge = !wcsncmp( device_id, L"USB\\", 4 );
+ 
+     status = minidriver->AddDevice( minidriver->minidriver.DriverObject, device );
+     if (status != STATUS_SUCCESS)
+@@ -178,7 +180,14 @@ static NTSTATUS get_hid_device_desc( minidriver *minidriver, DEVICE_OBJECT *devi
+                      descriptor.DescriptorList[i].wReportLength, &io );
+     if (!io.Status) io.Status = HidP_GetCollectionDescription( report_desc, descriptor.DescriptorList[i].wReportLength,
+                                                                PagedPool, desc );
+-    free( report_desc );
++    if (!io.Status)
++    {
++        struct func_device *fdo = fdo_from_DEVICE_OBJECT( device );
++        free( fdo->report_desc );
++        fdo->report_desc = report_desc;
++        fdo->report_desc_len = descriptor.DescriptorList[i].wReportLength;
++    }
++    else free( report_desc );
+ 
+     if (io.Status && io.Status != HIDP_STATUS_SUCCESS) return STATUS_INVALID_PARAMETER;
+     return STATUS_SUCCESS;
+@@ -345,6 +354,7 @@ static NTSTATUS fdo_pnp(DEVICE_OBJECT *device, IRP *irp)
+             if (!status) status = initialize_device( minidriver, device );
+             if (!status) status = create_child_pdos( minidriver, device );
+             if (!status) status = create_device_thread( device );
++            if (!status) uhid_bridge_start( device );
+             return status;
+ 
+         case IRP_MN_REMOVE_DEVICE:
+@@ -353,6 +363,9 @@ static NTSTATUS fdo_pnp(DEVICE_OBJECT *device, IRP *irp)
+                 KeSetEvent( &fdo->halt_event, IO_NO_INCREMENT, FALSE );
+                 WaitForSingleObject( fdo->thread, INFINITE );
+             }
++            uhid_bridge_stop( fdo );
++            free( fdo->report_desc );
++            fdo->report_desc = NULL;
+ 
+             if ((status = minidriver->PNPDispatch( device, irp ))) return status;
+             if (fdo->io_irp) KeWaitForSingleObject( &fdo->io_event, Executive, KernelMode, FALSE, NULL );
+diff --git a/dlls/hidclass.sys/uhid.c b/dlls/hidclass.sys/uhid.c
+new file mode 100644
+index 0000000..0b4cf64
+--- /dev/null
++++ b/dlls/hidclass.sys/uhid.c
+@@ -0,0 +1,188 @@
++/*
++ * FavorOS: HID devices run by a Windows driver, shown to Linux through /dev/uhid
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ */
++
++#if 0
++#pragma makedep unix
++#endif
++
++#include "config.h"
++
++#include <errno.h>
++#include <fcntl.h>
++#include <poll.h>
++#include <string.h>
++#include <unistd.h>
++#ifdef __linux__
++#include <linux/uhid.h>
++#endif
++
++#include "ntstatus.h"
++#define WIN32_NO_STATUS
++#include "windef.h"
++#include "winternl.h"
++#include "uhid.h"
++
++#ifdef __linux__
++
++static int fd_of( UINT64 handle ) { return (int)handle - 1; }
++
++static NTSTATUS write_event( int fd, struct uhid_event *ev )
++{
++    ssize_t r;
++    do r = write( fd, ev, sizeof(*ev) ); while (r < 0 && errno == EINTR);
++    return r == sizeof(*ev) ? STATUS_SUCCESS : STATUS_DEVICE_NOT_CONNECTED;
++}
++
++static NTSTATUS uhid_create( void *args )
++{
++    struct uhid_create_params *params = args;
++    struct uhid_event ev;
++    int fd;
++
++    params->handle = 0;
++    if (params->desc_size > HID_MAX_DESCRIPTOR_SIZE) return STATUS_INVALID_PARAMETER;
++    if ((fd = open( "/dev/uhid", O_RDWR | O_CLOEXEC )) < 0) return STATUS_ACCESS_DENIED;
++
++    memset( &ev, 0, sizeof(ev) );
++    ev.type = UHID_CREATE2;
++    strncpy( (char *)ev.u.create2.name, params->name, sizeof(ev.u.create2.name) - 1 );
++    /* winebus.sys skips devices with this phys, so they do not come back into Wine */
++    strcpy( (char *)ev.u.create2.phys, "favor-windows-driver" );
++    strncpy( (char *)ev.u.create2.uniq, params->uniq, sizeof(ev.u.create2.uniq) - 1 );
++    ev.u.create2.rd_size = params->desc_size;
++    ev.u.create2.bus = 0x03; /* BUS_USB */
++    ev.u.create2.vendor = params->vid;
++    ev.u.create2.product = params->pid;
++    ev.u.create2.version = params->version;
++    ev.u.create2.country = params->country;
++    memcpy( ev.u.create2.rd_data, params->desc, params->desc_size );
++    if (write_event( fd, &ev ))
++    {
++        close( fd );
++        return STATUS_UNSUCCESSFUL;
++    }
++    params->handle = (UINT64)fd + 1;
++    return STATUS_SUCCESS;
++}
++
++static NTSTATUS uhid_input( void *args )
++{
++    struct uhid_input_params *params = args;
++    struct uhid_event ev;
++
++    if (params->size > UHID_DATA_MAX) return STATUS_INVALID_PARAMETER;
++    memset( &ev, 0, sizeof(ev) );
++    ev.type = UHID_INPUT2;
++    ev.u.input2.size = params->size;
++    memcpy( ev.u.input2.data, params->data, params->size );
++    return write_event( fd_of( params->handle ), &ev );
++}
++
++static NTSTATUS uhid_wait( void *args )
++{
++    struct uhid_wait_params *params = args;
++    struct uhid_bridge_request *req = params->request;
++    struct pollfd pfd = { .fd = fd_of( params->handle ), .events = POLLIN };
++    struct uhid_event ev;
++    ssize_t r;
++
++    req->type = UHID_BRIDGE_NONE;
++    if (poll( &pfd, 1, params->timeout_ms ) <= 0) return STATUS_SUCCESS;
++    if (pfd.revents & (POLLHUP | POLLERR))
++    {
++        req->type = UHID_BRIDGE_CLOSED;
++        return STATUS_SUCCESS;
++    }
++    if ((r = read( pfd.fd, &ev, sizeof(ev) )) <= 0) return STATUS_SUCCESS;
++
++    switch (ev.type)
++    {
++    case UHID_OUTPUT:
++        req->type = UHID_BRIDGE_OUTPUT;
++        req->report_type = ev.u.output.rtype;
++        req->size = min( ev.u.output.size, UHID_BRIDGE_MAX_REPORT );
++        memcpy( req->data, ev.u.output.data, req->size );
++        break;
++    case UHID_GET_REPORT:
++        req->type = UHID_BRIDGE_GET_REPORT;
++        req->id = ev.u.get_report.id;
++        req->report_num = ev.u.get_report.rnum;
++        req->report_type = ev.u.get_report.rtype;
++        req->size = 0;
++        break;
++    case UHID_SET_REPORT:
++        req->type = UHID_BRIDGE_SET_REPORT;
++        req->id = ev.u.set_report.id;
++        req->report_num = ev.u.set_report.rnum;
++        req->report_type = ev.u.set_report.rtype;
++        req->size = min( ev.u.set_report.size, UHID_BRIDGE_MAX_REPORT );
++        memcpy( req->data, ev.u.set_report.data, req->size );
++        break;
++    default: /* START, STOP, OPEN, CLOSE */
++        break;
++    }
++    return STATUS_SUCCESS;
++}
++
++static NTSTATUS uhid_reply( void *args )
++{
++    struct uhid_reply_params *params = args;
++    struct uhid_event ev;
++
++    memset( &ev, 0, sizeof(ev) );
++    if (params->is_get)
++    {
++        ev.type = UHID_GET_REPORT_REPLY;
++        ev.u.get_report_reply.id = params->id;
++        ev.u.get_report_reply.err = params->err;
++        ev.u.get_report_reply.size = min( params->size, UHID_DATA_MAX );
++        if (params->data) memcpy( ev.u.get_report_reply.data, params->data, ev.u.get_report_reply.size );
++    }
++    else
++    {
++        ev.type = UHID_SET_REPORT_REPLY;
++        ev.u.set_report_reply.id = params->id;
++        ev.u.set_report_reply.err = params->err;
++    }
++    return write_event( fd_of( params->handle ), &ev );
++}
++
++static NTSTATUS uhid_destroy( void *args )
++{
++    UINT64 handle = *(UINT64 *)args;
++    struct uhid_event ev;
++    int fd = fd_of( handle );
++
++    memset( &ev, 0, sizeof(ev) );
++    ev.type = UHID_DESTROY;
++    write_event( fd, &ev );
++    close( fd );
++    return STATUS_SUCCESS;
++}
++
++#else
++
++static NTSTATUS uhid_create( void *args ) { return STATUS_NOT_SUPPORTED; }
++static NTSTATUS uhid_input( void *args ) { return STATUS_NOT_SUPPORTED; }
++static NTSTATUS uhid_wait( void *args ) { return STATUS_NOT_SUPPORTED; }
++static NTSTATUS uhid_reply( void *args ) { return STATUS_NOT_SUPPORTED; }
++static NTSTATUS uhid_destroy( void *args ) { return STATUS_NOT_SUPPORTED; }
++
++#endif
++
++const unixlib_entry_t __wine_unix_call_funcs[] =
++{
++    uhid_create,
++    uhid_input,
++    uhid_wait,
++    uhid_reply,
++    uhid_destroy,
++};
++
++C_ASSERT( ARRAYSIZE(__wine_unix_call_funcs) == unix_uhid_count );
+diff --git a/dlls/hidclass.sys/uhid.h b/dlls/hidclass.sys/uhid.h
+new file mode 100644
+index 0000000..2c25338
+--- /dev/null
++++ b/dlls/hidclass.sys/uhid.h
+@@ -0,0 +1,81 @@
++/*
++ * FavorOS: HID devices run by a Windows driver, shown to Linux through /dev/uhid
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ */
++
++#ifndef __HIDCLASS_UHID_H
++#define __HIDCLASS_UHID_H
++
++#include "wine/unixlib.h"
++
++#define UHID_BRIDGE_MAX_REPORT 4096
++
++enum uhid_bridge_request_type
++{
++    UHID_BRIDGE_NONE,
++    UHID_BRIDGE_OUTPUT,      /* output report from Linux (LEDs...) */
++    UHID_BRIDGE_GET_REPORT,  /* Linux asks for a feature / input report */
++    UHID_BRIDGE_SET_REPORT,  /* Linux sets a feature / output report */
++    UHID_BRIDGE_CLOSED,
++};
++
++/* 0 input, 1 output, 2 feature (UHID_*_REPORT) */
++struct uhid_bridge_request
++{
++    UINT type;
++    UINT id;           /* request id for the reply */
++    UINT report_type;
++    UINT report_num;
++    UINT size;
++    BYTE data[UHID_BRIDGE_MAX_REPORT];
++};
++
++struct uhid_create_params
++{
++    const BYTE *desc;
++    UINT desc_size;
++    UINT vid, pid, version, country;
++    char name[128];
++    char uniq[64];
++    UINT64 handle; /* out */
++};
++
++struct uhid_input_params
++{
++    UINT64 handle;
++    const BYTE *data;
++    UINT size;
++};
++
++struct uhid_wait_params
++{
++    UINT64 handle;
++    UINT timeout_ms;
++    struct uhid_bridge_request *request; /* out */
++};
++
++struct uhid_reply_params
++{
++    UINT64 handle;
++    UINT id;
++    UINT is_get;
++    UINT err;
++    const BYTE *data;
++    UINT size;
++};
++
++enum uhid_funcs
++{
++    unix_uhid_create,
++    unix_uhid_input,
++    unix_uhid_wait,
++    unix_uhid_reply,
++    unix_uhid_destroy,
++    unix_uhid_count,
++};
++
++#endif
+diff --git a/dlls/winebus.sys/bus_udev.c b/dlls/winebus.sys/bus_udev.c
+index 21b5127..0c2ecc0 100644
+--- a/dlls/winebus.sys/bus_udev.c
++++ b/dlls/winebus.sys/bus_udev.c
+@@ -1406,6 +1406,14 @@ static void udev_add_device(struct udev_device *dev, int fd)
+     ntdll_umbstowcs(subsystem, strlen(subsystem) + 1, desc.parent, ARRAY_SIZE(desc.parent));
+     if ((tmp = udev_device_get_sysnum(dev))) sscanf(tmp, "%u", &desc.index);
+ 
++    /* FavorOS: HID devices that a Windows driver runs in Wine (hidclass.sys uhid bridge) are
++     * already in Wine; taking them again would loop their input back. */
++    {
++        struct udev_device *hid = udev_device_get_parent_with_subsystem_devtype(dev, "hid", NULL);
++        const char *uevent = hid ? udev_device_get_sysattr_value(hid, "uevent") : NULL;
++        if (uevent && strstr(uevent, "HID_PHYS=favor-windows-driver")) goto failed;
++    }
++
+     get_device_subsystem_info(dev, "hid", &desc, &bus);
+     get_device_subsystem_info(dev, "input", &desc, &bus);
+     if (bus == BUS_BLUETOOTH) desc.bus_type = BUS_TYPE_BLUETOOTH;
+-- 
+2.55.0
+

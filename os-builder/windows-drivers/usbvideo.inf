@@ -1,0 +1,43 @@
+; FavorOS standard Windows driver, built from LiberNT by build-std-drivers.sh.
+
+[Version]
+Signature = "$Windows NT$"
+Class     = Camera
+ClassGuid = {CA3E7AB9-B4C3-4AE6-8251-579EF933890F}
+Provider  = %FavorOS%
+DriverVer = 12/12/2026,10.0.26100.1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %Disk%,,,
+
+[SourceDisksFiles]
+lntuvc.sys = 1
+
+[Manufacturer]
+%FavorOS% = Models,NTamd64
+
+[Models.NTamd64]
+%Video% = USBVIDEO, USB\Class_0E
+
+[USBVIDEO.NT]
+CopyFiles = USBVIDEO_Files
+
+[USBVIDEO_Files]
+lntuvc.sys
+
+[USBVIDEO.NT.Services]
+AddService = lntuvc, 0x00000002, USBVIDEO_Service
+
+[USBVIDEO_Service]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\lntuvc.sys
+
+[Strings]
+FavorOS = "FavorOS"
+Disk    = "FavorOS standard drivers"
+Video   = "USB Video Device"

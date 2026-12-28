@@ -1,0 +1,120 @@
+# What the PC and the arm64 image may differ in, and why (compare-images.sh). Everything else is an
+# error: either it belongs into both, or nowhere. A line: the image that has the file (pc, arm, or
+# any), then the path without the architecture (TRIPLET, ARCH-unix, KERNEL; `*` also crosses `/`).
+# First matching line wins; the reason is the [heading] above it.
+
+[kernel and its modules: another configuration for each architecture]
+any lib/modules/*
+
+[firmware of cards and chips only PCs have: Intel, AMD, NVIDIA]
+pc lib/firmware/intel/*
+pc lib/firmware/i915/*
+pc lib/firmware/xe/*
+pc lib/firmware/amdgpu/*
+pc lib/firmware/radeon/*
+pc lib/firmware/nvidia/*
+pc lib/firmware/iwlwifi-*
+
+[NVIDIA driver: PCs only]
+pc usr/lib/TRIPLET/lib*nvidia*
+pc usr/lib/TRIPLET/libcuda.so*
+pc usr/lib/TRIPLET/libnv*
+pc usr/lib/TRIPLET/gbm/nvidia-drm_gbm.so
+pc usr/lib/TRIPLET/nvidia/*
+pc usr/lib/i386-linux-gnu/*nvidia*
+pc usr/bin/nvidia-smi
+pc usr/share/nvidia/*
+pc usr/share/egl/egl_external_platform.d/*nvidia*
+pc usr/share/glvnd/egl_vendor.d/10_nvidia.json
+pc usr/share/vulkan/icd.d/nvidia_icd.json
+pc usr/share/vulkan/implicit_layer.d/nvidia_layers.json
+pc usr/share/licenses/libnvidia-*
+
+[Reflex of NVIDIA cards for DXVK: the layer is built for x86 only]
+pc usr/lib/TRIPLET/libdxvk_nvapi_vkreflex_layer.so
+pc usr/share/vulkan/implicit_layer.d/VkLayer_DXVK_NVAPI_reflex.json
+
+[3D of Android programs on NVIDIA cards (build-gpu-bridge.sh): other cards need no bridge]
+pc usr/libexec/favoros/gpu-bridge/*
+pc usr/share/licenses/virglrenderer/*
+
+[Mesa has a driver for the graphics of that architecture only]
+pc usr/lib/TRIPLET/dri/crocus_dri.so
+pc usr/lib/TRIPLET/dri/i915_dri.so
+pc usr/lib/TRIPLET/libvulkan_intel_hasvk.so
+pc usr/share/vulkan/icd.d/intel_hasvk_icd.json
+arm usr/lib/TRIPLET/dri/*_dri.so
+arm usr/lib/TRIPLET/libvulkan_freedreno.so
+arm usr/share/vulkan/icd.d/freedreno_icd.json
+arm usr/lib/favoros/mesa-adreno/*
+
+[libraries of Intel graphics and video]
+pc usr/lib/TRIPLET/libdrm_intel.so*
+pc usr/lib/TRIPLET/libpciaccess.so*
+pc usr/lib/TRIPLET/libvpl.so*
+pc usr/share/licenses/libdrm-intel1/*
+pc usr/share/licenses/libpciaccess0/*
+pc usr/share/licenses/libvpl2/*
+
+[Windows drivers are x86_64 programs of the kernel: they run on x86_64 only]
+pc usr/share/favor/windows-drivers/*
+
+[PowerShell for Windows: x86_64 build, not run on arm64]
+pc opt/favoros/powershell/*
+pc usr/share/licenses/powershell/*
+pc usr/share/favoros/powershell/*
+
+[WineASIO: no arm64 build yet (build-wineasio.sh)]
+pc opt/favoros/runtime/wineasio/*
+pc opt/wine-stable/lib/wine/*/wineasio64.dll*
+
+[how Wine runs 32-bit and x86_64 programs: the processor itself, or FEX]
+pc opt/wine-stable/lib/wine/ARCH-windows/wow64cpu.dll
+arm opt/wine-stable/lib/wine/ARCH-windows/xtajit*.dll
+
+[libraries of WineHQ's x86_64 build]
+pc usr/lib/TRIPLET/libvkd3d*.so*
+
+[a library named after its architecture]
+pc usr/lib/TRIPLET/libunwind-x86_64.so*
+arm usr/lib/TRIPLET/libunwind-aarch64.so*
+
+[speech recognition: a library for each generation of the processor]
+any usr/lib/favoros/whisper/libggml-cpu-*
+
+[scanner on a parallel port: x86 only]
+pc usr/lib/TRIPLET/sane/libsane-qcam.so*
+
+[what each board layer added, written by build-image.sh]
+arm usr/share/favoros/boards/*.files
+
+[libraries of the camera, sensor and sound programs in the arm64 root, for the boards ([arm64] in packages.txt)]
+arm usr/lib/TRIPLET/libpisp.so*
+arm usr/lib/TRIPLET/libboost_*
+arm usr/lib/TRIPLET/libhexagonrpc.so*
+arm usr/lib/TRIPLET/libqrtr.so*
+arm usr/lib/TRIPLET/libatopology.so*
+
+[wine-mono: the arm64 archive has the arm64 half and comes without an installer]
+arm usr/share/wine/mono/*arm64*
+pc usr/share/wine/mono/*.msi
+
+[a phone starts from a boot image made for it]
+arm usr/share/favoros/boot/boards/*
+
+[licences of what only one of the images has: firmware of PCs, NVIDIA video, sensors and cameras of boards]
+pc usr/share/licenses/linux-firmware-*
+pc usr/share/licenses/firmware-sof-signed/*
+pc usr/share/licenses/nvidia-vaapi-driver/*
+pc usr/share/licenses/libvkd3d*
+pc usr/share/licenses/wine-stable/*
+arm usr/share/licenses/hexagonrpcd/*
+arm usr/share/licenses/iio-sensor-proxy/*
+arm usr/share/licenses/libboost-*
+arm usr/share/licenses/libpisp*
+
+[hardware video of NVIDIA cards]
+pc usr/lib/TRIPLET/dri/nvidia_drv_video.so
+
+[smart cards: Ubuntu splits the library in two on the PC only]
+pc usr/lib/TRIPLET/libpcsclite_real.so*

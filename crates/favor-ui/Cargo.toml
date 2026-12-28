@@ -1,0 +1,23 @@
+[package]
+name = "favor-ui"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Slint component library, theme and translations"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+i-slint-backend-winit = { version = "=1.19.1", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+favor-config.workspace = true
+libc.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[[bin]]
+name = "favor-ui-gallery"
+path = "src/gallery.rs"
+
+[dev-dependencies]
+tempfile.workspace = true

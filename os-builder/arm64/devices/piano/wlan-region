@@ -1,0 +1,8 @@
+#!/bin/sh
+# hwid.hwid_value from the boot loader: 1 above bit 20 is an international tablet.
+for a in $(cat /proc/cmdline); do
+    case $a in hwid.hwid_value=*) v=${a#*=} ;; esac
+done
+case ${v:-} in ''|*[!0-9]*) exit 0 ;; esac
+[ $((v >> 20)) -eq 1 ] && printf %s /lib/firmware/piano-region-gl > /sys/module/firmware_class/parameters/path
+exit 0

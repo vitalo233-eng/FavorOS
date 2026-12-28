@@ -1,0 +1,26 @@
+# Copyright 2026 The FavorOS Authors
+
+group("all") {
+  testonly = true
+  deps = [
+    ":favor_browser",
+    ":favor_tests",
+  ]
+}
+
+# Everything the image takes (os-builder/browser/stage.sh).
+group("favor_browser") {
+  deps = [
+    "//chrome",
+    "//components/crash/core/app:chrome_crashpad_handler",
+    "//sandbox/linux:chrome_sandbox",
+  ]
+}
+
+group("favor_tests") {
+  testonly = true
+  deps = [
+    "//favor/test:favor_browser_tests",
+    "//favor/test:favor_unittests",
+  ]
+}

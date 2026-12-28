@@ -1,0 +1,62 @@
+import { Theme } from "theme.slint";
+
+export struct BottomBarItem { icon: image, title: string }
+
+/// The pages of a program in a narrow window (`Theme.narrow`): under the thumb, at the bottom.
+/// In a wide one it takes no room and the program shows its list on the side.
+export component BottomBar inherits Rectangle {
+    in property <[BottomBarItem]> items;
+    in-out property <int> current;
+    callback picked(int);
+    /// What it takes from the bottom of the window.
+    out property <length> room: Theme.narrow ? 66px : 0px;
+
+    property <length> cell: self.width / max(1, root.items.length);
+    x: 0px;
+    height: root.room;
+    visible: Theme.narrow;
+    background: Theme.dark ? #101A30 : #F5F8FE;
+    Rectangle { y: 0px; height: 1px; background: Theme.border; }
+
+    // Glides under the page that is open.
+    Rectangle {
+        x: root.cell * root.current + (root.cell - self.width) / 2;
+        y: 8px;
+        width: 56px;
+        height: 30px;
+        border-radius: 15px;
+        background: Theme.accent-soft;
+        animate x { duration: Theme.normal; easing: cubic-bezier(0.2, 0.8, 0.2, 1.0); }
+    }
+    if Theme.narrow: Rectangle {
+        for item[i] in root.items: Rectangle {
+            x: root.cell * i;
+            width: root.cell;
+            accessible-role: tab;
+            accessible-label: item.title;
+            Image {
+                y: 23px - self.height / 2;
+                width: Theme.icon-l;
+                height: Theme.icon-l;
+                source: item.icon;
+                colorize: root.current == i ? Theme.accent : Theme.text-dim;
+                animate colorize { duration: Theme.normal; }
+            }
+            Text {
+                x: 2px;
+                y: 41px;
+                width: parent.width - 4px;
+                text: item.title;
+                // A long word gets a little smaller before it is cut.
+                font-size: min(12px * min(Theme.text-scale, 1.15), max(10px, (root.cell - 4px) / (item.title.character-count * 0.62)));
+                font-weight: root.current == i ? 650 : 500;
+                color: root.current == i ? Theme.text : Theme.text-dim;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            TouchArea {
+                clicked => { Theme.feel("tap"); root.current = i; root.picked(i); }
+            }
+        }
+    }
+}

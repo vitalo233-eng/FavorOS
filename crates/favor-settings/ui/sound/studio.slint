@@ -1,0 +1,1263 @@
+// FavorOS Sound: equalizer, effects, microphone processing and sound of each program.
+// Control indices follow favor_dsp::OUTPUT_CONTROLS / MIC_CONTROLS.
+import { Theme, Icons } from "@favor";
+import { SoundFxUi, OutLive, MicLive, FlowScene, VoiceWave, LevelScene, BassScene, DetailScene, AirScene, SpeechScene, SurroundScene, WidthScene, HeadphonesScene, RoomScene, NightScene, LimiterScene, EchoScene, NoiseScene, GateScene, LowCutScene, EvenScene, EssScene, VoiceScene } from "scenes.slint";
+export { SoundFxUi, OutLive, MicLive }
+
+// A point of the equalizer: place on the axis (0..1), dB, its frequency in words, octaves.
+export struct Band { x: float, gain: float, label: string, width: float }
+export struct Stream { id: int, name: string, icon: image, volume: float, muted: bool, device: int }
+
+global Ico {
+    out property <image> eq: @image-url("icons/eq.svg");
+    out property <image> effects: @image-url("icons/effects.svg");
+    out property <image> mic: @image-url("icons/mic.svg");
+    out property <image> apps: @image-url("icons/apps-sound.svg");
+    out property <image> headphones: @image-url("icons/headphones.svg");
+    out property <image> bass: @image-url("icons/bass.svg");
+    out property <image> speech: @image-url("icons/speech.svg");
+    out property <image> surround: @image-url("icons/surround.svg");
+    out property <image> width: @image-url("icons/width.svg");
+    out property <image> room: @image-url("icons/room.svg");
+    out property <image> night: @image-url("icons/night.svg");
+    out property <image> limiter: @image-url("icons/limiter.svg");
+    out property <image> noise: @image-url("icons/noise.svg");
+    out property <image> gate: @image-url("icons/gate.svg");
+    out property <image> agc: @image-url("icons/agc.svg");
+    out property <image> voice: @image-url("icons/voice.svg");
+    out property <image> lowcut: @image-url("icons/lowcut.svg");
+    out property <image> ear: @image-url("icons/ear.svg");
+    out property <image> reset: @image-url("icons/reset.svg");
+    out property <image> gain: @image-url("icons/gain.svg");
+    out property <image> device: @image-url("icons/device.svg");
+    out property <image> level: @image-url("icons/level.svg");
+    out property <image> detail: @image-url("icons/detail.svg");
+    out property <image> air: @image-url("icons/air.svg");
+    out property <image> echo: @image-url("icons/echo.svg");
+    out property <image> deess: @image-url("icons/deess.svg");
+    out property <image> compare: @image-url("icons/compare.svg");
+}
+
+// Switch with a soft glow when on.
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> big;
+    callback toggled(bool);
+    width: big ? 54px : 42px;
+    height: big ? 30px : 24px;
+    border-radius: self.height / 2;
+    background: on ? @linear-gradient(90deg, Theme.accent.mix(#FFFFFF, 0.82), Theme.accent) : Theme.surface-press;
+    drop-shadow-blur: on ? 14px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.55);
+    animate background, drop-shadow-blur { duration: Theme.normal; }
+    Rectangle {
+        width: parent.height - 6px;
+        height: self.width;
+        y: 3px;
+        x: root.on ? root.width - self.width - 3px : 3px;
+        border-radius: self.width / 2;
+        background: #FFFFFF;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #00000055;
+        animate x { duration: Theme.normal; easing: ease-out-back; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+// Slider with a gradient fill, a value bubble and a neutral mark; `value` follows the model.
+component FxSlider inherits Rectangle {
+    in property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 1;
+    in property <float> neutral: minimum;
+    in property <string> text;
+    in property <bool> active: true;
+    callback changed(float);
+    height: Theme.tall(28px, 44px);
+    min-width: 96px;
+    private property <float> shown: ta.pressed ? self.drag : root.value;
+    private property <float> drag;
+    private property <float> frac: (shown - minimum) / max(0.0001, maximum - minimum);
+    private property <float> nfrac: (neutral - minimum) / max(0.0001, maximum - minimum);
+    animate frac { duration: ta.pressed ? 0ms : Theme.normal; easing: ease-out; }
+    opacity: active ? 1 : 0.5;
+    animate opacity { duration: Theme.normal; }
+
+    track := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.surface-press;
+        Rectangle {
+            x: parent.width * min(root.frac, root.nfrac);
+            width: parent.width * abs(root.frac - root.nfrac);
+            border-radius: 3px;
+            background: @linear-gradient(90deg, Theme.accent.mix(#FFFFFF, 0.7), Theme.accent);
+        }
+        if root.nfrac > 0.01 && root.nfrac < 0.99: Rectangle {
+            x: parent.width * root.nfrac - 1px;
+            width: 2px;
+            y: -3px;
+            height: 12px;
+            border-radius: 1px;
+            background: Theme.border-strong;
+        }
+    }
+    handle := Rectangle {
+        width: ta.pressed ? 22px : ta.has-hover ? 19px : 17px;
+        height: self.width;
+        y: (parent.height - self.height) / 2;
+        x: (root.width - self.width) * root.frac;
+        border-radius: self.width / 2;
+        background: #FFFFFF;
+        border-width: 3px;
+        border-color: Theme.accent;
+        drop-shadow-blur: ta.pressed ? 16px : 8px;
+        drop-shadow-color: Theme.accent.transparentize(0.5);
+        animate width, drop-shadow-blur { duration: Theme.fast; }
+    }
+    if (ta.pressed || ta.has-hover) && root.text != "": Rectangle {
+        y: -30px;
+        x: clamp(handle.x + handle.width / 2 - self.width / 2, -8px, root.width - self.width + 8px);
+        width: bubble.preferred-width + 16px;
+        height: 24px;
+        border-radius: 8px;
+        background: Theme.accent;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #0000004D;
+        bubble := Text { text: root.text; color: Theme.text-on-accent; font-size: Theme.font-s; font-weight: 700; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.set-from(self.mouse-x);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set-from(self.mouse-x);
+            }
+        }
+        double-clicked => {
+            root.drag = root.neutral;
+            root.changed(root.neutral);
+        }
+    }
+    function set-from(x: length) {
+        root.drag = root.minimum + clamp(x / root.width, 0, 1) * (root.maximum - root.minimum);
+        root.changed(root.drag);
+    }
+}
+
+// Rounded chip (presets).
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: Theme.tall(34px, 44px);
+    min-width: label.preferred-width + 30px;
+    border-radius: self.height / 2;
+    background: selected ? @linear-gradient(135deg, Theme.accent.mix(#FFFFFF, 0.8), Theme.accent)
+        : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+    border-width: 1px;
+    border-color: selected ? Theme.accent.transparentize(0.3) : Theme.border;
+    drop-shadow-blur: selected ? 16px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.6);
+    animate background, drop-shadow-blur { duration: Theme.normal; }
+    label := Text {
+        text: root.text;
+        color: root.selected ? Theme.text-on-accent : Theme.text;
+        font-weight: root.selected ? 700 : 500;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Glowing icon tile.
+component IconTile inherits Rectangle {
+    in property <image> icon;
+    in property <bool> lit;
+    in property <length> size: 40px;
+    width: size;
+    height: size;
+    border-radius: size * 0.32;
+    background: lit ? @linear-gradient(135deg, Theme.accent.mix(#FFFFFF, 0.72), Theme.accent.darker(0.15)) : Theme.surface-press;
+    drop-shadow-blur: lit ? 18px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.5);
+    animate background, drop-shadow-blur { duration: Theme.normal; }
+    Image {
+        source: root.icon;
+        width: root.size * 0.52;
+        height: self.width;
+        colorize: root.lit ? Theme.text-on-accent : Theme.text-dim;
+        animate colorize { duration: Theme.normal; }
+    }
+}
+
+// An effect card: icon, title, description, switch and its controls.
+component EffectCard inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> description;
+    in property <bool> on;
+    // What it does right now ("+3.2 dB"), in place of nothing.
+    in property <string> now;
+    callback toggled(bool);
+    border-radius: Theme.radius-l;
+    background: on ? @linear-gradient(150deg, Theme.accent.transparentize(Theme.dark ? 0.8 : 0.86), Theme.surface 60%) : Theme.surface;
+    border-width: 1px;
+    border-color: on ? Theme.accent.transparentize(0.45) : Theme.border;
+    drop-shadow-blur: on ? 24px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.82);
+    animate border-color, drop-shadow-blur { duration: Theme.normal; }
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 14px;
+            IconTile { icon: root.icon; lit: root.on; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.title; font-size: Theme.font-l; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                Text { text: root.description; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Switch { on: root.on; toggled(v) => { root.toggled(v); } }
+                if root.on && root.now != "": Text { text: root.now; color: Theme.accent; font-size: Theme.font-xs; font-weight: 700; horizontal-alignment: center; }
+            }
+        }
+        @children
+    }
+}
+
+// One of two: the light slides under the chosen word.
+component TwoWays inherits Rectangle {
+    in property <string> first;
+    in property <string> second;
+    in property <bool> on-second;
+    callback chosen(bool);
+    height: Theme.tall(34px, 44px);
+    border-radius: self.height / 2;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: Theme.border;
+    Rectangle {
+        x: root.on-second ? parent.width / 2 : 3px;
+        y: 3px;
+        width: parent.width / 2 - 3px;
+        height: parent.height - 6px;
+        border-radius: self.height / 2;
+        background: @linear-gradient(135deg, Theme.accent.mix(#FFFFFF, 0.8), Theme.accent);
+        drop-shadow-blur: 14px;
+        drop-shadow-color: Theme.accent.transparentize(0.6);
+        animate x { duration: Theme.slow; easing: ease-out-back; }
+    }
+    HorizontalLayout {
+        for way in [{ text: root.first, second: false }, { text: root.second, second: true }]: Rectangle {
+            property <bool> lit: root.on-second == way.second;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Text {
+                width: parent.width - 16px;
+                text: way.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+                color: parent.lit ? Theme.text-on-accent : ta.has-hover ? Theme.text : Theme.text-dim;
+                font-weight: parent.lit ? 700 : 500;
+                animate color { duration: Theme.normal; }
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                accessible-role: radio-button;
+                accessible-label: way.text;
+                accessible-checked: parent.lit;
+                clicked => { if !parent.lit { root.chosen(way.second); } }
+            }
+        }
+    }
+}
+
+// A labelled slider row inside a card.
+component SliderRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> text;
+    in property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 1;
+    in property <float> neutral: minimum;
+    in property <bool> active: true;
+    callback changed(float);
+    spacing: 12px;
+    Text { text: root.label; color: Theme.text-dim; vertical-alignment: center; width: 120px; overflow: elide; }
+    FxSlider {
+        value: root.value;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        neutral: root.neutral;
+        text: root.text;
+        active: root.active;
+        changed(v) => { root.changed(v); }
+    }
+    Text { text: root.text; color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-alignment: right; width: 64px; }
+}
+
+// Equalizer: response curve over the live spectrum, with draggable band points.
+component EqGraph inherits Rectangle {
+    in property <[Band]> bands;
+    in property <[float]> spectrum;
+    in property <string> curve;
+    in property <string> fill;
+    in property <bool> active;
+    in property <float> range: 15;
+    callback band-reset(int);
+    callback aspect-changed(float);
+    in property <[float]> before;
+    in-out property <int> selected: -1;
+    callback band-moved(int, float, float);
+    // The point nearest to the pointer; sideways counts more than height.
+    pure function far(px: length, py: length, i: int) -> float {
+        let dx = (px - root.plot-x) / 1px - root.plot-w / 1px * root.bands[i].x;
+        let dy = (py - root.plot-y) / 1px - root.plot-h / 1px * (0.5 - root.bands[i].gain / root.range * 0.5);
+        return dx * dx + dy * dy * 0.15;
+    }
+    pure function band-at(px: length, py: length) -> int {
+        if root.bands.length < 10 { return 0; }
+        let n0 = 0;
+        let n1 = root.far(px, py, 1) < root.far(px, py, n0) ? 1 : n0;
+        let n2 = root.far(px, py, 2) < root.far(px, py, n1) ? 2 : n1;
+        let n3 = root.far(px, py, 3) < root.far(px, py, n2) ? 3 : n2;
+        let n4 = root.far(px, py, 4) < root.far(px, py, n3) ? 4 : n3;
+        let n5 = root.far(px, py, 5) < root.far(px, py, n4) ? 5 : n4;
+        let n6 = root.far(px, py, 6) < root.far(px, py, n5) ? 6 : n5;
+        let n7 = root.far(px, py, 7) < root.far(px, py, n6) ? 7 : n6;
+        let n8 = root.far(px, py, 8) < root.far(px, py, n7) ? 8 : n7;
+        let n9 = root.far(px, py, 9) < root.far(px, py, n8) ? 9 : n8;
+        return n9;
+    }
+    pure function x-at(px: length) -> float { return clamp((px - root.plot-x) / root.plot-w, 0, 1); }
+    pure function gain-at(py: length) -> float {
+        return clamp(round((0.5 - (py - root.plot-y) / root.plot-h) * 2 * root.range * 2) / 2, -12, 12);
+    }
+    changed plot-w => { root.aspect-changed(self.plot-h / max(1px, self.plot-w)); }
+    init => { root.aspect-changed(self.plot-h / max(1px, self.plot-w)); }
+    private property <length> plot-x: 44px;
+    private property <length> plot-y: 16px;
+    private property <length> plot-w: self.width - 60px;
+    private property <length> plot-h: self.height - 46px;
+    private property <int> dragging: -1;
+    private property <int> hovered: -1;
+    private property <length> grab-x;
+    private property <length> grab-y;
+    private property <bool> moved-far;
+    border-radius: 22px;
+    background: Theme.dark ? @linear-gradient(180deg, #0B1022E6.mix(Theme.accent, 0.92), #060914F0) : @linear-gradient(180deg, #FFFFFFE6, #EEF2FAE6.mix(Theme.accent, 0.94));
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+
+    // Grid.
+    for db in [12, 6, 0, -6, -12]: Rectangle {
+        x: root.plot-x;
+        width: root.plot-w;
+        y: root.plot-y + root.plot-h * (0.5 - db / root.range * 0.5) - self.height / 2;
+        height: db == 0 ? 1.5px : 1px;
+        background: db == 0 ? Theme.border-strong : Theme.border;
+    }
+    for db in [12, 6, 0, -6, -12]: Text {
+        x: 8px;
+        width: 30px;
+        y: root.plot-y + root.plot-h * (0.5 - db / root.range * 0.5) - self.height / 2;
+        text: db > 0 ? "+" + db : "" + db;
+        color: Theme.text-faint;
+        font-size: Theme.font-xs;
+        horizontal-alignment: right;
+    }
+    for m in [{ x: 0.0634, t: "31" }, { x: 0.1638, t: "62" }, { x: 0.2653, t: "125" }, { x: 0.3656, t: "250" }, { x: 0.466, t: "500" }, { x: 0.5663, t: "1k" }, { x: 0.6667, t: "2k" }, { x: 0.767, t: "4k" }, { x: 0.8674, t: "8k" }, { x: 0.9677, t: "16k" }]: Rectangle {
+        x: root.plot-x + root.plot-w * m.x - 20px;
+        width: 40px;
+        y: root.plot-y;
+        height: root.plot-h + 30px;
+        Rectangle { width: 1px; y: 0; height: root.plot-h; background: Theme.border.transparentize(0.4); }
+        Text { y: root.plot-h + 8px; text: m.t; color: Theme.text-faint; font-size: Theme.font-xs; horizontal-alignment: center; }
+    }
+
+    // How far the chosen point reaches.
+    for b[i] in root.bands: Rectangle {
+        private property <length> w: root.plot-w * b.width * 0.1003;
+        visible: root.selected == i;
+        x: root.plot-x + root.plot-w * b.x - self.w / 2;
+        width: self.w;
+        y: root.plot-y;
+        height: root.plot-h;
+        background: @linear-gradient(90deg, Theme.accent.transparentize(1), Theme.accent.transparentize(0.82) 50%, Theme.accent.transparentize(1));
+        animate x, width { duration: root.dragging == i ? 0ms : Theme.normal; easing: ease-out; }
+    }
+
+    // The sound as it came, behind the sound as it is heard.
+    for s[i] in root.before: Rectangle {
+        private property <length> bw: root.plot-w / max(1, root.before.length);
+        x: root.plot-x + i * self.bw;
+        width: self.bw;
+        height: 2px;
+        y: root.plot-y + root.plot-h * (1 - s) - 1px;
+        visible: s > 0.01;
+        background: Theme.text-faint.transparentize(0.25);
+    }
+    // Live spectrum.
+    for s[i] in root.spectrum: Rectangle {
+        private property <length> bw: root.plot-w / max(1, root.spectrum.length);
+        x: root.plot-x + i * self.bw + 1px;
+        width: max(1px, self.bw - 2px);
+        height: root.plot-h * s;
+        y: root.plot-y + root.plot-h - self.height;
+        border-radius: 2px;
+        background: @linear-gradient(0deg, Theme.accent.transparentize(0.9), Theme.accent.transparentize(Theme.dark ? 0.55 : 0.65));
+    }
+
+    // Response: glow, fill, line.
+    Path {
+        x: root.plot-x;
+        y: root.plot-y;
+        width: root.plot-w;
+        height: root.plot-h;
+        viewbox-width: 1000;
+        viewbox-height: 1000 * root.plot-h / max(1px, root.plot-w);
+        commands: root.fill;
+        fill: @linear-gradient(180deg, Theme.accent.transparentize(root.active ? 0.6 : 0.85), Theme.accent.transparentize(0.97));
+        stroke-width: 0px;
+    }
+    Path {
+        x: root.plot-x;
+        y: root.plot-y;
+        width: root.plot-w;
+        height: root.plot-h;
+        viewbox-width: 1000;
+        viewbox-height: 1000 * root.plot-h / max(1px, root.plot-w);
+        commands: root.curve;
+        stroke: Theme.accent.transparentize(0.78);
+        stroke-width: 10px;
+    }
+    Path {
+        x: root.plot-x;
+        y: root.plot-y;
+        width: root.plot-w;
+        height: root.plot-h;
+        viewbox-width: 1000;
+        viewbox-height: 1000 * root.plot-h / max(1px, root.plot-w);
+        commands: root.curve;
+        stroke: root.active ? Theme.accent : Theme.text-faint;
+        stroke-width: 3px;
+    }
+
+    // Band points.
+    for b[i] in root.bands: Rectangle {
+        private property <length> cx: root.plot-x + root.plot-w * b.x;
+        private property <length> cy: root.plot-y + root.plot-h * (0.5 - b.gain / root.range * 0.5);
+        private property <length> size: root.dragging == i ? 27px : root.hovered == i || root.selected == i ? 22px : 17px;
+        x: self.cx - self.size / 2;
+        y: self.cy - self.size / 2;
+        width: self.size;
+        height: self.size;
+        border-radius: self.size / 2;
+        background: root.active ? Theme.accent : Theme.text-faint;
+        border-width: 3px;
+        border-color: #FFFFFF;
+        drop-shadow-blur: root.dragging == i ? 24px : root.selected == i ? 18px : 10px;
+        drop-shadow-color: Theme.accent.transparentize(0.35);
+        animate width, height, drop-shadow-blur { duration: Theme.fast; }
+        animate x, y { duration: root.dragging == i ? 0ms : Theme.slow; easing: ease-out-back; }
+    }
+    // The whole plot takes the gestures: the nearest point follows the pointer.
+    TouchArea {
+        x: root.plot-x - 16px;
+        y: root.plot-y - 12px;
+        width: root.plot-w + 32px;
+        height: root.plot-h + 24px;
+        mouse-cursor: root.dragging >= 0 ? MouseCursor.grabbing : MouseCursor.pointer;
+        changed has-hover => { if !self.has-hover && root.dragging < 0 { root.hovered = -1; } }
+        moved => {
+            if self.pressed && root.dragging >= 0 {
+                // A press that hardly moved changes nothing.
+                if abs((self.mouse-x - self.pressed-x) / 1px) + abs((self.mouse-y - self.pressed-y) / 1px) > 3 { root.moved-far = true; }
+                if root.moved-far {
+                    root.band-moved(root.dragging, root.x-at(self.mouse-x + self.x - root.grab-x), root.gain-at(self.mouse-y + self.y - root.grab-y));
+                }
+            } else {
+                root.hovered = root.band-at(self.mouse-x + self.x, self.mouse-y + self.y);
+            }
+        }
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.move && !self.pressed {
+                root.hovered = root.band-at(self.mouse-x + self.x, self.mouse-y + self.y);
+            }
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                let i = root.band-at(self.mouse-x + self.x, self.mouse-y + self.y);
+                root.dragging = i;
+                root.hovered = i;
+                root.selected = i;
+                root.moved-far = false;
+                // The point is held where it was taken, it does not jump under the pointer.
+                root.grab-x = self.mouse-x + self.x - root.plot-x - root.plot-w * root.bands[i].x;
+                root.grab-y = self.mouse-y + self.y - root.plot-y - root.plot-h * (0.5 - root.bands[i].gain / root.range * 0.5);
+            }
+            if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                root.dragging = -1;
+            }
+        }
+        double-clicked => { root.band-reset(root.band-at(self.mouse-x + self.x, self.mouse-y + self.y)); }
+        scroll-event(ev) => {
+            if ev.delta-y == 0px { return reject; }
+            let i = root.band-at(self.mouse-x + self.x, self.mouse-y + self.y);
+            root.hovered = i;
+            root.selected = i;
+            root.band-moved(i, root.bands[i].x, clamp(root.bands[i].gain + (ev.delta-y > 0 ? 0.5 : -0.5), -12, 12));
+            accept
+        }
+    }
+    // Value bubble over the point being moved or pointed at.
+    for b[i] in root.bands: Rectangle {
+        visible: root.dragging == i || (root.dragging < 0 && root.hovered == i);
+        width: val.preferred-width + 18px;
+        height: 26px;
+        x: clamp(root.plot-x + root.plot-w * b.x - self.width / 2, 4px, root.width - self.width - 4px);
+        y: max(4px, root.plot-y + root.plot-h * (0.5 - b.gain / root.range * 0.5) - 46px);
+        border-radius: 9px;
+        background: Theme.accent;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000055;
+        val := Text {
+            text: b.label + "   " + (b.gain > 0.05 ? "+" : "") + round(b.gain * 10) / 10 + " dB";
+            color: Theme.text-on-accent;
+            font-weight: 700;
+            font-size: Theme.font-s;
+        }
+    }
+}
+
+// Held down, the sound is heard as it came, without the effects.
+component CompareButton inherits Rectangle {
+    in property <bool> active;
+    height: Theme.tall(40px, 48px);
+    min-width: row.preferred-width;
+    border-radius: self.height / 2;
+    background: cta.pressed ? Theme.accent : cta.has-hover ? Theme.surface-hover : Theme.surface-2;
+    border-width: 1px;
+    border-color: cta.pressed ? Theme.accent : Theme.border-strong;
+    drop-shadow-blur: cta.pressed ? 22px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.45);
+    opacity: root.active ? 1 : 0.45;
+    animate background, drop-shadow-blur, opacity { duration: Theme.fast; }
+    row := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 18px;
+        spacing: 10px;
+        alignment: center;
+        VerticalLayout { alignment: center; Image { source: Ico.compare; width: Theme.icon-l; height: Theme.icon-l; colorize: cta.pressed ? Theme.text-on-accent : Theme.text-dim; } }
+        Text { text: @tr("Hold to hear the original"); vertical-alignment: center; color: cta.pressed ? Theme.text-on-accent : Theme.text; font-weight: 600; }
+    }
+    cta := TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        changed pressed => { SoundFxUi.compare(self.pressed); }
+    }
+    accessible-role: button;
+    accessible-label: @tr("Hold to hear the original");
+}
+
+// The switch of hearing oneself, with its advice.
+component HearYourself inherits VerticalLayout {
+    in property <bool> monitoring;
+    // Beside the wave it leans to the right edge.
+    in property <bool> aside;
+    callback set-monitoring(bool);
+    alignment: center;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout { alignment: center; Image { source: Ico.ear; width: Theme.icon-l; colorize: root.monitoring ? Theme.accent : Theme.text-dim; height: Theme.icon-l; } }
+        Text { text: @tr("Hear yourself"); vertical-alignment: center; color: Theme.text; horizontal-stretch: 1; }
+        Switch { on: root.monitoring; toggled(v) => { root.set-monitoring(v); } }
+    }
+    Text { text: @tr("Use headphones to avoid echo."); color: Theme.text-faint; font-size: Theme.font-s; horizontal-alignment: root.aside ? right : left; wrap: word-wrap; }
+}
+
+component PageHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> has-switch: true;
+    in property <bool> on;
+    in property <string> state-text;
+    callback toggled(bool);
+    spacing: 16px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        Text { text: root.title; font-size: Theme.font-xl; font-weight: 800; color: Theme.text; }
+        Text { text: root.subtitle; color: Theme.text-dim; wrap: word-wrap; }
+    }
+    if root.has-switch: VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+            Text { text: root.state-text; color: root.on ? Theme.accent : Theme.text-faint; font-weight: 700; vertical-alignment: center; }
+            Switch { big: true; on: root.on; toggled(v) => { root.toggled(v); } }
+        }
+    }
+}
+
+// Tabs of the Sound page: the devices page of Settings, then the studio pages.
+export component SoundTabs inherits HorizontalLayout {
+    in-out property <int> current;
+    in property <bool> fx-on;
+    in property <bool> mic-on;
+    // Room for all of them: a long name gets smaller letters.
+    in property <length> room: 900px;
+    spacing: 6px;
+    for t[i] in [
+        { icon: Icons.volume, text: @tr("Devices") },
+        { icon: Ico.eq, text: @tr("Equalizer") },
+        { icon: Ico.effects, text: @tr("Effects") },
+        { icon: Ico.mic, text: @tr("Microphone") },
+        { icon: Ico.apps, text: @tr("Programs") },
+    ]: Rectangle {
+        height: 40px;
+        // A narrow window: the names of the others are their signs.
+        property <bool> named: !Theme.narrow || root.current == i;
+        horizontal-stretch: self.named ? 1 : 0;
+        min-width: 48px;
+        border-radius: 20px;
+        background: root.current == i ? @linear-gradient(135deg, Theme.accent.mix(#FFFFFF, 0.8), Theme.accent) : tta.has-hover ? Theme.surface-hover : Theme.surface;
+        border-width: 1px;
+        border-color: root.current == i ? Theme.accent.transparentize(0.3) : Theme.border;
+        drop-shadow-blur: root.current == i ? 18px : 0px;
+        drop-shadow-color: Theme.accent.transparentize(0.55);
+        animate background, drop-shadow-blur { duration: Theme.normal; }
+        tl := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 7px;
+            alignment: center;
+            VerticalLayout { alignment: center; Image { source: t.icon; width: Theme.icon-l; height: Theme.icon-l; colorize: root.current == i ? Theme.text-on-accent : Theme.text-dim; } }
+            if parent.named: Text { text: t.text; font-size: Theme.narrow ? Theme.font-m : max(10px, min(Theme.font-m, (root.room / 5 - 6px - 20px - Theme.icon-l - 7px - 15px) / (0.6 * t.text.character-count))); vertical-alignment: center; overflow: elide; color: root.current == i ? Theme.text-on-accent : Theme.text; font-weight: root.current == i ? 700 : 500; }
+            if (i == 1 && root.fx-on) || (i == 3 && root.mic-on): VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: root.current == i ? Theme.text-on-accent : Theme.ok;
+                    drop-shadow-blur: 6px;
+                    drop-shadow-color: Theme.ok;
+                }
+            }
+        }
+        tta := TouchArea { mouse-cursor: pointer; clicked => { root.current = i; } }
+        accessible-role: tab;
+        accessible-label: t.text;
+    }
+}
+
+// One column of cards; the page lays two side by side, or one under the other when narrow.
+component FxColumnA inherits VerticalLayout {
+    in property <[float]> out;
+    callback set-out(int, float);
+    pure function pct(v: float) -> string { return round(v * 100) + "%"; }
+    pure function db(v: float) -> string { return (v > 0.05 ? "+" : "") + round(v * 10) / 10 + " dB"; }
+    spacing: 18px;
+    alignment: start;
+        EffectCard {
+            icon: Ico.level; title: @tr("Even volume");
+            description: @tr("Songs, films and programs play equally loud, without jumps.");
+            on: root.out[47] > 0.5;
+            now: SoundFxUi.live.sounding && SoundFxUi.live.loudness > -70 ? root.db(SoundFxUi.live.gain) : "";
+            toggled(v) => { root.set-out(47, v ? 1 : 0); }
+            LevelScene { on: root.out[47] > 0.5; target: root.out[48]; }
+            SliderRow { label: @tr("Loudness"); text: round(root.out[48]) + " LUFS"; value: root.out[48]; minimum: -30; maximum: -10; neutral: -18; active: root.out[47] > 0.5; changed(v) => { root.set-out(48, v); } }
+        }
+        EffectCard {
+            icon: Ico.bass; title: @tr("Bass boost");
+            description: @tr("Deep, full bass, also on small speakers.");
+            on: root.out[11] > 0.5;
+            toggled(v) => { root.set-out(11, v ? 1 : 0); }
+            BassScene { on: root.out[11] > 0.5; amount: root.out[12]; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.out[12]); value: root.out[12]; active: root.out[11] > 0.5; changed(v) => { root.set-out(12, v); } }
+        }
+        EffectCard {
+            icon: Ico.air; title: @tr("Air");
+            description: @tr("Adds the light, high sounds that a recording has lost.");
+            on: root.out[51] > 0.5;
+            toggled(v) => { root.set-out(51, v ? 1 : 0); }
+            AirScene { on: root.out[51] > 0.5; amount: root.out[52]; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.out[52]); value: root.out[52]; active: root.out[51] > 0.5; changed(v) => { root.set-out(52, v); } }
+        }
+        EffectCard {
+            icon: Ico.surround; title: @tr("Virtual surround");
+            description: @tr("Wider, enveloping sound for speakers.");
+            on: root.out[15] > 0.5;
+            toggled(v) => { root.set-out(15, v ? 1 : 0); }
+            SurroundScene { on: root.out[15] > 0.5; amount: root.out[16]; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.out[16]); value: root.out[16]; active: root.out[15] > 0.5; changed(v) => { root.set-out(16, v); } }
+        }
+        EffectCard {
+            icon: Ico.width; title: @tr("Stereo width");
+            description: @tr("Narrow the stage to mono or widen it beyond the speakers.");
+            on: root.out[19] > 0.5;
+            toggled(v) => { root.set-out(19, v ? 1 : 0); }
+            WidthScene { on: root.out[19] > 0.5; amount: root.out[20]; }
+            SliderRow { label: @tr("Width"); text: root.pct(root.out[20]); value: root.out[20]; maximum: 2; neutral: 1; active: root.out[19] > 0.5; changed(v) => { root.set-out(20, v); } }
+        }
+        EffectCard {
+            icon: Ico.night; title: @tr("Night mode");
+            description: @tr("Quiet scenes louder, explosions softer: the volume stays even.");
+            on: root.out[24] > 0.5;
+            toggled(v) => { root.set-out(24, v ? 1 : 0); }
+            NightScene { on: root.out[24] > 0.5; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.out[25]); value: root.out[25]; active: root.out[24] > 0.5; changed(v) => { root.set-out(25, v); } }
+        }
+}
+// One column of cards; the page lays two side by side, or one under the other when narrow.
+component FxColumnB inherits VerticalLayout {
+    in property <[float]> out;
+    callback set-out(int, float);
+    pure function pct(v: float) -> string { return round(v * 100) + "%"; }
+    pure function db(v: float) -> string { return (v > 0.05 ? "+" : "") + round(v * 10) / 10 + " dB"; }
+    spacing: 18px;
+    alignment: start;
+        EffectCard {
+            icon: Ico.detail; title: @tr("Detail");
+            description: @tr("Brings back small sounds and sharp attacks lost in compressed music.");
+            on: root.out[49] > 0.5;
+            toggled(v) => { root.set-out(49, v ? 1 : 0); }
+            DetailScene { on: root.out[49] > 0.5; amount: root.out[50]; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.out[50]); value: root.out[50]; active: root.out[49] > 0.5; changed(v) => { root.set-out(50, v); } }
+        }
+        EffectCard {
+            icon: Ico.speech; title: @tr("Speech clarity");
+            description: @tr("Voices in films, streams and calls stand out.");
+            on: root.out[13] > 0.5;
+            toggled(v) => { root.set-out(13, v ? 1 : 0); }
+            SpeechScene { on: root.out[13] > 0.5; amount: root.out[14]; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.out[14]); value: root.out[14]; active: root.out[13] > 0.5; changed(v) => { root.set-out(14, v); } }
+        }
+        EffectCard {
+            icon: Ico.headphones; title: @tr("Headphones");
+            description: @tr("Natural stereo without fatigue: each ear hears a little of the other side, as from speakers.");
+            on: root.out[17] > 0.5;
+            toggled(v) => { root.set-out(17, v ? 1 : 0); }
+            HeadphonesScene { on: root.out[17] > 0.5; amount: root.out[18]; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.out[18]); value: root.out[18]; active: root.out[17] > 0.5; changed(v) => { root.set-out(18, v); } }
+        }
+        EffectCard {
+            icon: Ico.room; title: @tr("Room");
+            description: @tr("Reverb of a room or a hall around the sound.");
+            on: root.out[21] > 0.5;
+            toggled(v) => { root.set-out(21, v ? 1 : 0); }
+            RoomScene { on: root.out[21] > 0.5; amount: root.out[22]; size: root.out[23]; }
+            SliderRow { label: @tr("Amount"); text: root.pct(root.out[22]); value: root.out[22]; active: root.out[21] > 0.5; changed(v) => { root.set-out(22, v); } }
+            SliderRow { label: @tr("Size"); text: root.pct(root.out[23]); value: root.out[23]; active: root.out[21] > 0.5; changed(v) => { root.set-out(23, v); } }
+        }
+        EffectCard {
+            icon: Ico.limiter; title: @tr("Overload protection");
+            description: @tr("Keeps loud sound and strong boosts from crackling.");
+            on: root.out[26] > 0.5;
+            now: SoundFxUi.live.sounding && SoundFxUi.live.limiter < -0.05 ? root.db(SoundFxUi.live.limiter) : "";
+            toggled(v) => { root.set-out(26, v ? 1 : 0); }
+            LimiterScene { on: root.out[26] > 0.5; }
+        }
+}
+// One column of cards; the page lays two side by side, or one under the other when narrow.
+component MicColumnA inherits VerticalLayout {
+    in property <[float]> mic;
+    callback set-mic(int, float);
+    pure function pct(v: float) -> string { return round(v * 100) + "%"; }
+    pure function db(v: float) -> string { return (v > 0.05 ? "+" : "") + round(v * 10) / 10 + " dB"; }
+    spacing: 18px;
+    alignment: start;
+        EffectCard {
+            icon: Ico.noise; title: @tr("Noise suppression");
+            description: @tr("A neural network removes fans, keyboard, street and hum, and keeps the voice.");
+            on: root.mic[1] > 0.5;
+            now: SoundFxUi.mic.sounding && SoundFxUi.mic.noise < -0.5 ? round(SoundFxUi.mic.noise) + " dB" : "";
+            toggled(v) => { root.set-mic(1, v ? 1 : 0); }
+            NoiseScene { on: root.mic[1] > 0.5; amount: root.mic[2]; }
+            if SoundFxUi.strong-there && root.mic[1] > 0.5: VerticalLayout {
+                spacing: 8px;
+                TwoWays { first: @tr("Standard"); second: @tr("Maximum"); on-second: SoundFxUi.strong; chosen(v) => { SoundFxUi.set-strong(v); } }
+                if SoundFxUi.strong: Text { text: @tr("Removes typing and clicks too. Loads the processor more, and your voice arrives slightly later."); color: Theme.text-faint; font-size: Theme.font-s; wrap: word-wrap; }
+            }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.mic[2]); value: root.mic[2]; active: root.mic[1] > 0.5; changed(v) => { root.set-mic(2, v); } }
+        }
+        EffectCard {
+            icon: Ico.echo; title: @tr("Echo cancellation");
+            description: @tr("Removes what your speakers play from the microphone: calls without headphones.");
+            on: SoundFxUi.echo;
+            toggled(v) => { SoundFxUi.set-echo(v); }
+            EchoScene { on: SoundFxUi.echo; }
+        }
+        EffectCard {
+            icon: Ico.gate; title: @tr("Noise gate");
+            description: @tr("Silence between phrases: below the threshold the microphone is muted.");
+            on: root.mic[3] > 0.5;
+            toggled(v) => { root.set-mic(3, v ? 1 : 0); }
+            GateScene { on: root.mic[3] > 0.5; }
+            SliderRow { label: @tr("Threshold"); text: round(root.mic[4]) + " dB"; value: root.mic[4]; minimum: -80; maximum: -20; active: root.mic[3] > 0.5; changed(v) => { root.set-mic(4, v); } }
+        }
+        EffectCard {
+            icon: Ico.lowcut; title: @tr("Low cut");
+            description: @tr("Removes rumble, desk knocks and breathing into the microphone.");
+            on: root.mic[0] > 0.5;
+            toggled(v) => { root.set-mic(0, v ? 1 : 0); }
+            LowCutScene { on: root.mic[0] > 0.5; }
+        }
+}
+// One column of cards; the page lays two side by side, or one under the other when narrow.
+component MicColumnB inherits VerticalLayout {
+    in property <[float]> mic;
+    callback set-mic(int, float);
+    pure function pct(v: float) -> string { return round(v * 100) + "%"; }
+    pure function db(v: float) -> string { return (v > 0.05 ? "+" : "") + round(v * 10) / 10 + " dB"; }
+    spacing: 18px;
+    alignment: start;
+        EffectCard {
+            icon: Ico.agc; title: @tr("Automatic gain");
+            description: @tr("An even voice level, whether you whisper or shout.");
+            on: root.mic[5] > 0.5;
+            now: SoundFxUi.mic.sounding ? root.db(SoundFxUi.mic.agc) : "";
+            toggled(v) => { root.set-mic(5, v ? 1 : 0); }
+            EvenScene { on: root.mic[5] > 0.5; amount: root.mic[6]; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.mic[6]); value: root.mic[6]; active: root.mic[5] > 0.5; changed(v) => { root.set-mic(6, v); } }
+        }
+        EffectCard {
+            icon: Ico.deess; title: @tr("Softer hissing");
+            description: @tr("Softens sharp “s” and “sh” and leaves the rest of the voice alone.");
+            on: root.mic[11] > 0.5;
+            toggled(v) => { root.set-mic(11, v ? 1 : 0); }
+            EssScene { on: root.mic[11] > 0.5; amount: root.mic[12]; }
+            SliderRow { label: @tr("Strength"); text: root.pct(root.mic[12]); value: root.mic[12]; active: root.mic[11] > 0.5; changed(v) => { root.set-mic(12, v); } }
+        }
+        EffectCard {
+            icon: Ico.voice; title: @tr("Voice");
+            description: @tr("Shape the voice: warmth, presence and air.");
+            on: abs(root.mic[7]) + abs(root.mic[8]) + abs(root.mic[9]) > 0.05;
+            toggled(v) => {
+                if v { root.set-mic(7, -1); root.set-mic(8, 2.5); root.set-mic(9, 1.5); } else { root.set-mic(7, 0); root.set-mic(8, 0); root.set-mic(9, 0); }
+            }
+            VoiceScene { on: abs(root.mic[7]) + abs(root.mic[8]) + abs(root.mic[9]) > 0.05; low: root.mic[7]; mid: root.mic[8]; high: root.mic[9]; }
+            SliderRow { label: @tr("Warmth"); text: root.db(root.mic[7]); value: root.mic[7]; minimum: -10; maximum: 10; neutral: 0; changed(v) => { root.set-mic(7, v); } }
+            SliderRow { label: @tr("Presence"); text: root.db(root.mic[8]); value: root.mic[8]; minimum: -10; maximum: 10; neutral: 0; changed(v) => { root.set-mic(8, v); } }
+            SliderRow { label: @tr("Air"); text: root.db(root.mic[9]); value: root.mic[9]; minimum: -10; maximum: 10; neutral: 0; changed(v) => { root.set-mic(9, v); } }
+        }
+        EffectCard {
+            icon: Ico.gain; title: @tr("Gain");
+            description: @tr("Make a quiet microphone louder.");
+            on: abs(root.mic[10]) > 0.05;
+            toggled(v) => { root.set-mic(10, v ? 6 : 0); }
+            SliderRow { label: @tr("Gain"); text: root.db(root.mic[10]); value: root.mic[10]; minimum: -12; maximum: 24; neutral: 0; changed(v) => { root.set-mic(10, v); } }
+        }
+}
+
+// Equalizer, effects, microphone and programs; `page` 0…3.
+export component SoundStudio inherits VerticalLayout {
+    // Width of the page, given from outside: the cards stand in two columns only when it has room.
+    in property <length> page-width: 740px;
+    property <bool> wide: root.page-width >= 680px;
+    in property <int> page;
+
+    // Output.
+    in property <bool> out-enabled;
+    in property <[float]> out;
+    in property <[Band]> bands;
+    in property <[float]> spectrum;
+    in property <string> curve;
+    in property <string> curve-fill;
+    in property <[[string]]> preset-rows;
+    in property <[[string]]> preset-rows-narrow;
+    // Height / width of the equalizer plot, for the response curve's coordinates.
+    in-out property <float> eq-aspect: 0.38;
+    in property <string> preset;
+    in property <string> device-name;
+    in property <bool> per-device;
+    // Microphone.
+    in property <bool> mic-enabled;
+    in property <[float]> mic;
+    in property <[string]> mic-presets;
+    in property <string> mic-preset;
+    in property <string> mic-name;
+    in property <float> mic-level;
+    in property <float> mic-peak;
+    in property <bool> monitoring;
+    // Programs.
+    in property <[Stream]> streams;
+    in property <[string]> devices;
+
+    callback set-out-enabled(bool);
+    callback set-out(int, float);
+    callback set-preset(string);
+    callback reset-eq();
+    callback set-per-device(bool);
+    callback set-mic-enabled(bool);
+    callback set-mic(int, float);
+    callback set-mic-preset(string);
+    callback set-monitoring(bool);
+    callback stream-volume(int, float);
+    callback stream-mute(int, bool);
+    callback stream-device(int, int);
+
+    pure function preset-name(id: string) -> string {
+    if id == "flat" { return @tr("Flat"); }
+    if id == "bass" { return @tr("Bass"); }
+    if id == "music" { return @tr("Music"); }
+    if id == "movie" { return @tr("Movies"); }
+    if id == "games" { return @tr("Games"); }
+    if id == "voice" { return @tr("Voice"); }
+    if id == "treble" { return @tr("Treble"); }
+    if id == "night" { return @tr("Night"); }
+    if id == "headphones" { return @tr("Headphones"); }
+    if id == "laptop" { return @tr("Laptop speakers"); }
+    if id == "hall" { return @tr("Concert hall"); }
+    if id == "clean" { return @tr("Clean"); }
+    if id == "stream" { return @tr("Streaming"); }
+    if id == "noisy" { return @tr("Noisy room"); }
+    return id;
+    }
+    pure function pct(v: float) -> string { return round(v * 100) + "%"; }
+    pure function db(v: float) -> string { return (v > 0.05 ? "+" : "") + round(v * 10) / 10 + " dB"; }
+
+    alignment: start;
+
+    // Equalizer.
+    if root.page == 0: VerticalLayout {
+        padding: 0px;
+        spacing: 22px;
+        PageHeader {
+            title: @tr("Equalizer");
+            subtitle: @tr("Drag a point up or down for loudness, sideways for frequency. A double click levels it.");
+            on: root.out-enabled;
+            state-text: root.out-enabled ? @tr("On") : @tr("Off");
+            toggled(v) => { root.set-out-enabled(v); }
+        }
+        graph := EqGraph {
+            height: 330px;
+            before: SoundFxUi.before;
+            bands: root.bands;
+            spectrum: root.spectrum;
+            curve: root.curve;
+            fill: root.curve-fill;
+            active: root.out-enabled;
+            band-moved(i, x, g) => { SoundFxUi.set-band(i, x, g); }
+            band-reset(i) => { SoundFxUi.reset-band(i); }
+            aspect-changed(a) => { root.eq-aspect = a; }
+        }
+        HorizontalLayout { alignment: center; CompareButton { active: root.out-enabled; } }
+        VerticalLayout {
+            spacing: 12px;
+            Text { text: @tr("Presets"); font-weight: 700; color: Theme.text; font-size: Theme.font-l; }
+            // Rows of chips: two on a wide page, three in a narrow window.
+            for row in (root.wide ? root.preset-rows : root.preset-rows-narrow): HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for p in row: Chip {
+                    text: root.preset-name(p);
+                    selected: root.preset == p;
+                    clicked => { root.set-preset(p); }
+                }
+            }
+        }
+        Rectangle {
+            border-radius: Theme.radius-l;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            height: tools.preferred-height;
+            tools := VerticalLayout {
+                padding: 18px;
+                spacing: 16px;
+                SliderRow {
+                    label: @tr("Preamp");
+                    text: root.db(root.out[0]);
+                    value: root.out[0];
+                    minimum: -12;
+                    maximum: 12;
+                    neutral: 0;
+                    changed(v) => { root.set-out(0, v); }
+                }
+                // The chosen point, exactly.
+                if graph.selected >= 0: VerticalLayout {
+                    property <Band> b: root.bands[graph.selected];
+                    spacing: 16px;
+                    Rectangle { height: 1px; background: Theme.border; }
+                    SliderRow { label: @tr("Frequency"); text: parent.b.label; value: parent.b.x; changed(v) => { SoundFxUi.set-band(graph.selected, v, root.bands[graph.selected].gain); } }
+                    SliderRow { label: @tr("Loudness"); text: root.db(parent.b.gain); value: parent.b.gain; minimum: -12; maximum: 12; neutral: 0; changed(v) => { SoundFxUi.set-band(graph.selected, root.bands[graph.selected].x, v); } }
+                    SliderRow { label: @tr("Width"); text: round(parent.b.width * 10) / 10; value: parent.b.width; minimum: 0.2; maximum: 4; neutral: 1; changed(v) => { SoundFxUi.set-band-width(graph.selected, v); } }
+                    Rectangle { height: 1px; background: Theme.border; }
+                }
+                HorizontalLayout {
+                    spacing: 14px;
+                    IconTile { icon: Ico.device; lit: root.per-device; size: 34px; }
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: @tr("Separate settings for this device"); color: Theme.text; font-weight: 600; }
+                        Text { text: root.device-name; color: Theme.text-faint; font-size: Theme.font-s; overflow: elide; }
+                    }
+                    Switch { on: root.per-device; y: (parent.height - self.height) / 2; toggled(v) => { root.set-per-device(v); } }
+                    Rectangle { width: 8px; }
+                    reset := Rectangle {
+                        width: rl.preferred-width + 48px;
+                        height: Theme.tall(36px, 48px);
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 18px;
+                        background: rta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            spacing: 8px;
+                            VerticalLayout { alignment: center; Image { source: Ico.reset; width: Theme.icon-m; colorize: Theme.text-dim; height: Theme.icon-m; } }
+                            rl := Text { text: @tr("Reset"); vertical-alignment: center; color: Theme.text; }
+                        }
+                        rta := TouchArea { mouse-cursor: pointer; clicked => { root.reset-eq(); } }
+                    }
+                }
+            }
+        }
+    }
+
+    // Effects.
+    if root.page == 1: VerticalLayout {
+        padding: 0px;
+        spacing: 18px;
+        PageHeader {
+            title: @tr("Effects");
+            subtitle: @tr("Each effect fades in and out smoothly, the sound never jumps.");
+            on: root.out-enabled;
+            state-text: root.out-enabled ? @tr("On") : @tr("Off");
+            toggled(v) => { root.set-out-enabled(v); }
+        }
+        FlowScene { on: root.out-enabled; before: SoundFxUi.before; after: root.spectrum; icon: Ico.effects; }
+        HorizontalLayout { alignment: center; CompareButton { active: root.out-enabled; } }
+        // Two columns of cards when there is room, one under the other in a narrow window.
+        if root.wide: HorizontalLayout {
+            spacing: 18px;
+            FxColumnA { preferred-width: 0px; horizontal-stretch: 1; out: root.out; set-out(i, v) => { root.set-out(i, v); } }
+            FxColumnB { preferred-width: 0px; horizontal-stretch: 1; out: root.out; set-out(i, v) => { root.set-out(i, v); } }
+        }
+        if !root.wide: VerticalLayout {
+            spacing: 18px;
+            FxColumnA { out: root.out; set-out(i, v) => { root.set-out(i, v); } }
+            FxColumnB { out: root.out; set-out(i, v) => { root.set-out(i, v); } }
+        }
+    }
+
+    // Microphone.
+    if root.page == 2: VerticalLayout {
+        padding: 0px;
+        spacing: 18px;
+        PageHeader {
+            title: @tr("Microphone");
+            subtitle: @tr("Clean voice in calls, games and recordings: every program hears the processed microphone.");
+            on: root.mic-enabled;
+            state-text: root.mic-enabled ? @tr("On") : @tr("Off");
+            toggled(v) => { root.set-mic-enabled(v); }
+        }
+        // Live level.
+        Rectangle {
+            border-radius: 22px;
+            background: Theme.dark ? @linear-gradient(135deg, #0B1022E6.mix(Theme.accent, 0.9), #060914F0) : @linear-gradient(135deg, #FFFFFFE6, #EEF2FAE6.mix(Theme.accent, 0.92));
+            border-width: 1px;
+            border-color: Theme.border;
+            height: live.preferred-height;
+            live := VerticalLayout {
+                padding: 22px;
+                spacing: 16px;
+            HorizontalLayout {
+                spacing: 20px;
+                Rectangle {
+                    width: 76px;
+                    height: 76px;
+                    y: (parent.height - self.height) / 2;
+                    // Pulsing rings with the voice.
+                    Rectangle {
+                        width: parent.width * (1 + root.mic-level * 0.5);
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: Theme.accent.transparentize(0.86);
+                        animate width { duration: 90ms; }
+                    }
+                    Rectangle {
+                        width: parent.width * (0.82 + root.mic-level * 0.25);
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: Theme.accent.transparentize(0.75);
+                        animate width { duration: 90ms; }
+                    }
+                    IconTile { icon: Ico.mic; lit: root.mic-enabled; size: 52px; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 10px;
+                    Text { text: root.mic-name; font-weight: 700; color: Theme.text; overflow: elide; }
+                    VoiceWave { on: root.mic-enabled; mark: root.mic-enabled && root.mic[3] > 0.5 ? (root.mic[4] + 80) / 80 : -1; }
+                    Text {
+                        text: root.mic-enabled ? @tr("This is how others hear you.") : @tr("Unprocessed microphone.");
+                        color: Theme.text-faint;
+                        font-size: Theme.font-s;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.wide: HearYourself { max-width: 230px; aside: true; monitoring: root.monitoring; set-monitoring(v) => { root.set-monitoring(v); } }
+            }
+            if !root.wide: HearYourself { monitoring: root.monitoring; set-monitoring(v) => { root.set-monitoring(v); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for p in root.mic-presets: Chip {
+                text: root.preset-name(p);
+                selected: root.mic-preset == p;
+                clicked => { root.set-mic-preset(p); }
+            }
+        }
+        if root.wide: HorizontalLayout {
+            spacing: 18px;
+            MicColumnA { preferred-width: 0px; horizontal-stretch: 1; mic: root.mic; set-mic(i, v) => { root.set-mic(i, v); } }
+            MicColumnB { preferred-width: 0px; horizontal-stretch: 1; mic: root.mic; set-mic(i, v) => { root.set-mic(i, v); } }
+        }
+        if !root.wide: VerticalLayout {
+            spacing: 18px;
+            MicColumnA { mic: root.mic; set-mic(i, v) => { root.set-mic(i, v); } }
+            MicColumnB { mic: root.mic; set-mic(i, v) => { root.set-mic(i, v); } }
+        }
+    }
+
+    // Programs.
+    if root.page == 3: VerticalLayout {
+        padding: 0px;
+        spacing: 18px;
+        alignment: start;
+        PageHeader {
+            title: @tr("Programs");
+            subtitle: @tr("Volume and output device of each program. FavorOS remembers them for the next start.");
+            has-switch: false;
+        }
+        if root.streams.length == 0: Rectangle {
+            height: 220px;
+            border-radius: Theme.radius-l;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                HorizontalLayout { alignment: center; IconTile { icon: Ico.apps; size: 56px; } }
+                Text { text: @tr("No program is playing sound now."); horizontal-alignment: center; color: Theme.text-dim; }
+            }
+        }
+        for s in root.streams: Rectangle {
+            height: 84px;
+            border-radius: Theme.radius-l;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 16px;
+                Rectangle {
+                    width: 44px;
+                    height: 44px;
+                    y: (parent.height - self.height) / 2;
+                    if s.icon.width > 0: Image { source: s.icon; width: 44px; height: 44px; }
+                    if s.icon.width == 0: IconTile { icon: Icons.music; lit: !s.muted; size: 44px; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: s.name; font-weight: 700; color: Theme.text; overflow: elide; }
+                        Text { text: s.muted ? @tr("Muted") : round(s.volume) + "%"; color: Theme.text-dim; horizontal-alignment: right; }
+                    }
+                    FxSlider {
+                        value: s.volume;
+                        maximum: 150;
+                        neutral: 0;
+                        active: !s.muted;
+                        changed(v) => { root.stream-volume(s.id, v); }
+                    }
+                }
+                // Output device of the program (narrower in a narrow window).
+                Rectangle {
+                    preferred-width: 210px;
+                    min-width: 130px;
+                    max-width: 210px;
+                    horizontal-stretch: 0;
+                    height: Theme.tall(38px, 48px);
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 12px;
+                    background: dta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                    border-width: 1px;
+                    border-color: s.device > 0 ? Theme.accent.transparentize(0.4) : Theme.border;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; Image { source: Icons.volume; width: Theme.icon-m; height: Theme.icon-m; colorize: s.device > 0 ? Theme.accent : Theme.text-dim; } }
+                        Text { text: s.device == 0 ? @tr("Default device") : root.devices[s.device]; vertical-alignment: center; color: Theme.text; overflow: elide; }
+                        VerticalLayout { alignment: center; Image { source: Icons.chevron-down; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-faint; } }
+                    }
+                    dta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { menu.show(); }
+                    }
+                    menu := PopupWindow {
+                        x: 0;
+                        y: parent.height + 6px;
+                        width: 260px;
+                        Rectangle {
+                            border-radius: 14px;
+                            background: Theme.window-solid;
+                            border-width: 1px;
+                            border-color: Theme.border-strong;
+                            drop-shadow-blur: 24px;
+                            drop-shadow-color: #00000066;
+                        }
+                        VerticalLayout {
+                            padding: 6px;
+                            spacing: 2px;
+                            for d[j] in root.devices: Rectangle {
+                                height: Theme.tall(38px, 48px);
+                                border-radius: 10px;
+                                background: s.device == j ? Theme.accent-soft : ita.has-hover ? Theme.surface-hover : transparent;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 10px;
+                                    Text { text: j == 0 ? @tr("Default device") : d; vertical-alignment: center; color: Theme.text; overflow: elide; horizontal-stretch: 1; }
+                                    if s.device == j: VerticalLayout { alignment: center; Image { source: Icons.check; width: Theme.icon-m; height: Theme.icon-m; colorize: Theme.accent; } }
+                                }
+                                ita := TouchArea { mouse-cursor: pointer; clicked => { root.stream-device(s.id, j); } }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    width: Theme.sized(40px, 48px);
+                    height: Theme.sized(40px, 48px);
+                    y: (parent.height - self.height) / 2;
+                    border-radius: self.height / 2;
+                    background: s.muted ? Theme.danger.transparentize(0.75) : mta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                    Image { source: s.muted ? Icons.volume-mute : Icons.volume; width: Theme.icon-l; colorize: s.muted ? Theme.danger : Theme.text; }
+                    mta := TouchArea { mouse-cursor: pointer; clicked => { root.stream-mute(s.id, !s.muted); } }
+                }
+            }
+        }
+    }
+}

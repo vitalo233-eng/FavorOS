@@ -1,0 +1,513 @@
+// Status area of the dock when the top bar is off (Settings → Dock): the tray, the keyboard
+// layout, quick settings (network, sound, battery), date and time, power. In a row at the end
+// of a bottom dock (at the right edge of the panel), in a column at the end of a side dock.
+import { Theme, Icons } from "@favor";
+import { ShellState, PanelButton, TrayIcon, ShellBox, BatteryShape, EvenDigits } from "common.slint";
+
+component TrayButton inherits Rectangle {
+    in property <TrayIcon> t;
+    callback clicked(int);
+    callback scrolled(int);
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: ta.pressed ? Theme.surface-press.transparentize(0.3) : ta.has-hover ? Theme.surface-hover.transparentize(0.35) : transparent;
+    animate background { duration: Theme.fast; }
+    Image { width: 18px; height: 18px; source: root.t.icon; image-fit: contain; }
+    if root.t.attention: Rectangle {
+        x: parent.width - 9px;
+        y: 3px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: #F43F5E;
+        border-width: 1px;
+        border-color: Theme.dark ? #070C18 : #FFFFFF;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up {
+                root.clicked(e.button == PointerEventButton.right ? 1 : e.button == PointerEventButton.middle ? 2 : 0);
+            }
+        }
+        scroll-event(e) => {
+            root.scrolled(e.delta-y > 0 ? 1 : -1);
+            accept
+        }
+    }
+}
+
+// Network, sound and battery as small icons (one row or one column).
+component Indicators inherits Rectangle {
+    in property <bool> vertical;
+    in property <length> s: 16px;
+    property <image> net: ShellState.airplane ? Icons.airplane
+        : (ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "")
+            ? (ShellState.wifi-signal <= 1 ? Icons.wifi-1 : ShellState.wifi-signal == 2 ? Icons.wifi-2 : Icons.wifi)
+        : ShellState.ethernet-connected ? Icons.globe : Icons.wifi-off;
+    property <bool> offline: !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && !ShellState.ethernet-connected;
+    property <image> vol: ShellState.muted || ShellState.volume < 1 ? Icons.volume-mute : ShellState.volume < 45 ? Icons.volume-low : Icons.volume;
+    width: vertical ? s : row.preferred-width;
+    height: vertical ? col.preferred-height : s;
+    row := HorizontalLayout {
+        visible: !root.vertical;
+        spacing: 9px;
+        Image { source: root.net; width: root.s; height: root.s; colorize: root.offline ? Theme.text-faint : Theme.text; }
+        if ShellState.hotspot-state == 2: Image { source: Icons.hotspot; width: root.s; height: root.s; colorize: Theme.accent; }
+        if ShellState.vpn-state == 2: Image { source: Icons.lock; width: root.s - 1px; height: root.s - 1px; y: 0.5px; colorize: Theme.accent; }
+        Image { source: root.vol; width: root.s; height: root.s; colorize: Theme.text; }
+        if ShellState.battery >= 0: BatteryShape { y: (root.s - 12px) / 2; }
+    }
+    col := VerticalLayout {
+        visible: root.vertical;
+        spacing: 8px;
+        Image { source: root.net; width: root.s; height: root.s; colorize: root.offline ? Theme.text-faint : Theme.text; }
+        if ShellState.hotspot-state == 2: Image { source: Icons.hotspot; width: root.s; height: root.s; colorize: Theme.accent; }
+        Image { source: root.vol; width: root.s; height: root.s; colorize: Theme.text; }
+        if ShellState.battery >= 0: BatteryShape { x: (root.s - self.width) / 2; }
+    }
+}
+
+
+// A round red badge that ends something (remote help, screen recording).
+component StopBadge inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> dot;
+    // A running time instead of the text.
+    in property <[string]> time;
+    in property <bool> compact;
+    // Not a warning: the way to the game bar.
+    in property <bool> game;
+    callback clicked();
+    width: compact ? 26px : badge-row.preferred-width;
+    height: 26px;
+    border-radius: 13px;
+    background: root.game ? @linear-gradient(120deg, Theme.accent 0%, #8B5CF6 100%) : ta.pressed ? #B91C1C : ta.has-hover ? #EF4444 : #DC2626;
+    drop-shadow-blur: 10px;
+    drop-shadow-color: root.game ? Theme.accent.with-alpha(0.4) : #DC262666;
+    animate background { duration: Theme.fast; }
+    if root.compact && root.dot: Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: #FFFFFF; }
+    if root.compact && !root.dot: Image { source: root.icon; width: Theme.icon-s; height: Theme.icon-s; colorize: #FFFFFF; }
+    badge-row := HorizontalLayout {
+        visible: !root.compact;
+        padding-left: 9px;
+        padding-right: 10px;
+        spacing: 6px;
+        if root.dot: Rectangle { y: (parent.height - self.height) / 2; width: 8px; height: 8px; border-radius: 4px; background: #FFFFFF; }
+        if !root.dot: Image { source: root.icon; width: Theme.icon-s; height: Theme.icon-s; y: (parent.height - self.height) / 2; colorize: #FFFFFF; }
+        if root.time.length == 0: Text { text: root.text; color: #FFFFFF; font-size: Theme.font-s; font-weight: 700; vertical-alignment: center; }
+        if root.time.length > 0: EvenDigits { y: (parent.height - self.height) / 2; glyphs: root.time; ink: #FFFFFF; font-size: Theme.font-s; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component PlayerCover inherits Rectangle {
+    in property <bool> has;
+    in property <length> side: 28px;
+    width: self.side;
+    height: self.side;
+    border-radius: self.side / 4;
+    clip: true;
+    background: has ? transparent : @linear-gradient(135deg, Theme.accent 0%, #8B5CF6 100%);
+    if root.has: Image { width: 100%; height: 100%; source: ShellState.player-art; image-fit: cover; }
+    if !root.has: Image { width: 16px; height: 16px; source: Icons.music; colorize: #FFFFFF; }
+}
+component PlayerButton inherits PanelButton {
+    in property <image> icon;
+    in property <bool> can: true;
+    in property <bool> low;
+    width: 26px;
+    height: self.low ? 24px : 28px;
+    still: !root.can;
+    Image {
+        width: 16px;
+        height: 16px;
+        source: root.icon;
+        colorize: Theme.text;
+        opacity: root.can ? 1 : 0.35;
+        animate opacity { duration: Theme.fast; }
+    }
+}
+
+// The program that plays: its picture and what it plays, previous, pause, next.
+export component PlayerPart inherits Rectangle {
+    in property <bool> vertical;
+    in property <length> thickness;
+    // On the top bar: one line, the name of the song and who plays it.
+    in property <bool> bar;
+    in property <length> longest: 150px;
+    property <bool> art: ShellState.player-art.width > 0;
+    property <length> names: min(root.longest, root.two || !root.bar ? max(title.preferred-width, artist.preferred-width) : title.preferred-width);
+    property <length> lead: root.bar ? 31px : 40px;
+    // A thin dock has room for one line.
+    property <bool> two: ShellState.player-artist != "" && root.thickness >= 34px;
+    width: vertical ? 30px : root.lead + root.names + buttons.preferred-width + 12px;
+    height: vertical ? vbuttons.preferred-height + 34px : min(root.thickness, 40px);
+
+    // The picture and the names: the way to the program.
+    PanelButton {
+        x: 0px;
+        y: 0px;
+        width: root.vertical ? 30px : root.lead + root.names + 4px;
+        height: root.vertical ? 32px : parent.height;
+        clicked => { ShellState.player-command("raise"); }
+        PlayerCover { x: root.vertical ? 1px : root.bar ? 3px : 4px; side: root.bar ? 20px : 28px; has: root.art; }
+        title := Text {
+            visible: !root.vertical;
+            x: root.lead;
+            y: root.two ? parent.height / 2 - self.height + 1px : (parent.height - self.height) / 2;
+            width: root.names;
+            text: root.bar && ShellState.player-artist != "" ? ShellState.player-title + " · " + ShellState.player-artist : ShellState.player-title;
+            color: Theme.text;
+            font-size: Theme.font-s;
+            font-weight: 650;
+            overflow: elide;
+        }
+        artist := Text {
+            visible: !root.vertical && root.two;
+            x: root.lead;
+            y: parent.height / 2 + 1px;
+            width: root.names;
+            text: ShellState.player-artist;
+            color: Theme.text-dim;
+            font-size: Theme.font-xs;
+            font-weight: 600;
+            overflow: elide;
+        }
+    }
+    buttons := HorizontalLayout {
+        visible: !root.vertical;
+        x: root.lead + root.names + 8px;
+        width: self.preferred-width;
+        alignment: center;
+        VerticalLayout { alignment: center; PlayerButton { low: root.bar; icon: Icons.track-previous; can: ShellState.player-can-previous; clicked => { ShellState.player-command("previous"); } } }
+        VerticalLayout { alignment: center; PlayerButton { low: root.bar; icon: ShellState.player-playing ? Icons.pause : Icons.play; clicked => { ShellState.player-command("toggle"); } } }
+        VerticalLayout { alignment: center; PlayerButton { low: root.bar; icon: Icons.track-next; can: ShellState.player-can-next; clicked => { ShellState.player-command("next"); } } }
+    }
+    vbuttons := VerticalLayout {
+        visible: root.vertical;
+        x: 2px;
+        y: 34px;
+        height: self.preferred-height;
+        PlayerButton { icon: ShellState.player-playing ? Icons.pause : Icons.play; clicked => { ShellState.player-command("toggle"); } }
+        PlayerButton { icon: Icons.track-next; can: ShellState.player-can-next; clicked => { ShellState.player-command("next"); } }
+    }
+}
+
+// One part of the area. The parts stand one after another up to its end; `after` is the room the
+// ones behind it take. A part that is taken away closes, one that changes places glides there.
+component Part inherits Rectangle {
+    in property <bool> vertical;
+    in property <bool> shown;
+    in property <length> long;
+    in property <length> across;
+    in property <length> after;
+    in property <length> total;
+    property <float> open: shown ? 1 : 0;
+    property <length> back: after;
+    animate open, back { duration: Theme.normal; easing: ease-in-out; }
+    out property <length> taken: root.open * (root.long + 4px);
+    out property <length> start: root.total - root.back - root.long;
+    visible: root.open > 0.01;
+    opacity: root.open;
+    x: vertical ? 0px : root.start;
+    y: vertical ? root.start : 0px;
+    width: vertical ? root.across : root.long;
+    height: vertical ? root.long : root.across;
+}
+
+export component DockStatus inherits Rectangle {
+    in property <bool> vertical;
+    // Thickness of the dock across its length (the icon row's height or the column's width).
+    in property <length> thickness: 52px;
+    in property <[TrayIcon]> tray;
+    in property <bool> calendar-open;
+    in property <bool> control-open;
+    in property <bool> power-open;
+    // The dock of another monitor: the calendar opens on the main one, the clock only shows.
+    in property <bool> aside;
+    callback toggle-calendar();
+    callback toggle-control();
+    callback power-menu();
+    callback stop-recording();
+    callback end-help();
+    callback open-game-bar();
+    callback switch-layout();
+    // button: 0 left, 1 right, 2 middle; x, y: where its menu opens, in window coordinates.
+    callback tray-click(string, int, length, length);
+    callback tray-scroll(string, int);
+
+    // Tray icons beyond this many fold into a ⌃ / ‹ button that shows the rest above.
+    property <int> shown: root.vertical ? 3 : 5;
+    property <bool> fold: root.tray.length > root.shown;
+    in-out property <bool> tray-open;
+    property <length> button-h: min(root.thickness, 40px);
+
+    property <bool> has-signs: !root.aside && (ShellState.game || ShellState.helper != "" || ShellState.recording);
+    // Room of the parts whose place is behind `n`.
+    pure function after(n: int) -> length {
+        return (ShellState.at-player > n ? p-player.taken : 0px)
+            + (ShellState.at-tray > n ? p-tray.taken : 0px)
+            + (ShellState.at-layout > n ? p-layout.taken : 0px)
+            + (ShellState.at-indicators > n ? p-ind.taken : 0px)
+            + (ShellState.at-clock > n ? p-clock.taken : 0px)
+            + (ShellState.at-power > n ? p-power.taken : 0px);
+    }
+    property <length> total: max(0px, p-signs.taken + p-player.taken + p-tray.taken + p-layout.taken + p-ind.taken + p-clock.taken + p-power.taken - 4px);
+
+    // Where its groups are (window coordinates): tray (with the badges and the layout when they
+    // stand together as on the top bar), indicators, clock, power. The top bar's groups fly here
+    // (and back) when it is turned off.
+    property <bool> together: ShellState.at-tray >= 0 && ShellState.at-tray < ShellState.at-layout
+        && ShellState.at-indicators == ShellState.at-layout + 1 && ShellState.at-layout == ShellState.at-tray + 1;
+    property <length> tray-start: root.together && ShellState.at-tray <= 1 && p-player.taken < 1px ? 0px : p-tray.start;
+    property <length> tray-end: root.together ? p-ind.start - 4px : p-tray.start + p-tray.long;
+    property <length> tray-len: ShellState.at-tray < 0 ? 0px : max(0px, root.tray-end - root.tray-start);
+    out property <[ShellBox]> boxes: root.vertical ? [
+        { x: root.absolute-position.x, y: root.absolute-position.y + root.tray-start, w: root.thickness, h: root.tray-len },
+        { x: indb.absolute-position.x, y: indb.absolute-position.y, w: indb.width, h: p-ind.shown ? indb.height : 0px },
+        { x: clkb.absolute-position.x, y: clkb.absolute-position.y, w: clkb.width, h: p-clock.shown ? clkb.height : 0px },
+        { x: pwrb.absolute-position.x, y: pwrb.absolute-position.y, w: pwrb.width, h: p-power.shown ? pwrb.height : 0px },
+    ] : [
+        { x: root.absolute-position.x + root.tray-start, y: indb.absolute-position.y, w: root.tray-len, h: root.button-h },
+        { x: indb.absolute-position.x, y: indb.absolute-position.y, w: p-ind.shown ? indb.width : 0px, h: indb.height },
+        { x: clkb.absolute-position.x, y: clkb.absolute-position.y, w: p-clock.shown ? clkb.width : 0px, h: clkb.height },
+        { x: pwrb.absolute-position.x, y: pwrb.absolute-position.y, w: p-power.shown ? pwrb.width : 0px, h: pwrb.height },
+    ];
+
+    width: root.vertical ? root.thickness : root.total;
+    height: root.vertical ? root.total : root.thickness;
+
+    // Badges that end something: always there while they are needed, before all parts.
+    p-signs := Part {
+        vertical: root.vertical;
+        shown: root.has-signs;
+        long: root.vertical ? vsigns.preferred-height : hsigns.preferred-width;
+        across: root.thickness;
+        after: root.after(-1);
+        total: root.total;
+        hsigns := HorizontalLayout {
+            visible: !root.vertical;
+            spacing: 4px;
+            if ShellState.game: VerticalLayout {
+                alignment: center;
+                StopBadge { compact: true; game: true; icon: Icons.gamepad; clicked => { root.open-game-bar(); } }
+            }
+            if ShellState.helper != "": VerticalLayout {
+                alignment: center;
+                StopBadge { icon: Icons.remote; text: @tr("{} is connected · End", ShellState.helper); clicked => { root.end-help(); } }
+            }
+            if ShellState.recording: VerticalLayout {
+                alignment: center;
+                StopBadge { dot: true; time: ShellState.recording-glyphs; clicked => { root.stop-recording(); } }
+            }
+        }
+        vsigns := VerticalLayout {
+            visible: root.vertical;
+            spacing: 4px;
+            if ShellState.game: HorizontalLayout { alignment: center; StopBadge { compact: true; game: true; icon: Icons.gamepad; clicked => { root.open-game-bar(); } } }
+            if ShellState.helper != "": HorizontalLayout { alignment: center; StopBadge { compact: true; icon: Icons.remote; clicked => { root.end-help(); } } }
+            if ShellState.recording: HorizontalLayout { alignment: center; StopBadge { compact: true; dot: true; clicked => { root.stop-recording(); } } }
+        }
+    }
+
+    p-player := Part {
+        vertical: root.vertical;
+        shown: ShellState.at-player >= 0 && ShellState.player != "";
+        long: root.vertical ? pl.height : pl.width;
+        across: root.thickness;
+        after: root.after(ShellState.at-player);
+        total: root.total;
+        pl := PlayerPart {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            vertical: root.vertical;
+            thickness: root.thickness;
+        }
+    }
+
+    p-tray := Part {
+        vertical: root.vertical;
+        shown: ShellState.at-tray >= 0 && root.tray.length > 0;
+        long: root.vertical ? vtray.preferred-height : htray.preferred-width;
+        across: root.thickness;
+        after: root.after(ShellState.at-tray);
+        total: root.total;
+        htray := HorizontalLayout {
+            visible: !root.vertical;
+            spacing: 4px;
+            if root.fold: VerticalLayout {
+                alignment: center;
+                PanelButton {
+                    width: 26px;
+                    height: 30px;
+                    active: root.tray-open;
+                    clicked => { root.tray-open = !root.tray-open; }
+                    Image {
+                        source: Icons.chevron-down;
+                        width: 14px;
+                        height: 14px;
+                        transform-rotation: root.tray-open ? 0deg : 180deg;
+                        colorize: Theme.text-dim;
+                        animate transform-rotation { duration: Theme.normal; easing: ease-out; }
+                    }
+                }
+            }
+            for t[i] in root.tray: Rectangle {
+                visible: !root.fold || i >= root.tray.length - root.shown;
+                width: self.visible ? 28px : 0px;
+                VerticalLayout {
+                    alignment: center;
+                    TrayButton {
+                        t: t;
+                        clicked(b) => { root.tray-click(t.key, b, self.absolute-position.x + 14px, self.absolute-position.y); }
+                        scrolled(d) => { root.tray-scroll(t.key, d); }
+                    }
+                }
+            }
+        }
+        vtray := VerticalLayout {
+            visible: root.vertical;
+            spacing: 4px;
+            if root.fold: HorizontalLayout {
+                alignment: center;
+                PanelButton {
+                    width: 30px;
+                    height: 24px;
+                    active: root.tray-open;
+                    clicked => { root.tray-open = !root.tray-open; }
+                    Image { source: Icons.chevron-down; width: Theme.icon-s; height: Theme.icon-s; transform-rotation: root.tray-open ? 0deg : 180deg; colorize: Theme.text-dim; }
+                }
+            }
+            for t[i] in root.tray: Rectangle {
+                visible: !root.fold || i >= root.tray.length - root.shown;
+                height: self.visible ? 28px : 0px;
+                HorizontalLayout {
+                    alignment: center;
+                    TrayButton {
+                        t: t;
+                        clicked(b) => { root.tray-click(t.key, b, self.absolute-position.x + 28px, self.absolute-position.y + 14px); }
+                        scrolled(d) => { root.tray-scroll(t.key, d); }
+                    }
+                }
+            }
+        }
+    }
+
+    p-layout := Part {
+        vertical: root.vertical;
+        shown: ShellState.at-layout >= 0 && ShellState.layout != "";
+        long: root.vertical ? 24px : lt.preferred-width + 14px;
+        across: root.thickness;
+        after: root.after(ShellState.at-layout);
+        total: root.total;
+        PanelButton {
+            width: root.vertical ? root.thickness - 10px : parent.width;
+            height: root.vertical ? 24px : 30px;
+            clicked => { root.switch-layout(); }
+            lt := Text { text: ShellState.layout; color: Theme.text-dim; font-size: root.vertical ? Theme.font-xs : Theme.font-s; font-weight: 700; }
+        }
+    }
+
+    p-ind := Part {
+        vertical: root.vertical;
+        shown: ShellState.at-indicators >= 0;
+        long: root.vertical ? ind.height + 18px : ind.width + 22px;
+        across: root.thickness;
+        after: root.after(ShellState.at-indicators);
+        total: root.total;
+        indb := PanelButton {
+            width: root.vertical ? root.thickness - 10px : parent.width;
+            height: root.vertical ? parent.height : root.button-h;
+            active: root.control-open;
+            clicked => { root.toggle-control(); }
+            ind := Indicators { vertical: root.vertical; }
+        }
+    }
+
+    p-clock := Part {
+        vertical: root.vertical;
+        shown: ShellState.at-clock >= 0;
+        long: root.vertical ? 34px : max(clk.width, day.preferred-width) + 22px;
+        across: root.thickness;
+        after: root.after(ShellState.at-clock);
+        total: root.total;
+        clkb := PanelButton {
+            width: root.vertical ? root.thickness - 10px : parent.width;
+            height: root.vertical ? 34px : root.button-h;
+            still: root.aside;
+            active: root.calendar-open && !root.aside;
+            clicked => { root.toggle-calendar(); }
+            VerticalLayout {
+                visible: !root.vertical;
+                alignment: center;
+                spacing: 0px;
+                HorizontalLayout {
+                    alignment: center;
+                    clk := EvenDigits { glyphs: ShellState.clock-glyphs; }
+                }
+                day := Text { text: ShellState.date-short; color: Theme.text-dim; font-size: Theme.font-xs; font-weight: 600; horizontal-alignment: center; }
+            }
+            if root.vertical: EvenDigits { glyphs: ShellState.clock-glyphs; font-size: Theme.font-s; }
+            if ShellState.unread > 0 && !ShellState.dnd: Rectangle {
+                x: parent.width - (root.vertical ? 9px : 10px);
+                y: root.vertical ? 4px : 5px;
+                width: root.vertical ? 6px : 7px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Theme.accent;
+            }
+            if ShellState.dnd && !root.vertical: Image { x: parent.width - 13px; y: 3px; source: Icons.moon; width: Theme.icon-xs; height: Theme.icon-xs; colorize: Theme.text-dim; }
+        }
+    }
+
+    p-power := Part {
+        vertical: root.vertical;
+        shown: ShellState.at-power >= 0;
+        long: 30px;
+        across: root.thickness;
+        after: root.after(ShellState.at-power);
+        total: root.total;
+        pwrb := PanelButton {
+            width: 30px;
+            height: 30px;
+            active: root.power-open;
+            clicked => { root.power-menu(); }
+            Image { source: Icons.power; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text; }
+        }
+    }
+
+    // Folded tray icons, in a little glass card above (or beside) the ⌃ button.
+    if root.fold && root.tray-open && p-tray.shown: Rectangle {
+        property <int> hidden: root.tray.length - root.shown;
+        property <int> cols: min(4, self.hidden);
+        width: self.cols * 32px + 12px;
+        height: ceil(self.hidden / self.cols) * 32px + 12px;
+        x: root.vertical ? (root.thickness + 8px) : p-tray.start;
+        y: root.vertical ? max(0px, p-tray.start) : (-self.height - 10px);
+        border-radius: 12px;
+        background: Theme.dark ? #0B1222F2 : #FFFFFFF5;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000050;
+        for t[i] in root.tray: Rectangle {
+            visible: i < parent.hidden;
+            x: 6px + mod(i, parent.cols) * 32px + 2px;
+            y: 6px + floor(i / parent.cols) * 32px + 2px;
+            width: 28px;
+            height: 28px;
+            TrayButton {
+                t: t;
+                clicked(b) => {
+                    root.tray-open = false;
+                    root.tray-click(t.key, b, self.absolute-position.x + 14px, self.absolute-position.y);
+                }
+                scrolled(d) => { root.tray-scroll(t.key, d); }
+            }
+        }
+    }
+}
+

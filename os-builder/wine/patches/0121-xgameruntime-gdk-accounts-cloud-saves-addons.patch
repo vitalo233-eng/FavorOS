@@ -1,0 +1,1651 @@
+From: FavorOS
+Subject: xgameruntime: account picker, cloud saves and licensed add-ons for GDK games
+
+GDK games get what UWP games already had:
+
+- XUser asks which account to play with (the WAM FavorChooseAccount export,
+  once per process) before the first sign-in.
+- XGameSave keeps saves per account under XGameSave\<xuid>_<scid> (moving the
+  old per-device folder to the first account that plays), uses xodus-service's
+  name encoding, syncs with Connected Storage before the provider is returned
+  (sync card, conflict and offline dialogs) and queues an upload after every
+  update or deleted container.
+- XPackage reports the game and the add-ons xodus-cli passed in
+  FAVOR_OPTIONAL_PACKAGES (only those licensed to the account), mounts them in
+  place and keeps mount handles for the life of the process.
+- XStore answers add-on license queries and AcquireLicenseForPackage/Durables
+  from the same list; license handles are never freed.
+
+XAsync and XTaskQueue follow Microsoft's behaviour where RE2's libHttpClient
+depends on it: a failed provider Begin is reported through completion and
+XAsyncBegin succeeds, and queue handles are counted apart from internal
+references, so extra closes or a dispatch on a closed queue are rejected
+instead of freeing memory twice.
+
+--- a/dlls/windows.security.authentication.web.core/main.c
++++ b/dlls/windows.security.authentication.web.core/main.c
+@@ -215,6 +215,12 @@
+     free( gt );
+ }
+ 
++/* The same question for GDK games (xgameruntime XUser), asked once per process for both. */
++void WINAPI FavorChooseAccount(void)
++{
++    wam_choose_account();
++}
++
+ void WINAPI FavorXodusFree( void *ptr )
+ {
+     free( ptr );
+--- a/dlls/windows.security.authentication.web.core/windows.security.authentication.web.core.spec
++++ b/dlls/windows.security.authentication.web.core/windows.security.authentication.web.core.spec
+@@ -5,3 +5,4 @@
+ @ stdcall FavorXodusReadFile(ptr ptr ptr)
+ @ stdcall FavorXodusFree(ptr)
+ @ stdcall FavorGameDialog(ptr ptr long ptr)
++@ stdcall FavorChooseAccount()
+--- a/dlls/xgameruntime/favordialog.c
++++ b/dlls/xgameruntime/favordialog.c
+@@ -0,0 +1,43 @@
++/*
++ * Xbox Game runtime Library
++ *  FavorOS game dialogs (account picker, cloud save sync) through the WAM module
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ */
++
++#include "private.h"
++
++
++typedef HRESULT (WINAPI *favor_dialog_fn)( const WCHAR *, char *, UINT32, HANDLE * );
++typedef void (WINAPI *favor_choose_account_fn)(void);
++
++static HMODULE wam_module(void)
++{
++    static HMODULE mod;
++    static BOOL looked;
++    if (!looked)
++    {
++        mod = LoadLibraryW( L"windows.security.authentication.web.core.dll" );
++        looked = TRUE;
++    }
++    return mod;
++}
++
++void favor_choose_account(void)
++{
++    HMODULE mod = wam_module();
++    favor_choose_account_fn fn = mod ? (favor_choose_account_fn)GetProcAddress( mod, "FavorChooseAccount" ) : NULL;
++    if (fn) fn();
++}
++
++/* TRUE with the printed choice; FALSE when the FavorOS dialog is unavailable or was closed. */
++BOOL favor_dialog( const WCHAR *args, char *out, UINT32 out_size, HANDLE *stdin_out )
++{
++    HMODULE mod = wam_module();
++    favor_dialog_fn fn = mod ? (favor_dialog_fn)GetProcAddress( mod, "FavorGameDialog" ) : NULL;
++    if (!fn) return FALSE;
++    return fn( args, out, out_size, stdin_out ) == S_OK;
++}
+--- a/dlls/xgameruntime/Makefile.in
++++ b/dlls/xgameruntime/Makefile.in
+@@ -13,6 +13,7 @@
+ 	xasyncprovider.idl \
+ 	xdisplay.c \
+ 	xdisplay.idl \
++	favordialog.c \
+ 	xerror.c \
+ 	xerror.idl \
+ 	xgame.c \
+--- a/dlls/xgameruntime/private.h
++++ b/dlls/xgameruntime/private.h
+@@ -64,6 +64,11 @@
+ 
+ /* xodus.c */
+ HRESULT xodus_request( UINT32 type, const char *request, char **response );
++void favor_choose_account(void);
++BOOL favor_dialog( const WCHAR *args, char *out, UINT32 out_size, HANDLE *stdin_out );
++BOOL favor_package_licensed( const char *id_or_store_id );
++UINT32 favor_addon_store_ids( const char **ids, UINT32 max );
++UINT64 x_user_get_xuid( XUserHandle user );
+ char   *xml_tag( const char *xml, const char *tag );
+ char   *xml_escape( const char *str );
+ char   *game_config_value( const char *tag );
+--- a/dlls/xgameruntime/xasync.c
++++ b/dlls/xgameruntime/xasync.c
+@@ -77,9 +77,13 @@
+     void *context;
+ };
+ 
++#define QUEUE_MAGIC 0x31515458 /* XTQ1 */
++
+ struct XTaskQueueObject
+ {
++    UINT32 magic;
+     LONG ref;
++    LONG handles;   /* handles the game holds; together they own one reference */
+     struct XTaskQueuePortObject *ports[2];
+     CRITICAL_SECTION cs;
+     struct list monitors;
+@@ -145,6 +149,70 @@
+     InterlockedIncrement( &queue->ref );
+ }
+ 
++/* Some games (RE2) still dispatch on a queue right after closing its last handle. Closed queues
++ * are marked dead and freed only after many later ones, so such calls are rejected safely. */
++static XTaskQueueHandle dead_queues[256];
++static unsigned int dead_queue_next;
++
++/* every queue allocation that is not freed yet, so handles read from freed game memory are
++ * recognised without touching them */
++static XTaskQueueHandle *known_queues;
++static unsigned int known_queue_count, known_queue_size;
++
++static void track_queue( XTaskQueueHandle queue )
++{
++    EnterCriticalSection( &monitor_cs );
++    if (known_queue_count == known_queue_size)
++    {
++        unsigned int size = known_queue_size ? known_queue_size * 2 : 256;
++        XTaskQueueHandle *list = realloc( known_queues, size * sizeof(*list) );
++        if (list)
++        {
++            known_queues = list;
++            known_queue_size = size;
++        }
++    }
++    if (known_queue_count < known_queue_size) known_queues[known_queue_count++] = queue;
++    LeaveCriticalSection( &monitor_cs );
++}
++
++static BOOL queue_is_known( XTaskQueueHandle queue )
++{
++    unsigned int i;
++    BOOL ret = FALSE;
++
++    EnterCriticalSection( &monitor_cs );
++    for (i = known_queue_count; i && !ret; i--) ret = known_queues[i - 1] == queue;
++    LeaveCriticalSection( &monitor_cs );
++    return ret;
++}
++
++static void retire_queue( XTaskQueueHandle queue )
++{
++    XTaskQueueHandle old;
++    unsigned int i;
++
++    queue->magic = 0;
++    EnterCriticalSection( &monitor_cs );
++    old = dead_queues[dead_queue_next];
++    dead_queues[dead_queue_next] = queue;
++    dead_queue_next = (dead_queue_next + 1) % ARRAY_SIZE(dead_queues);
++    for (i = 0; old && i < known_queue_count; i++)
++    {
++        if (known_queues[i] != old) continue;
++        known_queues[i] = known_queues[--known_queue_count];
++        break;
++    }
++    LeaveCriticalSection( &monitor_cs );
++    free( old );
++}
++
++/* FALSE for anything that is not an open queue of ours */
++static BOOL queue_is_open( XTaskQueueHandle queue )
++{
++    return queue_is_known( queue ) && queue->magic == QUEUE_MAGIC;
++}
++
+ static void queue_release( XTaskQueueHandle queue )
+ {
+     struct tq_monitor *monitor, *next;
+@@ -162,7 +230,7 @@
+     port_release( queue->ports[1] );
+     queue->cs.DebugInfo->Spare[0] = 0;
+     DeleteCriticalSection( &queue->cs );
+-    free( queue );
++    retire_queue( queue );
+ }
+ 
+ static XTaskQueueHandle queue_create( struct XTaskQueuePortObject *work, struct XTaskQueuePortObject *completion )
+@@ -170,7 +238,10 @@
+     XTaskQueueHandle queue;
+ 
+     if (!(queue = calloc( 1, sizeof(*queue) ))) return NULL;
++    queue->magic = QUEUE_MAGIC;
+     queue->ref = 1;
++    queue->handles = 1;
++    track_queue( queue );
+     queue->ports[XTaskQueuePort_Work] = work;
+     queue->ports[XTaskQueuePort_Completion] = completion;
+     InitializeCriticalSectionEx( &queue->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
+@@ -186,6 +257,11 @@
+ {
+     if (queue)
+     {
++        if (!queue_is_open( queue ))
++        {
++            WARN( "queue %p is closed or invalid\n", queue );
++            return NULL;
++        }
+         queue_addref( queue );
+         return queue;
+     }
+@@ -195,7 +271,8 @@
+     {
+         struct XTaskQueuePortObject *work = port_create( XTaskQueueDispatchMode_ThreadPool );
+         struct XTaskQueuePortObject *completion = port_create( XTaskQueueDispatchMode_ThreadPool );
+-        if (work && completion) process_queue = queue_create( work, completion );
++        /* the reference belongs to process_queue itself, the game holds no handle yet */
++        if (work && completion && (process_queue = queue_create( work, completion ))) process_queue->handles = 0;
+         if (!process_queue)
+         {
+             if (work) port_release( work );
+@@ -472,15 +549,37 @@
+ 
+ HRESULT x_task_queue_duplicate( XTaskQueueHandle queue, XTaskQueueHandle *duplicated )
+ {
+-    if (!queue || !duplicated) return E_INVALIDARG;
+-    queue_addref( queue );
++    if (!queue || !duplicated || !queue_is_open( queue )) return E_INVALIDARG;
++    if (InterlockedIncrement( &queue->handles ) <= 1)
++    {
++        InterlockedDecrement( &queue->handles );
++        WARN( "queue %p has no open handles\n", queue );
++        return E_INVALIDARG;
++    }
+     *duplicated = queue;
+     return S_OK;
+ }
+ 
+ void x_task_queue_close( XTaskQueueHandle queue )
+ {
+-    if (queue) queue_release( queue );
++    LONG left;
++
++    if (!queue) return;
++
++    if (!queue_is_open( queue ))
++    {
++        WARN( "queue %p is already closed or invalid\n", queue );
++        return;
++    }
++    /* libHttpClient closes some queues once more than it opened them: ignore the extra close
++     * instead of dropping a reference an asynchronous operation still holds */
++    if ((left = InterlockedDecrement( &queue->handles )) < 0)
++    {
++        InterlockedIncrement( &queue->handles );
++        WARN( "queue %p has no open handles left\n", queue );
++        return;
++    }
++    if (!left) queue_release( queue );
+ }
+ 
+ BOOLEAN x_task_queue_dispatch( XTaskQueueHandle queue, XTaskQueuePort which, UINT32 timeout_ms )
+@@ -720,6 +819,9 @@
+ BOOLEAN x_task_queue_get_process_queue( XTaskQueueHandle *queue )
+ {
+     XTaskQueueHandle cur = queue_resolve( NULL );
++
++    /* the first open handle keeps the reference queue_resolve took, later ones share it */
++    if (cur && InterlockedIncrement( &cur->handles ) > 1) queue_release( cur );
+     *queue = cur;
+     return cur != NULL;
+ }
+@@ -851,7 +953,8 @@
+     callback_block = block;
+     if (callback_block->callback)
+     {
+-        /* the state reference we hold moves to the completion callback */
++        /* the state reference we hold moves to the completion item, which runs the game's
++         * callback and then the deferred Cleanup */
+         if (SUCCEEDED(x_task_queue_submit( state->queue, XTaskQueuePort_Completion, 0, state, async_completion_cb ))) return;
+         callback_block->callback( callback_block );
+     }
+@@ -929,13 +1032,11 @@
+ 
+     if (FAILED(hr = provider( XAsyncOp_Begin, &data )))
+     {
+-        EnterCriticalSection( &async_cs );
+-        block->internal[0] = NULL;
+-        block_set_status( block, hr );
+-        LeaveCriticalSection( &async_cs );
+-        data.async = block;
+-        provider( XAsyncOp_Cleanup, &data );
+-        async_release( state );
++        /* like Microsoft's XAsyncBegin: the failure is reported through completion (status,
++         * callback) and the call itself succeeds, so callers do not clean up a second time */
++        TRACE( "Begin failed %#lx, block %p\n", hr, block );
++        x_async_complete( block, hr, 0 );
++        hr = S_OK;
+     }
+     return hr;
+ }
+--- a/dlls/xgameruntime/xgamesave.c
++++ b/dlls/xgameruntime/xgamesave.c
+@@ -27,16 +27,21 @@
+ #define E_GS_PROVIDED_BUFFER_TOO_SMALL _HRESULT_TYPEDEF_(0x80830007L)
+ #define E_GS_BLOB_NOT_FOUND            _HRESULT_TYPEDEF_(0x80830008L)
+ #define GAMESAVE_DEFAULT_QUOTA         (256LL * 1024 * 1024)
++#define XODUS_SAVE_SYNC_REQUEST        27
+ 
++/* Saves live under %LOCALAPPDATA%\FavorOS\XGameSave\<xuid>_<scid> as <container>\<blob>, names
++ * encoded like xodus-service does, which syncs that root with Xbox Live Connected Storage. */
+ struct XGameSaveProvider
+ {
+     WCHAR root_dir[MAX_PATH];
++    char *sync_request;   /* <Scid/><Pfn/><Root/> for xodus-service, NULL without a user */
+ };
+ 
+ struct XGameSaveContainer
+ {
+     WCHAR dir[MAX_PATH];
+     char name[256];
++    char *sync_request;
+ };
+ 
+ struct save_op
+@@ -53,6 +58,8 @@
+     WCHAR container_dir[MAX_PATH];
+     struct save_op *head;
+     struct save_op *tail;
++    char *sync_request;
++    char *display_name;
+ };
+ 
+ struct x_game_save
+@@ -88,39 +95,275 @@
+     CreateDirectoryW( buf, NULL );
+ }
+ 
++/* Same name encoding as xodus-service: [A-Za-z0-9_-] and a non-leading '.' are kept, every
++ * other UTF-8 byte becomes %XX. Names never start with '.' or '~' (sync state, staging). */
+ static void sanitize_component( const char *in, WCHAR *out, size_t out_len )
+ {
++    const unsigned char *start, *p;
+     size_t i = 0;
+ 
+-    if (!in || !*in)
+-    {
+-        lstrcpynW( out, L"default", out_len );
+-        return;
++    if (!in || !*in) in = "default";
++    start = p = (const unsigned char *)in;
++    for (; *p && i + 4 < out_len; p++)
++    {
++        unsigned char c = *p;
++        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
++            c == '_' || c == '-' || (c == '.' && p != start))
++            out[i++] = c;
++        else
++        {
++            swprintf( out + i, out_len - i, L"%%%02X", c );
++            i += 3;
++        }
+     }
+-    while (*in && i + 1 < out_len)
++    out[i] = 0;
++}
++
++static int hex_digit( WCHAR c )
++{
++    if (c >= '0' && c <= '9') return c - '0';
++    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
++    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
++    return -1;
++}
++
++/* FALSE for files that are not containers or blobs (sync state, staging, display name). */
++static BOOL decode_component( const WCHAR *in, char *out, size_t out_len )
++{
++    size_t i = 0;
++
++    if (!in[0] || in[0] == '.' || in[0] == '~') return FALSE;
++    while (*in)
+     {
+-        unsigned char c = (unsigned char)*in++;
+-        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|')
+-            out[i++] = '_';
+-        else
+-            out[i++] = (WCHAR)c;
++        if (i + 1 >= out_len) return FALSE;
++        if (*in == '%')
++        {
++            int hi = hex_digit( in[1] ), lo = hi < 0 ? -1 : hex_digit( in[2] );
++            if (lo < 0) return FALSE;
++            out[i++] = (char)(hi * 16 + lo);
++            in += 3;
++        }
++        else if (*in < 0x80) out[i++] = (char)*in++;
++        else return FALSE;
+     }
+     out[i] = 0;
+-    if (!wcscmp( out, L"." ) || !wcscmp( out, L".." ))
+-        lstrcpynW( out, L"_", out_len );
++    return TRUE;
++}
++
++static void read_display_name( const WCHAR *dir, const char *fallback, char *out, size_t out_len )
++{
++    WCHAR path[MAX_PATH];
++    DWORD rd = 0;
++    HANDLE f;
++
++    lstrcpynA( out, fallback, out_len );
++    swprintf( path, ARRAY_SIZE(path), L"%ls\\.displayname", dir );
++    f = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL );
++    if (f == INVALID_HANDLE_VALUE) return;
++    if (ReadFile( f, out, out_len - 1, &rd, NULL ) && rd) out[rd] = 0;
++    CloseHandle( f );
+ }
+ 
+-static void build_provider_root( const char *config_id, WCHAR *out, size_t out_len )
++static void build_provider_root( const char *config_id, UINT64 xuid, WCHAR *out, size_t out_len )
+ {
+-    WCHAR base[MAX_PATH], sub[128];
++    WCHAR base[MAX_PATH], sub[128], old[MAX_PATH];
+ 
+     if (!GetEnvironmentVariableW( L"LOCALAPPDATA", base, ARRAY_SIZE(base) ))
+         lstrcpynW( base, L"C:\\users\\Public\\AppData\\Local", ARRAY_SIZE(base) );
+     sanitize_component( config_id, sub, ARRAY_SIZE(sub) );
+-    swprintf( out, out_len, L"%ls\\FavorOS\\XGameSave\\%ls", base, sub );
++    swprintf( old, ARRAY_SIZE(old), L"%ls\\FavorOS\\XGameSave\\%ls", base, sub );
++    if (!xuid)
++    {
++        lstrcpynW( out, old, out_len );
++        create_dir_recursive( out );
++        return;
++    }
++    swprintf( out, out_len, L"%ls\\FavorOS\\XGameSave\\%I64u_%ls", base, xuid, sub );
++    /* saves kept before they were per account belong to the account that plays first */
++    if (GetFileAttributesW( out ) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW( old ) != INVALID_FILE_ATTRIBUTES)
++    {
++        if (MoveFileW( old, out )) TRACE( "moved saves %s -> %s\n", debugstr_w( old ), debugstr_w( out ) );
++    }
+     create_dir_recursive( out );
+ }
+ 
++static void save_xml_escape( char *out, size_t size, const char *in )
++{
++    size_t n = 0;
++    for (; in && *in && n + 7 < size; in++)
++    {
++        const char *rep = *in == '&' ? "&amp;" : *in == '<' ? "&lt;" : *in == '>' ? "&gt;" : *in == '"' ? "&quot;" : NULL;
++        if (rep) { strcpy( out + n, rep ); n += strlen( rep ); }
++        else out[n++] = *in;
++    }
++    out[n] = 0;
++}
++
++/* Package family name the store install recorded next to the game (xodus .xodus-meta.json). */
++static void game_family_name( char *out, size_t size )
++{
++    WCHAR dir[MAX_PATH], path[MAX_PATH], *slash;
++    char buf[4096], *p, *e;
++    DWORD rd = 0;
++    HANDLE f;
++    int level;
++
++    out[0] = 0;
++    if (!GetModuleFileNameW( NULL, dir, ARRAY_SIZE(dir) )) return;
++    for (level = 0; level < 5 && (slash = wcsrchr( dir, '\\' )); level++)
++    {
++        *slash = 0;
++        swprintf( path, ARRAY_SIZE(path), L"%ls\\.xodus-meta.json", dir );
++        f = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL );
++        if (f == INVALID_HANDLE_VALUE) continue;
++        if (ReadFile( f, buf, sizeof(buf) - 1, &rd, NULL )) buf[rd] = 0;
++        else buf[0] = 0;
++        CloseHandle( f );
++        if ((p = strstr( buf, "\"family_name\":\"" )) && (e = strchr( p += 15, '"' )) && (size_t)(e - p) < size)
++        {
++            memcpy( out, p, e - p );
++            out[e - p] = 0;
++        }
++        return;
++    }
++}
++
++static char *build_sync_request( const WCHAR *root, const char *config_id )
++{
++    typedef char *(CDECL *unix_name_fn)( const WCHAR * );
++    unix_name_fn unix_name = (unix_name_fn)GetProcAddress( GetModuleHandleW( L"kernel32.dll" ), "wine_get_unix_file_name" );
++    char pfn[256], scid[128], esc_root[2048], esc_pfn[512], esc_scid[256], *unix_root, *req;
++    size_t len;
++
++    if (!unix_name || !config_id || !(unix_root = unix_name( root ))) return NULL;
++    lstrcpynA( scid, config_id, sizeof(scid) );
++    _strlwr( scid );
++    game_family_name( pfn, sizeof(pfn) );
++    save_xml_escape( esc_root, sizeof(esc_root), unix_root );
++    save_xml_escape( esc_pfn, sizeof(esc_pfn), pfn );
++    save_xml_escape( esc_scid, sizeof(esc_scid), scid );
++    HeapFree( GetProcessHeap(), 0, unix_root );
++    len = strlen( esc_root ) + strlen( esc_pfn ) + strlen( esc_scid ) + 64;
++    if ((req = malloc( len )))
++        snprintf( req, len, "<Scid>%s</Scid><Pfn>%s</Pfn><Root>%s</Root>", esc_scid, esc_pfn, esc_root );
++    return req;
++}
++
++static char *save_sync( const char *body, const char *op, const char *choice )
++{
++    size_t len = strlen( body ) + 128;
++    char *req = malloc( len ), *resp = NULL;
++
++    if (!req) return NULL;
++    snprintf( req, len, "<SaveSyncRequest><Op>%s</Op><Choice>%s</Choice>%s</SaveSyncRequest>", op, choice, body );
++    if (FAILED(xodus_request( XODUS_SAVE_SYNC_REQUEST, req, &resp ))) resp = NULL;
++    free( req );
++    return resp;
++}
++
++/* Local changes go up in the background (xodus-service queues them under the SCID lock). */
++static void request_upload( const char *sync_request )
++{
++    char *resp;
++    if (!sync_request) return;
++    if ((resp = save_sync( sync_request, "upload", "" ))) free( resp );
++    else WARN( "cloud upload request failed\n" );
++}
++
++static HANDLE sync_card_open(void)
++{
++    HANDLE card = NULL;
++    if (!favor_dialog( L"sync", NULL, 0, &card )) return NULL;
++    return card;
++}
++
++static void sync_card_close( HANDLE *card )
++{
++    if (*card) CloseHandle( *card );
++    *card = NULL;
++}
++
++/* TRUE: use the cloud copy */
++static BOOL choose_conflict( INT64 local_time, INT64 cloud_time )
++{
++    WCHAR args[128];
++    char choice[32];
++
++    swprintf( args, ARRAY_SIZE(args), L"conflict --local %I64d --cloud %I64d", local_time, cloud_time );
++    if (favor_dialog( args, choice, sizeof(choice), NULL ))
++    {
++        if (!strcmp( choice, "cloud" )) return TRUE;
++        if (!strcmp( choice, "local" )) return FALSE;
++    }
++    return cloud_time > local_time;
++}
++
++/* TRUE: try again */
++static BOOL choose_retry(void)
++{
++    char choice[32];
++    return favor_dialog( L"offline", choice, sizeof(choice), NULL ) && !strcmp( choice, "retry" );
++}
++
++/* Syncs with the cloud the way Gaming Services does before the game reads its saves. */
++static void initial_sync( const char *sync_request )
++{
++    const char *op = "sync", *choice = "";
++    HANDLE card = sync_card_open();
++
++    for (;;)
++    {
++        char *resp = save_sync( sync_request, op, choice ), *status;
++        if (!resp)
++        {
++            WARN( "xodus-service unavailable, using local saves\n" );
++            break;
++        }
++        status = xml_tag( resp, "Status" );
++        TRACE( "cloud save %s -> %s\n", op, debugstr_a( status ) );
++        if (status && !strcmp( status, "conflict" ))
++        {
++            char *lt = xml_tag( resp, "LocalTime" ), *ct = xml_tag( resp, "CloudTime" );
++            INT64 local_time = lt ? _strtoi64( lt, NULL, 10 ) : 0, cloud_time = ct ? _strtoi64( ct, NULL, 10 ) : 0;
++            free( lt );
++            free( ct );
++            sync_card_close( &card );
++            op = "resolve";
++            choice = choose_conflict( local_time, cloud_time ) ? "cloud" : "local";
++            card = sync_card_open();
++        }
++        else if (status && !strcmp( status, "offline" ))
++        {
++            char *message = xml_tag( resp, "Message" );
++            WARN( "cloud save sync failed: %s\n", debugstr_a( message ) );
++            free( message );
++            sync_card_close( &card );
++            if (!choose_retry())
++            {
++                free( status );
++                free( resp );
++                return;
++            }
++            card = sync_card_open();
++        }
++        else
++        {
++            if (status && strcmp( status, "ok" ))
++            {
++                char *message = xml_tag( resp, "Message" );
++                ERR( "cloud save sync: %s %s\n", debugstr_a( status ), debugstr_a( message ) );
++                free( message );
++            }
++            free( status );
++            free( resp );
++            break;
++        }
++        free( status );
++        free( resp );
++    }
++    sync_card_close( &card );
++}
++
+ static time_t filetime_to_time_t( const FILETIME *ft )
+ {
+     ULARGE_INTEGER ull;
+@@ -147,6 +390,7 @@
+     {
+         time_t t;
+         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
++        if (fd.cFileName[0] == '.') continue;
+         (*blob_count)++;
+         *total_size += ((UINT64)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+         t = filetime_to_time_t( &fd.ftLastWriteTime );
+@@ -213,20 +457,30 @@
+     return ref;
+ }
+ 
+-static HRESULT create_provider_sync( const char *configurationId, XGameSaveProviderHandle *provider )
++static HRESULT create_provider_sync( const char *configurationId, UINT64 xuid, XGameSaveProviderHandle *provider )
+ {
+     struct XGameSaveProvider *p;
+ 
+     if (!provider) return E_INVALIDARG;
+     if (!(p = calloc( 1, sizeof(*p) ))) return E_OUTOFMEMORY;
+-    build_provider_root( configurationId, p->root_dir, ARRAY_SIZE(p->root_dir) );
++    build_provider_root( configurationId, xuid, p->root_dir, ARRAY_SIZE(p->root_dir) );
++    if (xuid && (p->sync_request = build_sync_request( p->root_dir, configurationId ))) initial_sync( p->sync_request );
++    TRACE( "saves for %s in %s\n", debugstr_a( configurationId ), debugstr_w( p->root_dir ) );
+     *provider = p;
+     return S_OK;
+ }
+ 
++static void free_provider( XGameSaveProviderHandle p )
++{
++    if (!p) return;
++    free( p->sync_request );
++    free( p );
++}
++
+ struct init_provider_work
+ {
+     char *config_id;
++    UINT64 xuid;
+     XGameSaveProviderHandle result;
+ };
+ 
+@@ -240,7 +494,7 @@
+     case XAsyncOp_Begin:
+         return x_async_schedule( data->async, 0 );
+     case XAsyncOp_DoWork:
+-        hr = create_provider_sync( work->config_id, &work->result );
++        hr = create_provider_sync( work->config_id, work->xuid, &work->result );
+         x_async_complete( data->async, hr, SUCCEEDED(hr) ? sizeof(work->result) : 0 );
+         return hr;
+     case XAsyncOp_GetResult:
+@@ -248,7 +502,7 @@
+         work->result = NULL;
+         return S_OK;
+     case XAsyncOp_Cleanup:
+-        free( work->result );
++        free_provider( work->result );
+         free( work->config_id );
+         free( work );
+         return S_OK;
+@@ -260,7 +514,7 @@
+ static HRESULT WINAPI x_game_save_XGameSaveInitializeProvider( IXGameSaveImpl3 *iface, XUserHandle requestingUser, const char *configurationId, BOOLEAN syncOnDemand, XGameSaveProviderHandle *provider )
+ {
+     TRACE( "iface %p, requestingUser %p, configurationId %s, syncOnDemand %d, provider %p.\n", iface, requestingUser, debugstr_a( configurationId ), syncOnDemand, provider );
+-    return create_provider_sync( configurationId, provider );
++    return create_provider_sync( configurationId, x_user_get_xuid( requestingUser ), provider );
+ }
+ 
+ static HRESULT WINAPI x_game_save_XGameSaveInitializeProviderAsync( IXGameSaveImpl3 *iface, XUserHandle requestingUser, const char *configurationId, BOOLEAN syncOnDemand, XAsyncBlock *async )
+@@ -275,6 +529,7 @@
+         free( work );
+         return E_OUTOFMEMORY;
+     }
++    work->xuid = x_user_get_xuid( requestingUser );
+     return x_async_begin( async, work, (const void *)x_game_save_XGameSaveInitializeProviderAsync, "XGameSaveInitializeProviderAsync", init_provider_async );
+ }
+ 
+@@ -288,7 +543,7 @@
+ static void WINAPI x_game_save_XGameSaveCloseProvider( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider )
+ {
+     TRACE( "iface %p, provider %p.\n", iface, provider );
+-    free( provider );
++    free_provider( provider );
+ }
+ 
+ static HRESULT WINAPI quota_async_provider( XAsyncOp op, const XAsyncProviderData *data )
+@@ -339,12 +594,14 @@
+     sanitize_component( containerName, sub, ARRAY_SIZE(sub) );
+     swprintf( path, ARRAY_SIZE(path), L"%ls\\%ls", provider->root_dir, sub );
+     delete_dir_contents( path );
++    request_upload( provider->sync_request );
+     return S_OK;
+ }
+ 
+ struct delete_container_work
+ {
+     WCHAR path[MAX_PATH];
++    char *sync_request;
+ };
+ 
+ static HRESULT WINAPI delete_container_async( XAsyncOp op, const XAsyncProviderData *data )
+@@ -357,9 +614,11 @@
+         return x_async_schedule( data->async, 0 );
+     case XAsyncOp_DoWork:
+         delete_dir_contents( work->path );
++        request_upload( work->sync_request );
+         x_async_complete( data->async, S_OK, 0 );
+         return S_OK;
+     case XAsyncOp_Cleanup:
++        free( work->sync_request );
+         free( work );
+         return S_OK;
+     default:
+@@ -377,6 +636,7 @@
+     if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
+     sanitize_component( containerName, sub, ARRAY_SIZE(sub) );
+     swprintf( work->path, ARRAY_SIZE(work->path), L"%ls\\%ls", provider->root_dir, sub );
++    if (provider->sync_request) work->sync_request = strdup( provider->sync_request );
+     return x_async_begin( async, work, (const void *)x_game_save_XGameSaveDeleteContainerAsync, "XGameSaveDeleteContainerAsync", delete_container_async );
+ }
+ 
+@@ -390,6 +650,7 @@
+ {
+     WCHAR sub[256], path[MAX_PATH];
+     XGameSaveContainerInfo info;
++    char display[256];
+     DWORD attrs;
+ 
+     TRACE( "iface %p, provider %p, containerName %s, context %p, callback %p.\n", iface, provider, debugstr_a( containerName ), context, callback );
+@@ -402,7 +663,8 @@
+ 
+     memset( &info, 0, sizeof(info) );
+     info.name = containerName;
+-    info.displayName = containerName;
++    read_display_name( path, containerName, display, sizeof(display) );
++    info.displayName = display;
+     compute_container_stats( path, &info.blobCount, &info.totalSize, &info.lastModifiedTime );
+     info.needsSync = FALSE;
+     callback( &info, context );
+@@ -426,18 +688,18 @@
+ 
+     do
+     {
+-        char name_utf8[256];
++        char name_utf8[256], display[256];
+         XGameSaveContainerInfo info;
+ 
+         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+-        if (!wcscmp( fd.cFileName, L"." ) || !wcscmp( fd.cFileName, L".." )) continue;
+-        WideCharToMultiByte( CP_UTF8, 0, fd.cFileName, -1, name_utf8, sizeof(name_utf8), NULL, NULL );
++        if (!decode_component( fd.cFileName, name_utf8, sizeof(name_utf8) )) continue;
+         if (prefix_len && _strnicmp( name_utf8, containerNamePrefix, prefix_len )) continue;
+ 
+         swprintf( path, ARRAY_SIZE(path), L"%ls\\%ls", provider->root_dir, fd.cFileName );
+         memset( &info, 0, sizeof(info) );
+         info.name = name_utf8;
+-        info.displayName = name_utf8;
++        read_display_name( path, name_utf8, display, sizeof(display) );
++        info.displayName = display;
+         compute_container_stats( path, &info.blobCount, &info.totalSize, &info.lastModifiedTime );
+         info.needsSync = FALSE;
+         if (!callback( &info, context )) break;
+@@ -464,6 +726,7 @@
+     sanitize_component( containerName, sub, ARRAY_SIZE(sub) );
+     swprintf( c->dir, ARRAY_SIZE(c->dir), L"%ls\\%ls", provider->root_dir, sub );
+     create_dir_recursive( c->dir );
++    if (provider->sync_request) c->sync_request = strdup( provider->sync_request );
+     *containerContext = c;
+     return S_OK;
+ }
+@@ -471,6 +734,7 @@
+ static void WINAPI x_game_save_XGameSaveCloseContainer( IXGameSaveImpl3 *iface, XGameSaveContainerHandle context )
+ {
+     TRACE( "iface %p, context %p.\n", iface, context );
++    if (context) free( context->sync_request );
+     free( context );
+ }
+ 
+@@ -495,7 +759,7 @@
+         XGameSaveBlobInfo info;
+ 
+         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+-        WideCharToMultiByte( CP_UTF8, 0, fd.cFileName, -1, name_utf8, sizeof(name_utf8), NULL, NULL );
++        if (!decode_component( fd.cFileName, name_utf8, sizeof(name_utf8) )) continue;
+         if (prefix_len && _strnicmp( name_utf8, blobNamePrefix, prefix_len )) continue;
+ 
+         info.name = name_utf8;
+@@ -548,6 +812,7 @@
+     sanitize_component( name, sub, ARRAY_SIZE(sub) );
+     swprintf( path, ARRAY_SIZE(path), L"%ls\\%ls", dir, sub );
+     f = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL );
++    TRACE( "blob %s in %s: %s\n", debugstr_a( name ), debugstr_w( dir ), f == INVALID_HANDLE_VALUE ? "missing" : "found" );
+     if (f == INVALID_HANDLE_VALUE) return FALSE;
+     if (!GetFileSizeEx( f, &sz ) || sz.QuadPart > 64 * 1024 * 1024)
+     {
+@@ -778,6 +1043,8 @@
+     if (!container || !updateContext) return E_INVALIDARG;
+     if (!(u = calloc( 1, sizeof(*u) ))) return E_OUTOFMEMORY;
+     lstrcpynW( u->container_dir, container->dir, ARRAY_SIZE(u->container_dir) );
++    if (container->sync_request) u->sync_request = strdup( container->sync_request );
++    if (containerDisplayName && *containerDisplayName) u->display_name = strdup( containerDisplayName );
+     *updateContext = u;
+     return S_OK;
+ }
+@@ -795,6 +1062,8 @@
+         free( op->data );
+         free( op );
+     }
++    free( context->sync_request );
++    free( context->display_name );
+     free( context );
+ }
+ 
+@@ -869,6 +1138,20 @@
+             CloseHandle( f );
+         }
+     }
++    if (u->display_name)
++    {
++        WCHAR path[MAX_PATH];
++        DWORD written;
++        HANDLE f;
++        swprintf( path, ARRAY_SIZE(path), L"%ls\\.displayname", u->container_dir );
++        f = CreateFileW( path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
++        if (f != INVALID_HANDLE_VALUE)
++        {
++            WriteFile( f, u->display_name, strlen( u->display_name ), &written, NULL );
++            CloseHandle( f );
++        }
++    }
++    request_upload( u->sync_request );
+     return S_OK;
+ }
+ 
+@@ -948,7 +1231,7 @@
+     TRACE( "iface %p, requestingUser %p, configurationId %s, async %p.\n", iface, requestingUser, debugstr_a( configurationId ), async );
+     if (!async) return E_INVALIDARG;
+     if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
+-    build_provider_root( configurationId, root, ARRAY_SIZE(root) );
++    build_provider_root( configurationId, x_user_get_xuid( requestingUser ), root, ARRAY_SIZE(root) );
+     WideCharToMultiByte( CP_UTF8, 0, root, -1, work->folder, sizeof(work->folder), NULL, NULL );
+     return x_async_begin( async, work, (const void *)x_game_save_XGameSaveFilesGetFolderWithUiAsync, "XGameSaveFilesGetFolderWithUiAsync", save_folder_async );
+ }
+--- a/dlls/xgameruntime/xpackage.c
++++ b/dlls/xgameruntime/xpackage.c
+@@ -29,6 +29,293 @@
+     LONG ref;
+ };
+ 
++/* The game and the add-ons (DLC) installed for it. xodus-cli passes only add-ons the account
++ * holds a license for, in FAVOR_OPTIONAL_PACKAGES (';'-separated folders). */
++struct XPackageMountInstance
++{
++    const char *path;
++};
++
++struct favor_package
++{
++    char id[256];
++    char name[128];
++    char display_name[256];
++    char description[256];
++    char publisher[256];
++    char store_id[32];
++    char title_id[16];
++    char path[MAX_PATH];  /* UTF-8 Windows path of the folder */
++    XVersion version;
++    XPackageKind kind;
++    /* one mount handle per package that lives as long as the process: games close them
++     * more than once */
++    struct XPackageMountInstance mount;
++};
++
++
++static struct favor_package *packages;
++static UINT32 package_count;
++static INIT_ONCE packages_once = INIT_ONCE_STATIC_INIT;
++
++static void xml_unescape( char *s )
++{
++    static const struct { const char *ent; char c; } ents[] =
++        { { "&quot;", '"' }, { "&amp;", '&' }, { "&lt;", '<' }, { "&gt;", '>' }, { "&apos;", '\'' } };
++    char *r = s, *w = s;
++    while (*r)
++    {
++        UINT i;
++        for (i = 0; i < ARRAY_SIZE(ents); i++)
++            if (!strncmp( r, ents[i].ent, strlen( ents[i].ent ) )) break;
++        if (i < ARRAY_SIZE(ents)) { *w++ = ents[i].c; r += strlen( ents[i].ent ); }
++        else *w++ = *r++;
++    }
++    *w = 0;
++}
++
++static void config_attr( const char *xml, const char *tag, const char *attr, char *out, size_t size )
++{
++    char key[64], open[64];
++    const char *e, *v, *end;
++
++    out[0] = 0;
++    snprintf( open, sizeof(open), "<%s ", tag );
++    if (!(e = strstr( xml, open )) || !(end = strchr( e, '>' ))) return;
++    snprintf( key, sizeof(key), " %s=\"", attr );
++    if (!(v = strstr( e, key )) || v > end) return;
++    v += strlen( key );
++    if (!(end = strchr( v, '"' )) || (size_t)(end - v) >= size) return;
++    memcpy( out, v, end - v );
++    out[end - v] = 0;
++    xml_unescape( out );
++}
++
++static void config_text( const char *xml, const char *tag, char *out, size_t size )
++{
++    char open[64], close[64];
++    const char *a, *b;
++
++    out[0] = 0;
++    snprintf( open, sizeof(open), "<%s>", tag );
++    snprintf( close, sizeof(close), "</%s>", tag );
++    if (!(a = strstr( xml, open ))) return;
++    a += strlen( open );
++    if (!(b = strstr( a, close )) || (size_t)(b - a) >= size) return;
++    memcpy( out, a, b - a );
++    out[b - a] = 0;
++}
++
++static char *read_text_file( const WCHAR *path )
++{
++    LARGE_INTEGER size;
++    DWORD rd = 0;
++    char *buf = NULL;
++    HANDLE f = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL );
++
++    if (f == INVALID_HANDLE_VALUE) return NULL;
++    if (GetFileSizeEx( f, &size ) && size.QuadPart < 1024 * 1024 && (buf = malloc( size.QuadPart + 1 )))
++    {
++        if (ReadFile( f, buf, size.QuadPart, &rd, NULL )) buf[rd] = 0;
++        else buf[0] = 0;
++    }
++    CloseHandle( f );
++    return buf;
++}
++
++static BOOL load_package( const WCHAR *dir, XPackageKind kind, struct favor_package *pkg )
++{
++    WCHAR path[MAX_PATH];
++    char *cfg, *ini, version[64], publisher_id[32] = "", *p;
++    unsigned int v[4] = { 0 };
++
++    swprintf( path, ARRAY_SIZE(path), L"%ls\\MicrosoftGame.config", dir );
++    if (!(cfg = read_text_file( path ))) return FALSE;
++    memset( pkg, 0, sizeof(*pkg) );
++    pkg->kind = kind;
++    WideCharToMultiByte( CP_UTF8, 0, dir, -1, pkg->path, sizeof(pkg->path), NULL, NULL );
++    config_attr( cfg, "Identity", "Name", pkg->name, sizeof(pkg->name) );
++    config_attr( cfg, "Identity", "Version", version, sizeof(version) );
++    config_attr( cfg, "ShellVisuals", "DefaultDisplayName", pkg->display_name, sizeof(pkg->display_name) );
++    config_attr( cfg, "ShellVisuals", "Description", pkg->description, sizeof(pkg->description) );
++    config_attr( cfg, "ShellVisuals", "PublisherDisplayName", pkg->publisher, sizeof(pkg->publisher) );
++    config_text( cfg, "StoreId", pkg->store_id, sizeof(pkg->store_id) );
++    config_text( cfg, "TitleId", pkg->title_id, sizeof(pkg->title_id) );
++    free( cfg );
++    sscanf( version, "%u.%u.%u.%u", &v[0], &v[1], &v[2], &v[3] );
++    pkg->version.major = v[0];
++    pkg->version.minor = v[1];
++    pkg->version.build = v[2];
++    pkg->version.revision = v[3];
++
++    /* package full name as the store install recorded it */
++    swprintf( path, ARRAY_SIZE(path), L"%ls\\.favor-package.ini", dir );
++    if ((ini = read_text_file( path )) && (p = strstr( ini, "FullName=" )))
++    {
++        p += 9;
++        p[strcspn( p, "\r\n" )] = 0;
++        lstrcpynA( pkg->id, p, sizeof(pkg->id) );
++    }
++    else if (ini && (p = strstr( ini, "PublisherId=" )))
++    {
++        p += 12;
++        p[strcspn( p, "\r\n" )] = 0;
++        lstrcpynA( publisher_id, p, sizeof(publisher_id) );
++    }
++    free( ini );
++    if (!pkg->id[0])
++        snprintf( pkg->id, sizeof(pkg->id), "%s_%s_x64__%s", pkg->name, version, publisher_id[0] ? publisher_id : "8wekyb3d8bbwe" );
++    return pkg->name[0] != 0;
++}
++
++static BOOL CALLBACK load_packages( INIT_ONCE *once, void *param, void **context )
++{
++    WCHAR dir[MAX_PATH], *slash, *list, *item, *next;
++    DWORD len;
++    int level;
++
++    if (!(packages = calloc( 64, sizeof(*packages) ))) return TRUE;
++    /* the game: the folder of the executable or above it that has MicrosoftGame.config */
++    if (GetModuleFileNameW( NULL, dir, ARRAY_SIZE(dir) ))
++    {
++        for (level = 0; level < 5 && (slash = wcsrchr( dir, '\\' )); level++)
++        {
++            *slash = 0;
++            if (load_package( dir, XPackageKind_Game, &packages[0] ))
++            {
++                package_count = 1;
++                break;
++            }
++        }
++    }
++    if ((len = GetEnvironmentVariableW( L"FAVOR_OPTIONAL_PACKAGES", NULL, 0 )) && (list = malloc( len * sizeof(WCHAR) )))
++    {
++        GetEnvironmentVariableW( L"FAVOR_OPTIONAL_PACKAGES", list, len );
++        for (item = list; item && *item && package_count < 64; item = next)
++        {
++            if ((next = wcschr( item, ';' ))) *next++ = 0;
++            if (load_package( item, XPackageKind_Content, &packages[package_count] ))
++            {
++                TRACE( "add-on %s (%s) in %s\n", debugstr_a( packages[package_count].name ),
++                       debugstr_a( packages[package_count].store_id ), debugstr_a( packages[package_count].path ) );
++                package_count++;
++            }
++        }
++        free( list );
++    }
++    return TRUE;
++}
++
++static void init_packages(void)
++{
++    InitOnceExecuteOnce( &packages_once, load_packages, NULL, NULL );
++}
++
++/* by package identifier, package name or Store ID */
++static const struct favor_package *find_package( const char *id )
++{
++    UINT32 i;
++    init_packages();
++    if (!id) return NULL;
++    for (i = 0; i < package_count; i++)
++        if (!_stricmp( packages[i].id, id ) || !_stricmp( packages[i].name, id ) ||
++            (packages[i].store_id[0] && !_stricmp( packages[i].store_id, id )))
++            return &packages[i];
++    return NULL;
++}
++
++BOOL favor_package_licensed( const char *id_or_store_id )
++{
++    const struct favor_package *pkg = find_package( id_or_store_id );
++    return pkg && pkg->kind == XPackageKind_Content;
++}
++
++UINT32 favor_addon_store_ids( const char **ids, UINT32 max )
++{
++    UINT32 i, n = 0;
++    init_packages();
++    for (i = 0; i < package_count && n < max; i++)
++        if (packages[i].kind == XPackageKind_Content && packages[i].store_id[0]) ids[n++] = packages[i].store_id;
++    return n;
++}
++
++static void fill_details( const struct favor_package *pkg, XPackageDetails *details )
++{
++    memset( details, 0, sizeof(*details) );
++    details->packageIdentifier = pkg->id;
++    details->version = pkg->version;
++    details->kind = pkg->kind;
++    details->displayName = pkg->display_name;
++    details->description = pkg->description;
++    details->publisher = pkg->publisher;
++    details->storeId = pkg->store_id;
++    details->titleID = pkg->title_id;
++}
++
++static HRESULT enumerate_packages( XPackageKind kind, XPackageEnumerationScope scope, void *context, XPackageEnumerationCallback *callback )
++{
++    XPackageDetails details;
++    UINT32 i;
++
++    TRACE( "kind %d, scope %d.\n", kind, scope );
++    if (!callback) return E_INVALIDARG;
++    init_packages();
++    for (i = 0; i < package_count; i++)
++    {
++        if (packages[i].kind != kind) continue;
++        if (scope == XPackageEnumerationScope_ThisOnly && kind == XPackageKind_Content) continue;
++        fill_details( &packages[i], &details );
++        if (!callback( context, &details )) break;
++    }
++    return S_OK;
++}
++
++static HRESULT mount_package( const char *id, XPackageMountHandle *mount )
++{
++    const struct favor_package *pkg = find_package( id );
++    struct XPackageMountInstance *m;
++
++    TRACE( "%s -> %s\n", debugstr_a( id ), pkg ? debugstr_a( pkg->path ) : "not installed or not licensed" );
++    if (!mount) return E_INVALIDARG;
++    if (!pkg) return E_GAMEPACKAGE_APP_NOT_PACKAGED;
++    m = (struct XPackageMountInstance *)&pkg->mount;
++    m->path = pkg->path;
++    *mount = m;
++    return S_OK;
++}
++
++struct mount_work
++{
++    char *id;
++    XPackageMountHandle mount;
++};
++
++static HRESULT WINAPI mount_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct mount_work *work = data->context;
++    HRESULT hr;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        hr = mount_package( work->id, &work->mount );
++        x_async_complete( data->async, hr, SUCCEEDED(hr) ? sizeof(XPackageMountHandle) : 0 );
++        return hr;
++    case XAsyncOp_GetResult:
++        memcpy( data->buffer, &work->mount, sizeof(XPackageMountHandle) );
++        work->mount = NULL;
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( work->id );
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
+ static inline struct x_package *impl_from_IXPackageImpl3( IXPackageImpl3 *iface )
+ {
+     return CONTAINING_RECORD( iface, struct x_package, IXPackageImpl3_iface );
+@@ -72,14 +359,20 @@
+ 
+ static HRESULT WINAPI x_package_XPackageGetCurrentProcessPackageIdentifier( IXPackageImpl3 *iface, SIZE_T bufferSize, char *buffer )
+ {
+-    FIXME( "iface %p, bufferSize %Iu, buffer %p stub!\n", iface, bufferSize, buffer );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, bufferSize %Iu, buffer %p.\n", iface, bufferSize, buffer );
++    init_packages();
++    if (!buffer) return E_INVALIDARG;
++    if (!package_count || packages[0].kind != XPackageKind_Game) return E_GAMEPACKAGE_APP_NOT_PACKAGED;
++    if (strlen( packages[0].id ) + 1 > bufferSize) return E_NOT_SUFFICIENT_BUFFER;
++    strcpy( buffer, packages[0].id );
++    return S_OK;
+ }
+ 
+ static BOOLEAN WINAPI x_package_XPackageIsPackagedProcess( IXPackageImpl3 *iface )
+ {
+-    FIXME( "iface %p stub!\n", iface );
+-    return FALSE;
++    TRACE( "iface %p.\n", iface );
++    init_packages();
++    return package_count && packages[0].kind == XPackageKind_Game;
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageCreateInstallationMonitor( IXPackageImpl3 *iface, const char *packageIdentifier, UINT32 selectorCount, XPackageChunkSelector *selectors, UINT32 minimumUpdateIntervalMs, XTaskQueueHandle queue, XPackageInstallationMonitorHandle *installationMonitor )
+@@ -194,27 +487,33 @@
+     return TRUE;
+ }
+ 
+-static HRESULT WINAPI __PADDING_3__( IXPackageImpl3 *iface )
++/* XPackageMount( packageIdentifier, mount ), unnamed in the vtable declaration */
++static HRESULT WINAPI x_package_XPackageMount( IXPackageImpl3 *iface, const char *packageIdentifier, XPackageMountHandle *mount )
+ {
+-    WARN( "iface %p padding function called! It's unknown what this function does.\n", iface );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, packageIdentifier %s, mount %p.\n", iface, debugstr_a( packageIdentifier ), mount );
++    return mount_package( packageIdentifier, mount );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageGetMountPathSize( IXPackageImpl3 *iface, XPackageMountHandle mount, SIZE_T *pathSize )
+ {
+-    FIXME( "iface %p, mount %p, pathSize %p stub!\n", iface, mount, pathSize );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, mount %p, pathSize %p.\n", iface, mount, pathSize );
++    if (!mount || !pathSize) return E_INVALIDARG;
++    *pathSize = strlen( mount->path ) + 1;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageGetMountPath( IXPackageImpl3 *iface, XPackageMountHandle mount, SIZE_T pathSize, char *path )
+ {
+-    FIXME( "iface %p, mount %p, pathSize %Iu, path %p stub!\n", iface, mount, pathSize, path );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, mount %p, pathSize %Iu, path %p.\n", iface, mount, pathSize, path );
++    if (!mount || !path) return E_INVALIDARG;
++    if (strlen( mount->path ) + 1 > pathSize) return E_NOT_SUFFICIENT_BUFFER;
++    strcpy( path, mount->path );
++    return S_OK;
+ }
+ 
+ static void WINAPI x_package_XPackageCloseMountHandle( IXPackageImpl3 *iface, XPackageMountHandle mount )
+ {
+-    FIXME( "iface %p, mount %p stub!\n", iface, mount );
++    TRACE( "iface %p, mount %p.\n", iface, mount );
+ }
+ 
+ static HRESULT WINAPI __PADDING_4__( IXPackageImpl3 *iface )
+@@ -225,14 +524,17 @@
+ 
+ static HRESULT WINAPI x_package_XPackageEnumeratePackages( IXPackageImpl3 *iface, XPackageKind kind, XPackageEnumerationScope scope, void *context, XPackageEnumerationCallback *callback )
+ {
+-    FIXME( "iface %p, kind %d, scope %d, context %p, callback %p stub!\n", iface, kind, scope, context, callback );
+-    return E_NOTIMPL;
++    return enumerate_packages( kind, scope, context, callback );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageRegisterPackageInstalled( IXPackageImpl3 *iface, XTaskQueueHandle queue, void *context, XPackageInstalledCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, queue %p, context %p, callback %p, token %p stub!\n", iface, queue, context, callback, token );
+-    return E_NOTIMPL;
++    static LONG next_token;
++    /* nothing gets installed while the game runs */
++    TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
++    if (!callback || !token) return E_INVALIDARG;
++    token->token = InterlockedIncrement( &next_token );
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageGetWriteStats( IXPackageImpl3 *iface, XPackageWriteStats *writeStats )
+@@ -267,38 +569,53 @@
+ 
+ static HRESULT WINAPI x_package_XPackageEnumeratePackages2( IXPackageImpl3 *iface, XPackageKind kind, XPackageEnumerationScope scope, void *context, XPackageEnumerationCallback *callback )
+ {
+-    FIXME( "iface %p, kind %d, scope %d, context %p, callback %p stub!\n", iface, kind, scope, context, callback );
+-    return E_NOTIMPL;
++    return enumerate_packages( kind, scope, context, callback );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageRegisterPackageInstalled2( IXPackageImpl3 *iface, XTaskQueueHandle queue, void *context, XPackageInstalledCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, queue %p, context %p, callback %p, token %p stub!\n", iface, queue, context, callback, token );
+-    return E_NOTIMPL;
++    static LONG next_token;
++    /* nothing gets installed while the game runs */
++    TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
++    if (!callback || !token) return E_INVALIDARG;
++    token->token = InterlockedIncrement( &next_token );
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageMountWithUiAsync( IXPackageImpl3 *iface, const char *packageIdentifier, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, packageIdentifier %s, async %p stub!\n", iface, debugstr_a( packageIdentifier ), async );
+-    return E_NOTIMPL;
++    struct mount_work *work;
++
++    TRACE( "iface %p, packageIdentifier %s, async %p.\n", iface, debugstr_a( packageIdentifier ), async );
++    if (!packageIdentifier || !async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) )) || !(work->id = strdup( packageIdentifier )))
++    {
++        free( work );
++        return E_OUTOFMEMORY;
++    }
++    return x_async_begin( async, work, (const void *)x_package_XPackageMountWithUiAsync, "XPackageMountWithUiAsync", mount_provider );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageMountWithUiResult( IXPackageImpl3 *iface, XAsyncBlock *async, XPackageMountHandle *mount )
+ {
+-    FIXME( "iface %p, async %p, mount %p stub!\n", iface, async, mount );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p, mount %p.\n", iface, async, mount );
++    if (!mount) return E_INVALIDARG;
++    return x_async_get_result( async, (const void *)x_package_XPackageMountWithUiAsync, sizeof(*mount), mount, NULL );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageEnumeratePackages3( IXPackageImpl3 *iface, XPackageKind kind, XPackageEnumerationScope scope, void *context, XPackageEnumerationCallback *callback )
+ {
+-    FIXME( "iface %p, kind %d, scope %d, context %p, callback %p stub!\n", iface, kind, scope, context, callback );
+-    return E_NOTIMPL;
++    return enumerate_packages( kind, scope, context, callback );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageRegisterPackageInstalled3( IXPackageImpl3 *iface, XTaskQueueHandle queue, void *context, XPackageInstalledCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, queue %p, context %p, callback %p, token %p stub!\n", iface, queue, context, callback, token );
+-    return E_NOTIMPL;
++    static LONG next_token;
++    /* nothing gets installed while the game runs */
++    TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
++    if (!callback || !token) return E_INVALIDARG;
++    token->token = InterlockedIncrement( &next_token );
++    return S_OK;
+ }
+ 
+ static const struct IXPackageImpl3Vtbl x_package_vtbl =
+@@ -327,7 +644,7 @@
+     __PADDING__,
+     __PADDING_2__,
+     x_package_XPackageUnregisterPackageInstalled,
+-    __PADDING_3__,
++    (void *)x_package_XPackageMount,
+     x_package_XPackageGetMountPathSize,
+     x_package_XPackageGetMountPath,
+     x_package_XPackageCloseMountHandle,
+--- a/dlls/xgameruntime/xstore.c
++++ b/dlls/xgameruntime/xstore.c
+@@ -246,6 +246,145 @@
+     }
+ }
+ 
++/* Add-ons reach the game only when licensing.mp.microsoft.com granted them to the account at
++ * launch (xodus-cli), so the ones XPackage knows about are the licensed ones. */
++struct addon_licenses
++{
++    UINT32 count;
++    XStoreAddonLicense items[64];
++};
++
++static HRESULT WINAPI addon_licenses_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct addon_licenses *list = data->context;
++    const char *ids[64];
++    UINT32 i;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        list->count = favor_addon_store_ids( ids, ARRAY_SIZE(ids) );
++        for (i = 0; i < list->count; i++)
++        {
++            lstrcpynA( list->items[i].skuStoreId, ids[i], sizeof(list->items[i].skuStoreId) );
++            list->items[i].isActive = TRUE;
++            TRACE( "add-on license %s\n", debugstr_a( ids[i] ) );
++        }
++        x_async_complete( data->async, S_OK, list->count * sizeof(XStoreAddonLicense) );
++        return S_OK;
++    case XAsyncOp_GetResult:
++        memcpy( data->buffer, list->items, min( data->bufferSize, list->count * sizeof(XStoreAddonLicense) ) );
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( list );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
++struct can_license_work
++{
++    char *id;
++    XStoreCanAcquireLicenseResult result;
++};
++
++static HRESULT WINAPI can_license_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct can_license_work *work = data->context;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        memset( &work->result, 0, sizeof(work->result) );
++        work->result.status = favor_package_licensed( work->id ) ? XStoreCanLicenseStatus_Licensable
++                                                                 : XStoreCanLicenseStatus_NotLicensableToUser;
++        if (work->result.status == XStoreCanLicenseStatus_Licensable) strcpy( work->result.licensableSku, "0010" );
++        TRACE( "%s -> %d\n", debugstr_a( work->id ), work->result.status );
++        x_async_complete( data->async, S_OK, sizeof(work->result) );
++        return S_OK;
++    case XAsyncOp_GetResult:
++        memcpy( data->buffer, &work->result, sizeof(work->result) );
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( work->id );
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
++static HRESULT begin_can_license( const char *id, XAsyncBlock *async, const void *identity, const char *name )
++{
++    struct can_license_work *work;
++
++    if (!id || !async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) )) || !(work->id = strdup( id )))
++    {
++        free( work );
++        return E_OUTOFMEMORY;
++    }
++    return x_async_begin( async, work, identity, name, can_license_provider );
++}
++
++struct store_license
++{
++    BOOLEAN valid;
++};
++
++/* license handles are never freed: games close them more than once */
++static struct store_license valid_license = { TRUE }, invalid_license = { FALSE };
++
++struct acquire_license_work
++{
++    char *id;
++    struct store_license *license;
++};
++
++static HRESULT WINAPI acquire_license_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct acquire_license_work *work = data->context;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        work->license = favor_package_licensed( work->id ) ? &valid_license : &invalid_license;
++        TRACE( "%s -> valid %d\n", debugstr_a( work->id ), work->license->valid );
++        x_async_complete( data->async, S_OK, sizeof(XStoreLicenseHandle) );
++        return S_OK;
++    case XAsyncOp_GetResult:
++        memcpy( data->buffer, &work->license, sizeof(XStoreLicenseHandle) );
++        work->license = NULL;
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( work->id );
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
++static HRESULT begin_acquire_license( const char *id, XAsyncBlock *async, const void *identity, const char *name )
++{
++    struct acquire_license_work *work;
++
++    if (!id || !async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) )) || !(work->id = strdup( id )))
++    {
++        free( work );
++        return E_OUTOFMEMORY;
++    }
++    return x_async_begin( async, work, identity, name, acquire_license_provider );
++}
++
+ struct x_store
+ {
+     IXStoreImpl6 IXStoreImpl6_iface;
+@@ -431,49 +570,53 @@
+ 
+ static HRESULT WINAPI x_store_XStoreAcquireLicenseForPackageAsync( IXStoreImpl6 *iface, const XStoreProductQueryHandle productQueryHandle, const char *packageIdentifier, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, productQueryHandle %p, packageIdentifier %s, async %p stub!\n", iface, productQueryHandle, debugstr_a( packageIdentifier ), async );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, productQueryHandle %p, packageIdentifier %s, async %p.\n", iface, productQueryHandle, debugstr_a( packageIdentifier ), async );
++    return begin_acquire_license( packageIdentifier, async, (const void *)x_store_XStoreAcquireLicenseForPackageAsync, "XStoreAcquireLicenseForPackageAsync" );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreAcquireLicenseForPackageResult( IXStoreImpl6 *iface, XAsyncBlock *async, XStoreLicenseHandle *storeLicenseHandle )
+ {
+-    FIXME( "iface %p, async %p, storeLicenseHandle %p stub!\n", iface, async, storeLicenseHandle );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p, storeLicenseHandle %p.\n", iface, async, storeLicenseHandle );
++    if (!storeLicenseHandle) return E_INVALIDARG;
++    return x_async_get_result( async, (const void *)x_store_XStoreAcquireLicenseForPackageAsync, sizeof(*storeLicenseHandle), storeLicenseHandle, NULL );
+ }
+ 
+ static BOOLEAN WINAPI x_store_XStoreIsLicenseValid( IXStoreImpl6 *iface, const XStoreLicenseHandle storeLicenseHandle )
+ {
+-    FIXME( "iface %p, storeLicenseHandle %p stub!\n", iface, storeLicenseHandle );
+-    return FALSE;
++    const struct store_license *license = storeLicenseHandle;
++    TRACE( "iface %p, storeLicenseHandle %p.\n", iface, storeLicenseHandle );
++    return license && license->valid;
+ }
+ 
+ static void WINAPI x_store_XStoreCloseLicenseHandle( IXStoreImpl6 *iface, XStoreLicenseHandle storeLicenseHandle )
+ {
+-    FIXME( "iface %p, storeLicenseHandle %p stub!\n", iface, storeLicenseHandle );
++    TRACE( "iface %p, storeLicenseHandle %p.\n", iface, storeLicenseHandle );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreCanAcquireLicenseForStoreIdAsync( IXStoreImpl6 *iface, const XStoreContextHandle storeContextHandle, const char *storeProductId, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, storeContextHandle %p, storeProductId %s, async %p stub!\n", iface, storeContextHandle, debugstr_a( storeProductId ), async );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, storeContextHandle %p, storeProductId %s, async %p.\n", iface, storeContextHandle, debugstr_a( storeProductId ), async );
++    return begin_can_license( storeProductId, async, (const void *)x_store_XStoreCanAcquireLicenseForStoreIdAsync, "XStoreCanAcquireLicenseForStoreIdAsync" );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreCanAcquireLicenseForStoreIdResult( IXStoreImpl6 *iface, XAsyncBlock *async, XStoreCanAcquireLicenseResult *storeCanAcquireLicense )
+ {
+-    FIXME( "iface %p, async %p, storeCanAcquireLicense %p stub!\n", iface, async, storeCanAcquireLicense );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p, storeCanAcquireLicense %p.\n", iface, async, storeCanAcquireLicense );
++    if (!storeCanAcquireLicense) return E_INVALIDARG;
++    return x_async_get_result( async, (const void *)x_store_XStoreCanAcquireLicenseForStoreIdAsync, sizeof(*storeCanAcquireLicense), storeCanAcquireLicense, NULL );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreCanAcquireLicenseForPackageAsync( IXStoreImpl6 *iface, const XStoreContextHandle storeContextHandle, const char *packageIdentifier, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, storeContextHandle %p, packageIdentifier %s, async %p stub!\n", iface, storeContextHandle, debugstr_a( packageIdentifier ), async );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, storeContextHandle %p, packageIdentifier %s, async %p.\n", iface, storeContextHandle, debugstr_a( packageIdentifier ), async );
++    return begin_can_license( packageIdentifier, async, (const void *)x_store_XStoreCanAcquireLicenseForPackageAsync, "XStoreCanAcquireLicenseForPackageAsync" );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreCanAcquireLicenseForPackageResult( IXStoreImpl6 *iface, XAsyncBlock *async, XStoreCanAcquireLicenseResult *storeCanAcquireLicense )
+ {
+-    FIXME( "iface %p, async %p, storeCanAcquireLicense %p stub!\n", iface, async, storeCanAcquireLicense );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p, storeCanAcquireLicense %p.\n", iface, async, storeCanAcquireLicense );
++    if (!storeCanAcquireLicense) return E_INVALIDARG;
++    return x_async_get_result( async, (const void *)x_store_XStoreCanAcquireLicenseForPackageAsync, sizeof(*storeCanAcquireLicense), storeCanAcquireLicense, NULL );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreQueryGameLicenseAsync( IXStoreImpl6 *iface, const XStoreContextHandle storeContextHandle, XAsyncBlock *async )
+@@ -495,27 +638,31 @@
+ 
+ static HRESULT WINAPI x_store_XStoreQueryAddOnLicensesAsync( IXStoreImpl6 *iface, const XStoreContextHandle storeContextHandle, XAsyncBlock *async )
+ {
++    struct addon_licenses *list;
++
+     TRACE( "iface %p, storeContextHandle %p, async %p.\n", iface, storeContextHandle, async );
+     if (!storeContextHandle || !async) return E_INVALIDARG;
+-    FIXME( "add-on licenses are not queried yet, reporting none.\n" );
+-    return x_async_begin( async, NULL, (const void *)x_store_XStoreQueryAddOnLicensesAsync, "XStoreQueryAddOnLicensesAsync", empty_result_provider );
++    if (!(list = calloc( 1, sizeof(*list) ))) return E_OUTOFMEMORY;
++    return x_async_begin( async, list, (const void *)x_store_XStoreQueryAddOnLicensesAsync, "XStoreQueryAddOnLicensesAsync", addon_licenses_provider );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreQueryAddOnLicensesResultCount( IXStoreImpl6 *iface, XAsyncBlock *async, UINT32 *count )
+ {
++    SIZE_T size = 0;
+     HRESULT hr;
+ 
+     TRACE( "iface %p, async %p, count %p.\n", iface, async, count );
+     if (!count) return E_INVALIDARG;
+-    if (FAILED(hr = x_async_get_status( async, FALSE ))) return hr;
+-    *count = 0;
+-    return hr;
++    if (FAILED(hr = x_async_get_result_size( async, &size ))) return hr;
++    *count = size / sizeof(XStoreAddonLicense);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreQueryAddOnLicensesResult( IXStoreImpl6 *iface, XAsyncBlock *async, UINT32 count, XStoreAddonLicense *addOnLicenses )
+ {
+     TRACE( "iface %p, async %p, count %u, addOnLicenses %p.\n", iface, async, count, addOnLicenses );
+-    return x_async_get_result( async, (const void *)x_store_XStoreQueryAddOnLicensesAsync, 0, NULL, NULL );
++    if (count && !addOnLicenses) return E_INVALIDARG;
++    return x_async_get_result( async, (const void *)x_store_XStoreQueryAddOnLicensesAsync, count * sizeof(XStoreAddonLicense), addOnLicenses, NULL );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreQueryConsumableBalanceRemainingAsync( IXStoreImpl6 *iface, const XStoreContextHandle storeContextHandle, const char *storeProductId, XAsyncBlock *async )
+@@ -758,14 +905,15 @@
+ 
+ static HRESULT WINAPI x_store_XStoreAcquireLicenseForDurablesAsync( IXStoreImpl6 *iface, const XStoreContextHandle storeContextHandle, const char *storeId, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, storeContextHandle %p, storeId %s, async %p stub!\n", iface, storeContextHandle, debugstr_a( storeId ), async );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, storeContextHandle %p, storeId %s, async %p.\n", iface, storeContextHandle, debugstr_a( storeId ), async );
++    return begin_acquire_license( storeId, async, (const void *)x_store_XStoreAcquireLicenseForDurablesAsync, "XStoreAcquireLicenseForDurablesAsync" );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreAcquireLicenseForDurablesResult( IXStoreImpl6 *iface, XAsyncBlock *async, XStoreLicenseHandle *storeLicenseHandle )
+ {
+-    FIXME( "iface %p, async %p, storeLicenseHandle %p stub!\n", iface, async, storeLicenseHandle );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p, storeLicenseHandle %p.\n", iface, async, storeLicenseHandle );
++    if (!storeLicenseHandle) return E_INVALIDARG;
++    return x_async_get_result( async, (const void *)x_store_XStoreAcquireLicenseForDurablesAsync, sizeof(*storeLicenseHandle), storeLicenseHandle, NULL );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreShowAssociatedProductsUIAsync( IXStoreImpl6 *iface, const XStoreContextHandle storeContextHandle, const char *storeId, XStoreProductKind productKinds, XAsyncBlock *async )
+--- a/dlls/xgameruntime/xuser.c
++++ b/dlls/xgameruntime/xuser.c
+@@ -80,6 +80,10 @@
+     }
+     LeaveCriticalSection( &user_cs );
+ 
++    /* "Who's playing?" before the first sign-in, as Gaming Services asks on Windows: the
++     * player may pick another saved account or add one; xodus-service follows the choice. */
++    favor_choose_account();
++
+     if (FAILED(hr = xodus_request( XODUS_XBL_USER_REQUEST, NULL, &resp ))) return E_GAMEUSER_NO_DEFAULT_USER;
+     xuid = xml_tag( resp, "Xuid" );
+     gamertag = xml_tag( resp, "Gamertag" );
+@@ -117,6 +121,11 @@
+     return hr;
+ }
+ 
++UINT64 x_user_get_xuid( XUserHandle user )
++{
++    return user ? user->xuid : 0;
++}
++
+ static HRESULT WINAPI user_add_provider( XAsyncOp op, const XAsyncProviderData *data )
+ {
+     XUserHandle *result = data->context;

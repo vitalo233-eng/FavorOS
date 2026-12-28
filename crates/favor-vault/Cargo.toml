@@ -1,0 +1,38 @@
+[package]
+name = "favor-vault"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS passwords: sign-ins, one-time codes, SSH keys and notes in one encrypted file"
+
+[lib]
+name = "favor_vault"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-vault"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software", "unstable-winit-030"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+base64 = "0.22"
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
+libc.workspace = true
+ring = "0.17"
+serde = { workspace = true }
+serde_json = "1"
+thiserror.workspace = true
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+zeroize = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+wayland-server = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client", "server"] }

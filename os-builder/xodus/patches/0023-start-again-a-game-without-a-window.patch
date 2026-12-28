@@ -1,0 +1,116 @@
+"Play" for a game whose window is closed.
+
+A game closed during its intro films can run on without a window, and "Play" only looked for that
+window. Now it gets five seconds to finish, is stopped and started again. A game left running by
+its launcher is found too.
+
+diff -u a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+--- a/crates/xodus-service/src/connection/games.rs
++++ b/crates/xodus-service/src/connection/games.rs
+@@ -710,6 +710,18 @@
+     game_processes(dir).is_empty()
+ }
+ 
++/// A game this young may still have no window.
++const STARTING: Duration = Duration::from_secs(45);
++
++/// How long the process has been running.
++fn process_age(pid: u32) -> Option<Duration> {
++    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
++    let uptime: f64 = std::fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
++    let start: f64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
++    // USER_HZ, 100 on every Linux architecture we build for
++    Some(Duration::from_secs_f64((uptime - start / 100.0).max(0.0)))
++}
++
+ /// The folder may be deleted: a game's own folder inside one of the places games live in.
+ fn deletable(dir: &Path, roots: &[PathBuf]) -> bool {
+     roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).any(|r| dir.parent() == Some(r.as_path()))
+@@ -1847,11 +1859,30 @@
+     };
+ 
+     let base = exe.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase();
+-    if let Some((pid, _)) = game_processes(&game_dir).into_iter().find(|(_, n)| !base.is_empty() && *n == base) {
++    let processes = game_processes(&game_dir);
++    if let Some(&(first, _)) = processes.first() {
++        // The program itself, or the one its launcher started and left to run.
++        let own = processes.iter().find(|(_, n)| !base.is_empty() && *n == base).map(|(pid, _)| *pid);
++        let pid = own.unwrap_or(first);
+         tracing::info!("{} already runs (pid {pid})", game.display_name);
+-        let name = base.clone();
+-        let _ = tokio::task::spawn_blocking(move || super::windows::bring_back(&name)).await;
+-        return Ok(GameLaunchResponse { pid, error: 0 });
++        let mut names: Vec<String> = processes.into_iter().map(|(_, n)| n).collect();
++        names.sort_by_key(|n| *n != base);
++        let shown = tokio::task::spawn_blocking(move || super::windows::bring_back(&names)).await.ok().flatten();
++        if shown != Some(false) || process_age(pid).is_none_or(|age| age < STARTING) {
++            return Ok(GameLaunchResponse { pid, error: 0 });
++        }
++        // Its window is closed, but the process went on (a game closed during its intro films):
++        // time to finish by itself, then it makes way for the new start.
++        for _ in 0..25 {
++            if game_processes(&game_dir).is_empty() {
++                break;
++            }
++            tokio::time::sleep(Duration::from_millis(200)).await;
++        }
++        if !stop_game(&game_dir).await {
++            tracing::warn!("{} has no window and does not stop", game.display_name);
++            return Ok(GameLaunchResponse { pid, error: 0 });
++        }
+     }
+ 
+     tracing::info!(
+diff -u a/crates/xodus-service/src/connection/windows.rs b/crates/xodus-service/src/connection/windows.rs
+--- a/crates/xodus-service/src/connection/windows.rs
++++ b/crates/xodus-service/src/connection/windows.rs
+@@ -5,34 +5,30 @@
+ 
+ type Failure = Box<dyn std::error::Error>;
+ 
+-/// Asks the desktop to show the window of a Windows program (file name, e.g. `game.exe`).
+-pub fn bring_back(exe: &str) -> bool {
+-    match find_and_ask(exe) {
+-        Ok(found) => found,
+-        Err(e) => {
+-            tracing::warn!("window of {exe}: {e}");
+-            false
+-        }
+-    }
++/// Asks the desktop to show the window of one of the Windows programs (file names, e.g.
++/// `game.exe`). `None`: the desktop could not be asked.
++pub fn bring_back(programs: &[String]) -> Option<bool> {
++    find_and_ask(programs).map_err(|e| tracing::warn!("window of {programs:?}: {e}")).ok()
+ }
+ 
+-fn find_and_ask(exe: &str) -> Result<bool, Failure> {
++fn find_and_ask(programs: &[String]) -> Result<bool, Failure> {
+     let (conn, screen) = x11rb::connect(None)?;
+     let root = conn.setup().roots[screen].root;
+     let atom = |name: &str| -> Result<u32, Failure> { Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom) };
+     let list = conn.get_property(false, root, atom("_NET_CLIENT_LIST")?, AtomEnum::WINDOW, 0, 4096)?.reply()?;
+-    let windows: Vec<Window> = list.value32().map(|v| v.collect()).unwrap_or_default();
++    let windows: Vec<Window> = list.value32().map(|v| v.collect()).ok_or("no list of windows")?;
++    let mut classes = Vec::new();
+     for window in windows {
+-        let Ok(class) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)?.reply() else { continue };
+-        if !class_is(&class.value, exe) {
+-            continue;
++        if let Ok(class) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)?.reply() {
++            classes.push((window, class.value));
+         }
+-        const NORMAL_STATE: u32 = 1;
+-        let ask = ClientMessageEvent::new(32, window, atom("WM_CHANGE_STATE")?, [NORMAL_STATE, 0, 0, 0, 0]);
+-        conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ask)?.check()?;
+-        return Ok(true);
+     }
+-    Ok(false)
++    let found = programs.iter().find_map(|exe| classes.iter().find(|(_, class)| class_is(class, exe)));
++    let Some((window, _)) = found else { return Ok(false) };
++    const NORMAL_STATE: u32 = 1;
++    let ask = ClientMessageEvent::new(32, *window, atom("WM_CHANGE_STATE")?, [NORMAL_STATE, 0, 0, 0, 0]);
++    conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ask)?.check()?;
++    Ok(true)
+ }
+ 
+ /// Wine puts the program's file name into both strings of WM_CLASS.

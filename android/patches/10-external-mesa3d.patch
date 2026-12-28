@@ -1,0 +1,4194 @@
+# Target AOSP sub-repo: external/mesa3d
+diff --git a/src/compiler/glsl/astc_decoder.glsl b/src/compiler/glsl/astc_decoder.glsl
+index ec00cc5..78e463f 100644
+--- a/src/compiler/glsl/astc_decoder.glsl
++++ b/src/compiler/glsl/astc_decoder.glsl
+@@ -29,7 +29,50 @@ precision highp uimage2D;
+  * SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  */
+ 
+-#ifdef VULKAN
++#if defined(VULKAN) && defined(PAYLOAD_BUFFER)
++
++/* The compressed blocks are read from the buffer they are uploaded from, and the texels are packed
++ * into BC7 (vn_bc7.glsl). An invocation decodes any one texel, wherever its ASTC block is. */
++
++precision highp utextureBuffer;
++
++#extension GL_EXT_samplerless_texture_functions : require
++#extension GL_GOOGLE_include_directive : require
++#include "vn_bc7.glsl"
++
++layout(constant_id = 0) const int BLOCK_WIDTH = 4;
++layout(constant_id = 1) const int BLOCK_HEIGHT = 4;
++
++layout(set = 0, binding = 1, std430) readonly buffer Payload { uint payload_words[]; };
++layout(set = 0, binding = 2) uniform utextureBuffer LUTRemainingBitsToEndpointQuantizer;
++layout(set = 0, binding = 3) uniform utextureBuffer LUTEndpointUnquantize;
++layout(set = 0, binding = 4) uniform utextureBuffer LUTWeightQuantizer;
++layout(set = 0, binding = 5) uniform utextureBuffer LUTWeightUnquantize;
++layout(set = 0, binding = 6) uniform utextureBuffer LUTTritQuintDecode;
++layout(set = 0, binding = 7) uniform utextureBuffer LUTPartitionTable;
++
++const bool DECODE_8BIT = true;
++
++#define BLOCK_SIZE uvec2(BLOCK_WIDTH, BLOCK_HEIGHT)
++#define PIXEL_COORD (wanted_texel % ivec2(BLOCK_SIZE))
++#define main decode_texel
++
++ivec2 wanted_texel;
++uvec4 decoded_texel;
++
++uvec4 load_payload(ivec2 block)
++{
++    uvec2 b = uvec2(block - texel_start / ivec2(BLOCK_SIZE));
++    uint i = first_word + b.y * row_words + b.x * 4u;
++    return uvec4(payload_words[i], payload_words[i + 1u], payload_words[i + 2u], payload_words[i + 3u]);
++}
++
++void store_output(ivec2 coord, uvec4 c)
++{
++    decoded_texel = c & 255u;
++}
++
++#elif defined(VULKAN)
+ 
+ precision highp utextureBuffer;
+ precision highp utexture2DArray;
+@@ -79,6 +122,11 @@ const bool DECODE_8BIT = true;
+ 
+ #endif /* VULKAN */
+ 
++#ifndef PAYLOAD_BUFFER
++#define BLOCK_SIZE gl_WorkGroupSize.xy
++#define PIXEL_COORD ivec2(gl_LocalInvocationID.xy)
++#endif
++
+ const int MODE_LDR = 0;
+ const int MODE_HDR = 1;
+ const int MODE_HDR_LDR_ALPHA = 2;
+@@ -154,15 +202,19 @@ void swap(inout int a, inout int b)
+ 
+ ivec4 build_coord()
+ {
++#ifdef PAYLOAD_BUFFER
++    return ivec4(wanted_texel, wanted_texel / ivec2(BLOCK_SIZE));
++#else
+     ivec2 payload_coord = ivec2(gl_WorkGroupID.xy) * 2;
+     payload_coord.x += int(gl_LocalInvocationID.z) & 1;
+     payload_coord.y += (int(gl_LocalInvocationID.z) >> 1) & 1;
+ #ifdef VULKAN
+     payload_coord += texel_blk_start;
+ #endif /* VULKAN */
+-    ivec2 coord = payload_coord * ivec2(gl_WorkGroupSize.xy);
++    ivec2 coord = payload_coord * ivec2(BLOCK_SIZE);
+     coord += ivec2(gl_LocalInvocationID.xy);
+     return ivec4(coord, payload_coord);
++#endif
+ }
+ 
+ ivec4 interpolate_endpoint(ivec4 ep0, ivec4 ep1, ivec4 weight, int decode_mode)
+@@ -425,7 +477,7 @@ BlockMode decode_block_mode(uvec4 payload)
+         config_bits += CONFIG_BITS_CCS;
+ 
+     // This is not allowed.
+-    if (any(greaterThan(mode.weight_grid_size, ivec2(gl_WorkGroupSize.xy))))
++    if (any(greaterThan(mode.weight_grid_size, ivec2(BLOCK_SIZE))))
+         decode_error = true;
+     if (mode.dual_plane && mode.num_partitions > 3)
+         decode_error = true;
+@@ -539,7 +591,7 @@ int decode_integer_sequence(uvec4 payload, int start_bit, int index, ivec3 quant
+ 
+ ivec2 normalize_coord(ivec2 pixel_coord)
+ {
+-    ivec2 D = ivec2((vec2((1024 + ivec2(gl_WorkGroupSize.xy >> 1u))) + 0.5) / vec2(gl_WorkGroupSize.xy - 1u));
++    ivec2 D = ivec2((vec2((1024 + ivec2(BLOCK_SIZE >> 1u))) + 0.5) / vec2(BLOCK_SIZE - 1u));
+     ivec2 c = D * pixel_coord;
+     return c;
+ }
+@@ -1154,7 +1206,9 @@ void decode_endpoint(out ivec4 ep0, out ivec4 ep1, out int decode_mode,
+ 
+ void emit_decode_error(ivec2 coord)
+ {
+-#ifdef VULKAN
++#if defined(PAYLOAD_BUFFER)
++    store_output(coord, error_color);
++#elif defined(VULKAN)
+     if (is_3Dimage)
+         imageStore(OutputImage3D, ivec3(coord, gl_WorkGroupID.z), error_color);
+     else
+@@ -1262,10 +1316,12 @@ void main()
+         return;
+ #endif /* VULKAN */
+ 
+-    ivec2 pixel_coord = ivec2(gl_LocalInvocationID.xy);
+-    int linear_pixel = int(gl_WorkGroupSize.x) * pixel_coord.y + pixel_coord.x;
++    ivec2 pixel_coord = PIXEL_COORD;
++    int linear_pixel = int(BLOCK_SIZE.x) * pixel_coord.y + pixel_coord.x;
+     uvec4 payload;
+-#ifdef VULKAN
++#if defined(PAYLOAD_BUFFER)
++    payload = load_payload(coord.zw);
++#elif defined(VULKAN)
+     if (is_3Dimage)
+         payload = texelFetch(PayloadInput3D, ivec3(coord.zw, gl_WorkGroupID.z), 0);
+     else
+@@ -1292,10 +1348,10 @@ void main()
+         int partition_index = 0;
+         if (block_mode.num_partitions > 1)
+         {
+-            int lut_x = pixel_coord.x + int(gl_WorkGroupSize.x) * (block_mode.seed & 31);
+-            int lut_y = pixel_coord.y + int(gl_WorkGroupSize.y) * (block_mode.seed >> 5);
++            int lut_x = pixel_coord.x + int(BLOCK_SIZE.x) * (block_mode.seed & 31);
++            int lut_y = pixel_coord.y + int(BLOCK_SIZE.y) * (block_mode.seed >> 5);
+ #ifdef VULKAN
+-            int lut_width = int(gl_WorkGroupSize.x) * 32;
++            int lut_width = int(BLOCK_SIZE.x) * 32;
+             partition_index = int(texelFetch(LUTPartitionTable, lut_y * lut_width + lut_x).x);
+ #else /* VULKAN */
+             partition_index = int(texelFetch(LUTPartitionTable, ivec2(lut_x, lut_y), 0).x);
+@@ -1354,7 +1410,9 @@ void main()
+ 
+     if (DECODE_8BIT)
+     {
+-#ifdef VULKAN
++#if defined(PAYLOAD_BUFFER)
++        store_output(coord.xy, uvec4(final_color >> 8));
++#elif defined(VULKAN)
+         if (is_3Dimage)
+             imageStore(OutputImage3D, ivec3(coord.xy, gl_WorkGroupID.z), uvec4(final_color >> 8));
+         else
+@@ -1370,7 +1428,9 @@ void main()
+             encoded = uvec4(final_color);
+         else
+             encoded = decode_fp16(final_color, decode_mode);
+-#ifdef VULKAN
++#if defined(PAYLOAD_BUFFER)
++        store_output(coord.xy, encoded);
++#elif defined(VULKAN)
+         if (is_3Dimage)
+             imageStore(OutputImage3D, ivec3(coord.xy, gl_WorkGroupID.z), encoded);
+         else
+@@ -1380,3 +1440,19 @@ void main()
+ #endif /* VULKAN */
+     }
+ }
++
++#ifdef PAYLOAD_BUFFER
++#undef main
++
++uvec4 load_texel(ivec2 coord)
++{
++    wanted_texel = coord;
++    decode_texel();
++    return decoded_texel;
++}
++
++void main()
++{
++    bc7_main();
++}
++#endif
+diff --git a/src/gallium/frontends/lavapipe/lvp_image.c b/src/gallium/frontends/lavapipe/lvp_image.c
+index 0f2490b..5f9809d 100644
+--- a/src/gallium/frontends/lavapipe/lvp_image.c
++++ b/src/gallium/frontends/lavapipe/lvp_image.c
+@@ -64,7 +64,10 @@ lvp_image_init(struct lvp_device *device, struct lvp_image *image,
+    /* This section is removed by the optimizer for non-ANDROID builds */
+    VkImageDrmFormatModifierExplicitCreateInfoEXT eci;
+    VkSubresourceLayout a_plane_layouts[LVP_MAX_PLANE_COUNT];
+-   if (vk_image_is_android_native_buffer(&image->vk)) {
++   /* Aliased images come here too, once they are bound and the buffer is known. */
++   if (vk_image_is_android_native_buffer(&image->vk) ||
++       (vk_image_is_android_native_buffer_alias(&image->vk) &&
++        vk_find_struct_const(pCreateInfo->pNext, NATIVE_BUFFER_ANDROID))) {
+       VkResult result = vk_android_get_anb_layout(
+          pCreateInfo, &eci, a_plane_layouts, LVP_MAX_PLANE_COUNT);
+       if (result != VK_SUCCESS)
+diff --git a/src/virtio/vtest/vtest_protocol.h b/src/virtio/vtest/vtest_protocol.h
+index 1bd515c..4f0c834 100644
+--- a/src/virtio/vtest/vtest_protocol.h
++++ b/src/virtio/vtest/vtest_protocol.h
+@@ -93,6 +93,11 @@
+ #define VCMD_DRM_SYNC_QUERY 36
+ #define VCMD_DRM_SYNC_TRANSFER 37
+ #define VCMD_RESOURCE_EXPORT_FD 38
++/* FavorOS: a buffer of the client's own (a memfd) becomes a resource; the fd follows as SCM_RIGHTS */
++#define VCMD_RESOURCE_IMPORT_MEMFD 39
++#define VCMD_RES_IMPORT_MEMFD_SIZE 2
++#define VCMD_RES_IMPORT_MEMFD_SIZE_LO 0
++#define VCMD_RES_IMPORT_MEMFD_SIZE_HI 1
+ 
+ #define VCMD_RES_CREATE_SIZE 10
+ #define VCMD_RES_CREATE_RES_HANDLE 0 /* must be 0 since protocol version 3 */
+diff --git a/src/virtio/vulkan/meson.build b/src/virtio/vulkan/meson.build
+index ff48d24..5f8a208 100644
+--- a/src/virtio/vulkan/meson.build
++++ b/src/virtio/vulkan/meson.build
+@@ -90,8 +90,30 @@ libvn_files = files(
+   'vn_renderer_internal.c',
+   'vn_renderer_util.c',
+   'vn_sync.c',
++  'vn_texcompress.c',
+ )
+ 
++# decoders of textures for cards that cannot read them, see vn_texcompress.h
++vn_spv = []
++foreach s : [
++  ['vn_astc_spv.h', astc_decoder_glsl_file, ['-DPAYLOAD_BUFFER']],
++  ['vn_etc2_spv.h', files('vn_etc2_decoder.glsl'), ['-DTO_BC7']],
++  ['vn_eac_spv.h', files('vn_etc2_decoder.glsl'), []],
++  ['vn_bc7_copy_spv.h', files('vn_bc7_copy.glsl'), []],
++]
++  vn_spv += custom_target(
++    s[0],
++    input : s[1],
++    output : s[0],
++    depend_files : files('vn_bc7.glsl'),
++    command : [
++      prog_glslang, '-V', '-S', 'comp', '-x', s[2],
++      '-I' + meson.current_source_dir(), '-o', '@OUTPUT@', '@INPUT@',
++      glslang_quiet,
++    ],
++  )
++endforeach
++
+ vn_incs = [
+   inc_include,
+   inc_src,
+@@ -158,7 +180,7 @@ endif
+ 
+ libvulkan_virtio = shared_library(
+   'vulkan_virtio',
+-  [libvn_files, vn_entrypoints, vn_drirc, sha1_h],
++  [libvn_files, vn_spv, vn_entrypoints, vn_drirc, sha1_h],
+   include_directories : vn_incs,
+   link_with : vn_libs,
+   dependencies : vn_deps,
+diff --git a/src/virtio/vulkan/vn_android.c b/src/virtio/vulkan/vn_android.c
+index eaa82bc..3761e33 100644
+--- a/src/virtio/vulkan/vn_android.c
++++ b/src/virtio/vulkan/vn_android.c
+@@ -20,6 +20,12 @@
+ #include "vn_device.h"
+ #include "vn_device_memory.h"
+ #include "vn_image.h"
++#include "vn_physical_device.h"
++#include "vn_sync.h"
++
++#include "util/simple_mtx.h"
++#include "vk_common_entrypoints.h"
++#include "vk_queue.h"
+ 
+ #define VN_MAX_PLANES 4
+ 
+@@ -44,7 +50,7 @@ vn_android_gralloc_get_dma_buf_fd(const native_handle_t *handle)
+       return -1;
+    }
+ 
+-   return handle->data[0];
++   return vk_android_import_fd(handle);
+ }
+ 
+ static VkResult
+@@ -81,8 +87,8 @@ vn_android_image_from_anb_internal(struct vn_device *dev,
+    return vn_image_create(dev, create_info, alloc, out_img);
+ }
+ 
+-VkResult
+-vn_android_image_from_anb(struct vn_device *dev,
++static VkResult
++vn_android_image_from_anb_direct(struct vn_device *dev,
+                           const VkImageCreateInfo *create_info,
+                           const VkAllocationCallbacks *alloc,
+                           struct vn_image **out_img)
+@@ -108,6 +114,429 @@ vn_android_image_from_anb(struct vn_device *dev,
+    return VK_SUCCESS;
+ }
+ 
++/* FavorOS: a window buffer of a program whose card is reached through the renderer on the host.
++ *
++ * The buffer is ordinary shared memory. Drawing right into it would send every pixel over the bus,
++ * and NVIDIA cannot draw into such an image in all cases. The program draws into an image in the
++ * card's own memory instead; the finished frame is copied to the buffer once, when it is presented.
++ * All images bound to one buffer share one frame.
++ */
++struct vn_android_frame {
++   struct list_head head;
++   struct vn_device *dev;
++   buffer_handle_t handle;
++   uint32_t refs;
++
++   VkDeviceMemory memory;
++   VkImage linear;
++   /* the copy under way signals both */
++   VkFence fence;
++   VkSemaphore ready;
++   bool pending;
++
++   /* the copy, recorded once for a queue family and an image */
++   VkCommandPool pool;
++   uint32_t family;
++   VkCommandBuffer cmd;
++   VkImage cmd_image;
++};
++
++static struct list_head vn_android_frames = { &vn_android_frames,
++                                              &vn_android_frames };
++static simple_mtx_t vn_android_frames_mutex = SIMPLE_MTX_INITIALIZER;
++
++bool
++vn_android_uses_frames(void)
++{
++   return getenv("VTEST_SOCKET_NAME") != NULL;
++}
++
++static VkResult
++vn_android_frame_wait(struct vn_device *dev, struct vn_android_frame *frame)
++{
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++
++   if (!frame->pending)
++      return VK_SUCCESS;
++
++   VkResult result =
++      vk->WaitForFences(device, 1, &frame->fence, VK_TRUE, UINT64_MAX);
++   if (result != VK_SUCCESS)
++      return result;
++   frame->pending = false;
++   return vk->ResetFences(device, 1, &frame->fence);
++}
++
++static void
++vn_android_frame_free(struct vn_device *dev, struct vn_android_frame *frame)
++{
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++
++   vn_android_frame_wait(dev, frame);
++   if (frame->pool)
++      vk->DestroyCommandPool(device, frame->pool, NULL);
++   if (frame->ready)
++      vk->DestroySemaphore(device, frame->ready, NULL);
++   if (frame->fence)
++      vk->DestroyFence(device, frame->fence, NULL);
++   if (frame->linear)
++      vk->DestroyImage(device, frame->linear, NULL);
++   if (frame->memory)
++      vk->FreeMemory(device, frame->memory, NULL);
++   vk_free(&dev->base.vk.alloc, frame);
++}
++
++void
++vn_android_frame_unref(struct vn_device *dev, struct vn_android_frame *frame)
++{
++   if (!frame)
++      return;
++
++   simple_mtx_lock(&vn_android_frames_mutex);
++   const bool last = --frame->refs == 0;
++   if (last)
++      list_del(&frame->head);
++   simple_mtx_unlock(&vn_android_frames_mutex);
++
++   if (last)
++      vn_android_frame_free(dev, frame);
++}
++
++static VkResult
++vn_android_frame_create(struct vn_device *dev,
++                        const struct vn_image *img,
++                        const VkNativeBufferANDROID *anb_info,
++                        struct vn_android_frame **out_frame)
++{
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++
++   struct vn_android_frame *frame =
++      vk_zalloc(&dev->base.vk.alloc, sizeof(*frame), VN_DEFAULT_ALIGN,
++                VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
++   if (!frame)
++      return VK_ERROR_OUT_OF_HOST_MEMORY;
++   frame->dev = dev;
++   frame->handle = anb_info->handle;
++   frame->refs = 1;
++
++   VkNativeBufferANDROID local_anb = *anb_info;
++   local_anb.pNext = NULL;
++   const VkImageCreateInfo linear_info = {
++      .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
++      .pNext = &local_anb,
++      .imageType = VK_IMAGE_TYPE_2D,
++      .format = img->base.vk.format,
++      .extent = img->base.vk.extent,
++      .mipLevels = 1,
++      .arrayLayers = 1,
++      .samples = VK_SAMPLE_COUNT_1_BIT,
++      .tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
++      .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
++      .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
++      .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
++   };
++   struct vn_image *linear;
++   VkResult result = vn_android_image_from_anb_direct(
++      dev, &linear_info, &dev->base.vk.alloc, &linear);
++   if (result != VK_SUCCESS)
++      goto fail;
++   frame->linear = vn_image_to_handle(linear);
++
++   const VkMemoryRequirements *reqs =
++      &img->requirements[0].memory.memoryRequirements;
++   const VkPhysicalDeviceMemoryProperties *props =
++      &dev->physical_device->memory_properties;
++   uint32_t type = UINT32_MAX;
++   for (uint32_t i = 0; i < props->memoryTypeCount; i++) {
++      if (!(reqs->memoryTypeBits & BITFIELD_BIT(i)))
++         continue;
++      if (type == UINT32_MAX)
++         type = i;
++      if (props->memoryTypes[i].propertyFlags &
++          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
++         type = i;
++         break;
++      }
++   }
++   const VkMemoryAllocateInfo alloc_info = {
++      .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
++      .allocationSize = reqs->size,
++      .memoryTypeIndex = type,
++   };
++   result = vk->AllocateMemory(device, &alloc_info, NULL, &frame->memory);
++   if (result != VK_SUCCESS)
++      goto fail;
++
++   const VkFenceCreateInfo fence_info = {
++      .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
++   };
++   result = vk->CreateFence(device, &fence_info, NULL, &frame->fence);
++   if (result != VK_SUCCESS)
++      goto fail;
++
++   result = vn_create_present_semaphore(dev, &frame->ready);
++   if (result != VK_SUCCESS)
++      goto fail;
++
++   *out_frame = frame;
++   return VK_SUCCESS;
++
++fail:
++   vn_android_frame_free(dev, frame);
++   return result;
++}
++
++/* img is initialized, and gets the frame of the buffer */
++static VkResult
++vn_android_image_attach_frame(struct vn_device *dev,
++                              struct vn_image *img,
++                              const VkNativeBufferANDROID *anb_info)
++{
++   VkResult result = VK_SUCCESS;
++   struct vn_android_frame *frame = NULL;
++
++   simple_mtx_lock(&vn_android_frames_mutex);
++   list_for_each_entry(struct vn_android_frame, f, &vn_android_frames, head) {
++      if (f->dev == dev && f->handle == anb_info->handle) {
++         frame = f;
++         frame->refs++;
++         break;
++      }
++   }
++   if (!frame) {
++      result = vn_android_frame_create(dev, img, anb_info, &frame);
++      if (result == VK_SUCCESS)
++         list_add(&frame->head, &vn_android_frames);
++   }
++   simple_mtx_unlock(&vn_android_frames_mutex);
++
++   if (result == VK_SUCCESS) {
++      img->wsi.frame = frame;
++      img->wsi.is_prime_blit_src = true;
++   }
++   return result;
++}
++
++static VkResult
++vn_android_frame_record(struct vn_device *dev,
++                        struct vn_android_frame *frame,
++                        const struct vn_image *img,
++                        uint32_t family)
++{
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++   VkImage image = vn_image_to_handle((struct vn_image *)img);
++   VkResult result;
++
++   if (frame->cmd && frame->cmd_image == image && frame->family == family)
++      return VK_SUCCESS;
++
++   if (frame->pool) {
++      vk->DestroyCommandPool(device, frame->pool, NULL);
++      frame->pool = VK_NULL_HANDLE;
++      frame->cmd = VK_NULL_HANDLE;
++   }
++
++   const VkCommandPoolCreateInfo pool_info = {
++      .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
++      .queueFamilyIndex = family,
++   };
++   result = vk->CreateCommandPool(device, &pool_info, NULL, &frame->pool);
++   if (result != VK_SUCCESS)
++      return result;
++
++   const VkCommandBufferAllocateInfo cmd_info = {
++      .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
++      .commandPool = frame->pool,
++      .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
++      .commandBufferCount = 1,
++   };
++   VkCommandBuffer cmd;
++   result = vk->AllocateCommandBuffers(device, &cmd_info, &cmd);
++   if (result != VK_SUCCESS)
++      return result;
++
++   const VkCommandBufferBeginInfo begin_info = {
++      .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
++   };
++   result = vk->BeginCommandBuffer(cmd, &begin_info);
++   if (result != VK_SUCCESS)
++      return result;
++
++   const VkImageSubresourceRange range = {
++      .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
++      .levelCount = 1,
++      .layerCount = 1,
++   };
++   const VkImageMemoryBarrier before[] = {
++      {
++         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
++         .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
++         .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
++         .oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
++         .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .image = image,
++         .subresourceRange = range,
++      },
++      {
++         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
++         .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++         .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
++         .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .image = frame->linear,
++         .subresourceRange = range,
++      },
++   };
++   vk->CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
++                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL,
++                          ARRAY_SIZE(before), before);
++
++   const VkImageCopy region = {
++      .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++      .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
++      .extent = img->base.vk.extent,
++   };
++   vk->CmdCopyImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++                    frame->linear, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
++                    &region);
++
++   const VkImageMemoryBarrier after[] = {
++      {
++         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
++         .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
++         .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++         .newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
++         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .image = image,
++         .subresourceRange = range,
++      },
++      {
++         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
++         .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++         .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
++         .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++         .newLayout = VK_IMAGE_LAYOUT_GENERAL,
++         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .image = frame->linear,
++         .subresourceRange = range,
++      },
++   };
++   vk->CmdPipelineBarrier(
++      cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
++      VK_PIPELINE_STAGE_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT, 0, 0,
++      NULL, 0, NULL, ARRAY_SIZE(after), after);
++
++   result = vk->EndCommandBuffer(cmd);
++   if (result != VK_SUCCESS)
++      return result;
++
++   frame->cmd = cmd;
++   frame->cmd_image = image;
++   frame->family = family;
++   return VK_SUCCESS;
++}
++
++VKAPI_ATTR VkResult VKAPI_CALL
++vn_QueueSignalReleaseImageANDROID(VkQueue _queue,
++                                  uint32_t waitSemaphoreCount,
++                                  const VkSemaphore *pWaitSemaphores,
++                                  VkImage image,
++                                  int *pNativeFenceFd)
++{
++   VK_FROM_HANDLE(vk_queue, queue, _queue);
++   struct vn_device *dev = vn_device_from_vk(queue->base.device);
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++   struct vn_image *img = vn_image_from_handle(image);
++
++   if (!img || !img->wsi.frame)
++      return vk_common_QueueSignalReleaseImageANDROID(
++         _queue, waitSemaphoreCount, pWaitSemaphores, image, pNativeFenceFd);
++
++   struct vn_android_frame *frame = img->wsi.frame;
++   VkResult result = vn_android_frame_wait(dev, frame);
++   if (result == VK_SUCCESS) {
++      result =
++         vn_android_frame_record(dev, frame, img, queue->queue_family_index);
++   }
++   if (result != VK_SUCCESS)
++      return vn_error(dev->instance, result);
++
++   STACK_ARRAY(VkPipelineStageFlags, stages, waitSemaphoreCount);
++   for (uint32_t i = 0; i < waitSemaphoreCount; i++)
++      stages[i] = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++   const VkSubmitInfo submit_info = {
++      .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
++      .waitSemaphoreCount = waitSemaphoreCount,
++      .pWaitSemaphores = pWaitSemaphores,
++      .pWaitDstStageMask = stages,
++      .commandBufferCount = 1,
++      .pCommandBuffers = &frame->cmd,
++      .signalSemaphoreCount = 1,
++      .pSignalSemaphores = &frame->ready,
++   };
++   result = vk->QueueSubmit(_queue, 1, &submit_info, frame->fence);
++   STACK_ARRAY_FINISH(stages);
++   if (result != VK_SUCCESS)
++      return vn_error(dev->instance, result);
++
++   frame->pending = true;
++
++   /* the program goes on, whoever shows the frame waits for it */
++   *pNativeFenceFd = vn_export_present_semaphore(dev, _queue, frame->ready);
++   return *pNativeFenceFd >= 0 ? VK_SUCCESS : vn_android_frame_wait(dev, frame);
++}
++
++VkResult
++vn_android_image_from_anb(struct vn_device *dev,
++                          const VkImageCreateInfo *create_info,
++                          const VkAllocationCallbacks *alloc,
++                          struct vn_image **out_img)
++{
++   if (!vn_android_uses_frames())
++      return vn_android_image_from_anb_direct(dev, create_info, alloc,
++                                              out_img);
++
++   /* the encoder strips the Android specific pNext structs */
++   VkImageCreateInfo local_create = *create_info;
++   local_create.tiling = VK_IMAGE_TILING_OPTIMAL;
++
++   struct vn_image *img;
++   VkResult result = vn_image_create(dev, &local_create, alloc, &img);
++   if (result != VK_SUCCESS)
++      return result;
++
++   result = vn_android_image_attach_frame(
++      dev, img,
++      vk_find_struct_const(create_info->pNext, NATIVE_BUFFER_ANDROID));
++   if (result == VK_SUCCESS) {
++      const VkBindImageMemoryInfo bind_info = {
++         .sType = VK_STRUCTURE_TYPE_BIND_IMAGE_MEMORY_INFO,
++         .image = vn_image_to_handle(img),
++         .memory = img->wsi.frame->memory,
++      };
++      result = dev->base.vk.dispatch_table.BindImageMemory2(
++         vn_device_to_handle(dev), 1, &bind_info);
++   }
++   if (result != VK_SUCCESS) {
++      vn_DestroyImage(vn_device_to_handle(dev), vn_image_to_handle(img),
++                      alloc);
++      return result;
++   }
++
++   *out_img = img;
++   return VK_SUCCESS;
++}
++
+ VkDeviceMemory
+ vn_android_get_wsi_memory(struct vn_device *dev,
+                           const VkBindImageMemoryInfo *bind_info)
+@@ -120,6 +549,14 @@ vn_android_get_wsi_memory(struct vn_device *dev,
+       vk_find_struct_const(bind_info->pNext, NATIVE_BUFFER_ANDROID);
+    assert(anb_info && anb_info->handle);
+ 
++   if (vn_android_uses_frames()) {
++      create_info->tiling = img->base.vk.tiling = VK_IMAGE_TILING_OPTIMAL;
++      if (vn_image_init_deferred(dev, create_info, img) != VK_SUCCESS ||
++          vn_android_image_attach_frame(dev, img, anb_info) != VK_SUCCESS)
++         return VK_NULL_HANDLE;
++      return img->wsi.frame->memory;
++   }
++
+    /* Inject ANB into the deferred pNext chain to leverage the existing common
+     * Android helper vk_android_get_anb_layout, which could be refactored to
+     * take ANB directly instead.
+diff --git a/src/virtio/vulkan/vn_android.h b/src/virtio/vulkan/vn_android.h
+index d4e2176..37316d3 100644
+--- a/src/virtio/vulkan/vn_android.h
++++ b/src/virtio/vulkan/vn_android.h
+@@ -19,8 +19,14 @@
+ 
+ #include "vk_android.h"
+ 
++struct vn_android_frame;
++
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+ 
++/* whether the programs draw through the FavorOS renderer of another card */
++bool
++vn_android_uses_frames(void);
++
+ VkResult
+ vn_android_image_from_anb(struct vn_device *dev,
+                           const VkImageCreateInfo *image_info,
+@@ -36,8 +42,23 @@ vn_android_device_import_ahb(struct vn_device *dev,
+                              struct vn_device_memory *mem,
+                              const struct VkMemoryAllocateInfo *alloc_info);
+ 
++void
++vn_android_frame_unref(struct vn_device *dev, struct vn_android_frame *frame);
++
+ #else /* VK_USE_PLATFORM_ANDROID_KHR */
+ 
++static inline bool
++vn_android_uses_frames(void)
++{
++   return false;
++}
++
++static inline void
++vn_android_frame_unref(UNUSED struct vn_device *dev,
++                       UNUSED struct vn_android_frame *frame)
++{
++}
++
+ static inline VkResult
+ vn_android_image_from_anb(UNUSED struct vn_device *dev,
+                           UNUSED const VkImageCreateInfo *image_info,
+diff --git a/src/virtio/vulkan/vn_bc7.glsl b/src/virtio/vulkan/vn_bc7.glsl
+new file mode 100644
+index 0000000..040df69
+--- /dev/null
++++ b/src/virtio/vulkan/vn_bc7.glsl
+@@ -0,0 +1,498 @@
++/*
++ * Copyright 2026 FavorOS
++ * SPDX-License-Identifier: MIT
++ *
++ * Packs the decoded texels of a texture into BC7, four times smaller than plain pixels and read by
++ * every desktop card. The including shader defines
++ *
++ *    uvec4 load_texel(ivec2 coord)
++ *
++ * and calls bc7_main(). One workgroup makes one block: its 16 invocations load a texel each, then try
++ * different kinds of blocks, and the closest one is stored. All run the same steps with different
++ * numbers: a card runs them side by side only then.
++ */
++
++layout(local_size_x = 4, local_size_y = 4) in;
++
++layout(set = 0, binding = 0, rgba32ui) writeonly uniform highp uimage2DArray out_blocks;
++/* the texture itself, for the texels of a block that this copy does not touch */
++layout(set = 0, binding = 8) uniform highp texture2DArray old_texels;
++
++layout(push_constant, std430) uniform pc {
++   ivec2 texel_start;
++   ivec2 texel_end;
++   ivec2 level_size;
++   ivec2 src_start;
++   uint first_word;
++   uint row_words;
++   int layer;
++   int src_layer;
++   int format;
++};
++
++uvec4 load_texel(ivec2 coord);
++
++shared vec4 colors[16];
++shared float part_error[16];
++shared int part_id[16];
++shared float kind_error[16];
++
++/* for each texel of the 64 ways to split a block in two: the half it belongs to */
++const uint partitions[64] = uint[](
++   0xccccu, 0x8888u, 0xeeeeu, 0xecc8u, 0xc880u, 0xfeecu, 0xfec8u, 0xec80u,
++   0xc800u, 0xffecu, 0xfe80u, 0xe800u, 0xffe8u, 0xff00u, 0xfff0u, 0xf000u,
++   0xf710u, 0x008eu, 0x7100u, 0x08ceu, 0x008cu, 0x7310u, 0x3100u, 0x8cceu,
++   0x088cu, 0x3110u, 0x6666u, 0x366cu, 0x17e8u, 0x0ff0u, 0x718eu, 0x399cu,
++   0xaaaau, 0xf0f0u, 0x5a5au, 0x33ccu, 0x3c3cu, 0x55aau, 0x9696u, 0xa55au,
++   0x73ceu, 0x13c8u, 0x324cu, 0x3bdcu, 0x6996u, 0xc33cu, 0x9966u, 0x0660u,
++   0x0272u, 0x04e4u, 0x4e40u, 0x2720u, 0xc936u, 0x936cu, 0x39c6u, 0x639cu,
++   0x9336u, 0x9cc6u, 0x817eu, 0xe718u, 0xccf0u, 0x0fccu, 0x7744u, 0xee22u);
++
++/* the texel of the second half whose index is stored without its highest bit */
++const int anchors[64] = int[](
++   15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
++   15, 2, 8, 2, 2, 8, 8, 15, 2, 8, 2, 2, 8, 8, 2, 2,
++   15, 15, 6, 8, 2, 8, 15, 15, 2, 8, 2, 2, 2, 15, 15, 6,
++   6, 2, 6, 8, 15, 15, 2, 2, 15, 15, 15, 15, 15, 2, 2, 15);
++
++const int ROUNDS = 2;
++
++const int P_NONE = 0;
++const int P_SHARED = 1; /* one lowest bit for both ends */
++const int P_EACH = 2;
++const int P_ONES = 3; /* as P_EACH, both set: 255 stays 255 */
++
++/* what a kind of block stores for a part of its texels or channels */
++struct Part {
++   uint mask;
++   vec4 channels;
++   int index_bits;
++};
++
++struct Ends {
++   vec4 e0;
++   vec4 e1;
++   vec2 p;
++   uvec2 indices; /* 4 bits each */
++   float error;
++};
++
++int rotation;
++uvec4 block;
++int block_pos;
++
++/* the channel with its own indices goes to alpha */
++vec4 color(int i)
++{
++   vec4 c = colors[i];
++   return rotation == 0 ? c : rotation == 1 ? c.agbr : rotation == 2 ? c.rabg : c.rgab;
++}
++
++bool has(uint mask, int i)
++{
++   return ((mask >> i) & 1u) != 0u;
++}
++
++/* c: whole numbers of so many bits. The 8 bits the card makes of them. */
++vec4 widen(vec4 c, vec4 bits)
++{
++   return c * exp2(8.0 - bits) + floor(c * exp2(8.0 - 2.0 * bits));
++}
++
++/* A colour as stored, without the shared lowest bit p when there is one. */
++vec4 quantize(vec4 c, vec4 bits, bool has_p, float p)
++{
++   vec4 top = exp2(bits) - 1.0;
++   if (has_p)
++      return clamp(floor((c * (2.0 * top + 1.0) / 255.0 - p) * 0.5 + 0.5), vec4(0.0), top);
++   return clamp(floor(c * top / 255.0 + 0.5), vec4(0.0), top);
++}
++
++vec4 restore(vec4 c, vec4 bits, bool has_p, float p)
++{
++   return has_p ? widen(c * 2.0 + p, bits + 1.0) : widen(c, bits);
++}
++
++float loss(vec4 c, vec4 channels, vec4 bits, float p)
++{
++   vec4 d = (restore(quantize(c, bits, true, p), bits, true, p) - c) * channels;
++   return dot(d, d);
++}
++
++/* The direction in which texels with these moments differ most, and in left what is off the line. */
++vec4 main_axis(vec4 diagonal, vec3 off_r, vec3 off_g_b, out float left)
++{
++   mat4 m = mat4(diagonal.r, off_r.x, off_r.y, off_r.z,
++                 off_r.x, diagonal.g, off_g_b.x, off_g_b.y,
++                 off_r.y, off_g_b.x, diagonal.b, off_g_b.z,
++                 off_r.z, off_g_b.y, off_g_b.z, diagonal.a);
++   /* start from the column of the channel that differs most */
++   vec4 axis = m[0];
++   float top = diagonal.r;
++   if (diagonal.g > top) {
++      top = diagonal.g;
++      axis = m[1];
++   }
++   if (diagonal.b > top) {
++      top = diagonal.b;
++      axis = m[2];
++   }
++   if (diagonal.a > top) {
++      top = diagonal.a;
++      axis = m[3];
++   }
++   float along = 0.0;
++   axis /= max(length(axis), 1e-6);
++   for (int n = 0; n < 4; n++) {
++      axis = m * axis;
++      along = length(axis);
++      axis /= max(along, 1e-6);
++   }
++   left = max(dot(diagonal, vec4(1.0)) - along, 0.0);
++   return axis;
++}
++
++/* Both ends of the line for these texels, and their indices. */
++Ends fit(Part part, vec4 bits, int p_mode)
++{
++   float count = float(bitCount(part.mask));
++   vec4 mean = vec4(0.0);
++   vec4 diagonal = vec4(0.0);
++   vec3 off_r = vec3(0.0);
++   vec3 off_g_b = vec3(0.0);
++   for (int i = 0; i < 16; i++) {
++      if (!has(part.mask, i))
++         continue;
++      vec4 c = color(i) * part.channels;
++      mean += c;
++      diagonal += c * c;
++      off_r += c.r * c.gba;
++      off_g_b += c.ggb * c.baa;
++   }
++   mean /= count;
++   diagonal -= count * mean * mean;
++   off_r -= count * mean.r * mean.gba;
++   off_g_b -= count * mean.ggb * mean.baa;
++   float left;
++   vec4 axis = main_axis(diagonal, off_r, off_g_b, left);
++
++   float lo = 0.0;
++   float hi = 0.0;
++   for (int i = 0; i < 16; i++) {
++      if (!has(part.mask, i))
++         continue;
++      float t = dot(color(i) * part.channels - mean, axis);
++      lo = min(lo, t);
++      hi = max(hi, t);
++   }
++   vec4 f0 = clamp(mean + axis * lo, vec4(0.0), vec4(255.0));
++   vec4 f1 = clamp(mean + axis * hi, vec4(0.0), vec4(255.0));
++
++   bool has_p = p_mode != P_NONE;
++   float last = float((1 << part.index_bits) - 1);
++   Ends best = Ends(vec4(0.0), vec4(0.0), vec2(0.0), uvec2(0u), 1e30);
++
++   for (int round = 0; round < ROUNDS; round++) {
++      Ends now;
++      now.p = vec2(1.0);
++      if (p_mode == P_EACH || p_mode == P_SHARED) {
++         vec2 zero = vec2(loss(f0, part.channels, bits, 0.0), loss(f1, part.channels, bits, 0.0));
++         vec2 one = vec2(loss(f0, part.channels, bits, 1.0), loss(f1, part.channels, bits, 1.0));
++         if (p_mode == P_SHARED) {
++            zero = zero.xx + zero.yy;
++            one = one.xx + one.yy;
++         }
++         now.p = vec2(lessThan(one, zero));
++      }
++      now.e0 = quantize(f0, bits, has_p, now.p.x);
++      now.e1 = quantize(f1, bits, has_p, now.p.y);
++      now.indices = uvec2(0u);
++      now.error = 0.0;
++
++      vec4 r0 = restore(now.e0, bits, has_p, now.p.x) * part.channels;
++      vec4 r1 = restore(now.e1, bits, has_p, now.p.y) * part.channels;
++      vec4 dir = r1 - r0;
++      float scale = last / max(dot(dir, dir), 1e-6);
++
++      /* also what the next round needs: the ends that suit these indices best */
++      float aa = 0.0;
++      float ab = 0.0;
++      float bb = 0.0;
++      vec4 ac = vec4(0.0);
++      vec4 bc = vec4(0.0);
++      for (int i = 0; i < 16; i++) {
++         if (!has(part.mask, i))
++            continue;
++         vec4 c = color(i) * part.channels;
++         float index = clamp(floor(dot(c - r0, dir) * scale + 0.5), 0.0, last);
++         /* the weights of the format, 0 to 64 */
++         float w = floor((index * 64.0 + floor(last * 0.5)) / last + 0.001);
++         vec4 d = floor(r0 + (dir * w + 32.0) / 64.0) - c;
++         now.error += dot(d, d);
++         now.indices[i >> 3] |= uint(index) << ((i & 7) * 4);
++
++         float b = w / 64.0;
++         float a = 1.0 - b;
++         aa += a * a;
++         ab += a * b;
++         bb += b * b;
++         ac += a * c;
++         bc += b * c;
++      }
++      if (now.error < best.error)
++         best = now;
++
++      float det = aa * bb - ab * ab;
++      if (det > 1e-4) {
++         f0 = clamp((ac * bb - bc * ab) / det, vec4(0.0), vec4(255.0));
++         f1 = clamp((bc * aa - ac * ab) / det, vec4(0.0), vec4(255.0));
++      }
++   }
++   return best;
++}
++
++/* the stored block */
++
++void put(uint v, int count)
++{
++   int word = block_pos >> 5;
++   int shift = block_pos & 31;
++   block[word] |= v << shift;
++   if (shift + count > 32)
++      block[word + 1] |= v >> (32 - shift);
++   block_pos += count;
++}
++
++uint get_index(uvec2 indices, int i)
++{
++   return (indices[i >> 3] >> ((i & 7) * 4)) & 15u;
++}
++
++/* The highest bit of the anchor's index is not stored: it has to be 0. */
++void fix_anchor(Part part, int anchor, inout Ends ends)
++{
++   if ((get_index(ends.indices, anchor) >> (part.index_bits - 1)) == 0u)
++      return;
++   vec4 e = ends.e0;
++   ends.e0 = ends.e1;
++   ends.e1 = e;
++   ends.p = ends.p.yx;
++   for (int i = 0; i < 16; i++)
++      if (has(part.mask, i))
++         ends.indices[i >> 3] ^= uint((1 << part.index_bits) - 1) << ((i & 7) * 4);
++}
++
++void put_indices(uvec2 indices, int bits, int second_anchor)
++{
++   for (int i = 0; i < 16; i++)
++      put(get_index(indices, i), i == 0 || i == second_anchor ? bits - 1 : bits);
++}
++
++/* One colour: mode 5 holds every such block exactly. */
++uvec4 solid_block()
++{
++   uvec4 c = uvec4(colors[0]);
++   block = uvec4(0u);
++   block_pos = 0;
++   put(1u << 5, 8);
++   for (int i = 0; i < 3; i++) {
++      put(c[i] >> 1, 7);
++      put((c[i] < 128u ? c[i] + 1u : c[i] - 1u) >> 1, 7);
++   }
++   put(c.a, 8);
++   put(c.a, 8);
++   put_indices(uvec2(0x11111111u), 2, 0);
++   return block;
++}
++
++void bc7_main()
++{
++   ivec2 block_coord = texel_start / 4 + ivec2(gl_WorkGroupID.xy);
++   ivec2 coord = min(block_coord * 4 + ivec2(gl_LocalInvocationID.xy), level_size - 1);
++   int self = int(gl_LocalInvocationIndex);
++
++   if (any(lessThan(coord, texel_start)) || any(greaterThanEqual(coord, texel_end)))
++      colors[self] = floor(texelFetch(old_texels, ivec3(coord, layer), 0) * 255.0 + 0.5);
++   else
++      colors[self] = vec4(load_texel(coord));
++   barrier();
++
++   rotation = 0;
++   bool solid = true;
++   bool opaque = true;
++   vec4 sum = vec4(0.0);
++   vec4 diagonal = vec4(0.0);
++   vec3 off_r = vec3(0.0);
++   vec3 off_g_b = vec3(0.0);
++   for (int i = 0; i < 16; i++) {
++      vec4 c = colors[i];
++      solid = solid && c == colors[0];
++      opaque = opaque && c.a == 255.0;
++      sum += c;
++      diagonal += c * c;
++      off_r += c.r * c.gba;
++      off_g_b += c.ggb * c.baa;
++   }
++   if (solid) {
++      if (self == 0)
++         imageStore(out_blocks, ivec3(block_coord, 0), solid_block());
++      return;
++   }
++
++   /* Which splits in two look good: each invocation takes the best of four. The second half is
++    * summed up, the first is the rest. */
++   float least = 1e30;
++   int least_id = 0;
++   for (int n = self * 4; n < self * 4 + 4; n++) {
++      uint mask = partitions[n];
++      vec4 s = vec4(0.0);
++      vec4 d = vec4(0.0);
++      vec3 r = vec3(0.0);
++      vec3 g = vec3(0.0);
++      for (int i = 0; i < 16; i++) {
++         vec4 c = has(mask, i) ? colors[i] : vec4(0.0);
++         s += c;
++         d += c * c;
++         r += c.r * c.gba;
++         g += c.ggb * c.baa;
++      }
++      float count = float(bitCount(mask));
++      vec4 m = s / count;
++      float a;
++      float b;
++      main_axis(d - count * m * m, r - count * m.r * m.gba, g - count * m.ggb * m.baa, a);
++      s = sum - s;
++      count = 16.0 - count;
++      m = s / count;
++      main_axis(diagonal - d - count * m * m, off_r - r - count * m.r * m.gba,
++                off_g_b - g - count * m.ggb * m.baa, b);
++      if (a + b < least) {
++         least = a + b;
++         least_id = n;
++      }
++   }
++   part_error[self] = least;
++   part_id[self] = least_id;
++   barrier();
++
++   /* What this invocation tries. 0: mode 6; 1 to 4: mode 5 with each channel apart; then, for opaque
++    * blocks, 8 splits in mode 1 and 3 in mode 3, for others, mode 4 in its 8 ways and 3 splits in
++    * mode 7. */
++   int mode = 6;
++   int kind = 0;
++   int rank = 0;
++   if (self == 0) {
++      mode = 6;
++   } else if (self < 5) {
++      mode = 5;
++      rotation = self - 1;
++   } else if (self < 13) {
++      mode = opaque ? 1 : 4;
++      rank = self - 5;
++      if (!opaque) {
++         rotation = rank & 3;
++         kind = rank >> 2;
++      }
++   } else {
++      mode = opaque ? 3 : 7;
++      rank = self - 13;
++   }
++   bool split = mode == 1 || mode == 3 || mode == 7;
++   bool apart = mode == 4 || mode == 5;
++
++   int split_id = 0;
++   for (int i = 0; i < 16; i++) {
++      int before = 0;
++      for (int j = 0; j < 16; j++)
++         before += int(part_error[j] < part_error[i] || (part_error[j] == part_error[i] && j < i));
++      if (before == rank)
++         split_id = part_id[i];
++   }
++
++   vec4 bits = vec4(mode == 1 ? 6.0 : mode == 4 || mode == 7 ? 5.0 : 7.0);
++   if (apart)
++      bits.a += 1.0;
++   int p_mode = apart       ? P_NONE
++                : mode == 1 ? P_SHARED
++                : mode == 6 && opaque ? P_ONES : P_EACH;
++   Part first = Part(0xffffu, vec4(1.0), mode == 6 ? 4 : mode == 1 ? 3 : 2);
++   Part second = first;
++   if (split) {
++      first.mask = ~partitions[split_id] & 0xffffu;
++      second.mask = partitions[split_id];
++      if (mode != 7) {
++         first.channels.a = 0.0;
++         second.channels.a = 0.0;
++      }
++   } else if (apart) {
++      first.channels = vec4(1.0, 1.0, 1.0, 0.0);
++      second.channels = vec4(0.0, 0.0, 0.0, 1.0);
++      if (mode == 4) {
++         first.index_bits = 2 + kind;
++         second.index_bits = 3 - kind;
++      }
++   }
++
++   Ends a = fit(first, bits, p_mode);
++   Ends b = Ends(vec4(0.0), vec4(0.0), vec2(0.0), uvec2(0u), 0.0);
++   if (mode != 6)
++      b = fit(second, bits, p_mode);
++   kind_error[self] = a.error + b.error;
++   barrier();
++
++   int best = 0;
++   for (int i = 1; i < 16; i++)
++      if (kind_error[i] < kind_error[best])
++         best = i;
++   if (best != self)
++      return;
++
++   int second_anchor = split ? anchors[split_id] : 0;
++   fix_anchor(first, 0, a);
++   if (mode != 6)
++      fix_anchor(second, second_anchor, b);
++   if (mode == 6 && opaque) {
++      a.e0.a = 127.0;
++      a.e1.a = 127.0;
++   }
++
++   block = uvec4(0u);
++   block_pos = 0;
++   put(1u << mode, mode + 1);
++   if (split)
++      put(uint(split_id), 6);
++   if (apart)
++      put(uint(rotation), 2);
++   if (mode == 4)
++      put(uint(kind), 1);
++   int channels = mode == 1 || mode == 3 ? 3 : 4;
++   for (int c = 0; c < channels; c++) {
++      bool other = apart && c == 3;
++      put(uint(other ? b.e0[c] : a.e0[c]), int(bits[c]));
++      put(uint(other ? b.e1[c] : a.e1[c]), int(bits[c]));
++      if (split) {
++         put(uint(b.e0[c]), int(bits[c]));
++         put(uint(b.e1[c]), int(bits[c]));
++      }
++   }
++   if (!apart) {
++      put(uint(a.p.x), 1);
++      if (mode != 1)
++         put(uint(a.p.y), 1);
++      if (split)
++         put(uint(b.p.x), 1);
++      if (split && mode != 1)
++         put(uint(b.p.y), 1);
++   }
++   if (!apart) {
++      put_indices(split ? a.indices | b.indices : a.indices, first.index_bits, second_anchor);
++   } else if (kind == 0) {
++      /* the shorter indices come first */
++      put_indices(a.indices, first.index_bits, 0);
++      put_indices(b.indices, second.index_bits, 0);
++   } else {
++      put_indices(b.indices, second.index_bits, 0);
++      put_indices(a.indices, first.index_bits, 0);
++   }
++   imageStore(out_blocks, ivec3(block_coord, 0), block);
++}
+diff --git a/src/virtio/vulkan/vn_bc7_copy.glsl b/src/virtio/vulkan/vn_bc7_copy.glsl
+new file mode 100644
+index 0000000..4e074be
+--- /dev/null
++++ b/src/virtio/vulkan/vn_bc7_copy.glsl
+@@ -0,0 +1,26 @@
++#version 320 es
++/*
++ * Copyright 2026 FavorOS
++ * SPDX-License-Identifier: MIT
++ *
++ * Copies a part of one texture to another where the part does not fit the 4x4 blocks of BC7.
++ */
++precision highp float;
++precision highp int;
++
++#extension GL_EXT_samplerless_texture_functions : require
++#extension GL_GOOGLE_include_directive : require
++#include "vn_bc7.glsl"
++
++layout(set = 0, binding = 9) uniform highp texture2DArray src_texels;
++
++uvec4 load_texel(ivec2 coord)
++{
++   vec4 c = texelFetch(src_texels, ivec3(coord - texel_start + src_start, src_layer), 0);
++   return uvec4(floor(c * 255.0 + 0.5));
++}
++
++void main()
++{
++   bc7_main();
++}
+diff --git a/src/virtio/vulkan/vn_command_buffer.c b/src/virtio/vulkan/vn_command_buffer.c
+index a13d7ef..50bee93 100644
+--- a/src/virtio/vulkan/vn_command_buffer.c
++++ b/src/virtio/vulkan/vn_command_buffer.c
+@@ -21,6 +21,7 @@
+ #include "vn_physical_device.h"
+ #include "vn_query_pool.h"
+ #include "vn_render_pass.h"
++#include "vn_texcompress.h"
+ 
+ static void
+ vn_cmd_submit(struct vn_command_buffer *cmd);
+@@ -730,6 +731,8 @@ vn_cmd_reset(struct vn_command_buffer *cmd)
+    struct vn_command_pool *cmd_pool = vn_cmd_pool(cmd);
+ 
+    vn_cs_encoder_reset(&cmd->cs);
++   vn_texcompress_state_reset(cmd);
++   vn_texcompress_blocks_reset(cmd);
+ 
+    cmd->base.vk.state = MESA_VK_COMMAND_BUFFER_STATE_INITIAL;
+ 
+@@ -822,6 +825,7 @@ vn_cmd_destroy(struct vk_command_buffer *cmd_vk)
+ {
+    struct vn_command_buffer *cmd = vn_cmd_from_vk(cmd_vk);
+    vn_cmd_reset(cmd);
++   vn_texcompress_blocks_fini(cmd);
+    vn_cs_encoder_fini(&cmd->cs);
+    vn_command_buffer_base_fini(&cmd->base);
+    vk_free(&cmd_vk->pool->alloc, cmd);
+@@ -865,6 +869,8 @@ vn_AllocateCommandBuffers(VkDevice device,
+                          VN_CS_ENCODER_STORAGE_SHMEM_POOL, 16 * 1024);
+ 
+       list_inithead(&cmd->builder.query_records);
++      list_inithead(&cmd->saved_state);
++      list_inithead(&cmd->block_buffers);
+ 
+       VkCommandBuffer cmd_handle = vn_command_buffer_to_handle(cmd);
+       pCommandBuffers[i] = cmd_handle;
+@@ -898,6 +904,7 @@ vn_FreeCommandBuffers(VkDevice device,
+          continue;
+ 
+       vn_cmd_reset(cmd);
++      vn_texcompress_blocks_fini(cmd);
+       vn_cs_encoder_fini(&cmd->cs);
+       vn_command_buffer_base_fini(&cmd->base);
+       vk_free(alloc, cmd);
+@@ -1152,6 +1159,11 @@ vn_CmdBindPipeline(VkCommandBuffer commandBuffer,
+ {
+    VN_CMD_ENQUEUE(vkCmdBindPipeline, commandBuffer, pipelineBindPoint,
+                   pipeline);
++
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if (vn_texcompress_state_tracked(cmd))
++      vn_texcompress_save_pipeline(cmd, pipelineBindPoint, pipeline);
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -1246,6 +1258,15 @@ vn_CmdBindDescriptorSets(VkCommandBuffer commandBuffer,
+    VN_CMD_ENQUEUE(vkCmdBindDescriptorSets, commandBuffer, pipelineBindPoint,
+                   layout, firstSet, descriptorSetCount, pDescriptorSets,
+                   dynamicOffsetCount, pDynamicOffsets);
++
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if (pipelineBindPoint == VK_PIPELINE_BIND_POINT_COMPUTE &&
++       vn_texcompress_state_tracked(cmd)) {
++      vn_texcompress_save_sets(cmd, layout, firstSet, descriptorSetCount,
++                               pDescriptorSets, dynamicOffsetCount,
++                               pDynamicOffsets);
++   }
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -1255,6 +1276,18 @@ vn_CmdBindDescriptorSets2(
+ {
+    VN_CMD_ENQUEUE(vkCmdBindDescriptorSets2, commandBuffer,
+                   pBindDescriptorSetsInfo);
++
++   const VkBindDescriptorSetsInfo *info = pBindDescriptorSetsInfo;
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if ((info->stageFlags & VK_SHADER_STAGE_COMPUTE_BIT) && info->layout &&
++       vn_texcompress_state_tracked(cmd)) {
++      vn_texcompress_save_sets(cmd, info->layout, info->firstSet,
++                               info->descriptorSetCount,
++                               info->pDescriptorSets,
++                               info->dynamicOffsetCount,
++                               info->pDynamicOffsets);
++   }
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -1424,6 +1457,33 @@ vn_CmdCopyBuffer2(VkCommandBuffer commandBuffer,
+    VN_CMD_ENQUEUE(vkCmdCopyBuffer2, commandBuffer, pCopyBufferInfo);
+ }
+ 
++/* Textures decoded for the card (see vn_texcompress.h) have no blocks to copy out. */
++static bool
++vn_cmd_can_copy_images(VkCommandBuffer commandBuffer,
++                       VkImage src,
++                       VkImage dst)
++{
++   const struct vn_image *src_img = vn_image_from_handle(src);
++   const struct vn_image *dst_img = dst ? vn_image_from_handle(dst) : NULL;
++   if (!src_img->store_views && (!dst_img || !dst_img->store_views))
++      return true;
++   if (dst_img && src_img->store_views && dst_img->store_views &&
++       src_img->base.vk.format == dst_img->base.vk.format)
++      return true;
++   if (dst_img && vn_texcompress_holds_blocks(src_img, dst_img))
++      return true;
++
++   static bool told;
++   if (!told) {
++      told = true;
++      vn_log(vn_device_from_vk(vn_command_buffer_from_handle(commandBuffer)
++                                  ->base.vk.pool->base.device)
++                ->instance,
++             "skipped a copy of compressed blocks the card cannot read");
++   }
++   return false;
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ vn_CmdCopyImage(VkCommandBuffer commandBuffer,
+                 VkImage srcImage,
+@@ -1433,6 +1493,24 @@ vn_CmdCopyImage(VkCommandBuffer commandBuffer,
+                 uint32_t regionCount,
+                 const VkImageCopy *pRegions)
+ {
++   if (!vn_cmd_can_copy_images(commandBuffer, srcImage, dstImage))
++      return;
++
++   struct vn_image *dst = vn_image_from_handle(dstImage);
++   if (vn_texcompress_holds_blocks(vn_image_from_handle(srcImage), dst)) {
++      vn_texcompress_copy_blocks(vn_command_buffer_from_handle(commandBuffer),
++                                 vn_image_from_handle(srcImage),
++                                 srcImageLayout, dst, dstImageLayout,
++                                 regionCount, pRegions);
++      return;
++   }
++   if (dst->store_views &&
++       vn_texcompress_copy_image(
++          vn_command_buffer_from_handle(commandBuffer),
++          vn_image_from_handle(srcImage), srcImageLayout, dst, dstImageLayout,
++          regionCount, pRegions))
++      return;
++
+    VN_CMD_ENQUEUE(vkCmdCopyImage, commandBuffer, srcImage, srcImageLayout,
+                   dstImage, dstImageLayout, regionCount, pRegions);
+ }
+@@ -1441,6 +1519,41 @@ VKAPI_ATTR void VKAPI_CALL
+ vn_CmdCopyImage2(VkCommandBuffer commandBuffer,
+                  const VkCopyImageInfo2 *pCopyImageInfo)
+ {
++   if (!vn_cmd_can_copy_images(commandBuffer, pCopyImageInfo->srcImage,
++                               pCopyImageInfo->dstImage))
++      return;
++
++   const VkCopyImageInfo2 *info = pCopyImageInfo;
++   struct vn_image *dst = vn_image_from_handle(info->dstImage);
++   if (dst->store_views) {
++      STACK_ARRAY(VkImageCopy, regions, info->regionCount);
++      for (uint32_t i = 0; i < info->regionCount; i++) {
++         regions[i] = (VkImageCopy){
++            .srcSubresource = info->pRegions[i].srcSubresource,
++            .srcOffset = info->pRegions[i].srcOffset,
++            .dstSubresource = info->pRegions[i].dstSubresource,
++            .dstOffset = info->pRegions[i].dstOffset,
++            .extent = info->pRegions[i].extent,
++         };
++      }
++      struct vn_command_buffer *cmd =
++         vn_command_buffer_from_handle(commandBuffer);
++      struct vn_image *src = vn_image_from_handle(info->srcImage);
++      bool done = vn_texcompress_holds_blocks(src, dst);
++      if (done) {
++         vn_texcompress_copy_blocks(cmd, src, info->srcImageLayout, dst,
++                                    info->dstImageLayout, info->regionCount,
++                                    regions);
++      } else {
++         done = vn_texcompress_copy_image(cmd, src, info->srcImageLayout, dst,
++                                          info->dstImageLayout,
++                                          info->regionCount, regions);
++      }
++      STACK_ARRAY_FINISH(regions);
++      if (done)
++         return;
++   }
++
+    VN_CMD_ENQUEUE(vkCmdCopyImage2, commandBuffer, pCopyImageInfo);
+ }
+ 
+@@ -1473,6 +1586,14 @@ vn_CmdCopyBufferToImage(VkCommandBuffer commandBuffer,
+                         uint32_t regionCount,
+                         const VkBufferImageCopy *pRegions)
+ {
++   struct vn_image *img = vn_image_from_handle(dstImage);
++   if (img->store_views) {
++      vn_texcompress_copy(vn_command_buffer_from_handle(commandBuffer),
++                          srcBuffer, img, dstImageLayout, regionCount,
++                          pRegions);
++      return;
++   }
++
+    VN_CMD_ENQUEUE(vkCmdCopyBufferToImage, commandBuffer, srcBuffer, dstImage,
+                   dstImageLayout, regionCount, pRegions);
+ }
+@@ -1482,6 +1603,27 @@ vn_CmdCopyBufferToImage2(
+    VkCommandBuffer commandBuffer,
+    const VkCopyBufferToImageInfo2 *pCopyBufferToImageInfo)
+ {
++   const VkCopyBufferToImageInfo2 *info = pCopyBufferToImageInfo;
++   struct vn_image *img = vn_image_from_handle(info->dstImage);
++   if (img->store_views) {
++      STACK_ARRAY(VkBufferImageCopy, regions, info->regionCount);
++      for (uint32_t i = 0; i < info->regionCount; i++) {
++         regions[i] = (VkBufferImageCopy){
++            .bufferOffset = info->pRegions[i].bufferOffset,
++            .bufferRowLength = info->pRegions[i].bufferRowLength,
++            .bufferImageHeight = info->pRegions[i].bufferImageHeight,
++            .imageSubresource = info->pRegions[i].imageSubresource,
++            .imageOffset = info->pRegions[i].imageOffset,
++            .imageExtent = info->pRegions[i].imageExtent,
++         };
++      }
++      vn_texcompress_copy(vn_command_buffer_from_handle(commandBuffer),
++                          info->srcBuffer, img, info->dstImageLayout,
++                          info->regionCount, regions);
++      STACK_ARRAY_FINISH(regions);
++      return;
++   }
++
+    VN_CMD_ENQUEUE(vkCmdCopyBufferToImage2, commandBuffer,
+                   pCopyBufferToImageInfo);
+ }
+@@ -1506,6 +1648,9 @@ vn_CmdCopyImageToBuffer(VkCommandBuffer commandBuffer,
+       img->wsi.blit_mem = buf->wsi.mem;
+    }
+ 
++   if (!vn_cmd_can_copy_images(commandBuffer, srcImage, VK_NULL_HANDLE))
++      return;
++
+    VN_CMD_ENQUEUE(vkCmdCopyImageToBuffer, commandBuffer, srcImage,
+                   srcImageLayout, dstBuffer, regionCount, pRegions);
+ }
+@@ -1515,6 +1660,10 @@ vn_CmdCopyImageToBuffer2(
+    VkCommandBuffer commandBuffer,
+    const VkCopyImageToBufferInfo2 *pCopyImageToBufferInfo)
+ {
++   if (!vn_cmd_can_copy_images(
++          commandBuffer, pCopyImageToBufferInfo->srcImage, VK_NULL_HANDLE))
++      return;
++
+    VN_CMD_ENQUEUE(vkCmdCopyImageToBuffer2, commandBuffer,
+                   pCopyImageToBufferInfo);
+ }
+@@ -1865,6 +2014,13 @@ vn_CmdPushConstants(VkCommandBuffer commandBuffer,
+ {
+    VN_CMD_ENQUEUE(vkCmdPushConstants, commandBuffer, layout, stageFlags,
+                   offset, size, pValues);
++
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if (vn_texcompress_state_tracked(cmd)) {
++      vn_texcompress_save_constants(cmd, layout, stageFlags, offset, size,
++                                    pValues);
++   }
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -1872,6 +2028,14 @@ vn_CmdPushConstants2(VkCommandBuffer commandBuffer,
+                      const VkPushConstantsInfo *pPushConstantsInfo)
+ {
+    VN_CMD_ENQUEUE(vkCmdPushConstants2, commandBuffer, pPushConstantsInfo);
++
++   const VkPushConstantsInfo *info = pPushConstantsInfo;
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if (info->layout && vn_texcompress_state_tracked(cmd)) {
++      vn_texcompress_save_constants(cmd, info->layout, info->stageFlags,
++                                    info->offset, info->size, info->pValues);
++   }
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -1954,6 +2118,10 @@ vn_CmdExecuteCommands(VkCommandBuffer commandBuffer,
+ 
+    struct vn_command_buffer *primary_cmd =
+       vn_command_buffer_from_handle(commandBuffer);
++
++   /* nothing bound before is valid after these */
++   vn_texcompress_state_reset(primary_cmd);
++
+    for (uint32_t i = 0; i < commandBufferCount; i++) {
+       struct vn_command_buffer *secondary_cmd =
+          vn_command_buffer_from_handle(pCommandBuffers[i]);
+@@ -2273,6 +2441,14 @@ vn_CmdPushDescriptorSet(VkCommandBuffer commandBuffer,
+    VN_CMD_ENQUEUE(vkCmdPushDescriptorSet, commandBuffer, pipelineBindPoint,
+                   layout, set, descriptorWriteCount, pDescriptorWrites);
+ 
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if (pipelineBindPoint == VK_PIPELINE_BIND_POINT_COMPUTE &&
++       vn_texcompress_state_tracked(cmd)) {
++      vn_texcompress_save_push_descriptors(cmd, layout, set, descriptorWriteCount,
++                                           pDescriptorWrites);
++   }
++
+    STACK_ARRAY_FINISH(writes);
+    STACK_ARRAY_FINISH(img_infos);
+ }
+@@ -2300,6 +2476,14 @@ vn_CmdPushDescriptorSet2(VkCommandBuffer commandBuffer,
+    info.pDescriptorWrites = desc_writes;
+    VN_CMD_ENQUEUE(vkCmdPushDescriptorSet2, commandBuffer, &info);
+ 
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if ((info.stageFlags & VK_SHADER_STAGE_COMPUTE_BIT) && info.layout &&
++       vn_texcompress_state_tracked(cmd)) {
++      vn_texcompress_save_push_descriptors(cmd, info.layout, info.set, write_count,
++                                           desc_writes);
++   }
++
+    STACK_ARRAY_FINISH(writes);
+    STACK_ARRAY_FINISH(img_infos);
+ }
+@@ -2338,6 +2522,14 @@ vn_CmdPushDescriptorSetWithTemplate(
+                   templ->push.pipeline_bind_point, layout, set,
+                   update.write_count, update.writes);
+ 
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if (templ->push.pipeline_bind_point == VK_PIPELINE_BIND_POINT_COMPUTE &&
++       vn_texcompress_state_tracked(cmd)) {
++      vn_texcompress_save_push_descriptors(cmd, layout, set, update.write_count,
++                                           update.writes);
++   }
++
+    STACK_ARRAY_FINISH(writes);
+    STACK_ARRAY_FINISH(img_infos);
+    STACK_ARRAY_FINISH(buf_infos);
+@@ -2411,6 +2603,14 @@ vn_CmdPushDescriptorSetWithTemplate2(VkCommandBuffer commandBuffer,
+    };
+    VN_CMD_ENQUEUE(vkCmdPushDescriptorSet2, commandBuffer, &info);
+ 
++   struct vn_command_buffer *cmd =
++      vn_command_buffer_from_handle(commandBuffer);
++   if (stage_flags == VK_SHADER_STAGE_COMPUTE_BIT && info.layout &&
++       vn_texcompress_state_tracked(cmd)) {
++      vn_texcompress_save_push_descriptors(cmd, info.layout, info.set, update.write_count,
++                                           update.writes);
++   }
++
+    STACK_ARRAY_FINISH(writes);
+    STACK_ARRAY_FINISH(img_infos);
+    STACK_ARRAY_FINISH(buf_infos);
+diff --git a/src/virtio/vulkan/vn_command_buffer.h b/src/virtio/vulkan/vn_command_buffer.h
+index a5099e9..14e8a1a 100644
+--- a/src/virtio/vulkan/vn_command_buffer.h
++++ b/src/virtio/vulkan/vn_command_buffer.h
+@@ -77,6 +77,12 @@ struct vn_command_buffer {
+    struct vn_command_buffer_builder builder;
+ 
+    struct vn_query_feedback_cmd *linked_qfb_cmd;
++
++   /* see vn_texcompress_state_reset */
++   struct list_head saved_state;
++   bool state_untracked;
++   /* buffers for blocks on their way from an image to a texture decoded for the card */
++   struct list_head block_buffers;
+ };
+ VK_DEFINE_HANDLE_CASTS(vn_command_buffer,
+                        base.vk.base,
+diff --git a/src/virtio/vulkan/vn_device.c b/src/virtio/vulkan/vn_device.c
+index 516a14c..da53ea5 100644
+--- a/src/virtio/vulkan/vn_device.c
++++ b/src/virtio/vulkan/vn_device.c
+@@ -18,6 +18,7 @@
+ #include "vn_instance.h"
+ #include "vn_physical_device.h"
+ #include "vn_queue.h"
++#include "vn_texcompress.h"
+ #include "vn_ring.h"
+ 
+ /* device commands */
+@@ -331,6 +332,12 @@ vn_device_fix_create_info(const struct vn_device *dev,
+          VK_EXT_EXTERNAL_MEMORY_ACQUIRE_UNMODIFIED_EXTENSION_NAME;
+    }
+ 
++   /* see vn_texcompress.h */
++   if (vn_texcompress_enabled(physical_dev) &&
++       !app_exts->KHR_push_descriptor) {
++      extra_exts[extra_count++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
++   }
++
+    if (app_exts->KHR_external_fence_fd) {
+       /* see vn_physical_device_get_native_extensions */
+       block_exts[block_count++] = VK_KHR_EXTERNAL_FENCE_FD_EXTENSION_NAME;
+@@ -538,6 +545,10 @@ vn_device_init(struct vn_device *dev,
+    if (result != VK_SUCCESS)
+       goto out_feedback_cmd_pools_fini;
+ 
++   result = vn_texcompress_init(dev);
++   if (result != VK_SUCCESS)
++      goto out_feedback_cmd_pools_fini;
++
+    vn_buffer_reqs_cache_init(dev);
+    vn_image_reqs_cache_init(dev);
+ 
+@@ -635,6 +646,8 @@ vn_DestroyDevice(VkDevice device, const VkAllocationCallbacks *pAllocator)
+    if (!dev)
+       return;
+ 
++   vn_texcompress_fini(dev);
++
+    assert(list_is_empty(&dev->chains));
+    simple_mtx_destroy(&dev->mutex);
+ 
+diff --git a/src/virtio/vulkan/vn_device.h b/src/virtio/vulkan/vn_device.h
+index 26923fd..af316f7 100644
+--- a/src/virtio/vulkan/vn_device.h
++++ b/src/virtio/vulkan/vn_device.h
+@@ -47,6 +47,9 @@ struct vn_device {
+ 
+    simple_mtx_t mutex;
+    struct list_head chains;
++
++   /* set when some texture formats are decoded for the card */
++   struct vn_texcompress *texcompress;
+ };
+ VK_DEFINE_HANDLE_CASTS(vn_device,
+                        base.vk.base,
+diff --git a/src/virtio/vulkan/vn_etc2_decoder.glsl b/src/virtio/vulkan/vn_etc2_decoder.glsl
+new file mode 100644
+index 0000000..781295f
+--- /dev/null
++++ b/src/virtio/vulkan/vn_etc2_decoder.glsl
+@@ -0,0 +1,214 @@
++#version 450
++/*
++ * Copyright 2026 FavorOS
++ * SPDX-License-Identifier: MIT
++ *
++ * Decodes ETC1, ETC2 and EAC blocks straight from the buffer they are uploaded from.
++ * Same steps as vulkan/runtime/vk_texcompress_etc2.c, which is based on Granite by
++ * Hans-Kristian Arntzen (MIT).
++ */
++
++#ifdef TO_BC7
++#extension GL_EXT_samplerless_texture_functions : require
++#extension GL_GOOGLE_include_directive : require
++#include "vn_bc7.glsl"
++#else
++layout(local_size_x = 8, local_size_y = 8) in;
++
++layout(set = 0, binding = 0, r32ui) writeonly uniform uimage2DArray out_image;
++
++layout(push_constant, std430) uniform pc {
++   ivec2 texel_start;
++   ivec2 texel_end;
++   ivec2 level_size;
++   ivec2 src_start;
++   uint first_word;
++   uint row_words;
++   int layer;
++   int src_layer;
++   int format;
++};
++#endif
++
++layout(set = 0, binding = 1, std430) readonly buffer Payload { uint words[]; };
++
++const int ETC2_RGB8A1_UNORM = 149;
++const int ETC2_RGB8A8_UNORM = 151;
++const int EAC_R11_UNORM = 153;
++const int EAC_R11_SNORM = 154;
++const int EAC_RG11_UNORM = 155;
++const int EAC_RG11_SNORM = 156;
++
++const ivec2 color_modifiers[8] = ivec2[](ivec2(2, 8), ivec2(5, 17), ivec2(9, 29), ivec2(13, 42),
++                                         ivec2(18, 60), ivec2(24, 80), ivec2(33, 106), ivec2(47, 183));
++const int distances[8] = int[](3, 6, 11, 16, 23, 32, 41, 64);
++const uint alpha_modifiers[16] = uint[](0xe852, 0xc962, 0xc741, 0xc531, 0xb752, 0xa862, 0xa763, 0xa742,
++                                        0x9751, 0x9741, 0x9731, 0x9641, 0x9632, 0x9210, 0x8753, 0x8642);
++
++uint flip_endian(uint v)
++{
++   v = ((v >> 8) & 0x00ff00ffu) | ((v & 0x00ff00ffu) << 8);
++   return (v >> 16) | (v << 16);
++}
++
++int bits(uint v, int offset, int count)
++{
++   return int(bitfieldExtract(v, offset, count));
++}
++
++ivec3 extend4(ivec3 v) { return v * 0x11; }
++ivec3 extend5(ivec3 v) { return (v << 3) | (v >> 2); }
++int extend6(int v) { return (v << 2) | (v >> 4); }
++int extend7(int v) { return (v << 1) | (v >> 6); }
++
++int decode_alpha(uvec2 block, int linear_pixel, bool eac, bool is_signed)
++{
++   uint y = flip_endian(block.x);
++   uint x = flip_endian(block.y);
++   int bit = 45 - linear_pixel * 3;
++   int base = bits(y, 24, 8);
++   int multiplier = bits(y, 20, 4);
++   uint table = alpha_modifiers[bits(y, 16, 4)];
++
++   if (eac) {
++      base = is_signed ? max(bitfieldExtract(int(y), 24, 8), -127) * 8 : base * 8 + 4;
++      multiplier = max(multiplier * 8, 1);
++   }
++
++   int lsb = bits(bit >= 32 ? y : x, bit & 31, 2);
++   bit += 2;
++   int msb = bits(bit >= 32 ? y : x, bit & 31, 1);
++   int value = base + (bits(table, lsb * 4, 4) ^ (msb - 1)) * multiplier;
++
++   if (!eac)
++      return clamp(value, 0, 255);
++   return is_signed ? clamp(value, -1023, 1023) : clamp(value, 0, 2047);
++}
++
++ivec4 decode_color(uvec2 block, ivec2 pixel, int linear_pixel, bool one_bit_alpha)
++{
++   uint y = flip_endian(block.x);
++   uint x = flip_endian(block.y);
++   int subblock = ((y & 1u) != 0u ? pixel.y : pixel.x) >> 1;
++   bool differential = (y & 2u) != 0u;
++   bool punchthrough = one_bit_alpha && !differential;
++   bool etc1 = false;
++   ivec3 base = ivec3(0);
++   ivec3 rgb = ivec3(255, 0, 0);
++
++   int msb = int(x >> (linear_pixel + 15)) & 2;
++   int lsb = int(x >> linear_pixel) & 1;
++
++   if (!one_bit_alpha && !differential) {
++      etc1 = true;
++      base = extend4(ivec3(y >> (28 - subblock * 4), y >> (20 - subblock * 4), y >> (12 - subblock * 4)) & 0xf);
++   } else {
++      ivec3 c = ivec3(bits(y, 27, 5), bits(y, 19, 5), bits(y, 11, 5));
++      ivec3 d = c + ivec3(bitfieldExtract(int(y), 24, 3), bitfieldExtract(int(y), 16, 3),
++                          bitfieldExtract(int(y), 8, 3));
++
++      if (uint(d.r) > 31u) {
++         /* T mode */
++         ivec3 c0 = ivec3(bits(y, 24, 2) | (bits(y, 27, 2) << 2), bits(y, 20, 4), bits(y, 16, 4));
++         ivec3 c1 = ivec3(bits(y, 12, 4), bits(y, 8, 4), bits(y, 4, 4));
++         int dist = distances[(bits(y, 2, 2) << 1) | bits(y, 0, 1)];
++         int index = lsb | msb;
++         punchthrough = punchthrough && index == 2;
++         rgb = index == 0 ? extend4(c0) : extend4(c1) + dist * (2 - index);
++      } else if (uint(d.g) > 31u) {
++         /* H mode */
++         ivec3 c0 = ivec3(bits(y, 27, 4), (bits(y, 24, 3) << 1) | bits(y, 20, 1),
++                          bits(y, 15, 3) | (int(y >> 16) & 8));
++         ivec3 c1 = ivec3(bits(y, 11, 4), bits(y, 7, 4), bits(y, 3, 4));
++         int d_index = (int(y) & 4) + (int(y) & 1) * 2;
++         if (((c0.r << 16) | (c0.g << 8) | c0.b) >= ((c1.r << 16) | (c1.g << 8) | c1.b))
++            d_index++;
++         rgb = extend4(msb != 0 ? c1 : c0) + distances[d_index] * (1 - lsb * 2);
++         punchthrough = punchthrough && lsb + msb == 2;
++      } else if (uint(d.b) > 31u) {
++         /* planar mode */
++         ivec3 o = ivec3(extend6(bits(y, 25, 6)), extend7(bits(y, 17, 6) | (int(y >> 18) & 0x40)),
++                         extend6((bits(y, 11, 2) << 3) | (int(y >> 11) & 0x20) | bits(y, 7, 3)));
++         ivec3 h = ivec3(extend6(bits(y, 0, 1) | (bits(y, 2, 5) << 1)), extend7(bits(x, 25, 7)),
++                         extend6(bits(x, 19, 6)));
++         ivec3 v = ivec3(extend6(bits(x, 13, 6)), extend7(bits(x, 6, 7)), extend6(bits(x, 0, 6)));
++         rgb = o + (((h - o) * pixel.x + (v - o) * pixel.y + 2) >> 2);
++         punchthrough = false;
++      } else {
++         etc1 = true;
++         base = extend5(subblock != 0 ? d : c);
++      }
++   }
++
++   if (etc1) {
++      int sgn = 1 - msb;
++      if (punchthrough)
++         sgn *= lsb;
++      punchthrough = punchthrough && lsb + msb == 2;
++      rgb = base + color_modifiers[bits(y, 5 - subblock * 3, 3)][lsb] * sgn;
++   }
++
++   return punchthrough ? ivec4(0) : ivec4(clamp(rgb, 0, 255), 255);
++}
++
++/* 11 bits to the 16 bits of the image */
++uint to_16(int value, bool is_signed)
++{
++   if (is_signed)
++      return uint(int(roundEven(float(value) * (32767.0 / 1023.0)))) & 0xffffu;
++   return uint(roundEven(float(value) * (65535.0 / 2047.0)));
++}
++
++uint block_word(ivec2 coord, bool wide)
++{
++   uvec2 block = uvec2(coord - texel_start) >> 2;
++   return first_word + block.y * row_words + block.x * (wide ? 4u : 2u);
++}
++
++#ifdef TO_BC7
++
++uvec4 load_texel(ivec2 coord)
++{
++   bool wide = format >= ETC2_RGB8A8_UNORM;
++   uint i = block_word(coord, wide);
++   ivec2 pixel = coord & 3;
++   int linear_pixel = pixel.x * 4 + pixel.y;
++   uvec2 b0 = uvec2(words[i], words[i + 1u]);
++   uvec2 b1 = wide ? uvec2(words[i + 2u], words[i + 3u]) : uvec2(0u);
++
++   bool one_bit_alpha = format >= ETC2_RGB8A1_UNORM && !wide;
++   ivec4 c = decode_color(wide ? b1 : b0, pixel, linear_pixel, one_bit_alpha);
++   if (wide)
++      c.a = decode_alpha(b0, linear_pixel, false, false);
++   return uvec4(c);
++}
++
++void main()
++{
++   bc7_main();
++}
++
++#else
++
++/* EAC has more than 8 bits, so it stays unpacked */
++void main()
++{
++   ivec2 coord = texel_start + ivec2(gl_GlobalInvocationID.xy);
++   if (any(greaterThanEqual(coord, texel_end)))
++      return;
++
++   bool wide = format >= EAC_RG11_UNORM;
++   uint i = block_word(coord, wide);
++   ivec2 pixel = coord & 3;
++   int linear_pixel = pixel.x * 4 + pixel.y;
++   uvec2 b0 = uvec2(words[i], words[i + 1u]);
++   uvec2 b1 = wide ? uvec2(words[i + 2u], words[i + 3u]) : uvec2(0u);
++
++   bool is_signed = format == EAC_R11_SNORM || format == EAC_RG11_SNORM;
++   uint result = to_16(decode_alpha(b0, linear_pixel, true, is_signed), is_signed);
++   if (wide)
++      result |= to_16(decode_alpha(b1, linear_pixel, true, is_signed), is_signed) << 16;
++   imageStore(out_image, ivec3(coord, 0), uvec4(result));
++}
++
++#endif
+diff --git a/src/virtio/vulkan/vn_image.c b/src/virtio/vulkan/vn_image.c
+index ef9ab90..f0eea1e 100644
+--- a/src/virtio/vulkan/vn_image.c
++++ b/src/virtio/vulkan/vn_image.c
+@@ -20,6 +20,7 @@
+ #include "vn_device.h"
+ #include "vn_device_memory.h"
+ #include "vn_physical_device.h"
++#include "vn_texcompress.h"
+ #include "vn_wsi.h"
+ 
+ #define IMAGE_REQS_CACHE_MAX_ENTRIES 500
+@@ -419,8 +420,11 @@ vn_image_create(struct vn_device *dev,
+ 
+    vn_object_set_id(img, vn_get_next_obj_id(), VK_OBJECT_TYPE_IMAGE);
+ 
+-   VkResult result = vn_image_init(dev, create_info, img);
++   VkResult result = vn_texcompress_image_init(dev, img);
++   if (result == VK_SUCCESS)
++      result = vn_image_init(dev, create_info, img);
+    if (result != VK_SUCCESS) {
++      vn_texcompress_image_fini(dev, img);
+       vk_image_destroy(&dev->base.vk, alloc, &img->base.vk);
+       return result;
+    }
+@@ -629,10 +633,14 @@ vn_DestroyImage(VkDevice device,
+    if (!img)
+       return;
+ 
++   vn_texcompress_image_fini(dev, img);
++
+    /* must not ask renderer to destroy uninitialized deferred image */
+    if (!img->deferred || img->deferred_initialized)
+       vn_async_vkDestroyImage(dev->primary_ring, device, image, NULL);
+ 
++   vn_android_frame_unref(dev, img->wsi.frame);
++
+    vk_image_destroy(&dev->base.vk, alloc, &img->base.vk);
+ }
+ 
+diff --git a/src/virtio/vulkan/vn_image.h b/src/virtio/vulkan/vn_image.h
+index 74bdeed..9f23a66 100644
+--- a/src/virtio/vulkan/vn_image.h
++++ b/src/virtio/vulkan/vn_image.h
+@@ -58,7 +58,16 @@ struct vn_image {
+ 
+       /* memory backing the prime blit dst buffer */
+       struct vn_device_memory *blit_mem;
++
++      /* FavorOS: see vn_android_frame */
++      struct vn_android_frame *frame;
+    } wsi;
++
++   /* When the card cannot read the format, see vn_texcompress.h: to store through, one per layer of
++    * each mip level, and to read, one per mip level.
++    */
++   VkImageView *store_views;
++   VkImageView *texel_views;
+ };
+ VK_DEFINE_NONDISP_HANDLE_CASTS(vn_image,
+                                base.vk.base,
+diff --git a/src/virtio/vulkan/vn_physical_device.c b/src/virtio/vulkan/vn_physical_device.c
+index 6fb061e..488bab3 100644
+--- a/src/virtio/vulkan/vn_physical_device.c
++++ b/src/virtio/vulkan/vn_physical_device.c
+@@ -21,6 +21,7 @@
+ 
+ #include "vn_android.h"
+ #include "vn_instance.h"
++#include "vn_texcompress.h"
+ 
+ #define IMAGE_FORMAT_CACHE_MAX_ENTRIES 100
+ 
+@@ -990,6 +991,15 @@ vn_physical_device_init_queue_family_properties(
+    vn_call_vkGetPhysicalDeviceQueueFamilyProperties2(
+       ring, vn_physical_device_to_handle(physical_dev), &count, qfp);
+ 
++   /* A program may load textures on any queue it sees, and decoding them takes a queue that can
++    * compute. Leave only the first family, which can do everything, as on phones.
++    */
++   static const VkQueueFlags all_work =
++      VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
++   if (vn_texcompress_enabled(physical_dev) && count > 1 &&
++       (qfp[0].queueFamilyProperties.queueFlags & all_work) == all_work)
++      count = 1;
++
+ #if defined(VK_USE_PLATFORM_ANDROID_KHR) && ANDROID_API_LEVEL >= 34
+    /* Starting from Android 14 (Android U), framework HWUI has required a
+     * second graphics queue to avoid racing between webview and skiavk.
+@@ -1385,7 +1395,9 @@ vn_physical_device_get_passthrough_extensions(
+       .EXT_depth_clip_control = true,
+       .EXT_depth_clip_enable = true,
+       .EXT_depth_range_unrestricted = true,
+-      .EXT_descriptor_heap = !VN_DEBUG(NO_DESC_HEAP),
++      /* decoding textures binds usual descriptors, see vn_texcompress.h */
++      .EXT_descriptor_heap =
++         !VN_DEBUG(NO_DESC_HEAP) && !vn_android_uses_frames(),
+       .EXT_extended_dynamic_state3 = true,
+       .EXT_dynamic_rendering_unused_attachments = true,
+       .EXT_external_memory_acquire_unmodified = true,
+@@ -1676,6 +1688,7 @@ vn_physical_device_init(struct vn_physical_device *physical_dev)
+ 
+    vn_physical_device_init_supported_extensions(physical_dev);
+    vn_physical_device_init_features(physical_dev);
++   vn_texcompress_init_physical_device(physical_dev);
+    vn_physical_device_init_properties(physical_dev);
+ 
+    /* global priority props caching relies on initialized features */
+@@ -2275,6 +2288,8 @@ vn_GetPhysicalDeviceFormatProperties2(VkPhysicalDevice physicalDevice,
+ 
+    vn_call_vkGetPhysicalDeviceFormatProperties2(ring, physicalDevice, format,
+                                                 pFormatProperties);
++   if (vn_texcompress_format(physical_dev, format) != VK_FORMAT_UNDEFINED)
++      vn_texcompress_fill_format_properties(props, props3);
+    vn_sanitize_format_properties(format, props, props3);
+ 
+    simple_mtx_lock(&physical_dev->mutex);
+@@ -2759,8 +2774,8 @@ vn_get_ahb_image_props(struct vn_physical_device *physical_dev,
+    return VK_SUCCESS;
+ }
+ 
+-VKAPI_ATTR VkResult VKAPI_CALL
+-vn_GetPhysicalDeviceImageFormatProperties2(
++static VkResult
++vn_get_image_format_properties(
+    VkPhysicalDevice physicalDevice,
+    const VkPhysicalDeviceImageFormatInfo2 *pImageFormatInfo,
+    VkImageFormatProperties2 *pImageFormatProperties)
+@@ -2868,6 +2883,37 @@ vn_GetPhysicalDeviceImageFormatProperties2(
+    return vn_result(physical_dev->instance, result);
+ }
+ 
++VKAPI_ATTR VkResult VKAPI_CALL
++vn_GetPhysicalDeviceImageFormatProperties2(
++   VkPhysicalDevice physicalDevice,
++   const VkPhysicalDeviceImageFormatInfo2 *pImageFormatInfo,
++   VkImageFormatProperties2 *pImageFormatProperties)
++{
++   struct vn_physical_device *physical_dev =
++      vn_physical_device_from_handle(physicalDevice);
++   const VkFormat emulated =
++      vn_texcompress_format(physical_dev, pImageFormatInfo->format);
++   if (emulated == VK_FORMAT_UNDEFINED)
++      return vn_get_image_format_properties(physicalDevice, pImageFormatInfo,
++                                            pImageFormatProperties);
++
++   VkPhysicalDeviceImageFormatInfo2 info;
++   if (!vn_texcompress_fix_image_format_info(pImageFormatInfo, emulated,
++                                             &info)) {
++      pImageFormatProperties->imageFormatProperties =
++         (VkImageFormatProperties){ 0 };
++      return VK_ERROR_FORMAT_NOT_SUPPORTED;
++   }
++
++   VkResult result = vn_get_image_format_properties(physicalDevice, &info,
++                                                    pImageFormatProperties);
++   if (result == VK_SUCCESS) {
++      pImageFormatProperties->imageFormatProperties.sampleCounts =
++         VK_SAMPLE_COUNT_1_BIT;
++   }
++   return result;
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ vn_GetPhysicalDeviceSparseImageFormatProperties2(
+    VkPhysicalDevice physicalDevice,
+diff --git a/src/virtio/vulkan/vn_physical_device.h b/src/virtio/vulkan/vn_physical_device.h
+index eb8791a..b729b12 100644
+--- a/src/virtio/vulkan/vn_physical_device.h
++++ b/src/virtio/vulkan/vn_physical_device.h
+@@ -113,6 +113,10 @@ struct vn_physical_device {
+     */
+    int emulate_second_queue;
+ 
++   /* see vn_texcompress.h */
++   bool emulate_astc;
++   bool emulate_etc2;
++
+    VkPhysicalDeviceMemoryProperties memory_properties;
+ 
+    struct {
+diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_renderer_vtest.c
+index 298ebd6..031171e 100644
+--- a/src/virtio/vulkan/vn_renderer_vtest.c
++++ b/src/virtio/vulkan/vn_renderer_vtest.c
+@@ -8,6 +8,8 @@
+ 
+ #include "virtio/virtio-gpu/venus_hw.h"
+ #include <errno.h>
++#include <fcntl.h>
++#include <linux/fcntl.h>
+ #include <netinet/in.h>
+ #include <poll.h>
+ #include <sys/mman.h>
+@@ -355,6 +357,44 @@ vtest_vcmd_resource_create_blob(struct vtest *vtest,
+    return res_id;
+ }
+ 
++static uint32_t
++vtest_vcmd_resource_import_memfd(struct vtest *vtest, uint64_t size, int fd)
++{
++   uint32_t vtest_hdr[VTEST_HDR_SIZE];
++   uint32_t vcmd[VCMD_RES_IMPORT_MEMFD_SIZE];
++
++   vtest_hdr[VTEST_CMD_LEN] = VCMD_RES_IMPORT_MEMFD_SIZE;
++   vtest_hdr[VTEST_CMD_ID] = VCMD_RESOURCE_IMPORT_MEMFD;
++   vcmd[VCMD_RES_IMPORT_MEMFD_SIZE_LO] = (uint32_t)size;
++   vcmd[VCMD_RES_IMPORT_MEMFD_SIZE_HI] = (uint32_t)(size >> 32);
++   vtest_write(vtest, vtest_hdr, sizeof(vtest_hdr));
++   vtest_write(vtest, vcmd, sizeof(vcmd));
++
++   char cmsg_buf[CMSG_SPACE(sizeof(int))] = { 0 };
++   char dummy = 0;
++   struct msghdr msg = {
++      .msg_iov = &(struct iovec){ .iov_base = &dummy, .iov_len = 1 },
++      .msg_iovlen = 1,
++      .msg_control = cmsg_buf,
++      .msg_controllen = sizeof(cmsg_buf),
++   };
++   struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
++   cmsg->cmsg_level = SOL_SOCKET;
++   cmsg->cmsg_type = SCM_RIGHTS;
++   cmsg->cmsg_len = CMSG_LEN(sizeof(int));
++   memcpy(CMSG_DATA(cmsg), &fd, sizeof(int));
++   if (sendmsg(vtest->sock_fd, &msg, 0) < 0) {
++      vn_log(vtest->instance, "sendmsg failed: %s", strerror(errno));
++      abort();
++   }
++
++   uint32_t res_id;
++   vtest_read(vtest, vtest_hdr, sizeof(vtest_hdr));
++   assert(vtest_hdr[VTEST_CMD_ID] == VCMD_RESOURCE_IMPORT_MEMFD);
++   vtest_read(vtest, &res_id, sizeof(res_id));
++   return res_id;
++}
++
+ static void
+ vtest_vcmd_resource_unref(struct vtest *vtest, uint32_t res_id)
+ {
+@@ -744,6 +784,63 @@ vtest_bo_create_from_device_memory(
+    return VK_SUCCESS;
+ }
+ 
++static VkResult
++vtest_bo_create_from_dma_buf(struct vn_renderer *renderer,
++                             VkDeviceSize size,
++                             int fd,
++                             VkMemoryPropertyFlags flags,
++                             struct vn_renderer_bo **out_bo)
++{
++   struct vtest *vtest = (struct vtest *)renderer;
++
++   /* only the buffers of FavorOS's gralloc: see vk_android_import_fd */
++   const int seals = fcntl(fd, F_GET_SEALS);
++   const off_t file_size = lseek(fd, 0, SEEK_END);
++   if (seals < 0 || !(seals & F_SEAL_SHRINK) || file_size <= 0 || (uint64_t)file_size < size)
++      return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++
++   const uint32_t blob_flags =
++      VCMD_BLOB_FLAG_SHAREABLE |
++      (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT ? VCMD_BLOB_FLAG_MAPPABLE : 0);
++   const int res_fd = os_dupfd_cloexec(fd);
++   if (res_fd < 0)
++      return VK_ERROR_OUT_OF_HOST_MEMORY;
++
++   mtx_lock(&vtest->sock_mutex);
++   const uint32_t res_id = vtest_vcmd_resource_import_memfd(vtest, file_size, fd);
++   mtx_unlock(&vtest->sock_mutex);
++
++   struct vtest_bo *bo = util_sparse_array_get(&vtest->bo_array, res_id);
++   *bo = (struct vtest_bo){
++      .base = {
++         .refcount = VN_REFCOUNT_INIT(1),
++         .res_id = res_id,
++         .mmap_size = file_size,
++      },
++      .res_fd = res_fd,
++      .blob_flags = blob_flags,
++   };
++   *out_bo = &bo->base;
++   return VK_SUCCESS;
++}
++
++/* The renderer has no sync files to give: wait here, and tell "already done". */
++static int
++vtest_sync_export_syncobj(struct vn_renderer *renderer,
++                          struct vn_renderer_sync *sync,
++                          bool sync_file)
++{
++   const uint64_t done = 1;
++   const struct vn_renderer_wait wait = {
++      .timeout = UINT64_MAX,
++      .syncs = &sync,
++      .sync_values = &done,
++      .sync_count = 1,
++   };
++   vn_renderer_wait(renderer, &wait);
++   return -1;
++}
++
+ static void
+ vtest_shmem_destroy_now(struct vn_renderer *renderer,
+                         struct vn_renderer_shmem *_shmem)
+@@ -886,8 +983,8 @@ vtest_init_renderer_info(struct vtest *vtest)
+    info->pci.vendor_id = VTEST_PCI_VENDOR_ID;
+    info->pci.device_id = VTEST_PCI_DEVICE_ID;
+ 
+-   info->has_dma_buf_import = false;
+-   info->has_external_sync = false;
++   info->has_dma_buf_import = true;
++   info->has_external_sync = true;
+    info->has_timeline_sync = !VN_PERF(NO_TIMELINE_SYNC);
+    info->has_implicit_fencing = false;
+ 
+@@ -1032,7 +1129,7 @@ vtest_init(struct vtest *vtest)
+ 
+    vtest->base.bo_ops.create_from_device_memory =
+       vtest_bo_create_from_device_memory;
+-   vtest->base.bo_ops.create_from_dma_buf = NULL;
++   vtest->base.bo_ops.create_from_dma_buf = vtest_bo_create_from_dma_buf;
+    vtest->base.bo_ops.destroy = vtest_bo_destroy;
+    vtest->base.bo_ops.export_dma_buf = vtest_bo_export_dma_buf;
+    vtest->base.bo_ops.export_sync_file =
+@@ -1044,7 +1141,7 @@ vtest_init(struct vtest *vtest)
+    vtest->base.sync_ops.create = vtest_sync_create;
+    vtest->base.sync_ops.create_from_syncobj = NULL;
+    vtest->base.sync_ops.destroy = vtest_sync_destroy;
+-   vtest->base.sync_ops.export_syncobj = NULL;
++   vtest->base.sync_ops.export_syncobj = vtest_sync_export_syncobj;
+    vtest->base.sync_ops.reset = vtest_sync_reset;
+    vtest->base.sync_ops.read = vtest_sync_read;
+    vtest->base.sync_ops.write = vtest_sync_write;
+diff --git a/src/virtio/vulkan/vn_sync.c b/src/virtio/vulkan/vn_sync.c
+index d06070d..9123262 100644
+--- a/src/virtio/vulkan/vn_sync.c
++++ b/src/virtio/vulkan/vn_sync.c
+@@ -3,6 +3,12 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#if DETECT_OS_LINUX
++#include <linux/sync_file.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++#endif
++
+ #include "vn_sync.h"
+ 
+ #include "vn_protocol_driver_event.h"
+@@ -991,3 +997,81 @@ vn_ResetEvent(VkDevice device, VkEvent event)
+ 
+    return VK_SUCCESS;
+ }
++
++VkResult
++vn_create_present_semaphore(struct vn_device *dev, VkSemaphore *out_sem)
++{
++   const VkAllocationCallbacks *alloc = &dev->base.vk.alloc;
++   struct vn_semaphore *sem = vk_zalloc(alloc, sizeof(*sem), VN_DEFAULT_ALIGN,
++                                        VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
++   if (!sem)
++      return VK_ERROR_OUT_OF_HOST_MEMORY;
++
++   vn_object_base_init(&sem->base, VK_OBJECT_TYPE_SEMAPHORE, &dev->base);
++   sem->type = VK_SEMAPHORE_TYPE_BINARY;
++
++   VkResult result = vn_semaphore_init_payloads(dev, sem, 0, alloc);
++   if (result != VK_SUCCESS) {
++      vn_object_base_fini(&sem->base);
++      vk_free(alloc, sem);
++      return result;
++   }
++
++   const VkExportSemaphoreCreateInfo export_info = {
++      .sType = VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO,
++      .handleTypes = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
++   };
++   const VkSemaphoreCreateInfo info = {
++      .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
++      .pNext = &export_info,
++   };
++   VkSemaphore handle = vn_semaphore_to_handle(sem);
++   vn_async_vkCreateSemaphore(dev->primary_ring, vn_device_to_handle(dev),
++                              &info, NULL, &handle);
++   *out_sem = handle;
++   return VK_SUCCESS;
++}
++
++int
++vn_export_present_semaphore(struct vn_device *dev,
++                            VkQueue _queue,
++                            VkSemaphore _sem)
++{
++#if DETECT_OS_LINUX
++   const struct vn_queue *queue = vn_queue_from_handle(_queue);
++   const struct vn_semaphore *sem = vn_semaphore_from_handle(_sem);
++
++   if (!queue->ring_seqno_valid)
++      return -1;
++
++   /* the signal must have been submitted before it is exported */
++   uint32_t local_data[8];
++   struct vn_cs_encoder local_enc =
++      VN_CS_ENCODER_INITIALIZER_LOCAL(local_data, sizeof(local_data));
++   vn_encode_vkWaitRingSeqnoMESA(&local_enc, 0,
++                                 vn_ring_get_id(dev->primary_ring),
++                                 queue->ring_seqno);
++   struct vn_renderer_submit_batch batch = {
++      .cs_data = local_data,
++      .cs_size = vn_cs_encoder_get_len(&local_enc),
++   };
++
++   /* The renderer gives the sync file as a resource of the semaphore. */
++   struct vn_renderer_bo *bo;
++   if (vn_renderer_bo_create_from_device_memory(
++          dev->renderer, &batch, 4096, sem->base.id, 0,
++          VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, &bo) != VK_SUCCESS)
++      return -1;
++   int fd = vn_renderer_bo_export_dma_buf(dev->renderer, bo);
++   vn_renderer_bo_unref(dev->renderer, bo);
++
++   struct sync_file_info info = { 0 };
++   if (fd >= 0 && ioctl(fd, SYNC_IOC_FILE_INFO, &info) < 0) {
++      close(fd);
++      fd = -1;
++   }
++   return fd;
++#else
++   return -1;
++#endif
++}
+diff --git a/src/virtio/vulkan/vn_sync.h b/src/virtio/vulkan/vn_sync.h
+index 2c88bdd..0b4e531 100644
+--- a/src/virtio/vulkan/vn_sync.h
++++ b/src/virtio/vulkan/vn_sync.h
+@@ -108,4 +108,18 @@ vn_semaphore_is_sync_fd(VkSemaphore sem_handle)
+ bool
+ vn_semaphore_wait_sync_fd(VkDevice dev_handle, VkSemaphore sem_handle);
+ 
++/* FavorOS: a semaphore of the renderer whose signal can be handed out as a sync file, see
++ * vn_android_frame. It is reused: exporting takes the signal out of it.
++ */
++VkResult
++vn_create_present_semaphore(struct vn_device *dev, VkSemaphore *out_sem);
++
++/* The semaphore is signaled by the last submission of the queue. Returns -1 when the card cannot
++ * give a sync file or has finished already.
++ */
++int
++vn_export_present_semaphore(struct vn_device *dev,
++                            VkQueue queue,
++                            VkSemaphore sem);
++
+ #endif /* VN_SYNC_H */
+diff --git a/src/virtio/vulkan/vn_texcompress.c b/src/virtio/vulkan/vn_texcompress.c
+new file mode 100644
+index 0000000..c80d5e5
+--- /dev/null
++++ b/src/virtio/vulkan/vn_texcompress.c
+@@ -0,0 +1,1482 @@
++/*
++ * Copyright 2026 FavorOS
++ * SPDX-License-Identifier: MIT
++ */
++
++#include "vn_texcompress.h"
++
++#include "util/texcompress_astc_luts_wrap.h"
++#include "vn_protocol_driver_command_buffer.h"
++
++#include "vn_android.h"
++#include "vn_command_buffer.h"
++#include "vn_device.h"
++#include "vn_image.h"
++
++static const uint32_t astc_spv[] = {
++#include "vn_astc_spv.h"
++};
++
++static const uint32_t etc2_spv[] = {
++#include "vn_etc2_spv.h"
++};
++
++static const uint32_t eac_spv[] = {
++#include "vn_eac_spv.h"
++};
++
++static const uint32_t bc7_copy_spv[] = {
++#include "vn_bc7_copy_spv.h"
++};
++
++#define ASTC_LUT_COUNT 5
++#define ASTC_SIZE_COUNT 14
++
++/* what the shaders use */
++enum vn_texcompress_binding {
++   BINDING_STORE = 0,
++   BINDING_BLOCKS = 1,
++   BINDING_LUTS = 2, /* 5 and the partition table */
++   BINDING_TEXELS = 8,
++   BINDING_SRC_TEXELS = 9,
++   BINDING_COUNT,
++};
++
++struct vn_texcompress {
++   simple_mtx_t mutex;
++
++   VkDescriptorSetLayout set_layout;
++   VkPipelineLayout pipeline_layout;
++
++   VkPipeline etc2_pipeline;
++   VkPipeline eac_pipeline;
++   VkPipeline copy_pipeline;
++   VkPipeline astc_pipelines[ASTC_SIZE_COUNT];
++
++   /* tables of the ASTC decoder */
++   VkBuffer luts;
++   VkDeviceMemory luts_mem;
++   VkBufferView lut_views[ASTC_LUT_COUNT];
++   VkBufferView partition_views[ASTC_SIZE_COUNT];
++};
++
++struct vn_texcompress_push {
++   int32_t texel_start[2];
++   int32_t texel_end[2];
++   int32_t level_size[2];
++   int32_t src_start[2];
++   uint32_t first_word;
++   uint32_t row_words;
++   int32_t layer;
++   int32_t src_layer;
++   int32_t format;
++};
++
++struct vn_block_buffer {
++   struct list_head head;
++   VkBuffer buffer;
++   VkDeviceMemory mem;
++   VkDeviceSize size;
++   VkDeviceSize used;
++};
++
++#define BLOCK_BUFFER_MIN_SIZE (1024 * 1024)
++
++enum vn_saved_kind {
++   VN_SAVED_PIPELINE,
++   VN_SAVED_SETS,
++   VN_SAVED_PUSH_DESCRIPTORS,
++   VN_SAVED_CONSTANTS,
++};
++
++struct vn_saved_command {
++   struct list_head head;
++   enum vn_saved_kind kind;
++   uint64_t layout;
++   uint32_t key[3];
++   size_t size;
++   size_t capacity;
++   uint8_t data[];
++};
++
++static bool
++is_bc7(VkFormat format)
++{
++   return format == VK_FORMAT_BC7_UNORM_BLOCK ||
++          format == VK_FORMAT_BC7_SRGB_BLOCK;
++}
++
++/* physical device */
++
++void
++vn_texcompress_init_physical_device(struct vn_physical_device *physical_dev)
++{
++   struct vk_features *feats = &physical_dev->base.vk.supported_features;
++
++   /* the renderer has to know about it too */
++   if (!vn_android_uses_frames() || !feats->textureCompressionBC ||
++       !physical_dev->renderer_extensions.KHR_push_descriptor)
++      return;
++
++   physical_dev->emulate_astc = !feats->textureCompressionASTC_LDR;
++   physical_dev->emulate_etc2 = !feats->textureCompressionETC2;
++   feats->textureCompressionASTC_LDR = true;
++   feats->textureCompressionETC2 = true;
++}
++
++void
++vn_texcompress_fill_format_properties(VkFormatProperties *props,
++                                      VkFormatProperties3 *props3)
++{
++   *props = (VkFormatProperties){
++      .optimalTilingFeatures =
++         VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
++         VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
++         VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT |
++         VK_FORMAT_FEATURE_TRANSFER_DST_BIT,
++   };
++   if (props3) {
++      props3->linearTilingFeatures = 0;
++      props3->optimalTilingFeatures = props->optimalTilingFeatures;
++      props3->bufferFeatures = 0;
++   }
++}
++
++bool
++vn_texcompress_fix_image_format_info(
++   const VkPhysicalDeviceImageFormatInfo2 *info,
++   VkFormat format,
++   VkPhysicalDeviceImageFormatInfo2 *out)
++{
++   static const VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
++                                          VK_IMAGE_USAGE_TRANSFER_DST_BIT |
++                                          VK_IMAGE_USAGE_SAMPLED_BIT;
++   static const VkImageCreateFlags flags =
++      VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT |
++      VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT | VK_IMAGE_CREATE_ALIAS_BIT |
++      VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
++
++   if (info->type != VK_IMAGE_TYPE_2D ||
++       info->tiling != VK_IMAGE_TILING_OPTIMAL || (info->usage & ~usage) ||
++       (info->flags & ~flags))
++      return false;
++
++   vk_foreach_struct_const(src, info->pNext) {
++      if (src->sType ==
++             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO &&
++          ((const VkPhysicalDeviceExternalImageFormatInfo *)src)->handleType)
++         return false;
++   }
++
++   *out = (VkPhysicalDeviceImageFormatInfo2){
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2,
++      .format = format,
++      .type = info->type,
++      .tiling = info->tiling,
++      .usage = info->usage | VK_IMAGE_USAGE_STORAGE_BIT |
++               VK_IMAGE_USAGE_SAMPLED_BIT,
++      .flags = info->flags | VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT |
++               VK_IMAGE_CREATE_EXTENDED_USAGE_BIT,
++   };
++   if (is_bc7(format))
++      out->flags |= VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT;
++   return true;
++}
++
++/* device */
++
++static const VkFormat astc_sizes[ASTC_SIZE_COUNT] = {
++   VK_FORMAT_ASTC_4x4_UNORM_BLOCK,   VK_FORMAT_ASTC_5x4_UNORM_BLOCK,
++   VK_FORMAT_ASTC_5x5_UNORM_BLOCK,   VK_FORMAT_ASTC_6x5_UNORM_BLOCK,
++   VK_FORMAT_ASTC_6x6_UNORM_BLOCK,   VK_FORMAT_ASTC_8x5_UNORM_BLOCK,
++   VK_FORMAT_ASTC_8x6_UNORM_BLOCK,   VK_FORMAT_ASTC_8x8_UNORM_BLOCK,
++   VK_FORMAT_ASTC_10x5_UNORM_BLOCK,  VK_FORMAT_ASTC_10x6_UNORM_BLOCK,
++   VK_FORMAT_ASTC_10x8_UNORM_BLOCK,  VK_FORMAT_ASTC_10x10_UNORM_BLOCK,
++   VK_FORMAT_ASTC_12x10_UNORM_BLOCK, VK_FORMAT_ASTC_12x12_UNORM_BLOCK,
++};
++
++static bool
++is_astc(VkFormat format)
++{
++   return format >= VK_FORMAT_ASTC_4x4_UNORM_BLOCK &&
++          format <= VK_FORMAT_ASTC_12x12_SRGB_BLOCK;
++}
++
++static bool
++is_eac(VkFormat format)
++{
++   return format >= VK_FORMAT_EAC_R11_UNORM_BLOCK &&
++          format <= VK_FORMAT_EAC_R11G11_SNORM_BLOCK;
++}
++
++/* UNORM and SRGB of a block size follow each other */
++static uint32_t
++astc_size_index(VkFormat format)
++{
++   return (format - VK_FORMAT_ASTC_4x4_UNORM_BLOCK) / 2;
++}
++
++static VkPipeline *
++get_decoder(struct vn_texcompress *tc, VkFormat format)
++{
++   return is_astc(format)  ? &tc->astc_pipelines[astc_size_index(format)]
++          : is_eac(format) ? &tc->eac_pipeline
++                           : &tc->etc2_pipeline;
++}
++
++VkResult
++vn_texcompress_init(struct vn_device *dev)
++{
++   if (!vn_texcompress_enabled(dev->physical_device))
++      return VK_SUCCESS;
++
++   dev->texcompress =
++      vk_zalloc(&dev->base.vk.alloc, sizeof(*dev->texcompress),
++                VN_DEFAULT_ALIGN, VK_SYSTEM_ALLOCATION_SCOPE_DEVICE);
++   if (!dev->texcompress)
++      return VK_ERROR_OUT_OF_HOST_MEMORY;
++
++   simple_mtx_init(&dev->texcompress->mutex, mtx_plain);
++   return VK_SUCCESS;
++}
++
++void
++vn_texcompress_fini(struct vn_device *dev)
++{
++   struct vn_texcompress *tc = dev->texcompress;
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++
++   if (!tc)
++      return;
++
++   for (uint32_t i = 0; i < ASTC_SIZE_COUNT; i++) {
++      vk->DestroyPipeline(device, tc->astc_pipelines[i], NULL);
++      vk->DestroyBufferView(device, tc->partition_views[i], NULL);
++   }
++   for (uint32_t i = 0; i < ASTC_LUT_COUNT; i++)
++      vk->DestroyBufferView(device, tc->lut_views[i], NULL);
++   vk->DestroyPipeline(device, tc->etc2_pipeline, NULL);
++   vk->DestroyPipeline(device, tc->eac_pipeline, NULL);
++   vk->DestroyPipeline(device, tc->copy_pipeline, NULL);
++   vk->DestroyBuffer(device, tc->luts, NULL);
++   vk->FreeMemory(device, tc->luts_mem, NULL);
++   vk->DestroyPipelineLayout(device, tc->pipeline_layout, NULL);
++   vk->DestroyDescriptorSetLayout(device, tc->set_layout, NULL);
++
++   simple_mtx_destroy(&tc->mutex);
++   vk_free(&dev->base.vk.alloc, tc);
++   dev->texcompress = NULL;
++}
++
++static VkDescriptorType
++binding_type(uint32_t binding)
++{
++   switch (binding) {
++   case BINDING_STORE:
++      return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
++   case BINDING_BLOCKS:
++      return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
++   case BINDING_TEXELS:
++   case BINDING_SRC_TEXELS:
++      return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
++   default:
++      return VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
++   }
++}
++
++static VkResult
++init_layouts(struct vn_device *dev, struct vn_texcompress *tc)
++{
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++   VkResult result;
++
++   if (tc->pipeline_layout)
++      return VK_SUCCESS;
++
++   VkDescriptorSetLayoutBinding bindings[BINDING_COUNT];
++   for (uint32_t i = 0; i < BINDING_COUNT; i++) {
++      bindings[i] = (VkDescriptorSetLayoutBinding){
++         .binding = i,
++         .descriptorType = binding_type(i),
++         .descriptorCount = 1,
++         .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
++      };
++   }
++
++   if (!tc->set_layout) {
++      result = vk->CreateDescriptorSetLayout(
++         device,
++         &(VkDescriptorSetLayoutCreateInfo){
++            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
++            .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
++            .bindingCount = BINDING_COUNT,
++            .pBindings = bindings,
++         },
++         NULL, &tc->set_layout);
++      if (result != VK_SUCCESS)
++         return result;
++   }
++
++   return vk->CreatePipelineLayout(
++      device,
++      &(VkPipelineLayoutCreateInfo){
++         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
++         .setLayoutCount = 1,
++         .pSetLayouts = &tc->set_layout,
++         .pushConstantRangeCount = 1,
++         .pPushConstantRanges =
++            &(VkPushConstantRange){
++               .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
++               .size = sizeof(struct vn_texcompress_push),
++            },
++      },
++      NULL, &tc->pipeline_layout);
++}
++
++static VkResult
++init_luts(struct vn_device *dev, struct vn_texcompress *tc)
++{
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   const VkPhysicalDeviceMemoryProperties *mem_props =
++      &dev->physical_device->memory_properties;
++   const VkDeviceSize align =
++      MAX2(dev->physical_device->base.vk.properties
++              .minTexelBufferOffsetAlignment,
++           16);
++   VkDevice device = vn_device_to_handle(dev);
++   VkResult result;
++
++   if (tc->luts)
++      return VK_SUCCESS;
++
++   struct {
++      const void *data;
++      VkDeviceSize size;
++      VkDeviceSize offset;
++      VkFormat format;
++      VkBufferView *view;
++   } tables[ASTC_LUT_COUNT + ASTC_SIZE_COUNT];
++
++   astc_decoder_lut_holder holder;
++   _mesa_init_astc_decoder_luts(&holder);
++   const astc_decoder_lut *luts[ASTC_LUT_COUNT] = {
++      &holder.color_endpoint, &holder.color_endpoint_unquant, &holder.weights,
++      &holder.weights_unquant, &holder.trits_quints,
++   };
++
++   VkDeviceSize total = 0;
++   for (uint32_t i = 0; i < ARRAY_SIZE(tables); i++) {
++      if (i < ASTC_LUT_COUNT) {
++         tables[i].data = luts[i]->data;
++         tables[i].size = luts[i]->size_B;
++         tables[i].format = vk_format_from_pipe_format(luts[i]->format);
++         tables[i].view = &tc->lut_views[i];
++      } else {
++         const VkFormat size = astc_sizes[i - ASTC_LUT_COUNT];
++         unsigned width, height;
++         tables[i].data = _mesa_get_astc_decoder_partition_table(
++            vk_format_get_blockwidth(size), vk_format_get_blockheight(size),
++            &width, &height);
++         tables[i].size = width * height;
++         tables[i].format = VK_FORMAT_R8_UINT;
++         tables[i].view = &tc->partition_views[i - ASTC_LUT_COUNT];
++      }
++      tables[i].offset = align64(total, align);
++      total = tables[i].offset + tables[i].size;
++   }
++
++   VkBuffer buffer = VK_NULL_HANDLE;
++   VkDeviceMemory mem = VK_NULL_HANDLE;
++   result = vk->CreateBuffer(
++      device,
++      &(VkBufferCreateInfo){
++         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
++         .size = total,
++         .usage = VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT,
++      },
++      NULL, &buffer);
++   if (result != VK_SUCCESS)
++      return result;
++
++   VkMemoryRequirements2 reqs = {
++      .sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
++   };
++   vk->GetBufferMemoryRequirements2(
++      device,
++      &(VkBufferMemoryRequirementsInfo2){
++         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_REQUIREMENTS_INFO_2,
++         .buffer = buffer,
++      },
++      &reqs);
++
++   static const VkMemoryPropertyFlags visible =
++      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++      VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++   uint32_t type = UINT32_MAX;
++   for (uint32_t i = 0; i < mem_props->memoryTypeCount; i++) {
++      const VkMemoryPropertyFlags flags =
++         mem_props->memoryTypes[i].propertyFlags;
++      if (!(reqs.memoryRequirements.memoryTypeBits & (1u << i)) ||
++          (flags & visible) != visible)
++         continue;
++      if (type == UINT32_MAX)
++         type = i;
++      /* the tables are read for every pixel: better in the card's memory */
++      if (flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
++         type = i;
++         break;
++      }
++   }
++   if (type == UINT32_MAX) {
++      result = VK_ERROR_OUT_OF_DEVICE_MEMORY;
++      goto fail;
++   }
++
++   result = vk->AllocateMemory(
++      device,
++      &(VkMemoryAllocateInfo){
++         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
++         .allocationSize = reqs.memoryRequirements.size,
++         .memoryTypeIndex = type,
++      },
++      NULL, &mem);
++   if (result != VK_SUCCESS)
++      goto fail;
++
++   result = vk->BindBufferMemory2(
++      device, 1,
++      &(VkBindBufferMemoryInfo){
++         .sType = VK_STRUCTURE_TYPE_BIND_BUFFER_MEMORY_INFO,
++         .buffer = buffer,
++         .memory = mem,
++      });
++   if (result != VK_SUCCESS)
++      goto fail;
++
++   uint8_t *ptr;
++   result = vk->MapMemory(device, mem, 0, VK_WHOLE_SIZE, 0, (void **)&ptr);
++   if (result != VK_SUCCESS)
++      goto fail;
++   for (uint32_t i = 0; i < ARRAY_SIZE(tables); i++)
++      memcpy(ptr + tables[i].offset, tables[i].data, tables[i].size);
++   vk->UnmapMemory(device, mem);
++
++   for (uint32_t i = 0; i < ARRAY_SIZE(tables); i++) {
++      result = vk->CreateBufferView(
++         device,
++         &(VkBufferViewCreateInfo){
++            .sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO,
++            .buffer = buffer,
++            .format = tables[i].format,
++            .offset = tables[i].offset,
++            .range = tables[i].size,
++         },
++         NULL, tables[i].view);
++      if (result != VK_SUCCESS) {
++         for (uint32_t j = 0; j < i; j++) {
++            vk->DestroyBufferView(device, *tables[j].view, NULL);
++            *tables[j].view = VK_NULL_HANDLE;
++         }
++         goto fail;
++      }
++   }
++
++   tc->luts = buffer;
++   tc->luts_mem = mem;
++   return VK_SUCCESS;
++
++fail:
++   vk->DestroyBuffer(device, buffer, NULL);
++   vk->FreeMemory(device, mem, NULL);
++   return result;
++}
++
++/* format VK_FORMAT_UNDEFINED: the copy between images */
++static VkResult
++init_pipeline(struct vn_device *dev,
++              struct vn_texcompress *tc,
++              VkFormat format,
++              VkPipeline *out)
++{
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++   const bool astc = is_astc(format);
++
++   if (*out)
++      return VK_SUCCESS;
++
++   const uint32_t *code = etc2_spv;
++   size_t code_size = sizeof(etc2_spv);
++   if (astc) {
++      code = astc_spv;
++      code_size = sizeof(astc_spv);
++   } else if (is_eac(format)) {
++      code = eac_spv;
++      code_size = sizeof(eac_spv);
++   } else if (format == VK_FORMAT_UNDEFINED) {
++      code = bc7_copy_spv;
++      code_size = sizeof(bc7_copy_spv);
++   }
++
++   VkShaderModule module;
++   VkResult result = vk->CreateShaderModule(
++      device,
++      &(VkShaderModuleCreateInfo){
++         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
++         .codeSize = code_size,
++         .pCode = code,
++      },
++      NULL, &module);
++   if (result != VK_SUCCESS)
++      return result;
++
++   const uint32_t block[2] = {
++      astc ? vk_format_get_blockwidth(format) : 0,
++      astc ? vk_format_get_blockheight(format) : 0,
++   };
++   static const VkSpecializationMapEntry entries[2] = {
++      { .constantID = 0, .offset = 0, .size = 4 },
++      { .constantID = 1, .offset = 4, .size = 4 },
++   };
++   const VkSpecializationInfo spec = {
++      .mapEntryCount = 2,
++      .pMapEntries = entries,
++      .dataSize = sizeof(block),
++      .pData = block,
++   };
++   result = vk->CreateComputePipelines(
++      device, VK_NULL_HANDLE, 1,
++      &(VkComputePipelineCreateInfo){
++         .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
++         .stage =
++            {
++               .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
++               .stage = VK_SHADER_STAGE_COMPUTE_BIT,
++               .module = module,
++               .pName = "main",
++               .pSpecializationInfo = astc ? &spec : NULL,
++            },
++         .layout = tc->pipeline_layout,
++      },
++      NULL, out);
++   vk->DestroyShaderModule(device, module, NULL);
++   return result;
++}
++
++/* images */
++
++VkResult
++vn_texcompress_image_init(struct vn_device *dev, struct vn_image *img)
++{
++   struct vn_texcompress *tc = dev->texcompress;
++   const VkFormat format = img->base.vk.format;
++   VkResult result;
++
++   if (vn_texcompress_format(dev->physical_device, format) ==
++       VK_FORMAT_UNDEFINED)
++      return VK_SUCCESS;
++
++   /* made here and not at the first copy: the card has the time until then */
++   simple_mtx_lock(&tc->mutex);
++   result = init_layouts(dev, tc);
++   if (result == VK_SUCCESS && is_astc(format))
++      result = init_luts(dev, tc);
++   if (result == VK_SUCCESS)
++      result = init_pipeline(dev, tc, format, get_decoder(tc, format));
++   simple_mtx_unlock(&tc->mutex);
++   if (result != VK_SUCCESS)
++      return result;
++
++   const uint32_t levels = img->base.vk.mip_levels;
++   const uint32_t layers = img->base.vk.array_layers;
++   img->store_views = vk_zalloc(
++      &dev->base.vk.alloc, sizeof(VkImageView) * levels * (layers + 1),
++      VN_DEFAULT_ALIGN, VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
++   if (!img->store_views)
++      return VK_ERROR_OUT_OF_HOST_MEMORY;
++   img->texel_views = img->store_views + levels * layers;
++   return VK_SUCCESS;
++}
++
++void
++vn_texcompress_image_fini(struct vn_device *dev, struct vn_image *img)
++{
++   if (!img->store_views)
++      return;
++
++   const uint32_t count =
++      img->base.vk.mip_levels * (img->base.vk.array_layers + 1);
++   for (uint32_t i = 0; i < count; i++)
++      vn_DestroyImageView(vn_device_to_handle(dev), img->store_views[i],
++                          NULL);
++   vk_free(&dev->base.vk.alloc, img->store_views);
++   img->store_views = NULL;
++   img->texel_views = NULL;
++}
++
++/* A view needs the image to have its memory, so it is made at the first copy. */
++static VkImageView
++get_view(struct vn_device *dev,
++         struct vn_image *img,
++         VkImageView *view,
++         VkFormat format,
++         VkImageUsageFlags usage,
++         uint32_t level,
++         uint32_t first_layer,
++         uint32_t layer_count)
++{
++   simple_mtx_lock(&dev->texcompress->mutex);
++   if (!*view) {
++      const VkImageViewUsageCreateInfo usage_info = {
++         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO,
++         .usage = usage,
++      };
++      const VkImageViewCreateInfo info = {
++         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
++         .pNext = &usage_info,
++         .image = vn_image_to_handle(img),
++         .viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY,
++         .format = format,
++         .subresourceRange = {
++            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
++            .baseMipLevel = level,
++            .levelCount = 1,
++            .baseArrayLayer = first_layer,
++            .layerCount = layer_count,
++         },
++      };
++      if (vn_CreateImageView(vn_device_to_handle(dev), &info, NULL, view) !=
++          VK_SUCCESS)
++         *view = VK_NULL_HANDLE;
++   }
++   const VkImageView result = *view;
++   simple_mtx_unlock(&dev->texcompress->mutex);
++   return result;
++}
++
++/* A block of BC7 is stored as one texel of 128 bits, and such a view has one layer. EAC is written as
++ * whole 32-bit texels, a format every card can write.
++ */
++static VkImageView
++get_store_view(struct vn_device *dev,
++               struct vn_image *img,
++               uint32_t level,
++               uint32_t layer)
++{
++   return get_view(
++      dev, img, &img->store_views[level * img->base.vk.array_layers + layer],
++      is_eac(img->base.vk.format) ? VK_FORMAT_R32_UINT
++                                  : VK_FORMAT_R32G32B32A32_UINT,
++      VK_IMAGE_USAGE_STORAGE_BIT, level, layer, 1);
++}
++
++/* The stored values: without the conversion from SRGB. */
++static VkImageView
++get_texel_view(struct vn_device *dev, struct vn_image *img, uint32_t level)
++{
++   const VkFormat format = img->base.vk.format;
++   return get_view(dev, img, &img->texel_views[level],
++                   is_eac(format) ? format : VK_FORMAT_BC7_UNORM_BLOCK,
++                   VK_IMAGE_USAGE_SAMPLED_BIT, level, 0, img->base.vk.array_layers);
++}
++
++/* copies */
++
++static uint32_t
++get_layer_count(const struct vn_image *img,
++                const VkImageSubresourceLayers *sub)
++{
++   return sub->layerCount == VK_REMAINING_ARRAY_LAYERS
++             ? img->base.vk.array_layers - sub->baseArrayLayer
++             : sub->layerCount;
++}
++
++static VkExtent2D
++get_level_size(const struct vn_image *img, uint32_t level)
++{
++   return (VkExtent2D){
++      u_minify(img->base.vk.extent.width, level),
++      u_minify(img->base.vk.extent.height, level),
++   };
++}
++
++/* whether a part of a texture consists of whole 4x4 blocks */
++static bool
++fits_blocks(const struct vn_image *img,
++            uint32_t level,
++            const VkOffset3D *offset,
++            const VkExtent3D *extent)
++{
++   const VkExtent2D size = get_level_size(img, level);
++   const uint32_t end_x = offset->x + extent->width;
++   const uint32_t end_y = offset->y + extent->height;
++   return !(offset->x % 4) && !(offset->y % 4) &&
++          (!(end_x % 4) || end_x >= size.width) &&
++          (!(end_y % 4) || end_y >= size.height);
++}
++
++struct vn_texcompress_source {
++   /* either blocks in a buffer */
++   VkDescriptorBufferInfo buffer;
++   /* or texels of another image */
++   VkImageView texels;
++};
++
++/* Write a part of one layer; push is complete but for what the image says. */
++static void
++store_layer(struct vn_device *dev,
++            VkCommandBuffer cmd_handle,
++            const struct vn_texcompress_source *src,
++            struct vn_image *dst,
++            uint32_t level,
++            struct vn_texcompress_push *push)
++{
++   struct vn_texcompress *tc = dev->texcompress;
++   const VkFormat format = dst->base.vk.format;
++   const bool eac = is_eac(format);
++   const VkExtent2D size = get_level_size(dst, level);
++
++   const VkDescriptorImageInfo store_info = {
++      .imageView = get_store_view(dev, dst, level, push->layer),
++      .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
++   };
++   const VkDescriptorImageInfo texel_info = {
++      .imageView = eac ? VK_NULL_HANDLE : get_texel_view(dev, dst, level),
++      .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
++   };
++   const VkDescriptorImageInfo src_info = {
++      .imageView = src->texels,
++      .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
++   };
++   if (!store_info.imageView || (!eac && !texel_info.imageView))
++      return;
++
++   VkWriteDescriptorSet writes[BINDING_COUNT];
++   uint32_t write_count = 0;
++   for (uint32_t i = 0; i < BINDING_COUNT; i++) {
++      VkWriteDescriptorSet write = {
++         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
++         .dstBinding = i,
++         .descriptorCount = 1,
++         .descriptorType = binding_type(i),
++      };
++      switch (i) {
++      case BINDING_STORE:
++         write.pImageInfo = &store_info;
++         break;
++      case BINDING_BLOCKS:
++         if (src->texels)
++            continue;
++         write.pBufferInfo = &src->buffer;
++         break;
++      case BINDING_TEXELS:
++         if (eac)
++            continue;
++         write.pImageInfo = &texel_info;
++         break;
++      case BINDING_SRC_TEXELS:
++         if (!src->texels)
++            continue;
++         write.pImageInfo = &src_info;
++         break;
++      default:
++         if (src->texels || !is_astc(format))
++            continue;
++         write.pTexelBufferView =
++            i - BINDING_LUTS < ASTC_LUT_COUNT
++               ? &tc->lut_views[i - BINDING_LUTS]
++               : &tc->partition_views[astc_size_index(format)];
++         break;
++      }
++      writes[write_count++] = write;
++   }
++   vn_CmdPushDescriptorSet(cmd_handle, VK_PIPELINE_BIND_POINT_COMPUTE,
++                           tc->pipeline_layout, 0, write_count, writes);
++
++   push->level_size[0] = size.width;
++   push->level_size[1] = size.height;
++   push->texel_end[0] = MIN2(push->texel_end[0], push->level_size[0]);
++   push->texel_end[1] = MIN2(push->texel_end[1], push->level_size[1]);
++   vn_CmdPushConstants(cmd_handle, tc->pipeline_layout,
++                       VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(*push), push);
++
++   if (eac) {
++      vn_CmdDispatch(
++         cmd_handle, DIV_ROUND_UP(push->texel_end[0] - push->texel_start[0], 8),
++         DIV_ROUND_UP(push->texel_end[1] - push->texel_start[1], 8), 1);
++   } else {
++      vn_CmdDispatch(
++         cmd_handle,
++         DIV_ROUND_UP(push->texel_end[0], 4) - push->texel_start[0] / 4,
++         DIV_ROUND_UP(push->texel_end[1], 4) - push->texel_start[1] / 4, 1);
++   }
++}
++
++/* The next part shares blocks with parts written before it. */
++static void
++wait_for_blocks(VkCommandBuffer cmd_handle)
++{
++   vn_CmdPipelineBarrier(
++      cmd_handle, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1,
++      &(VkMemoryBarrier){
++         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
++         .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
++         .dstAccessMask =
++            VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
++      },
++      0, NULL, 0, NULL);
++}
++
++static void
++decode_region(struct vn_device *dev,
++              VkCommandBuffer cmd_handle,
++              VkBuffer src,
++              struct vn_image *dst,
++              const VkBufferImageCopy *region)
++{
++   const VkFormat format = dst->base.vk.format;
++   const uint32_t block_w = vk_format_get_blockwidth(format);
++   const uint32_t block_h = vk_format_get_blockheight(format);
++   const uint32_t block_words = vk_format_get_blocksize(format) / 4;
++   const uint32_t layers = get_layer_count(dst, &region->imageSubresource);
++   const uint32_t cols = DIV_ROUND_UP(region->imageExtent.width, block_w);
++   const uint32_t rows = DIV_ROUND_UP(region->imageExtent.height, block_h);
++   const uint64_t row_words =
++      (uint64_t)DIV_ROUND_UP(region->bufferRowLength
++                                ? region->bufferRowLength
++                                : region->imageExtent.width,
++                             block_w) *
++      block_words;
++   const uint64_t slice_words =
++      row_words * DIV_ROUND_UP(region->bufferImageHeight
++                                  ? region->bufferImageHeight
++                                  : region->imageExtent.height,
++                               block_h);
++   if (!cols || !rows)
++      return;
++
++   if (!is_eac(format) &&
++       !fits_blocks(dst, region->imageSubresource.mipLevel,
++                    &region->imageOffset, &region->imageExtent))
++      wait_for_blocks(cmd_handle);
++
++   const VkDeviceSize align = MAX2(
++      dev->physical_device->base.vk.properties.minStorageBufferOffsetAlignment,
++      4);
++   for (uint32_t i = 0; i < layers; i++) {
++      const VkDeviceSize start = region->bufferOffset + slice_words * 4 * i;
++      const VkDeviceSize offset = start & ~(align - 1);
++      const struct vn_texcompress_source source = {
++         .buffer = {
++            .buffer = src,
++            .offset = offset,
++            .range = start - offset +
++                     (row_words * (rows - 1) + cols * block_words) * 4,
++         },
++      };
++      struct vn_texcompress_push push = {
++         .texel_start = { region->imageOffset.x, region->imageOffset.y },
++         .texel_end = { region->imageOffset.x + region->imageExtent.width,
++                        region->imageOffset.y + region->imageExtent.height },
++         .first_word = (start - offset) / 4,
++         .row_words = row_words,
++         .layer = region->imageSubresource.baseArrayLayer + i,
++         /* the shader knows the UNORM ones by number, SRGB is stored the same */
++         .format = format,
++      };
++      store_layer(dev, cmd_handle, &source, dst,
++                  region->imageSubresource.mipLevel, &push);
++   }
++}
++
++static void
++decode_barrier(VkCommandBuffer cmd_handle,
++               struct vn_image *dst,
++               VkImageLayout layout,
++               const VkImageSubresourceRange *ranges,
++               uint32_t range_count,
++               bool begin)
++{
++   static const VkAccessFlags transfer =
++      VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
++   static const VkAccessFlags shader =
++      VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
++   const VkMemoryBarrier mem_barrier = {
++      .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
++      .srcAccessMask =
++         begin ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_WRITE_BIT,
++      .dstAccessMask = begin ? shader : transfer,
++   };
++
++   if (layout == VK_IMAGE_LAYOUT_GENERAL)
++      range_count = 0;
++
++   STACK_ARRAY(VkImageMemoryBarrier, barriers, range_count);
++   for (uint32_t i = 0; i < range_count; i++) {
++      barriers[i] = (VkImageMemoryBarrier){
++         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
++         .srcAccessMask = mem_barrier.srcAccessMask,
++         .dstAccessMask = mem_barrier.dstAccessMask,
++         .oldLayout = begin ? layout : VK_IMAGE_LAYOUT_GENERAL,
++         .newLayout = begin ? VK_IMAGE_LAYOUT_GENERAL : layout,
++         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++         .image = vn_image_to_handle(dst),
++         .subresourceRange = ranges[i],
++      };
++   }
++   vn_CmdPipelineBarrier(cmd_handle,
++                         begin ? VK_PIPELINE_STAGE_TRANSFER_BIT
++                               : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++                         begin ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
++                               : VK_PIPELINE_STAGE_TRANSFER_BIT,
++                         0, 1, &mem_barrier, 0, NULL, range_count, barriers);
++   STACK_ARRAY_FINISH(barriers);
++}
++
++static void
++replay_state(struct vn_command_buffer *cmd)
++{
++   list_for_each_entry(struct vn_saved_command, saved, &cmd->saved_state,
++                       head) {
++      if (!vn_cs_encoder_reserve(&cmd->cs, saved->size)) {
++         cmd->base.vk.state = MESA_VK_COMMAND_BUFFER_STATE_INVALID;
++         return;
++      }
++      vn_cs_encoder_write(&cmd->cs, saved->size, saved->data, saved->size);
++   }
++}
++
++void
++vn_texcompress_copy(struct vn_command_buffer *cmd,
++                    VkBuffer src,
++                    struct vn_image *dst,
++                    VkImageLayout layout,
++                    uint32_t region_count,
++                    const VkBufferImageCopy *regions)
++{
++   struct vn_device *dev = vn_device_from_vk(cmd->base.vk.pool->base.device);
++   struct vn_texcompress *tc = dev->texcompress;
++   VkCommandBuffer cmd_handle = vn_command_buffer_to_handle(cmd);
++
++   cmd->state_untracked = true;
++   vn_CmdBindPipeline(cmd_handle, VK_PIPELINE_BIND_POINT_COMPUTE,
++                      *get_decoder(tc, dst->base.vk.format));
++
++   STACK_ARRAY(VkImageSubresourceRange, ranges, region_count);
++   uint32_t first = 0;
++   while (first < region_count) {
++      /* As many regions at once as possible. A part of the image must not be in two barriers, so a
++       * region that covers a known part only partly starts anew.
++       */
++      uint32_t range_count = 0;
++      uint32_t end = first;
++      for (; end < region_count; end++) {
++         const VkImageSubresourceLayers *sub = &regions[end].imageSubresource;
++         const uint32_t layer_count = get_layer_count(dst, sub);
++         const uint32_t layer_end = sub->baseArrayLayer + layer_count;
++         bool known = false;
++         bool partly = false;
++         for (uint32_t i = 0; i < range_count; i++) {
++            const uint32_t base = ranges[i].baseArrayLayer;
++            const uint32_t range_end = base + ranges[i].layerCount;
++            if (ranges[i].baseMipLevel != sub->mipLevel ||
++                layer_end <= base || sub->baseArrayLayer >= range_end)
++               continue;
++            known = sub->baseArrayLayer >= base && layer_end <= range_end;
++            partly = !known;
++            break;
++         }
++         if (partly)
++            break;
++         if (!known) {
++            ranges[range_count++] = (VkImageSubresourceRange){
++               .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
++               .baseMipLevel = sub->mipLevel,
++               .levelCount = 1,
++               .baseArrayLayer = sub->baseArrayLayer,
++               .layerCount = layer_count,
++            };
++         }
++      }
++
++      decode_barrier(cmd_handle, dst, layout, ranges, range_count, true);
++      for (uint32_t i = first; i < end; i++)
++         decode_region(dev, cmd_handle, src, dst, &regions[i]);
++      decode_barrier(cmd_handle, dst, layout, ranges, range_count, false);
++      first = end;
++   }
++   STACK_ARRAY_FINISH(ranges);
++
++   cmd->state_untracked = false;
++   replay_state(cmd);
++}
++
++bool
++vn_texcompress_copy_image(struct vn_command_buffer *cmd,
++                          struct vn_image *src,
++                          VkImageLayout src_layout,
++                          struct vn_image *dst,
++                          VkImageLayout dst_layout,
++                          uint32_t region_count,
++                          const VkImageCopy *regions)
++{
++   struct vn_device *dev = vn_device_from_vk(cmd->base.vk.pool->base.device);
++   struct vn_texcompress *tc = dev->texcompress;
++   VkCommandBuffer cmd_handle = vn_command_buffer_to_handle(cmd);
++
++   /* EAC has no blocks on the card */
++   bool fits = true;
++   for (uint32_t i = 0; i < region_count && !is_eac(dst->base.vk.format); i++) {
++      const VkImageCopy *r = &regions[i];
++      fits &= fits_blocks(src, r->srcSubresource.mipLevel, &r->srcOffset,
++                          &r->extent) &&
++              fits_blocks(dst, r->dstSubresource.mipLevel, &r->dstOffset,
++                          &r->extent);
++   }
++   if (fits)
++      return false;
++
++   simple_mtx_lock(&tc->mutex);
++   const VkResult result =
++      init_pipeline(dev, tc, VK_FORMAT_UNDEFINED, &tc->copy_pipeline);
++   simple_mtx_unlock(&tc->mutex);
++   if (result != VK_SUCCESS)
++      return false;
++
++   cmd->state_untracked = true;
++   vn_CmdBindPipeline(cmd_handle, VK_PIPELINE_BIND_POINT_COMPUTE,
++                      tc->copy_pipeline);
++   for (uint32_t i = 0; i < region_count; i++) {
++      const VkImageCopy *r = &regions[i];
++      const uint32_t src_level = r->srcSubresource.mipLevel;
++      const uint32_t layers = get_layer_count(dst, &r->dstSubresource);
++      const VkImageSubresourceRange src_range = {
++         .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
++         .baseMipLevel = src_level,
++         .levelCount = 1,
++         .baseArrayLayer = r->srcSubresource.baseArrayLayer,
++         .layerCount = layers,
++      };
++      const VkImageSubresourceRange dst_range = {
++         .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
++         .baseMipLevel = r->dstSubresource.mipLevel,
++         .levelCount = 1,
++         .baseArrayLayer = r->dstSubresource.baseArrayLayer,
++         .layerCount = layers,
++      };
++      const struct vn_texcompress_source source = {
++         .texels = get_texel_view(dev, src, src_level),
++      };
++      if (!source.texels)
++         continue;
++
++      decode_barrier(cmd_handle, src, src_layout, &src_range, 1, true);
++      decode_barrier(cmd_handle, dst, dst_layout, &dst_range, 1, true);
++      for (uint32_t j = 0; j < layers; j++) {
++         struct vn_texcompress_push push = {
++            .texel_start = { r->dstOffset.x, r->dstOffset.y },
++            .texel_end = { r->dstOffset.x + r->extent.width,
++                           r->dstOffset.y + r->extent.height },
++            .src_start = { r->srcOffset.x, r->srcOffset.y },
++            .layer = r->dstSubresource.baseArrayLayer + j,
++            .src_layer = r->srcSubresource.baseArrayLayer + j,
++         };
++         store_layer(dev, cmd_handle, &source, dst,
++                     r->dstSubresource.mipLevel, &push);
++      }
++      decode_barrier(cmd_handle, dst, dst_layout, &dst_range, 1, false);
++      decode_barrier(cmd_handle, src, src_layout, &src_range, 1, false);
++   }
++
++   cmd->state_untracked = false;
++   replay_state(cmd);
++   return true;
++}
++
++/* blocks in images */
++
++bool
++vn_texcompress_holds_blocks(const struct vn_image *src,
++                            const struct vn_image *dst)
++{
++   const VkFormat format = src->base.vk.format;
++   return dst->store_views && !src->store_views &&
++          src->base.vk.samples == VK_SAMPLE_COUNT_1_BIT &&
++          vk_format_aspects(format) == VK_IMAGE_ASPECT_COLOR_BIT &&
++          vk_format_get_blocksize(format) ==
++             vk_format_get_blocksize(dst->base.vk.format);
++}
++
++static VkResult
++init_block_buffer(struct vn_device *dev,
++                  struct vn_block_buffer *blocks,
++                  VkDeviceSize size)
++{
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   const VkPhysicalDeviceMemoryProperties *mem_props =
++      &dev->physical_device->memory_properties;
++   VkDevice device = vn_device_to_handle(dev);
++
++   *blocks = (struct vn_block_buffer){ .size = size };
++   VkResult result = vk->CreateBuffer(
++      device,
++      &(VkBufferCreateInfo){
++         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
++         .size = size,
++         .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT |
++                  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
++      },
++      NULL, &blocks->buffer);
++   if (result != VK_SUCCESS)
++      return result;
++
++   VkMemoryRequirements2 reqs = {
++      .sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
++   };
++   vk->GetBufferMemoryRequirements2(
++      device,
++      &(VkBufferMemoryRequirementsInfo2){
++         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_REQUIREMENTS_INFO_2,
++         .buffer = blocks->buffer,
++      },
++      &reqs);
++
++   uint32_t type = UINT32_MAX;
++   for (uint32_t i = 0; i < mem_props->memoryTypeCount; i++) {
++      if (!(reqs.memoryRequirements.memoryTypeBits & (1u << i)))
++         continue;
++      if (type == UINT32_MAX)
++         type = i;
++      if (mem_props->memoryTypes[i].propertyFlags &
++          VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
++         type = i;
++         break;
++      }
++   }
++
++   result = type == UINT32_MAX
++               ? VK_ERROR_OUT_OF_DEVICE_MEMORY
++               : vk->AllocateMemory(
++                    device,
++                    &(VkMemoryAllocateInfo){
++                       .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
++                       .allocationSize = reqs.memoryRequirements.size,
++                       .memoryTypeIndex = type,
++                    },
++                    NULL, &blocks->mem);
++   if (result == VK_SUCCESS) {
++      result = vk->BindBufferMemory2(
++         device, 1,
++         &(VkBindBufferMemoryInfo){
++            .sType = VK_STRUCTURE_TYPE_BIND_BUFFER_MEMORY_INFO,
++            .buffer = blocks->buffer,
++            .memory = blocks->mem,
++         });
++   }
++   if (result != VK_SUCCESS) {
++      vk->DestroyBuffer(device, blocks->buffer, NULL);
++      vk->FreeMemory(device, blocks->mem, NULL);
++   }
++   return result;
++}
++
++/* A part of a buffer that is free until the command buffer is reset. */
++static struct vn_block_buffer *
++get_block_buffer(struct vn_device *dev,
++                 struct vn_command_buffer *cmd,
++                 VkDeviceSize size,
++                 VkDeviceSize *offset)
++{
++   const VkAllocationCallbacks *alloc = &cmd->base.vk.pool->alloc;
++   list_for_each_entry(struct vn_block_buffer, blocks, &cmd->block_buffers,
++                       head) {
++      if (blocks->size - blocks->used >= size) {
++         *offset = blocks->used;
++         blocks->used += size;
++         return blocks;
++      }
++   }
++
++   struct vn_block_buffer *blocks =
++      vk_alloc(alloc, sizeof(*blocks), VN_DEFAULT_ALIGN,
++               VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
++   if (!blocks)
++      return NULL;
++   if (init_block_buffer(dev, blocks, MAX2(size, BLOCK_BUFFER_MIN_SIZE)) !=
++       VK_SUCCESS) {
++      vk_free(alloc, blocks);
++      return NULL;
++   }
++   list_add(&blocks->head, &cmd->block_buffers);
++   *offset = 0;
++   blocks->used = size;
++   return blocks;
++}
++
++void
++vn_texcompress_blocks_reset(struct vn_command_buffer *cmd)
++{
++   list_for_each_entry(struct vn_block_buffer, blocks, &cmd->block_buffers,
++                       head)
++      blocks->used = 0;
++}
++
++void
++vn_texcompress_blocks_fini(struct vn_command_buffer *cmd)
++{
++   struct vn_device *dev = vn_device_from_vk(cmd->base.vk.pool->base.device);
++   const struct vk_device_dispatch_table *vk = &dev->base.vk.dispatch_table;
++   VkDevice device = vn_device_to_handle(dev);
++
++   list_for_each_entry_safe(struct vn_block_buffer, blocks,
++                            &cmd->block_buffers, head) {
++      vk->DestroyBuffer(device, blocks->buffer, NULL);
++      vk->FreeMemory(device, blocks->mem, NULL);
++      vk_free(&cmd->base.vk.pool->alloc, blocks);
++   }
++   list_inithead(&cmd->block_buffers);
++}
++
++void
++vn_texcompress_copy_blocks(struct vn_command_buffer *cmd,
++                           struct vn_image *src,
++                           VkImageLayout src_layout,
++                           struct vn_image *dst,
++                           VkImageLayout dst_layout,
++                           uint32_t region_count,
++                           const VkImageCopy *regions)
++{
++   struct vn_device *dev = vn_device_from_vk(cmd->base.vk.pool->base.device);
++   const VkFormat src_format = src->base.vk.format;
++   const VkFormat dst_format = dst->base.vk.format;
++   const uint32_t src_w = vk_format_get_blockwidth(src_format);
++   const uint32_t src_h = vk_format_get_blockheight(src_format);
++   const uint32_t dst_w = vk_format_get_blockwidth(dst_format);
++   const uint32_t dst_h = vk_format_get_blockheight(dst_format);
++   const uint32_t block_size = vk_format_get_blocksize(dst_format);
++   const bool src_3d = src->base.vk.image_type == VK_IMAGE_TYPE_3D;
++
++   for (uint32_t i = 0; i < region_count; i++) {
++      const VkImageCopy *r = &regions[i];
++      const uint32_t cols = DIV_ROUND_UP(r->extent.width, src_w);
++      const uint32_t rows = DIV_ROUND_UP(r->extent.height, src_h);
++      const uint32_t layers = get_layer_count(dst, &r->dstSubresource);
++      const VkExtent2D level =
++         get_level_size(dst, r->dstSubresource.mipLevel);
++      if (!cols || !rows || !layers || r->dstOffset.x >= level.width ||
++          r->dstOffset.y >= level.height)
++         continue;
++
++      VkDeviceSize offset;
++      const struct vn_block_buffer *blocks = get_block_buffer(
++         dev, cmd, (VkDeviceSize)cols * rows * layers * block_size, &offset);
++      if (!blocks) {
++         cmd->base.vk.state = MESA_VK_COMMAND_BUFFER_STATE_INVALID;
++         return;
++      }
++
++      VkImageSubresourceLayers src_layers = r->srcSubresource;
++      src_layers.layerCount = src_3d ? 1 : layers;
++      vn_CmdCopyImageToBuffer(
++         vn_command_buffer_to_handle(cmd), vn_image_to_handle(src),
++         src_layout, blocks->buffer, 1,
++         &(VkBufferImageCopy){
++            .bufferOffset = offset,
++            .imageSubresource = src_layers,
++            .imageOffset = r->srcOffset,
++            .imageExtent = { r->extent.width, r->extent.height,
++                             src_3d ? layers : 1 },
++         });
++
++      vn_texcompress_copy(
++         cmd, blocks->buffer, dst, dst_layout, 1,
++         &(VkBufferImageCopy){
++            .bufferOffset = offset,
++            .bufferRowLength = cols * dst_w,
++            .bufferImageHeight = rows * dst_h,
++            .imageSubresource = r->dstSubresource,
++            .imageOffset = r->dstOffset,
++            .imageExtent = { MIN2(cols * dst_w, level.width - r->dstOffset.x),
++                             MIN2(rows * dst_h,
++                                  level.height - r->dstOffset.y),
++                             1 },
++         });
++   }
++}
++
++/* saved state */
++
++bool
++vn_texcompress_state_tracked(const struct vn_command_buffer *cmd)
++{
++   const struct vn_device *dev =
++      vn_device_from_vk(cmd->base.vk.pool->base.device);
++   return dev->texcompress && !cmd->state_untracked;
++}
++
++void
++vn_texcompress_state_reset(struct vn_command_buffer *cmd)
++{
++   list_for_each_entry_safe(struct vn_saved_command, saved,
++                            &cmd->saved_state, head)
++      vk_free(&cmd->base.vk.pool->alloc, saved);
++   list_inithead(&cmd->saved_state);
++}
++
++static void
++drop_saved(struct vn_command_buffer *cmd, struct vn_saved_command *saved)
++{
++   list_del(&saved->head);
++   vk_free(&cmd->base.vk.pool->alloc, saved);
++}
++
++/* The entry with this meaning, moved to the end of the list and with space for size bytes. */
++static struct vn_saved_command *
++get_saved(struct vn_command_buffer *cmd,
++          enum vn_saved_kind kind,
++          uint64_t layout,
++          uint32_t key0,
++          uint32_t key1,
++          uint32_t key2,
++          size_t size)
++{
++   struct vn_saved_command *found = NULL;
++   list_for_each_entry_rev(struct vn_saved_command, saved, &cmd->saved_state,
++                           head) {
++      if (saved->kind == kind && saved->layout == layout &&
++          saved->key[0] == key0 && saved->key[1] == key1 &&
++          saved->key[2] == key2) {
++         found = saved;
++         break;
++      }
++   }
++
++   if (found && found->capacity < size) {
++      drop_saved(cmd, found);
++      found = NULL;
++   }
++   if (found) {
++      list_del(&found->head);
++   } else {
++      found = vk_alloc(&cmd->base.vk.pool->alloc, sizeof(*found) + size,
++                       VN_DEFAULT_ALIGN, VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
++      if (!found) {
++         cmd->base.vk.state = MESA_VK_COMMAND_BUFFER_STATE_INVALID;
++         return NULL;
++      }
++      found->kind = kind;
++      found->layout = layout;
++      found->key[0] = key0;
++      found->key[1] = key1;
++      found->key[2] = key2;
++      found->capacity = size;
++   }
++   found->size = size;
++   list_addtail(&found->head, &cmd->saved_state);
++   return found;
++}
++
++#define VN_SAVE(saved, cmd_name, ...)                                        \
++   do {                                                                      \
++      struct vn_cs_encoder _enc =                                            \
++         VN_CS_ENCODER_INITIALIZER_LOCAL((saved)->data, (saved)->capacity);  \
++      vn_encode_##cmd_name(&_enc, 0, ##__VA_ARGS__);                         \
++   } while (0)
++
++void
++vn_texcompress_save_pipeline(struct vn_command_buffer *cmd,
++                             VkPipelineBindPoint bind_point,
++                             VkPipeline pipeline)
++{
++   VkCommandBuffer handle = vn_command_buffer_to_handle(cmd);
++   if (bind_point != VK_PIPELINE_BIND_POINT_COMPUTE)
++      return;
++
++   struct vn_saved_command *saved =
++      get_saved(cmd, VN_SAVED_PIPELINE, 0, 0, 0, 0,
++                vn_sizeof_vkCmdBindPipeline(handle, bind_point, pipeline));
++   if (saved)
++      VN_SAVE(saved, vkCmdBindPipeline, handle, bind_point, pipeline);
++}
++
++void
++vn_texcompress_save_sets(struct vn_command_buffer *cmd,
++                         VkPipelineLayout layout,
++                         uint32_t first,
++                         uint32_t count,
++                         const VkDescriptorSet *sets,
++                         uint32_t offset_count,
++                         const uint32_t *offsets)
++{
++   VkCommandBuffer handle = vn_command_buffer_to_handle(cmd);
++
++   /* what these sets replace */
++   list_for_each_entry_safe(struct vn_saved_command, saved,
++                            &cmd->saved_state, head) {
++      if ((saved->kind == VN_SAVED_SETS ||
++           saved->kind == VN_SAVED_PUSH_DESCRIPTORS) &&
++          saved->key[0] >= first &&
++          saved->key[0] + saved->key[1] <= first + count)
++         drop_saved(cmd, saved);
++   }
++
++   struct vn_saved_command *saved = get_saved(
++      cmd, VN_SAVED_SETS, (uintptr_t)layout, first, count, 0,
++      vn_sizeof_vkCmdBindDescriptorSets(
++         handle, VK_PIPELINE_BIND_POINT_COMPUTE, layout, first, count, sets,
++         offset_count, offsets));
++   if (saved)
++      VN_SAVE(saved, vkCmdBindDescriptorSets, handle,
++              VK_PIPELINE_BIND_POINT_COMPUTE, layout, first, count, sets,
++              offset_count, offsets);
++}
++
++void
++vn_texcompress_save_push_descriptors(struct vn_command_buffer *cmd,
++                                     VkPipelineLayout layout,
++                                     uint32_t set,
++                                     uint32_t write_count,
++                                     const VkWriteDescriptorSet *writes)
++{
++   VkCommandBuffer handle = vn_command_buffer_to_handle(cmd);
++
++   /* Pushes to the same bindings replace each other, pushes to others add up. */
++   uint32_t signature = write_count;
++   for (uint32_t i = 0; i < write_count; i++) {
++      signature = signature * 31 + writes[i].dstBinding;
++      signature = signature * 31 + writes[i].dstArrayElement;
++      signature = signature * 31 + writes[i].descriptorCount;
++   }
++
++   struct vn_saved_command *saved = get_saved(
++      cmd, VN_SAVED_PUSH_DESCRIPTORS, (uintptr_t)layout, set, 1, signature,
++      vn_sizeof_vkCmdPushDescriptorSet(handle, VK_PIPELINE_BIND_POINT_COMPUTE,
++                                       layout, set, write_count, writes));
++   if (saved)
++      VN_SAVE(saved, vkCmdPushDescriptorSet, handle,
++              VK_PIPELINE_BIND_POINT_COMPUTE, layout, set, write_count,
++              writes);
++}
++
++void
++vn_texcompress_save_constants(struct vn_command_buffer *cmd,
++                              VkPipelineLayout layout,
++                              VkShaderStageFlags stages,
++                              uint32_t offset,
++                              uint32_t size,
++                              const void *values)
++{
++   VkCommandBuffer handle = vn_command_buffer_to_handle(cmd);
++   struct vn_saved_command *saved =
++      get_saved(cmd, VN_SAVED_CONSTANTS, (uintptr_t)layout, stages, offset,
++                size,
++                vn_sizeof_vkCmdPushConstants(handle, layout, stages, offset,
++                                             size, values));
++   if (saved)
++      VN_SAVE(saved, vkCmdPushConstants, handle, layout, stages, offset, size,
++              values);
++}
+diff --git a/src/virtio/vulkan/vn_texcompress.h b/src/virtio/vulkan/vn_texcompress.h
+new file mode 100644
+index 0000000..3ef0dca
+--- /dev/null
++++ b/src/virtio/vulkan/vn_texcompress.h
+@@ -0,0 +1,179 @@
++/*
++ * Copyright 2026 FavorOS
++ * SPDX-License-Identifier: MIT
++ */
++
++#ifndef VN_TEXCOMPRESS_H
++#define VN_TEXCOMPRESS_H
++
++#include "vn_common.h"
++
++#include "vk_format.h"
++
++#include "vn_physical_device.h"
++
++/* ASTC and ETC2 textures for cards that cannot read them, such as desktop NVIDIA ones. Nearly every
++ * Android program ships its textures in one of the two.
++ *
++ * - the program sees both formats as supported
++ * - the renderer creates such images, and views of them, in a format of the same meaning
++ *   (vkr_physical_device_emulated_format): BC7, a byte per pixel, or 16 bits per channel for EAC
++ * - a copy from a buffer to such an image becomes a compute job that decodes the blocks and packs
++ *   the texels again (vn_bc7.glsl)
++ * - blocks of BC7 are 4x4, those of ASTC mostly not: a copy to a part of an image takes the other
++ *   texels of the blocks on its edge from the image itself
++ */
++
++struct vn_buffer;
++struct vn_command_buffer;
++struct vn_device;
++struct vn_image;
++struct vn_texcompress;
++
++static inline bool
++vn_texcompress_enabled(const struct vn_physical_device *physical_dev)
++{
++   return physical_dev->emulate_astc || physical_dev->emulate_etc2;
++}
++
++/* the format a texture really has on the card, or VK_FORMAT_UNDEFINED when the card reads it itself */
++static inline VkFormat
++vn_texcompress_format(const struct vn_physical_device *physical_dev,
++                      VkFormat format)
++{
++   if (format < VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK ||
++       format > VK_FORMAT_ASTC_12x12_SRGB_BLOCK)
++      return VK_FORMAT_UNDEFINED;
++   if (format >= VK_FORMAT_ASTC_4x4_UNORM_BLOCK) {
++      if (!physical_dev->emulate_astc)
++         return VK_FORMAT_UNDEFINED;
++      return vk_format_is_srgb(format) ? VK_FORMAT_BC7_SRGB_BLOCK
++                                       : VK_FORMAT_BC7_UNORM_BLOCK;
++   }
++   if (!physical_dev->emulate_etc2)
++      return VK_FORMAT_UNDEFINED;
++
++   /* one 32-bit store serves all of EAC: the green of the wider format stays 0 */
++   switch (format) {
++   case VK_FORMAT_EAC_R11_UNORM_BLOCK:
++      return VK_FORMAT_R16G16_UNORM;
++   case VK_FORMAT_EAC_R11_SNORM_BLOCK:
++      return VK_FORMAT_R16G16_SNORM;
++   case VK_FORMAT_EAC_R11G11_UNORM_BLOCK:
++      return VK_FORMAT_R16G16_UNORM;
++   case VK_FORMAT_EAC_R11G11_SNORM_BLOCK:
++      return VK_FORMAT_R16G16_SNORM;
++   default:
++      return vk_format_is_srgb(format) ? VK_FORMAT_BC7_SRGB_BLOCK
++                                       : VK_FORMAT_BC7_UNORM_BLOCK;
++   }
++}
++
++void
++vn_texcompress_init_physical_device(struct vn_physical_device *physical_dev);
++
++void
++vn_texcompress_fill_format_properties(VkFormatProperties *props,
++                                      VkFormatProperties3 *props3);
++
++/* Returns false when such an image cannot exist. Otherwise out describes what to ask of the card. */
++bool
++vn_texcompress_fix_image_format_info(
++   const VkPhysicalDeviceImageFormatInfo2 *info,
++   VkFormat format,
++   VkPhysicalDeviceImageFormatInfo2 *out);
++
++VkResult
++vn_texcompress_init(struct vn_device *dev);
++
++void
++vn_texcompress_fini(struct vn_device *dev);
++
++/* views of an emulated image to write the decoded pixels through */
++VkResult
++vn_texcompress_image_init(struct vn_device *dev, struct vn_image *img);
++
++void
++vn_texcompress_image_fini(struct vn_device *dev, struct vn_image *img);
++
++void
++vn_texcompress_copy(struct vn_command_buffer *cmd,
++                    VkBuffer src,
++                    struct vn_image *dst,
++                    VkImageLayout layout,
++                    uint32_t region_count,
++                    const VkBufferImageCopy *regions);
++
++/* A copy between two emulated images. Returns false when the card can do it by itself. */
++bool
++vn_texcompress_copy_image(struct vn_command_buffer *cmd,
++                          struct vn_image *src,
++                          VkImageLayout src_layout,
++                          struct vn_image *dst,
++                          VkImageLayout dst_layout,
++                          uint32_t region_count,
++                          const VkImageCopy *regions);
++
++/* Whether src is a usual image whose texels are the blocks of a texture like dst: programs that
++ * compress textures on the card write the blocks to such an image.
++ */
++bool
++vn_texcompress_holds_blocks(const struct vn_image *src,
++                            const struct vn_image *dst);
++
++/* A copy from such an image. */
++void
++vn_texcompress_copy_blocks(struct vn_command_buffer *cmd,
++                           struct vn_image *src,
++                           VkImageLayout src_layout,
++                           struct vn_image *dst,
++                           VkImageLayout dst_layout,
++                           uint32_t region_count,
++                           const VkImageCopy *regions);
++
++/* The card is done with the commands: the buffers of the copies are free again. */
++void
++vn_texcompress_blocks_reset(struct vn_command_buffer *cmd);
++
++void
++vn_texcompress_blocks_fini(struct vn_command_buffer *cmd);
++
++/* Decoding in the middle of the program's commands replaces its compute pipeline, descriptor sets and
++ * push constants. These remember them, encoded, to send them once more after the decoding.
++ */
++void
++vn_texcompress_state_reset(struct vn_command_buffer *cmd);
++
++bool
++vn_texcompress_state_tracked(const struct vn_command_buffer *cmd);
++
++void
++vn_texcompress_save_pipeline(struct vn_command_buffer *cmd,
++                             VkPipelineBindPoint bind_point,
++                             VkPipeline pipeline);
++
++void
++vn_texcompress_save_sets(struct vn_command_buffer *cmd,
++                         VkPipelineLayout layout,
++                         uint32_t first,
++                         uint32_t count,
++                         const VkDescriptorSet *sets,
++                         uint32_t offset_count,
++                         const uint32_t *offsets);
++
++void
++vn_texcompress_save_push_descriptors(struct vn_command_buffer *cmd,
++                                     VkPipelineLayout layout,
++                                     uint32_t set,
++                                     uint32_t write_count,
++                                     const VkWriteDescriptorSet *writes);
++
++void
++vn_texcompress_save_constants(struct vn_command_buffer *cmd,
++                              VkPipelineLayout layout,
++                              VkShaderStageFlags stages,
++                              uint32_t offset,
++                              uint32_t size,
++                              const void *values);
++
++#endif /* VN_TEXCOMPRESS_H */
+diff --git a/src/vulkan/runtime/vk_android.c b/src/vulkan/runtime/vk_android.c
+index f621f24..650dfda 100644
+--- a/src/vulkan/runtime/vk_android.c
++++ b/src/vulkan/runtime/vk_android.c
+@@ -51,6 +51,8 @@
+ #include <vndk/hardware_buffer.h>
+ #endif
+ 
++#include <fcntl.h>
++#include <linux/fcntl.h>
+ #include <unistd.h>
+ 
+ static struct u_gralloc *_gralloc;
+@@ -201,6 +203,18 @@ vk_gralloc_to_drm_explicit_layout(
+    return VK_SUCCESS;
+ }
+ 
++int
++vk_android_import_fd(const native_handle_t *handle)
++{
++   if (getenv("VTEST_SOCKET_NAME") && handle->numFds > 1) {
++      const int fd = handle->data[handle->numFds - 1];
++      const int seals = fcntl(fd, F_GET_SEALS);
++      if (seals >= 0 && (seals & F_SEAL_SHRINK))
++         return fd;
++   }
++   return handle->data[0];
++}
++
+ VkResult
+ vk_android_import_anb_memory(struct vk_device *device,
+                              struct vk_image *image,
+@@ -209,7 +223,7 @@ vk_android_import_anb_memory(struct vk_device *device,
+ {
+    assert(anb && anb->handle && anb->handle->numFds > 0);
+ 
+-   int dma_buf_fd = anb->handle->data[0];
++   int dma_buf_fd = vk_android_import_fd(anb->handle);
+ 
+    /* Query image memory requirements for size and supported memory types */
+    VkMemoryRequirements mem_reqs;
+@@ -1141,7 +1155,7 @@ vk_common_GetAndroidHardwareBufferPropertiesANDROID(
+       .sType = VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR,
+    };
+    result = device->dispatch_table.GetMemoryFdPropertiesKHR(
+-      device_h, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, handle->data[0],
++      device_h, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, vk_android_import_fd(handle),
+       &fd_props);
+    if (result != VK_SUCCESS)
+       return result;
+diff --git a/src/vulkan/runtime/vk_android.h b/src/vulkan/runtime/vk_android.h
+index 8dc990a..e194e75 100644
+--- a/src/vulkan/runtime/vk_android.h
++++ b/src/vulkan/runtime/vk_android.h
+@@ -36,6 +36,13 @@ extern "C" {
+ 
+ struct u_gralloc;
+ struct vk_device;
++struct native_handle;
++
++/* FavorOS: the file to import a gralloc buffer by: its dma-buf or, for the renderer outside the
++ * container, the memfd its pages come from.
++ */
++int vk_android_import_fd(const struct native_handle *handle);
++
+ struct vk_image;
+ 
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+diff --git a/src/vulkan/runtime/vk_instance.c b/src/vulkan/runtime/vk_instance.c
+index 420ab21..81d4acf 100644
+--- a/src/vulkan/runtime/vk_instance.c
++++ b/src/vulkan/runtime/vk_instance.c
+@@ -422,6 +422,12 @@ enumerate_drm_physical_devices_locked(struct vk_instance *instance)
+ 
+    VkResult result;
+    for (uint32_t i = 0; i < (uint32_t)max_devices; i++) {
++      /* FavorOS: only the card chosen for this program (renderD129). */
++      const char *only = getenv("FAVOR_DRM_NODE");
++      if (only && (!(devices[i]->available_nodes & (1 << DRM_NODE_RENDER)) ||
++                   strcmp(strrchr(devices[i]->nodes[DRM_NODE_RENDER], '/') + 1, only)))
++         continue;
++
+       struct vk_physical_device *pdevice;
+       result = instance->physical_devices.try_create_for_drm(instance, devices[i], &pdevice);
+ 

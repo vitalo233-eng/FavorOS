@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 00:48:20 +0200
+Subject: [PATCH] Defaults of FavorOS, no data collectors
+
+
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index f36d478df1..e301b687a6 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -308,6 +308,7 @@ if (!is_android && !is_mac) {
+       ]
+ 
+       deps += [
++        "//favor/app:defaults",
+         # On Linux, link the dependencies (libraries) that make up actual
+         # Chromium functionality directly into the executable.
+         ":dependencies",
+diff --git a/chrome/app/BUILD.gn b/chrome/app/BUILD.gn
+index 44867c782d..ef4f74b023 100644
+--- a/chrome/app/BUILD.gn
++++ b/chrome/app/BUILD.gn
+@@ -168,6 +168,7 @@ static_library("test_support") {
+   ]
+ 
+   deps = [
++    "//favor/app:defaults",
+     "//base",
+     "//chrome/browser",
+     "//chrome/browser:buildflags",
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index 2a95c14be1..eace373d79 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -73,6 +73,7 @@
+ #include "components/variations/service/variations_network_clock.h"
+ #include "components/variations/variations_ids_provider.h"
+ #include "components/version_info/channel.h"
++#include "favor/app/defaults.h"
+ #include "content/public/app/initialize_mojo_core.h"
+ #include "content/public/common/content_client.h"
+ #include "content/public/common/content_constants.h"
+@@ -1208,6 +1209,7 @@ void ChromeMainDelegate::SetupTracing() {
+ }
+ 
+ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
++  favor::ApplyDefaultFeatures(*base::CommandLine::ForCurrentProcess());
+   crash_reporter::InitializeCrashKeys();
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/component_updater/registration.cc
+index 78a34df1df..7e582c9828 100644
+--- a/chrome/browser/component_updater/registration.cc
++++ b/chrome/browser/component_updater/registration.cc
+@@ -154,16 +154,10 @@ void RegisterComponentsForUpdate() {
+ #endif  // BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+ 
+   RegisterSubresourceFilterComponent(cus);
+-  RegisterOnDeviceHeadSuggestComponent(
+-      cus, g_browser_process->GetApplicationLocale());
+-  RegisterOptimizationHintsComponent(cus);
+   RegisterTrustTokenKeyCommitmentsComponentIfTrustTokensEnabled(cus);
+   RegisterPrivateVerificationTokensComponentIfEnabled(cus);
+-  RegisterActorSafetyListsComponent(cus, base::OnceClosure());
+   RegisterSSLErrorAssistantComponent(cus);
+ 
+-  RegisterIndigoComponent(cus);
+-
+ #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
+   RegisterFileTypePoliciesComponent(cus);
+ #endif
+@@ -171,12 +165,10 @@ void RegisterComponentsForUpdate() {
+   RegisterCRLSetComponent(cus);
+ 
+   RegisterOriginTrialsComponent(cus);
+-  RegisterMediaEngagementPreloadComponent(cus, base::OnceClosure());
+ 
+   MaybeRegisterPKIMetadataComponent(cus);
+ 
+   RegisterSafetyTipsComponent(cus);
+-  RegisterCrowdDenyComponent(cus);
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+   RegisterSmartDimComponent(cus);
+@@ -188,7 +180,6 @@ void RegisterComponentsForUpdate() {
+ #endif
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+-  RegisterDictationConnectorComponent(cus);
+   RegisterIwaKeyDistributionComponent(cus);
+   RegisterZxcvbnDataComponent(cus);
+ #endif  // !BUILDFLAG(IS_ANDROID)
+@@ -198,10 +189,8 @@ void RegisterComponentsForUpdate() {
+ #endif  // BUIDLFLAG(IS_ANDROID)
+ 
+ #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+-  ManageScreenAIComponentRegistration(cus, g_browser_process->local_state());
+ #endif  // !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+ 
+-  RegisterCommerceHeuristicsComponent(cus);
+ 
+ #if BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION)
+   // TODO(crbug.com/364795294): Support other platforms.
+@@ -217,15 +206,12 @@ void RegisterComponentsForUpdate() {
+ 
+ #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
+     BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
+-  RegisterAmountExtractionHeuristicRegexesComponent(cus);
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
+         // BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
+ 
+ #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+-  RegisterWasmTtsEngineComponent(cus, g_browser_process->local_state());
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+ 
+-  RegisterCaptchaProviderComponent(cus);
+ 
+   MaybeRegisterPlatformRuntimeComponent(cus);
+ 
+diff --git a/chrome/browser/prefs/BUILD.gn b/chrome/browser/prefs/BUILD.gn
+index fd4a1c2e20..d149e4ad09 100644
+--- a/chrome/browser/prefs/BUILD.gn
++++ b/chrome/browser/prefs/BUILD.gn
+@@ -57,6 +57,7 @@ source_set("impl") {
+   ]
+ 
+   deps = [
++    "//favor/app:defaults",
+     ":prefs",
+     ":util",
+     "//chrome/browser:browser_process",
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index 4d70dcc519..97b4afddda 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -232,6 +232,7 @@
+ #include "content/public/browser/render_process_host.h"
+ #include "content/public/common/buildflags.h"
+ #include "extensions/buildflags/buildflags.h"
++#include "favor/app/defaults.h"
+ #include "net/http/http_server_properties_manager.h"
+ #include "pdf/buildflags.h"
+ #include "printing/buildflags/buildflags.h"
+@@ -2659,6 +2660,7 @@ void RegisterUserProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+ void RegisterUserProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
+                               const std::string& locale) {
+   RegisterProfilePrefs(registry, locale);
++  favor::SetDefaultPreferences(registry);
+ 
+ #if BUILDFLAG(IS_ANDROID)
+   ::android::RegisterUserProfilePrefs(registry);
+diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
+index 94d977bdfc..023888877b 100644
+--- a/chrome/browser/ui/startup/infobar_utils.cc
++++ b/chrome/browser/ui/startup/infobar_utils.cc
+@@ -253,19 +253,7 @@ void AddInfoBarsIfNecessary(BrowserWindowInterface* browser,
+   infobars::ContentInfoBarManager* infobar_manager =
+       infobars::ContentInfoBarManager::FromWebContents(web_contents);
+ 
+-  if (!google_apis::HasAPIKeyConfigured()) {
+-    if (infobars::IsInfoBarMigrated(
+-            infobars::InfoBarDelegate::GOOGLE_API_KEYS_INFOBAR_DELEGATE)) {
+-      if (auto* manager =
+-              infobars::BrowserInfoBarManager::From(g_browser_process)) {
+-        manager->Show(
+-            tabs::TabInterface::GetFromContents(web_contents),
+-            infobars::InfoBarDelegate::GOOGLE_API_KEYS_INFOBAR_DELEGATE);
+-      }
+-    } else {
+-      GoogleApiKeysInfoBarDelegate::Create(infobar_manager);
+-    }
+-  }
++  // No word about Google keys: they are missing on purpose.
+ 
+   if (ObsoleteSystem::IsObsoleteNowOrSoon()) {
+     PrefService* local_state = g_browser_process->local_state();

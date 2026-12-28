@@ -1,0 +1,162 @@
+[workspace]
+exclude = ["third_party"]
+resolver = "2"
+members = [
+    "crates/favor-pe",
+    "crates/favor-authenticode",
+    "crates/favor-compat",
+    "crates/favor-sysroot",
+    "crates/favor-volumed",
+    "crates/favor-exec",
+    "crates/favor-init",
+    "crates/favor-nt",
+    "crates/favor-fwcore",
+    "crates/favor-comp",
+    "crates/favor-config",
+    "crates/favor-ui",
+    "crates/favor-input",
+    "crates/favor-wallpaper",
+    "crates/favor-shell",
+    "crates/favor-settings",
+    "crates/favor-record",
+    "crates/favor-sys",
+    "crates/favor-terminal",
+    "crates/favor-install",
+    "crates/favor-firewall",
+    "crates/favor-store",
+    "crates/favor-files",
+    "crates/favor-fileops",
+    "crates/favor-monitor",
+    "crates/favor-viewer",
+    "crates/favor-text",
+    "crates/favor-calc",
+    "crates/favor-osk",
+    "crates/favor-clip",
+    "crates/favor-media",
+    "crates/favor-pdf",
+    "crates/favor-print",
+    "crates/favor-splash",
+    "crates/favor-help",
+    "crates/favor-support",
+    "crates/favor-portal",
+    "crates/favor-gamesync",
+    "crates/favor-place",
+    "crates/favor-notifyd",
+    "crates/favor-remote",
+    "crates/favor-svc",
+    "crates/favor-device",
+    "crates/favor-sensors",
+    "crates/favor-modem",
+    "crates/favor-box",
+    "crates/favor-droid",
+    "crates/favor-pkg",
+    "crates/favor-tray",
+    "crates/favor-gamebar",
+    "crates/favor-dsp",
+    "crates/favor-denoise",
+    "crates/favor-sound",
+    "crates/favor-link-proto",
+    "crates/favor-spotlight",
+    "crates/favor-capture",
+    "crates/favor-profiles",
+    "crates/favor-sync",
+    "crates/favor-privacy",
+    "crates/favor-vault",
+    "crates/favor-bio",
+    "crates/favor-fingerprint",
+    "crates/favor-face",
+    "crates/favor-hotspot",
+    "crates/favor-cell",
+    "crates/favor-phone",
+    "crates/favor-nfcore",
+    "crates/favor-nfc",
+    "crates/favor-rescue",
+    "crates/favor-boot-installer",
+    "crates/favor-power",
+    "crates/favor-fans",
+    "crates/favor-captions",
+    "crates/favor-migrate",
+    "crates/favor-shelf",
+    "crates/favor-drop",
+    "crates/favor-calendar",
+    "crates/favor-camera",
+    "crates/favor-notes",
+    "crates/favor-widgets",
+    "crates/favor-gamehub",
+    "crates/favor-timecapsule",
+    "crates/favor-oobe",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "accessibility"] }
+slint-build = "=1.19.1"
+favor-config = { path = "crates/favor-config" }
+favor-ui = { path = "crates/favor-ui" }
+favor-input = { path = "crates/favor-input" }
+favor-wallpaper = { path = "crates/favor-wallpaper" }
+favor-sys = { path = "crates/favor-sys" }
+favor-bio = { path = "crates/favor-bio" }
+favor-camera = { path = "crates/favor-camera" }
+favor-remote = { path = "crates/favor-remote" }
+favor-fileops = { path = "crates/favor-fileops" }
+favor-drop = { path = "crates/favor-drop" }
+libc = "0.2"
+clap = { version = "4", features = ["derive"] }
+tempfile = "3"
+iced = { version = "0.14", features = ["wgpu", "tiny-skia", "image", "svg", "canvas", "smol"] }
+favor-pe = { path = "crates/favor-pe" }
+favor-authenticode = { path = "crates/favor-authenticode" }
+favor-compat = { path = "crates/favor-compat" }
+favor-sysroot = { path = "crates/favor-sysroot" }
+favor-volumed = { path = "crates/favor-volumed" }
+favor-nt = { path = "crates/favor-nt" }
+favor-hotspot = { path = "crates/favor-hotspot" }
+favor-cell = { path = "crates/favor-cell" }
+favor-nfcore = { path = "crates/favor-nfcore" }
+favor-fwcore = { path = "crates/favor-fwcore", default-features = false }
+
+[profile.release]
+# Smaller binaries in the image (≈30 → 20 MB per Slint app); panics still print messages.
+strip = true
+
+# The compositor keeps symbol names: its watchdog core dumps must show where it hung.
+[profile.release.package.favor-comp]
+strip = "debuginfo"
+
+# Debug and test builds: line numbers in backtraces only, no full debug info. Each compositor
+# integration test links Smithay and Slint into its own binary; with full debug info that was
+# 0.6–1 GB per test (≈15 GB written per run). Dependencies carry no debug info at all.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+debug = "line-tables-only"
+# Incremental caches for test builds grew to 14 GB and were rewritten on every change.
+incremental = false
+
+# Smithay with FavorOS fixes (see third_party/smithay/FAVOROS.md).
+[patch."https://github.com/Smithay/smithay"]
+smithay = { path = "third_party/smithay" }
+smithay-drm-extras = { path = "third_party/smithay/smithay-drm-extras" }
+
+[patch.crates-io]
+# Shortcuts (Ctrl+A, Ctrl+C …) work under every keyboard layout; nothing else is changed.
+i-slint-backend-winit = { path = "third_party/i-slint-backend-winit" }
+# Lists move under a finger as on Android: the speed by least squares, the ends give way.
+i-slint-core = { path = "third_party/i-slint-core" }
+# The shadow of a box is blurred once and stretched to its size, not anew in every frame in which
+# the box grows or shrinks.
+i-slint-renderer-femtovg = { path = "third_party/i-slint-renderer-femtovg" }
+# New textures are cleared on the video card, not filled with zeros by the processor.
+femtovg = { path = "third_party/femtovg" }

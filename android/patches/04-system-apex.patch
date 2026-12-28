@@ -1,0 +1,35 @@
+# Target AOSP sub-repo: system/apex
+diff --git a/apexd/apexd.cpp b/apexd/apexd.cpp
+index 96aaf7c..4ccc987 100644
+--- a/apexd/apexd.cpp
++++ b/apexd/apexd.cpp
+@@ -578,7 +578,7 @@ Result<MountedApexData> MountPackageImpl(const ApexFile& apex,
+   }
+ 
+   DmDevice verity_dev;
+-  if (mount_on_verity) {
++  if (mount_on_verity && android::base::GetProperty("ro.favor.os", "") != "1") {
+     auto verity_table =
+         CreateVerityTable(*verity_data, mount_device,
+                           /* restart_on_corruption = */ !verify_image);
+@@ -2681,12 +2681,14 @@ Result<ApexFile> OpenAndValidateDecompressedApex(const ApexFile& capex,
+   if (!result.has_value()) {
+     return result.error();
+   }
+-  auto ctx = GetfileconPath(apex_path);
+-  if (!ctx.has_value()) {
+-    return ctx.error();
+-  }
+-  if (!StartsWith(*ctx, gConfig->active_apex_selinux_ctx)) {
+-    return Error() << apex_path << " has wrong SELinux context " << *ctx;
++  if (is_selinux_enabled() == 1) {
++    auto ctx = GetfileconPath(apex_path);
++    if (!ctx.has_value()) {
++      return ctx.error();
++    }
++    if (!StartsWith(*ctx, gConfig->active_apex_selinux_ctx)) {
++      return Error() << apex_path << " has wrong SELinux context " << *ctx;
++    }
+   }
+   return std::move(*apex);
+ }

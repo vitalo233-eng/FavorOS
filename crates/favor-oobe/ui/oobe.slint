@@ -1,0 +1,274 @@
+import { Theme, Icons, GlassBackdrop, PreferencesGroup, Row, SearchComboRow, Button, ButtonKind } from "@favor";
+export { Theme }
+
+component Dot inherits Rectangle {
+    in property <color> ink;
+    in property <bool> chosen;
+    callback clicked();
+    width: Theme.sized(40px, 52px);
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: root.chosen ? 2.5px : 0px;
+    border-color: Theme.text;
+    Rectangle {
+        width: parent.width - (root.chosen ? 10px : touch.has-hover ? 4px : 8px);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.ink;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        animate width { duration: Theme.fast; easing: ease-out; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Paper inherits Rectangle {
+    in property <image> picture;
+    in property <bool> chosen;
+    callback clicked();
+    border-radius: Theme.radius-m;
+    border-width: root.chosen ? 3px : touch.has-hover ? 2px : 0px;
+    border-color: root.chosen ? Theme.accent : Theme.border-strong;
+    Rectangle {
+        x: root.chosen ? 5px : 2px;
+        y: self.x;
+        width: parent.width - 2 * self.x;
+        height: parent.height - 2 * self.x;
+        border-radius: Theme.radius-m - self.x;
+        clip: true;
+        animate x { duration: Theme.fast; easing: ease-out; }
+        Image { width: 100%; height: 100%; source: root.picture; image-fit: cover; }
+    }
+    if root.chosen: Rectangle {
+        x: parent.width - self.width - 10px;
+        y: 10px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: Theme.accent;
+        Image { source: Icons.check; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-on-accent; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Title inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-m;
+    font-weight: 650;
+}
+
+export component WelcomeWindow inherits Window {
+    in property <string> name;
+    in property <[color]> accents;
+    in property <int> accent;
+    in property <int> wallpaper;
+    in property <[string]> language-items;
+    in property <string> language-label;
+    in property <string> message;
+
+    callback accent-chosen(int);
+    callback wallpaper-chosen(int);
+    callback language-query(string);
+    callback language-picked(int);
+    // 0 files from another computer, 1 phone, 2 App Store.
+    callback open-program(int);
+    callback finish();
+
+    property <[image]> dark-papers: [
+        @image-url("../../favor-settings/ui/thumbs/aurora-dark.png"), @image-url("../../favor-settings/ui/thumbs/waves-dark.png"),
+        @image-url("../../favor-settings/ui/thumbs/particles-dark.png"), @image-url("../../favor-settings/ui/thumbs/folds-dark.png"),
+        @image-url("../../favor-settings/ui/thumbs/hills-dark.png"), @image-url("../../favor-settings/ui/thumbs/petals-dark.png"),
+        @image-url("../../favor-settings/ui/thumbs/prism-dark.png"), @image-url("../../favor-settings/ui/thumbs/bloom-dark.png"),
+        @image-url("../../favor-settings/ui/thumbs/dunes-dark.png"), @image-url("../../favor-settings/ui/thumbs/horizon-dark.png"),
+    ];
+    property <[image]> light-papers: [
+        @image-url("../../favor-settings/ui/thumbs/aurora-light.png"), @image-url("../../favor-settings/ui/thumbs/waves-light.png"),
+        @image-url("../../favor-settings/ui/thumbs/particles-light.png"), @image-url("../../favor-settings/ui/thumbs/folds-light.png"),
+        @image-url("../../favor-settings/ui/thumbs/hills-light.png"), @image-url("../../favor-settings/ui/thumbs/petals-light.png"),
+        @image-url("../../favor-settings/ui/thumbs/prism-light.png"), @image-url("../../favor-settings/ui/thumbs/bloom-light.png"),
+        @image-url("../../favor-settings/ui/thumbs/dunes-light.png"), @image-url("../../favor-settings/ui/thumbs/horizon-light.png"),
+    ];
+
+    title: @tr("Welcome");
+    background: Theme.window-bg;
+    preferred-width: 760px;
+    preferred-height: 850px;
+    min-width: 320px;
+    min-height: 460px;
+
+    GlassBackdrop { }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Escape || e.text == Key.Back) { root.finish(); return accept; }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        Flickable {
+            mouse-drag-pan-enabled: Theme.touch;
+            vertical-stretch: 1;
+            content-width: self.width;
+            content-height: max(self.height, page.preferred-height);
+
+            page := VerticalLayout {
+                width: min(parent.width, 820px);
+                x: (parent.width - self.width) / 2;
+                alignment: start;
+                padding: Theme.narrow ? 16px : 28px;
+                spacing: 22px;
+
+                VerticalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: root.name != "" ? @tr("Welcome, {}", root.name) : @tr("Welcome");
+                        color: Theme.text;
+                        font-size: Theme.font-xl * 1.35;
+                        font-weight: 720;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Make this desktop yours. What you choose is there at once, and Settings can change it any time.");
+                        color: Theme.text-dim;
+                        font-size: Theme.font-m;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if root.message != "": Rectangle {
+                    border-radius: Theme.radius-m;
+                    background: Theme.warn.with-alpha(Theme.dark ? 0.14 : 0.12);
+                    border-width: 1px;
+                    border-color: Theme.warn.with-alpha(0.4);
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            Image { source: Icons.warning; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.warn; }
+                        }
+                        Text { text: root.message; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 10px;
+                    Title { text: @tr("Colour"); }
+                    colours := FocusScope {
+                        // Dots go on in the next line when the window is narrow.
+                        property <length> side: Theme.sized(40px, 52px);
+                        property <length> gap: Theme.sized(10px, 8px);
+                        property <int> columns: max(1, floor((self.width + self.gap) / (self.side + self.gap)));
+                        height: ceil(root.accents.length / self.columns) * (self.side + self.gap) - self.gap;
+                        key-pressed(e) => {
+                            if (e.text == Key.LeftArrow && root.accent > 0) { root.accent-chosen(root.accent - 1); return accept; }
+                            if (e.text == Key.RightArrow && root.accent < root.accents.length - 1) { root.accent-chosen(root.accent + 1); return accept; }
+                            reject
+                        }
+                        for c[i] in root.accents: Dot {
+                            x: mod(i, colours.columns) * (colours.side + colours.gap);
+                            y: floor(i / colours.columns) * (colours.side + colours.gap);
+                            ink: c;
+                            chosen: i == root.accent;
+                            clicked => { root.accent-chosen(i); }
+                        }
+                    }
+                    Rectangle {
+                        height: 2px;
+                        border-radius: 1px;
+                        background: colours.has-focus ? Theme.accent : transparent;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 10px;
+                    Title { text: @tr("Wallpaper"); }
+                    papers := FocusScope {
+                        property <int> columns: self.width < 520px ? 3 : 5;
+                        property <length> gap: 10px;
+                        property <length> tile-w: (self.width - self.gap * (self.columns - 1)) / self.columns;
+                        property <length> tile-h: self.tile-w * 0.62;
+                        height: self.columns == 3 ? 4 * self.tile-h + 3 * self.gap : 2 * self.tile-h + self.gap;
+                        key-pressed(e) => {
+                            if (e.text == Key.LeftArrow && root.wallpaper > 0) { root.wallpaper-chosen(root.wallpaper - 1); return accept; }
+                            if (e.text == Key.RightArrow && root.wallpaper < 9) { root.wallpaper-chosen(root.wallpaper + 1); return accept; }
+                            if (e.text == Key.UpArrow && root.wallpaper >= self.columns) { root.wallpaper-chosen(root.wallpaper - self.columns); return accept; }
+                            if (e.text == Key.DownArrow && root.wallpaper + self.columns < 10) { root.wallpaper-chosen(root.wallpaper + self.columns); return accept; }
+                            reject
+                        }
+                        for i in 10: Paper {
+                            x: mod(i, papers.columns) * (papers.tile-w + papers.gap);
+                            y: floor(i / papers.columns) * (papers.tile-h + papers.gap);
+                            width: papers.tile-w;
+                            height: papers.tile-h;
+                            picture: Theme.dark ? root.dark-papers[i] : root.light-papers[i];
+                            chosen: i == root.wallpaper;
+                            clicked => { root.wallpaper-chosen(i); }
+                        }
+                    }
+                    Rectangle {
+                        height: 2px;
+                        border-radius: 1px;
+                        background: papers.has-focus ? Theme.accent : transparent;
+                    }
+                }
+
+                PreferencesGroup {
+                    SearchComboRow {
+                        title: @tr("Language");
+                        icon: Icons.globe;
+                        items: root.language-items;
+                        current-label: root.language-label;
+                        search-placeholder: @tr("Search");
+                        divider: false;
+                        query(q) => { root.language-query(q); }
+                        picked(i) => { root.language-picked(i); }
+                    }
+                }
+
+                PreferencesGroup {
+                    title: @tr("Bring your things");
+                    Row {
+                        title: @tr("Move from another computer");
+                        subtitle: @tr("From a {} disk in this computer or connected by USB", "Windows, macOS, Linux");
+                        icon: Icons.folder-open;
+                        clickable: true;
+                        show-chevron: true;
+                        clicked => { root.open-program(0); }
+                    }
+                    Row {
+                        title: @tr("Phone");
+                        subtitle: @tr("Calls, messages and files of your phone on this screen");
+                        icon: Icons.phone;
+                        clickable: true;
+                        show-chevron: true;
+                        clicked => { root.open-program(1); }
+                    }
+                    Row {
+                        title: @tr("Programs");
+                        subtitle: @tr("The App Store has programs for Linux, Windows and Android");
+                        icon: Icons.apps;
+                        clickable: true;
+                        show-chevron: true;
+                        divider: false;
+                        clicked => { root.open-program(2); }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            background: Theme.surface;
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: Theme.narrow ? 16px : 28px;
+                padding-right: Theme.narrow ? 16px : 28px;
+                alignment: end;
+                Button { text: @tr("Go to the desktop"); kind: ButtonKind.primary; clicked => { root.finish(); } }
+            }
+        }
+    }
+}

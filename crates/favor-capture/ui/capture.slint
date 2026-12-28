@@ -1,0 +1,588 @@
+// Marking up a picture: the picture in the middle, tools in a floating bar below it.
+import { Theme, Icons, Button, ButtonKind, IconButton, GlassBackdrop, FilePicker, PickerPlace, PickerEntry, ScrollBar, Spinner } from "@favor";
+export { Theme, Icons, PickerPlace, PickerEntry }
+
+export enum Tool { hand, crop, arrow, frame, pen, marker, text, hide }
+
+global Pics {
+    out property <image> crop: @image-url("icons/crop.svg");
+    out property <image> arrow: @image-url("icons/arrow.svg");
+    out property <image> frame: @image-url("icons/frame.svg");
+    out property <image> pen: @image-url("icons/pen.svg");
+    out property <image> marker: @image-url("icons/marker.svg");
+    out property <image> text: @image-url("icons/text.svg");
+    out property <image> hide: @image-url("icons/hide.svg");
+    out property <image> hand: @image-url("icons/hand.svg");
+    out property <image> undo: @image-url("icons/undo.svg");
+    out property <image> redo: @image-url("icons/redo.svg");
+    public pure function tint() -> color {
+        return Theme.accent-is-dark ? Theme.text : Theme.dark ? Theme.accent : Theme.accent.mix(#000000, 0.68);
+    }
+}
+
+component ToolButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: Theme.sized(42px, 50px);
+    height: self.width;
+    border-radius: 13px;
+    opacity: root.enabled ? 1 : 0.35;
+    background: selected ? Theme.accent : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        width: Theme.icon-l;
+        height: Theme.icon-l;
+        source: root.icon;
+        colorize: root.selected ? Theme.text-on-accent : Theme.text;
+    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if ta.has-hover && root.label != "" && !Theme.touch: Rectangle {
+        y: -self.height - 10px;
+        width: tip.preferred-width + 20px;
+        height: 28px;
+        border-radius: 9px;
+        background: Theme.window-solid;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        tip := Text { text: root.label; font-size: Theme.font-s; color: Theme.text; }
+    }
+}
+
+component Swatch inherits Rectangle {
+    in property <color> tone;
+    in property <bool> selected;
+    callback clicked();
+    width: Theme.sized(28px, 44px);
+    height: Theme.tall(28px, 44px);
+    border-radius: self.width / 2;
+    border-width: selected ? 2px : 0px;
+    border-color: Theme.text;
+    accessible-role: button;
+    accessible-label: @tr("Colour");
+    Rectangle {
+        width: root.selected ? parent.width - 9px : ta.has-hover ? parent.width - 6px : parent.width - 9px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.tone;
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF33 : #00000033;
+        animate width { duration: Theme.fast; easing: ease-out; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Bar inherits Rectangle {
+    background: Theme.window-solid.with-alpha(0.94);
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    drop-shadow-blur: 26px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000055;
+}
+
+export component CaptureWindow inherits Window {
+    in property <image> picture;
+    in property <int> pic-w: 0;
+    in property <int> pic-h: 0;
+    in property <bool> loaded: false;
+    in property <bool> busy: false;
+    in property <string> file-name;
+    in-out property <Tool> tool: Tool.arrow;
+    in-out property <int> tone: 0;
+    in-out property <int> thick: 1;
+    in property <[color]> tones;
+    // Line width and letter size in pixels of the picture.
+    in property <float> line-w: 6;
+    in property <float> letter-h: 32;
+    in property <float> marker-w: 30;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <bool> can-replace;
+    in property <bool> can-read: false;
+    in property <bool> can-share: false;
+    in-out property <string> note;
+    in-out property <bool> note-bad;
+    in-out property <string> found-text;
+    in-out property <bool> asking-replace: false;
+    in-out property <bool> asking-close: false;
+
+    // What is being drawn now, over the picture, in its pixels.
+    in-out property <bool> drawing: false;
+    in-out property <float> x0;
+    in-out property <float> y0;
+    in-out property <float> x1;
+    in-out property <float> y1;
+    in property <string> trace;
+    in-out property <bool> cropping: false;
+    in-out property <bool> writing: false;
+    in-out property <string> words;
+
+    callback pressed(float, float);
+    callback moved(float, float);
+    callback released(float, float);
+    callback crop-now();
+    callback write-now(string);
+    callback style-changed();
+    callback undo();
+    callback redo();
+    callback save();
+    callback replace();
+    callback copy();
+    callback share();
+    callback read-text();
+    callback copy-text();
+    callback shoot();
+    callback leave();
+
+    in-out property <bool> picking: false;
+    in property <[PickerPlace]> pk-places;
+    in property <[PickerEntry]> pk-entries;
+    in property <string> pk-current;
+    in property <bool> pk-can-up;
+    in-out property <int> pk-selected: -1;
+    callback pick();
+    callback pk-go(string);
+    callback pk-up();
+    callback pk-open(int);
+    callback pk-accept();
+
+    title: root.file-name == "" ? @tr("Picture markup") : root.file-name;
+    background: Theme.window-bg;
+    preferred-width: 1040px;
+    preferred-height: 720px;
+    min-width: 360px;
+    min-height: 420px;
+
+    // 0: as large as fits, never larger than life.
+    in-out property <float> own-zoom: 0;
+    property <float> fit: root.pic-w == 0 ? 1 : min(1, min((view.width - 48px) / 1px / root.pic-w, (view.height - Theme.sized(168px, 196px)) / 1px / root.pic-h));
+    out property <float> zoom: root.own-zoom > 0 ? root.own-zoom : max(0.02, root.fit);
+    function zoom-by(k: float) {
+        let cx = (view.width / 2 - view.content-x) / view.content-width;
+        let cy = (view.height / 2 - view.content-y) / view.content-height;
+        root.own-zoom = clamp(root.zoom * k, 0.05, 8);
+        view.content-x = min(0px, max(view.width - view.content-width, view.width / 2 - cx * view.content-width));
+        view.content-y = min(0px, max(view.height - view.content-height, view.height / 2 - cy * view.content-height));
+    }
+    public function forget-shape() { root.drawing = false; root.cropping = false; root.writing = false; root.words = ""; }
+    public function show-whole() { root.own-zoom = 0; view.content-x = 0; view.content-y = 0; }
+    function choose(t: Tool) { if root.writing { root.write-now(root.words); } root.forget-shape(); root.tool = t; root.style-changed(); keys.focus(); }
+
+    GlassBackdrop { width: parent.width; height: parent.height; }
+
+    keys := FocusScope {
+        capture-key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back {
+                if root.picking { root.picking = false; return accept; }
+                if root.asking-replace || root.asking-close { root.asking-replace = false; root.asking-close = false; return accept; }
+                if root.found-text != "" { root.found-text = ""; return accept; }
+                if root.cropping || root.writing || root.drawing { root.forget-shape(); keys.focus(); return accept; }
+            }
+            reject
+        }
+        key-pressed(e) => {
+            if !root.loaded || root.picking { return reject; }
+            if e.modifiers.control {
+                if (e.text == "z" || e.text == "я") && !e.modifiers.shift { root.undo(); return accept; }
+                if e.text == "Z" || e.text == "Я" || e.text == "z" || e.text == "я" || e.text == "y" || e.text == "н" { root.redo(); return accept; }
+                if e.text == "s" || e.text == "ы" || e.text == "і" { root.save(); return accept; }
+                if e.text == "c" || e.text == "с" { root.copy(); return accept; }
+                if e.text == "+" || e.text == "=" { root.zoom-by(1.25); return accept; }
+                if e.text == "-" { root.zoom-by(0.8); return accept; }
+                if e.text == "0" { root.show-whole(); return accept; }
+            }
+            if e.text == Key.Return && root.cropping { root.crop-now(); return accept; }
+            if e.text == "1" { root.choose(Tool.hand); return accept; }
+            if e.text == "2" { root.choose(Tool.crop); return accept; }
+            if e.text == "3" { root.choose(Tool.arrow); return accept; }
+            if e.text == "4" { root.choose(Tool.frame); return accept; }
+            if e.text == "5" { root.choose(Tool.pen); return accept; }
+            if e.text == "6" { root.choose(Tool.marker); return accept; }
+            if e.text == "7" { root.choose(Tool.text); return accept; }
+            if e.text == "8" { root.choose(Tool.hide); return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            // What to do with the picture
+            Rectangle {
+                height: root.loaded ? Theme.sized(56px, 68px) : 0px;
+                clip: true;
+                visible: root.loaded;
+                HorizontalLayout {
+                    padding-left: Theme.narrow ? 6px : 12px;
+                    padding-right: Theme.narrow ? 8px : 14px;
+                    spacing: Theme.narrow ? 0px : 6px;
+                    VerticalLayout { alignment: center; ToolButton { icon: Pics.undo; enabled: root.can-undo; clicked => { root.undo(); keys.focus(); } } }
+                    VerticalLayout { alignment: center; ToolButton { icon: Pics.redo; enabled: root.can-redo; clicked => { root.redo(); keys.focus(); } } }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        Text {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            text: root.width < 720px ? "" : root.file-name + "  ·  " + root.pic-w + " × " + root.pic-h;
+                            font-size: Theme.font-s;
+                            color: Theme.text-dim;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if root.can-read: VerticalLayout { alignment: center; Button { text: @tr("Read text"); kind: ButtonKind.flat; enabled: !root.busy; clicked => { root.read-text(); } } }
+                    if root.can-share: VerticalLayout { alignment: center; ToolButton { icon: Icons.share; enabled: !root.busy; clicked => { root.share(); } } }
+                    VerticalLayout { alignment: center; ToolButton { icon: Icons.copy; enabled: !root.busy; clicked => { root.copy(); } } }
+                    if root.can-replace && root.width >= 560px: VerticalLayout { alignment: center; Button { text: @tr("Replace"); kind: ButtonKind.secondary; enabled: !root.busy && root.can-undo; clicked => { root.asking-replace = true; } } }
+                    VerticalLayout { alignment: center; Button { text: @tr("Save a copy"); kind: ButtonKind.primary; enabled: !root.busy; clicked => { root.save(); } } }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                background: root.loaded ? (Theme.dark ? #0000003A : #0F172A0F) : transparent;
+
+                view := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: root.loaded;
+                    content-width: max(self.width, stage.width + 48px);
+                    content-height: max(self.height, stage.height + Theme.sized(168px, 196px));
+                    interactive: true;
+                    mouse-drag-pan-enabled: root.tool == Tool.hand;
+
+                    stage := Rectangle {
+                        width: root.pic-w * root.zoom * 1px;
+                        height: root.pic-h * root.zoom * 1px;
+                        x: (parent.width - self.width) / 2;
+                        y: max(20px, (parent.height - self.height - Theme.sized(128px, 156px)) / 2);
+                        drop-shadow-blur: 24px;
+                        drop-shadow-color: #00000050;
+                        background: Theme.surface-2;
+
+                        Image { width: 100%; height: 100%; source: root.picture; image-fit: fill; image-rendering: root.zoom > 2 ? pixelated : smooth; }
+
+                        area := TouchArea {
+                            enabled: root.tool != Tool.hand && !root.busy;
+                            mouse-cursor: root.tool == Tool.text ? MouseCursor.text : MouseCursor.crosshair;
+                            pointer-event(e) => {
+                                if e.button != PointerEventButton.left { return; }
+                                if e.kind == PointerEventKind.down { keys.focus(); root.pressed(self.mouse-x / 1px / root.zoom, self.mouse-y / 1px / root.zoom); }
+                                if e.kind == PointerEventKind.up { root.released(self.mouse-x / 1px / root.zoom, self.mouse-y / 1px / root.zoom); }
+                                if e.kind == PointerEventKind.cancel { root.forget-shape(); }
+                            }
+                            moved => { root.moved(self.mouse-x / 1px / root.zoom, self.mouse-y / 1px / root.zoom); }
+                            scroll-event(e) => {
+                                if e.modifiers.control { root.zoom-by(e.delta-y > 0 ? 1.15 : 0.87); return accept; }
+                                reject
+                            }
+                        }
+
+                        // The shape under the hand
+                        property <length> px0: min(root.x0, root.x1) * root.zoom * 1px;
+                        property <length> py0: min(root.y0, root.y1) * root.zoom * 1px;
+                        property <length> pw: abs(root.x1 - root.x0) * root.zoom * 1px;
+                        property <length> ph: abs(root.y1 - root.y0) * root.zoom * 1px;
+                        property <color> ink: root.tone >= 0 && root.tone < root.tones.length ? root.tones[root.tone] : Theme.accent;
+                        if root.drawing && root.tool == Tool.frame: Rectangle {
+                            x: stage.px0 - root.line-w * root.zoom * 0.5px;
+                            y: stage.py0 - root.line-w * root.zoom * 0.5px;
+                            width: stage.pw + root.line-w * root.zoom * 1px;
+                            height: stage.ph + root.line-w * root.zoom * 1px;
+                            border-width: root.line-w * root.zoom * 1px;
+                            border-color: stage.ink;
+                        }
+                        if root.drawing && root.tool == Tool.hide: Rectangle {
+                            x: stage.px0;
+                            y: stage.py0;
+                            width: stage.pw;
+                            height: stage.ph;
+                            background: #8A93A5;
+                            border-width: 1px;
+                            border-color: #FFFFFF90;
+                        }
+                        if root.drawing && (root.tool == Tool.pen || root.tool == Tool.marker || root.tool == Tool.arrow): Path {
+                            x: 0;
+                            y: 0;
+                            width: stage.width;
+                            height: stage.height;
+                            viewbox-width: root.pic-w;
+                            viewbox-height: root.pic-h;
+                            commands: root.trace;
+                            stroke: root.tool == Tool.marker ? stage.ink.with-alpha(0.42) : stage.ink;
+                            stroke-width: (root.tool == Tool.marker ? root.marker-w : root.line-w) * root.zoom * 1px;
+                            stroke-line-cap: round;
+                        }
+                        if root.cropping: Rectangle {
+                            clip: true;
+                            // What goes away is dimmed.
+                            Rectangle { x: 0; y: 0; width: parent.width; height: stage.py0; background: #000000A0; }
+                            Rectangle { x: 0; y: stage.py0 + stage.ph; width: parent.width; height: parent.height - self.y; background: #000000A0; }
+                            Rectangle { x: 0; y: stage.py0; width: stage.px0; height: stage.ph; background: #000000A0; }
+                            Rectangle { x: stage.px0 + stage.pw; y: stage.py0; width: parent.width - self.x; height: stage.ph; background: #000000A0; }
+                            Rectangle { x: stage.px0; y: stage.py0; width: stage.pw; height: stage.ph; border-width: 2px; border-color: #FFFFFF; }
+                        }
+                        if root.writing: Rectangle {
+                            x: root.x0 * root.zoom * 1px - 6px;
+                            y: root.y0 * root.zoom * 1px - 4px;
+                            width: max(60px, words-in.preferred-width + 24px);
+                            height: words-in.preferred-height + 8px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                            background: #00000030;
+                            words-in := TextInput {
+                                x: 6px;
+                                y: 4px;
+                                width: parent.width - 12px;
+                                text <=> root.words;
+                                font-size: root.letter-h * root.zoom * 1px;
+                                font-weight: 600;
+                                color: stage.ink;
+                                single-line: true;
+                                wrap: no-wrap;
+                                init => { self.focus(); }
+                                accepted => { root.write-now(self.text); keys.focus(); }
+                            }
+                        }
+                    }
+                }
+                if root.loaded: ScrollBar { x: parent.width - self.width; height: parent.height; viewport-y <=> view.content-y; content-height: view.content-height; visible-height: view.height; }
+
+                // Tools
+                if root.loaded: VerticalLayout {
+                    y: parent.height - self.preferred-height - 16px;
+                    height: self.preferred-height;
+                    x: 0;
+                    width: parent.width;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        alignment: center;
+                        if root.cropping: Bar {
+                            HorizontalLayout {
+                                padding: 8px;
+                                spacing: 8px;
+                                Button { text: @tr("Cancel"); clicked => { root.forget-shape(); } }
+                                Button { text: @tr("Crop"); kind: ButtonKind.primary; clicked => { root.crop-now(); } }
+                            }
+                        }
+                        if !root.cropping && (root.tool == Tool.arrow || root.tool == Tool.frame || root.tool == Tool.pen || root.tool == Tool.marker || root.tool == Tool.text): Bar {
+                            HorizontalLayout {
+                                padding: 6px;
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: Theme.sized(4px, 0px);
+                                for c[i] in root.tones: Swatch { tone: c; selected: root.tone == i; clicked => { root.tone = i; root.style-changed(); } }
+                                Rectangle { width: 10px; }
+                                for size[i] in [6px, 10px, 15px]: Rectangle {
+                                    width: Theme.sized(30px, 44px);
+                                    height: Theme.tall(28px, 44px);
+                                    border-radius: 9px;
+                                    background: root.thick == i ? Theme.accent-soft : sta.has-hover ? Theme.surface-hover : transparent;
+                                    Rectangle { width: size; height: size; border-radius: size / 2; background: root.thick == i ? Pics.tint() : Theme.text-dim; }
+                                    sta := TouchArea { mouse-cursor: pointer; accessible-role: button; accessible-label: @tr("Thickness"); clicked => { root.thick = i; root.style-changed(); } }
+                                }
+                            }
+                        }
+                        if !root.cropping && (root.tool == Tool.hide || root.tool == Tool.crop || root.tool == Tool.hand): Bar {
+                            HorizontalLayout {
+                                padding: 9px;
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                Text {
+                                    text: root.tool == Tool.hide ? @tr("Draw over what nobody should see. It cannot be brought back from the saved file.")
+                                        : root.tool == Tool.crop ? @tr("Draw around what should stay") : @tr("Move the picture");
+                                    max-width: root.width - 60px;
+                                    font-size: Theme.font-s;
+                                    color: Theme.text-dim;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        Bar {
+                            HorizontalLayout {
+                                padding: root.width < 480px ? 4px : 7px;
+                                spacing: root.width < 480px ? 0px : 3px;
+                                ToolButton { width: root.tool-w; icon: Pics.hand; label: @tr("Move (1)"); selected: root.tool == Tool.hand; clicked => { root.choose(Tool.hand); } }
+                                ToolButton { width: root.tool-w; icon: Pics.crop; label: @tr("Crop (2)"); selected: root.tool == Tool.crop; clicked => { root.choose(Tool.crop); } }
+                                ToolButton { width: root.tool-w; icon: Pics.arrow; label: @tr("Arrow (3)"); selected: root.tool == Tool.arrow; clicked => { root.choose(Tool.arrow); } }
+                                ToolButton { width: root.tool-w; icon: Pics.frame; label: @tr("Frame (4)"); selected: root.tool == Tool.frame; clicked => { root.choose(Tool.frame); } }
+                                ToolButton { width: root.tool-w; icon: Pics.pen; label: @tr("Pen (5)"); selected: root.tool == Tool.pen; clicked => { root.choose(Tool.pen); } }
+                                ToolButton { width: root.tool-w; icon: Pics.marker; label: @tr("Marker (6)"); selected: root.tool == Tool.marker; clicked => { root.choose(Tool.marker); } }
+                                ToolButton { width: root.tool-w; icon: Pics.text; label: @tr("Text (7)"); selected: root.tool == Tool.text; clicked => { root.choose(Tool.text); } }
+                                ToolButton { width: root.tool-w; icon: Pics.hide; label: @tr("Hide (8)"); selected: root.tool == Tool.hide; clicked => { root.choose(Tool.hide); } }
+                                if root.width >= 620px: Rectangle { width: 1px; background: Theme.border; }
+                                if root.width >= 620px: ToolButton { icon: Icons.minus; label: @tr("Smaller"); clicked => { root.zoom-by(0.8); } }
+                                if root.width >= 620px: zoom-label := TouchArea {
+                                    width: 50px;
+                                    mouse-cursor: pointer;
+                                    accessible-role: button;
+                                    accessible-label: @tr("Show the whole picture");
+                                    clicked => { root.show-whole(); }
+                                    Text { text: round(root.zoom * 100) + "%"; font-size: Theme.font-s; color: zoom-label.has-hover ? Theme.text : Theme.text-dim; }
+                                }
+                                if root.width >= 620px: ToolButton { icon: Icons.plus; label: @tr("Larger"); clicked => { root.zoom-by(1.25); } }
+                            }
+                        }
+                    }
+                }
+
+                // Nothing is open
+                if !root.loaded: VerticalLayout {
+                    alignment: center;
+                    spacing: 14px;
+                    padding: 30px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 84px;
+                            height: 84px;
+                            border-radius: 26px;
+                            background: Theme.accent-soft;
+                            if !root.busy: Image { width: 40px; height: 40px; source: Pics.marker; colorize: Pics.tint(); }
+                            if root.busy: Spinner { }
+                        }
+                    }
+                    Text { text: @tr("Mark up a picture"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+                    Text {
+                        text: @tr("Arrows, frames and text, and hiding of what others should not see.");
+                        font-size: Theme.font-m;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        padding-top: 8px;
+                        Button { text: @tr("Open a picture"); kind: ButtonKind.primary; enabled: !root.busy; clicked => { root.pick(); } }
+                        Button { text: @tr("Take a screenshot"); enabled: !root.busy; clicked => { root.shoot(); } }
+                    }
+                }
+
+                // Text read from the picture
+                if root.found-text != "": Bar {
+                    width: min(380px, parent.width - 32px);
+                    height: min(420px, parent.height - 32px);
+                    x: parent.width - self.width - 16px;
+                    y: 16px;
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            Text { text: @tr("Text in the picture"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                            IconButton { icon: Icons.close; clicked => { root.found-text = ""; } }
+                        }
+                        Flickable {
+                            vertical-stretch: 1;
+                            content-width: self.width;
+                            content-height: found.preferred-height;
+                            mouse-drag-pan-enabled: Theme.touch;
+                            found := TextInput {
+                                width: parent.width;
+                                text <=> root.found-text;
+                                read-only: true;
+                                single-line: false;
+                                wrap: word-wrap;
+                                font-size: Theme.font-m;
+                                color: Theme.text;
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
+                            }
+                        }
+                        Button { text: @tr("Copy the text"); kind: ButtonKind.primary; clicked => { root.copy-text(); } }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: root.note == "" ? 0px : note-text.preferred-height + 20px;
+                animate height { duration: Theme.normal; easing: ease-out; }
+                background: root.note-bad ? Theme.danger.with-alpha(0.14) : Theme.accent-soft;
+                clip: true;
+                note-text := Text {
+                    x: 18px;
+                    width: parent.width - 36px;
+                    text: root.note;
+                    font-size: Theme.font-m;
+                    color: root.note-bad ? Theme.danger : Theme.text;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    property <length> tool-w: min(Theme.sized(42px, 50px), (root.width - 24px) / 8);
+
+    if root.asking-replace || root.asking-close: Rectangle {
+        background: Theme.scrim;
+        TouchArea { }
+        Rectangle {
+            width: min(460px, parent.width - 32px);
+            height: ask.preferred-height;
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            ask := VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                Text {
+                    text: root.asking-close ? @tr("The marks are not saved") : @tr("Replace the original?");
+                    font-size: Theme.font-l;
+                    font-weight: 650;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.asking-close ? @tr("Close the picture without them?") : @tr("The picture as it was before will be gone for good. “Save a copy” keeps both.");
+                    font-size: Theme.font-m;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    padding-top: 6px;
+                    Button { text: @tr("Cancel"); clicked => { root.asking-close = false; root.asking-replace = false; } }
+                    if root.asking-close: Button { text: @tr("Do not save"); kind: ButtonKind.danger; clicked => { root.leave(); } }
+                    if root.asking-close: Button { text: @tr("Save a copy"); kind: ButtonKind.primary; clicked => { root.asking-close = false; root.save(); } }
+                    if root.asking-replace: Button { text: @tr("Replace"); kind: ButtonKind.danger; clicked => { root.asking-replace = false; root.replace(); } }
+                }
+            }
+        }
+    }
+
+    if root.picking: FilePicker {
+        title: @tr("Open a picture");
+        ok-text: @tr("Open");
+        cancel-text: @tr("Cancel");
+        places: root.pk-places;
+        entries: root.pk-entries;
+        current: root.pk-current;
+        location: root.pk-current;
+        can-up: root.pk-can-up;
+        selected <=> root.pk-selected;
+        go(p) => { root.pk-go(p); }
+        up => { root.pk-up(); }
+        open-entry(i) => { root.pk-open(i); }
+        accept => { root.pk-accept(); }
+        cancel => { root.picking = false; }
+    }
+}

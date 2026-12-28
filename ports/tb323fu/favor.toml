@@ -1,0 +1,15 @@
+# Pre-seeded FavorOS display configuration for Lenovo Legion Y700 Gen 5 (TB323FU).
+# Native CSOT/Novatek panel is 1904x3040 portrait; rotate 270° to landscape with 2.0x HiDPI
+# scaling (1520x952 crisp logical desktop @ 120 Hz).
+
+[display]
+fractional_scaling = true
+
+[[display.outputs]]
+name = "DSI-1"
+make_model = ""
+enabled = true
+scale = 2.0
+transform = "270"
+vrr = false
+primary = true

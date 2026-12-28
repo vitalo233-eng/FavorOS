@@ -1,0 +1,2 @@
+# The light of the camera: whoever may use the camera may switch it.
+ACTION!="remove", SUBSYSTEM=="leds", KERNEL=="*:flash*|*:torch*", RUN+="/bin/sh -c 'chgrp video /sys%p/brightness && chmod g+w /sys%p/brightness'"

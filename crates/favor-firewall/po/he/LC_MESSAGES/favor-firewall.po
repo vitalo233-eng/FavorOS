@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: he\n"
+
+msgid "Allow"
+msgstr "אפשר"
+
+msgid "Block"
+msgstr "חסום"
+
+msgid "Reject"
+msgstr "דחה"
+
+msgid "Home network"
+msgstr "רשת ביתית"
+
+msgid "Public network"
+msgstr "רשת ציבורית"
+
+msgid "Strict"
+msgstr "מחמיר"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "חיבורים נכנסים חסומים; ping וגילוי ברשת המקומית פועלים."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "בלתי נראה ברשת: ללא מענה ל-ping, הגנה מפני סריקות והצפות SYN."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "בידוד מרבי: מצב הסתרה ורישום כל מנה חסומה ביומן."
+
+msgid "SSH server (remote terminal)"
+msgstr "שרת SSH (מסוף מרוחק)"
+
+msgid "RDP server (remote desktop)"
+msgstr "שרת RDP (שולחן עבודה מרוחק)"
+
+msgid "VNC server (screen sharing)"
+msgstr "שרת VNC (שיתוף מסך)"
+
+msgid "Device Link"
+msgstr "קישור התקנים"
+
+msgid "Firewall"
+msgstr "חומת אש"
+
+msgid "Overview"
+msgstr "סקירה כללית"
+
+msgid "Rules"
+msgstr "כללים"
+
+msgid "Open ports"
+msgstr "יציאות פתוחות"
+
+msgid "Log"
+msgstr "יומן"
+
+msgid "Your computer is protected"
+msgstr "המחשב שלך מוגן"
+
+msgid "Protection is off"
+msgstr "ההגנה כבויה"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "כל החיבורים הנכנסים מותרים. הפעל הגנה כדי לחסום אותם."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables אינו זמין כאן; הכללים נשמרים ומוחלים ב-FavorOS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "הכללים פעילים בליבה. פרופיל: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "הכללים נשמרו אך עדיין אינם פעילים. לחץ על החל."
+
+msgid "Packets allowed"
+msgstr "מנות שהותרו"
+
+msgid "Packets blocked"
+msgstr "מנות שנחסמו"
+
+msgid "Listening ports"
+msgstr "יציאות מאזינות"
+
+msgid "Network profile"
+msgstr "פרופיל רשת"
+
+msgid "Protection"
+msgstr "הגנה"
+
+msgid "Answer ping"
+msgstr "ענה לבקשות ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "מחשבים אחרים יכולים לבדוק אם מחשב זה מקוון."
+
+msgid "Local network discovery"
+msgstr "גילוי ברשת המקומית"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, מדפסות ושיתוף קבצים ברשת הביתית."
+
+msgid "Stealth mode"
+msgstr "מצב הסתרה"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "השמט בשקט מנות לא רצויות במקום לדחות אותן."
+
+msgid "SYN flood protection"
+msgstr "הגנה מפני הצפת SYN"
+
+msgid "Limit the rate of new connections."
+msgstr "הגבל את קצב החיבורים החדשים."
+
+msgid "Log blocked packets"
+msgstr "רשום מנות חסומות ביומן"
+
+msgid "Shown on the Log page."
+msgstr "מוצג בעמוד היומן."
+
+msgid "Block outgoing by default"
+msgstr "חסום חיבורים יוצאים כברירת מחדל"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "רק תוכניות המותרות בכללים יכולות להתחבר החוצה. למומחים."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "הכללים נבדקים מלמעלה למטה; כל מה שלא מותר נחסם."
+
+msgid "Cancel"
+msgstr "ביטול"
+
+msgid "Add rule"
+msgstr "הוסף כלל"
+
+msgid "New rule"
+msgstr "כלל חדש"
+
+msgid "Name"
+msgstr "שם"
+
+msgid "For example, Game server"
+msgstr "לדוגמה, שרת משחקים"
+
+msgid "Port or range"
+msgstr "יציאה או טווח"
+
+msgid "Source address"
+msgstr "כתובת מקור"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any או 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "נכנסים"
+
+msgid "Outgoing"
+msgstr "יוצאים"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "היציאה חייבת להיות מספר 1–65535, טווח כמו 6000-6010 או רשימה."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "המקור חייב להיות any, כתובת IP או רשת כמו 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "הזן שם לכלל."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ל-ICMP אין יציאות; השאר את שדה היציאה ריק."
+
+msgid "Add"
+msgstr "הוסף"
+
+msgid "No rules yet."
+msgstr "אין עדיין כללים."
+
+msgid "port {}"
+msgstr "יציאה {}"
+
+msgid "from {}"
+msgstr "מ-{}"
+
+msgid "system"
+msgstr "מערכת"
+
+msgid "Delete"
+msgstr "מחק"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "תוכניות במחשב זה הממתינות לחיבורי רשת. יציאה נגישה מבחוץ רק אם כלל מתיר זאת."
+
+msgid "No programs are listening for connections."
+msgstr "אף תוכנית אינה מאזינה לחיבורים."
+
+msgid "Unknown program"
+msgstr "תוכנית לא מוכרת"
+
+msgid "Allowed"
+msgstr "מותר"
+
+msgid "Recently blocked connections."
+msgstr "חיבורים שנחסמו לאחרונה."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "רישום מנות חסומות כבוי (סקירה כללית → הגנה)."
+
+msgid "Nothing was blocked recently."
+msgstr "דבר לא נחסם לאחרונה."
+
+msgid "There are unsaved changes."
+msgstr "ישנם שינויים שלא נשמרו."
+
+msgid "Rules applied."
+msgstr "הכללים הוחלו."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "הכללים נשמרו. הם יוחלו בעת הפעלת FavorOS (אין הרשאה לשנותם כעת)."
+
+msgid "Could not apply the rules: {}"
+msgstr "לא ניתן להחיל את הכללים: {}"
+
+msgid "Firewall turned off."
+msgstr "חומת האש כבויה."
+
+msgid "Revert"
+msgstr "בטל שינויים"
+
+msgid "Applying…"
+msgstr "מחיל…"
+
+msgid "Apply"
+msgstr "החל"

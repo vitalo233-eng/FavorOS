@@ -1,0 +1,111 @@
+UFS: qcom: clocks of the crypto block on before its reset; its self-test is no error of the storage
+
+The UFS host 5.0.0 (SM8450) resets the inline crypto engine on resume, but the
+clocks of the engine have a node of their own and come on only after the reset.
+The engine misses it, its self-test never ends ("Timed out waiting for ICE
+self-test to complete"), the resume of the storage fails with -110 and after a
+few sleeps every process waits for the disk for ever.
+
+---
+diff --git a/drivers/soc/qcom/ice.c b/drivers/soc/qcom/ice.c
+index f9ac45505..2744c57e2 100644
+--- a/drivers/soc/qcom/ice.c
++++ b/drivers/soc/qcom/ice.c
+@@ -310,7 +310,7 @@ int qcom_ice_enable(struct qcom_ice *ice)
+ }
+ EXPORT_SYMBOL_GPL(qcom_ice_enable);
+ 
+-int qcom_ice_resume(struct qcom_ice *ice)
++int qcom_ice_clks_enable(struct qcom_ice *ice)
+ {
+ 	struct device *dev = ice->dev;
+ 	int err;
+@@ -324,17 +324,40 @@ int qcom_ice_resume(struct qcom_ice *ice)
+ 	err = clk_prepare_enable(ice->iface_clk);
+ 	if (err) {
+ 		dev_err(dev, "Failed to enable iface clock: %d\n", err);
+-		return err;
++		clk_disable_unprepare(ice->core_clk);
+ 	}
++	return err;
++}
++EXPORT_SYMBOL_GPL(qcom_ice_clks_enable);
++
++void qcom_ice_clks_disable(struct qcom_ice *ice)
++{
++	clk_disable_unprepare(ice->iface_clk);
++	clk_disable_unprepare(ice->core_clk);
++}
++EXPORT_SYMBOL_GPL(qcom_ice_clks_disable);
++
++int qcom_ice_resume(struct qcom_ice *ice)
++{
++	int err;
++
++	err = qcom_ice_clks_enable(ice);
++	if (err)
++		return err;
++
+ 	qcom_ice_hwkm_init(ice);
+-	return qcom_ice_wait_bist_status(ice);
++	/*
++	 * Not an error of the storage: ICE itself rejects encrypted requests
++	 * until its self-test is done, all others do not need it.
++	 */
++	qcom_ice_wait_bist_status(ice);
++	return 0;
+ }
+ EXPORT_SYMBOL_GPL(qcom_ice_resume);
+ 
+ int qcom_ice_suspend(struct qcom_ice *ice)
+ {
+-	clk_disable_unprepare(ice->iface_clk);
+-	clk_disable_unprepare(ice->core_clk);
++	qcom_ice_clks_disable(ice);
+ 	ice->hwkm_init_complete = false;
+ 
+ 	return 0;
+diff --git a/drivers/ufs/host/ufs-qcom.c b/drivers/ufs/host/ufs-qcom.c
+index 67c2a3b95..cde8b42d6 100644
+--- a/drivers/ufs/host/ufs-qcom.c
++++ b/drivers/ufs/host/ufs-qcom.c
+@@ -845,6 +845,14 @@ static int ufs_qcom_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
+ 	    host->hw_ver.major == 5 &&
+ 	    host->hw_ver.minor == 0 &&
+ 	    host->hw_ver.step == 0) {
++		bool ice = hba->caps & UFSHCD_CAP_CRYPTO;
++
++		/* The reset is synchronous: without its clocks ICE does not see it. */
++		if (ice) {
++			err = qcom_ice_clks_enable(host->ice);
++			if (err)
++				return err;
++		}
+ 		ufshcd_writel(hba, UFS_ICE_SYNC_RST_SEL | UFS_ICE_SYNC_RST_SW, UFS_MEM_ICE_CFG);
+ 		reg_val = ufshcd_readl(hba, UFS_MEM_ICE_CFG);
+ 		reg_val &= ~(UFS_ICE_SYNC_RST_SEL | UFS_ICE_SYNC_RST_SW);
+@@ -856,6 +864,11 @@ static int ufs_qcom_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
+ 		usleep_range(50, 100);
+ 		ufshcd_writel(hba, reg_val, UFS_MEM_ICE_CFG);
+ 		ufshcd_readl(hba, UFS_MEM_ICE_CFG);
++
++		err = ufs_qcom_ice_resume(host);
++		if (ice)
++			qcom_ice_clks_disable(host->ice);
++		return err;
+ 	}
+ 
+ 	return ufs_qcom_ice_resume(host);
+diff --git a/include/soc/qcom/ice.h b/include/soc/qcom/ice.h
+index 4bee553f0..6264e1f28 100644
+--- a/include/soc/qcom/ice.h
++++ b/include/soc/qcom/ice.h
+@@ -12,6 +12,8 @@
+ struct qcom_ice;
+ 
+ int qcom_ice_enable(struct qcom_ice *ice);
++int qcom_ice_clks_enable(struct qcom_ice *ice);
++void qcom_ice_clks_disable(struct qcom_ice *ice);
+ int qcom_ice_resume(struct qcom_ice *ice);
+ int qcom_ice_suspend(struct qcom_ice *ice);
+ int qcom_ice_program_key(struct qcom_ice *ice, unsigned int slot,

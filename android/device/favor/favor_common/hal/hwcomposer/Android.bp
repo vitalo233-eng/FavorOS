@@ -1,0 +1,62 @@
+// Protocols newer than external/wayland-protocols.
+filegroup {
+    name: "favor_wayland_protocols",
+    srcs: ["protocol/*.xml"],
+}
+
+gensrcs {
+    name: "favor_wayland_protocol_sources",
+    srcs: [":favor_wayland_protocols"],
+    tools: ["wayland_scanner"],
+    cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
+    output: "$(in:base).c",
+}
+
+gensrcs {
+    name: "favor_wayland_protocol_headers",
+    srcs: [":favor_wayland_protocols"],
+    tools: ["wayland_scanner"],
+    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
+    output: "$(in:base)-client-protocol.h",
+}
+
+cc_binary {
+    name: "favor_hwcomposer_wayland",
+    vendor: true,
+    relative_install_path: "hw",
+    srcs: [
+        "gamepads.cpp",
+        "hwcomposer.cpp",
+        "touchmap.cpp",
+        "windows.cpp",
+    ],
+    generated_sources: ["favor_wayland_protocol_sources"],
+    generated_headers: ["favor_wayland_protocol_headers"],
+    // cros_gralloc_handle.h: where a picture lies in memory.
+    include_dirs: ["external/minigbm/cros_gralloc"],
+    header_libs: ["libdrm_headers"],
+    shared_libs: [
+        "android.hardware.graphics.composer3-V5-ndk",
+        "android.hardware.graphics.common-V7-ndk",
+        "android.hardware.common-V2-ndk",
+        "libbinder_ndk",
+        "liblog",
+        "libcutils",
+        "libutils",
+        "libbase",
+    ],
+    static_libs: [
+        "libaidlcommonsupport",
+        "libwayland_client_static",
+        "libwayland_extension_client_protocols",
+        "libffi",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Wno-unused-parameter",
+        "-Wno-missing-field-initializers",
+        "-Wno-deprecated-declarations",
+        "-O2",
+    ],
+}

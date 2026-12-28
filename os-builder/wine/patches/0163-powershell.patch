@@ -1,0 +1,1365 @@
+PowerShell: powershell.exe and pwsh.exe start PowerShell 7 with the command line of Windows
+PowerShell 5.1 (pscmdline.c is from LiberNT, GPL-2.0-or-later); without PowerShell 7 they stay stubs.
+wbemprox, wminet_utils: what System.Management of .NET needs: calls from another apartment, the
+missing functions, properties of method results.
+ntdll: FAVOR_UNIX_DRIVE=1 makes Z: the Linux root for the commands of the Terminal, which may stand
+in any folder.
+kernelbase: a console program started without a terminal, and its children, get a console without a
+window when they open CONIN$ or CONOUT$. There was none: PowerShell left at once with code 0.
+
+--- a/configure
++++ b/configure
+@@ -23273,6 +23273,7 @@ wine_fn_config_makefile programs/pnputil enable_pnputil
+ wine_fn_config_makefile programs/powershell enable_powershell
+ wine_fn_config_makefile programs/presentationfontcache enable_presentationfontcache
+ wine_fn_config_makefile programs/progman enable_progman
++wine_fn_config_makefile programs/pwsh enable_pwsh
+ wine_fn_config_makefile programs/reg enable_reg
+ wine_fn_config_makefile programs/reg/tests enable_tests
+ wine_fn_config_makefile programs/regasm enable_regasm
+--- a/configure.ac
++++ b/configure.ac
+@@ -3610,6 +3610,7 @@ WINE_CONFIG_MAKEFILE(programs/pnputil)
+ WINE_CONFIG_MAKEFILE(programs/powershell)
+ WINE_CONFIG_MAKEFILE(programs/presentationfontcache)
+ WINE_CONFIG_MAKEFILE(programs/progman)
++WINE_CONFIG_MAKEFILE(programs/pwsh)
+ WINE_CONFIG_MAKEFILE(programs/reg)
+ WINE_CONFIG_MAKEFILE(programs/reg/tests)
+ WINE_CONFIG_MAKEFILE(programs/regasm)
+--- a/dlls/kernelbase/console.c
++++ b/dlls/kernelbase/console.c
+@@ -401,7 +401,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH AttachConsole( DWORD pid )
+ }
+ 
+ 
+-static BOOL alloc_console( BOOL headless )
++static BOOL alloc_console( BOOL headless, BOOL keep_std )
+ {
+     SECURITY_ATTRIBUTES inheritable_attr = { sizeof(inheritable_attr), NULL, TRUE };
+     STARTUPINFOEXW console_si;
+@@ -477,7 +477,7 @@ static BOOL alloc_console( BOOL headless )
+     Wow64RevertWow64FsRedirection( redir );
+ 
+     if (!ret || !create_console_connection( console)) goto error;
+-    if (!init_console_std_handles( !(app_si.dwFlags & STARTF_USESTDHANDLES) )) goto error;
++    if (!keep_std && !init_console_std_handles( !(app_si.dwFlags & STARTF_USESTDHANDLES) )) goto error;
+ 
+     RtlGetCurrentPeb()->ProcessParameters->ConsoleHandle = console;
+     TRACE( "Started conhost pid=%08lx tid=%08lx\n", pi.dwProcessId, pi.dwThreadId );
+@@ -499,12 +499,32 @@ error:
+ }
+ 
+ 
++/* A console program started from Unix without a terminal has no console, on Windows it always has
++ * one. It gets one without a window when it opens it; its standard handles stay as they are. */
++BOOL alloc_shell_console(void)
++{
++    RTL_USER_PROCESS_PARAMETERS *params = RtlGetCurrentPeb()->ProcessParameters;
++    BOOL ret = FALSE;
++
++    RtlEnterCriticalSection( &console_section );
++    if (params->ConsoleHandle == CONSOLE_HANDLE_SHELL_NO_WINDOW)
++    {
++        params->ConsoleHandle = NULL;
++        ret = alloc_console( TRUE, TRUE );
++        if (!ret) params->ConsoleHandle = CONSOLE_HANDLE_SHELL_NO_WINDOW;
++    }
++    else ret = console_connection != NULL;
++    RtlLeaveCriticalSection( &console_section );
++    return ret;
++}
++
++
+ /******************************************************************
+  *      AllocConsole   (kernelbase.@)
+  */
+ BOOL WINAPI AllocConsole(void)
+ {
+-    return alloc_console( FALSE );
++    return alloc_console( FALSE, FALSE );
+ }
+ 
+ 
+@@ -2401,7 +2421,7 @@ void init_console( void )
+         HMODULE mod = GetModuleHandleW( NULL );
+         params->ConsoleHandle = NULL;
+         if (RtlImageNtHeader( mod )->OptionalHeader.Subsystem == IMAGE_SUBSYSTEM_WINDOWS_CUI)
+-            alloc_console( no_window );
++            alloc_console( no_window, FALSE );
+     }
+     else if (params->ConsoleHandle && params->ConsoleHandle != CONSOLE_HANDLE_SHELL_NO_WINDOW)
+     {
+--- a/dlls/kernelbase/file.c
++++ b/dlls/kernelbase/file.c
+@@ -38,6 +38,7 @@
+ #include "ioringapi.h"
+ #include "ddk/ntifs.h"
+ 
++#include "wine/condrv.h"
+ #include "kernelbase.h"
+ #include "wine/exception.h"
+ #include "wine/debug.h"
+@@ -789,6 +790,13 @@ static UINT get_nt_file_options( DWORD attributes, DWORD creation )
+     return options;
+ }
+ 
++static BOOL is_console_name( const WCHAR *name )
++{
++    if (!wcsncmp( name, L"\\\\.\\", 4 )) name += 4;
++    return !wcsicmp( name, L"CON" ) || !wcsicmp( name, L"CONIN$" ) || !wcsicmp( name, L"CONOUT$" );
++}
++
++
+ /*************************************************************************
+  *	CreateFileW   (kernelbase.@)
+  */
+@@ -874,6 +882,13 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateFileW( LPCWSTR filename, DWORD access, DWO
+                            nt_disposition[creation - CREATE_NEW],
+                            get_nt_file_options( attributes, creation ), NULL, 0 );
+ 
++    if (status && RtlGetCurrentPeb()->ProcessParameters->ConsoleHandle == CONSOLE_HANDLE_SHELL_NO_WINDOW &&
++        is_console_name( filename ) && alloc_shell_console())
++        status = NtCreateFile( &ret, access | SYNCHRONIZE | FILE_READ_ATTRIBUTES, &attr, &io,
++                               NULL, attributes & FILE_ATTRIBUTE_VALID_FLAGS, sharing,
++                               nt_disposition[creation - CREATE_NEW],
++                               get_nt_file_options( attributes, creation ), NULL, 0 );
++
+     /* Before Windows NT, the write flag was ignored on CD drives */
+     if (status == STATUS_ACCESS_DENIED && (access & GENERIC_WRITE) && (GetVersion() & 0x80000000))
+     {
+--- a/dlls/kernelbase/kernelbase.h
++++ b/dlls/kernelbase/kernelbase.h
+@@ -37,6 +37,7 @@ extern void init_global_data(void);
+ extern void init_startup_info( RTL_USER_PROCESS_PARAMETERS *params );
+ extern void init_locale( HMODULE module );
+ extern void init_console(void);
++extern BOOL alloc_shell_console(void);
+ extern BOOL is_console_handle( HANDLE );
+ 
+ extern const WCHAR windows_dir[];
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -1990,6 +1990,33 @@ static unsigned int server_open_file_object( HANDLE *ret_handle, ACCESS_MASK acc
+                                              ULONG sharing, ULONG options );
+ 
+ 
++/* FAVOR_UNIX_DRIVE=1: Z: is the Linux root for this process and its children, unless the prefix has
++ * a Z: of its own. For commands typed in a Linux terminal, whose folder may be anywhere. */
++static BOOL has_unix_drive(void)
++{
++    static int unix_drive = -1;
++
++    if (unix_drive == -1)
++    {
++        const char *env = getenv( "FAVOR_UNIX_DRIVE" );
++        char *link = NULL;
++        struct stat st;
++
++        unix_drive = env && *env == '1' && asprintf( &link, "%s/dosdevices/z:", config_dir ) != -1 &&
++                     lstat( link, &st ) == -1;
++        free( link );
++    }
++    return unix_drive;
++}
++
++/* With Z: as the Linux root, home folders are named by it too: /home/user/x means the same there */
++static BOOL is_home_drive( const struct stat *st )
++{
++    struct stat home;
++
++    return has_unix_drive() && !stat( "/home", &home ) && home.st_dev == st->st_dev && home.st_ino == st->st_ino;
++}
++
+ /* retrieve device/inode number for all the drives */
+ static unsigned int get_drives_info( struct file_identity info[MAX_DOS_DRIVES] )
+ {
+@@ -2014,7 +2041,7 @@ static unsigned int get_drives_info( struct file_identity info[MAX_DOS_DRIVES] )
+             for (i = nb_drives = 0; i < MAX_DOS_DRIVES; i++)
+             {
+                 *p = 'a' + i;
+-                if (!stat( buffer, &st ))
++                if (!stat( i == 25 && has_unix_drive() ? "/" : buffer, &st ) && !(i != 25 && is_home_drive( &st )))
+                 {
+                     cache[i].dev = st.st_dev;
+                     cache[i].ino = st.st_ino;
+@@ -3482,6 +3509,8 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
+         }
+     }
+ 
++    else if (prefix[0] == 'z' && has_unix_drive()) pos = 0;
++
+     prefix_len++;  /* skip initial backslash */
+     if (name_len > prefix_len && name[prefix_len] == '\\') prefix_len++;  /* allow a second backslash */
+     nt_pos += prefix_len;
+--- a/dlls/wbemprox/class.c
++++ b/dlls/wbemprox/class.c
+@@ -34,6 +34,7 @@ struct enum_class_object
+ {
+     IEnumWbemClassObject IEnumWbemClassObject_iface;
+     LONG refs;
++    IUnknown *marshal;
+     struct query *query;
+     UINT index;
+     enum wbm_namespace ns;
+@@ -59,6 +60,7 @@ static ULONG WINAPI enum_class_object_Release(
+     LONG refs = InterlockedDecrement( &ec->refs );
+     if (!refs)
+     {
++        if (ec->marshal) IUnknown_Release( ec->marshal );
+         TRACE("destroying %p\n", ec);
+         release_query( ec->query );
+         free( ec );
+@@ -85,6 +87,10 @@ static HRESULT WINAPI enum_class_object_QueryInterface(
+         *ppvObject = &client_security;
+         return S_OK;
+     }
++    else if (IsEqualGUID( riid, &IID_IMarshal ))
++    {
++        return get_free_threaded_marshal( (IUnknown *)iface, &ec->marshal, ppvObject );
++    }
+     else
+     {
+         FIXME("interface %s not implemented\n", debugstr_guid(riid));
+@@ -209,6 +215,7 @@ HRESULT EnumWbemClassObject_create( struct query *query, LPVOID *ppObj )
+ 
+     ec->IEnumWbemClassObject_iface.lpVtbl = &enum_class_object_vtbl;
+     ec->refs  = 1;
++    ec->marshal = NULL;
+     ec->query = addref_query( query );
+     ec->index = 0;
+     ec->ns = query->ns;
+@@ -274,6 +281,7 @@ struct class_object
+ {
+     IWbemClassObject IWbemClassObject_iface;
+     LONG refs;
++    IUnknown *marshal;
+     WCHAR *name;
+     IEnumWbemClassObject *iter;
+     LONG flags;
+@@ -304,6 +312,7 @@ static ULONG WINAPI class_object_Release(
+     LONG refs = InterlockedDecrement( &co->refs );
+     if (!refs)
+     {
++        if (co->marshal) IUnknown_Release( co->marshal );
+         TRACE("destroying %p\n", co);
+         if (co->iter) IEnumWbemClassObject_Release( co->iter );
+         destroy_record( co->record );
+@@ -332,6 +341,10 @@ static HRESULT WINAPI class_object_QueryInterface(
+         *ppvObject = &client_security;
+         return S_OK;
+     }
++    else if (IsEqualGUID( riid, &IID_IMarshal ))
++    {
++        return get_free_threaded_marshal( (IUnknown *)iface, &co->marshal, ppvObject );
++    }
+     else
+     {
+         FIXME("interface %s not implemented\n", debugstr_guid(riid));
+@@ -399,12 +412,12 @@ static HRESULT WINAPI class_object_Get(
+ 
+     TRACE( "%p, %s, %#lx, %p, %p, %p\n", iface, debugstr_w(wszName), lFlags, pVal, pType, plFlavor );
+ 
+-    if (co->record)
++    if (co->record && !is_system_prop( wszName ))
+     {
+         UINT index;
+-        HRESULT hr;
+ 
+-        if ((hr = get_column_index( co->record->table, wszName, &index )) != S_OK) return hr;
++        if (get_column_index( co->record->table, wszName, &index ) != S_OK) return WBEM_E_NOT_FOUND;
++        if (plFlavor) *plFlavor = 0;
+         return record_get_value( co->record, index, pVal, pType );
+     }
+     return get_propval( ec->query->view, co->index, wszName, pVal, pType, plFlavor );
+@@ -1095,6 +1108,7 @@ HRESULT create_class_object( enum wbm_namespace ns, const WCHAR *name, IEnumWbem
+ 
+     co->IWbemClassObject_iface.lpVtbl = &class_object_vtbl;
+     co->refs  = 1;
++    co->marshal = NULL;
+     if (!name) co->name = NULL;
+     else if (!(co->name = wcsdup( name )))
+     {
+--- a/dlls/wbemprox/main.c
++++ b/dlls/wbemprox/main.c
+@@ -37,6 +37,21 @@ struct list *table_list[WBEMPROX_NAMESPACE_LAST];
+ 
+ typedef HRESULT (*fnCreateInstance)( LPVOID *ppObj, REFIID riid );
+ 
++/* Every thread uses the objects directly, as on Windows. Without this a
++ * proxy is needed between apartments, and .NET (System.Management) gives up. */
++HRESULT get_free_threaded_marshal( IUnknown *outer, IUnknown **marshal, void **obj )
++{
++    IUnknown *unk;
++    HRESULT hr;
++
++    if (!*marshal)
++    {
++        if (FAILED(hr = CoCreateFreeThreadedMarshaler( outer, &unk ))) return hr;
++        if (InterlockedCompareExchangePointer( (void **)marshal, unk, NULL )) IUnknown_Release( unk );
++    }
++    return IUnknown_QueryInterface( *marshal, &IID_IMarshal, obj );
++}
++
+ typedef struct
+ {
+     IClassFactory IClassFactory_iface;
+--- a/dlls/wbemprox/qualifier.c
++++ b/dlls/wbemprox/qualifier.c
+@@ -34,6 +34,7 @@ struct qualifier_set
+ {
+     IWbemQualifierSet IWbemQualifierSet_iface;
+     LONG refs;
++    IUnknown *marshal;
+     enum wbm_namespace ns;
+     WCHAR *class;
+     WCHAR *member;
+@@ -59,6 +60,7 @@ static ULONG WINAPI qualifier_set_Release(
+     LONG refs = InterlockedDecrement( &set->refs );
+     if (!refs)
+     {
++        if (set->marshal) IUnknown_Release( set->marshal );
+         TRACE("destroying %p\n", set);
+         free( set->class );
+         free( set->member );
+@@ -81,6 +83,10 @@ static HRESULT WINAPI qualifier_set_QueryInterface(
+     {
+         *ppvObject = &set->IWbemQualifierSet_iface;
+     }
++    else if (IsEqualGUID( riid, &IID_IMarshal ))
++    {
++        return get_free_threaded_marshal( (IUnknown *)iface, &set->marshal, ppvObject );
++    }
+     else
+     {
+         FIXME("interface %s not implemented\n", debugstr_guid(riid));
+@@ -296,6 +302,7 @@ HRESULT WbemQualifierSet_create( enum wbm_namespace ns, const WCHAR *class, cons
+     }
+     set->ns = ns;
+     set->refs = 1;
++    set->marshal = NULL;
+ 
+     *ppObj = &set->IWbemQualifierSet_iface;
+ 
+--- a/dlls/wbemprox/query.c
++++ b/dlls/wbemprox/query.c
+@@ -810,7 +810,7 @@ BOOL is_result_prop( const struct view *view, const WCHAR *name )
+     return FALSE;
+ }
+ 
+-static BOOL is_system_prop( const WCHAR *name )
++BOOL is_system_prop( const WCHAR *name )
+ {
+     return (name[0] == '_' && name[1] == '_');
+ }
+--- a/dlls/wbemprox/services.c
++++ b/dlls/wbemprox/services.c
+@@ -209,6 +209,7 @@ struct wbem_services
+ {
+     IWbemServices IWbemServices_iface;
+     LONG refs;
++    IUnknown *marshal;
+     CRITICAL_SECTION cs;
+     enum wbm_namespace ns;
+     struct async_header *async;
+@@ -234,6 +235,7 @@ static ULONG WINAPI wbem_services_Release(
+     LONG refs = InterlockedDecrement( &ws->refs );
+     if (!refs)
+     {
++        if (ws->marshal) IUnknown_Release( ws->marshal );
+         TRACE("destroying %p\n", ws);
+ 
+         EnterCriticalSection( &ws->cs );
+@@ -272,6 +274,10 @@ static HRESULT WINAPI wbem_services_QueryInterface(
+         *ppvObject = &client_security;
+         return S_OK;
+     }
++    else if (IsEqualGUID( riid, &IID_IMarshal ))
++    {
++        return get_free_threaded_marshal( (IUnknown *)iface, &ws->marshal, ppvObject );
++    }
+     else
+     {
+         FIXME("interface %s not implemented\n", debugstr_guid(riid));
+@@ -993,6 +999,7 @@ HRESULT WbemServices_create( const WCHAR *namespace, IWbemContext *context, LPVO
+ 
+     ws->IWbemServices_iface.lpVtbl = &wbem_services_vtbl;
+     ws->refs      = 1;
++    ws->marshal = NULL;
+     ws->ns        = ns;
+     InitializeCriticalSectionEx( &ws->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
+     ws->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": wbemprox_services.cs");
+--- a/dlls/wbemprox/wbemprox_private.h
++++ b/dlls/wbemprox/wbemprox_private.h
+@@ -296,3 +296,5 @@ static inline BOOL is_digit(WCHAR c)
+ 
+ extern const WCHAR * const system_props[];
+ extern unsigned int system_prop_count;
++BOOL is_system_prop( const WCHAR * );
++HRESULT get_free_threaded_marshal( IUnknown *, IUnknown **, void ** );
+--- a/dlls/wminet_utils/main.c
++++ b/dlls/wminet_utils/main.c
+@@ -217,6 +217,190 @@ HRESULT WINAPI GetPropertyQualifierSet(int vFunc, IWbemClassObject *ptr, LPCWSTR
+     return IWbemClassObject_GetPropertyQualifierSet(ptr, wszProperty, ppQualSet);
+ }
+ 
++HRESULT WINAPI Clone(int vFunc, IWbemClassObject *ptr, IWbemClassObject **copy)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_Clone(ptr, copy);
++}
++
++HRESULT WINAPI CompareTo(int vFunc, IWbemClassObject *ptr, LONG flags, IWbemClassObject *other)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_CompareTo(ptr, flags, other);
++}
++
++HRESULT WINAPI DeleteMethod(int vFunc, IWbemClassObject *ptr, LPCWSTR name)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_DeleteMethod(ptr, name);
++}
++
++HRESULT WINAPI EndEnumeration(int vFunc, IWbemClassObject *ptr)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_EndEnumeration(ptr);
++}
++
++HRESULT WINAPI GetMethodOrigin(int vFunc, IWbemClassObject *ptr, LPCWSTR name, BSTR *class)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_GetMethodOrigin(ptr, name, class);
++}
++
++HRESULT WINAPI GetPropertyOrigin(int vFunc, IWbemClassObject *ptr, LPCWSTR name, BSTR *class)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_GetPropertyOrigin(ptr, name, class);
++}
++
++HRESULT WINAPI GetQualifierSet(int vFunc, IWbemClassObject *ptr, IWbemQualifierSet **set)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_GetQualifierSet(ptr, set);
++}
++
++HRESULT WINAPI InheritsFrom(int vFunc, IWbemClassObject *ptr, LPCWSTR ancestor)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_InheritsFrom(ptr, ancestor);
++}
++
++HRESULT WINAPI PutMethod(int vFunc, IWbemClassObject *ptr, LPCWSTR name, LONG flags, IWbemClassObject *in, IWbemClassObject *out)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_PutMethod(ptr, name, flags, in, out);
++}
++
++HRESULT WINAPI SpawnDerivedClass(int vFunc, IWbemClassObject *ptr, LONG flags, IWbemClassObject **class)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_SpawnDerivedClass(ptr, flags, class);
++}
++
++HRESULT WINAPI SpawnInstance(int vFunc, IWbemClassObject *ptr, LONG flags, IWbemClassObject **instance)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemClassObject_SpawnInstance(ptr, flags, instance);
++}
++
++HRESULT WINAPI QualifierSet_BeginEnumeration(int vFunc, IWbemQualifierSet *ptr, LONG flags)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemQualifierSet_BeginEnumeration(ptr, flags);
++}
++
++HRESULT WINAPI QualifierSet_Delete(int vFunc, IWbemQualifierSet *ptr, LPCWSTR name)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemQualifierSet_Delete(ptr, name);
++}
++
++HRESULT WINAPI QualifierSet_EndEnumeration(int vFunc, IWbemQualifierSet *ptr)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemQualifierSet_EndEnumeration(ptr);
++}
++
++HRESULT WINAPI QualifierSet_GetNames(int vFunc, IWbemQualifierSet *ptr, LONG flags, SAFEARRAY **names)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemQualifierSet_GetNames(ptr, flags, names);
++}
++
++HRESULT WINAPI QualifierSet_Next(int vFunc, IWbemQualifierSet *ptr, LONG flags, BSTR *name, VARIANT *val, LONG *flavor)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemQualifierSet_Next(ptr, flags, name, val, flavor);
++}
++
++HRESULT WINAPI QualifierSet_Put(int vFunc, IWbemQualifierSet *ptr, LPCWSTR name, VARIANT *val, LONG flavor)
++{
++    TRACE("%i %p\n", vFunc, ptr);
++
++    return IWbemQualifierSet_Put(ptr, name, val, flavor);
++}
++
++HRESULT WINAPI CreateClassEnumWmi(BSTR superclass, LONG flags, IWbemContext *ctx,
++    IEnumWbemClassObject **ret, DWORD level1, DWORD level2, IWbemServices *services,
++    BSTR user, BSTR password, BSTR authority)
++{
++    TRACE("%lx %p\n", flags, services);
++
++    return IWbemServices_CreateClassEnum(services, superclass, flags, ctx, ret);
++}
++
++HRESULT WINAPI ExecNotificationQueryWmi(BSTR language, BSTR query, LONG flags, IWbemContext *ctx,
++    IEnumWbemClassObject **ret, DWORD level1, DWORD level2, IWbemServices *services,
++    BSTR user, BSTR password, BSTR authority)
++{
++    TRACE("%lx %p\n", flags, services);
++
++    return IWbemServices_ExecNotificationQuery(services, language, query, flags, ctx, ret);
++}
++
++HRESULT WINAPI PutClassWmi(IWbemClassObject *class, LONG flags, IWbemContext *ctx,
++    IWbemCallResult **ret, DWORD level1, DWORD level2, IWbemServices *services,
++    BSTR user, BSTR password, BSTR authority)
++{
++    TRACE("%lx %p\n", flags, services);
++
++    return IWbemServices_PutClass(services, class, flags, ctx, ret);
++}
++
++HRESULT WINAPI PutInstanceWmi(IWbemClassObject *instance, LONG flags, IWbemContext *ctx,
++    IWbemCallResult **ret, DWORD level1, DWORD level2, IWbemServices *services,
++    BSTR user, BSTR password, BSTR authority)
++{
++    TRACE("%lx %p\n", flags, services);
++
++    return IWbemServices_PutInstance(services, instance, flags, ctx, ret);
++}
++
++/* Wine has no COM security towards WMI: nothing to set on a proxy or a thread */
++HRESULT WINAPI BlessIWbemServices(IWbemServices *services, BSTR user, BSTR password, BSTR authority,
++    DWORD impersonation, DWORD authentication)
++{
++    TRACE("%p\n", services);
++    return S_OK;
++}
++
++HRESULT WINAPI BlessIWbemServicesObject(IUnknown *unk, BSTR user, BSTR password, BSTR authority,
++    DWORD impersonation, DWORD authentication)
++{
++    TRACE("%p\n", unk);
++    return S_OK;
++}
++
++HRESULT WINAPI SetSecurity(BOOLEAN *need_reset, HANDLE *token)
++{
++    TRACE("%p %p\n", need_reset, token);
++    *need_reset = FALSE;
++    *token = NULL;
++    return S_OK;
++}
++
++HRESULT WINAPI ResetSecurity(HANDLE token)
++{
++    TRACE("%p\n", token);
++    return S_OK;
++}
++
+ IErrorInfo* WINAPI wminet_utils_GetErrorInfo(void)
+ {
+     IErrorInfo *error_info = NULL;
+--- a/dlls/wminet_utils/wminet_utils.spec
++++ b/dlls/wminet_utils/wminet_utils.spec
+@@ -1,60 +1,60 @@
+ @ stdcall BeginEnumeration(long ptr long)
+ @ stdcall BeginMethodEnumeration(long ptr long)
+-@ stub BlessIWbemServices
+-@ stub BlessIWbemServicesObject
+-@ stub Clone
++@ stdcall BlessIWbemServices(ptr wstr wstr wstr long long)
++@ stdcall BlessIWbemServicesObject(ptr wstr wstr wstr long long)
++@ stdcall Clone(long ptr ptr)
+ @ stdcall CloneEnumWbemClassObject(ptr long long ptr wstr wstr wstr)
+-@ stub CompareTo
++@ stdcall CompareTo(long ptr long ptr)
+ @ stdcall ConnectServerWmi(wstr wstr wstr wstr long wstr ptr ptr long long)
+-@ stub CreateClassEnumWmi
++@ stdcall CreateClassEnumWmi(wstr long ptr ptr long long ptr wstr wstr wstr)
+ @ stdcall CreateInstanceEnumWmi(wstr long ptr ptr long long ptr wstr wstr wstr)
+ @ stdcall Delete(long ptr wstr)
+-@ stub DeleteMethod
++@ stdcall DeleteMethod(long ptr wstr)
+ @ stub DllCanUnloadNow
+ @ stub DllGetClassObject
+ @ stub DllRegisterServer
+ @ stub DllUnregisterServer
+-@ stub EndEnumeration
++@ stdcall EndEnumeration(long ptr)
+ @ stdcall EndMethodEnumeration(long ptr)
+-@ stub ExecNotificationQueryWmi
++@ stdcall ExecNotificationQueryWmi(wstr wstr long ptr ptr long long ptr wstr wstr wstr)
+ @ stdcall ExecQueryWmi(wstr wstr long ptr ptr long long ptr wstr wstr wstr)
+ @ stdcall Get(long ptr wstr long ptr ptr ptr)
+ @ stdcall GetCurrentApartmentType(long ptr ptr)
+ @ stub GetDemultiplexedStub
+ @ stdcall GetErrorInfo() wminet_utils_GetErrorInfo
+ @ stdcall GetMethod(long ptr wstr long ptr ptr)
+-@ stub GetMethodOrigin
++@ stdcall GetMethodOrigin(long ptr wstr ptr)
+ @ stdcall GetMethodQualifierSet(long ptr wstr ptr)
+ @ stdcall GetNames(long ptr wstr long ptr ptr)
+ @ stdcall GetObjectText(long ptr long ptr)
+ @ stub GetPropertyHandle
+ @ stub GetPropertyInfoByHandle
+-@ stub GetPropertyOrigin
++@ stdcall GetPropertyOrigin(long ptr wstr ptr)
+ @ stdcall GetPropertyQualifierSet(long ptr wstr ptr)
+-@ stub GetQualifierSet
+-@ stub InheritsFrom
++@ stdcall GetQualifierSet(long ptr ptr)
++@ stdcall InheritsFrom(long ptr wstr)
+ @ stdcall Initialize(long)
+ @ stub Lock
+ @ stdcall Next(long ptr long wstr ptr ptr ptr)
+ @ stdcall NextMethod(long ptr long ptr ptr ptr)
+ @ stdcall Put(long ptr wstr long ptr long)
+-@ stub PutClassWmi
+-@ stub PutInstanceWmi
+-@ stub PutMethod
+-@ stub QualifierSet_BeginEnumeration
+-@ stub QualifierSet_Delete
+-@ stub QualifierSet_EndEnumeration
++@ stdcall PutClassWmi(ptr long ptr ptr long long ptr wstr wstr wstr)
++@ stdcall PutInstanceWmi(ptr long ptr ptr long long ptr wstr wstr wstr)
++@ stdcall PutMethod(long ptr wstr long ptr ptr)
++@ stdcall QualifierSet_BeginEnumeration(long ptr long)
++@ stdcall QualifierSet_Delete(long ptr wstr)
++@ stdcall QualifierSet_EndEnumeration(long ptr)
+ @ stdcall QualifierSet_Get(long ptr wstr long ptr ptr)
+-@ stub QualifierSet_GetNames
+-@ stub QualifierSet_Next
+-@ stub QualifierSet_Put
++@ stdcall QualifierSet_GetNames(long ptr long ptr)
++@ stdcall QualifierSet_Next(long ptr long ptr ptr ptr)
++@ stdcall QualifierSet_Put(long ptr wstr ptr long)
+ @ stub ReadDWORD
+ @ stub ReadPropertyValue
+ @ stub ReadQWORD
+-@ stub ResetSecurity
+-@ stub SetSecurity
+-@ stub SpawnDerivedClass
+-@ stub SpawnInstance
++@ stdcall ResetSecurity(ptr)
++@ stdcall SetSecurity(ptr ptr)
++@ stdcall SpawnDerivedClass(long ptr long ptr)
++@ stdcall SpawnInstance(long ptr long ptr)
+ @ stub UFunc
+ @ stub Unlock
+ @ stub VerifyClientKey
+--- a/programs/powershell/Makefile.in
++++ b/programs/powershell/Makefile.in
+@@ -1,6 +1,8 @@
+ MODULE    = powershell.exe
++IMPORTS   = advapi32
+ 
+ EXTRADLLFLAGS = -mconsole -municode
+ 
+ SOURCES = \
+-	main.c
++	main.c \
++	pscmdline.c
+--- a/programs/powershell/main.c
++++ b/programs/powershell/main.c
+@@ -1,5 +1,7 @@
+ /*
+- * Copyright 2017 Jactry Zeng for CodeWeavers
++ * powershell.exe and pwsh.exe: start PowerShell 7
++ *
++ * Copyright 2026 FavorOS
+  *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+@@ -16,33 +18,172 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include <stdarg.h>
++#include <stdio.h>
++
++#include <windef.h>
++#include <winbase.h>
++#include <winreg.h>
++#include <wincon.h>
++
+ #include "wine/debug.h"
++#include "../cmdlib/lnt_compat.h"
++#include "pscmdline.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(powershell);
+ 
+-int __cdecl wmain(int argc, WCHAR *argv[])
++#define BAD_COMMAND_LINE ((int)0xfffd0000)  /* what Windows PowerShell answers */
++
++static BOOL is_file( const WCHAR *path )
+ {
+-    int i;
++    DWORD attr = GetFileAttributesW( path );
++    return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
++}
+ 
+-    WINE_FIXME("stub.\n");
+-    for (i = 0; i < argc; i++)
++/* A PowerShell 7 that was installed by its own installer, else the one of the system. */
++static BOOL find_pwsh( WCHAR *path, DWORD len )
++{
++    static const WCHAR versions[] = L"Software\\Microsoft\\PowerShellCore\\InstalledVersions";
++    WCHAR name[64], dir[MAX_PATH];
++    DWORD i, size;
++    HKEY key;
++
++    if (!RegOpenKeyExW( HKEY_LOCAL_MACHINE, versions, 0, KEY_READ | KEY_WOW64_64KEY, &key ))
+     {
+-        WINE_FIXME("argv[%d] %s\n", i, wine_dbgstr_w(argv[i]));
+-        if (!wcsicmp(argv[i], L"-command") && i < argc - 1 && !wcscmp(argv[i + 1], L"-"))
++        for (i = 0; size = ARRAY_SIZE(name), !RegEnumKeyExW( key, i, name, &size, NULL, NULL, NULL, NULL ); i++)
+         {
+-            char command[4096], *p;
+-
+-            ++i;
+-            while (fgets(command, sizeof(command), stdin))
++            size = sizeof(dir);
++            if (RegGetValueW( key, name, L"InstallLocation", RRF_RT_REG_SZ, NULL, dir, &size )) continue;
++            swprintf( path, len, L"%s\\pwsh.exe", dir );
++            if (is_file( path ))
+             {
+-                WINE_FIXME("command %s.\n", debugstr_a(command));
+-                p = command;
+-                while (*p && !isspace(*p)) ++p;
+-                *p = 0;
+-                if (!stricmp(command, "exit"))
+-                    break;
++                RegCloseKey( key );
++                return TRUE;
+             }
+         }
++        RegCloseKey( key );
++    }
++    if (!GetEnvironmentVariableW( L"ProgramW6432", dir, ARRAY_SIZE(dir) ) &&
++        !GetEnvironmentVariableW( L"ProgramFiles", dir, ARRAY_SIZE(dir) )) wcscpy( dir, L"C:\\Program Files" );
++    swprintf( path, len, L"%s\\PowerShell\\7\\pwsh.exe", dir );
++    return is_file( path );
++}
++
++static BOOL WINAPI ctrl_handler( DWORD type )
++{
++    /* PowerShell gets Ctrl+C itself */
++    return type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT;
++}
++
++#ifndef PWSH
++/* Without PowerShell: read the commands of `-Command -` up to `exit`, so that who writes them does not wait. */
++static int no_powershell( int argc, WCHAR *argv[] )
++{
++    char command[4096];
++    int i;
++
++    for (i = 1; i + 1 < argc; i++)
++    {
++        if (wcsicmp( argv[i], L"-command" ) || wcscmp( argv[i + 1], L"-" )) continue;
++        while (fgets( command, sizeof(command), stdin ))
++        {
++            command[strcspn( command, " \t\r\n" )] = 0;
++            if (!stricmp( command, "exit" )) break;
++        }
++        break;
+     }
+     return 0;
+ }
++
++static const char *status_message( PS_TRANSLATE_STATUS status )
++{
++    switch (status)
++    {
++    case PsTranslateUnsupported: return "This command line uses a parameter that PowerShell 7 does not support.";
++    case PsTranslateBadValue: return "The value of an -EncodedCommand or -EncodedArguments parameter is not Base64 text.";
++    case PsTranslateMissingValue: return "A parameter on the command line has no value.";
++    case PsTranslateNotScript: return "The file given to the -File parameter does not have a .ps1 extension.";
++    case PsTranslateBadPolicy: return "The value of the -ExecutionPolicy parameter is not an execution policy.";
++    default: return "The command line is too long.";
++    }
++}
++#endif
++
++int __cdecl wmain( int argc, WCHAR *argv[] )
++{
++    WCHAR pwsh[MAX_PATH + 32], *cmdline, *translated = NULL;
++    const WCHAR *args = PsSkipProgramName( GetCommandLineW() );
++    PROCESS_INFORMATION pi;
++    STARTUPINFOW si;
++    DWORD code;
++    SIZE_T len;
++
++    if (!find_pwsh( pwsh, ARRAY_SIZE(pwsh) ))
++    {
++        WINE_FIXME( "PowerShell 7 is not installed: %s\n", debugstr_w(args) );
++#ifdef PWSH
++        fprintf( stderr, "PowerShell 7 is not installed.\n" );
++        return 1;
++#else
++        return no_powershell( argc, argv );
++#endif
++    }
++
++#ifndef PWSH
++    {
++        WCHAR file[MAX_PATH];
++        BOOLEAN policy;
++        PS_TRANSLATE_STATUS status;
++
++        len = PsTranslatedLength( args );
++        if (!(translated = malloc( len * sizeof(WCHAR) ))) return ERROR_NOT_ENOUGH_MEMORY;
++        status = PsTranslateArguments( args, translated, len, file, ARRAY_SIZE(file), &policy );
++        if (status != PsTranslateSuccess)
++        {
++            fprintf( stderr, "%s\n", status_message( status ) );
++            return status == PsTranslateBadPolicy ? 1 : BAD_COMMAND_LINE;
++        }
++        if (file[0] && !is_file( file ))
++        {
++            fwprintf( stderr, L"The file %s given to the -File parameter does not exist.\n", file );
++            return BAD_COMMAND_LINE;
++        }
++        args = translated;
++    }
++#endif
++
++    len = wcslen( pwsh ) + wcslen( args ) + 4;
++    if (!(cmdline = malloc( len * sizeof(WCHAR) ))) return ERROR_NOT_ENOUGH_MEMORY;
++    swprintf( cmdline, len, L"\"%s\" %s", pwsh, args );
++    WINE_TRACE( "%s\n", debugstr_w(cmdline) );
++
++    SetConsoleCtrlHandler( ctrl_handler, TRUE );
++    /* Not asked for by programs that expect Windows PowerShell: news of a new version, reports home. */
++    SetEnvironmentVariableW( L"POWERSHELL_UPDATECHECK", L"Off" );
++    SetEnvironmentVariableW( L"POWERSHELL_TELEMETRY_OPTOUT", L"1" );
++
++    GetStartupInfoW( &si );
++    si.lpReserved = si.lpDesktop = si.lpTitle = NULL;
++    si.cbReserved2 = 0;
++    si.lpReserved2 = NULL;
++    if (!(si.dwFlags & STARTF_USESTDHANDLES))
++    {
++        si.dwFlags |= STARTF_USESTDHANDLES;
++        si.hStdInput = GetStdHandle( STD_INPUT_HANDLE );
++        si.hStdOutput = GetStdHandle( STD_OUTPUT_HANDLE );
++        si.hStdError = GetStdHandle( STD_ERROR_HANDLE );
++    }
++    if (!CreateProcessW( pwsh, cmdline, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi ))
++    {
++        code = GetLastError();
++        fwprintf( stderr, L"%s could not be started (error %lu).\n", pwsh, code );
++        return code;
++    }
++    CloseHandle( pi.hThread );
++    WaitForSingleObject( pi.hProcess, INFINITE );
++    if (!GetExitCodeProcess( pi.hProcess, &code )) code = GetLastError();
++    CloseHandle( pi.hProcess );
++    free( cmdline );
++    free( translated );
++    return code;
++}
+--- /dev/null
++++ b/programs/powershell/pscmdline.c
+@@ -0,0 +1,416 @@
++/* Taken from LiberNT base/applications/cmdutils/powershell, 2026; builds as a Wine program here */
++
++/*
++ * PROJECT:     LiberNT Windows PowerShell launcher
++ * LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
++ * PURPOSE:     Translate Windows PowerShell 5.1 command lines for PowerShell 7
++ * COPYRIGHT:   Copyright 2026 LiberNT
++ */
++
++#include <stdarg.h>
++#include <wchar.h>
++
++#include <windef.h>
++#include <winbase.h>
++#include <strsafe.h>
++#include "../cmdlib/lnt_compat.h"
++
++#include "pscmdline.h"
++
++static BOOLEAN
++PsIsExecutionPolicy(
++    _In_ PCWSTR Value)
++{
++    static const PCWSTR Policies[] =
++    {
++        L"Unrestricted", L"RemoteSigned", L"AllSigned", L"Restricted", L"Default", L"Bypass", L"Undefined"
++    };
++    ULONG Index;
++
++    for (Index = 0; Index < ARRAY_SIZE(Policies); Index++)
++    {
++        if (!wcsicmp(Value, Policies[Index]))
++            return TRUE;
++    }
++    return FALSE;
++}
++
++typedef enum _PS_SWITCH_KIND
++{
++    PsSwitchFlag,
++    PsSwitchValue,
++    PsSwitchIgnoredValue,
++    PsSwitchCommand,
++    PsSwitchFile,
++    PsSwitchHelp,
++    PsSwitchUnsupported
++} PS_SWITCH_KIND;
++
++typedef struct _PS_SWITCH
++{
++    PCWSTR Name;
++    SIZE_T MinimumLength;
++    PS_SWITCH_KIND Kind;
++    PCWSTR Canonical;
++} PS_SWITCH;
++
++static const PS_SWITCH PsSwitches[] =
++{
++    { L"Command", 1, PsSwitchCommand, L"-Command" },
++    { L"ConfigurationName", 6, PsSwitchValue, L"-ConfigurationName" },
++    { L"EncodedCommand", 1, PsSwitchValue, L"-EncodedCommand" },
++    { L"ec", 2, PsSwitchValue, L"-EncodedCommand" },
++    { L"EncodedArguments", 8, PsSwitchValue, L"-EncodedArguments" },
++    { L"ea", 2, PsSwitchValue, L"-EncodedArguments" },
++    { L"ExecutionPolicy", 2, PsSwitchValue, L"-ExecutionPolicy" },
++    { L"ep", 2, PsSwitchValue, L"-ExecutionPolicy" },
++    { L"File", 1, PsSwitchFile, L"-File" },
++    { L"Help", 1, PsSwitchHelp, L"-?" },
++    { L"?", 1, PsSwitchHelp, L"-?" },
++    { L"InputFormat", 1, PsSwitchValue, L"-InputFormat" },
++    { L"if", 2, PsSwitchValue, L"-InputFormat" },
++    { L"Mta", 3, PsSwitchFlag, L"-Mta" },
++    { L"NoExit", 3, PsSwitchFlag, L"-NoExit" },
++    { L"NoLogo", 3, PsSwitchFlag, L"-NoLogo" },
++    { L"NonInteractive", 4, PsSwitchFlag, L"-NonInteractive" },
++    { L"NoProfile", 3, PsSwitchFlag, L"-NoProfile" },
++    { L"OutputFormat", 1, PsSwitchValue, L"-OutputFormat" },
++    { L"of", 2, PsSwitchValue, L"-OutputFormat" },
++    { L"PSConsoleFile", 13, PsSwitchUnsupported, NULL },
++    { L"Sta", 2, PsSwitchFlag, L"-Sta" },
++    { L"Version", 1, PsSwitchIgnoredValue, NULL },
++    { L"WindowStyle", 1, PsSwitchValue, L"-WindowStyle" },
++    { L"WorkingDirectory", 2, PsSwitchIgnoredValue, NULL },
++    { L"wd", 2, PsSwitchIgnoredValue, NULL },
++};
++
++static BOOLEAN
++PsIsBlank(
++    _In_ WCHAR Character)
++{
++    return Character == L' ' || Character == L'\t';
++}
++
++static BOOLEAN
++PsIsDash(
++    _In_ WCHAR Character)
++{
++    return Character == L'-' || Character == 0x2013 || Character == 0x2014 || Character == 0x2015;
++}
++
++PCWSTR
++PsSkipProgramName(
++    _In_ PCWSTR CommandLine)
++{
++    PCWSTR Cursor = CommandLine;
++
++    if (*Cursor == L'"')
++    {
++        Cursor++;
++        while (*Cursor && *Cursor != L'"')
++            Cursor++;
++        if (*Cursor == L'"')
++            Cursor++;
++    }
++    else
++    {
++        while (*Cursor && !PsIsBlank(*Cursor))
++            Cursor++;
++    }
++    while (PsIsBlank(*Cursor))
++        Cursor++;
++    return Cursor;
++}
++
++SIZE_T
++PsTranslatedLength(
++    _In_ PCWSTR Arguments)
++{
++    return wcslen(Arguments) * 11 + 64;
++}
++
++static BOOLEAN
++PsIsBase64(
++    _In_ PCWSTR Value)
++{
++    SIZE_T Count = 0;
++    SIZE_T Padding = 0;
++
++    if (!*Value)
++        return FALSE;
++    for (; *Value; Value++)
++    {
++        if (*Value == L' ' || *Value == L'\t' || *Value == L'\r' || *Value == L'\n')
++            continue;
++        if (*Value == L'=')
++        {
++            Padding++;
++        }
++        else if (Padding ||
++                 !((*Value >= L'A' && *Value <= L'Z') ||
++                   (*Value >= L'a' && *Value <= L'z') ||
++                   (*Value >= L'0' && *Value <= L'9') ||
++                   *Value == L'+' || *Value == L'/'))
++        {
++            return FALSE;
++        }
++        Count++;
++    }
++    return Padding <= 2 && Count % 4 == 0;
++}
++
++static BOOLEAN
++PsIsScriptName(
++    _In_ PCWSTR File)
++{
++    SIZE_T Length;
++
++    Length = wcslen(File);
++    return Length > 4 && !wcsicmp(File + Length - 4, L".ps1");
++}
++
++static BOOLEAN
++PsNextToken(
++    _Inout_ PCWSTR *Cursor,
++    _Out_ PCWSTR *Start,
++    _Out_writes_z_(ValueLength) PWSTR Value,
++    _In_ SIZE_T ValueLength)
++{
++    PCWSTR Position = *Cursor;
++    SIZE_T Length = 0;
++    SIZE_T Slashes;
++    BOOLEAN Quoted = FALSE;
++
++    while (PsIsBlank(*Position))
++        Position++;
++    *Start = Position;
++    if (!*Position)
++    {
++        *Cursor = Position;
++        Value[0] = UNICODE_NULL;
++        return FALSE;
++    }
++
++    while (*Position && (Quoted || !PsIsBlank(*Position)))
++    {
++        if (*Position == L'\\')
++        {
++            for (Slashes = 0; *Position == L'\\'; Slashes++)
++                Position++;
++            if (*Position == L'"')
++            {
++                for (; Slashes >= 2; Slashes -= 2)
++                    Value[Length++] = L'\\';
++                if (Slashes)
++                {
++                    Value[Length++] = L'"';
++                    Position++;
++                }
++            }
++            else
++            {
++                for (; Slashes; Slashes--)
++                    Value[Length++] = L'\\';
++            }
++            continue;
++        }
++        if (*Position == L'"')
++        {
++            if (Quoted && Position[1] == L'"')
++            {
++                Value[Length++] = L'"';
++                Position += 2;
++                continue;
++            }
++            Quoted = !Quoted;
++            Position++;
++            continue;
++        }
++        Value[Length++] = *Position++;
++    }
++    Value[Length] = UNICODE_NULL;
++    *Cursor = Position;
++    return TRUE;
++}
++
++static const PS_SWITCH *
++PsFindSwitch(
++    _In_ PCWSTR Token)
++{
++    PCWSTR Name;
++    SIZE_T Length;
++    ULONG Index;
++
++    if (!PsIsDash(Token[0]) && Token[0] != L'/')
++        return NULL;
++    Name = Token + 1;
++    Length = wcslen(Name);
++    if (Length == 0)
++        return NULL;
++
++    for (Index = 0; Index < ARRAY_SIZE(PsSwitches); Index++)
++    {
++        if (Length >= PsSwitches[Index].MinimumLength &&
++            Length <= wcslen(PsSwitches[Index].Name) &&
++            wcsnicmp(Name, PsSwitches[Index].Name, Length) == 0)
++        {
++            return &PsSwitches[Index];
++        }
++    }
++    return NULL;
++}
++
++static BOOLEAN
++PsAppend(
++    _Inout_updates_z_(OutputLength) PWSTR Output,
++    _In_ SIZE_T OutputLength,
++    _In_ PCWSTR First,
++    _In_opt_ PCWSTR Second)
++{
++    if (Output[0] && FAILED(StringCchCatW(Output, OutputLength, L" ")))
++        return FALSE;
++    if (FAILED(StringCchCatW(Output, OutputLength, First)))
++        return FALSE;
++    if (Second && FAILED(StringCchCatW(Output, OutputLength, Second)))
++        return FALSE;
++    return TRUE;
++}
++
++PS_TRANSLATE_STATUS
++PsTranslateArguments(
++    _In_ PCWSTR Arguments,
++    _Out_writes_z_(OutputLength) PWSTR Output,
++    _In_ SIZE_T OutputLength,
++    _Out_writes_z_(FileLength) PWSTR File,
++    _In_ SIZE_T FileLength,
++    _Out_ PBOOLEAN HasExecutionPolicy)
++{
++    const PS_SWITCH *Switch;
++    PCWSTR Cursor = Arguments;
++    PCWSTR Start;
++    PCWSTR ValueStart;
++    PWSTR Token;
++    PWSTR Value;
++    SIZE_T TokenLength;
++    SIZE_T ValueLength;
++    PS_TRANSLATE_STATUS Status = PsTranslateSuccess;
++
++    *HasExecutionPolicy = FALSE;
++    Output[0] = UNICODE_NULL;
++    File[0] = UNICODE_NULL;
++    TokenLength = wcslen(Arguments) + 1;
++    Token = HeapAlloc(GetProcessHeap(), 0, TokenLength * 2 * sizeof(WCHAR));
++    if (!Token)
++        return PsTranslateBufferTooSmall;
++    Value = Token + TokenLength;
++
++    while (PsNextToken(&Cursor, &Start, Token, TokenLength))
++    {
++        Switch = PsFindSwitch(Token);
++        if (!Switch)
++        {
++            if (!PsAppend(Output, OutputLength, L"-Command ", Start))
++                Status = PsTranslateBufferTooSmall;
++            break;
++        }
++
++        switch (Switch->Kind)
++        {
++            case PsSwitchFlag:
++            case PsSwitchHelp:
++                if (!PsAppend(Output, OutputLength, Switch->Canonical, NULL))
++                    Status = PsTranslateBufferTooSmall;
++                break;
++
++            case PsSwitchValue:
++            case PsSwitchIgnoredValue:
++            case PsSwitchUnsupported:
++                if (!PsNextToken(&Cursor, &ValueStart, Value, TokenLength))
++                {
++                    Status = PsTranslateMissingValue;
++                    break;
++                }
++                if (Switch->Kind == PsSwitchUnsupported)
++                {
++                    Status = PsTranslateUnsupported;
++                    break;
++                }
++                if (Switch->Kind == PsSwitchIgnoredValue)
++                    break;
++                if ((!wcscmp(Switch->Canonical, L"-EncodedCommand") || !wcscmp(Switch->Canonical, L"-EncodedArguments")) &&
++                    !PsIsBase64(Value))
++                {
++                    Status = PsTranslateBadValue;
++                    break;
++                }
++                if (!wcscmp(Switch->Canonical, L"-ExecutionPolicy"))
++                {
++                    if (!PsIsExecutionPolicy(Value))
++                    {
++                        Status = PsTranslateBadPolicy;
++                        break;
++                    }
++                    *HasExecutionPolicy = TRUE;
++                }
++                if (!PsAppend(Output, OutputLength, Switch->Canonical, L" ") ||
++                    FAILED(StringCchCatNW(Output, OutputLength, ValueStart, Cursor - ValueStart)))
++                {
++                    Status = PsTranslateBufferTooSmall;
++                }
++                break;
++
++            case PsSwitchCommand:
++                while (PsIsBlank(*Cursor))
++                    Cursor++;
++                if (!*Cursor)
++                {
++                    Status = PsTranslateMissingValue;
++                    break;
++                }
++                if (!PsAppend(Output, OutputLength, L"-Command", NULL) ||
++                    (*Cursor && !PsAppend(Output, OutputLength, Cursor, NULL)))
++                {
++                    Status = PsTranslateBufferTooSmall;
++                }
++                Cursor += wcslen(Cursor);
++                break;
++
++            case PsSwitchFile:
++                while (PsIsBlank(*Cursor))
++                    Cursor++;
++                if (!*Cursor)
++                {
++                    Status = PsTranslateMissingValue;
++                    break;
++                }
++                PsNextToken(&Cursor, &ValueStart, Value, TokenLength);
++                if (!PsAppend(Output, OutputLength, L"-File", NULL) ||
++                    !PsAppend(Output, OutputLength, wcscmp(Value, L"-") ? ValueStart : L"-", NULL))
++                {
++                    Status = PsTranslateBufferTooSmall;
++                }
++                if (!wcscmp(Value, L"-"))
++                {
++                    Cursor += wcslen(Cursor);
++                    break;
++                }
++                for (ValueLength = wcslen(Value); ValueLength && Value[ValueLength - 1] == L' '; ValueLength--)
++                    Value[ValueLength - 1] = UNICODE_NULL;
++                if (FAILED(StringCchCopyW(File, FileLength, Value)))
++                {
++                    Status = PsTranslateBufferTooSmall;
++                }
++                else if (Status == PsTranslateSuccess && !PsIsScriptName(File))
++                {
++                    Status = PsTranslateNotScript;
++                }
++                Cursor += wcslen(Cursor);
++                break;
++        }
++        if (Status != PsTranslateSuccess)
++            break;
++    }
++
++    HeapFree(GetProcessHeap(), 0, Token);
++    return Status;
++}
+--- /dev/null
++++ b/programs/powershell/pscmdline.h
+@@ -0,0 +1,38 @@
++/* Taken from LiberNT base/applications/cmdutils/powershell, 2026 */
++
++/*
++ * PROJECT:     LiberNT Windows PowerShell launcher
++ * LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
++ * PURPOSE:     Translate Windows PowerShell 5.1 command lines for PowerShell 7
++ * COPYRIGHT:   Copyright 2026 LiberNT
++ */
++
++#pragma once
++
++typedef enum _PS_TRANSLATE_STATUS
++{
++    PsTranslateSuccess,
++    PsTranslateBufferTooSmall,
++    PsTranslateUnsupported,
++    PsTranslateBadValue,
++    PsTranslateMissingValue,
++    PsTranslateNotScript,
++    PsTranslateBadPolicy
++} PS_TRANSLATE_STATUS;
++
++SIZE_T
++PsTranslatedLength(
++    _In_ PCWSTR Arguments);
++
++PCWSTR
++PsSkipProgramName(
++    _In_ PCWSTR CommandLine);
++
++PS_TRANSLATE_STATUS
++PsTranslateArguments(
++    _In_ PCWSTR Arguments,
++    _Out_writes_z_(OutputLength) PWSTR Output,
++    _In_ SIZE_T OutputLength,
++    _Out_writes_z_(FileLength) PWSTR File,
++    _In_ SIZE_T FileLength,
++    _Out_ PBOOLEAN HasExecutionPolicy);
+--- /dev/null
++++ b/programs/pwsh/Makefile.in
+@@ -0,0 +1,10 @@
++MODULE    = pwsh.exe
++IMPORTS   = advapi32
++PARENTSRC = ../powershell
++
++EXTRADEFS = -DPWSH
++EXTRADLLFLAGS = -mconsole -municode
++
++SOURCES = \
++	main.c \
++	pscmdline.c

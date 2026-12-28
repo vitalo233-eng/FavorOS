@@ -1,0 +1,219 @@
+From: FavorOS
+Subject: windows.applicationmodel: implement PackageQueueView and QueryInstallationSummary
+
+The Xbox app opens a PackageQueue view for every installation it submits and
+reads its summary; both returned E_NOTIMPL / ERROR_NOT_FOUND, so the app had
+no handle on the download it had just started. Implement
+IPackageQueueView (7c061aed-9cdf-54b0-bfef-433fed4c892c) and
+IPackageInstallationSummary (dff0ab9f-5b87-5d0e-94a4-57e26886a6d9) on top of
+xodus-service's queue.
+
+--- a/dlls/windows.applicationmodel/main.c	2026-12-14 18:35:22.990017432 +0200
++++ b/dlls/windows.applicationmodel/main.c	2026-12-14 18:35:22.993017433 +0200
+@@ -2000,8 +2000,8 @@
+ static HRESULT WINAPI gpspq_QuerySummary(void *i, GUID g, void **res);
+ static HRESULT WINAPI gpspq_QueryCtx(void *i, HSTRING s, void **res);
+ static HRESULT WINAPI gpspq_Remote(void *i, HSTRING a, HSTRING b, HSTRING c, HSTRING d, HSTRING e, HSTRING f, GUID *g) { if (g) memset(g, 0, sizeof(*g)); return E_NOTIMPL; }
+-static HRESULT WINAPI gpspq_CreateViewPkg(void *i, HSTRING s, void **res) { if (res) *res = NULL; return E_NOTIMPL; }
+-static HRESULT WINAPI gpspq_CreateViewId(void *i, GUID g, void **res) { if (res) *res = NULL; return E_NOTIMPL; }
++static HRESULT WINAPI gpspq_CreateViewPkg(void *i, HSTRING s, void **res);
++static HRESULT WINAPI gpspq_CreateViewId(void *i, GUID g, void **res);
+ static HRESULT WINAPI gpspq_add_InstChanged(void *i, IUnknown *h, EventRegistrationToken *tok);
+ static HRESULT WINAPI gpspq_rem_InstChanged(void *i, EventRegistrationToken tok);
+ static HRESULT WINAPI gpspq_add_QueueChanged(void *i, IUnknown *h, EventRegistrationToken *tok);
+@@ -4235,7 +4235,194 @@
+     }
+     return *res ? S_OK : HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+ }
+-static HRESULT WINAPI gpspq_QuerySummary(void *i, GUID g, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
++/* --- PackageInstallationSummary & PackageQueueView --- */
++DEFINE_GUID( IID_IPackageInstallationSummary_gps, 0xdff0ab9f, 0x5b87, 0x5d0e, 0x94, 0xa4, 0x57, 0xe2, 0x68, 0x86, 0xa6, 0xd9 );
++DEFINE_GUID( IID_IPackageQueueView_gps,           0x7c061aed, 0x9cdf, 0x54b0, 0xbf, 0xef, 0x43, 0x3f, 0xed, 0x4c, 0x89, 0x2c );
++
++/* Queue item by instance id or installation id, from xodus-service's queue. */
++static struct gps_inst_info *gps_find_queue_item(HSTRING inst, const GUID *installation)
++{
++    struct gps_inst_info *found = NULL;
++    char *resp = NULL;
++    const char *p;
++    if (FAILED(appm_xodus_request(17, "<GameQueueStatusRequest/>", &resp)) || !resp) { free(resp); return NULL; }
++    for (p = resp; !found && (p = strstr(p, "<Item>")); )
++    {
++        const char *end = strstr(p, "</Item>");
++        size_t len;
++        char *blk;
++        struct gps_inst_info *info;
++        INT32 cmp = 1;
++        if (!end) break;
++        len = (size_t)(end - p) + 7;
++        if ((blk = malloc(len + 1)))
++        {
++            memcpy(blk, p, len); blk[len] = 0;
++            if ((info = gps_parse_inst_item_xml(blk)))
++            {
++                if (inst) WindowsCompareStringOrdinal(info->instance_id, inst, &cmp);
++                else cmp = !IsEqualGUID(&info->installation_id, installation);
++                if (!cmp) found = info;
++                else gps_ii_Release(info);
++            }
++            free(blk);
++        }
++        p = end + 7;
++    }
++    free(resp);
++    return found;
++}
++
++static BOOL gps_queue_state_active(INT32 state) { return state == 1 || state == 2 || state == 6; }
++
++typedef struct gps_isum_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_InstallationId)(void *, GUID *);
++    HRESULT (WINAPI *get_BundleStoreId)(void *, HSTRING *);
++    HRESULT (WINAPI *get_State)(void *, INT32 *);
++    HRESULT (WINAPI *get_Error)(void *, HRESULT *);
++    HRESULT (WINAPI *get_Progress)(void *, gps_pkg_progress *);
++} gps_isum_vtbl;
++struct gps_isum { const gps_isum_vtbl *vtbl; LONG ref; struct gps_inst_info *info; };
++static HRESULT WINAPI gps_isum_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_isum *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageInstallationSummary_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_isum_AddRef(void *i) { return InterlockedIncrement(&((struct gps_isum *)i)->ref); }
++static ULONG WINAPI gps_isum_Release(void *i)
++{
++    struct gps_isum *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { gps_ii_Release(o->info); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_isum_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageInstallationSummary", 58, n); }
++static HRESULT WINAPI gps_isum_InstId(void *i, GUID *v) { return gps_ii_InstId(((struct gps_isum *)i)->info, v); }
++static HRESULT WINAPI gps_isum_BundleId(void *i, HSTRING *v) { return gps_ii_BundleId(((struct gps_isum *)i)->info, v); }
++static HRESULT WINAPI gps_isum_State(void *i, INT32 *v) { return gps_ii_State(((struct gps_isum *)i)->info, v); }
++static HRESULT WINAPI gps_isum_Error(void *i, HRESULT *v) { return gps_ii_Error(((struct gps_isum *)i)->info, v); }
++static HRESULT WINAPI gps_isum_Progress(void *i, gps_pkg_progress *v) { return gps_ii_Progress(((struct gps_isum *)i)->info, v); }
++static const gps_isum_vtbl gps_isum_v =
++{
++    gps_isum_QI, gps_isum_AddRef, gps_isum_Release, gpsi_GetIids, gps_isum_GetName, gpsi_GetTrust,
++    gps_isum_InstId, gps_isum_BundleId, gps_isum_State, gps_isum_Error, gps_isum_Progress
++};
++static HRESULT gps_create_summary(struct gps_inst_info *info, void **res)
++{
++    struct gps_isum *o;
++    if (!info) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    if (!(o = calloc(1, sizeof(*o)))) { gps_ii_Release(info); return E_OUTOFMEMORY; }
++    o->vtbl = &gps_isum_v; o->ref = 1; o->info = info;
++    *res = o;
++    return S_OK;
++}
++
++static HRESULT WINAPI gpspq_QuerySummary(void *i, GUID g, void **res)
++{
++    if (!res) return E_POINTER;
++    *res = NULL;
++    return gps_create_summary(gps_find_queue_item(NULL, &g), res);
++}
++
++typedef struct gps_qview_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *Pause)(void *);
++    HRESULT (WINAPI *Resume)(void *);
++    HRESULT (WINAPI *Cancel)(void *, boolean, boolean *);
++    HRESULT (WINAPI *Enumerate)(void *, void **);
++    HRESULT (WINAPI *QueryInstallationSummary)(void *, void **);
++    HRESULT (WINAPI *add_InstallationChanged)(void *, IUnknown *, EventRegistrationToken *);
++    HRESULT (WINAPI *remove_InstallationChanged)(void *, EventRegistrationToken);
++} gps_qview_vtbl;
++/* A view of one queue item (instance id) or of one installation (GUID). */
++struct gps_qview { const gps_qview_vtbl *vtbl; LONG ref; HSTRING inst; GUID installation; };
++static HRESULT WINAPI gps_qview_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_qview *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageQueueView_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_qview_AddRef(void *i) { return InterlockedIncrement(&((struct gps_qview *)i)->ref); }
++static ULONG WINAPI gps_qview_Release(void *i)
++{
++    struct gps_qview *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { WindowsDeleteString(o->inst); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_qview_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageQueueView", 48, n); }
++static HRESULT WINAPI gps_qview_Pause(void *i)
++{
++    struct gps_qview *o = i;
++    return o->inst ? gpspq_PausePkg(NULL, o->inst) : gpspq_PauseId(NULL, o->installation);
++}
++static HRESULT WINAPI gps_qview_Resume(void *i)
++{
++    struct gps_qview *o = i;
++    return o->inst ? gpspq_ResumePkg(NULL, o->inst) : gpspq_ResumeId(NULL, o->installation);
++}
++static HRESULT WINAPI gps_qview_Cancel(void *i, boolean nd, boolean *res)
++{
++    struct gps_qview *o = i;
++    return o->inst ? gpspq_CancelPkg(NULL, o->inst, nd, res) : gpspq_CancelId(NULL, o->installation, nd, res);
++}
++static HRESULT WINAPI gps_qview_Enum(void *i, void **res)
++{
++    struct gps_qview *o = i;
++    struct gps_inst_info *info = gps_find_queue_item(o->inst, &o->installation);
++    HSTRING id = NULL;
++    HRESULT hr;
++    if (info && gps_queue_state_active(info->state)) WindowsDuplicateString(info->instance_id, &id);
++    if (info) gps_ii_Release(info);
++    hr = gps_create_hstring_vv(&id, id ? 1 : 0, res);
++    WindowsDeleteString(id);
++    return hr;
++}
++static HRESULT WINAPI gps_qview_Summary(void *i, void **res)
++{
++    struct gps_qview *o = i;
++    if (!res) return E_POINTER;
++    *res = NULL;
++    return gps_create_summary(gps_find_queue_item(o->inst, &o->installation), res);
++}
++static const gps_qview_vtbl gps_qview_v =
++{
++    gps_qview_QI, gps_qview_AddRef, gps_qview_Release, gpsi_GetIids, gps_qview_GetName, gpsi_GetTrust,
++    gps_qview_Pause, gps_qview_Resume, gps_qview_Cancel, gps_qview_Enum, gps_qview_Summary,
++    gpspq_add_InstChanged, gpspq_rem_InstChanged
++};
++static HRESULT gps_create_qview(HSTRING inst, const GUID *installation, void **res)
++{
++    struct gps_qview *o;
++    if (!res) return E_POINTER;
++    *res = NULL;
++    if (!(o = calloc(1, sizeof(*o)))) return E_OUTOFMEMORY;
++    o->vtbl = &gps_qview_v; o->ref = 1;
++    if (inst) WindowsDuplicateString(inst, &o->inst);
++    else o->installation = *installation;
++    *res = o;
++    return S_OK;
++}
++static HRESULT WINAPI gpspq_CreateViewPkg(void *i, HSTRING s, void **res) { return gps_create_qview(s, NULL, res); }
++static HRESULT WINAPI gpspq_CreateViewId(void *i, GUID g, void **res) { return gps_create_qview(NULL, &g, res); }
+ static HRESULT WINAPI gpspq_QueryCtx(void *i, HSTRING s, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+ static HRESULT WINAPI gpspq_add_InstChanged(void *i, IUnknown *h, EventRegistrationToken *tok)
+ {

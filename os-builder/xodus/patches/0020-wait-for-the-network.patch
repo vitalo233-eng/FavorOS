@@ -1,0 +1,86 @@
+A download that fails without a network waits for it instead of using up its attempts.
+
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+--- a/crates/xodus-service/src/connection/games.rs	2026-12-17 01:03:23.048448652 +0200
++++ b/crates/xodus-service/src/connection/games.rs	2026-12-17 01:03:23.057767352 +0200
+@@ -128,6 +128,30 @@
+ }
+ 
+ const INSTALL_RETRIES: u32 = 4;
++/// A download that went on for so long was fine: its failure is counted from the beginning.
++const LONG_RUN: Duration = Duration::from_secs(300);
++
++/// Whether the servers can be reached: without a network a failure says nothing about the game.
++async fn online() -> bool {
++    matches!(
++        tokio::time::timeout(Duration::from_secs(5), tokio::net::TcpStream::connect("login.live.com:443")).await,
++        Ok(Ok(_))
++    )
++}
++
++/// Counts the starts of each install: a retry that waits gives way to a newer start.
++static STARTS: std::sync::Mutex<std::collections::BTreeMap<String, u64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
++
++fn new_start(id: &str) -> u64 {
++    let mut starts = STARTS.lock().unwrap_or_else(|e| e.into_inner());
++    let n = starts.entry(id.to_string()).or_default();
++    *n += 1;
++    *n
++}
++
++fn is_last_start(id: &str, start: u64) -> bool {
++    STARTS.lock().unwrap_or_else(|e| e.into_inner()).get(id) == Some(&start)
++}
+ 
+ fn may_retry(output: &str) -> bool {
+     install_failure_text(output) == install_failure_text("")
+@@ -1143,7 +1167,9 @@
+     spec: InstallSpec,
+     attempt: u32,
+ ) {
++    let start = new_start(&inst_id);
+     tokio::spawn(async move {
++        let began = Instant::now();
+         if updates::is_stage(&target) && updates::is_ready(&target) {
+             finish_update(&xbl_state, &inst_id, &target, &spec).await;
+             return;
+@@ -1259,23 +1285,34 @@
+                         for l in &last[last.len().saturating_sub(8)..] {
+                             tracing::error!("install {}: {}", spec.key, l.trim());
+                         }
++                        let offline = !online().await;
++                        let attempt = if began.elapsed() >= LONG_RUN { 0 } else { attempt };
+                         let mut installs = xbl_state.games.installs.lock().await;
+                         let cancelled = installs.get(&inst_id).is_none_or(|j| j.item.state == 5);
+                         // Nothing final (no version, license, space): goes on by itself a few times.
+-                        if !cancelled && attempt < INSTALL_RETRIES && may_retry(&output) {
++                        if !cancelled && (offline || attempt < INSTALL_RETRIES && may_retry(&output)) {
+                             if let Some(job) = installs.get_mut(&inst_id) {
+                                 job.item.data_rate = 0;
+                                 job.child_pid = None;
+                             }
+                             drop(installs);
+-                            tracing::warn!("Game install {}: {status}, attempt {}", spec.key, attempt + 2);
+-                            tokio::time::sleep(Duration::from_secs(3 << attempt)).await;
++                            let next = if offline { attempt } else { attempt + 1 };
++                            if offline {
++                                tracing::warn!("Game install {}: {status}, waits for the network", spec.key);
++                                while is_last_start(&inst_id, start) && !online().await {
++                                    tokio::time::sleep(Duration::from_secs(5)).await;
++                                }
++                            } else {
++                                tracing::warn!("Game install {}: {status}, attempt {}", spec.key, next + 1);
++                                tokio::time::sleep(Duration::from_secs(3 << attempt)).await;
++                            }
+                             let installs = xbl_state.games.installs.lock().await;
+                             // Meanwhile paused, cancelled or started again by the user.
+-                            let go = installs.get(&inst_id).is_some_and(|j| j.item.state == 2 && j.child_pid.is_none());
++                            let go = is_last_start(&inst_id, start)
++                                && installs.get(&inst_id).is_some_and(|j| j.item.state == 2 && j.child_pid.is_none());
+                             drop(installs);
+                             if go {
+-                                run_install(xbl_state.clone(), inst_id, target, spec, attempt + 1);
++                                run_install(xbl_state.clone(), inst_id, target, spec, next);
+                             }
+                             return;
+                         }

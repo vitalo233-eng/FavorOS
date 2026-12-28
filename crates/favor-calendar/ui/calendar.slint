@@ -1,0 +1,549 @@
+import { Theme, Icons, IconButton, Button, ButtonKind, SearchField, Segmented, Toggle, Caption, GlassBackdrop, ScrollBar, FilePicker, PickerPlace, PickerEntry } from "@favor";
+export { Theme, Icons }
+
+export struct CellRow { day: int, date: string, current: bool, today: bool, selected: bool, count: int }
+export struct AgendaRow { id: string, rule-date: string, time: string, title: string, detail: string, repeats: bool }
+export struct ReminderRow { id: string, title: string, due: string, done: bool, rings: bool }
+export struct ClockRow { index: int, city: string, time: string, offset: string }
+export struct ZoneRow { id: string, label: string }
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> takes-keys;
+    callback edited();
+    spacing: 4px;
+    Caption { text: root.label; }
+    SearchField { takes-keys: root.takes-keys; text <=> root.text; placeholder: root.placeholder; edited(t) => { root.edited(); } }
+}
+
+component DayCell inherits Rectangle {
+    in property <CellRow> cell;
+    in property <length> cell-h: 40px;
+    callback clicked();
+    property <length> d: max(20px, min(root.width, root.height - 11px) - 2px);
+    // The circle holds the number; the dot of an event sits apart below it, at the same height in every cell.
+    ring := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (root.height - root.d - 8px) / 2;
+        width: root.d; height: root.d;
+        border-radius: self.width / 2;
+        background: root.cell.selected ? Theme.accent : touch.pressed ? Theme.surface-press : touch.has-hover ? Theme.surface-hover : transparent;
+        border-width: root.cell.today && !root.cell.selected ? 1.5px : 0px;
+        border-color: Theme.accent;
+        animate background { duration: Theme.fast; }
+        Text {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            text: root.cell.day;
+            font-size: min(Theme.font-m, root.d * 0.6);
+            font-weight: root.cell.today ? 700 : 400;
+            horizontal-alignment: center; vertical-alignment: center;
+            color: root.cell.selected ? Theme.text-on-accent : root.cell.today ? Theme.accent : root.cell.current ? Theme.text : Theme.text-faint;
+        }
+    }
+    if root.cell.count > 0: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (root.height - root.d - 8px) / 2 + root.d + 3px;
+        width: 4px; height: 4px; border-radius: 2px;
+        background: Theme.accent;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A date is chosen in a small calendar, never typed.
+component DateField inherits VerticalLayout {
+    in property <string> label;
+    in property <string> text;
+    in property <string> placeholder;
+    in property <bool> clearable: false;
+    callback pick();
+    callback clear();
+    spacing: 4px;
+    Caption { text: root.label; }
+    Rectangle {
+        height: Theme.tall(36px, 48px);
+        border-radius: Theme.radius-s;
+        background: t.pressed ? Theme.surface-press : t.has-hover ? Theme.surface-hover : Theme.surface-2;
+        border-width: 1px; border-color: Theme.border;
+        animate background { duration: Theme.fast; }
+        t := TouchArea { mouse-cursor: pointer; clicked => { root.pick(); } }
+        HorizontalLayout {
+            x: 0px; y: 0px;
+            padding-left: 10px; padding-right: 6px; spacing: 8px;
+            Image { source: Icons.calendar; width: Theme.icon-m; height: Theme.icon-m; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
+            Text { horizontal-stretch: 1; text: root.text != "" ? root.text : root.placeholder; color: root.text != "" ? Theme.text : Theme.text-faint; font-size: Theme.font-m; vertical-alignment: center; overflow: elide; }
+            if root.clearable && root.text != "": IconButton { icon: Icons.close; size: Theme.sized(26px, 36px); clicked => { root.clear(); } }
+        }
+    }
+}
+
+export component CalendarWindow inherits Window {
+    title: @tr("Calendar");
+    preferred-width: 960px;
+    preferred-height: 640px;
+    min-width: 320px;
+    min-height: 480px;
+    background: Theme.window-bg;
+
+    in property <string> month-title;
+    in property <[string]> weekdays;
+    in property <[CellRow]> cells;
+    in property <string> day-title;
+    in property <[AgendaRow]> agenda;
+    in property <[ReminderRow]> reminders;
+    in property <[ClockRow]> clocks;
+    in property <string> status;
+    in property <bool> status-error;
+    in property <string> reminders-note;
+    in-out property <int> tab: 0;
+
+    // The event form.
+    in-out property <bool> form-open;
+    in-out property <string> form-id;
+    in-out property <string> f-title;
+    in-out property <bool> f-all-day;
+    in-out property <string> f-date;
+    in-out property <string> f-date-label;
+    in-out property <string> f-end-date;
+    in-out property <string> f-end-date-label;
+    in-out property <string> f-start;
+    in-out property <string> f-end;
+    in-out property <int> f-repeat;
+    in-out property <string> f-every: "1";
+    in-out property <[bool]> f-days: [false, false, false, false, false, false, false];
+    in-out property <string> f-until;
+    in-out property <string> f-until-label;
+    in-out property <int> f-remind;
+    in-out property <string> f-zone-label;
+    in-out property <string> f-location;
+    in-out property <string> f-notes;
+    in property <string> form-error;
+    in property <bool> form-can-delete;
+    in property <bool> form-repeats;
+    in property <[string]> repeat-names;
+    in property <[string]> remind-names;
+    in property <[string]> day-names;
+
+    // Reminders list entry.
+    in-out property <string> r-title;
+    in-out property <string> r-date;
+    in-out property <string> r-date-label;
+    in-out property <string> r-time;
+    in property <string> r-error;
+
+    // The small calendar that chooses a date.
+    in-out property <bool> date-open;
+    in property <string> dp-title;
+    in property <[CellRow]> dp-cells;
+    callback open-date(int);
+    callback clear-date(int);
+    callback dp-prev();
+    callback dp-next();
+    callback dp-pick(string);
+    callback dp-close();
+
+    // Zone picker and file picker.
+    in-out property <bool> zone-open;
+    in property <[ZoneRow]> zone-results;
+    in-out property <bool> asking-file;
+    in property <[PickerPlace]> pk-places;
+    in property <[PickerEntry]> pk-entries;
+    in property <string> pk-current;
+    in property <string> pk-location;
+    in property <bool> pk-can-up;
+    in-out property <int> pk-selected: -1;
+
+    callback prev-month();
+    callback next-month();
+    callback go-today();
+    callback select-day(string);
+    callback new-event();
+    callback edit-event(string, string);
+    callback form-save();
+    callback form-cancel();
+    callback form-delete(bool);
+    callback open-zone();
+    callback zone-search(string);
+    callback zone-pick(string);
+    callback zone-close();
+    callback add-reminder();
+    callback toggle-reminder(string);
+    callback delete-reminder(string);
+    callback add-clock();
+    callback delete-clock(int);
+    callback import-ics();
+    callback export-ics();
+    callback pk-go(string);
+    callback pk-up();
+    callback pk-open(int);
+    callback pk-accept();
+    callback pk-cancel();
+
+    property <bool> narrow: root.width < 760px;
+
+    FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back {
+                if root.date-open { root.dp-close(); return accept; }
+                if root.zone-open { root.zone-close(); return accept; }
+                if root.form-open { root.form-cancel(); return accept; }
+            }
+            reject
+        }
+        GlassBackdrop {}
+
+        // ------------------------------------------------ month
+        month := Rectangle {
+            x: 14px; y: 14px;
+            width: root.narrow ? parent.width - 28px : 340px;
+            height: root.narrow ? min(340px, parent.height * 0.5) : parent.height - 28px;
+            visible: !(root.narrow && root.form-open);
+            border-radius: Theme.radius-l;
+            background: Theme.surface;
+            border-width: 1px; border-color: Theme.border;
+            VerticalLayout {
+                padding: 12px; spacing: 6px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    IconButton { icon: Icons.chevron-left; clicked => { root.prev-month(); } }
+                    Text { text: root.month-title; font-size: Theme.font-l; font-weight: 650; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                    IconButton { icon: Icons.chevron-right; clicked => { root.next-month(); } }
+                }
+                HorizontalLayout {
+                    for w in root.weekdays: Text { text: w; width: parent.width / 7; font-size: Theme.font-s; color: Theme.text-faint; horizontal-alignment: center; }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    for c[i] in root.cells: DayCell {
+                        x: mod(i, 7) * parent.width / 7;
+                        y: floor(i / 7) * parent.height / 6;
+                        width: parent.width / 7;
+                        height: parent.height / 6;
+                        cell: c;
+                        clicked => { root.select-day(c.date); }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    if root.narrow: IconButton { y: (parent.height - self.height) / 2; icon: Icons.download; clicked => { root.export-ics(); } }
+                    Button { text: @tr("Today"); kind: ButtonKind.flat; clicked => { root.go-today(); } }
+                    if root.narrow: IconButton { y: (parent.height - self.height) / 2; icon: Icons.external; clicked => { root.import-ics(); } }
+                }
+            }
+        }
+
+        // ------------------------------------------------ right pane
+        pane := Rectangle {
+            x: root.narrow ? 14px : 368px;
+            y: root.narrow ? (root.form-open ? 14px : month.y + month.height + 10px) : 14px;
+            width: root.narrow ? parent.width - 28px : parent.width - 382px;
+            height: parent.height - self.y - 14px;
+
+            VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Segmented {
+                        horizontal-stretch: 1;
+                        items: [@tr("Day"), @tr("Reminders"), @tr("World clocks")];
+                        current <=> root.tab;
+                    }
+                    if !root.narrow: IconButton { icon: Icons.download; clicked => { root.export-ics(); } }
+                    if !root.narrow: IconButton { icon: Icons.external; clicked => { root.import-ics(); } }
+                }
+
+                // ---- day
+                if root.tab == 0: VerticalLayout {
+                    vertical-stretch: 1; spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: root.day-title; font-size: Theme.font-l; font-weight: 650; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        Button { text: @tr("New event"); kind: ButtonKind.primary; icon: Icons.plus; clicked => { root.new-event(); } }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        agenda-list := Flickable {
+                            content-width: self.width;
+                            content-height: agenda-col.preferred-height;
+                            mouse-drag-pan-enabled: Theme.touch;
+                            agenda-col := VerticalLayout {
+                                alignment: start; spacing: 6px;
+                                for a in root.agenda: Rectangle {
+                                    height: Theme.tall(58px, 72px);
+                                    border-radius: Theme.radius-m;
+                                    background: at.pressed ? Theme.surface-press : at.has-hover ? Theme.surface-hover : Theme.surface;
+                                    border-width: 1px; border-color: Theme.border;
+                                    animate background { duration: Theme.fast; }
+                                    at := TouchArea { mouse-cursor: pointer; clicked => { root.edit-event(a.id, a.rule-date); } }
+                                    HorizontalLayout {
+                                        padding-left: 14px; padding-right: 14px; spacing: 12px;
+                                        Text { text: a.time; min-width: 112px; horizontal-stretch: 0; font-size: Theme.font-m; font-weight: 600; color: Theme.accent; vertical-alignment: center; }
+                                        VerticalLayout {
+                                            horizontal-stretch: 1; alignment: center; spacing: 2px;
+                                            Text { text: a.title; font-size: Theme.font-m; font-weight: 600; color: Theme.text; overflow: elide; }
+                                            if a.detail != "": Text { text: a.detail; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                                        }
+                                        if a.repeats: Image { source: Icons.restart; width: Theme.icon-m; height: Theme.icon-m; y: (parent.height - self.height) / 2; colorize: Theme.text-faint; }
+                                    }
+                                }
+                                if root.agenda.length == 0: Text { text: @tr("Nothing planned for this day."); color: Theme.text-faint; font-size: Theme.font-m; horizontal-alignment: center; }
+                            }
+                        }
+                        ScrollBar { x: parent.width - self.width; height: parent.height; viewport-y <=> agenda-list.content-y; content-height: agenda-list.content-height; visible-height: agenda-list.height; }
+                    }
+                }
+
+                // ---- reminders
+                if root.tab == 1: VerticalLayout {
+                    vertical-stretch: 1; spacing: 8px;
+                    if two-rows: Field { vertical-stretch: 0; label: @tr("Remind me about"); text <=> root.r-title; }
+                    property <bool> two-rows: Theme.narrow || Theme.big-text;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if !two-rows: Field { horizontal-stretch: 3; label: @tr("Remind me about"); text <=> root.r-title; }
+                        DateField { horizontal-stretch: 2; label: @tr("Date"); text: root.r-date-label; pick => { root.open-date(3); } }
+                        Field { width: Theme.wide(90px, 90px); label: @tr("Time"); text <=> root.r-time; placeholder: "18:00"; }
+                        VerticalLayout { alignment: end; Button { text: @tr("Add"); kind: ButtonKind.primary; clicked => { root.add-reminder(); } } }
+                    }
+                    if root.r-error != "": Text { text: root.r-error; color: Theme.danger; font-size: Theme.font-s; wrap: word-wrap; }
+                    Caption { text: root.reminders-note; }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        rem-list := Flickable {
+                            content-width: self.width;
+                            content-height: rem-col.preferred-height;
+                            mouse-drag-pan-enabled: Theme.touch;
+                            rem-col := VerticalLayout {
+                                alignment: start; spacing: 6px;
+                                for r in root.reminders: Rectangle {
+                                    height: Theme.tall(54px, 68px);
+                                    border-radius: Theme.radius-m; background: Theme.surface; border-width: 1px; border-color: Theme.border;
+                                    HorizontalLayout {
+                                        padding-left: 8px; padding-right: 8px; spacing: 8px;
+                                        VerticalLayout { alignment: center; IconButton { icon: r.done ? Icons.check : Icons.bell; active: r.done; clicked => { root.toggle-reminder(r.id); } } }
+                                        VerticalLayout {
+                                            horizontal-stretch: 1; alignment: center; spacing: 2px;
+                                            Text { text: r.title; font-size: Theme.font-m; font-weight: 600; color: r.done ? Theme.text-faint : Theme.text; overflow: elide; }
+                                            Text { text: r.due + (r.rings || r.done ? "" : "  ·  " + @tr("no time: it will not ring")); font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                                        }
+                                        VerticalLayout { alignment: center; IconButton { icon: Icons.trash; clicked => { root.delete-reminder(r.id); } } }
+                                    }
+                                }
+                                if root.reminders.length == 0: Text { text: @tr("No reminders."); color: Theme.text-faint; font-size: Theme.font-m; horizontal-alignment: center; }
+                            }
+                        }
+                        ScrollBar { x: parent.width - self.width; height: parent.height; viewport-y <=> rem-list.content-y; content-height: rem-list.content-height; visible-height: rem-list.height; }
+                    }
+                }
+
+                // ---- world clocks
+                if root.tab == 2: VerticalLayout {
+                    vertical-stretch: 1; spacing: 8px;
+                    HorizontalLayout { alignment: end; Button { text: @tr("Add a clock"); kind: ButtonKind.primary; icon: Icons.plus; clicked => { root.add-clock(); } } }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        clk-list := Flickable {
+                            content-width: self.width;
+                            content-height: clk-col.preferred-height;
+                            mouse-drag-pan-enabled: Theme.touch;
+                            clk-col := VerticalLayout {
+                                alignment: start; spacing: 6px;
+                                for c in root.clocks: Rectangle {
+                                    height: Theme.tall(64px, 76px);
+                                    border-radius: Theme.radius-m; background: Theme.surface; border-width: 1px; border-color: Theme.border;
+                                    HorizontalLayout {
+                                        padding-left: 16px; padding-right: 8px; spacing: 10px;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1; alignment: center;
+                                            Text { text: c.city; font-size: Theme.font-m; font-weight: 650; color: Theme.text; overflow: elide; }
+                                            Text { text: c.offset; font-size: Theme.font-s; color: Theme.text-dim; }
+                                        }
+                                        Text { text: c.time; font-size: Theme.font-xl; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+                                        VerticalLayout { alignment: center; IconButton { icon: Icons.trash; clicked => { root.delete-clock(c.index); } } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: root.status != "" ? 22px : 0px;
+                    Text { text: root.status; font-size: Theme.font-s; color: root.status-error ? Theme.danger : Theme.text-dim; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+            }
+
+            // ---- event form over the pane
+            if root.form-open: Rectangle {
+                background: Theme.window-solid;
+                border-radius: Theme.radius-l;
+                border-width: 1px; border-color: Theme.border;
+                TouchArea { }
+                VerticalLayout {
+                    padding: 14px; spacing: 8px;
+                    HorizontalLayout {
+                        Text { text: root.form-id == "" ? @tr("New event") : @tr("Edit event"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; horizontal-stretch: 1; vertical-alignment: center; }
+                        IconButton { icon: Icons.close; clicked => { root.form-cancel(); } }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        form-flick := Flickable {
+                            content-width: self.width;
+                            content-height: form-col.preferred-height;
+                            mouse-drag-pan-enabled: Theme.touch;
+                            form-col := VerticalLayout {
+                                alignment: start; spacing: 10px; padding-right: 14px;
+                                Field { takes-keys: true; label: @tr("Title"); text <=> root.f-title; }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    Text { text: @tr("All day"); color: Theme.text; font-size: Theme.font-m; vertical-alignment: center; horizontal-stretch: 1; }
+                                    VerticalLayout { alignment: center; Toggle { checked <=> root.f-all-day; } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    DateField { horizontal-stretch: 1; label: root.f-all-day ? @tr("First day") : @tr("Date"); text: root.f-date-label; pick => { root.open-date(0); } }
+                                    if !root.f-all-day: Field { width: 90px; label: @tr("From"); text <=> root.f-start; placeholder: "09:00"; }
+                                    if !root.f-all-day: Field { width: 90px; label: @tr("To"); text <=> root.f-end; placeholder: "10:00"; }
+                                }
+                                DateField { label: root.f-all-day ? @tr("Last day (empty: one day)") : @tr("Ends on another day (empty: the same)"); text: root.f-end-date-label; placeholder: @tr("Same day"); clearable: true; pick => { root.open-date(1); } clear => { root.clear-date(1); } }
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Caption { text: @tr("Repeat"); }
+                                    Segmented { items: root.repeat-names; current <=> root.f-repeat; }
+                                }
+                                if root.f-repeat == 2: HorizontalLayout {
+                                    spacing: 4px;
+                                    for dn[i] in root.day-names: Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: Theme.tall(34px, 48px);
+                                        border-radius: Theme.radius-s;
+                                        background: root.f-days[i] ? Theme.accent : Theme.surface-2;
+                                        Text { text: dn; font-size: Theme.font-s; color: root.f-days[i] ? Theme.text-on-accent : Theme.text; }
+                                        TouchArea { mouse-cursor: pointer; clicked => { root.f-days[i] = !root.f-days[i]; } }
+                                    }
+                                }
+                                if root.f-repeat > 0: HorizontalLayout {
+                                    spacing: 8px;
+                                    Field { width: 100px; label: @tr("Every"); text <=> root.f-every; }
+                                    DateField { horizontal-stretch: 1; label: @tr("Until (empty: never)"); text: root.f-until-label; placeholder: @tr("Never"); clearable: true; pick => { root.open-date(2); } clear => { root.clear-date(2); } }
+                                }
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Caption { text: @tr("Remind"); }
+                                    Segmented { items: root.remind-names; current <=> root.f-remind; }
+                                }
+                                if !root.f-all-day: VerticalLayout {
+                                    spacing: 4px;
+                                    Caption { text: @tr("Time zone"); }
+                                    Button { text: root.f-zone-label; clicked => { root.open-zone(); } }
+                                }
+                                Field { label: @tr("Place"); text <=> root.f-location; }
+                                Field { label: @tr("Notes"); text <=> root.f-notes; }
+                                if root.form-error != "": Text { text: root.form-error; color: Theme.danger; font-size: Theme.font-s; wrap: word-wrap; }
+                            }
+                        }
+                        ScrollBar { x: parent.width - self.width; height: parent.height; viewport-y <=> form-flick.content-y; content-height: form-flick.content-height; visible-height: form-flick.height; }
+                    }
+                    FlexboxLayout {
+                        spacing: 8px; alignment: end;
+                        if root.form-can-delete && root.form-repeats: Button { kind: ButtonKind.danger; text: @tr("Delete this one"); clicked => { root.form-delete(false); } }
+                        if root.form-can-delete: Button { kind: ButtonKind.danger; text: root.form-repeats ? @tr("Delete all") : @tr("Delete"); clicked => { root.form-delete(true); } }
+                        Button { text: @tr("Cancel"); clicked => { root.form-cancel(); } }
+                        Button { text: @tr("Save"); kind: ButtonKind.primary; clicked => { root.form-save(); } }
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------ date picker
+        if root.date-open: Rectangle {
+            background: Theme.scrim;
+            TouchArea { clicked => { root.dp-close(); } }
+            Rectangle {
+                width: min(parent.width - 28px, 340px);
+                height: min(parent.height - 28px, 420px);
+                border-radius: Theme.radius-l; background: Theme.window-solid; border-width: 1px; border-color: Theme.border-strong;
+                TouchArea { }
+                VerticalLayout {
+                    padding: 12px; spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        IconButton { icon: Icons.chevron-left; clicked => { root.dp-prev(); } }
+                        Text { text: root.dp-title; font-size: Theme.font-l; font-weight: 650; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                        IconButton { icon: Icons.chevron-right; clicked => { root.dp-next(); } }
+                    }
+                    HorizontalLayout {
+                        for w in root.weekdays: Text { text: w; width: parent.width / 7; font-size: Theme.font-s; color: Theme.text-faint; horizontal-alignment: center; }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        for c[i] in root.dp-cells: DayCell {
+                            x: mod(i, 7) * parent.width / 7;
+                            y: floor(i / 7) * parent.height / 6;
+                            width: parent.width / 7;
+                            height: parent.height / 6;
+                            cell: c;
+                            clicked => { root.dp-pick(c.date); }
+                        }
+                    }
+                    HorizontalLayout { alignment: end; Button { text: @tr("Cancel"); clicked => { root.dp-close(); } } }
+                }
+            }
+        }
+
+        // ------------------------------------------------ zone picker
+        if root.zone-open: Rectangle {
+            background: Theme.scrim;
+            TouchArea { clicked => { root.zone-close(); } }
+            Rectangle {
+                width: min(parent.width - 28px, 460px);
+                height: min(parent.height - 28px, 480px);
+                border-radius: Theme.radius-l; background: Theme.window-solid; border-width: 1px; border-color: Theme.border-strong;
+                TouchArea { }
+                VerticalLayout {
+                    padding: 14px; spacing: 8px;
+                    SearchField { takes-keys: true; placeholder: @tr("City, country or UTC+3"); edited(t) => { root.zone-search(t); } }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        zl := Flickable {
+                            content-width: self.width;
+                            content-height: zc.preferred-height;
+                            mouse-drag-pan-enabled: Theme.touch;
+                            zc := VerticalLayout {
+                                alignment: start;
+                                for z in root.zone-results: Rectangle {
+                                    height: Theme.tall(38px, 52px);
+                                    border-radius: Theme.radius-s;
+                                    background: zt.has-hover ? Theme.surface-hover : transparent;
+                                    zt := TouchArea { mouse-cursor: pointer; clicked => { root.zone-pick(z.id); } }
+                                    Text { x: 12px; width: parent.width - 24px; text: z.label; font-size: Theme.font-m; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout { alignment: end; Button { text: @tr("Cancel"); clicked => { root.zone-close(); } } }
+                }
+            }
+        }
+
+        // ------------------------------------------------ file picker
+        if root.asking-file: FilePicker {
+            title: @tr("Import a calendar (.ics)");
+            ok-text: @tr("Import");
+            cancel-text: @tr("Cancel");
+            name-label: @tr("Name");
+            places: root.pk-places;
+            entries: root.pk-entries;
+            current: root.pk-current;
+            location: root.pk-location;
+            can-up: root.pk-can-up;
+            selected <=> root.pk-selected;
+            go(p) => { root.pk-go(p); }
+            up => { root.pk-up(); }
+            open-entry(i) => { root.pk-open(i); }
+            accept => { root.pk-accept(); }
+            cancel => { root.pk-cancel(); }
+        }
+    }
+}

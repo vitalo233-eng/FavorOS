@@ -1,0 +1,113 @@
+// Signing in by a face on the lock screen: the mark beside the finger's one and the line that says
+// what the camera wants. Filled from `src/lock_face.rs`.
+import { Theme, Icons } from "@favor";
+
+// `rest`: may look, but the camera is off. `looking` and `seen`: the camera is on.
+export enum FaceState { hidden, rest, looking, seen, wrong, right }
+export enum FaceNote { none, wrong, unsure, closer, back, straight, dark, unclear, eyes, used-up, after-start }
+
+export global LockFace {
+    in property <FaceState> state;
+    in property <FaceNote> note;
+    out property <bool> shown: root.state != FaceState.hidden;
+    out property <bool> bad: root.note == FaceNote.wrong || root.note == FaceNote.used-up;
+    out property <bool> long: root.note == FaceNote.used-up || root.note == FaceNote.unsure;
+    out property <string> line: root.note == FaceNote.wrong ? @tr("Face not recognised")
+        : root.note == FaceNote.unsure ? @tr("The camera could not be sure. Enter the password.")
+        : root.note == FaceNote.closer ? @tr("Come closer")
+        : root.note == FaceNote.back ? @tr("Move back a little")
+        : root.note == FaceNote.straight ? @tr("Look straight at the screen")
+        : root.note == FaceNote.dark ? @tr("Too dark to see the face")
+        : root.note == FaceNote.unclear ? @tr("The face is not clear")
+        : root.note == FaceNote.eyes ? @tr("Open your eyes")
+        : root.note == FaceNote.used-up ? @tr("Too many wrong tries. Enter the password.")
+        : root.note == FaceNote.after-start ? @tr("After a restart, the password is needed once")
+        : "";
+}
+
+export component FaceMark inherits Rectangle {
+    in property <color> ink;
+    in property <color> bad-ink;
+    in property <color> ok-ink;
+    property <FaceState> state: LockFace.state;
+    property <bool> right: root.state == FaceState.right;
+    property <bool> wrong: root.state == FaceState.wrong;
+    property <bool> on: root.state == FaceState.looking || root.state == FaceState.seen;
+    width: 56px;
+    height: 56px;
+    visible: self.opacity > 0.01;
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+
+    property <float> kick: root.wrong ? 1 : 0;
+    animate kick { duration: root.wrong && Theme.animations ? 420ms : 0ms; easing: linear; }
+    property <length> shake: 7px * (1 - root.kick) * sin(root.kick * 1080deg);
+
+    property <float> burst: root.right ? 1 : 0;
+    animate burst { duration: root.right && Theme.animations ? 320ms : 0ms; easing: cubic-bezier(0.2, 0.7, 0.3, 1.0); }
+    if root.burst > 0 && root.burst < 1: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 56px + root.burst * 36px;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.ok-ink;
+        opacity: 1 - root.burst;
+    }
+
+    disc := Rectangle {
+        property <float> size: root.state == FaceState.seen ? 0.95 : root.right ? 1.06 : 1;
+        animate size { duration: Theme.normal; easing: cubic-bezier(0.3, 1.5, 0.5, 1.0); }
+        x: (parent.width - self.width) / 2 + root.shake;
+        y: (parent.height - self.height) / 2;
+        width: 56px * self.size;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.wrong ? #EF444438 : root.right ? root.ok-ink.with-alpha(0.22) : root.ink.with-alpha(root.on ? 0.2 : 0.08);
+        border-width: 1px;
+        border-color: root.wrong ? root.bad-ink.with-alpha(0.6) : root.right ? root.ok-ink.with-alpha(0.7) : root.ink.with-alpha(root.on ? 0.3 : 0.14);
+        animate background, border-color { duration: Theme.normal; easing: ease-out; }
+
+        // The camera is on: an arc goes round until a face is seen, then the ring closes.
+        if root.on: Path {
+            property <float> close: root.state == FaceState.seen ? 1 : 0;
+            property <angle> a: Theme.animations ? mod(animation-tick() / 1ms, 1300) / 1300 * 360deg : -90deg;
+            property <angle> b: self.a + 100deg + 259.9deg * self.close;
+            animate close { duration: Theme.normal; easing: ease-out; }
+            width: 100%;
+            height: 100%;
+            viewbox-width: 56;
+            viewbox-height: 56;
+            stroke: Theme.accent;
+            stroke-width: 2.5px;
+            stroke-line-cap: round;
+            MoveTo { x: 28 + 26.5 * cos(a); y: 28 + 26.5 * sin(a); }
+            ArcTo {
+                x: 28 + 26.5 * cos(b);
+                y: 28 + 26.5 * sin(b);
+                radius-x: 26.5;
+                radius-y: 26.5;
+                sweep: true;
+                large-arc: close > 0.31;
+            }
+        }
+        Image {
+            source: Icons.face;
+            width: 30px;
+            height: 30px;
+            colorize: root.wrong ? root.bad-ink : root.ink.with-alpha(root.on ? 1 : 0.6);
+            opacity: root.right ? 0 : 1;
+            animate opacity { duration: Theme.fast; }
+            animate colorize { duration: Theme.normal; }
+        }
+        Image {
+            property <float> t: root.right ? 1 : 0;
+            animate t { duration: Theme.normal; easing: cubic-bezier(0.3, 1.6, 0.5, 1.0); }
+            source: Icons.check;
+            width: 30px * max(0.01, self.t);
+            height: self.width;
+            colorize: root.ok-ink;
+            opacity: clamp(self.t * 1.4, 0, 1);
+        }
+    }
+}

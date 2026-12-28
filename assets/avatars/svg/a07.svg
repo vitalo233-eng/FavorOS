@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="128" y1="0" x2="128" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C2D12"/>
+      <stop offset="38%" stop-color="#EA580C"/>
+      <stop offset="76%" stop-color="#FB923C"/>
+      <stop offset="100%" stop-color="#FACC15"/>
+    </linearGradient>
+    <radialGradient id="sun-halo" cx="128" cy="144" r="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF9C3" stop-opacity="0.72"/>
+      <stop offset="46%" stop-color="#FACC15" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#FB923C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x1="128" y1="88" x2="128" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="52%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#FACC15"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="128" y1="144" x2="128" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="46%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="sea-glow" x1="128" y1="144" x2="128" y2="188" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB923C" stop-opacity="0.46"/>
+      <stop offset="50%" stop-color="#FACC15" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bar-1" x1="82" y1="154" x2="174" y2="154" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="50%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#FB923C"/>
+    </linearGradient>
+    <linearGradient id="bar-2" x1="95" y1="170" x2="161" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EA580C"/>
+      <stop offset="50%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="58" cy="48" r="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF9C3" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="clip-sky">
+      <rect x="0" y="0" width="256" height="144"/>
+    </clipPath>
+  </defs>
+  <rect width="256" height="146" fill="url(#sky)"/>
+  <g clip-path="url(#clip-sky)">
+    <circle cx="128" cy="144" r="96" fill="url(#sun-halo)"/>
+    <circle cx="128" cy="138" r="48" fill="url(#sun)"/>
+  </g>
+  <rect x="0" y="144" width="256" height="112" fill="url(#sea)"/>
+  <rect x="0" y="144" width="256" height="44" fill="url(#sea-glow)"/>
+  <rect x="82" y="151" width="92" height="8" rx="4" fill="url(#bar-1)" opacity="0.94"/>
+  <rect x="95" y="167" width="66" height="7" rx="3.5" fill="url(#bar-2)" opacity="0.82"/>
+  <rect x="107" y="182" width="42" height="6.5" rx="3.25" fill="#FB923C" opacity="0.64"/>
+  <rect x="116" y="196" width="24" height="5.5" rx="2.75" fill="#FB923C" opacity="0.44"/>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>

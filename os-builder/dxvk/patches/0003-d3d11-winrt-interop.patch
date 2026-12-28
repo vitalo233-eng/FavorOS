@@ -1,0 +1,48 @@
+d3d11: CreateDirect3D11DeviceFromDXGIDevice and CreateDirect3D11SurfaceFromDXGISurface, which
+programs with screen capture and WinRT video import; the objects are in Wine's windows.graphics.dll.
+
+--- a/src/d3d11/d3d11.def	2026-12-25 18:28:57.297543737 +0200
++++ b/src/d3d11/d3d11.def	2026-12-25 18:28:57.305869730 +0200
+@@ -4,3 +4,5 @@
+     D3D11CreateDevice @22
+     D3D11CreateDeviceAndSwapChain @23
+     D3D11On12CreateDevice @24
++    CreateDirect3D11DeviceFromDXGIDevice
++    CreateDirect3D11SurfaceFromDXGISurface
+--- a/src/d3d11/d3d11_main.cpp	2026-12-25 18:28:57.298716891 +0200
++++ b/src/d3d11/d3d11_main.cpp	2026-12-25 18:28:57.305984630 +0200
+@@ -453,4 +453,34 @@
+     }
+   }
+ 
++  // The Windows Runtime objects over DXGI devices and surfaces are in windows.graphics.dll,
++  // which works with every implementation of Direct3D 11.
++  static HRESULT CreateGraphicsObject(const char* pName, IUnknown* pObject, IUnknown** ppObject) {
++    using PFN_Create = HRESULT (WINAPI*)(IUnknown*, IUnknown**);
++
++    HMODULE module = LoadLibraryA("windows.graphics.dll");
++    auto create = module ? reinterpret_cast<PFN_Create>(GetProcAddress(module, pName)) : nullptr;
++
++    if (!create) {
++      Logger::err(str::format(pName, ": not available in windows.graphics.dll"));
++      return E_NOTIMPL;
++    }
++
++    return create(pObject, ppObject);
++  }
++
++
++  DLLEXPORT HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(
++          IUnknown*             pDevice,
++          IUnknown**            ppDevice) {
++    return CreateGraphicsObject("CreateDirect3D11DeviceFromDXGIDevice", pDevice, ppDevice);
++  }
++
++
++  DLLEXPORT HRESULT __stdcall CreateDirect3D11SurfaceFromDXGISurface(
++          IUnknown*             pSurface,
++          IUnknown**            ppSurface) {
++    return CreateGraphicsObject("CreateDirect3D11SurfaceFromDXGISurface", pSurface, ppSurface);
++  }
++
+ }

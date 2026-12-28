@@ -1,0 +1,520 @@
+xgameruntime: the save interface of newer GDKs, containers without data.
+
+Games built with the GDK of October 2025 ask for IXGameSaveImpl4 and cannot save without it. The
+PlayFab methods at its end are stubs. A container exists from its first update on, as on Windows:
+Hogwarts Legacy opens one for each of its 1560 slots, and all of them went to the cloud.
+
+diff -urN a/dlls/xgameruntime/xgamesave.c b/dlls/xgameruntime/xgamesave.c
+--- a/dlls/xgameruntime/xgamesave.c
++++ b/dlls/xgameruntime/xgamesave.c
+@@ -64,13 +64,13 @@
+ 
+ struct x_game_save
+ {
+-    IXGameSaveImpl3 IXGameSaveImpl3_iface;
++    IXGameSaveImpl4 IXGameSaveImpl4_iface;
+     LONG ref;
+ };
+ 
+-static inline struct x_game_save *impl_from_IXGameSaveImpl3( IXGameSaveImpl3 *iface )
++static inline struct x_game_save *impl_from_IXGameSaveImpl4( IXGameSaveImpl4 *iface )
+ {
+-    return CONTAINING_RECORD( iface, struct x_game_save, IXGameSaveImpl3_iface );
++    return CONTAINING_RECORD( iface, struct x_game_save, IXGameSaveImpl4_iface );
+ }
+ 
+ static void create_dir_recursive( const WCHAR *path )
+@@ -421,18 +421,19 @@
+     RemoveDirectoryW( dir );
+ }
+ 
+-static HRESULT WINAPI x_game_save_QueryInterface( IXGameSaveImpl3 *iface, REFIID iid, void **out )
++static HRESULT WINAPI x_game_save_QueryInterface( IXGameSaveImpl4 *iface, REFIID iid, void **out )
+ {
+-    struct x_game_save *impl = impl_from_IXGameSaveImpl3( iface );
++    struct x_game_save *impl = impl_from_IXGameSaveImpl4( iface );
+ 
+     TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
+ 
+     if (IsEqualGUID( iid, &IID_IUnknown        ) ||
+         IsEqualGUID( iid, &IID_IXGameSaveImpl  ) ||
+         IsEqualGUID( iid, &IID_IXGameSaveImpl2 ) ||
+-        IsEqualGUID( iid, &IID_IXGameSaveImpl3 ))
++        IsEqualGUID( iid, &IID_IXGameSaveImpl3 ) ||
++        IsEqualGUID( iid, &IID_IXGameSaveImpl4 ))
+     {
+-        IXGameSaveImpl_AddRef( *out = &impl->IXGameSaveImpl3_iface );
++        IXGameSaveImpl_AddRef( *out = &impl->IXGameSaveImpl4_iface );
+         return S_OK;
+     }
+ 
+@@ -441,17 +442,17 @@
+     return E_NOINTERFACE;
+ }
+ 
+-static ULONG WINAPI x_game_save_AddRef( IXGameSaveImpl3 *iface )
++static ULONG WINAPI x_game_save_AddRef( IXGameSaveImpl4 *iface )
+ {
+-    struct x_game_save *impl = impl_from_IXGameSaveImpl3( iface );
++    struct x_game_save *impl = impl_from_IXGameSaveImpl4( iface );
+     ULONG ref = InterlockedIncrement( &impl->ref );
+     TRACE( "iface %p increasing refcount to %lu.\n", iface, ref );
+     return ref;
+ }
+ 
+-static ULONG WINAPI x_game_save_Release( IXGameSaveImpl3 *iface )
++static ULONG WINAPI x_game_save_Release( IXGameSaveImpl4 *iface )
+ {
+-    struct x_game_save *impl = impl_from_IXGameSaveImpl3( iface );
++    struct x_game_save *impl = impl_from_IXGameSaveImpl4( iface );
+     ULONG ref = InterlockedDecrement( &impl->ref );
+     TRACE( "iface %p decreasing refcount to %lu.\n", iface, ref );
+     return ref;
+@@ -511,13 +512,13 @@
+     }
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveInitializeProvider( IXGameSaveImpl3 *iface, XUserHandle requestingUser, const char *configurationId, BOOLEAN syncOnDemand, XGameSaveProviderHandle *provider )
++static HRESULT WINAPI x_game_save_XGameSaveInitializeProvider( IXGameSaveImpl4 *iface, XUserHandle requestingUser, const char *configurationId, BOOLEAN syncOnDemand, XGameSaveProviderHandle *provider )
+ {
+     TRACE( "iface %p, requestingUser %p, configurationId %s, syncOnDemand %d, provider %p.\n", iface, requestingUser, debugstr_a( configurationId ), syncOnDemand, provider );
+     return create_provider_sync( configurationId, x_user_get_xuid( requestingUser ), provider );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveInitializeProviderAsync( IXGameSaveImpl3 *iface, XUserHandle requestingUser, const char *configurationId, BOOLEAN syncOnDemand, XAsyncBlock *async )
++static HRESULT WINAPI x_game_save_XGameSaveInitializeProviderAsync( IXGameSaveImpl4 *iface, XUserHandle requestingUser, const char *configurationId, BOOLEAN syncOnDemand, XAsyncBlock *async )
+ {
+     struct init_provider_work *work;
+ 
+@@ -533,14 +534,14 @@
+     return x_async_begin( async, work, (const void *)x_game_save_XGameSaveInitializeProviderAsync, "XGameSaveInitializeProviderAsync", init_provider_async );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveInitializeProviderResult( IXGameSaveImpl3 *iface, XAsyncBlock *async, XGameSaveProviderHandle *provider )
++static HRESULT WINAPI x_game_save_XGameSaveInitializeProviderResult( IXGameSaveImpl4 *iface, XAsyncBlock *async, XGameSaveProviderHandle *provider )
+ {
+     TRACE( "iface %p, async %p, provider %p.\n", iface, async, provider );
+     if (!provider) return E_INVALIDARG;
+     return x_async_get_result( async, (const void *)x_game_save_XGameSaveInitializeProviderAsync, sizeof(*provider), provider, NULL );
+ }
+ 
+-static void WINAPI x_game_save_XGameSaveCloseProvider( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider )
++static void WINAPI x_game_save_XGameSaveCloseProvider( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider )
+ {
+     TRACE( "iface %p, provider %p.\n", iface, provider );
+     free_provider( provider );
+@@ -563,7 +564,7 @@
+     }
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveGetRemainingQuota( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider, INT64 *remainingQuota )
++static HRESULT WINAPI x_game_save_XGameSaveGetRemainingQuota( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider, INT64 *remainingQuota )
+ {
+     TRACE( "iface %p, provider %p, remainingQuota %p.\n", iface, provider, remainingQuota );
+     if (!provider || !remainingQuota) return E_INVALIDARG;
+@@ -571,21 +572,21 @@
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveGetRemainingQuotaAsync( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider, XAsyncBlock *async )
++static HRESULT WINAPI x_game_save_XGameSaveGetRemainingQuotaAsync( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider, XAsyncBlock *async )
+ {
+     TRACE( "iface %p, provider %p, async %p.\n", iface, provider, async );
+     if (!provider || !async) return E_INVALIDARG;
+     return x_async_begin( async, NULL, (const void *)x_game_save_XGameSaveGetRemainingQuotaAsync, "XGameSaveGetRemainingQuotaAsync", quota_async_provider );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveGetRemainingQuotaResult( IXGameSaveImpl3 *iface, XAsyncBlock *async, INT64 *remainingQuota )
++static HRESULT WINAPI x_game_save_XGameSaveGetRemainingQuotaResult( IXGameSaveImpl4 *iface, XAsyncBlock *async, INT64 *remainingQuota )
+ {
+     TRACE( "iface %p, async %p, remainingQuota %p.\n", iface, async, remainingQuota );
+     if (!remainingQuota) return E_INVALIDARG;
+     return x_async_get_result( async, (const void *)x_game_save_XGameSaveGetRemainingQuotaAsync, sizeof(*remainingQuota), remainingQuota, NULL );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveDeleteContainer( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider, const char *containerName )
++static HRESULT WINAPI x_game_save_XGameSaveDeleteContainer( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider, const char *containerName )
+ {
+     WCHAR sub[256], path[MAX_PATH];
+ 
+@@ -626,7 +627,7 @@
+     }
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveDeleteContainerAsync( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider, const char *containerName, XAsyncBlock *async )
++static HRESULT WINAPI x_game_save_XGameSaveDeleteContainerAsync( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider, const char *containerName, XAsyncBlock *async )
+ {
+     struct delete_container_work *work;
+     WCHAR sub[256];
+@@ -640,13 +641,13 @@
+     return x_async_begin( async, work, (const void *)x_game_save_XGameSaveDeleteContainerAsync, "XGameSaveDeleteContainerAsync", delete_container_async );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveDeleteContainerResult( IXGameSaveImpl3 *iface, XAsyncBlock *async )
++static HRESULT WINAPI x_game_save_XGameSaveDeleteContainerResult( IXGameSaveImpl4 *iface, XAsyncBlock *async )
+ {
+     TRACE( "iface %p, async %p.\n", iface, async );
+     return x_async_get_result( async, (const void *)x_game_save_XGameSaveDeleteContainerAsync, 0, NULL, NULL );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveGetContainerInfo( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider, const char *containerName, void *context, XGameSaveContainerInfoCallback *callback )
++static HRESULT WINAPI x_game_save_XGameSaveGetContainerInfo( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider, const char *containerName, void *context, XGameSaveContainerInfoCallback *callback )
+ {
+     WCHAR sub[256], path[MAX_PATH];
+     XGameSaveContainerInfo info;
+@@ -671,7 +672,7 @@
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveEnumerateContainerInfoByName( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider, const char *containerNamePrefix, void *context, XGameSaveContainerInfoCallback *callback )
++static HRESULT WINAPI x_game_save_XGameSaveEnumerateContainerInfoByName( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider, const char *containerNamePrefix, void *context, XGameSaveContainerInfoCallback *callback )
+ {
+     WCHAR pattern[MAX_PATH], path[MAX_PATH];
+     WIN32_FIND_DATAW fd;
+@@ -709,12 +710,12 @@
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveEnumerateContainerInfo( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider, void *context, XGameSaveContainerInfoCallback *callback )
++static HRESULT WINAPI x_game_save_XGameSaveEnumerateContainerInfo( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider, void *context, XGameSaveContainerInfoCallback *callback )
+ {
+     return x_game_save_XGameSaveEnumerateContainerInfoByName( iface, provider, NULL, context, callback );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveCreateContainer( IXGameSaveImpl3 *iface, XGameSaveProviderHandle provider, const char *containerName, XGameSaveContainerHandle *containerContext )
++static HRESULT WINAPI x_game_save_XGameSaveCreateContainer( IXGameSaveImpl4 *iface, XGameSaveProviderHandle provider, const char *containerName, XGameSaveContainerHandle *containerContext )
+ {
+     struct XGameSaveContainer *c;
+     WCHAR sub[256];
+@@ -725,20 +726,20 @@
+     lstrcpynA( c->name, containerName, sizeof(c->name) );
+     sanitize_component( containerName, sub, ARRAY_SIZE(sub) );
+     swprintf( c->dir, ARRAY_SIZE(c->dir), L"%ls\\%ls", provider->root_dir, sub );
+-    create_dir_recursive( c->dir );
++    /* A container exists from its first update on: games open one for every slot they may use. */
+     if (provider->sync_request) c->sync_request = strdup( provider->sync_request );
+     *containerContext = c;
+     return S_OK;
+ }
+ 
+-static void WINAPI x_game_save_XGameSaveCloseContainer( IXGameSaveImpl3 *iface, XGameSaveContainerHandle context )
++static void WINAPI x_game_save_XGameSaveCloseContainer( IXGameSaveImpl4 *iface, XGameSaveContainerHandle context )
+ {
+     TRACE( "iface %p, context %p.\n", iface, context );
+     if (context) free( context->sync_request );
+     free( context );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveEnumerateBlobInfoByName( IXGameSaveImpl3 *iface, XGameSaveContainerHandle container, const char *blobNamePrefix, void *context, XGameSaveBlobInfoCallback *callback )
++static HRESULT WINAPI x_game_save_XGameSaveEnumerateBlobInfoByName( IXGameSaveImpl4 *iface, XGameSaveContainerHandle container, const char *blobNamePrefix, void *context, XGameSaveBlobInfoCallback *callback )
+ {
+     WCHAR pattern[MAX_PATH];
+     WIN32_FIND_DATAW fd;
+@@ -771,7 +772,7 @@
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveEnumerateBlobInfo( IXGameSaveImpl3 *iface, XGameSaveContainerHandle container, void *context, XGameSaveBlobInfoCallback *callback )
++static HRESULT WINAPI x_game_save_XGameSaveEnumerateBlobInfo( IXGameSaveImpl4 *iface, XGameSaveContainerHandle container, void *context, XGameSaveBlobInfoCallback *callback )
+ {
+     return x_game_save_XGameSaveEnumerateBlobInfoByName( iface, container, NULL, context, callback );
+ }
+@@ -928,7 +929,7 @@
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveReadBlobData( IXGameSaveImpl3 *iface, XGameSaveContainerHandle container, const char **blobNames, UINT32 *countOfBlobs, SIZE_T blobsSize, XGameSaveBlob *blobData )
++static HRESULT WINAPI x_game_save_XGameSaveReadBlobData( IXGameSaveImpl4 *iface, XGameSaveContainerHandle container, const char **blobNames, UINT32 *countOfBlobs, SIZE_T blobsSize, XGameSaveBlob *blobData )
+ {
+     struct loaded_blob_list list;
+     UINT32 req_count;
+@@ -984,7 +985,7 @@
+     }
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveReadBlobDataAsync( IXGameSaveImpl3 *iface, XGameSaveContainerHandle container, const char **blobNames, UINT32 countOfBlobs, XAsyncBlock *async )
++static HRESULT WINAPI x_game_save_XGameSaveReadBlobDataAsync( IXGameSaveImpl4 *iface, XGameSaveContainerHandle container, const char **blobNames, UINT32 countOfBlobs, XAsyncBlock *async )
+ {
+     struct read_blobs_work *work;
+     UINT32 i;
+@@ -1004,7 +1005,7 @@
+     return x_async_begin( async, work, (const void *)x_game_save_XGameSaveReadBlobDataAsync, "XGameSaveReadBlobDataAsync", read_blobs_async );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveReadBlobDataResult( IXGameSaveImpl3 *iface, XAsyncBlock *async, SIZE_T blobsSize, XGameSaveBlob *blobData, UINT32 *countOfBlobs )
++static HRESULT WINAPI x_game_save_XGameSaveReadBlobDataResult( IXGameSaveImpl4 *iface, XAsyncBlock *async, SIZE_T blobsSize, XGameSaveBlob *blobData, UINT32 *countOfBlobs )
+ {
+     SIZE_T needed = 0;
+     HRESULT hr;
+@@ -1031,7 +1032,7 @@
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveCreateUpdate( IXGameSaveImpl3 *iface, XGameSaveContainerHandle container, const char *containerDisplayName, XGameSaveUpdateHandle *updateContext )
++static HRESULT WINAPI x_game_save_XGameSaveCreateUpdate( IXGameSaveImpl4 *iface, XGameSaveContainerHandle container, const char *containerDisplayName, XGameSaveUpdateHandle *updateContext )
+ {
+     struct XGameSaveUpdate *u;
+ 
+@@ -1045,7 +1046,7 @@
+     return S_OK;
+ }
+ 
+-static void WINAPI x_game_save_XGameSaveCloseUpdate( IXGameSaveImpl3 *iface, XGameSaveUpdateHandle context )
++static void WINAPI x_game_save_XGameSaveCloseUpdate( IXGameSaveImpl4 *iface, XGameSaveUpdateHandle context )
+ {
+     struct save_op *op, *next;
+ 
+@@ -1088,13 +1089,13 @@
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveSubmitBlobWrite( IXGameSaveImpl3 *iface, XGameSaveUpdateHandle updateContext, const char *blobName, UINT8 *data, SIZE_T byteCount )
++static HRESULT WINAPI x_game_save_XGameSaveSubmitBlobWrite( IXGameSaveImpl4 *iface, XGameSaveUpdateHandle updateContext, const char *blobName, UINT8 *data, SIZE_T byteCount )
+ {
+     TRACE( "iface %p, updateContext %p, blobName %s, data %p, byteCount %Iu.\n", iface, updateContext, debugstr_a( blobName ), data, byteCount );
+     return enqueue_save_op( updateContext, blobName, FALSE, data, byteCount );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveSubmitBlobDelete( IXGameSaveImpl3 *iface, XGameSaveUpdateHandle updateContext, const char *blobName )
++static HRESULT WINAPI x_game_save_XGameSaveSubmitBlobDelete( IXGameSaveImpl4 *iface, XGameSaveUpdateHandle updateContext, const char *blobName )
+ {
+     TRACE( "iface %p, updateContext %p, blobName %s.\n", iface, updateContext, debugstr_a( blobName ) );
+     return enqueue_save_op( updateContext, blobName, TRUE, NULL, 0 );
+@@ -1151,7 +1152,7 @@
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveSubmitUpdate( IXGameSaveImpl3 *iface, XGameSaveUpdateHandle updateContext )
++static HRESULT WINAPI x_game_save_XGameSaveSubmitUpdate( IXGameSaveImpl4 *iface, XGameSaveUpdateHandle updateContext )
+ {
+     TRACE( "iface %p, updateContext %p.\n", iface, updateContext );
+     return apply_save_update( updateContext );
+@@ -1175,14 +1176,14 @@
+     }
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveSubmitUpdateAsync( IXGameSaveImpl3 *iface, XGameSaveUpdateHandle updateContext, XAsyncBlock *async )
++static HRESULT WINAPI x_game_save_XGameSaveSubmitUpdateAsync( IXGameSaveImpl4 *iface, XGameSaveUpdateHandle updateContext, XAsyncBlock *async )
+ {
+     TRACE( "iface %p, updateContext %p, async %p.\n", iface, updateContext, async );
+     if (!updateContext || !async) return E_INVALIDARG;
+     return x_async_begin( async, updateContext, (const void *)x_game_save_XGameSaveSubmitUpdateAsync, "XGameSaveSubmitUpdateAsync", submit_update_async );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveSubmitUpdateResult( IXGameSaveImpl3 *iface, XAsyncBlock *async )
++static HRESULT WINAPI x_game_save_XGameSaveSubmitUpdateResult( IXGameSaveImpl4 *iface, XAsyncBlock *async )
+ {
+     TRACE( "iface %p, async %p.\n", iface, async );
+     return x_async_get_result( async, (const void *)x_game_save_XGameSaveSubmitUpdateAsync, 0, NULL, NULL );
+@@ -1219,7 +1220,7 @@
+     }
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveFilesGetFolderWithUiAsync( IXGameSaveImpl3 *iface, XUserHandle requestingUser, const char *configurationId, XAsyncBlock *async )
++static HRESULT WINAPI x_game_save_XGameSaveFilesGetFolderWithUiAsync( IXGameSaveImpl4 *iface, XUserHandle requestingUser, const char *configurationId, XAsyncBlock *async )
+ {
+     struct save_folder_work *work;
+     WCHAR root[MAX_PATH];
+@@ -1232,14 +1233,14 @@
+     return x_async_begin( async, work, (const void *)x_game_save_XGameSaveFilesGetFolderWithUiAsync, "XGameSaveFilesGetFolderWithUiAsync", save_folder_async );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveFilesGetFolderWithUiResult( IXGameSaveImpl3 *iface, XAsyncBlock *async, SIZE_T folderSize, char *folderResult )
++static HRESULT WINAPI x_game_save_XGameSaveFilesGetFolderWithUiResult( IXGameSaveImpl4 *iface, XAsyncBlock *async, SIZE_T folderSize, char *folderResult )
+ {
+     TRACE( "iface %p, async %p, folderSize %Iu, folderResult %p.\n", iface, async, folderSize, folderResult );
+     if (!folderResult || !folderSize) return E_INVALIDARG;
+     return x_async_get_result( async, (const void *)x_game_save_XGameSaveFilesGetFolderWithUiAsync, folderSize, folderResult, NULL );
+ }
+ 
+-static HRESULT WINAPI x_game_save_XGameSaveFilesGetRemainingQuota( IXGameSaveImpl3 *iface, XUserHandle userContext, const char *configurationId, INT64 *remainingQuota )
++static HRESULT WINAPI x_game_save_XGameSaveFilesGetRemainingQuota( IXGameSaveImpl4 *iface, XUserHandle userContext, const char *configurationId, INT64 *remainingQuota )
+ {
+     TRACE( "iface %p, userContext %p, configurationId %s, remainingQuota %p.\n", iface, userContext, debugstr_a( configurationId ), remainingQuota );
+     if (!remainingQuota) return E_INVALIDARG;
+@@ -1247,7 +1248,109 @@
+     return S_OK;
+ }
+ 
+-static const struct IXGameSaveImpl3Vtbl x_game_save_vtbl =
++/* Saves kept by PlayFab: only games that set up a PlayFab title ask for them. */
++static HRESULT WINAPI x_game_save_PFXGameSaveInitializeConfig( IXGameSaveImpl4 *iface, const void *request, void **config )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static void WINAPI x_game_save_PFXGameSaveFreeConfig( IXGameSaveImpl4 *iface, void *config )
++{
++    FIXME( "iface %p stub!\n", iface );
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveFilesGetFolderWithUiAsync( IXGameSaveImpl4 *iface, void *config, XAsyncBlock *async )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveFilesGetFolderWithUiResult( IXGameSaveImpl4 *iface, XAsyncBlock *async, SIZE_T folderSize, char *folderResult )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveFilesGetRemainingQuota( IXGameSaveImpl4 *iface, void *config, INT64 *remainingQuota )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveSetUiCallbacks( IXGameSaveImpl4 *iface, const void *callbacks )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveProgressUiGetProgress( IXGameSaveImpl4 *iface, XUserHandle user, UINT32 *syncState, UINT64 *current, UINT64 *total )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveSetProgressUiResponse( IXGameSaveImpl4 *iface, XUserHandle user, UINT32 response )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveSetSyncFailedUiResponse( IXGameSaveImpl4 *iface, XUserHandle user, UINT32 response )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveSetActiveDeviceContentionUiResponse( IXGameSaveImpl4 *iface, XUserHandle user, UINT32 response )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveSetConflictUiResponse( IXGameSaveImpl4 *iface, XUserHandle user, UINT32 response )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveSetOutOfStorageUiResponse( IXGameSaveImpl4 *iface, XUserHandle user, UINT32 response )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveFilesUploadWithUiAsync( IXGameSaveImpl4 *iface, void *config, UINT32 options, XAsyncBlock *async )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveFilesUploadWithUiResult( IXGameSaveImpl4 *iface, XAsyncBlock *async )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveFilesSetSaveDescriptionAsync( IXGameSaveImpl4 *iface, void *config, const char *description, XAsyncBlock *async )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveFilesSetSaveDescriptionResult( IXGameSaveImpl4 *iface, XAsyncBlock *async )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI x_game_save_PFXGameSaveSetActiveDeviceChangedCallback( IXGameSaveImpl4 *iface, void *callback, void *context )
++{
++    FIXME( "iface %p stub!\n", iface );
++    return E_NOTIMPL;
++}
++
++static const struct IXGameSaveImpl4Vtbl x_game_save_vtbl =
+ {
+     x_game_save_QueryInterface,
+     x_game_save_AddRef,
+@@ -1284,6 +1387,24 @@
+     x_game_save_XGameSaveFilesGetFolderWithUiAsync,
+     x_game_save_XGameSaveFilesGetFolderWithUiResult,
+     x_game_save_XGameSaveFilesGetRemainingQuota,
++    /* IXGameSaveImpl4 methods */
++    x_game_save_PFXGameSaveInitializeConfig,
++    x_game_save_PFXGameSaveFreeConfig,
++    x_game_save_PFXGameSaveFilesGetFolderWithUiAsync,
++    x_game_save_PFXGameSaveFilesGetFolderWithUiResult,
++    x_game_save_PFXGameSaveFilesGetRemainingQuota,
++    x_game_save_PFXGameSaveSetUiCallbacks,
++    x_game_save_PFXGameSaveProgressUiGetProgress,
++    x_game_save_PFXGameSaveSetProgressUiResponse,
++    x_game_save_PFXGameSaveSetSyncFailedUiResponse,
++    x_game_save_PFXGameSaveSetActiveDeviceContentionUiResponse,
++    x_game_save_PFXGameSaveSetConflictUiResponse,
++    x_game_save_PFXGameSaveSetOutOfStorageUiResponse,
++    x_game_save_PFXGameSaveFilesUploadWithUiAsync,
++    x_game_save_PFXGameSaveFilesUploadWithUiResult,
++    x_game_save_PFXGameSaveFilesSetSaveDescriptionAsync,
++    x_game_save_PFXGameSaveFilesSetSaveDescriptionResult,
++    x_game_save_PFXGameSaveSetActiveDeviceChangedCallback,
+ };
+ 
+ static struct x_game_save x_game_save =
+@@ -1292,4 +1413,4 @@
+     0,
+ };
+ 
+-IXGameSaveImpl *x_game_save_impl = (IXGameSaveImpl *)&x_game_save.IXGameSaveImpl3_iface;
++IXGameSaveImpl *x_game_save_impl = (IXGameSaveImpl *)&x_game_save.IXGameSaveImpl4_iface;
+diff -urN a/dlls/xgameruntime/xgamesave.idl b/dlls/xgameruntime/xgamesave.idl
+--- a/dlls/xgameruntime/xgamesave.idl
++++ b/dlls/xgameruntime/xgamesave.idl
+@@ -118,12 +118,39 @@
+ {
+ }
+ 
++/* The order of the PlayFab methods is the one of the xgameruntime sources of amr0th (LGPL-2.1-or-later). */
++[
++    local,
++    object,
++    uuid(ab4ae4fb-6508-4950-a032-45fd4bf8c43b)
++]
++interface IXGameSaveImpl4 : IXGameSaveImpl3
++{
++    HRESULT PFXGameSaveInitializeConfig( [in] const void *request, [in] void **config );
++    void PFXGameSaveFreeConfig( [in] void *config );
++    HRESULT PFXGameSaveFilesGetFolderWithUiAsync( [in] void *config, [in] XAsyncBlock *async );
++    HRESULT PFXGameSaveFilesGetFolderWithUiResult( [in] XAsyncBlock *async, [in] SIZE_T folderSize, [in] char *folderResult );
++    HRESULT PFXGameSaveFilesGetRemainingQuota( [in] void *config, [in] INT64 *remainingQuota );
++    HRESULT PFXGameSaveSetUiCallbacks( [in] const void *callbacks );
++    HRESULT PFXGameSaveProgressUiGetProgress( [in] XUserHandle user, [in] UINT32 *syncState, [in] UINT64 *current, [in] UINT64 *total );
++    HRESULT PFXGameSaveSetProgressUiResponse( [in] XUserHandle user, [in] UINT32 response );
++    HRESULT PFXGameSaveSetSyncFailedUiResponse( [in] XUserHandle user, [in] UINT32 response );
++    HRESULT PFXGameSaveSetActiveDeviceContentionUiResponse( [in] XUserHandle user, [in] UINT32 response );
++    HRESULT PFXGameSaveSetConflictUiResponse( [in] XUserHandle user, [in] UINT32 response );
++    HRESULT PFXGameSaveSetOutOfStorageUiResponse( [in] XUserHandle user, [in] UINT32 response );
++    HRESULT PFXGameSaveFilesUploadWithUiAsync( [in] void *config, [in] UINT32 options, [in] XAsyncBlock *async );
++    HRESULT PFXGameSaveFilesUploadWithUiResult( [in] XAsyncBlock *async );
++    HRESULT PFXGameSaveFilesSetSaveDescriptionAsync( [in] void *config, [in] const char *description, [in] XAsyncBlock *async );
++    HRESULT PFXGameSaveFilesSetSaveDescriptionResult( [in] XAsyncBlock *async );
++    HRESULT PFXGameSaveSetActiveDeviceChangedCallback( [in] void *callback, [in] void *context );
++}
++
+ [
+     uuid(704c3f58-e629-4cc2-b197-30511b996fe2)
+ ]
+ coclass XGameSaveImpl
+ {
+-    [default] interface IXGameSaveImpl3;
++    [default] interface IXGameSaveImpl4;
+ }
+ 
+ cpp_quote("#endif")

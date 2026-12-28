@@ -1,0 +1,65 @@
+#version 450
+// What a network drew, brought to the size of the picture and mixed with the plain enlargement of the source.
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+layout (binding = 0) readonly buffer net_blob { sfp net[]; };
+layout (binding = 1) readonly buffer src_blob { uint src[]; };
+layout (binding = 2) writeonly buffer dst_blob { uint dst[]; };
+layout (push_constant) uniform parameter {
+    int nw; int nh; int cstep;      // the drawn tile
+    int sw; int sh;                 // the whole source
+    int dw; int dh;                 // the whole picture
+    int x0; int y0; int w; int h;   // the part of the picture this tile fills
+    float ox; float oy;             // where the tile begins, in pixels of the network's scale
+    float strength;
+    float scale;                    // pixels of the network for a pixel of the source
+} p;
+
+vec3 netAt(ivec2 q)
+{
+    q = clamp(q, ivec2(0), ivec2(p.nw - 1, p.nh - 1));
+    int i = q.y * p.nw + q.x;
+    return vec3(float(buffer_ld1(net, i)), float(buffer_ld1(net, p.cstep + i)), float(buffer_ld1(net, 2 * p.cstep + i)));
+}
+vec3 netSmooth(vec2 c)
+{
+    c -= 0.5;
+    ivec2 i = ivec2(floor(c));
+    vec2 f = c - vec2(i);
+    return mix(mix(netAt(i), netAt(i + ivec2(1, 0)), f.x), mix(netAt(i + ivec2(0, 1)), netAt(i + ivec2(1, 1)), f.x), f.y);
+}
+vec4 srcAt(ivec2 q)
+{
+    q = clamp(q, ivec2(0), ivec2(p.sw - 1, p.sh - 1));
+    return unpackUnorm4x8(src[q.y * p.sw + q.x]);
+}
+vec4 cubic(float x) { return vec4(((-0.5 * x + 1.0) * x - 0.5) * x, (1.5 * x - 2.5) * x * x + 1.0, ((-1.5 * x + 2.0) * x + 0.5) * x, (0.5 * x - 0.5) * x * x); }
+vec4 srcCubic(vec2 c)
+{
+    c -= 0.5;
+    ivec2 i = ivec2(floor(c));
+    vec4 wx = cubic(c.x - float(i.x)), wy = cubic(c.y - float(i.y));
+    vec4 r = vec4(0);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) r += srcAt(i + ivec2(x - 1, y - 1)) * wx[x] * wy[y];
+    return clamp(r, 0.0, 1.0);
+}
+void main()
+{
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (g.x >= p.w || g.y >= p.h) return;
+    ivec2 d = g + ivec2(p.x0, p.y0);
+    vec2 perPixel = vec2(p.sw, p.sh) / vec2(p.dw, p.dh); // of the source
+    vec4 base = srcCubic((vec2(d) + 0.5) * perPixel);
+    vec2 stride = perPixel * p.scale;
+    ivec2 n = clamp(ivec2(ceil(stride - 0.01)), ivec2(1), ivec2(8));
+    vec3 c = vec3(0);
+    for (int y = 0; y < n.y; ++y)
+        for (int x = 0; x < n.x; ++x) c += netSmooth((vec2(d) + (vec2(x, y) + 0.5) / vec2(n)) * stride - vec2(p.ox, p.oy));
+    c = clamp(c / float(n.x * n.y), 0.0, 1.0);
+    dst[d.y * p.dw + d.x] = packUnorm4x8(vec4(mix(base.rgb, c, p.strength), base.a));
+}

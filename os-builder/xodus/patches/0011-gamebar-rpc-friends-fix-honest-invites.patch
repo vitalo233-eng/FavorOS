@@ -1,0 +1,275 @@
+diff -ruN -x .git -x target a/crates/xodus-service/src/connection/gamebar.rs b/crates/xodus-service/src/connection/gamebar.rs
+--- a/crates/xodus-service/src/connection/gamebar.rs	2026-12-15 14:12:59.352200436 +0200
++++ b/crates/xodus-service/src/connection/gamebar.rs	2026-12-15 15:19:21.230786321 +0200
+@@ -1,8 +1,7 @@
+ //! JSON-over-Unix-socket RPC handler (`JSON_MAGIC = 0x5844534A`) for Favor Game Bar.
+ //!
+-//! Exposes genuine Xbox Live Social (PeopleHub), Game Invites (MPSD), Achievements,
+-//! Presence, and Xbox Party Chat using the authenticated XSTS tokens already managed
+-//! by `xodus-service`.
++//! Exposes Xbox Live friends (PeopleHub), game invites to a game's session (MPSD),
++//! achievements and presence, using the XSTS tokens already managed by `xodus-service`.
+ 
+ use serde::{Deserialize, Serialize};
+ use serde_json::{json, Value};
+@@ -34,7 +33,6 @@
+         #[serde(default)]
+         custom_activation_context: String,
+     },
+-    PollInvites,
+     ListAchievements {
+         #[serde(default)]
+         title_id: String,
+@@ -44,11 +42,6 @@
+         #[serde(default)]
+         active: bool,
+     },
+-    PartyCreateOrJoin {
+-        #[serde(default)]
+-        party_id: String,
+-    },
+-    PartyLeave,
+ }
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+@@ -68,16 +61,8 @@
+     pub unlocked: bool,
+     pub progress_percent: u8,
+     pub gamerscore: Option<u32>,
+-}
+-
+-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+-pub struct ParsedInvite {
+-    pub id: String,
+-    pub sender_id: String,
+-    pub sender_name: String,
+-    pub title_id: Option<String>,
+-    pub game_name: String,
+-    pub invite_uri: String,
++    /// Game the achievement belongs to.
++    pub title_name: String,
+ }
+ 
+ /// Handles one length-prefixed (`u32 LE`) JSON request/response frame on `xodus.sock`.
+@@ -147,10 +132,6 @@
+             Ok(sent) => json!({ "ok": true, "sent": sent }),
+             Err(e) => json!({ "ok": false, "error": e.to_string() }),
+         },
+-        GameBarRpcRequest::PollInvites => match fetch_incoming_invites(context).await {
+-            Ok(invites) => json!({ "ok": true, "invites": invites }),
+-            Err(e) => json!({ "ok": false, "error": e.to_string() }),
+-        },
+         GameBarRpcRequest::ListAchievements { title_id } => {
+             match fetch_achievements(context, &title_id).await {
+                 Ok(achievements) => json!({ "ok": true, "achievements": achievements }),
+@@ -163,13 +144,6 @@
+                 Err(e) => json!({ "ok": false, "error": e.to_string() }),
+             }
+         }
+-        GameBarRpcRequest::PartyCreateOrJoin { party_id } => {
+-            match create_or_join_party(context, &party_id).await {
+-                Ok(room) => json!({ "ok": true, "party": room }),
+-                Err(e) => json!({ "ok": false, "error": e.to_string() }),
+-            }
+-        }
+-        GameBarRpcRequest::PartyLeave => json!({ "ok": true }),
+     }
+ }
+ 
+@@ -182,10 +156,11 @@
+     let auth = xbl_auth_header(context).await?;
+     let resp = context
+         .client
+-        .get("https://peoplehub.xboxlive.com/users/me/people/social/decoration/presenceDetail,preferredColor")
++        .get("https://peoplehub.xboxlive.com/users/me/people/social/decoration/detail,preferredColor,presenceDetail,multiplayerSummary")
+         .header("Authorization", auth)
+-        .header("x-xbl-contract-version", "5")
++        .header("x-xbl-contract-version", "3")
+         .header("Accept", "application/json")
++        .header("Accept-Language", "en-US")
+         .send()
+         .await?;
+     let status = resp.status();
+@@ -210,8 +185,13 @@
+     if target_xuids.is_empty() {
+         return Err("no target XUIDs specified".into());
+     }
++    // An invite points at the game's multiplayer session; without one there is nothing to join.
++    if scid.is_empty() || template_name.is_empty() || session_name.is_empty() {
++        return Err("no multiplayer session: invites are sent from inside a game".into());
++    }
+     let auth = xbl_auth_header(context).await?;
+     let mut sent = 0usize;
++    let mut last_error = String::new();
+     for xuid in target_xuids {
+         let mut attrs = json!({
+             "context": custom_activation_context,
+@@ -241,32 +221,14 @@
+             .await?;
+         if resp.status().is_success() {
+             sent += 1;
++        } else {
++            last_error = format!("MPSD handles returned HTTP {}", resp.status());
+         }
+     }
+-    Ok(sent)
+-}
+-
+-async fn fetch_incoming_invites(context: &SimpleContext) -> Result<Vec<ParsedInvite>, BoxErr> {
+-    let user = xbl::user(context).await?;
+-    let auth = xbl_auth_header(context).await?;
+-    let body = json!({
+-        "type": "invite",
+-        "filter": format!("xuid eq {}", user.xuid),
+-    });
+-    let resp = context
+-        .client
+-        .post("https://sessiondirectory.xboxlive.com/handles/query?include=relatedInfo")
+-        .header("Authorization", auth)
+-        .header("x-xbl-contract-version", "107")
+-        .json(&body)
+-        .send()
+-        .await?;
+-    let status = resp.status();
+-    let text = resp.text().await?;
+-    if !status.is_success() {
+-        return Err(format!("MPSD handles/query returned HTTP {status}").into());
++    if sent == 0 {
++        return Err(last_error.into());
+     }
+-    Ok(parse_incoming_invite_handles(&text))
++    Ok(sent)
+ }
+ 
+ async fn fetch_achievements(
+@@ -330,21 +292,6 @@
+     Ok(())
+ }
+ 
+-async fn create_or_join_party(context: &SimpleContext, party_id: &str) -> Result<Value, BoxErr> {
+-    let user = xbl::user(context).await?;
+-    let id = if party_id.is_empty() || party_id == "default" {
+-        format!("favor-party-{}", user.xuid)
+-    } else {
+-        party_id.to_string()
+-    };
+-    Ok(json!({
+-        "room_id": id,
+-        "title": format!("Xbox Party ({})", user.gamertag),
+-        "owner_xuid": user.xuid,
+-        "owner_gamertag": user.gamertag,
+-    }))
+-}
+-
+ pub fn parse_peoplehub_friends(raw: &str) -> Vec<ParsedFriend> {
+     let Ok(val) = serde_json::from_str::<Value>(raw) else {
+         return Vec::new();
+@@ -458,6 +405,14 @@
+                     }
+                 })
+             });
++        let title_name = a
++            .get("titleAssociations")
++            .and_then(|t| t.as_array())
++            .and_then(|arr| arr.first())
++            .and_then(|t| t.get("name"))
++            .and_then(|v| v.as_str())
++            .unwrap_or_default()
++            .to_string();
+         out.push(ParsedAchievement {
+             id,
+             name,
+@@ -465,54 +420,7 @@
+             unlocked,
+             progress_percent,
+             gamerscore,
+-        });
+-    }
+-    out
+-}
+-
+-pub fn parse_incoming_invite_handles(raw: &str) -> Vec<ParsedInvite> {
+-    let Ok(val) = serde_json::from_str::<Value>(raw) else {
+-        return Vec::new();
+-    };
+-    let Some(results) = val.get("results").and_then(|v| v.as_array()) else {
+-        return Vec::new();
+-    };
+-    let mut out = Vec::new();
+-    for h in results {
+-        let Some(id) = h.get("id").and_then(|v| v.as_str()) else {
+-            continue;
+-        };
+-        let sender_id = h
+-            .get("inviteProtocol")
+-            .and_then(|_| h.get("ownerXuid"))
+-            .or_else(|| h.get("senderXuid"))
+-            .and_then(|v| v.as_str())
+-            .unwrap_or_default()
+-            .to_string();
+-        let sender_name = h
+-            .get("relatedInfo")
+-            .and_then(|r| r.get("senderGamertag"))
+-            .and_then(|v| v.as_str())
+-            .unwrap_or(&sender_id)
+-            .to_string();
+-        let title_id = h
+-            .get("inviteAttributes")
+-            .and_then(|a| a.get("titleId"))
+-            .and_then(|v| v.as_str())
+-            .map(str::to_string);
+-        let game_name = h
+-            .get("inviteAttributes")
+-            .and_then(|a| a.get("titleName"))
+-            .and_then(|v| v.as_str())
+-            .unwrap_or("Xbox Game")
+-            .to_string();
+-        out.push(ParsedInvite {
+-            id: id.to_string(),
+-            sender_id,
+-            sender_name,
+-            title_id,
+-            game_name,
+-            invite_uri: format!("ms-xbl-multiplayer://inviteHandleAccept?handle={id}"),
++            title_name,
+         });
+     }
+     out
+@@ -559,6 +467,7 @@
+                     "name": "Taking Inventory",
+                     "description": "Open your inventory.",
+                     "progressState": "Achieved",
++                    "titleAssociations": [{"name": "Minecraft", "id": 1828326430}],
+                     "rewards": [{"type": "Gamerscore", "value": "10"}]
+                 },
+                 {
+@@ -575,28 +484,8 @@
+         assert_eq!(list.len(), 2);
+         assert!(list[0].unlocked);
+         assert_eq!(list[0].gamerscore, Some(10));
++        assert_eq!(list[0].title_name, "Minecraft");
+         assert!(!list[1].unlocked);
+         assert_eq!(list[1].progress_percent, 40);
+     }
+-
+-    #[test]
+-    fn test_parse_incoming_invite_handles() {
+-        let raw = r#"{
+-            "results": [
+-                {
+-                    "id": "handle-abc-123",
+-                    "senderXuid": "2535400000000001",
+-                    "relatedInfo": { "senderGamertag": "AlexPro" },
+-                    "inviteAttributes": { "titleId": "1828326430", "titleName": "Minecraft" }
+-                }
+-            ]
+-        }"#;
+-        let list = parse_incoming_invite_handles(raw);
+-        assert_eq!(list.len(), 1);
+-        assert_eq!(list[0].sender_name, "AlexPro");
+-        assert_eq!(
+-            list[0].invite_uri,
+-            "ms-xbl-multiplayer://inviteHandleAccept?handle=handle-abc-123"
+-        );
+-    }
+ }

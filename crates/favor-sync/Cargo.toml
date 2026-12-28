@@ -1,0 +1,23 @@
+[package]
+name = "favor-sync"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS settings and passwords carried between a person's own devices, encrypted"
+
+[lib]
+name = "favor_sync"
+path = "src/lib.rs"
+
+[dependencies]
+favor-config.workspace = true
+favor-vault = { path = "../favor-vault" }
+base64 = "0.22"
+libc.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+toml.workspace = true
+zeroize = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tempfile.workspace = true

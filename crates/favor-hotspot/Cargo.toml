@@ -1,0 +1,27 @@
+[package]
+name = "favor-hotspot"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Wi-Fi hotspot: a root service that shares the connection of this computer, and the way windows ask it"
+
+[lib]
+name = "favor_hotspot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-hotspot"
+path = "src/main.rs"
+
+[dependencies]
+favor-config.workspace = true
+favor-sys.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+toml.workspace = true
+libc.workspace = true
+qrcode = { version = "0.14", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true
+rqrr = { version = "0.11", default-features = false }

@@ -1,0 +1,613 @@
+From: FavorOS
+Subject: windows.ui, windows.security.authentication.web.core, windows.applicationmodel: let Cuphead sign in to Xbox Live
+
+- CoreDispatcher.AcceleratorKeyActivated only accepted handlers. Raise it for
+  every key and character message before KeyDown/KeyUp/CharacterReceived, as
+  Windows does; a handled event stops the CoreWindow event.
+- The Xbox Live SDK asks the https://xsts.auth.xboxlive.com account provider
+  for a token per service URL (properties Url, HttpMethod, RequestBody) and
+  reads XboxUserId, Gamertag, AgeGroup, Environment, Sandbox, Privileges and
+  Signature from the response. Answer such requests with the XSTS token and
+  signature xodus-service issues for the URL, instead of an MSA token without
+  those properties.
+- Add Windows.Foundation.Diagnostics.LoggingOptions and LoggingFields, used by
+  the SDK's logging when an XboxLiveContext is created.
+- Add Windows.Networking.PushNotifications.PushNotificationChannelManager. No
+  push notification service exists, so channel requests complete with
+  WPN_E_PLATFORM_UNAVAILABLE.
+
+diff -ruN a/dlls/combase/roapi.c b/dlls/combase/roapi.c
+--- a/dlls/combase/roapi.c	2026-12-14 23:32:10.099049652 +0200
++++ b/dlls/combase/roapi.c	2026-12-14 23:32:10.101049653 +0200
+@@ -303,6 +303,9 @@
+         !wcscmp(classid, L"Windows.Devices.Input.PenDevice") ||
+         !wcscmp(classid, L"Windows.Foundation.Diagnostics.LoggingChannelOptions") ||
+         !wcscmp(classid, L"Windows.Foundation.Diagnostics.LoggingChannel") ||
++        !wcscmp(classid, L"Windows.Foundation.Diagnostics.LoggingOptions") ||
++        !wcscmp(classid, L"Windows.Foundation.Diagnostics.LoggingFields") ||
++        !wcscmp(classid, L"Windows.Networking.PushNotifications.PushNotificationChannelManager") ||
+         !wcscmp(classid, L"Windows.Foundation.Diagnostics.FileLoggingSession"))
+         return wcsdup(L"windows.applicationmodel.dll");
+ 
+diff -ruN a/dlls/windows.applicationmodel/main.c b/dlls/windows.applicationmodel/main.c
+--- a/dlls/windows.applicationmodel/main.c	2026-12-14 23:32:10.110049659 +0200
++++ b/dlls/windows.applicationmodel/main.c	2026-12-14 23:32:10.112049660 +0200
+@@ -7586,6 +7586,296 @@
+ }
+ static HRESULT WINAPI lcff_QI(void *i, REFIID iid, void **out) { return lcf_QI(&lc_factory.af, iid, out); }
+ 
++/* ==================== Windows.Foundation.Diagnostics.LoggingOptions & LoggingFields ==================== */
++
++DEFINE_GUID( IID_ILoggingOptions_local,        0x90bc7850, 0x0192, 0x4f5d, 0xac, 0x26, 0x00, 0x6a, 0xda, 0xca, 0x12, 0xd8 );
++DEFINE_GUID( IID_ILoggingOptionsFactory_local, 0xd713c6cb, 0x98ab, 0x464b, 0x9f, 0x22, 0xa3, 0x26, 0x84, 0x78, 0x36, 0x8a );
++DEFINE_GUID( IID_ILoggingFields_local,         0xd7f6b7af, 0x762d, 0x4579, 0x83, 0xbd, 0x52, 0xc2, 0x3b, 0xc3, 0x33, 0xbc );
++
++typedef struct ilo_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Keywords)(void *, INT64 *);
++    HRESULT (WINAPI *put_Keywords)(void *, INT64);
++    HRESULT (WINAPI *get_Tags)(void *, INT32 *);
++    HRESULT (WINAPI *put_Tags)(void *, INT32);
++    HRESULT (WINAPI *get_Task)(void *, INT16 *);
++    HRESULT (WINAPI *put_Task)(void *, INT16);
++    HRESULT (WINAPI *get_Opcode)(void *, INT32 *);
++    HRESULT (WINAPI *put_Opcode)(void *, INT32);
++    HRESULT (WINAPI *get_ActivityId)(void *, GUID *);
++    HRESULT (WINAPI *put_ActivityId)(void *, GUID);
++    HRESULT (WINAPI *get_RelatedActivityId)(void *, GUID *);
++    HRESULT (WINAPI *put_RelatedActivityId)(void *, GUID);
++} ilo_vtbl;
++
++struct lo_obj { const ilo_vtbl *vtbl; LONG ref; INT64 keywords; INT32 tags; INT16 task; INT32 opcode; GUID activity, related; };
++static HRESULT WINAPI lo_QI(void *i, REFIID iid, void **out)
++{
++    struct lo_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_ILoggingOptions_local))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    FIXME("LoggingOptions: unhandled iid %s\n", debugstr_guid(iid));
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI lo_AddRef(void *i) { return InterlockedIncrement(&((struct lo_obj *)i)->ref); }
++static ULONG WINAPI lo_Release(void *i) { struct lo_obj *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) free(o); return r; }
++static HRESULT WINAPI lo_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Diagnostics.LoggingOptions", 45, n); }
++static HRESULT WINAPI lo_get_Keywords(void *i, INT64 *v) { *v = ((struct lo_obj *)i)->keywords; return S_OK; }
++static HRESULT WINAPI lo_put_Keywords(void *i, INT64 v) { ((struct lo_obj *)i)->keywords = v; return S_OK; }
++static HRESULT WINAPI lo_get_Tags(void *i, INT32 *v) { *v = ((struct lo_obj *)i)->tags; return S_OK; }
++static HRESULT WINAPI lo_put_Tags(void *i, INT32 v) { ((struct lo_obj *)i)->tags = v; return S_OK; }
++static HRESULT WINAPI lo_get_Task(void *i, INT16 *v) { *v = ((struct lo_obj *)i)->task; return S_OK; }
++static HRESULT WINAPI lo_put_Task(void *i, INT16 v) { ((struct lo_obj *)i)->task = v; return S_OK; }
++static HRESULT WINAPI lo_get_Opcode(void *i, INT32 *v) { *v = ((struct lo_obj *)i)->opcode; return S_OK; }
++static HRESULT WINAPI lo_put_Opcode(void *i, INT32 v) { ((struct lo_obj *)i)->opcode = v; return S_OK; }
++static HRESULT WINAPI lo_get_ActivityId(void *i, GUID *v) { *v = ((struct lo_obj *)i)->activity; return S_OK; }
++static HRESULT WINAPI lo_put_ActivityId(void *i, GUID v) { ((struct lo_obj *)i)->activity = v; return S_OK; }
++static HRESULT WINAPI lo_get_RelatedActivityId(void *i, GUID *v) { *v = ((struct lo_obj *)i)->related; return S_OK; }
++static HRESULT WINAPI lo_put_RelatedActivityId(void *i, GUID v) { ((struct lo_obj *)i)->related = v; return S_OK; }
++static const ilo_vtbl lo_vtbl =
++{
++    lo_QI, lo_AddRef, lo_Release, trf_GetIids, lo_GetName, trf_GetTrust,
++    lo_get_Keywords, lo_put_Keywords, lo_get_Tags, lo_put_Tags, lo_get_Task, lo_put_Task,
++    lo_get_Opcode, lo_put_Opcode, lo_get_ActivityId, lo_put_ActivityId, lo_get_RelatedActivityId, lo_put_RelatedActivityId,
++};
++
++static HRESULT lo_create(INT64 keywords, IInspectable **out)
++{
++    struct lo_obj *o = calloc(1, sizeof(*o));
++    if (!o) return E_OUTOFMEMORY;
++    o->vtbl = &lo_vtbl; o->ref = 1; o->keywords = keywords;
++    *out = (IInspectable *)o;
++    return S_OK;
++}
++
++typedef struct ilof_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *CreateWithKeywords)(void *, INT64, IInspectable **);
++} ilof_vtbl;
++
++struct lo_factory_obj { IActivationFactory af; const ilof_vtbl *fac; };
++static HRESULT WINAPI lof_QI(IActivationFactory *i, REFIID iid, void **out);
++static HRESULT WINAPI loff_QI(void *i, REFIID iid, void **out);
++static HRESULT WINAPI lof_Act(IActivationFactory *i, IInspectable **o) { return lo_create(0, o); }
++static HRESULT WINAPI loff_Create(void *i, INT64 k, IInspectable **o) { return lo_create(k, o); }
++static const IActivationFactoryVtbl lof_af_vtbl = { lof_QI, (void *)trf_AddRef, (void *)trf_Release, (void *)trf_GetIids, (void *)lo_GetName, (void *)trf_GetTrust, lof_Act };
++static const ilof_vtbl lof_fac_vtbl = { loff_QI, trf_AddRef, trf_Release, trf_GetIids, lo_GetName, trf_GetTrust, loff_Create };
++static struct lo_factory_obj lo_factory = { { &lof_af_vtbl }, &lof_fac_vtbl };
++static HRESULT WINAPI lof_QI(IActivationFactory *i, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
++    { *out = &lo_factory.af; return S_OK; }
++    if (IsEqualGUID(iid, &IID_ILoggingOptionsFactory_local)) { *out = &lo_factory.fac; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static HRESULT WINAPI loff_QI(void *i, REFIID iid, void **out) { return lof_QI(&lo_factory.af, iid, out); }
++
++/* ILoggingFields only collects event payload fields for LoggingChannel.LogEvent, which
++ * writes nothing here, so every Clear/BeginStruct/EndStruct/Add* method accepts and drops
++ * its arguments. The x64 calling convention lets one no-op serve every signature. */
++#define LF_METHOD_COUNT 160
++struct lf_obj { const void **vtbl; LONG ref; };
++static HRESULT WINAPI lf_QI(void *i, REFIID iid, void **out)
++{
++    struct lf_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_ILoggingFields_local))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    FIXME("LoggingFields: unhandled iid %s\n", debugstr_guid(iid));
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI lf_AddRef(void *i) { return InterlockedIncrement(&((struct lf_obj *)i)->ref); }
++static ULONG WINAPI lf_Release(void *i) { struct lf_obj *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) free(o); return r; }
++static HRESULT WINAPI lf_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Diagnostics.LoggingFields", 44, n); }
++static HRESULT WINAPI lf_noop(void *i) { return S_OK; }
++static const void *lf_vtbl[6 + LF_METHOD_COUNT];
++
++static HRESULT WINAPI lff_QI(IActivationFactory *i, REFIID iid, void **out);
++static HRESULT WINAPI lff_Act(IActivationFactory *i, IInspectable **out)
++{
++    struct lf_obj *o;
++    unsigned int k;
++
++    if (!lf_vtbl[0])
++    {
++        for (k = 6; k < ARRAY_SIZE(lf_vtbl); k++) lf_vtbl[k] = lf_noop;
++        lf_vtbl[1] = lf_AddRef; lf_vtbl[2] = lf_Release; lf_vtbl[3] = trf_GetIids;
++        lf_vtbl[4] = lf_GetName; lf_vtbl[5] = trf_GetTrust;
++        InterlockedExchangePointer( (void **)&lf_vtbl[0], lf_QI );
++    }
++    if (!(o = calloc(1, sizeof(*o)))) return E_OUTOFMEMORY;
++    o->vtbl = lf_vtbl; o->ref = 1;
++    *out = (IInspectable *)o;
++    return S_OK;
++}
++static const IActivationFactoryVtbl lff_af_vtbl = { lff_QI, (void *)trf_AddRef, (void *)trf_Release, (void *)trf_GetIids, (void *)lf_GetName, (void *)trf_GetTrust, lff_Act };
++static struct { IActivationFactory af; } lf_factory = { { &lff_af_vtbl } };
++static HRESULT WINAPI lff_QI(IActivationFactory *i, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
++    { *out = &lf_factory.af; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++
++/* ==================== Windows.Networking.PushNotifications.PushNotificationChannelManager ==================== */
++
++/* FavorOS has no Windows Push Notification Services client: channel requests complete
++ * with WPN_E_PLATFORM_UNAVAILABLE, as on a Windows PC where the platform is unavailable. */
++#define WPN_E_PLATFORM_UNAVAILABLE_LOCAL ((HRESULT)0x803e0105)
++DEFINE_GUID( IID_IPushNotificationChannelManagerStatics_local, 0x8baf9b65, 0x77a1, 0x4588, 0xbd, 0x19, 0x86, 0x15, 0x29, 0xa9, 0xdc, 0xf0 );
++DEFINE_GUID( IID_IAsyncOperation_PushNotificationChannel_local, 0x70945a09, 0x331a, 0x5e40, 0xb8, 0x54, 0x66, 0xb7, 0xa3, 0x23, 0x3b, 0xab );
++
++typedef struct ipnop_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *put_Completed)(void *, IUnknown *);
++    HRESULT (WINAPI *get_Completed)(void *, IUnknown **);
++    HRESULT (WINAPI *GetResults)(void *, IInspectable **);
++} ipnop_vtbl;
++
++typedef struct ipninfo_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Id)(void *, UINT32 *);
++    HRESULT (WINAPI *get_Status)(void *, AsyncStatus *);
++    HRESULT (WINAPI *get_ErrorCode)(void *, HRESULT *);
++    HRESULT (WINAPI *Cancel)(void *);
++    HRESULT (WINAPI *Close)(void *);
++} ipninfo_vtbl;
++
++/* IAsyncOperationCompletedHandler<T>::Invoke( handler, operation, status ) */
++typedef struct ipnhandler_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *Invoke)(void *, void *, AsyncStatus);
++} ipnhandler_vtbl;
++
++struct pnop_obj { const ipnop_vtbl *vtbl; const ipninfo_vtbl *info; LONG ref; IUnknown *handler; };
++static inline struct pnop_obj *pnop_from_info(void *i) { return CONTAINING_RECORD(i, struct pnop_obj, info); }
++
++static HRESULT WINAPI pnop_QI(void *i, REFIID iid, void **out)
++{
++    struct pnop_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IAsyncOperation_PushNotificationChannel_local))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IAsyncInfo)) { InterlockedIncrement(&o->ref); *out = &o->info; return S_OK; }
++    FIXME("push channel operation: unhandled iid %s\n", debugstr_guid(iid));
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI pnop_AddRef(void *i) { return InterlockedIncrement(&((struct pnop_obj *)i)->ref); }
++static ULONG WINAPI pnop_Release(void *i)
++{
++    struct pnop_obj *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { if (o->handler) IUnknown_Release(o->handler); free(o); }
++    return r;
++}
++static HRESULT WINAPI pnop_GetName(void *i, HSTRING *n) { *n = NULL; return S_OK; }
++static HRESULT WINAPI pnop_put_Completed(void *i, IUnknown *handler)
++{
++    struct pnop_obj *o = i;
++    if (!handler) return E_POINTER;
++    if (o->handler) return E_ILLEGAL_DELEGATE_ASSIGNMENT;
++    o->handler = handler;
++    IUnknown_AddRef(handler);
++    ((const ipnhandler_vtbl *)*(void **)handler)->Invoke(handler, o, Error);
++    return S_OK;
++}
++static HRESULT WINAPI pnop_get_Completed(void *i, IUnknown **handler)
++{
++    struct pnop_obj *o = i;
++    if ((*handler = o->handler)) IUnknown_AddRef(o->handler);
++    return S_OK;
++}
++static HRESULT WINAPI pnop_GetResults(void *i, IInspectable **result) { *result = NULL; return WPN_E_PLATFORM_UNAVAILABLE_LOCAL; }
++static const ipnop_vtbl pnop_vtbl =
++{ pnop_QI, pnop_AddRef, pnop_Release, trf_GetIids, pnop_GetName, trf_GetTrust, pnop_put_Completed, pnop_get_Completed, pnop_GetResults };
++
++static HRESULT WINAPI pninfo_QI(void *i, REFIID iid, void **out) { return pnop_QI(pnop_from_info(i), iid, out); }
++static ULONG WINAPI pninfo_AddRef(void *i) { return pnop_AddRef(pnop_from_info(i)); }
++static ULONG WINAPI pninfo_Release(void *i) { return pnop_Release(pnop_from_info(i)); }
++static HRESULT WINAPI pninfo_get_Id(void *i, UINT32 *id) { *id = 1; return S_OK; }
++static HRESULT WINAPI pninfo_get_Status(void *i, AsyncStatus *st) { *st = Error; return S_OK; }
++static HRESULT WINAPI pninfo_get_ErrorCode(void *i, HRESULT *hr) { *hr = WPN_E_PLATFORM_UNAVAILABLE_LOCAL; return S_OK; }
++static HRESULT WINAPI pninfo_Cancel(void *i) { return S_OK; }
++static HRESULT WINAPI pninfo_Close(void *i) { return S_OK; }
++static const ipninfo_vtbl pninfo_vtbl =
++{ pninfo_QI, pninfo_AddRef, pninfo_Release, trf_GetIids, pnop_GetName, trf_GetTrust,
++  pninfo_get_Id, pninfo_get_Status, pninfo_get_ErrorCode, pninfo_Cancel, pninfo_Close };
++
++static HRESULT pnop_create(void **out)
++{
++    struct pnop_obj *o = calloc(1, sizeof(*o));
++    TRACE("push notification channel requested: platform unavailable\n");
++    if (!o) return E_OUTOFMEMORY;
++    o->vtbl = &pnop_vtbl; o->info = &pninfo_vtbl; o->ref = 1;
++    *out = o;
++    return S_OK;
++}
++
++typedef struct ipnms_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *CreateForApplicationAsync)(void *, void **);
++    HRESULT (WINAPI *CreateForApplicationAsyncWithId)(void *, HSTRING, void **);
++    HRESULT (WINAPI *CreateForSecondaryTileAsync)(void *, HSTRING, void **);
++} ipnms_vtbl;
++
++struct pnm_factory_obj { IActivationFactory af; const ipnms_vtbl *statics; };
++static HRESULT WINAPI pnmf_QI(IActivationFactory *i, REFIID iid, void **out);
++static HRESULT WINAPI pnms_QI(void *i, REFIID iid, void **out);
++static HRESULT WINAPI pnm_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Networking.PushNotifications.PushNotificationChannelManager", 67, n); }
++static HRESULT WINAPI pnmf_Act(IActivationFactory *i, IInspectable **o) { return E_NOTIMPL; }
++static HRESULT WINAPI pnms_ForApp(void *i, void **op) { return pnop_create(op); }
++static HRESULT WINAPI pnms_ForAppWithId(void *i, HSTRING id, void **op) { return pnop_create(op); }
++static HRESULT WINAPI pnms_ForTile(void *i, HSTRING id, void **op) { return pnop_create(op); }
++static const IActivationFactoryVtbl pnmf_af_vtbl = { pnmf_QI, (void *)trf_AddRef, (void *)trf_Release, (void *)trf_GetIids, (void *)pnm_GetName, (void *)trf_GetTrust, pnmf_Act };
++static const ipnms_vtbl pnms_vtbl = { pnms_QI, trf_AddRef, trf_Release, trf_GetIids, pnm_GetName, trf_GetTrust, pnms_ForApp, pnms_ForAppWithId, pnms_ForTile };
++static struct pnm_factory_obj pnm_factory = { { &pnmf_af_vtbl }, &pnms_vtbl };
++static HRESULT WINAPI pnmf_QI(IActivationFactory *i, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
++    { *out = &pnm_factory.af; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IPushNotificationChannelManagerStatics_local)) { *out = &pnm_factory.statics; return S_OK; }
++    FIXME("PushNotificationChannelManager: unhandled iid %s\n", debugstr_guid(iid));
++    *out = NULL; return E_NOINTERFACE;
++}
++static HRESULT WINAPI pnms_QI(void *i, REFIID iid, void **out) { return pnmf_QI(&pnm_factory.af, iid, out); }
++
+ /* ==================== Windows.Foundation.Diagnostics.FileLoggingSession ==================== */
+ 
+ DEFINE_GUID( IID_IFileLoggingSessionFactory_local, 0xeea08dce, 0x8447, 0x4daa, 0x91, 0x33, 0x12, 0xeb, 0x46, 0xf6, 0x97, 0xd4 );
+@@ -7737,6 +8027,12 @@
+         IActivationFactory_QueryInterface( &lco_factory.af, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Windows.Foundation.Diagnostics.LoggingChannel" ))
+         IActivationFactory_QueryInterface( &lc_factory.af, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Windows.Foundation.Diagnostics.LoggingOptions" ))
++        IActivationFactory_QueryInterface( &lo_factory.af, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Windows.Foundation.Diagnostics.LoggingFields" ))
++        IActivationFactory_QueryInterface( &lf_factory.af, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Windows.Networking.PushNotifications.PushNotificationChannelManager" ))
++        IActivationFactory_QueryInterface( &pnm_factory.af, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Windows.Foundation.Diagnostics.FileLoggingSession" ))
+         IActivationFactory_QueryInterface( &fls_factory.af, &IID_IActivationFactory, (void **)factory );
+ 
+diff -ruN a/dlls/windows.security.authentication.web.core/main.c b/dlls/windows.security.authentication.web.core/main.c
+--- a/dlls/windows.security.authentication.web.core/main.c	2026-12-14 23:32:10.121049665 +0200
++++ b/dlls/windows.security.authentication.web.core/main.c	2026-12-14 23:32:10.124049667 +0200
+@@ -2020,6 +2020,107 @@
+ static HRESULT WINAPI wams_GetName( IWebAuthenticationCoreManagerStatics *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Security.Authentication.Web.Core.WebAuthenticationCoreManager", 69, n ); }
+ static HRESULT WINAPI wams_GetTrust( IWebAuthenticationCoreManagerStatics *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
+ 
++static char *wam_req_prop( struct hstring_map *props, const WCHAR *name )
++{
++    HSTRING key, val = NULL;
++    char *ret = NULL;
++    int idx;
++
++    if (!props || FAILED(WindowsCreateString( name, wcslen( name ), &key ))) return NULL;
++    if ((idx = smap_find( props, key )) >= 0 && SUCCEEDED(WindowsDuplicateString( props->items[idx].val, &val )))
++    {
++        ret = wam_hstring_to_utf8( val );
++        WindowsDeleteString( val );
++    }
++    WindowsDeleteString( key );
++    return ret;
++}
++
++/* The Xbox Live account provider (used by the Xbox Live SDK in UWP games) answers a
++ * token request for a service URL with the XSTS token and request signature for that
++ * URL, plus the signed-in user's profile, as the Xbox identity provider does on Windows. */
++static HRESULT wam_acquire_xbl_token( IWebTokenRequest *req, IWebAccount *acc_in, IWebAccountProvider *prov,
++                                      WebTokenRequestStatus fallback_status,
++                                      IAsyncOperation_WebTokenRequestResult **op )
++{
++    struct hstring_map *props = req ? wtr_from( req )->props : NULL;
++    char *url = wam_req_prop( props, L"Url" ), *method = wam_req_prop( props, L"HttpMethod" );
++    char *body = wam_req_prop( props, L"RequestBody" ), *force = wam_req_prop( props, L"ForceRefresh" );
++    char *resp = NULL, *token = NULL, *signature = NULL, *user = NULL;
++    char *xuid = NULL, *gt = NULL, *age = NULL, *uhs = NULL, *esc_url, *req_xml;
++    struct web_token_resp *wresp;
++    HRESULT hr;
++    size_t len;
++
++    TRACE( "method %s url %s body %u force %s\n", debugstr_a(method), debugstr_a(url),
++           body ? (unsigned)strlen( body ) : 0, debugstr_a(force) );
++
++    if (FAILED( FavorXodusRequest( XODUS_MSG_XBL_USER_REQ, "", &user ) ) || !user ||
++        !(xuid = wam_xml_tag( user, "Xuid" )) || !*xuid)
++    {
++        TRACE( "xodus-service has no signed-in user -> status %d\n", fallback_status );
++        hr = make_token_result_op( fallback_status, op );
++        goto done;
++    }
++    gt = wam_xml_tag( user, "Gamertag" );
++    age = wam_xml_tag( user, "AgeGroup" );
++    uhs = wam_xml_tag( user, "UserHash" );
++
++    esc_url = wam_xml_escape( url && *url ? url : "https://xboxlive.com" );
++    len = strlen( esc_url ? esc_url : "" ) + (body ? strlen( body ) : 0) + 256;
++    if ((req_xml = malloc( len )))
++    {
++        snprintf( req_xml, len, "<XblTokenRequest><Method>%s</Method><Url>%s</Url><TitleId>0</TitleId>"
++                  "<ForceRefresh>%s</ForceRefresh><BodyB64>%s</BodyB64></XblTokenRequest>",
++                  method && *method ? method : "GET", esc_url ? esc_url : "",
++                  force && !_stricmp( force, "true" ) ? "true" : "false", body ? body : "" );
++        if (SUCCEEDED( FavorXodusRequest( XODUS_MSG_XBL_TOKEN_REQ, req_xml, &resp ) ) && resp)
++        {
++            token = wam_xml_tag( resp, "Token" );
++            signature = wam_xml_tag( resp, "Signature" );
++        }
++        free( req_xml );
++    }
++    free( esc_url );
++
++    if (!token || !(wresp = calloc( 1, sizeof(*wresp) )))
++    {
++        WARN( "no Xbox Live token for %s\n", debugstr_a(url) );
++        hr = make_token_result_op( WebTokenRequestStatus_ProviderError, op );
++        goto done;
++    }
++    wresp->IWebTokenResponse_iface.lpVtbl = &wresp_vtbl;
++    wresp->ref = 1;
++    wam_utf8_to_hstring( token, &wresp->token );
++    if (acc_in)
++    {
++        wresp->account = acc_in;
++        IWebAccount_AddRef( acc_in );
++    }
++    else wresp->account = create_xodus_web_account( prov, xuid, gt && *gt ? gt : "XboxUser", uhs ? uhs : "" );
++    if ((wresp->props = create_hstring_map()))
++    {
++        smap_put_utf8( wresp->props, L"XboxUserId", xuid );
++        smap_put_utf8( wresp->props, L"Gamertag", gt && *gt ? gt : "XboxUser" );
++        smap_put_utf8( wresp->props, L"AgeGroup", age && *age ? age : "Adult" );
++        smap_put_utf8( wresp->props, L"Environment", "prod" );
++        smap_put_utf8( wresp->props, L"Sandbox", "RETAIL" );
++        smap_put_utf8( wresp->props, L"Privileges", "" );
++        if (signature && *signature) smap_put_utf8( wresp->props, L"Signature", signature );
++        smap_put_utf8( wresp->props, L"DisplayName", gt && *gt ? gt : "XboxUser" );
++        smap_put_utf8( wresp->props, L"Xuid", xuid );
++        if (uhs && *uhs) smap_put_utf8( wresp->props, L"UserHash", uhs );
++    }
++    hr = make_token_result_op_ex( WebTokenRequestStatus_Success, &wresp->IWebTokenResponse_iface, op );
++    IWebTokenResponse_Release( &wresp->IWebTokenResponse_iface );
++
++done:
++    free( url ); free( method ); free( body ); free( force );
++    free( resp ); free( token ); free( signature ); free( user );
++    free( xuid ); free( gt ); free( age ); free( uhs );
++    return hr;
++}
++
+ static HRESULT wam_acquire_token_via_xodus( IWebTokenRequest *req, IWebAccount *acc_in,
+                                             WebTokenRequestStatus fallback_status,
+                                             IAsyncOperation_WebTokenRequestResult **op )
+@@ -2041,6 +2142,28 @@
+     cid = wam_hstring_to_utf8( h_cid );
+     TRACE( "xodus token request scope=%s client_id=%s\n", debugstr_a(scope), debugstr_a(cid) );
+ 
++    if (prov && (!scope || !*scope))
++    {
++        HSTRING h_id = NULL;
++        char *id;
++
++        IWebAccountProvider_get_Id( prov, &h_id );
++        id = wam_hstring_to_utf8( h_id );
++        WindowsDeleteString( h_id );
++        if (id && strstr( id, "xsts.auth.xboxlive.com" ))
++        {
++            free( id );
++            free( scope );
++            free( cid );
++            WindowsDeleteString( h_scope );
++            WindowsDeleteString( h_cid );
++            hr = wam_acquire_xbl_token( req, acc_in, prov, fallback_status, op );
++            IWebAccountProvider_Release( prov );
++            return hr;
++        }
++        free( id );
++    }
++
+     if (!wam_xodus_get_user( &xuid, &gt, &uhs ))
+     {
+         TRACE( "xodus-service has no signed-in user -> status %d\n", fallback_status );
+diff -ruN a/dlls/windows.ui/corewindow.c b/dlls/windows.ui/corewindow.c
+--- a/dlls/windows.ui/corewindow.c	2026-12-14 23:32:10.087049646 +0200
++++ b/dlls/windows.ui/corewindow.c	2026-12-14 23:32:10.090049647 +0200
+@@ -470,6 +470,46 @@
+ static const struct ICoreWindowEventArgsVtbl kea_ev_vtbl =
+ { kea_ev_QueryInterface, kea_ev_AddRef, kea_ev_Release, kea_ev_GetIids, kea_ev_GetRuntimeClassName, kea_ev_GetTrustLevel, kea_ev_get_Handled, kea_ev_put_Handled };
+ 
++struct accel_event_args
++{
++    IAcceleratorKeyEventArgs IAcceleratorKeyEventArgs_iface;
++    ICoreWindowEventArgs ICoreWindowEventArgs_iface;
++    LONG ref;
++    CoreAcceleratorKeyEventType type;
++    VirtualKey vk;
++    CorePhysicalKeyStatus status;
++    boolean handled;
++};
++static inline struct accel_event_args *akea_from_iface( IAcceleratorKeyEventArgs *i )
++{
++    return CONTAINING_RECORD( i, struct accel_event_args, IAcceleratorKeyEventArgs_iface );
++}
++static HRESULT WINAPI akea_QI( IAcceleratorKeyEventArgs *i, REFIID iid, void **out )
++{
++    struct accel_event_args *o = akea_from_iface( i );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IAcceleratorKeyEventArgs ))
++    { *out = &o->IAcceleratorKeyEventArgs_iface; IAcceleratorKeyEventArgs_AddRef( *out ); return S_OK; }
++    if (IsEqualGUID( iid, &IID_ICoreWindowEventArgs ))
++    { *out = &o->ICoreWindowEventArgs_iface; ICoreWindowEventArgs_AddRef( *out ); return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI akea_AddRef( IAcceleratorKeyEventArgs *i ) { return InterlockedIncrement( &akea_from_iface( i )->ref ); }
++static ULONG WINAPI akea_Release( IAcceleratorKeyEventArgs *i ) { struct accel_event_args *o = akea_from_iface( i ); ULONG r = InterlockedDecrement( &o->ref ); if (!r) free( o ); return r; }
++static HRESULT WINAPI akea_GetIids( IAcceleratorKeyEventArgs *i, ULONG *c, IID **d ) { *c = 0; *d = NULL; return S_OK; }
++static HRESULT WINAPI akea_GetName( IAcceleratorKeyEventArgs *i, HSTRING *n ) { return WindowsCreateString( L"Windows.UI.Core.AcceleratorKeyEventArgs", 39, n ); }
++static HRESULT WINAPI akea_GetTrust( IAcceleratorKeyEventArgs *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI akea_get_EventType( IAcceleratorKeyEventArgs *i, CoreAcceleratorKeyEventType *v ) { *v = akea_from_iface( i )->type; return S_OK; }
++static HRESULT WINAPI akea_get_VirtualKey( IAcceleratorKeyEventArgs *i, VirtualKey *v ) { *v = akea_from_iface( i )->vk; return S_OK; }
++static HRESULT WINAPI akea_get_KeyStatus( IAcceleratorKeyEventArgs *i, CorePhysicalKeyStatus *s ) { *s = akea_from_iface( i )->status; return S_OK; }
++static const struct IAcceleratorKeyEventArgsVtbl akea_vtbl =
++{ akea_QI, akea_AddRef, akea_Release, akea_GetIids, akea_GetName, akea_GetTrust, akea_get_EventType, akea_get_VirtualKey, akea_get_KeyStatus };
++DEFINE_IINSPECTABLE_( akea_ev, ICoreWindowEventArgs, struct accel_event_args, akea_ev_from, ICoreWindowEventArgs_iface, &impl->IAcceleratorKeyEventArgs_iface )
++static HRESULT WINAPI akea_ev_get_Handled( ICoreWindowEventArgs *i, boolean *v ) { *v = akea_ev_from( i )->handled; return S_OK; }
++static HRESULT WINAPI akea_ev_put_Handled( ICoreWindowEventArgs *i, boolean v ) { akea_ev_from( i )->handled = v; return S_OK; }
++static const struct ICoreWindowEventArgsVtbl akea_ev_vtbl =
++{ akea_ev_QueryInterface, akea_ev_AddRef, akea_ev_Release, akea_ev_GetIids, akea_ev_GetRuntimeClassName, akea_ev_GetTrustLevel, akea_ev_get_Handled, akea_ev_put_Handled };
++
+ struct char_event_args
+ {
+     ICharacterReceivedEventArgs ICharacterReceivedEventArgs_iface;
+@@ -634,6 +674,7 @@
+     ITypedEventHandler_CoreWindow_KeyEventArgs *keydown_handlers[MAX_HANDLERS];
+     ITypedEventHandler_CoreWindow_KeyEventArgs *keyup_handlers[MAX_HANDLERS];
+     ITypedEventHandler_CoreWindow_CharacterReceivedEventArgs *char_handlers[MAX_HANDLERS];
++    ITypedEventHandler_CoreDispatcher_AcceleratorKeyEventArgs *accel_handlers[MAX_HANDLERS];
+     ITypedEventHandler_CoreWindow_CoreWindowEventArgs *closed_handlers[MAX_HANDLERS];
+     ITypedEventHandler_CoreWindow_WindowActivatedEventArgs *activated_handlers[MAX_HANDLERS];
+     ITypedEventHandler_CoreWindow_VisibilityChangedEventArgs *vis_handlers[MAX_HANDLERS];
+@@ -661,6 +702,42 @@
+     st->IsKeyReleased = is_up;
+ }
+ 
++/* CoreDispatcher.AcceleratorKeyActivated comes first for every key and character
++ * message, as on Windows; returns TRUE when a handler marked the event handled. */
++static BOOL cw_fire_accelerator( struct core_window *cw, UINT msg, WPARAM wp, LPARAM lp )
++{
++    struct accel_event_args *args;
++    BOOL handled;
++    int idx;
++
++    for (idx = 0; idx < MAX_HANDLERS; idx++) if (cw->accel_handlers[idx]) break;
++    if (idx == MAX_HANDLERS) return FALSE;
++    if (!(args = calloc( 1, sizeof(*args) ))) return FALSE;
++    args->IAcceleratorKeyEventArgs_iface.lpVtbl = &akea_vtbl;
++    args->ICoreWindowEventArgs_iface.lpVtbl = &akea_ev_vtbl;
++    args->ref = 1;
++    args->vk = (VirtualKey)wp;
++    switch (msg)
++    {
++    case WM_KEYDOWN:     args->type = CoreAcceleratorKeyEventType_KeyDown; break;
++    case WM_KEYUP:       args->type = CoreAcceleratorKeyEventType_KeyUp; break;
++    case WM_SYSKEYDOWN:  args->type = CoreAcceleratorKeyEventType_SystemKeyDown; break;
++    case WM_SYSKEYUP:    args->type = CoreAcceleratorKeyEventType_SystemKeyUp; break;
++    case WM_CHAR:        args->type = CoreAcceleratorKeyEventType_Character; break;
++    case WM_DEADCHAR:    args->type = CoreAcceleratorKeyEventType_DeadCharacter; break;
++    case WM_SYSCHAR:     args->type = CoreAcceleratorKeyEventType_SystemCharacter; break;
++    case WM_SYSDEADCHAR: args->type = CoreAcceleratorKeyEventType_SystemDeadCharacter; break;
++    }
++    cw_fill_key_status( lp, msg == WM_KEYUP || msg == WM_SYSKEYUP, &args->status );
++    for (idx = 0; idx < MAX_HANDLERS; idx++)
++        if (cw->accel_handlers[idx])
++            ITypedEventHandler_CoreDispatcher_AcceleratorKeyEventArgs_Invoke(
++                    cw->accel_handlers[idx], &cw->ICoreDispatcher_iface, &args->IAcceleratorKeyEventArgs_iface );
++    handled = args->handled;
++    IAcceleratorKeyEventArgs_Release( &args->IAcceleratorKeyEventArgs_iface );
++    return handled;
++}
++
+ static void cw_fire_activated( struct core_window *cw, CoreWindowActivationState state )
+ {
+     int idx;
+@@ -715,6 +792,14 @@
+     {
+         switch (msg)
+         {
++        case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP:
++        case WM_CHAR: case WM_DEADCHAR: case WM_SYSCHAR: case WM_SYSDEADCHAR:
++            if (cw_fire_accelerator( cw, msg, wp, lp )) return 0;
++            break;
++        }
++
++        switch (msg)
++        {
+         case WM_SIZE:
+         {
+             int idx;
+@@ -1224,8 +1309,10 @@
+ };
+ 
+ DEFINE_IINSPECTABLE( accel, ICoreAcceleratorKeys, struct core_window, ICoreDispatcher_iface )
+-static HRESULT WINAPI accel_add( ICoreAcceleratorKeys *i, ITypedEventHandler_CoreDispatcher_AcceleratorKeyEventArgs *h, EventRegistrationToken *t ) { if (t) t->value = 1; return S_OK; }
+-static HRESULT WINAPI accel_remove( ICoreAcceleratorKeys *i, EventRegistrationToken t ) { return S_OK; }
++static HRESULT WINAPI accel_add( ICoreAcceleratorKeys *i, ITypedEventHandler_CoreDispatcher_AcceleratorKeyEventArgs *h, EventRegistrationToken *t )
++{ return add_handler_slot( (void **)impl_from_ICoreAcceleratorKeys( i )->accel_handlers, h, t ); }
++static HRESULT WINAPI accel_remove( ICoreAcceleratorKeys *i, EventRegistrationToken t )
++{ return remove_handler_slot( (void **)impl_from_ICoreAcceleratorKeys( i )->accel_handlers, t ); }
+ static const struct ICoreAcceleratorKeysVtbl core_accel_vtbl =
+ { accel_QueryInterface, accel_AddRef, accel_Release, accel_GetIids, accel_GetRuntimeClassName, accel_GetTrustLevel, accel_add, accel_remove };
+ 

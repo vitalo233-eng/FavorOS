@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 01:16:16 +0200
+Subject: [PATCH] Sites as programs in a narrow window
+
+
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 72b6ec4755..2724c7c5c3 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -2986,6 +2986,8 @@ source_set("browser_view_app_layout_impl") {
+     "//ui/views",
+   ]
+   deps = [
++    "//favor/browser",
++    "//favor/common",
+     ":frame",
+     ":multi_contents_view",
+     "//base",
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
+index a6efac48fe..5364c7bb74 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
+@@ -18,9 +18,12 @@
+ #include "chrome/browser/ui/views/infobars/infobar_container_view.h"
+ #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
++#include "favor/browser/mobile_site.h"
++#include "favor/common/window_mode.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/text_constants.h"
+ #include "ui/views/controls/label.h"
++#include "ui/views/view_utils.h"
+ #include "ui/views/layout/layout_types.h"
+ 
+ namespace {
+@@ -121,7 +124,7 @@ gfx::Size BrowserViewAppLayoutImpl::GetMinimumSize(
+ 
+   // For full PWAs, there is a minimum content width.
+   if (is_web_app_) {
+-    contents_size.SetToMax(gfx::Size(kMainBrowserContentsMinimumWidth, 1));
++    contents_size.SetToMax(gfx::Size(favor::kMinimumWindowWidth, 1));
+   }
+ 
+   const int width =
+@@ -365,6 +368,17 @@ void BrowserViewAppLayoutImpl::CalculateTitlebarLayout(
+   }
+ }
+ 
++void BrowserViewAppLayoutImpl::DoPreLayoutComputations(
++    const BrowserLayoutParams& params) {
++  BrowserViewLayoutImpl::DoPreLayoutComputations(params);
++  auto* const browser_view =
++      views::AsViewClass<BrowserView>(views().browser_view.get());
++  if (browser_view && browser_view->GetActiveWebContents()) {
++    favor::MobileSite::FollowWindow(browser_view->GetActiveWebContents(),
++                                    params.visual_client_area.size());
++  }
++}
++
+ void BrowserViewAppLayoutImpl::DoPostLayoutVisualAdjustments(
+     const BrowserLayoutParams&) {
+   // Update the window controls overlay.
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.h b/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.h
+index 1322002f3e..2de0b9dde0 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.h
++++ b/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.h
+@@ -30,6 +30,7 @@ class BrowserViewAppLayoutImpl : public BrowserViewLayoutImpl {
+   gfx::Rect CalculateTopContainerLayout(ProposedLayout& layout,
+                                         BrowserLayoutParams params,
+                                         bool needs_exclusion) const override;
++  void DoPreLayoutComputations(const BrowserLayoutParams& params) override;
+   void DoPostLayoutVisualAdjustments(const BrowserLayoutParams&) override;
+ 
+  private:

@@ -1,0 +1,142 @@
+// FavorOS design tokens: deep-navy glass in dark mode, porcelain frost in light mode.
+// Apps and the built-in shell bind `Theme.dark` / `Theme.accent` to the system settings.
+
+export global Theme {
+    in-out property <bool> dark: true;
+    // A finger did something here («tap», «toggle»): the shell lets it be felt and heard.
+    callback feel(string);
+    in-out property <color> accent: #38BDF8;
+    // Global switch for animations (Settings → Appearance → Animations).
+    in-out property <bool> animations: true;
+    // Stronger contrast, and the size of the text over that of everything (Settings → Accessibility).
+    // The size of everything is the scale of the window, not a number here.
+    in-out property <bool> high-contrast: false;
+    in-out property <float> text-scale: 1.0;
+    // Only for the parts of the shell whose places are counted in Rust (the dock, the desktop, the
+    // programs): everywhere else the whole window or layer is drawn larger and this stays 1.
+    in-out property <float> elements: 1.0;
+
+    // Frosted-glass windows (Settings → Appearance → Window transparency): 0 none, 1 subtle,
+    // 2 strong. Apps get the effective level from `favor_ui::follow_settings!`; the compositor
+    // draws the blurred wallpaper under the window. Opacities match
+    // `favor_config::window_bg_opacity` (checked by a test in favor-ui).
+    in-out property <int> window-transparency: 0;
+    out property <float> window-opacity: high-contrast || window-transparency <= 0 ? 1.0
+        : window-transparency == 1 ? (dark ? 0.72 : 0.78)
+        : (dark ? 0.45 : 0.52);
+    out property <bool> glass: window-opacity < 0.999;
+
+    // Surfaces (window background → cards → raised elements), toned by the accent colour: a
+    // violet accent gives violet-navy windows, an emerald one green-navy (Settings → Appearance).
+    // `mix(accent, f)` keeps `f` of the base; the default ocean accent stays close to the classic navy.
+    // `window-solid` is always opaque (dialogs, popovers); `window-bg` is the window's own
+    // background and turns translucent with window transparency.
+    out property <color> window-solid: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #090D19.mix(accent, 0.93) : #F4F6FB.mix(accent, 0.95);
+    out property <color> window-bg: window-solid.with-alpha(window-opacity);
+    // Sidebars over glass: a little denser than the main area (macOS-style); clear when opaque.
+    out property <color> sidebar-bg: glass ? window-solid.with-alpha(dark ? 0.30 : 0.34) : transparent;
+    // Translucent: the bokeh of the window background glows through cards, menus and popups.
+    out property <color> surface: dark ? #10162AC4.mix(accent.transparentize(0.22), 0.92) : #FFFFFFC0.mix(accent.transparentize(0.22), 0.97);
+    out property <color> surface-2: dark ? #161E36D8.mix(accent.transparentize(0.14), 0.91) : #EEF2F9D8.mix(accent.transparentize(0.14), 0.95);
+    out property <color> surface-hover: dark ? #1C2742.mix(accent, 0.89) : #E6EBF6.mix(accent, 0.93);
+    out property <color> surface-press: dark ? #233150.mix(accent, 0.87) : #DAE2F2.mix(accent, 0.91);
+    out property <color> border: high-contrast ? (dark ? #FFFFFF8C : #0F172A99) : dark ? #FFFFFF14 : #0F172A14;
+    out property <color> border-strong: high-contrast ? (dark ? #FFFFFFD9 : #0F172AD9) : dark ? #FFFFFF26 : #0F172A26;
+    out property <color> scrim: dark ? #02040ACC : #0F172A66;
+
+    // Text
+    out property <color> text: high-contrast ? (dark ? #FFFFFF : #000000) : dark ? #F1F5F9 : #0F172A;
+    out property <color> text-dim: high-contrast ? (dark ? #E5ECF5 : #1E293B) : dark ? #A9B4C7 : #475569;
+    // Hints and what an empty page says: quiet, and still read on every surface (4.5 to 1 at rest, with
+    // any accent; `gallery.rs` checks it).
+    out property <color> text-faint: high-contrast ? (dark ? #C7D2E2 : #334155) : dark ? #8D99B0 : #58677D;
+    // A dark accent (black) carries light text; the light ones dark text.
+    out property <bool> accent-is-dark: accent.to-hsv().value < 0.4;
+    out property <color> text-on-accent: accent-is-dark ? #F8FAFC : #04111F;
+
+    // Accent derivatives. A black accent on a dark theme washes and hovers in light, or the
+    // selection would not show.
+    out property <color> accent-soft: dark && accent-is-dark ? #FFFFFF1F : accent.transparentize(dark ? 0.78 : 0.82);
+    out property <color> accent-hover: accent-is-dark ? accent.mix(#FFFFFF, 0.82) : dark ? accent.brighter(0.12) : accent.darker(0.08);
+
+    // States
+    out property <color> ok: dark ? #34D399 : #059669;
+    out property <color> warn: dark ? #FBBF24 : #D97706;
+    out property <color> danger: dark ? #FB7185 : #E11D48;
+
+    // Shape and spacing
+    out property <length> radius-s: sized(8px, 10px);
+    out property <length> radius-m: sized(12px, 16px);
+    out property <length> radius-l: sized(18px, 24px);
+    out property <length> gap-s: sized(6px, 8px);
+    out property <length> gap-m: sized(12px, 16px);
+    out property <length> gap-l: sized(20px, 24px);
+
+    // Typography: one scale for the whole system. The first number is for the mouse, the second
+    // for a finger, where the screen is held in the hand (Material's type scale: 12, 14, 16, 22…).
+    // Nothing a person reads is smaller than `font-xs`.
+    // What is large already grows only half as much with larger text, as in Android: a heading at
+    // one and a half does not leave room for anything else.
+    private property <float> heading-scale: text-scale > 1 ? 1 + (text-scale - 1) * 0.5 : text-scale;
+    out property <length> font-xs: sized(11px, 12px) * text-scale;    // counters, badges, dates
+    out property <length> font-s: sized(12px, 14px) * text-scale;     // what explains
+    out property <length> font-m: sized(14px, 16px) * text-scale;     // names of rows, buttons, menus
+    out property <length> font-l: sized(17px, 20px) * text-scale;     // headings in a window
+    out property <length> font-h: max(font-l, sized(20px, 22px) * heading-scale);     // names of dialogs
+    out property <length> font-xl: max(font-h, sized(24px, 28px) * heading-scale);    // the name of a page
+    out property <length> font-d: max(font-xl, sized(30px, 32px) * heading-scale);
+    out property <length> font-hero: sized(44px, 45px) * heading-scale;
+
+    // One-colour icons beside text.
+    out property <length> icon-xs: sized(12px, 16px);
+    out property <length> icon-s: sized(14px, 18px);
+    out property <length> icon-m: sized(16px, 20px);
+    out property <length> icon-l: sized(20px, 24px);
+    out property <length> icon-xl: sized(24px, 28px);
+
+    // What is pressed: a row of a list or menu, a button, a field.
+    out property <length> row: tall(36px, 48px);
+    out property <length> button: tall(34px, 48px);
+
+    // Motion (0 when animations are off)
+    out property <duration> fast: animations ? 120ms : 0ms;
+    out property <duration> normal: animations ? 220ms : 0ms;
+    out property <duration> slow: animations ? 380ms : 0ms;
+
+    // The window is as narrow as a phone: one column, what stood beside goes below. Set by the
+    // background of the window (`GlassBackdrop`, `NarrowWatch`).
+    in-out property <bool> narrow: false;
+    // The words are so large that what stood in one row goes into two.
+    out property <bool> big-text: text-scale > 1.15;
+
+    // Tablet mode: what is pressed is as large as a finger. `sized(34px, 48px)` is 34px for the
+    // mouse, 48px for a finger, and goes from one to the other smoothly.
+    in-out property <bool> touch: false;
+    // 0..1, moved by `favor_ui::follow_settings!` and by the compositor (a global cannot animate).
+    in-out property <float> finger: 0;
+    // `finger` is moved smoothly by the program itself.
+    in-out property <bool> finger-moves: false;
+    pure public function sized(mouse: length, for-finger: length) -> length {
+        return (mouse + (for-finger - mouse) * finger) * elements;
+    }
+    // The same for a width that holds text, as a column of names beside the page has.
+    pure public function wide(mouse: length, for-finger: length) -> length {
+        return (mouse + (for-finger - mouse) * finger) * elements * max(1.0, 1.0 + (text-scale - 1.0) * 0.5);
+    }
+    // The same for a height that holds text: it grows with larger text, but slower.
+    pure public function tall(mouse: length, for-finger: length) -> length {
+        return (mouse + (for-finger - mouse) * finger) * elements * max(1.0, 1.0 + (text-scale - 1.0) * 0.6);
+    }
+
+    // How wide the longest word is, in sizes of the text; the shell and the file manager set it.
+    pure callback longest-word(string) -> float;
+    // The size at which the longest word of a name stays whole in `room`, for names under icons
+    // and on buttons: «Перезавантажити» must not go on below with its last two letters.
+    pure public function fits(name: string, room: length, size: length) -> length {
+        return longest-word(name) > 0 ? min(size, max(9.5px, room / longest-word(name))) : size;
+    }
+    // The same for names people give: one that would have to be tiny is broken at its full size.
+    pure public function whole(name: string, room: length, size: length) -> length {
+        return room < 0.75 * size * longest-word(name) ? size : fits(name, room, size);
+    }
+}

@@ -1,0 +1,375 @@
+// The gestures of tablet mode, one after another: a small tablet shows the movement, the person
+// repeats it on the real screen and the card goes on by itself.
+import { Theme, Icons } from "@favor";
+
+export enum TourStep { home, menu, recents, back, switch, shade, hold, done }
+
+component Dot inherits Rectangle {
+    in property <float> press;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    background: Theme.accent.transparentize(0.35);
+    border-width: 2px;
+    border-color: #FFFFFF;
+    opacity: clamp(root.press, 0.0, 1.0);
+    transform-scale: 1.5 - 0.5 * clamp(root.press, 0.0, 1.0);
+}
+
+component Page inherits Rectangle {
+    in property <color> tone: Theme.accent;
+    border-radius: 7px;
+    background: Theme.dark ? #2A3350 : #FFFFFF;
+    border-width: 1px;
+    border-color: Theme.dark ? #FFFFFF22 : #0F172A1F;
+    clip: true;
+    Rectangle { x: parent.width * 0.1; y: parent.height * 0.12; width: 46%; height: 9%; border-radius: self.height / 2; background: root.tone; }
+    Rectangle { x: parent.width * 0.1; y: parent.height * 0.32; width: 80%; height: 6%; border-radius: self.height / 2; background: Theme.text-dim.transparentize(0.65); }
+    Rectangle { x: parent.width * 0.1; y: parent.height * 0.46; width: 68%; height: 6%; border-radius: self.height / 2; background: Theme.text-dim.transparentize(0.65); }
+    Rectangle { x: parent.width * 0.1; y: parent.height * 0.6; width: 74%; height: 6%; border-radius: self.height / 2; background: Theme.text-dim.transparentize(0.65); }
+}
+
+component Tablet inherits Rectangle {
+    in property <TourStep> step;
+    // 0 to 1, again and again.
+    in property <float> t;
+    pure function ease(a: float, b: float) -> float {
+        return clamp((root.t - a) / (b - a), 0.0, 1.0) * clamp((root.t - a) / (b - a), 0.0, 1.0) * (3.0 - 2.0 * clamp((root.t - a) / (b - a), 0.0, 1.0));
+    }
+    // The finger comes, moves and goes.
+    property <float> press: ease(0.06, 0.14) * (1.0 - ease(root.step == TourStep.recents || root.step == TourStep.hold ? 0.78 : 0.56, root.step == TourStep.recents || root.step == TourStep.hold ? 0.86 : 0.64));
+    property <float> move: ease(0.16, root.step == TourStep.recents ? 0.44 : 0.56);
+    // Everything returns while nothing is seen of the finger.
+    property <float> back-again: 1.0 - ease(0.93, 1.0);
+    property <float> go: root.move * root.back-again;
+    property <float> after: ease(0.50, 0.66) * root.back-again;
+
+    border-radius: 14px;
+    background: Theme.dark ? #05080F : #1E293B;
+    screen := Rectangle {
+        x: 5px;
+        y: 5px;
+        width: parent.width - 10px;
+        height: parent.height - 10px;
+        border-radius: 10px;
+        clip: true;
+        background: @linear-gradient(150deg, #1E3A8A 0%, #4C1D95 60%, #0E7490 100%);
+
+        // Programs.
+        if root.step == TourStep.home || root.step == TourStep.recents: Rectangle {
+            property <float> k: root.step == TourStep.home ? 1.0 - 0.45 * root.go - 0.45 * root.after : 1.0 - 0.45 * root.go;
+            if root.step == TourStep.recents: Page {
+                x: -parent.width * 0.52 + 6px;
+                y: (parent.height - self.height) / 2 - 6px;
+                width: parent.width * 0.55;
+                height: (parent.height - 26px) * 0.55;
+                tone: #F59E0B;
+                opacity: root.after;
+            }
+            if root.step == TourStep.recents: Page {
+                x: parent.width * 0.97 - 6px;
+                y: (parent.height - self.height) / 2 - 6px;
+                width: parent.width * 0.55;
+                height: (parent.height - 26px) * 0.55;
+                tone: #22C55E;
+                opacity: root.after;
+            }
+            Page {
+                width: parent.width * parent.k;
+                height: (parent.height - 26px) * parent.k;
+                x: (parent.width - self.width) / 2;
+                y: root.step == TourStep.home
+                    ? (parent.height - 26px - self.height) * (0.5 * root.go + 0.5 * root.after) + 24px * root.after
+                    : (parent.height - 26px - self.height) / 2 * root.go + 4px * root.go;
+                opacity: root.step == TourStep.home ? 1.0 - root.after : 1.0;
+            }
+        }
+        if root.step == TourStep.back: Rectangle {
+            Page { width: parent.width; height: parent.height - 26px; tone: #F59E0B; }
+            Page {
+                x: parent.width * (0.06 * root.go + 0.98 * root.after);
+                y: 3px * root.go;
+                width: parent.width * (1.0 - 0.08 * root.go);
+                height: (parent.height - 26px) - 6px * root.go;
+            }
+            Rectangle {
+                x: 6px + 10px * root.go;
+                y: 40px;
+                width: 16px + 12px * root.go;
+                height: 18px;
+                border-radius: 9px;
+                background: Theme.accent;
+                opacity: root.press * root.go;
+                Image { source: Icons.chevron-left; width: Theme.icon-xs; height: Theme.icon-xs; colorize: #FFFFFF; }
+            }
+        }
+        if root.step == TourStep.switch: Rectangle {
+            Page { x: (parent.width + 10px) * (root.go * 0.5 + root.after * 0.5); width: parent.width; height: parent.height - 26px; }
+            Page { x: (parent.width + 10px) * (root.go * 0.5 + root.after * 0.5) - parent.width - 10px; width: parent.width; height: parent.height - 26px; tone: #22C55E; }
+        }
+        if root.step == TourStep.shade: Rectangle {
+            Page { width: parent.width; height: parent.height - 26px; }
+            Rectangle {
+                x: parent.width * 0.46;
+                y: 5px - (self.height + 8px) * (1.0 - root.go);
+                width: parent.width * 0.5;
+                height: parent.height * 0.62;
+                border-radius: 8px;
+                background: Theme.dark ? #0F172AF2 : #F8FAFCF2;
+                border-width: 1px;
+                border-color: #FFFFFF2A;
+                for i in 4: Rectangle {
+                    x: 7px + mod(i, 2) * (parent.width - 8px) / 2;
+                    y: 8px + floor(i / 2) * 22px;
+                    width: (parent.width - 22px) / 2;
+                    height: 16px;
+                    border-radius: 6px;
+                    background: i == 0 || i == 3 ? Theme.accent : Theme.text-dim.transparentize(0.7);
+                }
+            }
+        }
+
+        // The dock.
+        dock := Rectangle {
+            opacity: root.step == TourStep.menu ? 1.0 - root.go * 0.6 : 1.0;
+            width: 86px;
+            height: 18px;
+            y: parent.height - self.height - 4px;
+            border-radius: 6px;
+            background: #0B1222B0;
+            for c[i] in [#F59E0B, #22C55E, #38BDF8, #F472B6]: Rectangle {
+                x: 7px + i * 20px;
+                y: 3px;
+                width: 12px;
+                height: 12px;
+                border-radius: 4px;
+                background: c;
+                transform-scale: root.step == TourStep.home && i == 2 ? 1.0 + 0.35 * root.after * (1.0 - root.after) * 4 : 1.0;
+            }
+        }
+
+        // All programs on their sheet.
+        if root.step == TourStep.menu: Rectangle {
+            x: 8px;
+            y: 10px + parent.height * (1.0 - 0.75 * root.go - 0.25 * root.after);
+            width: parent.width - 16px;
+            height: parent.height;
+            border-radius: 9px;
+            background: Theme.dark ? #0F172AF2 : #F8FAFCF2;
+            border-width: 1px;
+            border-color: #FFFFFF2A;
+            Rectangle { y: 4px; width: 18px; height: 2px; border-radius: 1px; background: Theme.text-dim.transparentize(0.4); }
+            property <int> cols: self.width < 160px ? 3 : 5;
+            property <length> cell: self.width < 160px ? 24px : 32px;
+            Rectangle { y: 11px; width: min(74px, parent.width - 16px); height: 9px; border-radius: 4.5px; background: Theme.text-dim.transparentize(0.75); }
+            for c[i] in [#F59E0B, #22C55E, #38BDF8, #F472B6, #A78BFA, #FB7185, #34D399, #60A5FA, #FBBF24, #2DD4BF]: Rectangle {
+                x: (parent.width - parent.cols * parent.cell) / 2 + mod(i, parent.cols) * parent.cell + (parent.cell - 16px) / 2;
+                y: 31px + floor(i / parent.cols) * parent.cell;
+                width: 16px;
+                height: 16px;
+                border-radius: 5px;
+                background: c;
+            }
+        }
+
+        if root.step == TourStep.hold: Rectangle {
+            property <float> grown: root.ease(0.20, 0.46);
+            property <float> menu: root.ease(0.46, 0.56) * root.back-again;
+            Rectangle {
+                x: dock.x + 53px - self.width / 2;
+                y: dock.y + 9px - self.height / 2;
+                width: 24px + 22px * parent.grown;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Theme.accent.transparentize(0.8);
+                border-width: 1.5px;
+                border-color: Theme.accent;
+                opacity: parent.grown * (1.0 - parent.menu);
+            }
+            Rectangle {
+                x: dock.x + 30px;
+                y: dock.y - self.height - 6px + 8px * (1.0 - parent.menu);
+                width: 72px;
+                height: 48px;
+                border-radius: 7px;
+                background: Theme.dark ? #0F172AF5 : #F8FAFCF5;
+                border-width: 1px;
+                border-color: #FFFFFF2A;
+                opacity: parent.menu;
+                for i in 3: Rectangle {
+                    x: 8px;
+                    y: 9px + i * 13px;
+                    width: i == 1 ? 40px : 54px;
+                    height: 5px;
+                    border-radius: 2.5px;
+                    background: i == 2 ? #F87171 : Theme.text-dim.transparentize(0.4);
+                }
+            }
+        }
+
+        // The line at the edge.
+        Rectangle { width: 34px; height: 2px; y: parent.height - 3px; border-radius: 1px; background: #FFFFFFD0; }
+
+        Dot {
+            press: root.press;
+            x: (root.step == TourStep.back ? 2px + 62px * root.move
+                : root.step == TourStep.switch ? parent.width * 0.28 + parent.width * 0.42 * root.move
+                : root.step == TourStep.shade ? parent.width * 0.72
+                : root.step == TourStep.hold ? dock.x + 53px
+                : parent.width / 2) - self.width / 2;
+            y: (root.step == TourStep.back ? 74px
+                : root.step == TourStep.switch ? parent.height - 8px
+                : root.step == TourStep.shade ? 4px + parent.height * 0.58 * root.move
+                : root.step == TourStep.hold ? dock.y + 9px
+                : root.step == TourStep.menu ? dock.y + 9px - (dock.y - 16px) * root.move
+                : parent.height - 8px - parent.height * (root.step == TourStep.recents ? 0.46 : 0.66) * root.move) - self.height / 2;
+        }
+    }
+}
+
+export component TourWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <TourStep> step;
+    // This one was just done: a tick, then the next.
+    in property <bool> right;
+    // The text and the picture go before the next ones come.
+    in property <bool> turning;
+    // Which of how many.
+    in property <int> index;
+    in property <int> count: 6;
+    in property <bool> shown;
+    // Width of the screen: on a phone the card is narrower and shows a phone.
+    in property <length> room: 540px;
+    property <bool> narrow: root.room < 600px;
+    callback skip();
+
+    width: 540px;
+    height: 292px;
+    background: transparent;
+
+    property <float> show: root.shown ? 1.0 : 0.0;
+    animate show { duration: Theme.animations ? (root.shown ? 340ms : 200ms) : 0ms; easing: root.shown ? cubic-bezier(0.2, 1.1, 0.3, 1.0) : ease-in; }
+    // Still where animations are off: the movement half done.
+    property <float> t: Theme.animations && root.shown ? mod(animation-tick() / 1ms, 3000) / 3000 : 0.42;
+
+    card := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (root.narrow ? 10px : 24px) + 26px * (1.0 - root.show);
+        width: root.narrow ? root.room - 24px : 480px;
+        height: root.narrow ? 262px : 232px;
+        property <length> pic-w: root.narrow ? 104px : 200px;
+        property <length> pic-h: root.narrow ? 176px : 138px;
+        opacity: clamp(root.show, 0.0, 1.0);
+        border-radius: 24px;
+        background: Theme.dark ? #0D1426F0 : #FBFCFFF2;
+        border-width: 1px;
+        border-color: root.right ? #22C55E : Theme.dark ? #FFFFFF24 : #0F172A1A;
+        animate border-color { duration: Theme.animations ? 200ms : 0ms; }
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000066;
+
+        property <float> there: root.turning ? 0.0 : 1.0;
+        animate there { duration: Theme.animations ? 160ms : 0ms; easing: ease-in-out; }
+        if root.step != TourStep.done: Tablet { opacity: card.there; x: 20px; y: 22px; width: card.pic-w; height: card.pic-h; step: root.step; t: root.t; }
+        if root.step == TourStep.done: Rectangle {
+            x: 20px;
+            y: 22px;
+            width: card.pic-w;
+            height: card.pic-h;
+            opacity: card.there;
+            Rectangle {
+                width: 84px;
+                height: 84px;
+                border-radius: 42px;
+                background: @linear-gradient(160deg, #34D399 0%, #0EA5E9 100%);
+                Image { source: Icons.check; width: 42px; height: 42px; colorize: #FFFFFF; }
+            }
+        }
+        // The tick of a gesture that was right.
+        Rectangle {
+            x: 20px + card.pic-w / 2 - 30px;
+            y: 22px + card.pic-h / 2 - 30px;
+            width: 60px;
+            height: 60px;
+            border-radius: 30px;
+            background: #22C55E;
+            opacity: root.right ? 1.0 : 0.0;
+            transform-scale: root.right ? 1.0 : 0.6;
+            animate opacity { duration: Theme.animations ? 160ms : 0ms; }
+            animate transform-scale { duration: Theme.animations ? 320ms : 0ms; easing: cubic-bezier(0.2, 1.6, 0.4, 1.0); }
+            Image { source: Icons.check; width: 32px; height: 32px; colorize: #FFFFFF; }
+        }
+
+        VerticalLayout {
+            x: card.pic-w + 40px;
+            y: 22px + 8px * (1.0 - card.there);
+            width: card.width - self.x - 20px;
+            height: card.pic-h;
+            opacity: card.there;
+            spacing: 8px;
+            alignment: center;
+            Text {
+                text: root.step == TourStep.home ? @tr("Swipe up from the bottom edge")
+                    : root.step == TourStep.menu ? @tr("Swipe up from the dock")
+                    : root.step == TourStep.recents ? @tr("Swipe up and hold")
+                    : root.step == TourStep.back ? @tr("Swipe in from the left or right edge")
+                    : root.step == TourStep.switch ? @tr("Swipe along the bottom edge")
+                    : root.step == TourStep.shade ? @tr("Swipe down from the top edge")
+                    : root.step == TourStep.hold ? @tr("Rest a finger on an icon of the dock")
+                    : @tr("That is all");
+                color: Theme.text;
+                font-size: Theme.font-l;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.step == TourStep.menu ? @tr("All programs come up after the finger. Over a program, a short swipe from the edge brings the dock.")
+                    : root.step == TourStep.home ? @tr("This leads to the desktop. The program stays open in the dock.")
+                    : root.step == TourStep.recents ? @tr("All open programs are shown. A card swiped up closes its program.")
+                    : root.step == TourStep.back ? @tr("This is “back”: to the page before or out of what is open.")
+                    : root.step == TourStep.switch ? @tr("To the program used before and back again.")
+                    : root.step == TourStep.shade ? @tr("Notifications are on the left, quick settings on the right.")
+                    : root.step == TourStep.hold ? @tr("Its menu opens. Keep moving, and the icon comes along.")
+                    : @tr("The mouse does the same: press the left button and drag. Settings show the gestures again.");
+                color: Theme.text-dim;
+                font-size: Theme.font-m;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            x: 20px;
+            y: parent.height - 56px;
+            width: parent.width - 40px;
+            height: 40px;
+            spacing: 7px;
+            for i in root.count: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: i == root.index ? 22px : 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: i <= root.index ? Theme.accent : Theme.text-dim.transparentize(0.65);
+                    animate width, background { duration: Theme.animations ? 220ms : 0ms; easing: ease-out; }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: max(110px, label.preferred-width + 36px);
+                border-radius: 20px;
+                background: root.step == TourStep.done ? Theme.accent : ta.pressed ? Theme.text-dim.transparentize(0.6) : ta.has-hover ? Theme.text-dim.transparentize(0.72) : Theme.text-dim.transparentize(0.84);
+                animate background { duration: Theme.fast; }
+                label := Text {
+                    text: root.step == TourStep.done ? @tr("Done") : @tr("Skip");
+                    color: root.step == TourStep.done ? #FFFFFF : Theme.text;
+                    font-size: Theme.font-m;
+                    font-weight: 600;
+                }
+                ta := TouchArea { mouse-cursor: pointer; clicked => { root.skip(); } }
+            }
+        }
+    }
+}

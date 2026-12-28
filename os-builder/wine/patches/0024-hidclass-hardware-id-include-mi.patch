@@ -1,0 +1,28 @@
+--- a/dlls/hidclass.sys/pnp.c
++++ b/dlls/hidclass.sys/pnp.c
+@@ -399,10 +399,12 @@
+     struct phys_device *pdo = pdo_from_DEVICE_OBJECT( device );
+     HIDP_COLLECTION_DESC *desc = pdo->collection_desc;
+     HID_COLLECTION_INFORMATION *info = &pdo->information;
++    DWORD dev_id_len = pdo->base.device_id[0] ? wcslen( pdo->base.device_id ) + 1 : 0;
+     WCHAR *dst;
+     DWORD size;
+ 
+-    size = sizeof(vid_pid_format);
++    size = dev_id_len * sizeof(WCHAR);
++    size += sizeof(vid_pid_format);
+     size += sizeof(vid_usage_format);
+     size += sizeof(usage_format);
+     size += sizeof(hid_format);
+@@ -410,6 +412,11 @@
+     if ((dst = ExAllocatePool(PagedPool, size + sizeof(WCHAR))))
+     {
+         DWORD len = size / sizeof(WCHAR), pos = 0;
++        if (dev_id_len)
++        {
++            memcpy( dst + pos, pdo->base.device_id, dev_id_len * sizeof(WCHAR) );
++            pos += dev_id_len;
++        }
+         pos += swprintf( dst + pos, len - pos, vid_pid_format, info->VendorID, info->ProductID ) + 1;
+         pos += swprintf( dst + pos, len - pos, vid_usage_format, info->VendorID, desc->UsagePage, desc->Usage ) + 1;
+         pos += swprintf( dst + pos, len - pos, usage_format, desc->UsagePage, desc->Usage ) + 1;

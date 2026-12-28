@@ -1,0 +1,49 @@
+[package]
+name = "favor-portal"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS xdg-desktop-portal backend (FileChooser, Settings) and file chooser window"
+
+[[bin]]
+name = "favor-portal"
+path = "src/main.rs"
+
+[[bin]]
+name = "favor-picker"
+path = "src/bin/favor-picker.rs"
+
+[[bin]]
+name = "favor-ask"
+path = "src/bin/favor-ask.rs"
+
+[[bin]]
+name = "favor-shortcuts"
+path = "src/bin/favor-shortcuts.rs"
+
+[[bin]]
+name = "favor-eyedropper"
+path = "src/bin/favor-eyedropper.rs"
+
+[[bin]]
+name = "favor-filetransfer"
+path = "src/bin/favor-filetransfer.rs"
+
+[dependencies]
+zbus = "5"
+async-process = "2"
+async-channel = "2"
+futures-lite = "2"
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-input.workspace = true
+libc.workspace = true
+favor-fileops.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

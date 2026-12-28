@@ -1,0 +1,374 @@
+// The shelf: a small window beside the work with files put aside.
+import { Theme, Icons, Button, ButtonKind, IconButton, GlassBackdrop, FilePicker, PickerPlace, PickerEntry, ScrollBar } from "@favor";
+export { Theme, Icons, PickerPlace, PickerEntry }
+
+export struct ShelfRow {
+    name: string,
+    place: string,
+    icon: image,
+    missing: bool,
+}
+
+component Action inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: Theme.tall(58px, 70px);
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    border-radius: 14px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    VerticalLayout {
+        x: 0px;
+        width: root.width;
+        height: root.height;
+        alignment: center;
+        spacing: 5px;
+        Image { height: 20px; source: root.icon; colorize: Theme.text; image-fit: contain; }
+        // A long word gets smaller before it is cut.
+        Text { text: root.label; font-size: min(Theme.font-s, max(10px, (root.width - 6px) / (root.label.character-count * 0.6))); color: Theme.text-dim; horizontal-alignment: center; overflow: elide; }
+    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Line inherits Rectangle {
+    in property <ShelfRow> what;
+    in property <bool> can-drag;
+    // The compositor has taken the drag over: the button's release never comes here.
+    in property <bool> away;
+    callback opened();
+    callback removed();
+    callback dragged();
+    height: Theme.tall(52px, 62px);
+    border-radius: 12px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover || rm.hot ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    ta := TouchArea {
+        property <bool> sent;
+        enabled: !root.away;
+        mouse-cursor: root.can-drag && !root.what.missing ? grab : default;
+        double-clicked => { if !root.what.missing { root.opened(); } }
+        pointer-event(e) => { if e.kind == PointerEventKind.down { self.sent = false; } }
+        moved => {
+            if root.can-drag && !root.what.missing && !self.sent && self.pressed && (abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                self.sent = true;
+                root.dragged();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 11px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: root.what.missing ? Theme.surface-2 : Theme.accent-soft;
+                Image { width: Theme.icon-l; height: Theme.icon-l; source: root.what.icon; colorize: root.what.missing ? Theme.text-faint : Theme.accent-is-dark ? Theme.text : Theme.dark ? Theme.accent : Theme.accent.mix(#000000, 0.68); }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.what.name; font-size: Theme.font-m; font-weight: 550; color: root.what.missing ? Theme.text-faint : Theme.text; overflow: elide; }
+            Text { text: root.what.missing ? @tr("Not there now") : root.what.place; font-size: Theme.font-s; color: root.what.missing ? Theme.danger : Theme.text-faint; overflow: elide; }
+        }
+        rm := VerticalLayout {
+            property <bool> hot;
+            alignment: center;
+            changed hot => { }
+            if ta.has-hover || self.hot || Theme.touch || root.what.missing: Rectangle {
+                width: Theme.sized(30px, 44px);
+                height: self.width;
+                border-radius: self.width / 2;
+                background: x.pressed ? Theme.surface-press : x.has-hover ? Theme.surface-2 : transparent;
+                accessible-role: button;
+                accessible-label: @tr("Take off the shelf");
+                Image { width: Theme.icon-s; height: Theme.icon-s; source: Icons.close; colorize: Theme.text-dim; }
+                x := TouchArea {
+                    mouse-cursor: pointer;
+                    changed has-hover => { rm.hot = self.has-hover; }
+                    clicked => { root.removed(); }
+                }
+            }
+        }
+    }
+}
+
+export component ShelfWindow inherits Window {
+    in property <[ShelfRow]> items;
+    in property <string> summary;
+    in property <int> present;
+    in property <bool> can-drag: true;
+    in property <bool> can-share: true;
+    in-out property <bool> away;
+    in property <bool> busy;
+    in property <int> percent;
+    in-out property <string> note;
+    in-out property <bool> note-bad;
+    in-out property <bool> asking-clear;
+
+    callback remove(int);
+    callback open(int);
+    // -1: everything
+    callback drag(int);
+    callback clear();
+    callback paste();
+    callback copy();
+    callback pack();
+    callback share();
+    callback stop();
+
+    in-out property <bool> picking;
+    in property <bool> pick-folder;
+    in property <[PickerPlace]> pk-places;
+    in property <[PickerEntry]> pk-entries;
+    in property <string> pk-current;
+    in property <bool> pk-can-up;
+    in-out property <int> pk-selected: -1;
+    callback pick();
+    callback add();
+    callback save-to();
+    callback pk-go(string);
+    callback pk-up();
+    callback pk-open(int);
+    callback pk-accept();
+
+    title: @tr("Shelf");
+    background: Theme.window-bg;
+    preferred-width: 380px;
+    preferred-height: 560px;
+    min-width: 300px;
+    min-height: 360px;
+
+    GlassBackdrop { width: parent.width; height: parent.height; }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        capture-key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back {
+                if root.picking { root.picking = false; return accept; }
+                if root.asking-clear { root.asking-clear = false; return accept; }
+            }
+            reject
+        }
+        key-pressed(e) => {
+            if root.picking || root.asking-clear || root.busy { return reject; }
+            if e.modifiers.control && (e.text == "v" || e.text == "м") { root.paste(); return accept; }
+            if e.modifiers.control && (e.text == "c" || e.text == "с") && root.present > 0 { root.copy(); return accept; }
+            if e.modifiers.control && (e.text == "o" || e.text == "щ") { root.add(); return accept; }
+            reject
+        }
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 18px;
+                padding-bottom: 8px;
+                spacing: 4px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 1px;
+                    Text { text: @tr("Shelf"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; }
+                    if root.items.length > 0: Text { text: root.summary; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                }
+                if root.items.length > 0: VerticalLayout { alignment: center; IconButton { icon: Icons.plus; clicked => { root.add(); } } }
+                if root.items.length > 0: VerticalLayout { alignment: center; IconButton { icon: Icons.paste; clicked => { root.paste(); } } }
+                if root.items.length > 0: VerticalLayout { alignment: center; IconButton { icon: Icons.trash; clicked => { root.asking-clear = true; } } }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                list := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: root.items.length > 0;
+                    content-width: self.width;
+                    content-height: lines.preferred-height;
+                    mouse-drag-pan-enabled: Theme.touch;
+                    lines := VerticalLayout {
+                        width: parent.width;
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        padding-bottom: 8px;
+                        alignment: start;
+                        spacing: 2px;
+                        for r[i] in root.items: Line {
+                            what: r;
+                            can-drag: root.can-drag && !Theme.touch;
+                            away: root.away;
+                            opened => { root.open(i); }
+                            removed => { root.remove(i); }
+                            dragged => { root.drag(i); }
+                        }
+                    }
+                }
+                ScrollBar { x: parent.width - self.width; height: parent.height; viewport-y <=> list.content-y; content-height: list.content-height; visible-height: list.height; }
+
+                if root.items.length == 0: VerticalLayout {
+                    alignment: center;
+                    padding: 26px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 76px;
+                            height: 76px;
+                            border-radius: 24px;
+                            background: Theme.accent-soft;
+                            Image { width: 36px; height: 36px; source: Icons.download; colorize: Theme.accent-is-dark ? Theme.text : Theme.dark ? Theme.accent : Theme.accent.mix(#000000, 0.68); }
+                        }
+                    }
+                    Text { text: @tr("The shelf is empty"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; horizontal-alignment: center; }
+                    Text {
+                        text: @tr("Collect files from different folders here, then copy, pack or send them together. Copy files in Files and press “Paste”.");
+                        font-size: Theme.font-m;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        padding-top: 6px;
+                        Button { text: @tr("Choose files"); kind: ButtonKind.primary; clicked => { root.add(); } }
+                        Button { text: @tr("Paste"); clicked => { root.paste(); } }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: root.note == "" || root.busy ? 0px : note-text.preferred-height + 18px;
+                animate height { duration: Theme.normal; easing: ease-out; }
+                background: root.note-bad ? Theme.danger.with-alpha(0.14) : Theme.accent-soft;
+                clip: true;
+                note-text := Text {
+                    x: 18px;
+                    width: parent.width - 36px;
+                    text: root.note;
+                    font-size: Theme.font-s;
+                    color: root.note-bad ? Theme.danger : Theme.text;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.busy: VerticalLayout {
+                padding: 14px;
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { horizontal-stretch: 1; text: root.note; font-size: Theme.font-m; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    Text { text: root.percent + "%"; font-size: Theme.font-m; color: Theme.text-dim; vertical-alignment: center; }
+                    Button { text: @tr("Stop"); clicked => { root.stop(); } }
+                }
+                Rectangle {
+                    height: 5px;
+                    border-radius: 2.5px;
+                    background: Theme.surface-2;
+                    Rectangle { x: 0; width: parent.width * root.percent / 100; border-radius: 2.5px; background: Theme.accent; animate width { duration: Theme.normal; easing: ease-out; } }
+                }
+            }
+            if !root.busy && root.items.length > 0: VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                if root.can-drag && !Theme.touch: all := Rectangle {
+                    height: Theme.tall(44px, 48px);
+                    border-radius: 14px;
+                    border-width: 1px;
+                    border-color: all-ta.has-hover ? Theme.accent : Theme.border-strong;
+                    background: all-ta.has-hover ? Theme.accent-soft : transparent;
+                    opacity: root.present > 0 ? 1 : 0.4;
+                    animate background, border-color { duration: Theme.fast; }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 9px;
+                        Image { width: Theme.icon-m; source: Icons.multitask; colorize: Theme.text-dim; image-fit: contain; }
+                        Text { text: @tr("Drag everything from here"); font-size: Theme.font-m; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    }
+                    all-ta := TouchArea {
+                        property <bool> sent;
+                        enabled: root.present > 0 && !root.away;
+                        mouse-cursor: grab;
+                        pointer-event(e) => { if e.kind == PointerEventKind.down { self.sent = false; } }
+                        moved => {
+                            if !self.sent && self.pressed && (abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                                self.sent = true;
+                                root.drag(-1);
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Action { icon: Icons.copy; label: @tr("Copy"); enabled: root.present > 0; clicked => { root.copy(); } }
+                    Action { icon: Icons.folder; label: @tr("Save to…"); enabled: root.present > 0; clicked => { root.save-to(); } }
+                    Action { icon: Icons.file-archive; label: @tr("Pack"); enabled: root.present > 0; clicked => { root.pack(); } }
+                    if root.can-share: Action { icon: Icons.share; label: @tr("Share"); enabled: root.present > 0; clicked => { root.share(); } }
+                }
+            }
+        }
+    }
+
+    if root.asking-clear: Rectangle {
+        background: Theme.scrim;
+        TouchArea { clicked => { root.asking-clear = false; } }
+        Rectangle {
+            width: min(340px, parent.width - 28px);
+            height: ask.preferred-height;
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            TouchArea { }
+            ask := VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                Text { text: @tr("Clear the shelf?"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; wrap: word-wrap; }
+                Text { text: @tr("The files stay where they are."); font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    padding-top: 6px;
+                    Button { text: @tr("Cancel"); clicked => { root.asking-clear = false; } }
+                    Button { text: @tr("Clear"); kind: ButtonKind.primary; clicked => { root.asking-clear = false; root.clear(); } }
+                }
+            }
+        }
+    }
+
+    if root.picking: FilePicker {
+        title: root.pick-folder ? @tr("Save to a folder") : @tr("Put on the shelf");
+        ok-text: root.pick-folder ? @tr("Save here") : @tr("Put");
+        cancel-text: @tr("Cancel");
+        folder-mode: root.pick-folder;
+        places: root.pk-places;
+        entries: root.pk-entries;
+        current: root.pk-current;
+        location: root.pk-current;
+        can-up: root.pk-can-up;
+        selected <=> root.pk-selected;
+        go(p) => { root.pk-go(p); }
+        up => { root.pk-up(); }
+        open-entry(i) => { root.pk-open(i); }
+        accept => { root.pk-accept(); }
+        cancel => { root.picking = false; }
+    }
+}

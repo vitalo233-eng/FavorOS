@@ -1,0 +1,1391 @@
+From 0f2567e3ef1baad0d117cb927fd1614ac956c7e6 Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Fri, 11 Dec 2026 23:35:07 +0200
+Subject: [PATCH] winusb: LiberNT WinUSB user-mode library over winusb.sys
+
+---
+ dlls/winusb/Makefile.in  |   4 +
+ dlls/winusb/api.c        | 955 +++++++++++++++++++++++++++++++++++++++
+ dlls/winusb/lnt_winusb.h | 148 ++++++
+ dlls/winusb/lntwinusb.h  |  93 ++++
+ dlls/winusb/main.c       |   4 +-
+ dlls/winusb/winusb.spec  |  56 ++-
+ dlls/winusb/winusbio.h   |  52 +++
+ 7 files changed, 1290 insertions(+), 22 deletions(-)
+ create mode 100644 dlls/winusb/api.c
+ create mode 100644 dlls/winusb/lnt_winusb.h
+ create mode 100644 dlls/winusb/lntwinusb.h
+ create mode 100644 dlls/winusb/winusbio.h
+
+diff --git a/dlls/winusb/Makefile.in b/dlls/winusb/Makefile.in
+index 57f8544..3f9ed70 100644
+--- a/dlls/winusb/Makefile.in
++++ b/dlls/winusb/Makefile.in
+@@ -1,4 +1,8 @@
+ MODULE    = winusb.dll
++IMPORTLIB = winusb
++IMPORTS   = ntdll
++EXTRADEFS = -D__REACTOS__
+ 
+ SOURCES = \
++	api.c \
+ 	main.c
+diff --git a/dlls/winusb/api.c b/dlls/winusb/api.c
+new file mode 100644
+index 0000000..758d3dc
+--- /dev/null
++++ b/dlls/winusb/api.c
+@@ -0,0 +1,955 @@
++/*
++ * PROJECT:     LiberNT WinUSB
++ * LICENSE:     GPL-3.0-or-later (https://spdx.org/licenses/GPL-3.0-or-later)
++ * PURPOSE:     WinUSB API on top of the LiberNT winusb.sys driver
++ * COPYRIGHT:   Copyright 2026 Ahmed ARIF <arif.ing@outlook.com>
++ */
++
++#include <stdarg.h>
++
++#define WIN32_NO_STATUS
++#include <windef.h>
++#include <winbase.h>
++#include <winioctl.h>
++#include <winternl.h>
++#undef WIN32_NO_STATUS
++#include <ntstatus.h>
++#include <ddk/usb100.h>
++#ifndef USB_SUPERSPEED_ENDPOINT_COMPANION_DESCRIPTOR_TYPE
++#define USB_SUPERSPEED_ENDPOINT_COMPANION_DESCRIPTOR_TYPE 0x30
++#endif
++#include "lnt_winusb.h"
++#include "lntwinusb.h"
++
++#define WINUSB_HANDLE_MAGIC 0x42535557
++#define WINUSB_INFORMATION_SIZE (FIELD_OFFSET(LNT_WINUSB_INFORMATION, Configuration) + 0x10000)
++
++typedef struct _WINUSB_ROOT
++{
++    LONG References;
++    HANDLE File;
++    CRITICAL_SECTION Lock;
++    ULONG Claimed;
++    PLNT_WINUSB_INFORMATION Information;
++} WINUSB_ROOT, *PWINUSB_ROOT;
++
++typedef struct _WINUSB_HANDLE
++{
++    ULONG Magic;
++    PWINUSB_ROOT Root;
++    UCHAR InterfaceIndex;
++} WINUSB_HANDLE, *PWINUSB_HANDLE;
++
++static
++PWINUSB_HANDLE
++WinUsbHandle(
++    _In_opt_ WINUSB_INTERFACE_HANDLE InterfaceHandle)
++{
++    PWINUSB_HANDLE Handle = InterfaceHandle;
++
++    if (!Handle || Handle->Magic != WINUSB_HANDLE_MAGIC)
++    {
++        SetLastError(ERROR_INVALID_HANDLE);
++        return NULL;
++    }
++    return Handle;
++}
++
++static
++BOOL
++WinUsbIoctl(
++    _In_ HANDLE File,
++    _In_ DWORD Code,
++    _In_reads_bytes_opt_(InputLength) PVOID Input,
++    _In_ DWORD InputLength,
++    _Out_writes_bytes_opt_(OutputLength) PVOID Output,
++    _In_ DWORD OutputLength,
++    _Out_opt_ PDWORD Returned,
++    _In_opt_ LPOVERLAPPED Overlapped)
++{
++    OVERLAPPED Local;
++    DWORD Transferred = 0;
++    BOOL Result;
++
++    if (Overlapped)
++        return DeviceIoControl(File, Code, Input, InputLength, Output, OutputLength, NULL, Overlapped);
++
++    ZeroMemory(&Local, sizeof(Local));
++    Local.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
++    if (!Local.hEvent)
++        return FALSE;
++    Result = DeviceIoControl(File, Code, Input, InputLength, Output, OutputLength, NULL, &Local);
++    if (Result || GetLastError() == ERROR_IO_PENDING)
++        Result = GetOverlappedResult(File, &Local, &Transferred, TRUE);
++    CloseHandle(Local.hEvent);
++    if (Returned)
++        *Returned = Transferred;
++    return Result;
++}
++
++static
++VOID
++WinUsbReleaseRoot(
++    _In_ PWINUSB_ROOT Root)
++{
++    if (InterlockedDecrement(&Root->References))
++        return;
++    DeleteCriticalSection(&Root->Lock);
++    HeapFree(GetProcessHeap(), 0, Root->Information);
++    HeapFree(GetProcessHeap(), 0, Root);
++}
++
++static
++PUSB_INTERFACE_DESCRIPTOR
++WinUsbFindSetting(
++    _In_ PWINUSB_HANDLE Handle,
++    _In_ UCHAR SettingIndex)
++{
++    PLNT_WINUSB_INFORMATION Information = Handle->Root->Information;
++    UCHAR Number = Information->InterfaceNumbers[Handle->InterfaceIndex];
++    PUCHAR At = Information->Configuration;
++    PUCHAR End = At + Information->ConfigurationLength;
++    PUSB_INTERFACE_DESCRIPTOR Descriptor;
++    UCHAR Found = 0;
++
++    while (At + 2 <= End && At[0] >= 2 && At + At[0] <= End)
++    {
++        if (At[1] == USB_INTERFACE_DESCRIPTOR_TYPE && At[0] >= sizeof(USB_INTERFACE_DESCRIPTOR))
++        {
++            Descriptor = (PUSB_INTERFACE_DESCRIPTOR)At;
++            if (Descriptor->bInterfaceNumber == Number && Found++ == SettingIndex)
++                return Descriptor;
++        }
++        At += At[0];
++    }
++    return NULL;
++}
++
++static
++BOOL
++WinUsbFindEndpoint(
++    _In_ PWINUSB_HANDLE Handle,
++    _In_ UCHAR SettingIndex,
++    _In_ UCHAR PipeIndex,
++    _Out_ PUSB_ENDPOINT_DESCRIPTOR *Endpoint,
++    _Out_ PUCHAR *Companion)
++{
++    PLNT_WINUSB_INFORMATION Information = Handle->Root->Information;
++    PUSB_INTERFACE_DESCRIPTOR Setting = WinUsbFindSetting(Handle, SettingIndex);
++    PUCHAR End = Information->Configuration + Information->ConfigurationLength;
++    PUCHAR At;
++    UCHAR Found = 0;
++
++    *Endpoint = NULL;
++    *Companion = NULL;
++    if (!Setting)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    if (PipeIndex >= Setting->bNumEndpoints)
++    {
++        SetLastError(ERROR_NO_MORE_ITEMS);
++        return FALSE;
++    }
++
++    for (At = (PUCHAR)Setting + Setting->bLength; At + 2 <= End && At[0] >= 2 && At + At[0] <= End; At += At[0])
++    {
++        if (At[1] == USB_INTERFACE_DESCRIPTOR_TYPE)
++            break;
++        if (At[1] == USB_ENDPOINT_DESCRIPTOR_TYPE && At[0] >= sizeof(USB_ENDPOINT_DESCRIPTOR))
++        {
++            if (*Endpoint)
++                break;
++            if (Found++ == PipeIndex)
++                *Endpoint = (PUSB_ENDPOINT_DESCRIPTOR)At;
++        }
++        else if (*Endpoint && At[1] == USB_SUPERSPEED_ENDPOINT_COMPANION_DESCRIPTOR_TYPE && At[0] >= 6)
++        {
++            *Companion = At;
++        }
++    }
++    if (!*Endpoint)
++    {
++        SetLastError(ERROR_NO_MORE_ITEMS);
++        return FALSE;
++    }
++    return TRUE;
++}
++
++BOOL WINAPI WinUsb_Initialize(HANDLE DeviceHandle, PWINUSB_INTERFACE_HANDLE InterfaceHandle)
++{
++    FILE_MODE_INFORMATION Mode;
++    IO_STATUS_BLOCK IoStatus;
++    PWINUSB_HANDLE Handle;
++    PWINUSB_ROOT Root;
++    DWORD Returned;
++
++    if (!InterfaceHandle)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    *InterfaceHandle = NULL;
++    if (!DeviceHandle || DeviceHandle == INVALID_HANDLE_VALUE ||
++        !NT_SUCCESS(NtQueryInformationFile(DeviceHandle, &IoStatus, &Mode, sizeof(Mode), FileModeInformation)) ||
++        (Mode.Mode & (FILE_SYNCHRONOUS_IO_ALERT | FILE_SYNCHRONOUS_IO_NONALERT)))
++    {
++        SetLastError(ERROR_INVALID_HANDLE);
++        return FALSE;
++    }
++
++    Root = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*Root));
++    Handle = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*Handle));
++    if (Root)
++        Root->Information = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, WINUSB_INFORMATION_SIZE);
++    if (!Root || !Handle || !Root->Information)
++    {
++        if (Root)
++            HeapFree(GetProcessHeap(), 0, Root->Information);
++        HeapFree(GetProcessHeap(), 0, Root);
++        HeapFree(GetProcessHeap(), 0, Handle);
++        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
++        return FALSE;
++    }
++
++    if (!WinUsbIoctl(DeviceHandle, IOCTL_LNT_WINUSB_INITIALIZE, NULL, 0, Root->Information, WINUSB_INFORMATION_SIZE,
++                     &Returned, NULL))
++    {
++        DWORD Error = GetLastError();
++
++        HeapFree(GetProcessHeap(), 0, Root->Information);
++        HeapFree(GetProcessHeap(), 0, Root);
++        HeapFree(GetProcessHeap(), 0, Handle);
++        SetLastError(Error);
++        return FALSE;
++    }
++    if (Returned < FIELD_OFFSET(LNT_WINUSB_INFORMATION, Configuration) ||
++        Root->Information->Version != LNT_WINUSB_VERSION || !Root->Information->InterfaceCount ||
++        Root->Information->InterfaceCount > LNT_WINUSB_MAX_INTERFACES ||
++        Returned < FIELD_OFFSET(LNT_WINUSB_INFORMATION, Configuration) + Root->Information->ConfigurationLength)
++    {
++        HeapFree(GetProcessHeap(), 0, Root->Information);
++        HeapFree(GetProcessHeap(), 0, Root);
++        HeapFree(GetProcessHeap(), 0, Handle);
++        SetLastError(ERROR_BAD_DEVICE);
++        return FALSE;
++    }
++
++    Root->References = 1;
++    Root->File = DeviceHandle;
++    InitializeCriticalSection(&Root->Lock);
++    Handle->Magic = WINUSB_HANDLE_MAGIC;
++    Handle->Root = Root;
++    Handle->InterfaceIndex = 0;
++    *InterfaceHandle = Handle;
++    return TRUE;
++}
++
++BOOL WINAPI WinUsb_Free(WINUSB_INTERFACE_HANDLE InterfaceHandle)
++{
++    PWINUSB_HANDLE Handle = InterfaceHandle;
++    PWINUSB_ROOT Root;
++
++    if (!Handle || Handle->Magic != WINUSB_HANDLE_MAGIC)
++        return TRUE;
++    Root = Handle->Root;
++    if (Handle->InterfaceIndex)
++    {
++        EnterCriticalSection(&Root->Lock);
++        Root->Claimed &= ~(1UL << Handle->InterfaceIndex);
++        LeaveCriticalSection(&Root->Lock);
++    }
++    Handle->Magic = 0;
++    HeapFree(GetProcessHeap(), 0, Handle);
++    WinUsbReleaseRoot(Root);
++    return TRUE;
++}
++
++BOOL WINAPI WinUsb_GetAssociatedInterface(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                          UCHAR AssociatedInterfaceIndex,
++                                          PWINUSB_INTERFACE_HANDLE AssociatedInterfaceHandle)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle), Associated;
++    PWINUSB_ROOT Root;
++    ULONG Index;
++
++    if (!Handle)
++        return FALSE;
++    if (Handle->InterfaceIndex)
++    {
++        SetLastError(ERROR_INVALID_HANDLE);
++        return FALSE;
++    }
++    if (!AssociatedInterfaceHandle || AssociatedInterfaceIndex == 0xFF)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++
++    Root = Handle->Root;
++    Index = AssociatedInterfaceIndex + 1;
++    if (Index >= Root->Information->InterfaceCount)
++    {
++        SetLastError(ERROR_NO_MORE_ITEMS);
++        return FALSE;
++    }
++
++    EnterCriticalSection(&Root->Lock);
++    if (Root->Claimed & (1UL << Index))
++    {
++        LeaveCriticalSection(&Root->Lock);
++        SetLastError(ERROR_ALREADY_EXISTS);
++        return FALSE;
++    }
++    Associated = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*Associated));
++    if (!Associated)
++    {
++        LeaveCriticalSection(&Root->Lock);
++        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
++        return FALSE;
++    }
++    Root->Claimed |= 1UL << Index;
++    InterlockedIncrement(&Root->References);
++    LeaveCriticalSection(&Root->Lock);
++
++    Associated->Magic = WINUSB_HANDLE_MAGIC;
++    Associated->Root = Root;
++    Associated->InterfaceIndex = (UCHAR)Index;
++    *AssociatedInterfaceHandle = Associated;
++    return TRUE;
++}
++
++BOOL WINAPI WinUsb_GetDescriptor(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                 UCHAR DescriptorType,
++                                 UCHAR Index,
++                                 USHORT LanguageID,
++                                 PUCHAR Buffer,
++                                 ULONG BufferLength,
++                                 PULONG LengthTransferred)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_DESCRIPTOR_REQUEST Request;
++    PLNT_WINUSB_INFORMATION Information;
++    DWORD Returned = 0;
++    ULONG Length;
++    BOOL Result;
++
++    if (!Handle)
++        return FALSE;
++    if (LengthTransferred)
++        *LengthTransferred = 0;
++    if (!LengthTransferred || (!Buffer && BufferLength))
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++
++    Information = Handle->Root->Information;
++    if (DescriptorType == USB_DEVICE_DESCRIPTOR_TYPE)
++    {
++        if (BufferLength < sizeof(Information->DeviceDescriptor))
++        {
++            SetLastError(ERROR_INSUFFICIENT_BUFFER);
++            return FALSE;
++        }
++        CopyMemory(Buffer, Information->DeviceDescriptor, sizeof(Information->DeviceDescriptor));
++        *LengthTransferred = sizeof(Information->DeviceDescriptor);
++        return TRUE;
++    }
++    if (DescriptorType == USB_CONFIGURATION_DESCRIPTOR_TYPE)
++    {
++        Length = min(BufferLength, Information->ConfigurationLength);
++        CopyMemory(Buffer, Information->Configuration, Length);
++        *LengthTransferred = Length;
++        return TRUE;
++    }
++
++    ZeroMemory(&Request, sizeof(Request));
++    Request.InterfaceIndex = Handle->InterfaceIndex;
++    Request.DescriptorType = DescriptorType;
++    Request.Index = Index;
++    Request.LanguageId = LanguageID;
++    Result = WinUsbIoctl(Handle->Root->File, IOCTL_LNT_WINUSB_GET_DESCRIPTOR, &Request, sizeof(Request), Buffer,
++                         BufferLength, &Returned, NULL);
++    *LengthTransferred = Result ? Returned : 0;
++    return Result;
++}
++
++BOOL WINAPI WinUsb_QueryInterfaceSettings(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                          UCHAR AlternateInterfaceNumber,
++                                          PUSB_INTERFACE_DESCRIPTOR UsbAltInterfaceDescriptor)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    PUSB_INTERFACE_DESCRIPTOR Setting;
++
++    if (!Handle)
++        return FALSE;
++    if (!UsbAltInterfaceDescriptor)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    Setting = WinUsbFindSetting(Handle, AlternateInterfaceNumber);
++    if (!Setting)
++    {
++        SetLastError(ERROR_NO_MORE_ITEMS);
++        return FALSE;
++    }
++    CopyMemory(UsbAltInterfaceDescriptor, Setting, sizeof(*UsbAltInterfaceDescriptor));
++    return TRUE;
++}
++
++BOOL WINAPI WinUsb_QueryDeviceInformation(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                          ULONG InformationType,
++                                          PULONG BufferLength,
++                                          PVOID Buffer)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++
++    if (!Handle)
++        return FALSE;
++    if (InformationType != DEVICE_SPEED || !BufferLength)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    if (*BufferLength < sizeof(UCHAR))
++    {
++        SetLastError(ERROR_INSUFFICIENT_BUFFER);
++        return FALSE;
++    }
++    if (!Buffer)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    *(PUCHAR)Buffer = Handle->Root->Information->Speed;
++    *BufferLength = sizeof(UCHAR);
++    return TRUE;
++}
++
++static
++BOOL
++WinUsbSettingRequest(
++    _In_ PWINUSB_HANDLE Handle,
++    _In_ DWORD Code,
++    _Inout_ PLNT_WINUSB_SETTING_REQUEST Request)
++{
++    Request->InterfaceIndex = Handle->InterfaceIndex;
++    Request->Reserved = 0;
++    return WinUsbIoctl(Handle->Root->File, Code, Request, sizeof(*Request), Request, sizeof(*Request), NULL, NULL);
++}
++
++BOOL WINAPI WinUsb_SetCurrentAlternateSetting(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR SettingNumber)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_SETTING_REQUEST Request;
++
++    if (!Handle)
++        return FALSE;
++    Request.AlternateSetting = SettingNumber;
++    return WinUsbSettingRequest(Handle, IOCTL_LNT_WINUSB_SET_SETTING, &Request);
++}
++
++BOOL WINAPI WinUsb_GetCurrentAlternateSetting(WINUSB_INTERFACE_HANDLE InterfaceHandle, PUCHAR SettingNumber)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_SETTING_REQUEST Request;
++
++    if (!Handle)
++        return FALSE;
++    if (!SettingNumber)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    Request.AlternateSetting = 0;
++    if (!WinUsbSettingRequest(Handle, IOCTL_LNT_WINUSB_GET_SETTING, &Request))
++        return FALSE;
++    *SettingNumber = Request.AlternateSetting;
++    return TRUE;
++}
++
++static
++VOID
++WinUsbFillPipeInformation(
++    _In_ PUSB_ENDPOINT_DESCRIPTOR Endpoint,
++    _In_opt_ PUCHAR Companion,
++    _Out_ PWINUSB_PIPE_INFORMATION_EX Information)
++{
++    USHORT MaxPacket = Endpoint->wMaxPacketSize & 0x07FF;
++
++    Information->PipeType = (USBD_PIPE_TYPE)(Endpoint->bmAttributes & USB_ENDPOINT_TYPE_MASK);
++    Information->PipeId = Endpoint->bEndpointAddress;
++    Information->MaximumPacketSize = MaxPacket;
++    Information->Interval = Endpoint->bInterval;
++    if (Companion && (Information->PipeType == UsbdPipeTypeIsochronous ||
++                      Information->PipeType == UsbdPipeTypeInterrupt))
++        Information->MaximumBytesPerInterval = Companion[4] | (Companion[5] << 8);
++    else
++        Information->MaximumBytesPerInterval = MaxPacket * (((Endpoint->wMaxPacketSize >> 11) & 3) + 1);
++}
++
++BOOL WINAPI WinUsb_QueryPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                             UCHAR AlternateInterfaceNumber,
++                             UCHAR PipeIndex,
++                             PWINUSB_PIPE_INFORMATION PipeInformation)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    WINUSB_PIPE_INFORMATION_EX Information;
++    PUSB_ENDPOINT_DESCRIPTOR Endpoint;
++    PUCHAR Companion;
++
++    if (!Handle)
++        return FALSE;
++    if (!PipeInformation)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    if (!WinUsbFindEndpoint(Handle, AlternateInterfaceNumber, PipeIndex, &Endpoint, &Companion))
++        return FALSE;
++    WinUsbFillPipeInformation(Endpoint, Companion, &Information);
++    PipeInformation->PipeType = Information.PipeType;
++    PipeInformation->PipeId = Information.PipeId;
++    PipeInformation->MaximumPacketSize = Information.MaximumPacketSize;
++    PipeInformation->Interval = Information.Interval;
++    return TRUE;
++}
++
++BOOL WINAPI WinUsb_QueryPipeEx(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                               UCHAR AlternateSettingNumber,
++                               UCHAR PipeIndex,
++                               PWINUSB_PIPE_INFORMATION_EX PipeInformationEx)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    PUSB_ENDPOINT_DESCRIPTOR Endpoint;
++    PUCHAR Companion;
++
++    if (!Handle)
++        return FALSE;
++    if (!PipeInformationEx)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    if (!WinUsbFindEndpoint(Handle, AlternateSettingNumber, PipeIndex, &Endpoint, &Companion))
++        return FALSE;
++    WinUsbFillPipeInformation(Endpoint, Companion, PipeInformationEx);
++    return TRUE;
++}
++
++static
++BOOL
++WinUsbPolicy(
++    _In_ PWINUSB_HANDLE Handle,
++    _In_ DWORD Code,
++    _In_ UCHAR PipeId,
++    _In_ ULONG PolicyType,
++    _Inout_ PLNT_WINUSB_POLICY_REQUEST Request)
++{
++    Request->InterfaceIndex = Handle->InterfaceIndex;
++    Request->PipeId = PipeId;
++    Request->Reserved = 0;
++    Request->PolicyType = PolicyType;
++    return WinUsbIoctl(Handle->Root->File, Code, Request, sizeof(*Request), Request, sizeof(*Request), NULL, NULL);
++}
++
++static
++BOOL
++WinUsbSetPolicy(
++    _In_ WINUSB_INTERFACE_HANDLE InterfaceHandle,
++    _In_ DWORD Code,
++    _In_ UCHAR PipeId,
++    _In_ ULONG PolicyType,
++    _In_ ULONG ValueLength,
++    _In_reads_bytes_(ValueLength) PVOID Value)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_POLICY_REQUEST Request;
++
++    if (!Handle)
++        return FALSE;
++    if (ValueLength && !Value)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    ZeroMemory(&Request, sizeof(Request));
++    Request.ValueLength = ValueLength;
++    CopyMemory(&Request.Value, Value, min(ValueLength, sizeof(Request.Value)));
++    return WinUsbPolicy(Handle, Code, PipeId, PolicyType, &Request);
++}
++
++static
++BOOL
++WinUsbGetPolicy(
++    _In_ WINUSB_INTERFACE_HANDLE InterfaceHandle,
++    _In_ DWORD Code,
++    _In_ UCHAR PipeId,
++    _In_ ULONG PolicyType,
++    _Inout_ PULONG ValueLength,
++    _Out_writes_bytes_(*ValueLength) PVOID Value,
++    _In_ DWORD ShortError)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_POLICY_REQUEST Request;
++
++    if (!Handle)
++        return FALSE;
++    if (!ValueLength)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    ZeroMemory(&Request, sizeof(Request));
++    Request.ValueLength = sizeof(Request.Value);
++    if (!WinUsbPolicy(Handle, Code, PipeId, PolicyType, &Request))
++        return FALSE;
++    if (*ValueLength < Request.ValueLength || !Value)
++    {
++        SetLastError(ShortError);
++        return FALSE;
++    }
++    CopyMemory(Value, &Request.Value, Request.ValueLength);
++    *ValueLength = Request.ValueLength;
++    return TRUE;
++}
++
++BOOL WINAPI WinUsb_SetPipePolicy(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                 UCHAR PipeID,
++                                 ULONG PolicyType,
++                                 ULONG ValueLength,
++                                 PVOID Value)
++{
++    return WinUsbSetPolicy(InterfaceHandle, IOCTL_LNT_WINUSB_SET_PIPE_POLICY, PipeID, PolicyType, ValueLength, Value);
++}
++
++BOOL WINAPI WinUsb_GetPipePolicy(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                 UCHAR PipeID,
++                                 ULONG PolicyType,
++                                 PULONG ValueLength,
++                                 PVOID Value)
++{
++    return WinUsbGetPolicy(InterfaceHandle, IOCTL_LNT_WINUSB_GET_PIPE_POLICY, PipeID, PolicyType, ValueLength, Value,
++                           ERROR_INSUFFICIENT_BUFFER);
++}
++
++BOOL WINAPI WinUsb_SetPowerPolicy(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                  ULONG PolicyType,
++                                  ULONG ValueLength,
++                                  PVOID Value)
++{
++    return WinUsbSetPolicy(InterfaceHandle, IOCTL_LNT_WINUSB_SET_POWER_POLICY, 0, PolicyType, ValueLength, Value);
++}
++
++BOOL WINAPI WinUsb_GetPowerPolicy(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                  ULONG PolicyType,
++                                  PULONG ValueLength,
++                                  PVOID Value)
++{
++    return WinUsbGetPolicy(InterfaceHandle, IOCTL_LNT_WINUSB_GET_POWER_POLICY, 0, PolicyType, ValueLength, Value,
++                           ERROR_INVALID_PARAMETER);
++}
++
++static
++BOOL
++WinUsbTransfer(
++    _In_ WINUSB_INTERFACE_HANDLE InterfaceHandle,
++    _In_ DWORD Code,
++    _In_ UCHAR PipeID,
++    _In_reads_bytes_(BufferLength) PVOID Buffer,
++    _In_ ULONG BufferLength,
++    _Out_opt_ PULONG LengthTransferred,
++    _In_opt_ LPOVERLAPPED Overlapped)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_PIPE_REQUEST Request;
++    DWORD Returned = 0;
++    BOOL Result;
++
++    if (!Handle)
++        return FALSE;
++    if (!Buffer && BufferLength)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    Request.InterfaceIndex = Handle->InterfaceIndex;
++    Request.PipeId = PipeID;
++    Request.Reserved = 0;
++    Result = WinUsbIoctl(Handle->Root->File, Code, &Request, sizeof(Request), Buffer, BufferLength, &Returned,
++                         Overlapped);
++    if (!Overlapped && LengthTransferred)
++        *LengthTransferred = Returned;
++    return Result;
++}
++
++BOOL WINAPI WinUsb_ReadPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                            UCHAR PipeID,
++                            PUCHAR Buffer,
++                            ULONG BufferLength,
++                            PULONG LengthTransferred,
++                            LPOVERLAPPED Overlapped)
++{
++    return WinUsbTransfer(InterfaceHandle, IOCTL_LNT_WINUSB_READ_PIPE, PipeID, Buffer, BufferLength,
++                          LengthTransferred, Overlapped);
++}
++
++BOOL WINAPI WinUsb_WritePipe(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                             UCHAR PipeID,
++                             PUCHAR Buffer,
++                             ULONG BufferLength,
++                             PULONG LengthTransferred,
++                             LPOVERLAPPED Overlapped)
++{
++    return WinUsbTransfer(InterfaceHandle, IOCTL_LNT_WINUSB_WRITE_PIPE, PipeID, Buffer, BufferLength,
++                          LengthTransferred, Overlapped);
++}
++
++BOOL WINAPI WinUsb_ControlTransfer(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                   WINUSB_SETUP_PACKET SetupPacket,
++                                   PUCHAR Buffer,
++                                   ULONG BufferLength,
++                                   PULONG LengthTransferred,
++                                   LPOVERLAPPED Overlapped)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_CONTROL_REQUEST Request;
++    DWORD Returned = 0;
++    BOOL Result;
++
++    if (!Handle)
++        return FALSE;
++    if (!Buffer && BufferLength)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    ZeroMemory(&Request, sizeof(Request));
++    Request.InterfaceIndex = Handle->InterfaceIndex;
++    CopyMemory(Request.SetupPacket, &SetupPacket, sizeof(Request.SetupPacket));
++    Result = WinUsbIoctl(Handle->Root->File,
++                         (SetupPacket.RequestType & 0x80) ? IOCTL_LNT_WINUSB_CONTROL_IN : IOCTL_LNT_WINUSB_CONTROL_OUT,
++                         &Request, sizeof(Request), Buffer, BufferLength, &Returned, Overlapped);
++    if (!Overlapped && LengthTransferred)
++        *LengthTransferred = Returned;
++    return Result;
++}
++
++static
++BOOL
++WinUsbPipeRequest(
++    _In_ WINUSB_INTERFACE_HANDLE InterfaceHandle,
++    _In_ DWORD Code,
++    _In_ UCHAR PipeID)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_PIPE_REQUEST Request;
++
++    if (!Handle)
++        return FALSE;
++    Request.InterfaceIndex = Handle->InterfaceIndex;
++    Request.PipeId = PipeID;
++    Request.Reserved = 0;
++    return WinUsbIoctl(Handle->Root->File, Code, &Request, sizeof(Request), NULL, 0, NULL, NULL);
++}
++
++BOOL WINAPI WinUsb_ResetPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID)
++{
++    return WinUsbPipeRequest(InterfaceHandle, IOCTL_LNT_WINUSB_RESET_PIPE, PipeID);
++}
++
++BOOL WINAPI WinUsb_AbortPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID)
++{
++    return WinUsbPipeRequest(InterfaceHandle, IOCTL_LNT_WINUSB_ABORT_PIPE, PipeID);
++}
++
++BOOL WINAPI WinUsb_FlushPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID)
++{
++    return WinUsbPipeRequest(InterfaceHandle, IOCTL_LNT_WINUSB_FLUSH_PIPE, PipeID);
++}
++
++BOOL WINAPI WinUsb_GetOverlappedResult(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                       LPOVERLAPPED lpOverlapped,
++                                       LPDWORD lpNumberOfBytesTransferred,
++                                       BOOL bWait)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++
++    if (!Handle)
++        return FALSE;
++    return GetOverlappedResult(Handle->Root->File, lpOverlapped, lpNumberOfBytesTransferred, bWait);
++}
++
++PUSB_INTERFACE_DESCRIPTOR WINAPI WinUsb_ParseConfigurationDescriptor(
++    PUSB_CONFIGURATION_DESCRIPTOR ConfigurationDescriptor, PVOID StartPosition, LONG InterfaceNumber,
++    LONG AlternateSetting, LONG InterfaceClass, LONG InterfaceSubClass, LONG InterfaceProtocol)
++{
++    PUSB_INTERFACE_DESCRIPTOR Descriptor;
++    PUCHAR At = StartPosition, End;
++
++    if (!ConfigurationDescriptor || !At)
++        return NULL;
++    End = (PUCHAR)ConfigurationDescriptor + ConfigurationDescriptor->wTotalLength;
++    while (At + 2 <= End && At[0] >= 2 && At + At[0] <= End)
++    {
++        Descriptor = (PUSB_INTERFACE_DESCRIPTOR)At;
++        if (At[1] == USB_INTERFACE_DESCRIPTOR_TYPE && At[0] >= sizeof(USB_INTERFACE_DESCRIPTOR) &&
++            (InterfaceNumber == -1 || Descriptor->bInterfaceNumber == InterfaceNumber) &&
++            (AlternateSetting == -1 || Descriptor->bAlternateSetting == AlternateSetting) &&
++            (InterfaceClass == -1 || Descriptor->bInterfaceClass == InterfaceClass) &&
++            (InterfaceSubClass == -1 || Descriptor->bInterfaceSubClass == InterfaceSubClass) &&
++            (InterfaceProtocol == -1 || Descriptor->bInterfaceProtocol == InterfaceProtocol))
++        {
++            return Descriptor;
++        }
++        At += At[0];
++    }
++    return NULL;
++}
++
++PUSB_COMMON_DESCRIPTOR WINAPI WinUsb_ParseDescriptors(PVOID DescriptorBuffer, ULONG TotalLength, PVOID StartPosition,
++                                                      LONG DescriptorType)
++{
++    PUCHAR At = StartPosition, End;
++
++    if (!DescriptorBuffer || !At || At < (PUCHAR)DescriptorBuffer)
++        return NULL;
++    End = (PUCHAR)DescriptorBuffer + TotalLength;
++    while (At + 2 <= End && At[0] >= 2 && At + At[0] <= End)
++    {
++        if (DescriptorType == -1 || At[1] == DescriptorType)
++            return (PUSB_COMMON_DESCRIPTOR)At;
++        At += At[0];
++    }
++    return NULL;
++}
++
++BOOL WINAPI WinUsb_GetCurrentFrameNumber(WINUSB_INTERFACE_HANDLE InterfaceHandle, PULONG CurrentFrameNumber,
++                                         LARGE_INTEGER *TimeStamp)
++{
++    PWINUSB_HANDLE Handle = WinUsbHandle(InterfaceHandle);
++    LNT_WINUSB_FRAME_NUMBER Frame;
++
++    if (!Handle)
++        return FALSE;
++    if (!CurrentFrameNumber || !TimeStamp)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    if (!WinUsbIoctl(Handle->Root->File, IOCTL_LNT_WINUSB_GET_FRAME_NUMBER, NULL, 0, &Frame, sizeof(Frame), NULL,
++                     NULL))
++    {
++        return FALSE;
++    }
++    *CurrentFrameNumber = Frame.FrameNumber;
++    *TimeStamp = Frame.TimeStamp;
++    return TRUE;
++}
++
++BOOL WINAPI WinUsb_GetAdjustedFrameNumber(PULONG CurrentFrameNumber, LARGE_INTEGER TimeStamp)
++{
++    LARGE_INTEGER Now, Frequency;
++
++    if (!CurrentFrameNumber || !QueryPerformanceCounter(&Now) || !QueryPerformanceFrequency(&Frequency) ||
++        !Frequency.QuadPart)
++    {
++        SetLastError(ERROR_INVALID_PARAMETER);
++        return FALSE;
++    }
++    if (Now.QuadPart > TimeStamp.QuadPart)
++        *CurrentFrameNumber += (ULONG)((Now.QuadPart - TimeStamp.QuadPart) * 1000 / Frequency.QuadPart);
++    return TRUE;
++}
++
++static
++BOOL
++WinUsbIsochUnsupported(VOID)
++{
++    /* TODO: isochronous WinUSB transfers and USB time synchronization need isochronous pipes in winusb.sys */
++    SetLastError(ERROR_NOT_SUPPORTED);
++    return FALSE;
++}
++
++BOOL WINAPI WinUsb_RegisterIsochBuffer(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID, PUCHAR Buffer,
++                                       ULONG BufferLength, PWINUSB_ISOCH_BUFFER_HANDLE IsochBufferHandle)
++{
++    if (IsochBufferHandle)
++        *IsochBufferHandle = NULL;
++    if (!WinUsbHandle(InterfaceHandle))
++        return FALSE;
++    return WinUsbIsochUnsupported();
++}
++
++BOOL WINAPI WinUsb_UnregisterIsochBuffer(WINUSB_ISOCH_BUFFER_HANDLE IsochBufferHandle)
++{
++    return WinUsbIsochUnsupported();
++}
++
++BOOL WINAPI WinUsb_WriteIsochPipe(WINUSB_ISOCH_BUFFER_HANDLE BufferHandle, ULONG Offset, ULONG Length,
++                                  PULONG FrameNumber, LPOVERLAPPED Overlapped)
++{
++    return WinUsbIsochUnsupported();
++}
++
++BOOL WINAPI WinUsb_ReadIsochPipe(WINUSB_ISOCH_BUFFER_HANDLE BufferHandle, ULONG Offset, ULONG Length,
++                                 PULONG FrameNumber, ULONG NumberOfPackets,
++                                 PUSBD_ISO_PACKET_DESCRIPTOR IsoPacketDescriptors, LPOVERLAPPED Overlapped)
++{
++    return WinUsbIsochUnsupported();
++}
++
++BOOL WINAPI WinUsb_WriteIsochPipeAsap(WINUSB_ISOCH_BUFFER_HANDLE BufferHandle, ULONG Offset, ULONG Length,
++                                      BOOL ContinueStream, LPOVERLAPPED Overlapped)
++{
++    return WinUsbIsochUnsupported();
++}
++
++BOOL WINAPI WinUsb_ReadIsochPipeAsap(WINUSB_ISOCH_BUFFER_HANDLE BufferHandle, ULONG Offset, ULONG Length,
++                                     BOOL ContinueStream, ULONG NumberOfPackets,
++                                     PUSBD_ISO_PACKET_DESCRIPTOR IsoPacketDescriptors, LPOVERLAPPED Overlapped)
++{
++    return WinUsbIsochUnsupported();
++}
++
++BOOL WINAPI WinUsb_StartTrackingForTimeSync(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                            PUSB_START_TRACKING_FOR_TIME_SYNC_INFORMATION StartTrackingInfo)
++{
++    if (!WinUsbHandle(InterfaceHandle))
++        return FALSE;
++    if (!StartTrackingInfo)
++    {
++        SetLastError(ERROR_INVALID_HANDLE);
++        return FALSE;
++    }
++    return WinUsbIsochUnsupported();
++}
++
++BOOL WINAPI WinUsb_GetCurrentFrameNumberAndQpc(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                               PUSB_FRAME_NUMBER_AND_QPC_FOR_TIME_SYNC_INFORMATION FrameQpcInfo)
++{
++    if (!WinUsbHandle(InterfaceHandle))
++        return FALSE;
++    if (!FrameQpcInfo)
++    {
++        SetLastError(ERROR_INVALID_HANDLE);
++        return FALSE;
++    }
++    return WinUsbIsochUnsupported();
++}
++
++BOOL WINAPI WinUsb_StopTrackingForTimeSync(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                           PUSB_STOP_TRACKING_FOR_TIME_SYNC_INFORMATION StopTrackingInfo)
++{
++    if (!WinUsbHandle(InterfaceHandle))
++        return FALSE;
++    if (!StopTrackingInfo)
++    {
++        SetLastError(ERROR_INVALID_HANDLE);
++        return FALSE;
++    }
++    return WinUsbIsochUnsupported();
++}
+diff --git a/dlls/winusb/lnt_winusb.h b/dlls/winusb/lnt_winusb.h
+new file mode 100644
+index 0000000..caeda29
+--- /dev/null
++++ b/dlls/winusb/lnt_winusb.h
+@@ -0,0 +1,148 @@
++/*
++ * Copyright (C) 2022 Mohamad Al-Jaf
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#ifndef _WINUSB_H_
++#define _WINUSB_H_
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#ifdef __REACTOS__
++#include "winusbio.h"
++#endif
++
++typedef PVOID WINUSB_INTERFACE_HANDLE, *PWINUSB_INTERFACE_HANDLE;
++
++BOOL WINAPI WinUsb_Free(WINUSB_INTERFACE_HANDLE);
++
++#ifdef __REACTOS__
++typedef PVOID WINUSB_ISOCH_BUFFER_HANDLE, *PWINUSB_ISOCH_BUFFER_HANDLE;
++
++#pragma pack(push, 1)
++typedef struct _WINUSB_SETUP_PACKET
++{
++    UCHAR RequestType;
++    UCHAR Request;
++    USHORT Value;
++    USHORT Index;
++    USHORT Length;
++} WINUSB_SETUP_PACKET, *PWINUSB_SETUP_PACKET;
++#pragma pack(pop)
++
++#ifndef __USB_TIME_SYNC_DEFINED
++#define __USB_TIME_SYNC_DEFINED
++#pragma pack(push, 1)
++typedef struct _USB_START_TRACKING_FOR_TIME_SYNC_INFORMATION
++{
++    HANDLE TimeTrackingHandle;
++    BOOLEAN IsStartupDelayTolerable;
++} USB_START_TRACKING_FOR_TIME_SYNC_INFORMATION, *PUSB_START_TRACKING_FOR_TIME_SYNC_INFORMATION;
++
++typedef struct _USB_STOP_TRACKING_FOR_TIME_SYNC_INFORMATION
++{
++    HANDLE TimeTrackingHandle;
++} USB_STOP_TRACKING_FOR_TIME_SYNC_INFORMATION, *PUSB_STOP_TRACKING_FOR_TIME_SYNC_INFORMATION;
++
++typedef struct _USB_FRAME_NUMBER_AND_QPC_FOR_TIME_SYNC_INFORMATION
++{
++    HANDLE TimeTrackingHandle;
++    ULONG InputFrameNumber;
++    ULONG InputMicroFrameNumber;
++    LARGE_INTEGER QueryPerformanceCounterAtInputFrameOrMicroFrame;
++    LARGE_INTEGER QueryPerformanceCounterFrequency;
++    ULONG PredictedAccuracyInMicroSeconds;
++    ULONG CurrentGenerationID;
++    LARGE_INTEGER CurrentQueryPerformanceCounter;
++    ULONG CurrentHardwareFrameNumber;
++    ULONG CurrentHardwareMicroFrameNumber;
++    ULONG CurrentUSBFrameNumber;
++} USB_FRAME_NUMBER_AND_QPC_FOR_TIME_SYNC_INFORMATION, *PUSB_FRAME_NUMBER_AND_QPC_FOR_TIME_SYNC_INFORMATION;
++#pragma pack(pop)
++#endif
++
++BOOL __stdcall WinUsb_Initialize(HANDLE DeviceHandle, PWINUSB_INTERFACE_HANDLE InterfaceHandle);
++BOOL __stdcall WinUsb_GetAssociatedInterface(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR AssociatedInterfaceIndex,
++                                             PWINUSB_INTERFACE_HANDLE AssociatedInterfaceHandle);
++BOOL __stdcall WinUsb_GetDescriptor(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR DescriptorType, UCHAR Index,
++                                    USHORT LanguageID, PUCHAR Buffer, ULONG BufferLength,
++                                    PULONG LengthTransferred);
++BOOL __stdcall WinUsb_QueryInterfaceSettings(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR AlternateInterfaceNumber,
++                                             PUSB_INTERFACE_DESCRIPTOR UsbAltInterfaceDescriptor);
++BOOL __stdcall WinUsb_QueryDeviceInformation(WINUSB_INTERFACE_HANDLE InterfaceHandle, ULONG InformationType,
++                                             PULONG BufferLength, PVOID Buffer);
++BOOL __stdcall WinUsb_SetCurrentAlternateSetting(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR SettingNumber);
++BOOL __stdcall WinUsb_GetCurrentAlternateSetting(WINUSB_INTERFACE_HANDLE InterfaceHandle, PUCHAR SettingNumber);
++BOOL __stdcall WinUsb_QueryPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR AlternateInterfaceNumber,
++                                UCHAR PipeIndex, PWINUSB_PIPE_INFORMATION PipeInformation);
++BOOL __stdcall WinUsb_QueryPipeEx(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR AlternateSettingNumber,
++                                  UCHAR PipeIndex, PWINUSB_PIPE_INFORMATION_EX PipeInformationEx);
++BOOL __stdcall WinUsb_SetPipePolicy(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID, ULONG PolicyType,
++                                    ULONG ValueLength, PVOID Value);
++BOOL __stdcall WinUsb_GetPipePolicy(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID, ULONG PolicyType,
++                                    PULONG ValueLength, PVOID Value);
++BOOL __stdcall WinUsb_ReadPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID, PUCHAR Buffer,
++                               ULONG BufferLength, PULONG LengthTransferred, LPOVERLAPPED Overlapped);
++BOOL __stdcall WinUsb_WritePipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID, PUCHAR Buffer,
++                                ULONG BufferLength, PULONG LengthTransferred, LPOVERLAPPED Overlapped);
++BOOL __stdcall WinUsb_ControlTransfer(WINUSB_INTERFACE_HANDLE InterfaceHandle, WINUSB_SETUP_PACKET SetupPacket,
++                                      PUCHAR Buffer, ULONG BufferLength, PULONG LengthTransferred,
++                                      LPOVERLAPPED Overlapped);
++BOOL __stdcall WinUsb_ResetPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID);
++BOOL __stdcall WinUsb_AbortPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID);
++BOOL __stdcall WinUsb_FlushPipe(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID);
++BOOL __stdcall WinUsb_SetPowerPolicy(WINUSB_INTERFACE_HANDLE InterfaceHandle, ULONG PolicyType, ULONG ValueLength,
++                                     PVOID Value);
++BOOL __stdcall WinUsb_GetPowerPolicy(WINUSB_INTERFACE_HANDLE InterfaceHandle, ULONG PolicyType,
++                                     PULONG ValueLength, PVOID Value);
++BOOL __stdcall WinUsb_GetOverlappedResult(WINUSB_INTERFACE_HANDLE InterfaceHandle, LPOVERLAPPED lpOverlapped,
++                                          LPDWORD lpNumberOfBytesTransferred, BOOL bWait);
++PUSB_INTERFACE_DESCRIPTOR __stdcall WinUsb_ParseConfigurationDescriptor(
++    PUSB_CONFIGURATION_DESCRIPTOR ConfigurationDescriptor, PVOID StartPosition, LONG InterfaceNumber,
++    LONG AlternateSetting, LONG InterfaceClass, LONG InterfaceSubClass, LONG InterfaceProtocol);
++PUSB_COMMON_DESCRIPTOR __stdcall WinUsb_ParseDescriptors(PVOID DescriptorBuffer, ULONG TotalLength,
++                                                          PVOID StartPosition, LONG DescriptorType);
++BOOL __stdcall WinUsb_GetCurrentFrameNumber(WINUSB_INTERFACE_HANDLE InterfaceHandle, PULONG CurrentFrameNumber,
++                                            LARGE_INTEGER *TimeStamp);
++BOOL __stdcall WinUsb_GetAdjustedFrameNumber(PULONG CurrentFrameNumber, LARGE_INTEGER TimeStamp);
++BOOL __stdcall WinUsb_RegisterIsochBuffer(WINUSB_INTERFACE_HANDLE InterfaceHandle, UCHAR PipeID, PUCHAR Buffer,
++                                          ULONG BufferLength, PWINUSB_ISOCH_BUFFER_HANDLE IsochBufferHandle);
++BOOL __stdcall WinUsb_UnregisterIsochBuffer(WINUSB_ISOCH_BUFFER_HANDLE IsochBufferHandle);
++BOOL __stdcall WinUsb_WriteIsochPipe(WINUSB_ISOCH_BUFFER_HANDLE BufferHandle, ULONG Offset, ULONG Length,
++                                     PULONG FrameNumber, LPOVERLAPPED Overlapped);
++BOOL __stdcall WinUsb_ReadIsochPipe(WINUSB_ISOCH_BUFFER_HANDLE BufferHandle, ULONG Offset, ULONG Length,
++                                    PULONG FrameNumber, ULONG NumberOfPackets,
++                                    PUSBD_ISO_PACKET_DESCRIPTOR IsoPacketDescriptors, LPOVERLAPPED Overlapped);
++BOOL __stdcall WinUsb_WriteIsochPipeAsap(WINUSB_ISOCH_BUFFER_HANDLE BufferHandle, ULONG Offset, ULONG Length,
++                                         BOOL ContinueStream, LPOVERLAPPED Overlapped);
++BOOL __stdcall WinUsb_ReadIsochPipeAsap(WINUSB_ISOCH_BUFFER_HANDLE BufferHandle, ULONG Offset, ULONG Length,
++                                        BOOL ContinueStream, ULONG NumberOfPackets,
++                                        PUSBD_ISO_PACKET_DESCRIPTOR IsoPacketDescriptors, LPOVERLAPPED Overlapped);
++BOOL __stdcall WinUsb_StartTrackingForTimeSync(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                               PUSB_START_TRACKING_FOR_TIME_SYNC_INFORMATION StartTrackingInfo);
++BOOL __stdcall WinUsb_GetCurrentFrameNumberAndQpc(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                                  PUSB_FRAME_NUMBER_AND_QPC_FOR_TIME_SYNC_INFORMATION FrameQpcInfo);
++BOOL __stdcall WinUsb_StopTrackingForTimeSync(WINUSB_INTERFACE_HANDLE InterfaceHandle,
++                                              PUSB_STOP_TRACKING_FOR_TIME_SYNC_INFORMATION StopTrackingInfo);
++#endif
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif /* _WINUSB_H_ */
+diff --git a/dlls/winusb/lntwinusb.h b/dlls/winusb/lntwinusb.h
+new file mode 100644
+index 0000000..2b7405b
+--- /dev/null
++++ b/dlls/winusb/lntwinusb.h
+@@ -0,0 +1,93 @@
++/*
++ * PROJECT:     LiberNT WinUSB
++ * LICENSE:     GPL-3.0-or-later (https://spdx.org/licenses/GPL-3.0-or-later)
++ * PURPOSE:     Private interface between winusb.dll and winusb.sys
++ * COPYRIGHT:   Copyright 2026 Ahmed ARIF <arif.ing@outlook.com>
++ */
++
++#pragma once
++
++#define LNT_WINUSB_VERSION 1
++#define LNT_WINUSB_MAX_INTERFACES 16
++#define LNT_WINUSB_MAX_CONTROL_LENGTH 4096
++#define LNT_WINUSB_MAXIMUM_TRANSFER_SIZE (2 * 1024 * 1024)
++#define LNT_WINUSB_DEFAULT_CONTROL_TIMEOUT 5000
++
++#define LNT_WINUSB_IOCTL(Function, Method) CTL_CODE(FILE_DEVICE_UNKNOWN, 0xB40 + (Function), Method, FILE_ANY_ACCESS)
++
++#define IOCTL_LNT_WINUSB_INITIALIZE       LNT_WINUSB_IOCTL(0, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_GET_DESCRIPTOR   LNT_WINUSB_IOCTL(1, METHOD_OUT_DIRECT)
++#define IOCTL_LNT_WINUSB_SET_SETTING      LNT_WINUSB_IOCTL(2, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_GET_SETTING      LNT_WINUSB_IOCTL(3, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_SET_PIPE_POLICY  LNT_WINUSB_IOCTL(4, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_GET_PIPE_POLICY  LNT_WINUSB_IOCTL(5, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_SET_POWER_POLICY LNT_WINUSB_IOCTL(6, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_GET_POWER_POLICY LNT_WINUSB_IOCTL(7, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_READ_PIPE        LNT_WINUSB_IOCTL(8, METHOD_OUT_DIRECT)
++#define IOCTL_LNT_WINUSB_WRITE_PIPE       LNT_WINUSB_IOCTL(9, METHOD_IN_DIRECT)
++#define IOCTL_LNT_WINUSB_CONTROL_IN       LNT_WINUSB_IOCTL(10, METHOD_OUT_DIRECT)
++#define IOCTL_LNT_WINUSB_CONTROL_OUT      LNT_WINUSB_IOCTL(11, METHOD_IN_DIRECT)
++#define IOCTL_LNT_WINUSB_RESET_PIPE       LNT_WINUSB_IOCTL(12, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_ABORT_PIPE       LNT_WINUSB_IOCTL(13, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_FLUSH_PIPE       LNT_WINUSB_IOCTL(14, METHOD_BUFFERED)
++#define IOCTL_LNT_WINUSB_GET_FRAME_NUMBER LNT_WINUSB_IOCTL(15, METHOD_BUFFERED)
++
++typedef struct _LNT_WINUSB_INFORMATION
++{
++    ULONG Version;
++    ULONG Size;
++    UCHAR Speed;
++    UCHAR InterfaceCount;
++    UCHAR InterfaceNumbers[LNT_WINUSB_MAX_INTERFACES];
++    UCHAR DeviceDescriptor[18];
++    USHORT ConfigurationLength;
++    UCHAR Configuration[ANYSIZE_ARRAY];
++} LNT_WINUSB_INFORMATION, *PLNT_WINUSB_INFORMATION;
++
++typedef struct _LNT_WINUSB_PIPE_REQUEST
++{
++    UCHAR InterfaceIndex;
++    UCHAR PipeId;
++    USHORT Reserved;
++} LNT_WINUSB_PIPE_REQUEST, *PLNT_WINUSB_PIPE_REQUEST;
++
++typedef struct _LNT_WINUSB_SETTING_REQUEST
++{
++    UCHAR InterfaceIndex;
++    UCHAR AlternateSetting;
++    USHORT Reserved;
++} LNT_WINUSB_SETTING_REQUEST, *PLNT_WINUSB_SETTING_REQUEST;
++
++typedef struct _LNT_WINUSB_POLICY_REQUEST
++{
++    UCHAR InterfaceIndex;
++    UCHAR PipeId;
++    USHORT Reserved;
++    ULONG PolicyType;
++    ULONG ValueLength;
++    ULONG Value;
++} LNT_WINUSB_POLICY_REQUEST, *PLNT_WINUSB_POLICY_REQUEST;
++
++typedef struct _LNT_WINUSB_CONTROL_REQUEST
++{
++    UCHAR InterfaceIndex;
++    UCHAR Reserved[7];
++    UCHAR SetupPacket[8];
++} LNT_WINUSB_CONTROL_REQUEST, *PLNT_WINUSB_CONTROL_REQUEST;
++
++typedef struct _LNT_WINUSB_DESCRIPTOR_REQUEST
++{
++    UCHAR InterfaceIndex;
++    UCHAR DescriptorType;
++    UCHAR Index;
++    UCHAR Reserved;
++    USHORT LanguageId;
++    USHORT Reserved2;
++} LNT_WINUSB_DESCRIPTOR_REQUEST, *PLNT_WINUSB_DESCRIPTOR_REQUEST;
++
++typedef struct _LNT_WINUSB_FRAME_NUMBER
++{
++    ULONG FrameNumber;
++    ULONG Reserved;
++    LARGE_INTEGER TimeStamp;
++} LNT_WINUSB_FRAME_NUMBER, *PLNT_WINUSB_FRAME_NUMBER;
+diff --git a/dlls/winusb/main.c b/dlls/winusb/main.c
+index 52682a5..843ea6e 100644
+--- a/dlls/winusb/main.c
++++ b/dlls/winusb/main.c
+@@ -20,10 +20,11 @@
+ 
+ #include "windef.h"
+ #include "winbase.h"
+-#include "winusb.h"
++#include "lnt_winusb.h"
+ 
+ #include "wine/debug.h"
+ 
++#ifndef __REACTOS__
+ WINE_DEFAULT_DEBUG_CHANNEL(winusb);
+ 
+ /***********************************************************************
+@@ -34,3 +35,4 @@ BOOL WINAPI WinUsb_Free(WINUSB_INTERFACE_HANDLE handle)
+     FIXME( "(%p) - stub\n", handle );
+     return TRUE;
+ }
++#endif
+diff --git a/dlls/winusb/winusb.spec b/dlls/winusb/winusb.spec
+index a0b57d5..e425f97 100644
+--- a/dlls/winusb/winusb.spec
++++ b/dlls/winusb/winusb.spec
+@@ -1,22 +1,36 @@
+-@ stub WinUsb_AbortPipe
+-@ stub WinUsb_ControlTransfer
+-@ stub WinUsb_FlushPipe
++@ stdcall WinUsb_AbortPipe(ptr long)
++@ stdcall WinUsb_ControlTransfer(ptr int64 ptr long ptr ptr)
++@ stdcall WinUsb_FlushPipe(ptr long)
+ @ stdcall WinUsb_Free(ptr)
+-@ stub WinUsb_GetAssociatedInterface
+-@ stub WinUsb_GetCurrentAlternateSetting
+-@ stub WinUsb_GetDescriptor
+-@ stub WinUsb_GetOverlappedResult
+-@ stub WinUsb_GetPipePolicy
+-@ stub WinUsb_GetPowerPolicy
+-@ stub WinUsb_Initialize
+-@ stub WinUsb_ParseConfigurationDescriptor
+-@ stub WinUsb_ParseDescriptors
+-@ stub WinUsb_QueryDeviceInformation
+-@ stub WinUsb_QueryInterfaceSettings
+-@ stub WinUsb_QueryPipe
+-@ stub WinUsb_ReadPipe
+-@ stub WinUsb_ResetPipe
+-@ stub WinUsb_SetCurrentAlternateSetting
+-@ stub WinUsb_SetPipePolicy
+-@ stub WinUsb_SetPowerPolicy
+-@ stub WinUsb_WritePipe
++@ stdcall WinUsb_GetAssociatedInterface(ptr long ptr)
++@ stdcall WinUsb_GetCurrentAlternateSetting(ptr ptr)
++@ stdcall WinUsb_GetDescriptor(ptr long long long ptr long ptr)
++@ stdcall WinUsb_GetOverlappedResult(ptr ptr ptr long)
++@ stdcall WinUsb_GetPipePolicy(ptr long long ptr ptr)
++@ stdcall WinUsb_GetPowerPolicy(ptr long ptr ptr)
++@ stdcall WinUsb_Initialize(ptr ptr)
++@ stdcall WinUsb_ParseConfigurationDescriptor(ptr ptr long long long long long)
++@ stdcall WinUsb_ParseDescriptors(ptr long ptr long)
++@ stdcall WinUsb_QueryDeviceInformation(ptr long ptr ptr)
++@ stdcall WinUsb_QueryInterfaceSettings(ptr long ptr)
++@ stdcall WinUsb_QueryPipe(ptr long long ptr)
++@ stdcall WinUsb_ReadPipe(ptr long ptr long ptr ptr)
++@ stdcall WinUsb_ResetPipe(ptr long)
++@ stdcall WinUsb_SetCurrentAlternateSetting(ptr long)
++@ stdcall WinUsb_SetPipePolicy(ptr long long long ptr)
++@ stdcall WinUsb_SetPowerPolicy(ptr long long ptr)
++@ stdcall WinUsb_WritePipe(ptr long ptr long ptr ptr)
++
++# LiberNT exports the documented winusb.h functions that the Wine spec lacks.
++@ stdcall WinUsb_QueryPipeEx(ptr long long ptr)
++@ stdcall WinUsb_GetCurrentFrameNumber(ptr ptr ptr)
++@ stdcall WinUsb_GetAdjustedFrameNumber(ptr int64)
++@ stdcall WinUsb_RegisterIsochBuffer(ptr long ptr long ptr)
++@ stdcall WinUsb_UnregisterIsochBuffer(ptr)
++@ stdcall WinUsb_WriteIsochPipe(ptr long long ptr ptr)
++@ stdcall WinUsb_ReadIsochPipe(ptr long long ptr long ptr ptr)
++@ stdcall WinUsb_WriteIsochPipeAsap(ptr long long long ptr)
++@ stdcall WinUsb_ReadIsochPipeAsap(ptr long long long long ptr ptr)
++@ stdcall WinUsb_StartTrackingForTimeSync(ptr ptr)
++@ stdcall WinUsb_GetCurrentFrameNumberAndQpc(ptr ptr)
++@ stdcall WinUsb_StopTrackingForTimeSync(ptr ptr)
+diff --git a/dlls/winusb/winusbio.h b/dlls/winusb/winusbio.h
+new file mode 100644
+index 0000000..e7492d4
+--- /dev/null
++++ b/dlls/winusb/winusbio.h
+@@ -0,0 +1,52 @@
++/*
++ * PROJECT:     LiberNT SDK
++ * LICENSE:     GPL-3.0-or-later (https://spdx.org/licenses/GPL-3.0-or-later)
++ * PURPOSE:     WinUSB pipe and power policy definitions
++ * COPYRIGHT:   Copyright 2026 Ahmed ARIF <arif.ing@outlook.com>
++ */
++
++#ifndef __WUSBIO_H__
++#define __WUSBIO_H__
++
++typedef struct _MDL *PMDL;
++#include <ddk/usb.h>
++
++#define SHORT_PACKET_TERMINATE  0x01
++#define AUTO_CLEAR_STALL        0x02
++#define PIPE_TRANSFER_TIMEOUT   0x03
++#define IGNORE_SHORT_PACKETS    0x04
++#define ALLOW_PARTIAL_READS     0x05
++#define AUTO_FLUSH              0x06
++#define RAW_IO                  0x07
++#define MAXIMUM_TRANSFER_SIZE   0x08
++#define RESET_PIPE_ON_RESUME    0x09
++
++#define AUTO_SUSPEND            0x81
++#define SUSPEND_DELAY           0x83
++
++#define DEVICE_SPEED            0x01
++#define LowSpeed                0x01
++#define FullSpeed               0x02
++#define HighSpeed               0x03
++
++#include <initguid.h>
++DEFINE_GUID(WinUSB_TestGuid, 0xda812bff, 0x12c3, 0x46a2, 0x8e, 0x2b, 0xdb, 0xd3, 0xb7, 0x83, 0x4c, 0x43);
++
++typedef struct _WINUSB_PIPE_INFORMATION
++{
++    USBD_PIPE_TYPE PipeType;
++    UCHAR PipeId;
++    USHORT MaximumPacketSize;
++    UCHAR Interval;
++} WINUSB_PIPE_INFORMATION, *PWINUSB_PIPE_INFORMATION;
++
++typedef struct _WINUSB_PIPE_INFORMATION_EX
++{
++    USBD_PIPE_TYPE PipeType;
++    UCHAR PipeId;
++    USHORT MaximumPacketSize;
++    UCHAR Interval;
++    ULONG MaximumBytesPerInterval;
++} WINUSB_PIPE_INFORMATION_EX, *PWINUSB_PIPE_INFORMATION_EX;
++
++#endif /* __WUSBIO_H__ */
+-- 
+2.55.0
+

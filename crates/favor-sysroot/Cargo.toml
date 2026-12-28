@@ -1,0 +1,15 @@
+[package]
+name = "favor-sysroot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+libc.workspace = true
+sha2 = "0.10"
+favor-config.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,298 @@
+// Calibration of a pen display: the marks to touch with the pen, then a check of the result.
+import { Theme } from "@favor";
+
+export struct CalMark { x: length, y: length, done: bool }
+// kind: 0 cancel, 1 again, 2 save
+export struct CalButton { kind: int, x: length, y: length, w: length, h: length }
+
+component Reticle {
+    in property <float> pulse;
+    in property <float> press;
+    in property <color> tint: Theme.accent;
+    width: 0px;
+    height: 0px;
+
+    // Glow under the mark
+    Rectangle {
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: 210px;
+        height: self.width;
+        opacity: 0.55 + 0.45 * root.press;
+        background: @radial-gradient(circle, root.tint.with-alpha(Theme.dark ? 0.38 : 0.26) 0%, root.tint.with-alpha(0) 70%);
+    }
+    // Two waves running into the centre
+    for shift in [0.0, 0.5]: Rectangle {
+        property <float> k: mod(root.pulse + shift, 1.0);
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: 44px + 92px * (1.0 - self.k);
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.5px;
+        border-color: root.tint;
+        opacity: 0.6 * self.k * (1.0 - root.press);
+    }
+    Rectangle {
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: 52px - 20px * root.press;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.tint;
+        background: root.tint.with-alpha(0.10 + 0.25 * root.press);
+    }
+    // Hairlines stop short of the centre, so the exact point stays in sight.
+    for side in [-1, 1]: Rectangle {
+        x: side < 0 ? -40px : 6px;
+        y: -0.75px;
+        width: 34px;
+        height: 1.5px;
+        background: Theme.text;
+    }
+    for side in [-1, 1]: Rectangle {
+        x: -0.75px;
+        y: side < 0 ? -40px : 6px;
+        width: 1.5px;
+        height: 34px;
+        background: Theme.text;
+    }
+    Rectangle {
+        x: -2px;
+        y: -2px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: root.tint;
+    }
+}
+
+component DoneMark {
+    in property <bool> shown;
+    property <float> t: root.shown ? 1.0 : 0.0;
+    animate t { duration: Theme.animations ? 420ms : 0ms; easing: cubic-bezier(0.2, 1.6, 0.4, 1.0); }
+    width: 0px;
+    height: 0px;
+    // The burst the touch leaves
+    Rectangle {
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: 34px + 130px * root.t;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: Theme.ok;
+        opacity: root.shown ? clamp(1.0 - root.t, 0.0, 1.0) : 0.0;
+    }
+    Rectangle {
+        x: -self.width / 2;
+        y: -self.height / 2;
+        width: 34px * max(0.0, root.t);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.ok.with-alpha(0.20);
+        border-width: 1.5px;
+        border-color: Theme.ok;
+        opacity: clamp(root.t, 0.0, 1.0);
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.ok;
+        }
+    }
+}
+
+export component PenCalibrationWindow inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <bool> shown: false;
+    in property <bool> checking: false;
+    in property <int> index: 0;
+    in property <[CalMark]> marks;
+    in property <[CalButton]> buttons;
+    in property <int> hover: -1;
+    in property <bool> pressed: false;
+    // 0 none, 1 too far from the mark, 2 the pen moved, 3 the four touches disagree
+    in property <int> hint: 0;
+    in property <bool> pen-shown: false;
+    in property <length> pen-x;
+    in property <length> pen-y;
+    in property <string> strokes;
+    in property <length> card-y;
+
+    property <float> t: root.shown ? 1.0 : 0.0;
+    animate t { duration: Theme.animations ? (root.shown ? 320ms : 200ms) : 0ms; easing: ease-out; }
+    property <float> pulse: Theme.animations && root.shown && !root.checking ? mod(animation-tick() / 1800ms, 1.0) : 0.35;
+    property <float> press: root.pressed ? 1.0 : 0.0;
+    animate press { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+    property <length> mark-x: root.marks[root.index].x;
+    property <length> mark-y: root.marks[root.index].y;
+    // The mark flies to its next place.
+    animate mark-x, mark-y { duration: Theme.animations ? 520ms : 0ms; easing: cubic-bezier(0.3, 0.0, 0.1, 1.0); }
+
+    background: transparent;
+
+    Rectangle {
+        opacity: root.t;
+        background: Theme.window-solid;
+
+        Rectangle {
+            x: -parent.width * 0.2;
+            y: -parent.height * 0.35;
+            width: parent.width * 0.9;
+            height: parent.height * 1.1;
+            background: @radial-gradient(circle, Theme.accent.with-alpha(Theme.dark ? 0.16 : 0.12) 0%, Theme.accent.with-alpha(0) 68%);
+        }
+        Rectangle {
+            x: parent.width * 0.4;
+            y: parent.height * 0.3;
+            width: parent.width * 0.85;
+            height: parent.height;
+            background: @radial-gradient(circle, Theme.accent.with-alpha(Theme.dark ? 0.12 : 0.09) 0%, Theme.accent.with-alpha(0) 68%);
+        }
+
+        // The frame through the marks
+        for m[i] in root.marks: Rectangle {
+            property <CalMark> n: root.marks[mod(i + 1, 4)];
+            property <bool> on: m.done && self.n.done;
+            x: min(m.x, self.n.x);
+            y: min(m.y, self.n.y);
+            width: max(1px, abs(m.x - self.n.x));
+            height: max(1px, abs(m.y - self.n.y));
+            background: self.on ? Theme.ok.with-alpha(0.45) : Theme.border-strong;
+            animate background { duration: Theme.animations ? 400ms : 0ms; }
+        }
+
+        if root.checking: Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            commands: root.strokes;
+            stroke: Theme.accent;
+            stroke-width: 3px;
+        }
+
+        for m in root.marks: DoneMark {
+            x: m.x;
+            y: m.y;
+            shown: m.done;
+        }
+        if root.checking: Rectangle {
+            for m in root.marks: Rectangle {
+                x: m.x - 20px;
+                y: m.y - 0.5px;
+                width: 40px;
+                height: 1px;
+                background: Theme.text-dim;
+            }
+            for m in root.marks: Rectangle {
+                x: m.x - 0.5px;
+                y: m.y - 20px;
+                width: 1px;
+                height: 40px;
+                background: Theme.text-dim;
+            }
+        }
+        if !root.checking: Reticle {
+            x: root.mark-x;
+            y: root.mark-y;
+            pulse: root.pulse;
+            press: root.press;
+            tint: root.hint != 0 ? Theme.warn : Theme.accent;
+        }
+
+        // Card
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: root.card-y + (1.0 - root.t) * 18px;
+            width: min(parent.width - 48px, 480px);
+            height: 236px;
+            border-radius: 26px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 40px;
+            drop-shadow-offset-y: 14px;
+            drop-shadow-color: Theme.dark ? #00000066 : #0F172A22;
+
+            Text {
+                x: 28px;
+                y: 26px;
+                width: parent.width - 56px;
+                text: root.checking ? @tr("Check the pen") : @tr("Pen calibration");
+                font-size: Theme.font-h;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            Text {
+                x: 28px;
+                y: 62px;
+                width: parent.width - 56px;
+                height: 60px;
+                text: root.checking ? @tr("Draw anywhere: the line must run right under the tip.")
+                    : root.hint == 1 ? @tr("That was too far from the mark. Touch its centre.")
+                    : root.hint == 2 ? @tr("The pen moved. Touch the mark and lift the pen straight up.")
+                    : root.hint == 3 ? @tr("The touches do not match each other. Let's do the four marks again.")
+                    : @tr("Touch the centre of the mark with the pen, holding it as you usually do.");
+                font-size: Theme.font-m;
+                color: root.hint != 0 && !root.checking ? Theme.warn : Theme.text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                y: 136px;
+                height: 8px;
+                alignment: center;
+                spacing: 10px;
+                for m[i] in root.marks: Rectangle {
+                    property <bool> now: !root.checking && i == root.index;
+                    width: self.now ? 24px : 8px;
+                    border-radius: 4px;
+                    background: m.done ? Theme.ok : self.now ? Theme.accent : Theme.border-strong;
+                    animate width, background { duration: Theme.animations ? 260ms : 0ms; easing: ease-out; }
+                }
+            }
+        }
+
+        for b in root.buttons: Rectangle {
+            property <bool> hot: root.hover == b.kind;
+            x: b.x;
+            y: b.y + (1.0 - root.t) * 18px;
+            width: b.w;
+            height: b.h;
+            border-radius: self.height / 2;
+            background: b.kind == 2 ? (self.hot ? Theme.accent-hover : Theme.accent)
+                : (self.hot ? Theme.surface-press : Theme.surface-2);
+            border-width: b.kind == 2 ? 0px : 1px;
+            border-color: Theme.border;
+            animate background { duration: 120ms; }
+            Text {
+                text: b.kind == 2 ? @tr("Save") : b.kind == 1 ? @tr("Again") : @tr("Cancel");
+                font-size: Theme.font-m;
+                font-weight: 600;
+                color: b.kind == 2 ? Theme.text-on-accent : Theme.text;
+            }
+        }
+
+        // Where the corrected pen lands
+        if root.checking && root.pen-shown: Rectangle {
+            x: root.pen-x - self.width / 2;
+            y: root.pen-y - self.height / 2;
+            width: 64px;
+            height: 64px;
+            background: @radial-gradient(circle, Theme.accent.with-alpha(0.5) 0%, Theme.accent.with-alpha(0) 70%);
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.accent;
+            }
+        }
+    }
+}

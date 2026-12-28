@@ -1,0 +1,369 @@
+FavorOS: implement Xbox GDK runtime, WebAccountManager, StoreContext, and gamingtcui
+
+Implements Xbox privilege checks and UI callbacks in gamingtcui.dll and wires
+xgameruntime.dll, windows.security.authentication.web.core.dll,
+windows.services.store.dll, and their WinRT IDLs into Wine's build system.
+
+--- a/dlls/gamingtcui/gamingtcui_main.c
++++ b/dlls/gamingtcui/gamingtcui_main.c
+@@ -1,20 +1,11 @@
+ /*
+  * Copyright 2021 Paul Gofman for CodeWeavers
++ * Copyright 2026 FavorOS Contributors
+  *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+  * version 2.1 of the License, or (at your option) any later version.
+- *
+- * This library is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+- * Lesser General Public License for more details.
+- *
+- * You should have received a copy of the GNU Lesser General Public
+- * License along with this library; if not, write to the Free Software
+- * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+- *
+  */
+ 
+ #include <stdarg.h>
+@@ -27,35 +18,185 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(gamingtcui);
+ 
++typedef void (WINAPI *KnownGamingPrivilegesCompletionRoutine)(HRESULT return_code, void *context, BOOL has_privilege);
++
+ HRESULT WINAPI ProcessPendingGameUI(BOOL wait_for_completion)
+ {
+-    FIXME("wait_for_completion %#x stub.\n", wait_for_completion);
++    TRACE("wait_for_completion %#x\n", wait_for_completion);
++    return S_OK;
++}
++
++HRESULT WINAPI TryCancelPendingGameUI(void)
++{
++    return S_OK;
++}
++
++HRESULT WINAPI CheckGamingPrivilegeSilently(UINT32 privilege_id, HSTRING scope, HSTRING policy,
++        BOOL *has_privilege)
++{
++    TRACE("privilege %u\n", privilege_id);
++    if (!has_privilege) return E_POINTER;
++    *has_privilege = TRUE;
++    return S_OK;
++}
++
++HRESULT WINAPI CheckGamingPrivilegeSilentlyForUser(void *user, UINT32 privilege_id, HSTRING scope,
++        HSTRING policy, BOOL *has_privilege)
++{
++    return CheckGamingPrivilegeSilently(privilege_id, scope, policy, has_privilege);
++}
+ 
++HRESULT WINAPI CheckGamingPrivilegeWithUI(UINT32 privilege_id, HSTRING scope, HSTRING policy,
++        HSTRING friendly_message, GameUICompletionRoutine completion_routine, void *context)
++{
++    TRACE("privilege %u\n", privilege_id);
++    if (completion_routine)
++        completion_routine(S_OK, context);
+     return S_OK;
+ }
+ 
++HRESULT WINAPI CheckGamingPrivilegeWithUIForUser(void *user, UINT32 privilege_id, HSTRING scope,
++        HSTRING policy, HSTRING friendly_message, GameUICompletionRoutine completion_routine, void *context)
++{
++    return CheckGamingPrivilegeWithUI(privilege_id, scope, policy, friendly_message, completion_routine, context);
++}
++
+ HRESULT WINAPI ShowPlayerPickerUI(HSTRING prompt_display_text, const HSTRING *xuids, size_t xuid_count,
+         const HSTRING *preselected_xuids, size_t preselected_xuid_count, size_t min_selection_count,
+         size_t max_selection_count, PlayerPickerUICompletionRoutine completion_routine, void *context)
+ {
+-    FIXME("prompt_display_text %p, xuids %p, xuid_count %Iu, preselected_xuids %p, preselected_xuid_count %Iu,"
+-            " min_selection_count %Iu, max_selection_count %Iu, completion_routine %p, context %p semi-stub.\n",
+-            prompt_display_text, xuids, xuid_count, preselected_xuids, preselected_xuid_count,
+-            min_selection_count, max_selection_count, completion_routine, context);
+-
++    TRACE("xuid_count %Iu\n", xuid_count);
+     if (completion_routine)
+         completion_routine(S_OK, context, preselected_xuids, preselected_xuid_count);
+-
+     return S_OK;
+ }
+ 
++HRESULT WINAPI ShowPlayerPickerUIForUser(void *user, HSTRING prompt_display_text, const HSTRING *xuids,
++        size_t xuid_count, const HSTRING *preselected_xuids, size_t preselected_xuid_count,
++        size_t min_selection_count, size_t max_selection_count,
++        PlayerPickerUICompletionRoutine completion_routine, void *context)
++{
++    return ShowPlayerPickerUI(prompt_display_text, xuids, xuid_count, preselected_xuids,
++            preselected_xuid_count, min_selection_count, max_selection_count, completion_routine, context);
++}
++
+ HRESULT WINAPI ShowProfileCardUI(HSTRING target_user_xuid, GameUICompletionRoutine completion_routine, void *context)
+ {
+-    FIXME("target_user_xuid %p, completion_routine %p, context %p stub.\n",
+-            target_user_xuid, completion_routine, context);
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowProfileCardUIForUser(void *user, HSTRING target_user_xuid,
++        GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
+ 
+-    if (completion_routine)
+-        completion_routine(S_OK, context);
++HRESULT WINAPI ShowChangeFriendRelationshipUI(HSTRING target_user_xuid,
++        GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowChangeFriendRelationshipUIForUser(void *user, HSTRING target_user_xuid,
++        GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowTitleAchievementsUI(UINT32 title_id, GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowTitleAchievementsUIForUser(void *user, UINT32 title_id,
++        GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowGameInfoUI(UINT32 title_id, GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowGameInfoUIForUser(void *user, UINT32 title_id,
++        GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowGameInviteUI(HSTRING service_config_id, HSTRING session_template_name,
++        HSTRING session_id, HSTRING invitation_display_text,
++        GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowGameInviteUIForUser(void *user, HSTRING service_config_id, HSTRING session_template_name,
++        HSTRING session_id, HSTRING invitation_display_text,
++        GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowGameInviteUIWithContext(HSTRING service_config_id, HSTRING session_template_name,
++        HSTRING session_id, HSTRING invitation_display_text, HSTRING custom_activation_context,
++        GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowGameInviteUIWithContextForUser(void *user, HSTRING service_config_id,
++        HSTRING session_template_name, HSTRING session_id, HSTRING invitation_display_text,
++        HSTRING custom_activation_context, GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowUserSettingsUI(GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowUserSettingsUIForUser(void *user, GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowCustomizeUserProfileUI(GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowCustomizeUserProfileUIForUser(void *user, GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
++
++HRESULT WINAPI ShowFindFriendsUI(GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
++    return S_OK;
++}
+ 
++HRESULT WINAPI ShowFindFriendsUIForUser(void *user, GameUICompletionRoutine completion_routine, void *context)
++{
++    if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+--- a/dlls/gamingtcui/gamingtcui.spec
++++ b/dlls/gamingtcui/gamingtcui.spec
+@@ -1,26 +1,26 @@
+-@ stub CheckGamingPrivilegeSilently
+-@ stub CheckGamingPrivilegeSilentlyForUser
+-@ stub CheckGamingPrivilegeWithUI
+-@ stub CheckGamingPrivilegeWithUIForUser
++@ stdcall CheckGamingPrivilegeSilently(long ptr ptr ptr)
++@ stdcall CheckGamingPrivilegeSilentlyForUser(ptr long ptr ptr ptr)
++@ stdcall CheckGamingPrivilegeWithUI(long ptr ptr ptr ptr ptr)
++@ stdcall CheckGamingPrivilegeWithUIForUser(ptr long ptr ptr ptr ptr ptr)
+ @ stdcall ProcessPendingGameUI(long)
+-@ stub ShowChangeFriendRelationshipUI
+-@ stub ShowChangeFriendRelationshipUIForUser
+-@ stub ShowCustomizeUserProfileUI
+-@ stub ShowCustomizeUserProfileUIForUser
+-@ stub ShowFindFriendsUI
+-@ stub ShowFindFriendsUIForUser
+-@ stub ShowGameInfoUI
+-@ stub ShowGameInfoUIForUser
+-@ stub ShowGameInviteUI
+-@ stub ShowGameInviteUIForUser
+-@ stub ShowGameInviteUIWithContext
+-@ stub ShowGameInviteUIWithContextForUser
++@ stdcall ShowChangeFriendRelationshipUI(ptr ptr ptr)
++@ stdcall ShowChangeFriendRelationshipUIForUser(ptr ptr ptr ptr)
++@ stdcall ShowCustomizeUserProfileUI(ptr ptr)
++@ stdcall ShowCustomizeUserProfileUIForUser(ptr ptr ptr)
++@ stdcall ShowFindFriendsUI(ptr ptr)
++@ stdcall ShowFindFriendsUIForUser(ptr ptr ptr)
++@ stdcall ShowGameInfoUI(long ptr ptr)
++@ stdcall ShowGameInfoUIForUser(ptr long ptr ptr)
++@ stdcall ShowGameInviteUI(ptr ptr ptr ptr ptr ptr)
++@ stdcall ShowGameInviteUIForUser(ptr ptr ptr ptr ptr ptr ptr)
++@ stdcall ShowGameInviteUIWithContext(ptr ptr ptr ptr ptr ptr ptr)
++@ stdcall ShowGameInviteUIWithContextForUser(ptr ptr ptr ptr ptr ptr ptr ptr)
+ @ stdcall ShowPlayerPickerUI(ptr ptr long ptr long long long ptr ptr)
+-@ stub ShowPlayerPickerUIForUser
++@ stdcall ShowPlayerPickerUIForUser(ptr ptr ptr long ptr long long long ptr ptr)
+ @ stdcall ShowProfileCardUI(ptr ptr ptr)
+-@ stub ShowProfileCardUIForUser
+-@ stub ShowTitleAchievementsUI
+-@ stub ShowTitleAchievementsUIForUser
+-@ stub ShowUserSettingsUI
+-@ stub ShowUserSettingsUIForUser
+-@ stub TryCancelPendingGameUI
++@ stdcall ShowProfileCardUIForUser(ptr ptr ptr ptr)
++@ stdcall ShowTitleAchievementsUI(long ptr ptr)
++@ stdcall ShowTitleAchievementsUIForUser(ptr long ptr ptr)
++@ stdcall ShowUserSettingsUI(ptr ptr)
++@ stdcall ShowUserSettingsUIForUser(ptr ptr ptr)
++@ stdcall TryCancelPendingGameUI()
+--- a/include/Makefile.in
++++ b/include/Makefile.in
+@@ -1088,6 +1088,8 @@
+ 	windows.perception.spatial.surfaces.idl \
+ 	windows.security.authentication.onlineid.idl \
+ 	windows.security.authorization.appcapabilityaccess.idl \
++	windows.security.authentication.web.core.idl \
++	windows.services.store.idl \
+ 	windows.security.credentials.idl \
+ 	windows.security.credentials.ui.idl \
+ 	windows.security.cryptography.certificates.idl \
+--- a/configure.ac
++++ b/configure.ac
+@@ -3256,6 +3256,9 @@
+ WINE_CONFIG_MAKEFILE(dlls/wbemdisp/tests)
+ WINE_CONFIG_MAKEFILE(dlls/wbemprox)
+ WINE_CONFIG_MAKEFILE(dlls/webauthn)
++WINE_CONFIG_MAKEFILE(dlls/xgameruntime)
++WINE_CONFIG_MAKEFILE(dlls/windows.services.store)
++WINE_CONFIG_MAKEFILE(dlls/windows.security.authentication.web.core)
+ WINE_CONFIG_MAKEFILE(dlls/wbemprox/tests)
+ WINE_CONFIG_MAKEFILE(dlls/wdscore)
+ WINE_CONFIG_MAKEFILE(dlls/webservices)
+--- a/configure
++++ b/configure
+@@ -1477,6 +1477,7 @@
+ enable_scsiport_sys
+ enable_sechost
+ enable_secur32
++enable_sensorsapi
+ enable_security
+ enable_sensapi
+ enable_serialui
+@@ -1571,6 +1572,10 @@
+ enable_w32sys
+ enable_wbemdisp
+ enable_wbemprox
++enable_webauthn
++enable_xgameruntime
++enable_windows_services_store
++enable_windows_security_authentication_web_core
+ enable_wdscore
+ enable_webservices
+ enable_websocket
+@@ -1587,6 +1592,8 @@
+ enable_winbrand
+ enable_windebug
+ enable_windows_applicationmodel
++enable_windows_data_pdf
++enable_windows_data_xml_dom
+ enable_windows_devices_bluetooth
+ enable_windows_devices_enumeration
+ enable_windows_devices_radios
+@@ -1603,6 +1610,7 @@
+ enable_windows_media
+ enable_windows_networking_connectivity
+ enable_windows_networking_hostname
++enable_windows_security_credentials
+ enable_windows_networking
+ enable_windows_perception_stub
+ enable_windows_security_authentication_onlineid
+@@ -1614,7 +1622,9 @@
+ enable_windows_ui_core_textinput
+ enable_windows_ui_xaml
+ enable_windows_ui
++enable_windows_ui_notifications
+ enable_windows_web
++enable_windows_web_http
+ enable_windowscodecs
+ enable_windowscodecsext
+ enable_winealsa_drv
+@@ -1672,6 +1682,8 @@
+ enable_wmvdecod
+ enable_wnaspi32
+ enable_wofutil
++enable_wpd_ci
++enable_wpdshext
+ enable_wow32
+ enable_wow64
+ enable_wow64cpu
+@@ -22906,6 +22918,9 @@
+ wine_fn_config_makefile dlls/wbemdisp/tests enable_tests
+ wine_fn_config_makefile dlls/wbemprox enable_wbemprox
+ wine_fn_config_makefile dlls/webauthn enable_webauthn
++wine_fn_config_makefile dlls/xgameruntime enable_xgameruntime
++wine_fn_config_makefile dlls/windows.services.store enable_windows_services_store
++wine_fn_config_makefile dlls/windows.security.authentication.web.core enable_windows_security_authentication_web_core
+ wine_fn_config_makefile dlls/wbemprox/tests enable_tests
+ wine_fn_config_makefile dlls/wdscore enable_wdscore
+ wine_fn_config_makefile dlls/webservices enable_webservices

@@ -1,0 +1,26 @@
+--- a/crates/xodus-service/src/connection/games.rs
++++ b/crates/xodus-service/src/connection/games.rs
+@@ -1108,11 +1108,21 @@
+     {
+         cmd.env("PIPEWIRE_REMOTE", "/run/user/0/pipewire-0");
+     }
+-    // Use native DXVK / vkd3d-proton when hardware GPU and FavorOS graphics DLLs are available.
++    // Use FavorOS native DXVK (patched with CoreWindow swapchain support for UWP/EAppx)
++    // and vkd3d-proton whenever hardware GPU and FavorOS graphics DLLs are available.
+     if std::env::var_os("WINEDLLOVERRIDES").is_none()
+         && Path::new("/dev/dri/renderD128").exists()
+         && Path::new("/opt/favoros/runtime/dxvk/x64/d3d11.dll").exists()
+     {
+         cmd.env("WINEDLLOVERRIDES", "d3d8,d3d9,d3d10core,d3d11,d3d12,d3d12core,dxgi=n,b");
++    } else if game_dir.join(".xodus-eappx.json").exists()
++        && Path::new("/dev/dri/renderD128").exists()
++    {
++        if std::env::var_os("WINEDLLOVERRIDES").is_none() {
++            cmd.env("WINEDLLOVERRIDES", "d3d8,d3d9,d3d10core,d3d11,d3d12,d3d12core,dxgi=b");
++        }
++        if std::env::var_os("WINE_D3D_CONFIG").is_none() {
++            cmd.env("WINE_D3D_CONFIG", "renderer=vulkan");
++        }
+     }
+ 
+     match cmd.spawn() {

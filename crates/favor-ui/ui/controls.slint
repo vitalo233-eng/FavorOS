@@ -1,0 +1,428 @@
+// Basic FavorOS controls. Everything animates through Theme durations, so turning
+// animations off in Settings makes all transitions instant.
+
+import { Theme } from "theme.slint";
+
+export enum ButtonKind { primary, secondary, flat, danger }
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <ButtonKind> kind: ButtonKind.secondary;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    min-height: Theme.tall(34px, 48px);
+    max-height: self.min-height;
+    // Several of them stand in a row even in a narrow window with large text.
+    private property <bool> dense: Theme.narrow && Theme.text-scale > 1.15;
+    // An icon alone stands in the middle of a square.
+    private property <bool> bare: root.text == "" && root.icon.width > 0;
+    private property <length> pad: root.bare ? (Theme.sized(34px, 48px) - Theme.icon-m) / 2 : root.dense ? 10px : 14px + Theme.sized(0px, 6px);
+    min-width: (root.bare ? 0px : label.preferred-width) + (icon.width > 0 ? Theme.icon-m + (root.bare ? 0px : 8px) : 0px) + 2 * root.pad;
+    border-radius: Theme.sized(8px, 14px);
+    opacity: enabled ? 1 : 0.45;
+    background: kind == ButtonKind.primary
+        ? (touch.pressed ? Theme.accent.darker(0.15) : touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : kind == ButtonKind.danger
+            ? (touch.pressed ? Theme.danger.darker(0.15) : touch.has-hover ? Theme.danger.brighter(0.1) : Theme.danger)
+            : kind == ButtonKind.flat
+                ? (touch.pressed ? Theme.surface-press : touch.has-hover ? Theme.surface-hover : transparent)
+                : (touch.pressed ? Theme.surface-press : touch.has-hover ? Theme.surface-hover : Theme.surface-2);
+    border-width: kind == ButtonKind.secondary ? 1px : 0px;
+    border-color: Theme.border;
+    animate background { duration: Theme.fast; }
+
+    HorizontalLayout {
+        padding-left: root.pad;
+        padding-right: root.pad;
+        spacing: root.bare ? 0px : 8px;
+        alignment: center;
+        if icon.width > 0: Image {
+            source: icon;
+            width: Theme.icon-m;
+            height: Theme.icon-m;
+            y: (parent.height - self.height) / 2;
+            colorize: label.color;
+        }
+        label := Text {
+            text: root.text;
+            font-size: root.dense ? Theme.font-m / Theme.text-scale * 1.15 : Theme.font-m;
+            font-weight: kind == ButtonKind.primary || kind == ButtonKind.danger ? 600 : 500;
+            color: kind == ButtonKind.primary ? Theme.text-on-accent
+                : kind == ButtonKind.danger ? (Theme.dark ? #2A0810 : #FFFFFF) : Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { Theme.feel("tap"); root.clicked(); }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> size: 32px;
+    in property <bool> active;
+    callback clicked();
+
+    property <length> side: Theme.sized(size, max(size, 48px));
+    width: side;
+    height: side;
+    border-radius: side / 2;
+    background: active ? Theme.accent-soft : touch.pressed ? Theme.surface-press : touch.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    Image {
+        source: icon;
+        width: root.size * 0.5 + Theme.sized(0px, 4px);
+        height: self.width;
+        colorize: root.active ? Theme.accent : Theme.text;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Theme.feel("tap"); root.clicked(); }
+    }
+}
+
+// iOS/GNOME-style switch with a sliding knob.
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    width: Theme.sized(44px, 56px);
+    height: Theme.tall(24px, 32px);
+    border-radius: self.height / 2;
+    opacity: enabled ? 1 : 0.45;
+    background: checked ? Theme.accent : Theme.surface-press;
+    animate background { duration: Theme.normal; }
+
+    knob := Rectangle {
+        width: parent.height - 6px;
+        height: self.width;
+        y: 3px;
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        border-radius: self.width / 2;
+        background: #FFFFFF;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #0000004D;
+        animate x { duration: Theme.normal; easing: ease-out-back; }
+    }
+
+    // Rows are taller than the switch: a finger may land beside it.
+    TouchArea {
+        y: -Theme.sized(0px, 8px);
+        height: parent.height + Theme.sized(0px, 16px);
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            Theme.feel("toggle");
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+// Horizontal slider 0..maximum.
+export component Slider inherits Rectangle {
+    in-out property <float> value: 50;
+    in property <float> maximum: 100;
+    in property <float> minimum: 0;
+    callback changed(float);
+    // The finger or the button of the mouse was lifted: for what is dear to change at every step.
+    callback released(float);
+    // The value goes by whole steps, 0: smoothly.
+    in property <float> step: 0;
+    // The mouse wheel over the slider changes the value (off where the slider sits in a page
+    // that scrolls: the wheel belongs to the page there).
+    in property <bool> wheel: false;
+    // One notch of the wheel, as a share of the range.
+    in property <float> wheel-step: 0.05;
+
+    height: Theme.sized(24px, 48px);
+    min-width: 120px;
+    private property <float> frac: (value - minimum) / max(0.0001, maximum - minimum);
+    animate frac { duration: touch.pressed ? 0ms : Theme.fast; easing: ease-out; }
+
+    track := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: Theme.sized(6px, 10px);
+        border-radius: self.height / 2;
+        background: Theme.surface-press;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.frac;
+            border-radius: self.height / 2;
+            background: Theme.accent;
+        }
+    }
+
+    handle := Rectangle {
+        width: (touch.pressed ? 20px : 16px) + Theme.sized(0px, 8px);
+        height: self.width;
+        y: (parent.height - self.height) / 2;
+        x: (root.width - self.width) * root.frac;
+        border-radius: self.width / 2;
+        background: #FFFFFF;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000059;
+        animate width { duration: Theme.fast; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.set-from(self.mouse-x);
+            } else if ev.kind == PointerEventKind.up {
+                root.released(root.value);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set-from(self.mouse-x);
+            }
+        }
+        scroll-event(ev) => {
+            if !root.wheel || (ev.delta-y == 0px && ev.delta-x == 0px) {
+                return reject;
+            }
+            // A wheel notch is a full step; a touchpad's small movements add up smoothly.
+            root.value = clamp(root.value + clamp((ev.delta-y - ev.delta-x) / 60px, -1, 1) * root.wheel-step * (root.maximum - root.minimum), root.minimum, root.maximum);
+            root.changed(root.value);
+            root.released(root.value);
+            accept
+        }
+    }
+
+    function set-from(x: length) {
+        let v = root.minimum + clamp(x / root.width, 0, 1) * (root.maximum - root.minimum);
+        root.value = root.step > 0 ? root.minimum + round((v - root.minimum) / root.step) * root.step : v;
+        root.changed(root.value);
+    }
+}
+
+// Rounded glass card.
+export component Card inherits Rectangle {
+    in property <length> pad: 16px;
+    border-radius: Theme.radius-l;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: root.pad;
+        spacing: Theme.gap-m;
+        alignment: start;
+        @children
+    }
+}
+
+export component SectionTitle inherits Text {
+    font-size: Theme.font-l;
+    font-weight: 650;
+    color: Theme.text;
+}
+
+export component Caption inherits Text {
+    font-size: Theme.font-s;
+    color: Theme.text-dim;
+    wrap: word-wrap;
+}
+
+// Row with title, optional subtitle and a trailing slot (toggle, button, value...).
+export component ListRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> icon;
+    in property <bool> clickable;
+    callback clicked();
+
+    min-height: max(subtitle != "" ? Theme.sized(56px, 64px) : Theme.sized(44px, 56px), Theme.narrow ? line.preferred-height + 14px : 0px);
+    border-radius: Theme.radius-m;
+    background: clickable && touch.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    touch := TouchArea {
+        enabled: root.clickable;
+        mouse-cursor: root.clickable ? pointer : default;
+        clicked => { Theme.feel("tap"); root.clicked(); }
+    }
+
+    line := HorizontalLayout {
+        padding-left: Theme.narrow ? 0px : 10px;
+        padding-right: Theme.narrow ? 0px : 10px;
+        spacing: 12px;
+        if icon.width > 0: Rectangle {
+            width: 32px;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 9px;
+                background: Theme.accent-soft;
+                Image {
+                    source: root.icon;
+                    width: Theme.icon-l;
+                    height: Theme.icon-l;
+                    colorize: Theme.accent;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: Theme.font-m;
+                color: Theme.text;
+                overflow: elide;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+                overflow: elide;
+                wrap: Theme.narrow ? word-wrap : no-wrap;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            @children
+        }
+    }
+}
+
+// Single-line search/text field with placeholder and focus ring.
+export component SearchField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> password;
+    // The first field of a form, or the only one of a question: typing starts in it as soon as it
+    // is shown. The wrappers of this field with a caption pass it on.
+    in property <bool> takes-keys;
+    callback edited(string);
+    callback accepted(string);
+    init => {
+        if root.takes-keys {
+            input.focus();
+            // What is there already is gone on with, not typed before.
+            input.set-selection-offsets(2147483647, 2147483647);
+        }
+    }
+    public function focus-input() { input.focus(); }
+    public function select-all() { input.select-all(); }
+    // The keys go here, after what is written already.
+    public function go-on() { input.focus(); input.set-selection-offsets(2147483647, 2147483647); }
+    public function paste() { input.paste(); }
+
+    height: Theme.tall(36px, 48px);
+    border-radius: Theme.radius-m;
+    background: Theme.surface-2;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border;
+    animate border-color { duration: Theme.fast; }
+
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Rectangle {
+            clip: true;
+            input := TextInput {
+                input-type: root.password ? InputType.password : InputType.text;
+                font-size: Theme.font-m;
+                color: Theme.text;
+                vertical-alignment: center;
+                single-line: true;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+            if input.text == "": Text {
+                text: root.placeholder;
+                font-size: Theme.font-m;
+                color: Theme.text-faint;
+                vertical-alignment: center;
+                overflow: elide;
+                x: 0;
+                width: parent.width;
+            }
+        }
+    }
+}
+
+// Segmented control ("Тёмная | Светлая" etc.).
+export component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current;
+    in property <bool> enabled: true;
+    callback selected(int);
+
+    height: Theme.tall(34px, 48px);
+    border-radius: Theme.radius-m;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: Theme.border;
+    private property <length> item-w: (self.width - 6px) / max(1, items.length);
+
+    Rectangle {
+        x: 3px + root.current * root.item-w;
+        y: 3px;
+        width: root.item-w;
+        height: parent.height - 6px;
+        border-radius: Theme.radius-m - 3px;
+        background: Theme.dark ? #2A3A60 : #FFFFFF;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #00000026;
+        animate x { duration: Theme.normal; easing: ease-out; }
+    }
+    for item[i] in root.items: Rectangle {
+        x: 3px + i * root.item-w;
+        width: root.item-w;
+        Text {
+            x: 3px;
+            width: parent.width - 6px;
+            text: item;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            wrap: Theme.touch ? word-wrap : no-wrap;
+            // A long word gets smaller before it is cut; capitals are wider.
+            font-size: min(Theme.touch ? Theme.font-s : Theme.font-m, max(9px, (root.item-w - 8px) / (max(1, item.character-count) * (item == item.to-uppercase() && item != item.to-lowercase() ? 0.76 : 0.67))));
+            font-weight: i == root.current ? 600 : 400;
+            color: i == root.current ? Theme.text : Theme.text-dim;
+        }
+        TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
+                Theme.feel("tap");
+                root.current = i;
+                root.selected(i);
+            }
+        }
+    }
+}
+
+// Indeterminate spinner (rotating arc).
+export component Spinner inherits Rectangle {
+    in property <bool> running: true;
+    width: 20px;
+    height: 20px;
+    Path {
+        width: 100%;
+        height: 100%;
+        stroke: Theme.accent;
+        stroke-width: 2.5px;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: "M 10 2 A 8 8 0 1 1 2 10";
+        transform-rotation: root.running ? animation-tick() * 360deg / 900ms : 0deg;
+    }
+}

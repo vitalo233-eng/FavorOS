@@ -1,0 +1,1940 @@
+import { Theme, Button, ButtonKind, Toggle, Slider, Segmented, SearchField, Icons } from "@favor";
+export { Theme }
+
+// One load ring on the Overview (CPU, GPU, RAM, VRAM).
+export struct Gauge {
+    label: string,
+    value: string,
+    sub: string,
+    // 0..1, < 0 when unknown
+    level: float,
+}
+
+export struct AccountCardData {
+    provider: string,
+    title: string,
+    // 0 connected, 1 connecting, 2 idle (installed / not signed in), 3 not installed, 4 error
+    state: int,
+    name: string,
+    detail: string,
+    running: bool,
+}
+
+export struct FriendItem {
+    id: string,
+    name: string,
+    initials: string,
+    // avatar colour, 0..5
+    hue: int,
+    status-text: string,
+    // 0 in game, 1 online, 2 away, 3 offline
+    presence: int,
+    selected: bool,
+}
+
+export struct AchievementItem {
+    name: string,
+    description: string,
+    game: string,
+    unlocked: bool,
+    progress: int,
+    gamerscore: int,
+}
+
+export struct InviteItem {
+    id: string,
+    sender: string,
+    game: string,
+}
+
+export struct StreamItem {
+    id: int,
+    name: string,
+    volume: float,
+}
+
+export struct CaptureItem {
+    path: string,
+    name: string,
+    video: bool,
+}
+
+export struct ModalButton {
+    text: string,
+    index: int,
+}
+
+// One control of a touch layout, as it lies over the game.
+export struct TouchItem {
+    // 0 tap, 1 turbo, 2 swipe, 3 stick, 4 look
+    kind: int,
+    x: float,
+    y: float,
+    r: float,
+    dx: float,
+    dy: float,
+    label: string,
+    selected: bool,
+}
+
+global Look {
+    // One column under each other, the tabs under the thumb: a phone, a tablet held upright.
+    in-out property <bool> narrow: false;
+    // A phone on its side: no height to spare, the tabs go between the name and the clock.
+    in-out property <bool> low: false;
+    out property <color> ink: #F4F7FF;
+    out property <color> soft: #A9B6D3;
+    out property <color> faint: #6F7C99;
+    out property <color> line: #FFFFFF17;
+    out property <color> pink: #F472B6;
+    out property <color> green: #34D399;
+    out property <color> amber: #FBBF24;
+    out property <color> red: #F87171;
+    out property <brush> glow: @linear-gradient(120deg, Theme.accent 0%, #8B5CF6 100%);
+    out property <brush> hot: @linear-gradient(135deg, #F43F5E 0%, #F97316 100%);
+    out property <[color]> avatars: [#6366F1, #EC4899, #F59E0B, #10B981, #06B6D4, #8B5CF6];
+}
+
+// Frosted glass card.
+component Glass inherits Rectangle {
+    border-radius: 24px;
+    background: @linear-gradient(165deg, #1B2337F0 0%, #0C111DF0 100%);
+    border-width: 1px;
+    border-color: #FFFFFF1F;
+    drop-shadow-blur: 32px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: #00000090;
+    // light catching the top edge
+    Rectangle {
+        y: 0;
+        x: 28px;
+        width: parent.width - 56px;
+        height: 1px;
+        background: @linear-gradient(90deg, #FFFFFF00 0%, #FFFFFF55 50%, #FFFFFF00 100%);
+    }
+}
+
+// Glass pill used by the top bar.
+component Pill inherits Rectangle {
+    height: 56px;
+    border-radius: 28px;
+    background: #121A2CEB;
+    border-width: 1px;
+    border-color: #FFFFFF21;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000080;
+}
+
+component CardHeader inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <brush> tint: Look.glow;
+    spacing: 10px;
+    alignment: start;
+    Rectangle {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: root.tint;
+        Image { source: root.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: #FFFFFF; }
+    }
+    Text {
+        text: root.title;
+        color: Look.ink;
+        font-size: 16px * Theme.text-scale;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+}
+
+component Hint inherits Text {
+    color: Look.soft;
+    font-size: Theme.font-s;
+    wrap: word-wrap;
+}
+
+component Keycap inherits Rectangle {
+    in property <string> text;
+    height: 24px;
+    width: max(24px, kc.preferred-width + 14px);
+    border-radius: 7px;
+    background: #FFFFFF12;
+    border-width: 1px;
+    border-color: #FFFFFF30;
+    kc := Text { text: root.text; color: Look.ink; font-size: Theme.font-s; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+component TabButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> active;
+    // When the tabs fill the bar: the width of each. Without room for every name only the
+    // open tab has one, and all that the others leave.
+    in property <length> share;
+    in property <length> rest;
+    property <bool> named: Look.low || root.active;
+    callback clicked();
+    height: Look.narrow && !Look.low ? 54px : 40px;
+    width: Look.narrow ? (root.active ? root.rest : root.share) : row.preferred-width + 28px;
+    border-radius: Look.narrow ? 18px : 20px;
+    background: active ? Look.glow : (ta.has-hover ? #FFFFFF14 : transparent);
+    drop-shadow-blur: active ? 18px : 0px;
+    drop-shadow-color: active ? Theme.accent.with-alpha(0.55) : transparent;
+    animate width { duration: Look.narrow && Theme.animations ? 220ms : 0ms; easing: ease-out; }
+    if Look.narrow : VerticalLayout {
+        padding-left: 3px;
+        padding-right: 3px;
+        alignment: center;
+        spacing: Look.low ? 1px : 4px;
+        HorizontalLayout { alignment: center; Image { source: root.icon; width: Look.low ? 17px : 20px; height: self.width; colorize: root.active ? #FFFFFF : Look.soft; } }
+        if root.named : Text { text: root.text; color: root.active ? #FFFFFF : Look.soft; font-size: Theme.font-xs; font-weight: root.active ? 700 : 500; horizontal-alignment: center; overflow: elide; }
+    }
+    row := HorizontalLayout {
+        visible: !Look.narrow;
+        x: 14px;
+        height: 40px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Image { source: root.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: root.active ? #FFFFFF : Look.soft; } }
+        Text {
+            text: root.text;
+            color: root.active ? #FFFFFF : Look.soft;
+            font-size: Theme.font-m;
+            font-weight: root.active ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Ring gauge.
+component Ring inherits VerticalLayout {
+    in property <Gauge> gauge;
+    in property <brush> stroke: Look.glow;
+    property <float> lv: max(0.0, min(0.999, gauge.level));
+    property <angle> a: lv * 360deg;
+    spacing: 8px;
+    alignment: start;
+    Rectangle {
+        width: Look.narrow ? 76px : 112px;
+        height: self.width;
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: #FFFFFF14;
+            stroke-width: 9px;
+            MoveTo { x: 50; y: 6; }
+            ArcTo { x: 50; y: 94; radius-x: 44; radius-y: 44; sweep: true; }
+            ArcTo { x: 50; y: 6; radius-x: 44; radius-y: 44; sweep: true; }
+        }
+        if root.gauge.level > 0.005 : Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: root.gauge.level > 0.9 ? Look.hot : root.stroke;
+            stroke-width: 9px;
+            stroke-line-cap: round;
+            MoveTo { x: 50; y: 6; }
+            ArcTo {
+                x: 50 + 44 * Math.sin(root.a);
+                y: 50 - 44 * Math.cos(root.a);
+                radius-x: 44;
+                radius-y: 44;
+                sweep: true;
+                large-arc: root.lv > 0.5;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.gauge.value;
+                color: Look.ink;
+                font-size: (Look.narrow ? 17px : 24px) * Theme.text-scale;
+                font-weight: 800;
+                horizontal-alignment: center;
+            }
+            if root.gauge.sub != "" && !Look.narrow : Text {
+                text: root.gauge.sub;
+                color: Look.soft;
+                font-size: Theme.font-s;
+                horizontal-alignment: center;
+            }
+        }
+    }
+    Text { text: root.gauge.label; color: Look.soft; font-size: Theme.font-s; font-weight: 600; horizontal-alignment: center; }
+    if root.gauge.sub != "" && Look.narrow : Text { text: root.gauge.sub; color: Look.faint; font-size: Theme.font-xs; horizontal-alignment: center; }
+}
+
+component Avatar inherits Rectangle {
+    in property <string> initials;
+    in property <int> hue;
+    in property <int> presence: 3;
+    in property <length> size: 40px;
+    width: size;
+    height: size;
+    Rectangle {
+        border-radius: root.size / 2;
+        background: @linear-gradient(135deg, Look.avatars[Math.mod(root.hue, 6)] 0%, Look.avatars[Math.mod(root.hue + 1, 6)] 100%);
+        opacity: root.presence == 3 ? 0.55 : 1.0;
+        Text { text: root.initials; color: #FFFFFF; font-size: root.size * 0.38; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Rectangle {
+        x: root.size - self.width + 1px;
+        y: root.size - self.height + 1px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #0E1424;
+        Rectangle {
+            width: 9px;
+            height: 9px;
+            border-radius: 4.5px;
+            background: root.presence == 0 ? Look.green : root.presence == 1 ? #22C55E : root.presence == 2 ? Look.amber : #64748B;
+        }
+    }
+}
+
+component FriendRow inherits Rectangle {
+    in property <FriendItem> f;
+    in property <bool> selectable;
+    callback clicked();
+    height: 56px;
+    border-radius: 14px;
+    background: f.selected ? Theme.accent.with-alpha(0.22) : (ta.has-hover && selectable ? #FFFFFF12 : #FFFFFF08);
+    border-width: f.selected ? 1px : 0px;
+    border-color: Theme.accent.with-alpha(0.6);
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Avatar { initials: root.f.initials; hue: root.f.hue; presence: root.f.presence; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: root.f.name; color: Look.ink; font-size: Theme.font-m; font-weight: 700; overflow: elide; }
+            Text {
+                text: root.f.status-text;
+                color: root.f.presence == 0 ? Look.green : Look.soft;
+                font-size: Theme.font-s;
+                overflow: elide;
+            }
+        }
+        if root.selectable : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                background: root.f.selected ? Look.glow : transparent;
+                border-width: root.f.selected ? 0px : 2px;
+                border-color: #FFFFFF55;
+                if root.f.selected : Image { source: Icons.check; width: Theme.icon-s; height: Theme.icon-s; colorize: #FFFFFF; }
+            }
+        }
+    }
+    ta := TouchArea { enabled: root.selectable; clicked => { root.clicked(); } }
+}
+
+// Big round action button (screenshot, save clip).
+component OrbButton inherits VerticalLayout {
+    max-width: Look.narrow ? 104px : 100000px;
+    in property <image> icon;
+    in property <string> text;
+    in property <brush> fill: Look.glow;
+    in property <color> shadow: Theme.accent;
+    in property <bool> enabled: true;
+    callback clicked();
+    spacing: 10px;
+    alignment: start;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 76px;
+            height: 76px;
+            border-radius: 38px;
+            background: root.enabled ? root.fill : #FFFFFF12;
+            opacity: ta.pressed ? 0.8 : 1.0;
+            drop-shadow-blur: root.enabled ? (ta.has-hover ? 32px : 22px) : 0px;
+            drop-shadow-color: root.shadow.with-alpha(0.55);
+            animate drop-shadow-blur { duration: 150ms; }
+            Image { source: root.icon; width: 30px; height: 30px; colorize: root.enabled ? #FFFFFF : Look.faint; }
+            ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+        }
+    }
+    Text { text: root.text; color: root.enabled ? Look.ink : Look.faint; font-size: Theme.font-s; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+component RecBadge inherits Rectangle {
+    in property <string> text;
+    in property <bool> live;
+    height: 26px;
+    width: Look.narrow ? min(rb.preferred-width + 20px, 250px) : rb.preferred-width + 20px;
+    border-radius: 13px;
+    background: live ? #F43F5E26 : #FFFFFF10;
+    border-width: 1px;
+    border-color: live ? #F43F5E80 : #FFFFFF22;
+    rb := HorizontalLayout {
+        x: 10px;
+        width: parent.width - 20px;
+        height: 26px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: root.live ? #F43F5E : Look.faint;
+            }
+        }
+        Text { text: root.text; color: root.live ? #FDA4AF : Look.soft; font-size: Theme.font-s; font-weight: 700; vertical-alignment: center; overflow: elide; }
+    }
+}
+
+component ListArea inherits Flickable {
+    mouse-drag-pan-enabled: Theme.touch;
+    content-width: self.width;
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Look.line;
+}
+
+component ChipButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 38px;
+    border-radius: 19px;
+    background: ta.has-hover ? #FFFFFF1C : #FFFFFF10;
+    border-width: 1px;
+    border-color: #FFFFFF1A;
+    min-width: t.preferred-width + 28px;
+    t := Text { text: root.text; color: Look.ink; font-size: Theme.font-s; font-weight: 700; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// A key in a layout: a click asks for another one.
+component KeyButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> waits;
+    callback clicked();
+    height: 38px;
+    min-width: max(44px, kt.preferred-width + 24px);
+    border-radius: 11px;
+    background: waits ? Look.glow : (ta.has-hover ? #FFFFFF22 : #FFFFFF12);
+    border-width: 1px;
+    border-color: waits ? #FFFFFF90 : #FFFFFF30;
+    animate background { duration: 120ms; }
+    kt := Text { text: root.waits ? "…" : root.text; color: Look.ink; font-size: Theme.font-m; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component PresetCard inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <image> icon;
+    in property <brush> tint;
+    callback clicked();
+    height: 92px;
+    border-radius: 18px;
+    background: ta.has-hover ? #FFFFFF16 : #FFFFFF0A;
+    border-width: 1px;
+    border-color: ta.has-hover ? #FFFFFF45 : #FFFFFF17;
+    animate background, border-color { duration: 140ms; }
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 14px;
+                background: root.tint;
+                Image { source: root.icon; width: Theme.icon-xl; height: Theme.icon-xl; colorize: #FFFFFF; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: root.title; color: Look.ink; font-size: Theme.font-m; font-weight: 700; }
+            Text { text: root.text; color: Look.soft; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A control over the game: dragged to where the game has its button.
+component TouchDot inherits Rectangle {
+    in property <TouchItem> item;
+    in property <length> area-w;
+    in property <length> area-h;
+    callback picked();
+    callback dragged(float, float);
+    callback dropped();
+
+    property <length> side: min(area-w, area-h);
+    property <brush> tint: item.kind == 4 ? @linear-gradient(135deg, #06B6D4 0%, #3B82F6 100%)
+        : item.kind == 3 ? @linear-gradient(135deg, #10B981 0%, #06B6D4 100%)
+        : item.kind == 2 ? @linear-gradient(135deg, #F59E0B 0%, #F97316 100%)
+        : item.kind == 1 ? Look.hot : Look.glow;
+    width: item.kind == 3 ? item.r * side * 2 : item.kind == 4 ? item.r * area-w * 2 : 58px;
+    height: item.kind == 3 ? self.width : item.kind == 4 ? item.r * area-h * 2 : 58px;
+    x: item.x * area-w - self.width / 2;
+    y: item.y * area-h - self.height / 2;
+    border-radius: item.kind == 4 ? 28px : self.height / 2;
+    background: item.kind >= 3 ? (ta.has-hover || item.selected ? #0B122680 : #0B12264D) : #0B1226D8;
+    border-width: item.selected ? 3px : 2px;
+    border-color: item.selected ? #FFFFFF : #FFFFFF70;
+    drop-shadow-blur: item.selected ? 26px : 10px;
+    drop-shadow-color: item.selected ? Theme.accent.with-alpha(0.8) : #000000A0;
+
+    // The way of a stroke.
+    if item.kind == 2 : Rectangle {
+        width: 0px;
+        height: 0px;
+        for i in 8 : Rectangle {
+            property <float> part: (i + 1) / 8;
+            width: i == 7 ? 18px : 7px;
+            height: self.width;
+            x: root.item.dx * root.area-w * self.part - self.width / 2;
+            y: root.item.dy * root.area-h * self.part - self.height / 2;
+            border-radius: self.width / 2;
+            background: #FBBF24;
+        }
+    }
+    Rectangle {
+        width: root.item.kind >= 3 ? min(max(tx.preferred-width + 22px, 46px), max(root.width - 10px, 46px)) : 50px;
+        height: root.item.kind >= 3 ? 34px : 50px;
+        border-radius: self.height / 2;
+        background: root.tint;
+        tx := Text {
+            text: root.item.label == "" ? "?" : root.item.label;
+            color: #FFFFFF;
+            font-size: root.item.label.character-count > 5 && root.item.kind < 3 ? Theme.font-xs : Theme.font-m;
+            font-weight: 800;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: parent.width - 6px;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: move;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { root.picked(); }
+            if e.kind == PointerEventKind.up { root.dropped(); }
+        }
+        moved => {
+            if self.pressed {
+                root.dragged((self.mouse-x - self.pressed-x) / root.area-w, (self.mouse-y - self.pressed-y) / root.area-h);
+            }
+        }
+    }
+}
+
+export component FavorGameBarWindow inherits Window {
+    title: "Favor Game Bar";
+    background: transparent;
+    forward-focus: keys;
+
+    in-out property <bool> overlay-open: false;
+    in-out property <bool> animations-enabled: true;
+    in-out property <bool> blur-enabled: true;
+    in-out property <int> active-tab: 0; // 0 Overview, 1 Capture, 2 Audio, 3 Xbox, 4 Accounts
+    in property <string> clock: "";
+    in property <string> date: "";
+
+    out property <float> open-progress: overlay-open ? 1.0 : 0.0;
+    animate open-progress {
+        duration: animations-enabled ? 220ms : 0ms;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+
+    // Overview
+    in property <[Gauge]> gauges: [];
+    // Last minute of load, one value (0..1) per second; GPU empty when unknown.
+    in property <[float]> cpu-history: [];
+    in property <[float]> gpu-history: [];
+    in-out property <bool> hud-pinned: false;
+
+    // Capture
+    in-out property <bool> replay-enabled: false;
+    in property <bool> replay-recording: false;
+    in property <int> replay-buffered: 0;
+    in-out property <int> replay-length-idx: 1; // 15 / 30 / 60 s
+    in property <int> replay-seconds: 30;
+    in property <string> replay-error: "";
+    in property <bool> screencopy-available: true;
+    in property <[CaptureItem]> captures: [];
+
+    // Audio
+    in-out property <float> master-volume: 0.8;
+    in-out property <bool> mic-muted: false;
+    in property <[StreamItem]> streams: [];
+
+    // Xbox
+    in property <int> xbox-state: 2;
+    in property <string> xbox-gamertag: "";
+    in property <string> xbox-error: "";
+    in-out property <int> xbox-section: 0; // 0 friends, 1 achievements
+    in property <[FriendItem]> friends: [];
+    in property <[FriendItem]> friends-preview: [];
+    in property <int> online-count: 0;
+    in property <bool> friends-loading: false;
+    in property <string> friends-error: "";
+    in property <[AchievementItem]> achievements: [];
+    in property <bool> achievements-loading: false;
+    in property <string> achievements-error: "";
+    in property <string> achievements-scope: "";
+    in property <[InviteItem]> invites: [];
+
+    // Accounts
+    in property <[AccountCardData]> accounts: [];
+
+    // Keys as fingers: only over a window of an Android program.
+    in-out property <bool> touch-available: false;
+    in property <string> touch-game: "";
+    in property <bool> touch-ready: false;
+    in-out property <bool> touch-enabled: false;
+    in-out property <bool> touch-hints: true;
+    in property <bool> touch-has-look: false;
+    in-out property <float> touch-speed: 1;
+    in property <string> touch-mouse-key: "`";
+    in property <string> touch-pause-key: "F10";
+    in property <[TouchItem]> touch-items: [];
+    // What the next key is for: 0 nothing, 1 a control, 2–5 a way of the stick, 6 mouse, 7 pause
+    in property <int> touch-waits: 0;
+    in-out property <bool> touch-editing: false;
+    in property <length> game-x: 0px;
+    in property <length> game-y: 0px;
+    in property <length> game-w: 100px;
+    in property <length> game-h: 100px;
+    // The control chosen in the editor.
+    in property <int> touch-selected: -1;
+    in property <int> sel-kind: 0;
+    in property <[string]> sel-keys: [];
+    in-out property <float> sel-size: 0.1;
+    in-out property <float> sel-speed: 1;
+    in-out property <float> sel-ms: 100;
+    in-out property <float> sel-dx: 0;
+    in-out property <float> sel-dy: 0;
+    in-out property <int> sel-pad: 0;
+
+    in property <string> banner: "";
+
+    // Game request dialog: 0 none, 1 message, 2 text entry, 3 player picker, 4 send invite
+    in-out property <int> modal-kind: 0;
+    in property <string> modal-title: "";
+    in property <string> modal-body: "";
+    in property <[ModalButton]> modal-buttons: [];
+    in property <int> modal-default: 0;
+    in-out property <string> modal-text: "";
+    in property <int> modal-max-length: 0;
+    in property <[FriendItem]> modal-players: [];
+    in property <int> modal-min: 0;
+    in property <int> modal-max: 1;
+    in property <int> modal-selected-count: 0;
+    in property <bool> modal-busy: false;
+
+    callback close-requested();
+    callback tab-changed(int);
+    callback toggle-hud-pin(bool);
+    callback take-screenshot();
+    callback toggle-replay(bool);
+    callback replay-length-changed(int);
+    callback save-replay();
+    callback open-capture(string);
+    callback open-capture-folder();
+    callback master-volume-changed(float);
+    callback toggle-mic-mute(bool);
+    callback stream-volume-changed(int, float);
+    callback xbox-sign-in();
+    callback refresh-friends();
+    callback refresh-achievements();
+    callback accept-invite(string);
+    callback decline-invite(string);
+    callback account-action(string);
+    callback touch-toggled(bool);
+    callback touch-hints-toggled(bool);
+    callback touch-preset(int);
+    callback touch-speed-changed(float);
+    callback touch-edit(bool);
+    callback touch-add(int);
+    callback touch-pick(int);
+    callback touch-drag(int, float, float);
+    callback touch-drop();
+    callback touch-ask(int);
+    callback touch-key-removed(int);
+    callback touch-delete();
+    callback touch-size(float);
+    callback touch-speed-one(float);
+    callback touch-ms(float);
+    callback touch-way(float, float);
+    callback touch-pad(int);
+    callback touch-clear();
+
+    callback modal-button(int);
+    callback modal-cancel();
+    callback modal-submit();
+    callback modal-toggle-player(string);
+
+    function go(t: int) {
+        root.active-tab = t;
+        root.tab-changed(t);
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back {
+                if root.modal-kind != 0 { root.modal-cancel(); } else { root.close-requested(); }
+                return accept;
+            }
+            if e.text == Key.Tab && root.modal-kind == 0 {
+                root.go(Math.mod(root.active-tab + 1, root.touch-available ? 6 : 5));
+                return accept;
+            }
+            reject
+        }
+    }
+
+    // Backdrop: darkens the game, with a glow of the accent colour from the top.
+    Rectangle {
+        visible: !root.touch-editing;
+        opacity: root.open-progress;
+        background: @linear-gradient(180deg, #050812D0 0%, #070B16B8 45%, #03050CE0 100%);
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: -parent.height * 0.45;
+            width: parent.width * 1.1;
+            height: parent.height;
+            background: @radial-gradient(circle, Theme.accent.with-alpha(0.30) 0%, Theme.accent.with-alpha(0.0) 65%);
+        }
+        TouchArea { clicked => { root.close-requested(); } }
+    }
+
+    changed width => { root.fit(); }
+    changed height => { root.fit(); }
+    function fit() {
+        Look.narrow = root.width > 0 && root.width < 1000px;
+        Look.low = Look.narrow && root.width >= 760px && root.height < 600px;
+    }
+    property <length> tabs-w: Look.low ? root.content-w - 340px : root.content-w;
+    property <int> tab-n: root.touch-available ? 6 : 5;
+    property <length> tab-w: Look.low ? (root.tabs-w - 16px) / root.tab-n - 2px : min(52px, (root.tabs-w - 116px) / (root.tab-n - 1) - 2px);
+    property <length> tab-rest: root.tabs-w - 16px - (root.tab-w + 2px) * (root.tab-n - 1);
+    property <length> content-w: Look.narrow ? min(root.width - 24px, Look.low ? 960px : 720px) : min(root.width - 64px, 1280px);
+    // Below the clock and the camera of a phone.
+    property <length> top: Look.narrow ? min(44px, root.height * 0.06) : 24px;
+    property <length> content-x: (root.width - content-w) / 2;
+    property <length> slide: (1.0 - root.open-progress) * 28px;
+
+    // ---- Top bar: brand · tabs · clock ----
+    Pill {
+        visible: !root.touch-editing;
+        x: root.content-x;
+        y: root.top - root.slide;
+        width: brand.preferred-width + 36px;
+        opacity: root.open-progress;
+        brand := HorizontalLayout {
+            x: 18px;
+            height: 56px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 10px;
+                    background: Look.glow;
+                    Image { source: Icons.gamepad; width: Theme.icon-l; height: Theme.icon-l; colorize: #FFFFFF; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Text { text: "FAVOR"; color: Look.ink; font-size: Theme.font-m; font-weight: 900; letter-spacing: 2px; }
+                Text { text: "Game Bar"; color: Look.soft; font-size: Theme.font-xs; font-weight: 600; letter-spacing: 1px; }
+            }
+        }
+    }
+
+    Pill {
+        visible: !root.touch-editing;
+        z: 1;
+        x: Look.low ? root.content-x + 150px : (root.width - self.width) / 2;
+        y: Look.narrow && !Look.low ? root.height - 24px - self.height + root.slide : root.top - root.slide;
+        width: Look.narrow ? root.tabs-w : tabs.preferred-width + 16px;
+        height: Look.narrow && !Look.low ? 70px : 56px;
+        border-radius: Look.narrow ? 26px : 28px;
+        opacity: root.open-progress;
+        TouchArea { }
+        tabs := HorizontalLayout {
+            x: 8px;
+            y: 8px;
+            width: Look.narrow ? parent.width - 16px : self.preferred-width;
+            height: parent.height - 16px;
+            spacing: Look.narrow ? 2px : 4px;
+            TabButton { text: @tr("Overview"); icon: Icons.grid; share: root.tab-w; rest: root.tab-rest; active: root.active-tab == 0; clicked => { root.go(0); } }
+            TabButton { text: @tr("Capture"); icon: Icons.camera; share: root.tab-w; rest: root.tab-rest; active: root.active-tab == 1; clicked => { root.go(1); } }
+            TabButton { text: @tr("Audio"); icon: Icons.volume; share: root.tab-w; rest: root.tab-rest; active: root.active-tab == 2; clicked => { root.go(2); } }
+            TabButton { text: "Xbox"; icon: Icons.gamepad; share: root.tab-w; rest: root.tab-rest; active: root.active-tab == 3; clicked => { root.go(3); } }
+            TabButton { text: @tr("Accounts"); icon: Icons.users; share: root.tab-w; rest: root.tab-rest; active: root.active-tab == 4; clicked => { root.go(4); } }
+            if root.touch-available : TabButton { text: @tr("Controls"); icon: Icons.keyboard; share: root.tab-w; rest: root.tab-rest; active: root.active-tab == 5; clicked => { root.go(5); } }
+        }
+    }
+
+    Pill {
+        visible: !root.touch-editing;
+        x: root.content-x + root.content-w - self.width;
+        y: root.top - root.slide;
+        width: Look.narrow ? 170px : 200px;
+        opacity: root.open-progress;
+        TouchArea { }
+        clockrow := HorizontalLayout {
+            x: 20px;
+            width: parent.width - 30px;
+            alignment: end;
+            height: 56px;
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                Text { text: root.clock; color: Look.ink; font-size: Theme.font-h; font-weight: 800; horizontal-alignment: right; }
+                if root.date != "" : Text { text: root.date; color: Look.soft; font-size: Theme.font-xs; horizontal-alignment: right; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
+                    background: close-ta.has-hover ? #F43F5E : #FFFFFF14;
+                    animate background { duration: 120ms; }
+                    Image { source: Icons.close; width: Theme.icon-m; height: Theme.icon-m; colorize: #FFFFFF; }
+                    close-ta := TouchArea { clicked => { root.close-requested(); } }
+                }
+            }
+        }
+    }
+
+    // ---- Content ----
+    Flickable {
+        visible: !root.touch-editing;
+        y: root.top + 56px + root.slide;
+        width: root.width;
+        height: root.height - root.top - 56px;
+        content-width: self.width;
+        content-height: max(self.height, pages.preferred-height);
+        mouse-drag-pan-enabled: Theme.touch;
+        opacity: root.open-progress;
+        TouchArea { width: parent.content-width; height: parent.content-height; clicked => { root.close-requested(); } }
+
+        pages := VerticalLayout {
+        x: root.content-x;
+        width: root.content-w;
+        padding-top: Look.narrow ? 14px : 20px;
+        // The cards slide under the tabs.
+        padding-bottom: Look.low ? 20px : Look.narrow ? 108px : 36px;
+        alignment: start;
+
+        // 0: Overview — a grid of widgets
+        if root.active-tab == 0 : VerticalLayout {
+            spacing: 18px;
+            alignment: start;
+            GridLayout {
+                spacing: 18px;
+                vertical-stretch: 0;
+                // Performance
+                Glass {
+                    row: 0;
+                    col: 0;
+                    horizontal-stretch: 2;
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 16px;
+                        HorizontalLayout {
+                            CardHeader { icon: Icons.activity; title: @tr("Performance"); }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            alignment: space-around;
+                            for g[i] in root.gauges : Ring {
+                                gauge: g;
+                                stroke: i == 1 ? @linear-gradient(120deg, #EC4899 0%, #8B5CF6 100%) : Look.glow;
+                            }
+                        }
+                        // Last minute
+                        Rectangle {
+                            height: 110px;
+                            border-radius: 14px;
+                            background: #FFFFFF06;
+                            clip: true;
+                            Rectangle { y: parent.height * 0.25; height: 1px; background: #FFFFFF0C; }
+                            Rectangle { y: parent.height * 0.5; height: 1px; background: #FFFFFF0C; }
+                            Rectangle { y: parent.height * 0.75; height: 1px; background: #FFFFFF0C; }
+                            property <length> slot: (self.width - 24px) / 60;
+                            property <bool> has-gpu: root.gpu-history.length > 0;
+                            for v[i] in root.cpu-history : Rectangle {
+                                x: 12px + (60 - root.cpu-history.length + i) * parent.slot + (parent.has-gpu ? 0px : parent.slot * 0.15);
+                                width: parent.has-gpu ? parent.slot * 0.42 : parent.slot * 0.7;
+                                height: max(2px, (parent.height - 34px) * v);
+                                y: parent.height - 6px - self.height;
+                                border-radius: 2px;
+                                background: @linear-gradient(0deg, Theme.accent.with-alpha(0.35) 0%, Theme.accent 100%);
+                            }
+                            for v[i] in root.gpu-history : Rectangle {
+                                x: 12px + (60 - root.gpu-history.length + i) * parent.slot + parent.slot * 0.48;
+                                width: parent.slot * 0.42;
+                                height: max(2px, (parent.height - 34px) * v);
+                                y: parent.height - 6px - self.height;
+                                border-radius: 2px;
+                                background: @linear-gradient(0deg, #EC489955 0%, #F472B6 100%);
+                            }
+                            HorizontalLayout {
+                                x: 12px;
+                                y: 8px;
+                                height: 16px;
+                                spacing: 14px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    VerticalLayout { alignment: center; Rectangle { width: 14px; height: 4px; border-radius: 2px; background: Theme.accent; } }
+                                    Text { text: @tr("CPU · last minute"); color: Look.soft; font-size: Theme.font-xs; }
+                                }
+                                if root.gpu-history.length > 0 : HorizontalLayout {
+                                    spacing: 6px;
+                                    VerticalLayout { alignment: center; Rectangle { width: 14px; height: 4px; border-radius: 2px; background: Look.pink; } }
+                                    Text { text: "GPU"; color: Look.soft; font-size: Theme.font-xs; }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Capture
+                Glass {
+                    row: Look.narrow ? 1 : 0;
+                    col: Look.narrow ? 0 : 1;
+                    horizontal-stretch: 1;
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 16px;
+                        HorizontalLayout {
+                            CardHeader { icon: Icons.camera; title: @tr("Capture"); tint: Look.hot; }
+                            Rectangle { horizontal-stretch: 1; }
+                            RecBadge {
+                                live: root.replay-recording;
+                                text: root.replay-recording ? @tr("REC · {} s", root.replay-buffered) : @tr("Replay off");
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        HorizontalLayout {
+                            alignment: space-around;
+                            OrbButton {
+                                icon: Icons.screenshot;
+                                text: @tr("Screenshot");
+                                enabled: root.screencopy-available;
+                                clicked => { root.take-screenshot(); }
+                            }
+                            OrbButton {
+                                icon: Icons.videos;
+                                text: @tr("Last {} s", root.replay-seconds);
+                                fill: Look.hot;
+                                shadow: #F43F5E;
+                                enabled: root.replay-recording;
+                                clicked => { root.save-replay(); }
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        Divider { }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text { text: @tr("Instant Replay"); color: Look.ink; font-size: Theme.font-m; vertical-alignment: center; horizontal-stretch: 1; }
+                            VerticalLayout { alignment: center; Toggle { checked <=> root.replay-enabled; enabled: root.screencopy-available; toggled(v) => { root.toggle-replay(v); } } }
+                        }
+                    }
+                }
+            }
+            GridLayout {
+                spacing: 18px;
+                // Sound
+                Glass {
+                    row: 0;
+                    col: 0;
+                    min-height: Look.narrow ? 0px : 320px;
+                    horizontal-stretch: 1;
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 14px;
+                        CardHeader { icon: Icons.volume; title: @tr("Sound"); tint: @linear-gradient(135deg, #06B6D4 0%, #3B82F6 100%); }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 4px;
+                            Text { text: Math.round(root.master-volume * 100); color: Look.ink; font-size: 46px * Theme.text-scale; font-weight: 800; vertical-alignment: bottom; }
+                            Text { text: "%"; color: Look.soft; font-size: Theme.font-h; font-weight: 700; vertical-alignment: bottom; }
+                        }
+                        Slider {
+                            minimum: 0;
+                            maximum: 1;
+                            value <=> root.master-volume;
+                            changed(v) => { root.master-volume-changed(v); }
+                        }
+                        for st[i] in root.streams : HorizontalLayout {
+                            visible: i < 2;
+                            height: i < 2 ? 22px : 0px;
+                            spacing: 10px;
+                            Text { text: st.name; color: Look.soft; font-size: Theme.font-s; width: 110px; overflow: elide; vertical-alignment: center; }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: #FFFFFF14;
+                                    Rectangle { x: 0; width: parent.width * st.volume; border-radius: 2px; background: @linear-gradient(90deg, #06B6D4 0%, #3B82F6 100%); }
+                                }
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle {
+                                height: 38px;
+                                min-width: mic.preferred-width + 28px;
+                                horizontal-stretch: 1;
+                                border-radius: 19px;
+                                background: root.mic-muted ? #F43F5E33 : #FFFFFF10;
+                                border-width: 1px;
+                                border-color: root.mic-muted ? #F43F5E99 : #FFFFFF1A;
+                                mic := Text {
+                                    text: root.mic-muted ? @tr("Microphone muted") : @tr("Microphone on");
+                                    color: root.mic-muted ? #FDA4AF : Look.ink;
+                                    font-size: Theme.font-s;
+                                    font-weight: 700;
+                                }
+                                TouchArea { clicked => { root.mic-muted = !root.mic-muted; root.toggle-mic-mute(root.mic-muted); } }
+                            }
+                            ChipButton { text: @tr("Mixer · {}", root.streams.length); clicked => { root.go(2); } }
+                        }
+                    }
+                }
+                // Friends
+                Glass {
+                    row: Look.narrow ? 1 : 0;
+                    col: Look.narrow ? 0 : 1;
+                    horizontal-stretch: 1;
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 12px;
+                        HorizontalLayout {
+                            CardHeader { icon: Icons.users; title: @tr("Friends"); tint: @linear-gradient(135deg, #10B981 0%, #059669 100%); }
+                            Rectangle { horizontal-stretch: 1; }
+                            if root.xbox-state == 0 : Text { text: @tr("{} online", root.online-count); color: Look.green; font-size: Theme.font-s; font-weight: 700; vertical-alignment: center; }
+                        }
+                        if root.xbox-state != 0 : VerticalLayout {
+                            spacing: 12px;
+                            vertical-stretch: 1;
+                            Hint { text: @tr("Sign in with a Microsoft account to see friends and achievements."); }
+                            Rectangle { vertical-stretch: 1; }
+                            Button { text: @tr("Sign in"); kind: ButtonKind.primary; clicked => { root.xbox-sign-in(); } }
+                        }
+                        if root.xbox-state == 0 : VerticalLayout {
+                            spacing: 6px;
+                            vertical-stretch: 1;
+                            for f in root.friends-preview : FriendRow { f: f; height: 50px; }
+                            if root.friends-preview.length == 0 : Hint { text: root.friends-loading ? @tr("Loading friends…") : @tr("No friends on this Xbox account yet."); }
+                            Rectangle { vertical-stretch: 1; }
+                            ChipButton { text: @tr("All friends and achievements"); clicked => { root.go(3); } }
+                        }
+                    }
+                }
+                // HUD + controls
+                Glass {
+                    row: Look.narrow ? 2 : 0;
+                    col: Look.narrow ? 0 : 2;
+                    horizontal-stretch: 1;
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 14px;
+                        CardHeader { icon: Icons.pin; title: @tr("Overlay"); tint: @linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%); }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text { text: @tr("Performance HUD"); color: Look.ink; font-size: Theme.font-m; font-weight: 600; }
+                                Hint { text: @tr("Stays above the game, clicks pass through"); }
+                            }
+                            VerticalLayout { alignment: center; Toggle { checked <=> root.hud-pinned; toggled(v) => { root.toggle-hud-pin(v); } } }
+                        }
+                        if !Look.narrow : Divider { }
+                        Rectangle { vertical-stretch: 1; }
+                        // A phone has neither these keys nor the room for them.
+                        if !Look.narrow : HorizontalLayout { spacing: 6px; alignment: start; Keycap { text: "Win"; } Keycap { text: "G"; } Text { text: @tr("open / close"); color: Look.soft; font-size: Theme.font-s; vertical-alignment: center; } }
+                        if !Look.narrow : HorizontalLayout { spacing: 6px; alignment: start; Keycap { text: "Xbox"; } Text { text: @tr("the same from a controller"); color: Look.soft; font-size: Theme.font-s; vertical-alignment: center; } }
+                        if !Look.narrow : HorizontalLayout { spacing: 6px; alignment: start; Keycap { text: "Tab"; } Keycap { text: "LB"; } Keycap { text: "RB"; } Text { text: @tr("switch tabs"); color: Look.soft; font-size: Theme.font-s; vertical-alignment: center; } }
+                        if !Look.narrow : HorizontalLayout { spacing: 6px; alignment: start; Keycap { text: "Esc"; } Keycap { text: "B"; } Text { text: @tr("back"); color: Look.soft; font-size: Theme.font-s; vertical-alignment: center; } }
+                    }
+                }
+            }
+        }
+
+        // 1: Capture
+        if root.active-tab == 1 : VerticalLayout { alignment: start; GridLayout {
+            spacing: 18px;
+            Glass {
+                row: 0;
+                col: 0;
+                horizontal-stretch: 1;
+                TouchArea { }
+                VerticalLayout {
+                    padding: 26px;
+                    spacing: 18px;
+                    CardHeader { icon: Icons.camera; title: @tr("Capture"); tint: Look.hot; }
+                    HorizontalLayout {
+                        alignment: space-around;
+                        OrbButton { icon: Icons.screenshot; text: @tr("Take screenshot"); enabled: root.screencopy-available; clicked => { root.take-screenshot(); } }
+                        OrbButton {
+                            icon: Icons.download;
+                            text: @tr("Save last {} s", root.replay-seconds);
+                            fill: Look.hot;
+                            shadow: #F43F5E;
+                            enabled: root.replay-recording;
+                            clicked => { root.save-replay(); }
+                        }
+                        OrbButton { icon: Icons.folder-open; text: @tr("Open folder"); fill: #FFFFFF22; shadow: #000000; clicked => { root.open-capture-folder(); } }
+                    }
+                    if !root.screencopy-available : Hint { text: @tr("The compositor does not offer screen capture to this program."); }
+                    Divider { }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            GridLayout {
+                                spacing: Look.narrow ? 6px : 10px;
+                                Text { row: 0; col: 0; text: @tr("Instant Replay"); color: Look.ink; font-size: Theme.font-l; font-weight: 700; vertical-alignment: center; horizontal-stretch: 0; }
+                                Rectangle { row: 0; col: 2; horizontal-stretch: 1; }
+                                RecBadge {
+                                    row: Look.narrow ? 1 : 0;
+                                    col: Look.narrow ? 0 : 1;
+                                    live: root.replay-recording;
+                                    text: root.replay-error != "" ? root.replay-error
+                                        : root.replay-recording ? @tr("REC · {} s", root.replay-buffered)
+                                        : root.replay-enabled ? @tr("Starting…") : @tr("Replay off");
+                                }
+                            }
+                            Hint { text: @tr("Keeps the last seconds of the screen in memory so you can save a moment after it happened. Video only, without sound, 720p."); }
+                        }
+                        VerticalLayout { alignment: center; Toggle { checked <=> root.replay-enabled; enabled: root.screencopy-available; toggled(v) => { root.toggle-replay(v); } } }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        Text { text: @tr("Length"); color: Look.soft; font-size: Theme.font-m; vertical-alignment: center; }
+                        Segmented {
+                            width: 260px;
+                            items: [@tr("{} s", 15), @tr("{} s", 30), @tr("{} s", 60)];
+                            current <=> root.replay-length-idx;
+                            selected(i) => { root.replay-length-changed(i); }
+                        }
+                    }
+                }
+            }
+            Glass {
+                row: Look.narrow ? 1 : 0;
+                col: Look.narrow ? 0 : 1;
+                horizontal-stretch: 1;
+                TouchArea { }
+                VerticalLayout {
+                    padding: 26px;
+                    spacing: 14px;
+                    CardHeader { icon: Icons.gallery; title: @tr("Recent captures"); tint: @linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%); }
+                    if root.captures.length == 0 : Hint { text: @tr("Screenshots and clips will appear here."); }
+                    ListArea {
+                        height: Look.narrow ? cap-col.preferred-height : min(cap-col.preferred-height, 420px);
+                        content-height: cap-col.preferred-height;
+                        cap-col := VerticalLayout {
+                            spacing: 8px;
+                            for c in root.captures : Rectangle {
+                                height: 54px;
+                                border-radius: 14px;
+                                background: cap-ta.has-hover ? #FFFFFF14 : #FFFFFF08;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 36px;
+                                            height: 36px;
+                                            border-radius: 10px;
+                                            background: c.video ? Look.hot : Look.glow;
+                                            Image { source: c.video ? Icons.file-video : Icons.file-image; width: Theme.icon-l; height: Theme.icon-l; colorize: #FFFFFF; }
+                                        }
+                                    }
+                                    Text { text: c.name; color: Look.ink; font-size: Theme.font-m; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                    VerticalLayout { alignment: center; Image { source: Icons.external; width: Theme.icon-m; height: Theme.icon-m; colorize: Look.faint; } }
+                                }
+                                cap-ta := TouchArea { clicked => { root.open-capture(c.path); } }
+                            }
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+        } }
+
+        // 2: Audio
+        if root.active-tab == 2 : VerticalLayout { alignment: start; Glass {
+            TouchArea { }
+            VerticalLayout {
+                padding: 26px;
+                spacing: 18px;
+                CardHeader { icon: Icons.volume; title: @tr("Sound"); tint: @linear-gradient(135deg, #06B6D4 0%, #3B82F6 100%); }
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout { alignment: center; Image { source: root.master-volume < 0.01 ? Icons.volume-mute : Icons.volume; width: Theme.icon-xl; height: Theme.icon-xl; colorize: Look.ink; } }
+                    Text { text: @tr("System volume"); color: Look.ink; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; width: Look.narrow ? 96px : 200px; wrap: word-wrap; }
+                    Slider {
+                        horizontal-stretch: 1;
+                        minimum: 0;
+                        maximum: 1;
+                        value <=> root.master-volume;
+                        changed(v) => { root.master-volume-changed(v); }
+                    }
+                    Text { text: Math.round(root.master-volume * 100) + "%"; color: Look.ink; font-size: Theme.font-m; font-weight: 700; vertical-alignment: center; width: 52px; horizontal-alignment: right; }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Text { text: @tr("Microphone"); color: Look.ink; font-size: Theme.font-m; font-weight: 600; }
+                        Hint { text: root.mic-muted ? @tr("Muted for all programs") : @tr("On"); }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: root.mic-muted ? @tr("Unmute") : @tr("Mute");
+                            kind: root.mic-muted ? ButtonKind.danger : ButtonKind.secondary;
+                            clicked => {
+                                root.mic-muted = !root.mic-muted;
+                                root.toggle-mic-mute(root.mic-muted);
+                            }
+                        }
+                    }
+                }
+                Divider { }
+                Text { text: @tr("Programs"); color: Look.ink; font-size: Theme.font-l; font-weight: 700; }
+                if root.streams.length == 0 : Hint { text: @tr("No program is playing sound right now."); }
+                ListArea {
+                    height: Look.narrow ? st-col.preferred-height : min(st-col.preferred-height, 460px);
+                    content-height: st-col.preferred-height;
+                    st-col := VerticalLayout {
+                        spacing: 10px;
+                        for s[i] in root.streams : Rectangle {
+                            height: 60px;
+                            border-radius: 14px;
+                            background: #FFFFFF08;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 16px;
+                                spacing: 14px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 36px;
+                                        height: 36px;
+                                        border-radius: 10px;
+                                        background: @linear-gradient(135deg, Look.avatars[Math.mod(i, 6)] 0%, Look.avatars[Math.mod(i + 1, 6)] 100%);
+                                        Image { source: Icons.music; width: Theme.icon-l; height: Theme.icon-l; colorize: #FFFFFF; }
+                                    }
+                                }
+                                Text { text: s.name; color: Look.ink; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; width: Look.narrow ? 90px : 220px; overflow: elide; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Slider {
+                                        minimum: 0;
+                                        maximum: 1;
+                                        value: s.volume;
+                                        changed(v) => { root.stream-volume-changed(s.id, v); }
+                                    }
+                                }
+                                Text { text: Math.round(s.volume * 100) + "%"; color: Look.soft; font-size: Theme.font-m; vertical-alignment: center; width: 52px; horizontal-alignment: right; }
+                            }
+                        }
+                    }
+                }
+            }
+        } }
+
+        // 5: Controls — keys as fingers in an Android game
+        if root.active-tab == 5 && root.touch-available : GridLayout {
+            spacing: 18px;
+            VerticalLayout {
+                row: 0;
+                col: 0;
+                alignment: start;
+                horizontal-stretch: 1;
+                Glass {
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 26px;
+                        spacing: 18px;
+                        HorizontalLayout {
+                            spacing: 14px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 6px;
+                                CardHeader { icon: Icons.gamepad; title: root.touch-game; }
+                                Hint { text: @tr("Keys, the mouse and a gamepad press the buttons on the game's screen. The layout is kept for this game only."); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle { checked <=> root.touch-enabled; enabled: root.touch-ready; toggled(v) => { root.touch-toggled(v); } }
+                            }
+                        }
+                        Button {
+                            text: root.touch-items.length == 0 ? @tr("Place the buttons yourself") : @tr("Change the layout over the game");
+                            icon: Icons.edit;
+                            kind: ButtonKind.primary;
+                            enabled: root.touch-ready;
+                            clicked => { root.touch-edit(true); }
+                        }
+                        Divider { }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text { text: @tr("Names of keys over the game"); color: Look.ink; font-size: Theme.font-m; font-weight: 600; }
+                            }
+                            VerticalLayout { alignment: center; Toggle { checked <=> root.touch-hints; toggled(v) => { root.touch-hints-toggled(v); } } }
+                        }
+                        if root.touch-has-look : HorizontalLayout {
+                            spacing: 16px;
+                            Text { text: @tr("Mouse speed"); color: Look.ink; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; width: Look.narrow ? 96px : 200px; wrap: word-wrap; }
+                            Slider { horizontal-stretch: 1; minimum: 0.1; maximum: 4; value <=> root.touch-speed; changed(v) => { root.touch-speed-changed(v); } }
+                            Text { text: Math.round(root.touch-speed * 100) + "%"; color: Look.ink; font-size: Theme.font-m; font-weight: 700; vertical-alignment: center; width: 52px; horizontal-alignment: right; }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text { text: @tr("Mouse turns the view"); color: Look.ink; font-size: Theme.font-m; font-weight: 600; }
+                                Hint { text: @tr("Press once to look around, once more to get the pointer back."); }
+                            }
+                            VerticalLayout { alignment: center; KeyButton { text: root.touch-mouse-key; waits: root.touch-waits == 6; clicked => { root.touch-ask(6); } } }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text { text: @tr("Pause the controls"); color: Look.ink; font-size: Theme.font-m; font-weight: 600; }
+                                Hint { text: @tr("To type in a chat; the same key turns them on again."); }
+                            }
+                            VerticalLayout { alignment: center; KeyButton { text: root.touch-pause-key; waits: root.touch-waits == 7; clicked => { root.touch-ask(7); } } }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                row: Look.narrow ? 1 : 0;
+                col: Look.narrow ? 0 : 1;
+                alignment: start;
+                width: Look.narrow ? root.content-w : 440px;
+                Glass {
+                    TouchArea { }
+                    VerticalLayout {
+                        padding: 26px;
+                        spacing: 12px;
+                        CardHeader { icon: Icons.grid; title: @tr("Start from a ready layout"); tint: @linear-gradient(135deg, #10B981 0%, #06B6D4 100%); }
+                        Hint { text: @tr("Then move the buttons to where this game has them."); }
+                        PresetCard { title: @tr("Shooter"); text: @tr("Walk, look with the mouse, fire, aim, jump"); icon: Icons.mouse; tint: Look.hot; clicked => { root.touch-preset(0); } }
+                        PresetCard { title: @tr("Action and arena"); text: @tr("Walk and five skills"); icon: Icons.star; tint: Look.glow; clicked => { root.touch-preset(1); } }
+                        PresetCard { title: @tr("Racing"); text: @tr("Steer, gas and brake"); icon: Icons.activity; tint: @linear-gradient(135deg, #F59E0B 0%, #F97316 100%); clicked => { root.touch-preset(2); } }
+                        PresetCard { title: @tr("Platformer"); text: @tr("Arrows and two buttons"); icon: Icons.gamepad; tint: @linear-gradient(135deg, #06B6D4 0%, #3B82F6 100%); clicked => { root.touch-preset(3); } }
+                    }
+                }
+            }
+        }
+
+        // 3: Xbox
+        if root.active-tab == 3 : VerticalLayout { alignment: start; Glass {
+            TouchArea { }
+            VerticalLayout {
+                padding: 26px;
+                spacing: 16px;
+                GridLayout {
+                    spacing: 14px;
+                    HorizontalLayout {
+                    row: 0;
+                    col: 0;
+                    horizontal-stretch: 1;
+                    spacing: 14px;
+                    VerticalLayout {
+                        alignment: center;
+                        Avatar {
+                            size: 56px;
+                            initials: root.xbox-state == 0 ? "X" : "?";
+                            hue: 3;
+                            presence: root.xbox-state == 0 ? 1 : 3;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            color: Look.ink;
+                            font-size: (Look.narrow ? 18px : 22px) * Theme.text-scale;
+                            wrap: word-wrap;
+                            font-weight: 800;
+                            text: root.xbox-state == 0 ? root.xbox-gamertag
+                                : root.xbox-state == 1 ? @tr("Signing in…")
+                                : root.xbox-state == 3 ? @tr("Xbox service is not running")
+                                : root.xbox-state == 4 ? @tr("Xbox Live is unavailable")
+                                : @tr("Not signed in to Xbox");
+                        }
+                        Hint {
+                            text: root.xbox-state == 0 ? @tr("Signed in to Xbox Live")
+                                : root.xbox-state == 1 ? @tr("Finish the Microsoft sign-in in the browser window.")
+                                : root.xbox-state == 4 ? root.xbox-error
+                                : @tr("Sign in with a Microsoft account to see friends and achievements.");
+                        }
+                    }
+                    }
+                    HorizontalLayout {
+                    row: Look.narrow ? 1 : 0;
+                    col: Look.narrow ? 0 : 1;
+                    spacing: Look.narrow ? 8px : 14px;
+                    if root.xbox-state == 2 || root.xbox-state == 4 : VerticalLayout {
+                        alignment: center;
+                        Button { text: @tr("Sign in"); kind: ButtonKind.primary; clicked => { root.xbox-sign-in(); } }
+                    }
+                    if root.xbox-state == 0 : VerticalLayout {
+                        alignment: center;
+                        Segmented {
+                            width: Look.narrow ? 210px : 300px;
+                            items: [@tr("Friends"), @tr("Achievements")];
+                            current <=> root.xbox-section;
+                            selected(i) => { if i == 0 { root.refresh-friends(); } else { root.refresh-achievements(); } }
+                        }
+                    }
+                    if root.xbox-state == 0 : VerticalLayout {
+                        alignment: center;
+                        Button {
+                            icon: Icons.refresh;
+                            text: @tr("Refresh");
+                            kind: ButtonKind.flat;
+                            clicked => { if root.xbox-section == 0 { root.refresh-friends(); } else { root.refresh-achievements(); } }
+                        }
+                    }
+                    }
+                }
+                for inv in root.invites : Rectangle {
+                    height: Look.narrow ? 112px : 60px;
+                    border-radius: 16px;
+                    background: @linear-gradient(90deg, Theme.accent.with-alpha(0.30) 0%, #8B5CF633 100%);
+                    border-width: 1px;
+                    border-color: Theme.accent.with-alpha(0.6);
+                    GridLayout {
+                        padding-left: 16px;
+                        padding-right: 12px;
+                        padding-top: Look.narrow ? 8px : 0px;
+                        padding-bottom: Look.narrow ? 8px : 0px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                        row: 0;
+                        col: 0;
+                        horizontal-stretch: 1;
+                        spacing: 10px;
+                        VerticalLayout { alignment: center; Image { source: Icons.bell; width: Theme.icon-l; height: Theme.icon-l; colorize: #FFFFFF; } }
+                        Text { text: @tr("{} invites you to {}", inv.sender, inv.game); color: Look.ink; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        }
+                        HorizontalLayout {
+                        row: Look.narrow ? 1 : 0;
+                        col: Look.narrow ? 0 : 1;
+                        alignment: end;
+                        spacing: 10px;
+                        VerticalLayout { alignment: center; Button { text: @tr("Accept"); kind: ButtonKind.primary; clicked => { root.accept-invite(inv.id); } } }
+                        VerticalLayout { alignment: center; Button { text: @tr("Decline"); kind: ButtonKind.flat; clicked => { root.decline-invite(inv.id); } } }
+                        }
+                    }
+                }
+                Divider { }
+                if root.xbox-state == 0 && root.xbox-section == 0 : VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+                    if root.friends-loading && root.friends.length == 0 : Hint { text: @tr("Loading friends…"); }
+                    if !root.friends-loading && root.friends-error != "" : Hint { text: @tr("Could not load friends: {}", root.friends-error); color: Look.red; }
+                    if !root.friends-loading && root.friends-error == "" && root.friends.length == 0 : Hint { text: @tr("No friends on this Xbox account yet."); }
+                    ListArea {
+                        height: Look.narrow ? fr-col.preferred-height : min(fr-col.preferred-height, 520px);
+                        content-height: fr-col.preferred-height;
+                        fr-col := VerticalLayout {
+                            spacing: 8px;
+                            for f in root.friends : FriendRow { f: f; }
+                        }
+                    }
+                    Hint { text: @tr("Games send invites from their own multiplayer menu; the bar then opens a friend picker."); }
+                }
+                if root.xbox-state == 0 && root.xbox-section == 1 : VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+                    if root.achievements-scope != "" : Text { text: root.achievements-scope; color: Look.soft; font-size: Theme.font-s; font-weight: 700; }
+                    if root.achievements-loading && root.achievements.length == 0 : Hint { text: @tr("Loading achievements…"); }
+                    if !root.achievements-loading && root.achievements-error != "" : Hint { text: @tr("Could not load achievements: {}", root.achievements-error); color: Look.red; }
+                    if !root.achievements-loading && root.achievements-error == "" && root.achievements.length == 0 : Hint { text: @tr("No achievements yet."); }
+                    ListArea {
+                        height: Look.narrow ? ach-col.preferred-height : min(ach-col.preferred-height, 520px);
+                        content-height: ach-col.preferred-height;
+                        ach-col := VerticalLayout {
+                            spacing: 8px;
+                            for a in root.achievements : Rectangle {
+                                height: 68px;
+                                border-radius: 16px;
+                                background: a.unlocked ? @linear-gradient(90deg, #F59E0B22 0%, #FFFFFF06 60%) : #FFFFFF08;
+                                border-width: a.unlocked ? 1px : 0px;
+                                border-color: #F59E0B55;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 16px;
+                                    spacing: 14px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 44px;
+                                            height: 44px;
+                                            border-radius: 22px;
+                                            background: a.unlocked ? @linear-gradient(135deg, #FBBF24 0%, #F97316 100%) : #FFFFFF12;
+                                            Image { source: a.unlocked ? Icons.star : Icons.lock; width: Theme.icon-l; height: Theme.icon-l; colorize: a.unlocked ? #FFFFFF : Look.faint; }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        Text { text: a.name; color: Look.ink; font-size: Theme.font-m; font-weight: 700; overflow: elide; }
+                                        Text { text: a.game != "" ? a.game + " · " + a.description : a.description; color: Look.soft; font-size: Theme.font-s; overflow: elide; }
+                                        if !a.unlocked && a.progress > 0 : Rectangle {
+                                            height: 4px;
+                                            border-radius: 2px;
+                                            background: #FFFFFF14;
+                                            Rectangle { x: 0; width: parent.width * a.progress / 100; border-radius: 2px; background: Look.glow; }
+                                        }
+                                    }
+                                    Text {
+                                        text: a.unlocked ? (a.gamerscore > 0 ? "G " + a.gamerscore : "✓") : a.progress + "%";
+                                        color: a.unlocked ? Look.amber : Look.soft;
+                                        font-size: Theme.font-l;
+                                        font-weight: 800;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } }
+
+        // 4: Accounts
+        if root.active-tab == 4 : VerticalLayout { alignment: start; Glass {
+            TouchArea { }
+            VerticalLayout {
+                padding: 26px;
+                spacing: 14px;
+                CardHeader { icon: Icons.users; title: @tr("Gaming accounts"); tint: @linear-gradient(135deg, #10B981 0%, #059669 100%); }
+                Hint { text: @tr("Steam and Discord do not let other programs see friends or voice chats, so the bar only shows their status and opens them."); }
+                for acc in root.accounts : Rectangle {
+                    height: 84px;
+                    border-radius: 18px;
+                    background: acc.state == 0 ? @linear-gradient(90deg, #34D39918 0%, #FFFFFF06 70%) : #FFFFFF08;
+                    border-width: 1px;
+                    border-color: acc.state == 0 ? #34D39966 : #FFFFFF14;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 16px;
+                        spacing: 14px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 52px;
+                                height: 52px;
+                                border-radius: 16px;
+                                background: acc.provider == "xbox" ? @linear-gradient(135deg, #22C55E 0%, #15803D 100%)
+                                    : acc.provider == "steam" ? @linear-gradient(135deg, #2563EB 0%, #0F172A 100%)
+                                    : @linear-gradient(135deg, #818CF8 0%, #4F46E5 100%);
+                                Image { source: acc.provider == "xbox" ? Icons.gamepad : acc.provider == "steam" ? Icons.store : Icons.users; width: Theme.icon-xl; height: Theme.icon-xl; colorize: #FFFFFF; }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: acc.title; color: Look.ink; font-size: Theme.font-l; font-weight: 800; }
+                            Text {
+                                color: acc.state == 4 ? Look.red : acc.state == 0 ? Look.green : Look.soft;
+                                font-size: Theme.font-s;
+                                overflow: elide;
+                                text: acc.state == 3 ? @tr("Not installed")
+                                    : acc.state == 4 ? acc.detail
+                                    : acc.state == 1 ? @tr("Signing in…")
+                                    : acc.provider == "xbox" ? (acc.state == 0 ? @tr("Signed in as {}", acc.name) : @tr("Not signed in"))
+                                    : acc.provider == "steam" ? (acc.state == 0 ? (acc.running ? @tr("{} · running", acc.name) : @tr("{} · not running", acc.name)) : (acc.running ? @tr("Running, nobody signed in") : @tr("Not running")))
+                                    : (acc.running ? @tr("Running") : @tr("Not running"));
+                            }
+                        }
+                        if acc.provider == "xbox" && (acc.state == 2 || acc.state == 4) : VerticalLayout {
+                            alignment: center;
+                            Button { text: @tr("Sign in"); kind: ButtonKind.primary; clicked => { root.account-action(acc.provider); } }
+                        }
+                        if acc.provider == "steam" && acc.state != 3 : VerticalLayout {
+                            alignment: center;
+                            Button { text: @tr("Steam friends"); clicked => { root.account-action(acc.provider); } }
+                        }
+                        if acc.provider == "discord" && acc.state != 3 : VerticalLayout {
+                            alignment: center;
+                            Button { text: @tr("Open Discord"); clicked => { root.account-action(acc.provider); } }
+                        }
+                    }
+                }
+            }
+        } }
+        }
+    }
+
+    // ---- The editor of a layout, over the game itself ----
+    if root.touch-editing : Rectangle {
+        opacity: root.open-progress;
+        background: #03060F66;
+        TouchArea { clicked => { root.touch-pick(-1); } }
+        Rectangle {
+            x: root.game-x;
+            y: root.game-y;
+            width: root.game-w;
+            height: root.game-h;
+            border-width: 2px;
+            border-color: Theme.accent.with-alpha(0.75);
+            for it[i] in root.touch-items : TouchDot {
+                item: it;
+                area-w: root.game-w;
+                area-h: root.game-h;
+                picked => { root.touch-pick(i); }
+                dragged(dx, dy) => { root.touch-drag(i, dx, dy); }
+                dropped => { root.touch-drop(); }
+            }
+            if root.touch-items.length == 0 : Text {
+                text: @tr("Add a button below and drag it onto the game's own one");
+                color: Look.ink;
+                font-size: Theme.font-h;
+                font-weight: 700;
+                width: parent.width - 40px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // What can be added.
+        Pill {
+            x: (root.width - self.width) / 2;
+            y: root.height - 24px - self.height;
+            width: min(tools.min-width + 20px, root.width - 24px);
+            clip: true;
+            TouchArea { }
+            Flickable {
+            mouse-drag-pan-enabled: true;
+            content-width: max(self.width, tools.min-width + 20px);
+            content-height: self.height;
+            tools := HorizontalLayout {
+                x: 10px;
+                width: parent.content-width - 20px;
+                y: 9px;
+                height: 38px;
+                spacing: 6px;
+                ChipButton { text: "+ " + @tr("Button"); clicked => { root.touch-add(0); } }
+                ChipButton { text: "+ " + @tr("Autofire"); clicked => { root.touch-add(1); } }
+                ChipButton { text: "+ " + @tr("Swipe"); clicked => { root.touch-add(2); } }
+                ChipButton { text: "+ " + @tr("Stick"); clicked => { root.touch-add(3); } }
+                ChipButton { text: "+ " + @tr("Mouse look"); clicked => { root.touch-add(4); } }
+                ChipButton { text: @tr("Clear all"); clicked => { root.touch-clear(); } }
+                Rectangle { width: 6px; }
+                Rectangle {
+                    min-width: dt.preferred-width + 36px;
+                    border-radius: 19px;
+                    background: Look.glow;
+                    drop-shadow-blur: 18px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.55);
+                    dt := Text { text: @tr("Done"); color: #FFFFFF; font-size: Theme.font-m; font-weight: 800; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.touch-edit(false); } }
+                }
+            }
+            }
+        }
+
+        // The chosen control. It keeps to the side the control is not on.
+        if root.touch-selected >= 0 : Glass {
+            property <bool> left: root.touch-items[root.touch-selected].x > 0.5;
+            width: 330px;
+            height: panel.preferred-height;
+            x: self.left ? 24px : root.width - self.width - 24px;
+            y: max(24px, (root.height - self.height) / 2 - 30px);
+            TouchArea { }
+            panel := VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                HorizontalLayout {
+                    CardHeader {
+                        horizontal-stretch: 1;
+                        icon: root.sel-kind == 4 ? Icons.mouse : root.sel-kind == 3 ? Icons.gamepad : Icons.keyboard;
+                        title: root.sel-kind == 4 ? @tr("Mouse look") : root.sel-kind == 3 ? @tr("Stick") : root.sel-kind == 2 ? @tr("Swipe") : root.sel-kind == 1 ? @tr("Autofire") : @tr("Button");
+                    }
+                    Rectangle {
+                        width: 34px;
+                        border-radius: 17px;
+                        background: del.has-hover ? #F43F5E : #FFFFFF14;
+                        Image { source: Icons.trash; width: Theme.icon-m; height: Theme.icon-m; colorize: #FFFFFF; }
+                        del := TouchArea { mouse-cursor: pointer; clicked => { root.touch-delete(); } }
+                    }
+                }
+                if root.sel-kind < 3 : VerticalLayout {
+                    spacing: 8px;
+                    Hint { text: root.sel-keys.length == 0 ? @tr("Choose its key.") : @tr("Click a key to remove it."); }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for k[i] in root.sel-keys : KeyButton { text: k; clicked => { root.touch-key-removed(i); } }
+                        if root.sel-keys.length < 4 : KeyButton { text: "+"; waits: root.touch-waits == 1; clicked => { root.touch-ask(1); } }
+                    }
+                }
+                if root.sel-kind == 3 && root.sel-keys.length == 4 : HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    VerticalLayout { alignment: end; KeyButton { text: root.sel-keys[2]; waits: root.touch-waits == 4; clicked => { root.touch-ask(4); } } }
+                    VerticalLayout {
+                        spacing: 6px;
+                        KeyButton { text: root.sel-keys[0]; waits: root.touch-waits == 2; clicked => { root.touch-ask(2); } }
+                        KeyButton { text: root.sel-keys[1]; waits: root.touch-waits == 3; clicked => { root.touch-ask(3); } }
+                    }
+                    VerticalLayout { alignment: end; KeyButton { text: root.sel-keys[3]; waits: root.touch-waits == 5; clicked => { root.touch-ask(5); } } }
+                }
+                if root.sel-kind >= 3 : VerticalLayout {
+                    spacing: 6px;
+                    Hint { text: @tr("Size"); }
+                    Slider { minimum: 0.05; maximum: 0.4; value <=> root.sel-size; changed(v) => { root.touch-size(v); } }
+                }
+                if root.sel-kind == 4 : VerticalLayout {
+                    spacing: 6px;
+                    Hint { text: @tr("Mouse speed") + " · " + Math.round(root.sel-speed * 100) + "%"; }
+                    Slider { minimum: 0.1; maximum: 4; value <=> root.sel-speed; changed(v) => { root.touch-speed-one(v); } }
+                }
+                if root.sel-kind >= 3 : VerticalLayout {
+                    spacing: 6px;
+                    Hint { text: @tr("Stick of the gamepad"); }
+                    Segmented { items: [@tr("None"), @tr("Left"), @tr("Right")]; current <=> root.sel-pad; selected(i) => { root.touch-pad(i); } }
+                }
+                if root.sel-kind == 1 : VerticalLayout {
+                    spacing: 6px;
+                    Hint { text: @tr("Presses a second: {}", Math.round(1000 / root.sel-ms)); }
+                    Slider { minimum: 40; maximum: 500; value <=> root.sel-ms; changed(v) => { root.touch-ms(v); } }
+                }
+                if root.sel-kind == 2 : VerticalLayout {
+                    spacing: 6px;
+                    Hint { text: @tr("To the side"); }
+                    Slider { minimum: -0.5; maximum: 0.5; value <=> root.sel-dx; changed(v) => { root.touch-way(v, root.sel-dy); } }
+                    Hint { text: @tr("Up or down"); }
+                    Slider { minimum: -0.5; maximum: 0.5; value <=> root.sel-dy; changed(v) => { root.touch-way(root.sel-dx, v); } }
+                }
+            }
+        }
+    }
+
+    if root.touch-waits != 0 : Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 32px;
+        width: min(wt.preferred-width + 56px, root.width - 24px);
+        height: max(52px, wt.preferred-height + 24px);
+        border-radius: 26px;
+        background: Look.glow;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: Theme.accent.with-alpha(0.7);
+        wt := Text { text: @tr("Press a key, a mouse button or a button of the gamepad. Esc: cancel"); color: #FFFFFF; font-size: Theme.font-l; font-weight: 700; width: min(self.preferred-width, root.width - 64px); wrap: word-wrap; horizontal-alignment: center; }
+    }
+
+    if root.banner != "" : Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - 28px - self.height;
+        width: min(banner-text.preferred-width + 48px, root.width - 64px);
+        height: 44px;
+        opacity: root.open-progress;
+        border-radius: 22px;
+        background: #121A2CF2;
+        border-width: 1px;
+        border-color: Theme.accent.with-alpha(0.7);
+        drop-shadow-blur: 24px;
+        drop-shadow-color: Theme.accent.with-alpha(0.45);
+        banner-text := Text {
+            text: root.banner;
+            color: Look.ink;
+            font-size: Theme.font-m;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // Dialog requested by a game (Xbox GDK through Wine).
+    if root.modal-kind != 0 : Rectangle {
+        background: #02040AB0;
+        TouchArea { }
+        Glass {
+            property <length> w: min(root.width - 64px, root.modal-kind >= 3 ? 600px : 520px);
+            property <length> h: min(root.height - 80px, modal-col.preferred-height);
+            x: (root.width - self.w) / 2;
+            y: (root.height - self.h) / 2;
+            width: self.w;
+            height: self.h;
+            drop-shadow-color: Theme.accent.with-alpha(0.35);
+            drop-shadow-blur: 60px;
+            modal-col := VerticalLayout {
+                padding: 26px;
+                spacing: 16px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 40px;
+                            height: 40px;
+                            border-radius: 12px;
+                            background: Look.glow;
+                            Image { source: root.modal-kind >= 3 ? Icons.users : Icons.gamepad; width: Theme.icon-l; height: Theme.icon-l; colorize: #FFFFFF; }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: @tr("The game asks"); color: Look.soft; font-size: Theme.font-xs; font-weight: 700; letter-spacing: 1px; }
+                        Text { text: root.modal-title; color: Look.ink; font-size: Theme.font-h; font-weight: 800; wrap: word-wrap; }
+                    }
+                }
+                if root.modal-body != "" : Text { text: root.modal-body; color: Look.soft; font-size: Theme.font-m; wrap: word-wrap; }
+                if root.modal-kind == 2 : SearchField {
+                    takes-keys: true;
+                    text <=> root.modal-text;
+                    placeholder: @tr("Type here");
+                    accepted => { root.modal-submit(); }
+                }
+                if root.modal-kind == 2 && root.modal-max-length > 0 : Hint { text: @tr("{} of {} characters", root.modal-text.character-count, root.modal-max-length); }
+                if root.modal-kind >= 3 : ListArea {
+                    height: min(pl-col.preferred-height, root.height - 380px, 420px);
+                    content-height: pl-col.preferred-height;
+                    pl-col := VerticalLayout {
+                        spacing: 8px;
+                        if root.modal-players.length == 0 : Hint { text: @tr("No friends to choose from."); }
+                        for p in root.modal-players : FriendRow {
+                            f: p;
+                            selectable: true;
+                            clicked => { root.modal-toggle-player(p.id); }
+                        }
+                    }
+                }
+                if root.modal-kind == 1 : Rectangle { height: 6px; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+                    if root.modal-kind >= 3 : Hint {
+                        text: root.modal-max > 1 ? @tr("Selected {} of up to {}", root.modal-selected-count, root.modal-max) : "";
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    if root.modal-kind == 1 : HorizontalLayout {
+                        spacing: 10px;
+                        for b in root.modal-buttons : Button {
+                            text: b.text;
+                            kind: b.index == root.modal-default ? ButtonKind.primary : ButtonKind.secondary;
+                            clicked => { root.modal-button(b.index); }
+                        }
+                    }
+                    if root.modal-kind != 1 : Button {
+                        text: @tr("Cancel");
+                        kind: ButtonKind.flat;
+                        enabled: !root.modal-busy;
+                        clicked => { root.modal-cancel(); }
+                    }
+                    if root.modal-kind != 1 : Button {
+                        text: root.modal-kind == 4 ? (root.modal-busy ? @tr("Sending…") : @tr("Send invite")) : @tr("OK");
+                        kind: ButtonKind.primary;
+                        enabled: !root.modal-busy && (root.modal-kind < 3 || (root.modal-selected-count >= max(1, root.modal-min) && root.modal-selected-count <= root.modal-max));
+                        clicked => { root.modal-submit(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component HudStat inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> extra;
+    in property <color> dot;
+    spacing: 8px;
+    alignment: start;
+    VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.dot; } }
+    Text { text: root.label; color: #A9B6D3; font-size: Theme.font-s; font-weight: 700; width: 36px; vertical-alignment: center; }
+    Text { text: root.value; color: #FFFFFF; font-size: Theme.font-m; font-weight: 800; vertical-alignment: center; }
+    if root.extra != "" : Text { text: root.extra; color: #FBBF24; font-size: Theme.font-s; font-weight: 700; vertical-alignment: center; }
+}
+
+// Pinned performance HUD (click-through, never focused).
+export component HudWindow inherits Window {
+    background: transparent;
+    in property <int> preset: 1; // 0 strip, 1 compact, 2 detailed
+    in property <string> cpu: "";
+    in property <string> cpu-temp: "";
+    in property <string> gpu: "";
+    in property <string> gpu-temp: "";
+    in property <string> ram: "";
+    in property <string> vram: "";
+    in property <string> clock: "";
+
+    Rectangle {
+        border-radius: root.preset == 0 ? 18px : 16px;
+        background: @linear-gradient(160deg, #141B2DD9 0%, #0A0F1BD9 100%);
+        border-width: 1px;
+        border-color: #FFFFFF26;
+
+        if root.preset == 0 : HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 16px;
+            HudStat { label: "CPU"; value: root.cpu; extra: ""; dot: #38BDF8; }
+            HudStat { label: "GPU"; value: root.gpu; extra: ""; dot: #F472B6; }
+            HudStat { label: "RAM"; value: root.ram; extra: ""; dot: #34D399; }
+            Text { text: root.clock; color: #A9B6D3; font-size: Theme.font-m; font-weight: 700; vertical-alignment: center; }
+        }
+        if root.preset != 0 : VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            HudStat { label: "CPU"; value: root.cpu; extra: root.preset == 2 ? root.cpu-temp : ""; dot: #38BDF8; }
+            HudStat { label: "GPU"; value: root.gpu; extra: root.preset == 2 ? root.gpu-temp : ""; dot: #F472B6; }
+            HudStat { label: "RAM"; value: root.ram; extra: ""; dot: #34D399; }
+            if root.preset == 2 : HudStat { label: "VRAM"; value: root.vram; extra: ""; dot: #A78BFA; }
+            Text { text: root.clock; color: #A9B6D3; font-size: Theme.font-s; font-weight: 700; }
+        }
+    }
+}

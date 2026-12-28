@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ka\n"
+
+msgid "Allow"
+msgstr "დაშვება"
+
+msgid "Block"
+msgstr "დაბლოკვა"
+
+msgid "Reject"
+msgstr "უარყოფა"
+
+msgid "Home network"
+msgstr "სახლის ქსელი"
+
+msgid "Public network"
+msgstr "საჯარო ქსელი"
+
+msgid "Strict"
+msgstr "მკაცრი"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "შემომავალი კავშირები დახურულია; ping და ადგილობრივ ქსელში აღმოჩენა მუშაობს."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "უხილავია ქსელში: ping პასუხების გარეშე, დაცვა სკანირებისა და SYN შეტევებისგან."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "მაქსიმალური იზოლაცია: უხილავი რეჟიმი და ყოველი დაბლოკილი პაკეტის ჩაწერა."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH სერვერი (დისტანციური ტერმინალი)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP სერვერი (დისტანციური მაგიდა)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC სერვერი (ეკრანის გაზიარება)"
+
+msgid "Device Link"
+msgstr "მოწყობილობების კავშირი"
+
+msgid "Firewall"
+msgstr "ბრანდმაუერი"
+
+msgid "Overview"
+msgstr "მიმოხილვა"
+
+msgid "Rules"
+msgstr "წესები"
+
+msgid "Open ports"
+msgstr "ღია პორტები"
+
+msgid "Log"
+msgstr "ჟურნალი"
+
+msgid "Your computer is protected"
+msgstr "თქვენი კომპიუტერი დაცულია"
+
+msgid "Protection is off"
+msgstr "დაცვა გამორთულია"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "ყველა შემომავალი კავშირი დაშვებულია. მათ დასაბლოკად ჩართეთ დაცვა."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables აქ მიუწვდომელია; წესები შეინახება და გამოყენებული იქნება FavorOS-ში."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "წესები აქტიურია ბირთვში. პროფილი: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "წესები შენახულია, მაგრამ ჯერ არ მოქმედებს. დააჭირეთ გამოყენებას."
+
+msgid "Packets allowed"
+msgstr "დაშვებული პაკეტები"
+
+msgid "Packets blocked"
+msgstr "დაბლოკილი პაკეტები"
+
+msgid "Listening ports"
+msgstr "მომსმენი პორტები"
+
+msgid "Network profile"
+msgstr "ქსელის პროფილი"
+
+msgid "Protection"
+msgstr "დაცვა"
+
+msgid "Answer ping"
+msgstr "პასუხი ping-ზე"
+
+msgid "Other computers can check that this one is online."
+msgstr "სხვა კომპიუტერებს შეუძლიათ შეამოწმონ, რომ ეს ქსელშია."
+
+msgid "Local network discovery"
+msgstr "ადგილობრივ ქსელში აღმოჩენა"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, პრინტერები და ფაილების გაზიარება სახლის ქსელში."
+
+msgid "Stealth mode"
+msgstr "უხილავი რეჟიმი"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "არასასურველი პაკეტების ჩუმად უარყოფა პასუხის გარეშე."
+
+msgid "SYN flood protection"
+msgstr "დაცვა SYN შეტევისგან"
+
+msgid "Limit the rate of new connections."
+msgstr "ახალი კავშირების სიხშირის შეზღუდვა."
+
+msgid "Log blocked packets"
+msgstr "დაბლოკილი პაკეტების ჩაწერა"
+
+msgid "Shown on the Log page."
+msgstr "ნაჩვენებია გვერდზე „ჟურნალი“."
+
+msgid "Block outgoing by default"
+msgstr "გამავალის დაბლოკვა ნაგულისხმევად"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "გარეთ დაკავშირება მხოლოდ წესებით დაშვებულ პროგრამებს შეუძლია. გამოცდილი მომხმარებლებისთვის."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "წესები მოწმდება ზემოდან ქვემოთ; ყველაფერი დაუშვებელი იბლოკება."
+
+msgid "Cancel"
+msgstr "გაუქმება"
+
+msgid "Add rule"
+msgstr "წესის დამატება"
+
+msgid "New rule"
+msgstr "ახალი წესი"
+
+msgid "Name"
+msgstr "სახელი"
+
+msgid "For example, Game server"
+msgstr "მაგალითად, თამაშის სერვერი"
+
+msgid "Port or range"
+msgstr "პორტი ან დიაპაზონი"
+
+msgid "Source address"
+msgstr "წყაროს მისამართი"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any ან 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "შემომავალი"
+
+msgid "Outgoing"
+msgstr "გამავალი"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "პორტი უნდა იყოს რიცხვი 1–65535, დიაპაზონი 6000-6010 ან სია."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "წყარო უნდა იყოს any, IP მისამართი ან ქსელი, მაგ. 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "შეიყვანეთ წესის სახელი."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP-ს პორტები არ აქვს; დატოვეთ პორტის ველი ცარიელი."
+
+msgid "Add"
+msgstr "დამატება"
+
+msgid "No rules yet."
+msgstr "წესები ჯერ არ არის."
+
+msgid "port {}"
+msgstr "პორტი {}"
+
+msgid "from {}"
+msgstr "{}-დან"
+
+msgid "system"
+msgstr "სისტემური"
+
+msgid "Delete"
+msgstr "წაშლა"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "ამ კომპიუტერის პროგრამები, რომლებიც ქსელურ კავშირებს ელოდება. პორტი გარედან ხელმისაწვდომია მხოლოდ წესის დაშვებით."
+
+msgid "No programs are listening for connections."
+msgstr "კავშირებს არცერთი პროგრამა არ ელოდება."
+
+msgid "Unknown program"
+msgstr "უცნობი პროგრამა"
+
+msgid "Allowed"
+msgstr "დაშვებულია"
+
+msgid "Recently blocked connections."
+msgstr "ბოლო დროს დაბლოკილი კავშირები."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "დაბლოკილი პაკეტების ჟურნალი გამორთულია (მიმოხილვა → დაცვა)."
+
+msgid "Nothing was blocked recently."
+msgstr "ბოლო დროს არაფერი დაბლოკილა."
+
+msgid "There are unsaved changes."
+msgstr "არის შეუნახავი ცვლილებები."
+
+msgid "Rules applied."
+msgstr "წესები გამოყენებულია."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "წესები შენახულია. ისინი გამოყენებული იქნება FavorOS-ის გაშვებისას (ახლა შეცვლის უფლება არ არის)."
+
+msgid "Could not apply the rules: {}"
+msgstr "წესების გამოყენება ვერ მოხერხდა: {}"
+
+msgid "Firewall turned off."
+msgstr "ბრანდმაუერი გამორთულია."
+
+msgid "Revert"
+msgstr "დაბრუნება"
+
+msgid "Applying…"
+msgstr "გამოყენება…"
+
+msgid "Apply"
+msgstr "გამოყენება"

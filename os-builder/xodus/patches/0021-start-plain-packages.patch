@@ -1,0 +1,16 @@
+A game of an unencrypted package is started by its DOS path: Wine takes the NT path only for
+files decrypted into memory.
+
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/run.rs b/crates/xodus-cli/src/commands/run.rs
+--- a/crates/xodus-cli/src/commands/run.rs	2026-12-17 02:04:15.914853223 +0200
++++ b/crates/xodus-cli/src/commands/run.rs	2026-12-17 02:04:15.921841798 +0200
+@@ -397,7 +397,8 @@
+         if let Some(ref wanted) = normalized_exe {
+             let disk_exe = out.join(wanted.replace('\\', "/"));
+             if disk_exe.exists() {
+-                nt_entry = Some(format!("\\??\\{}\\{}", drive_prefix, wanted));
++                // Not decrypted into memory: an ordinary file, started by its DOS path.
++                nt_entry = Some(format!("{}\\{}", drive_prefix, wanted));
+             }
+         }
+     }

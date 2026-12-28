@@ -1,0 +1,748 @@
+firmware: qcom: requests of userspace to SEE applications, with listeners
+
+Up to SM8450 the application that checks passwords and keys (keymaster64) takes
+requests by the QSEECOM call only: its QTEE interface is for callers of Android,
+and Android itself does not use it there. The kernel has the call, but not the
+case that an application asks a listener in the middle of it, as it does for
+every access to RPMB.
+
+Add that to qcom_scm, and /dev/qsee-app (root only) on top: one program and one
+request at a time, what the application wants of a listener comes back to the
+caller. If the caller goes away, all further requests of the application are
+refused until its call has come to an end.
+
+The device is there only on machines of the list in qcom_scm.c.
+
+The numbers of the calls are those of Qualcomm's qseecom driver (GPL-2.0-only).
+Written for FavorOS, GPL-2.0-only.
+
+---
+--- a/drivers/firmware/qcom/Kconfig
++++ b/drivers/firmware/qcom/Kconfig
+@@ -78,6 +78,17 @@
+ 
+ 	  Select Y here to enable the QSEECOM interface driver.
+ 
++config QCOM_QSEE_APP
++	bool "Requests from userspace to Qualcomm SEE applications"
++	depends on QCOM_QSEECOM
++	help
++	  Lets a privileged program send requests to applications of the Secure
++	  Execution Environment that take them by the QSEECOM mechanism only,
++	  and serve as listener for them. On devices up to SM8450 the check of
++	  passwords and keys is such an application.
++
++	  The device is /dev/qsee-app, for root only.
++
+ config QCOM_QSEECOM_UEFISECAPP
+ 	bool "Qualcomm SEE UEFI Secure App client driver"
+ 	depends on QCOM_QSEECOM
+--- a/drivers/firmware/qcom/Makefile
++++ b/drivers/firmware/qcom/Makefile
+@@ -9,5 +9,6 @@
+ obj-$(CONFIG_QCOM_TZMEM)	+= qcom_tzmem.o
+ obj-$(CONFIG_QCOM_QSEECOM)	+= qcom_qseecom.o
+ obj-$(CONFIG_QCOM_QSEECOM_UEFISECAPP) += qcom_qseecom_uefisecapp.o
++obj-$(CONFIG_QCOM_QSEE_APP)	+= qcom_qsee_app.o
+ obj-$(CONFIG_QCOM_PAS)		+= qcom_pas.o
+ obj-$(CONFIG_QCOM_PAS_TEE)	+= qcom_pas_tee.o
+--- a/drivers/firmware/qcom/qcom_scm.c
++++ b/drivers/firmware/qcom/qcom_scm.c
+@@ -10,6 +10,7 @@
+ #include <linux/clk.h>
+ #include <linux/completion.h>
+ #include <linux/cpumask.h>
++#include <linux/delay.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/err.h>
+ #include <linux/export.h>
+@@ -111,6 +112,7 @@
+ enum qcom_scm_qseecom_tz_svc {
+ 	QSEECOM_TZ_SVC_APP_ID_PLACEHOLDER	= 0,
+ 	QSEECOM_TZ_SVC_APP_MGR			= 1,
++	QSEECOM_TZ_SVC_LISTENER			= 2,
+ 	QSEECOM_TZ_SVC_INFO			= 6,
+ };
+ 
+@@ -119,6 +121,15 @@
+ 	QSEECOM_TZ_CMD_APP_LOOKUP		= 3,
+ };
+ 
++enum qcom_scm_qseecom_tz_cmd_listener {
++	QSEECOM_TZ_CMD_LISTENER_REGISTER_OLD	= 1,
++	QSEECOM_TZ_CMD_LISTENER_UNREGISTER	= 2,
++	QSEECOM_TZ_CMD_LISTENER_ANSWER		= 3,
++	QSEECOM_TZ_CMD_LISTENER_CONTINUE_OLD	= 4,
++	QSEECOM_TZ_CMD_LISTENER_REGISTER	= 6,
++	QSEECOM_TZ_CMD_LISTENER_CONTINUE	= 7,
++};
++
+ enum qcom_scm_qseecom_tz_cmd_info {
+ 	QSEECOM_TZ_CMD_INFO_VERSION		= 3,
+ };
+@@ -2305,6 +2316,183 @@
+ }
+ EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_send);
+ 
++/* QTEE without objects knows listeners by their first commands only. */
++static bool qcom_scm_qseecom_old_listeners;
++
++static int qcom_scm_qseecom_try(const struct qcom_scm_desc *desc,
++				struct qcom_scm_qseecom_resp *res)
++{
++	guard(mutex)(&qcom_scm_qseecom_call_lock);
++	return __qcom_scm_qseecom_call(desc, res);
++}
++
++/* Where a call to an app stands. Waits while its listener serves another app. */
++static int qcom_scm_qseecom_settle(struct qcom_scm_qseecom_resp *res, u32 *listener)
++{
++	int tries, ret;
++
++	for (tries = 0; tries < 500; tries++) {
++		struct qcom_scm_desc desc = {
++			.owner = QSEECOM_TZ_OWNER_QSEE_OS,
++			.svc = QSEECOM_TZ_SVC_LISTENER,
++			.cmd = qcom_scm_qseecom_old_listeners ?
++				QSEECOM_TZ_CMD_LISTENER_CONTINUE_OLD :
++				QSEECOM_TZ_CMD_LISTENER_CONTINUE,
++			.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL),
++			.args[0] = res->resp_type,
++		};
++
++		switch (res->result) {
++		case QSEECOM_RESULT_SUCCESS:
++			return 0;
++		case QSEECOM_RESULT_INCOMPLETE:
++			*listener = res->data;
++			return 1;
++		case QSEECOM_RESULT_BLOCKED_ON_LISTENER:
++			break;
++		default:
++			return -EIO;
++		}
++
++		msleep(10);
++		ret = qcom_scm_qseecom_try(&desc, res);
++		if (ret)
++			break;
++	}
++
++	dev_err(__scm->dev, "qseecom: an app does not get its listener\n");
++	return -EINPROGRESS;
++}
++
++/**
++ * qcom_scm_qseecom_app_begin() - Send a request to an app that may need a listener.
++ * @app_id:   The ID of the target app.
++ * @req:      Request buffer sent to the app (must be TZ memory)
++ * @req_size: Size of the request buffer.
++ * @rsp:      Response buffer, written to by the app (must be TZ memory)
++ * @rsp_size: Size of the response buffer.
++ * @listener: The listener the app asks for, if it does.
++ *
++ * As qcom_scm_qseecom_app_send(), but the app may ask a listener in between.
++ * Its request is in the memory of the listener then. The call goes on with
++ * qcom_scm_qseecom_listener_answer(), and it must be brought to its end that
++ * way: until then the app is busy and the buffers belong to it.
++ *
++ * Return: 0 when the app has answered, 1 when it asks @listener, -EINPROGRESS
++ * if the call can not be brought to its end, other negative values on failure.
++ */
++int qcom_scm_qseecom_app_begin(u32 app_id, void *req, size_t req_size,
++			       void *rsp, size_t rsp_size, u32 *listener)
++{
++	struct qcom_scm_desc desc = {
++		.owner = QSEECOM_TZ_OWNER_TZ_APPS,
++		.svc = QSEECOM_TZ_SVC_APP_ID_PLACEHOLDER,
++		.cmd = QSEECOM_TZ_CMD_APP_SEND,
++		.arginfo = QCOM_SCM_ARGS(5, QCOM_SCM_VAL,
++					 QCOM_SCM_RW, QCOM_SCM_VAL,
++					 QCOM_SCM_RW, QCOM_SCM_VAL),
++		.args[0] = app_id,
++		.args[1] = qcom_tzmem_to_phys(req),
++		.args[2] = req_size,
++		.args[3] = qcom_tzmem_to_phys(rsp),
++		.args[4] = rsp_size,
++	};
++	struct qcom_scm_qseecom_resp res = {};
++	int ret;
++
++	ret = qcom_scm_qseecom_try(&desc, &res);
++	return ret ?: qcom_scm_qseecom_settle(&res, listener);
++}
++EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_begin);
++
++/**
++ * qcom_scm_qseecom_listener_answer() - Go on with a call that asked a listener.
++ * @listener: The listener that was asked; the next one if there is another request.
++ * @done:     Whether the listener put its answer into its memory.
++ *
++ * Return: As qcom_scm_qseecom_app_begin().
++ */
++int qcom_scm_qseecom_listener_answer(u32 *listener, bool done)
++{
++	struct qcom_scm_desc desc = {
++		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
++		.svc = QSEECOM_TZ_SVC_LISTENER,
++		.cmd = QSEECOM_TZ_CMD_LISTENER_ANSWER,
++		.arginfo = QCOM_SCM_ARGS(2, QCOM_SCM_VAL, QCOM_SCM_VAL),
++		.args[0] = *listener,
++		.args[1] = done ? QSEECOM_RESULT_SUCCESS : QSEECOM_RESULT_FAILURE,
++	};
++	struct qcom_scm_qseecom_resp res = {};
++
++	if (qcom_scm_qseecom_try(&desc, &res))
++		return -EINPROGRESS;
++
++	return qcom_scm_qseecom_settle(&res, listener);
++}
++EXPORT_SYMBOL_GPL(qcom_scm_qseecom_listener_answer);
++
++/**
++ * qcom_scm_qseecom_listener_register() - Offer a listener to the apps.
++ * @listener: Its number.
++ * @buf:      Memory for requests and answers (must be TZ memory)
++ * @size:     Size of the memory.
++ *
++ * Return: Zero on success, nonzero on failure, also if there is one already.
++ */
++int qcom_scm_qseecom_listener_register(u32 listener, void *buf, size_t size)
++{
++	struct qcom_scm_desc desc = {
++		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
++		.svc = QSEECOM_TZ_SVC_LISTENER,
++		.cmd = QSEECOM_TZ_CMD_LISTENER_REGISTER,
++		.arginfo = QCOM_SCM_ARGS(3, QCOM_SCM_VAL, QCOM_SCM_RW, QCOM_SCM_VAL),
++		.args[0] = listener,
++		.args[1] = qcom_tzmem_to_phys(buf),
++		.args[2] = size,
++	};
++	struct qcom_scm_qseecom_resp res = {};
++	int ret;
++
++	ret = qcom_scm_qseecom_try(&desc, &res);
++	if (ret == -EIO || ret == -EOPNOTSUPP) {
++		desc.cmd = QSEECOM_TZ_CMD_LISTENER_REGISTER_OLD;
++		ret = qcom_scm_qseecom_try(&desc, &res);
++		if (!ret)
++			qcom_scm_qseecom_old_listeners = true;
++	}
++	if (ret)
++		return ret;
++
++	return res.result == QSEECOM_RESULT_SUCCESS ? 0 : -EBUSY;
++}
++EXPORT_SYMBOL_GPL(qcom_scm_qseecom_listener_register);
++
++/**
++ * qcom_scm_qseecom_listener_unregister() - Take a listener back.
++ * @listener: Its number.
++ *
++ * Return: Zero on success, then its memory is free again. Nonzero on failure.
++ */
++int qcom_scm_qseecom_listener_unregister(u32 listener)
++{
++	struct qcom_scm_desc desc = {
++		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
++		.svc = QSEECOM_TZ_SVC_LISTENER,
++		.cmd = QSEECOM_TZ_CMD_LISTENER_UNREGISTER,
++		.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL),
++		.args[0] = listener,
++	};
++	struct qcom_scm_qseecom_resp res = {};
++	int ret;
++
++	ret = qcom_scm_qseecom_try(&desc, &res);
++	if (ret)
++		return ret;
++
++	return res.result == QSEECOM_RESULT_SUCCESS ? 0 : -EIO;
++}
++EXPORT_SYMBOL_GPL(qcom_scm_qseecom_listener_unregister);
++
+ /*
+  * We do not yet support re-entrant calls via the qseecom interface. To prevent
+  + any potential issues with this, only allow validated machines for now.
+@@ -2348,6 +2536,12 @@
+ 	{ }
+ };
+ 
++/* Machines with an app for userspace that has no QTEE interface for it. */
++static const struct of_device_id qcom_scm_qsee_app_allowlist[] __maybe_unused = {
++	{ .compatible = "xiaomi,cupid" },
++	{ }
++};
++
+ static void qcom_scm_qseecom_free(void *data)
+ {
+ 	struct platform_device *qseecom_dev = data;
+@@ -2356,9 +2550,28 @@
+ 	platform_device_put(qseecom_dev);
+ }
+ 
++static int qcom_scm_qseecom_add(struct qcom_scm *scm, const char *name)
++{
++	struct platform_device *pdev;
++	int ret;
++
++	pdev = platform_device_alloc(name, -1);
++	if (!pdev)
++		return -ENOMEM;
++
++	pdev->dev.parent = scm->dev;
++
++	ret = platform_device_add(pdev);
++	if (ret) {
++		platform_device_put(pdev);
++		return ret;
++	}
++
++	return devm_add_action_or_reset(scm->dev, qcom_scm_qseecom_free, pdev);
++}
++
+ static int qcom_scm_qseecom_init(struct qcom_scm *scm)
+ {
+-	struct platform_device *qseecom_dev;
+ 	u32 version;
+ 	int ret;
+ 
+@@ -2379,6 +2592,12 @@
+ 
+ 	dev_info(scm->dev, "qseecom: found qseecom with version 0x%x\n", version);
+ 
++	if (of_machine_device_match(qcom_scm_qsee_app_allowlist)) {
++		ret = qcom_scm_qseecom_add(scm, "qcom_qsee_app");
++		if (ret)
++			return ret;
++	}
++
+ 	if (!of_machine_device_match(qcom_scm_qseecom_allowlist)) {
+ 		dev_info(scm->dev, "qseecom: untested machine, skipping\n");
+ 		return 0;
+@@ -2388,19 +2607,7 @@
+ 	 * Set up QSEECOM interface device. All application clients will be
+ 	 * set up and managed by the corresponding driver for it.
+ 	 */
+-	qseecom_dev = platform_device_alloc("qcom_qseecom", -1);
+-	if (!qseecom_dev)
+-		return -ENOMEM;
+-
+-	qseecom_dev->dev.parent = scm->dev;
+-
+-	ret = platform_device_add(qseecom_dev);
+-	if (ret) {
+-		platform_device_put(qseecom_dev);
+-		return ret;
+-	}
+-
+-	return devm_add_action_or_reset(scm->dev, qcom_scm_qseecom_free, qseecom_dev);
++	return qcom_scm_qseecom_add(scm, "qcom_qseecom");
+ }
+ 
+ #else /* CONFIG_QCOM_QSEECOM */
+--- a/include/linux/firmware/qcom/qcom_scm.h
++++ b/include/linux/firmware/qcom/qcom_scm.h
+@@ -172,6 +172,11 @@
+ int qcom_scm_qseecom_app_get_id(const char *app_name, u32 *app_id);
+ int qcom_scm_qseecom_app_send(u32 app_id, void *req, size_t req_size,
+ 			      void *rsp, size_t rsp_size);
++int qcom_scm_qseecom_app_begin(u32 app_id, void *req, size_t req_size,
++			       void *rsp, size_t rsp_size, u32 *listener);
++int qcom_scm_qseecom_listener_answer(u32 *listener, bool done);
++int qcom_scm_qseecom_listener_register(u32 listener, void *buf, size_t size);
++int qcom_scm_qseecom_listener_unregister(u32 listener);
+ 
+ #else /* CONFIG_QCOM_QSEECOM */
+ 
+--- /dev/null
++++ b/drivers/firmware/qcom/qcom_qsee_app.c
+@@ -0,0 +1,332 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Requests from userspace to applications of the Qualcomm SEE that take them by
++ * the QSEECOM mechanism only. One program at a time, one request at a time. A
++ * request that an application makes of a listener comes back to the caller.
++ */
++
++#include <linux/cleanup.h>
++#include <linux/firmware/qcom/qcom_scm.h>
++#include <linux/firmware/qcom/qcom_tzmem.h>
++#include <linux/fs.h>
++#include <linux/miscdevice.h>
++#include <linux/mm.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/platform_device.h>
++#include <linux/sizes.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++
++#include <uapi/linux/qsee_app.h>
++
++struct listener {
++	u32 id;
++	size_t size;
++	void *memory;
++};
++
++struct session {
++	/* one ioctl at a time */
++	struct mutex lock;
++	struct listener listeners[QSEE_APP_MAX_LISTENERS];
++	unsigned int count;
++	void *request;
++	void *response;
++	size_t request_size;
++	size_t response_size;
++	/* the app waits for this listener */
++	bool asked;
++	u32 listener;
++	/* a call did not come to its end */
++	bool stuck;
++};
++
++static struct qcom_tzmem_pool *pool;
++static atomic_t opened = ATOMIC_INIT(0);
++
++static struct listener *find(struct session *s, u32 id)
++{
++	for (unsigned int i = 0; i < s->count; i++) {
++		if (s->listeners[i].id == id)
++			return &s->listeners[i];
++	}
++	return NULL;
++}
++
++/* Memory without what was in it: passwords and keys pass through here. */
++static void forget(void *memory, size_t size)
++{
++	if (!memory)
++		return;
++	memzero_explicit(memory, size);
++	qcom_tzmem_free(memory);
++}
++
++static void forget_call(struct session *s)
++{
++	forget(s->request, s->request_size);
++	forget(s->response, s->response_size);
++	s->request = NULL;
++	s->response = NULL;
++}
++
++/* Refuses all the app still asks, until it comes to an end. */
++static int bring_to_end(struct session *s)
++{
++	int ret = s->asked;
++
++	for (int i = 0; ret == 1 && i < 1000; i++)
++		ret = qcom_scm_qseecom_listener_answer(&s->listener, false);
++	s->asked = false;
++	if (ret == 1 || ret == -EINPROGRESS) {
++		s->stuck = true;
++		return -EINPROGRESS;
++	}
++	return ret;
++}
++
++/* @ret: where the call stands. Hands the caller the answer or the next request. */
++static int hand_over(struct session *s, int ret, struct qsee_app_call __user *arg,
++		     struct qsee_app_call *c)
++{
++	struct listener *l = NULL;
++	int end;
++
++	s->asked = ret == 1;
++	if (ret == -EINPROGRESS)
++		s->stuck = true;
++	c->asked = s->asked;
++	c->listener = s->asked ? s->listener : 0;
++
++	if (s->asked) {
++		l = find(s, s->listener);
++		if (!l)
++			ret = -ENXIO;
++		else if (c->block_len < l->size)
++			ret = -ENOSPC;
++		else if (copy_to_user(u64_to_user_ptr(c->block), l->memory, l->size))
++			ret = -EFAULT;
++	} else if (!ret && copy_to_user(u64_to_user_ptr(c->response), s->response,
++					s->response_size)) {
++		ret = -EFAULT;
++	}
++	if (ret >= 0 && copy_to_user(arg, c, sizeof(*c)))
++		ret = -EFAULT;
++	if (ret == 1)
++		return 0;
++	/* The memory of the call stays with the secure world. */
++	if (s->stuck)
++		return -EINPROGRESS;
++
++	end = bring_to_end(s);
++	if (end == -EINPROGRESS)
++		return end;
++	forget_call(s);
++	return ret;
++}
++
++static int listen(struct session *s, struct qsee_app_listener __user *arg)
++{
++	struct qsee_app_listener q;
++	struct listener *l;
++	int ret;
++
++	if (copy_from_user(&q, arg, sizeof(q)))
++		return -EFAULT;
++	if (!q.size || q.size > QSEE_APP_MAX_SIZE)
++		return -EINVAL;
++	if (s->asked)
++		return -EBUSY;
++	if (find(s, q.id))
++		return -EEXIST;
++	if (s->count == ARRAY_SIZE(s->listeners))
++		return -ENOSPC;
++
++	l = &s->listeners[s->count];
++	l->id = q.id;
++	l->size = q.size;
++	l->memory = qcom_tzmem_alloc(pool, PAGE_ALIGN(q.size), GFP_KERNEL | __GFP_ZERO);
++	if (!l->memory)
++		return -ENOMEM;
++
++	ret = qcom_scm_qseecom_listener_register(q.id, l->memory, PAGE_ALIGN(q.size));
++	if (ret) {
++		forget(l->memory, l->size);
++		return ret;
++	}
++	s->count++;
++	return 0;
++}
++
++static int send(struct session *s, struct qsee_app_call __user *arg)
++{
++	struct qsee_app_call c;
++	u32 app;
++	int ret;
++
++	if (copy_from_user(&c, arg, sizeof(c)))
++		return -EFAULT;
++	if (!c.request_len || c.request_len > QSEE_APP_MAX_SIZE ||
++	    !c.response_len || c.response_len > QSEE_APP_MAX_SIZE ||
++	    strnlen(c.name, sizeof(c.name)) == sizeof(c.name))
++		return -EINVAL;
++	if (s->asked)
++		return -EBUSY;
++
++	ret = qcom_scm_qseecom_app_get_id(c.name, &app);
++	if (ret)
++		return ret;
++
++	s->request_size = c.request_len;
++	s->response_size = c.response_len;
++	s->request = qcom_tzmem_alloc(pool, PAGE_ALIGN(c.request_len), GFP_KERNEL | __GFP_ZERO);
++	s->response = qcom_tzmem_alloc(pool, PAGE_ALIGN(c.response_len), GFP_KERNEL | __GFP_ZERO);
++	if (!s->request || !s->response) {
++		forget_call(s);
++		return -ENOMEM;
++	}
++	if (copy_from_user(s->request, u64_to_user_ptr(c.request), c.request_len)) {
++		forget_call(s);
++		return -EFAULT;
++	}
++
++	/* The lengths as they are: apps take bytes behind a request for a part of it. */
++	ret = qcom_scm_qseecom_app_begin(app, s->request, c.request_len,
++					 s->response, c.response_len, &s->listener);
++	return hand_over(s, ret, arg, &c);
++}
++
++static int answer(struct session *s, struct qsee_app_call __user *arg)
++{
++	struct qsee_app_call c;
++	struct listener *l;
++	int ret;
++
++	if (copy_from_user(&c, arg, sizeof(c)))
++		return -EFAULT;
++	if (!s->asked || c.listener != s->listener)
++		return -EINVAL;
++	if (c.response_len != s->response_size)
++		return -EINVAL;
++
++	l = find(s, s->listener);
++	if (!l || c.block_len < l->size)
++		return -EINVAL;
++	if (!c.refuse && copy_from_user(l->memory, u64_to_user_ptr(c.block), l->size))
++		return -EFAULT;
++
++	ret = qcom_scm_qseecom_listener_answer(&s->listener, !c.refuse);
++	return hand_over(s, ret, arg, &c);
++}
++
++static long qsee_app_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
++{
++	struct session *s = file->private_data;
++	void __user *p = (void __user *)arg;
++
++	guard(mutex)(&s->lock);
++	if (s->stuck)
++		return -EINPROGRESS;
++
++	switch (cmd) {
++	case QSEE_APP_LISTEN:
++		return listen(s, p);
++	case QSEE_APP_SEND:
++		return send(s, p);
++	case QSEE_APP_ANSWER:
++		return answer(s, p);
++	default:
++		return -ENOTTY;
++	}
++}
++
++static int qsee_app_open(struct inode *inode, struct file *file)
++{
++	struct session *s;
++
++	if (!capable(CAP_SYS_ADMIN))
++		return -EPERM;
++	if (atomic_cmpxchg(&opened, 0, 1))
++		return -EBUSY;
++
++	s = kzalloc(sizeof(*s), GFP_KERNEL);
++	if (!s) {
++		atomic_set(&opened, 0);
++		return -ENOMEM;
++	}
++	mutex_init(&s->lock);
++	/* misc_open() left the device there */
++	file->private_data = s;
++	return nonseekable_open(inode, file);
++}
++
++static int qsee_app_release(struct inode *inode, struct file *file)
++{
++	struct session *s = file->private_data;
++
++	if (!s->stuck)
++		bring_to_end(s);
++	/* Memory of a call without an end stays with the secure world, and nobody comes after it. */
++	if (s->stuck) {
++		pr_err("qsee-app: a call did not come to its end, no more until a restart\n");
++		return 0;
++	}
++	forget_call(s);
++	for (unsigned int i = 0; i < s->count; i++) {
++		struct listener *l = &s->listeners[i];
++
++		if (qcom_scm_qseecom_listener_unregister(l->id))
++			pr_err("qsee-app: listener %#x stays registered\n", l->id);
++		else
++			forget(l->memory, l->size);
++	}
++	kfree(s);
++	atomic_set(&opened, 0);
++	return 0;
++}
++
++static const struct file_operations qsee_app_fops = {
++	.owner = THIS_MODULE,
++	.open = qsee_app_open,
++	.release = qsee_app_release,
++	.unlocked_ioctl = qsee_app_ioctl,
++	.compat_ioctl = compat_ptr_ioctl,
++};
++
++static struct miscdevice qsee_app_misc = {
++	.minor = MISC_DYNAMIC_MINOR,
++	.name = "qsee-app",
++	.mode = 0600,
++	.fops = &qsee_app_fops,
++};
++
++static int qsee_app_probe(struct platform_device *pdev)
++{
++	const struct qcom_tzmem_pool_config config = {
++		.policy = QCOM_TZMEM_POLICY_ON_DEMAND,
++		.initial_size = SZ_64K,
++		.max_size = SZ_1M,
++	};
++
++	pool = devm_qcom_tzmem_pool_new(&pdev->dev, &config);
++	if (IS_ERR(pool))
++		return PTR_ERR(pool);
++
++	return misc_register(&qsee_app_misc);
++}
++
++/* Without .remove by hand: the memory may be with the secure world. */
++static struct platform_driver qsee_app_driver = {
++	.driver = {
++		.name = "qcom_qsee_app",
++		.suppress_bind_attrs = true,
++	},
++	.probe = qsee_app_probe,
++};
++builtin_platform_driver(qsee_app_driver);
++
++MODULE_ALIAS("platform:qcom_qsee_app");
++MODULE_DESCRIPTION("Requests from userspace to Qualcomm SEE applications");
++MODULE_LICENSE("GPL");
+--- /dev/null
++++ b/include/uapi/linux/qsee_app.h
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: GPL-2.0-only WITH Linux-syscall-note */
++#ifndef _UAPI_LINUX_QSEE_APP_H
++#define _UAPI_LINUX_QSEE_APP_H
++
++#include <linux/ioctl.h>
++#include <linux/types.h>
++
++#define QSEE_APP_MAX_SIZE	65536
++#define QSEE_APP_MAX_LISTENERS	4
++
++/**
++ * struct qsee_app_listener - offers a listener until the device is closed
++ * @id:   its number
++ * @size: size of the memory for its requests and answers
++ */
++struct qsee_app_listener {
++	__u32 id;
++	__u32 size;
++};
++
++/**
++ * struct qsee_app_call - a request to an app
++ * @name:         name of the app, ends with 0 (SEND)
++ * @request:      address of the request (SEND)
++ * @response:     address for the answer, written when the call is over
++ * @block:        address for what the app asks of a listener, and for the answer to it
++ * @request_len:  length of the request (SEND)
++ * @response_len: length of the answer
++ * @block_len:    length at @block, at least the size of every listener
++ * @asked:        1: the app asks @listener, go on with ANSWER; 0: the call is over
++ * @listener:     number of the listener that is asked
++ * @refuse:       the listener does not serve this request (ANSWER)
++ *
++ * @response and @response_len have to be the same in SEND and ANSWER.
++ */
++struct qsee_app_call {
++	__u8 name[64];
++	__u64 request;
++	__u64 response;
++	__u64 block;
++	__u32 request_len;
++	__u32 response_len;
++	__u32 block_len;
++	__u32 asked;
++	__u32 listener;
++	__u32 refuse;
++};
++
++#define QSEE_APP_LISTEN	_IOW('q', 0x60, struct qsee_app_listener)
++#define QSEE_APP_SEND	_IOWR('q', 0x61, struct qsee_app_call)
++#define QSEE_APP_ANSWER	_IOWR('q', 0x62, struct qsee_app_call)
++
++#endif

@@ -1,0 +1,215 @@
+// Settings → Network: the Wi-Fi networks this device remembers. Filled from `src/savednet.rs`.
+import { Icons, PreferencesGroup, Row, SwitchRow, Button, ButtonKind, SearchField, Theme } from "@favor";
+
+export struct SavedNet {
+    ssid: string,
+    secured: bool,
+    // Joined without being asked for.
+    auto: bool,
+    // 0: not around, 1: around, 2: connected.
+    // 2 connected, 1 in range, 0 not in range, -1 not known yet
+    near: int,
+    signal: int,
+}
+
+export global SavedNetUi {
+    in property <[SavedNet]> nets;
+    // The one that is unfolded.
+    in-out property <string> open;
+    // The Wi-Fi password of it, once it may be shown.
+    in-out property <string> secret;
+    in property <image> code;
+    in-out property <bool> asking;
+    in-out property <string> typed;
+    in-out property <bool> wrong;
+    in property <bool> checking;
+    in property <bool> busy;
+    in-out property <bool> forgetting;
+    callback unfold(string);
+    callback auto-changed(string, bool);
+    callback show(string);
+    callback answer(string, string);
+    callback hide();
+    callback copy(string);
+    callback connect(string);
+    callback forget(string);
+}
+
+component Unfolding inherits VerticalLayout {
+    in property <SavedNet> net;
+    in property <bool> open;
+    property <bool> shown: root.open && (SavedNetUi.code.width > 0);
+
+    SwitchRow {
+        title: @tr("Connect automatically");
+        checked: root.net.auto;
+        toggled(on) => { SavedNetUi.auto-changed(root.net.ssid, on); }
+    }
+
+    Row {
+        title: root.net.secured ? @tr("Password") : @tr("Open network");
+        subtitle: !root.net.secured ? "" : root.shown ? SavedNetUi.secret : "••••••••";
+        divider: !(root.shown || (root.open && SavedNetUi.asking));
+        if root.shown && root.net.secured: Button {
+            text: @tr("Copy");
+            icon: Icons.copy;
+            kind: ButtonKind.flat;
+            clicked => { SavedNetUi.copy(SavedNetUi.secret); }
+        }
+        Button {
+            text: root.shown ? @tr("Hide") : root.net.secured ? @tr("Show") : @tr("QR code");
+            icon: root.shown ? Icons.eye-off : Icons.eye;
+            kind: ButtonKind.flat;
+            enabled: !SavedNetUi.checking;
+            clicked => {
+                if root.shown { SavedNetUi.hide(); } else { SavedNetUi.show(root.net.ssid); }
+            }
+        }
+    }
+
+    if root.open && SavedNetUi.asking: VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-bottom: 14px;
+        spacing: 8px;
+        Text {
+            text: @tr("Enter the password of your account to see the password of the network.");
+            font-size: Theme.font-s;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            field := SearchField {
+                horizontal-stretch: 1;
+                placeholder: @tr("Current password");
+                password: true;
+                text <=> SavedNetUi.typed;
+                edited => { SavedNetUi.wrong = false; }
+                accepted => { SavedNetUi.answer(root.net.ssid, SavedNetUi.typed); }
+                init => { self.focus-input(); }
+            }
+            Button {
+                text: @tr("Show");
+                kind: ButtonKind.primary;
+                enabled: SavedNetUi.typed != "" && !SavedNetUi.checking;
+                clicked => { SavedNetUi.answer(root.net.ssid, SavedNetUi.typed); }
+            }
+        }
+        if SavedNetUi.wrong: Text {
+            text: @tr("Wrong password. Try again.");
+            font-size: Theme.font-s;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
+    }
+
+    if root.shown: VerticalLayout {
+        padding: 16px;
+        padding-top: 4px;
+        spacing: 10px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 188px;
+                height: 188px;
+                border-radius: Theme.radius-l;
+                background: white;
+                opacity: 0;
+                init => { self.opacity = 1; }
+                animate opacity { duration: Theme.slow; easing: ease-out; }
+                Image {
+                    width: 164px;
+                    height: 164px;
+                    source: SavedNetUi.code;
+                    image-rendering: pixelated;
+                }
+            }
+        }
+        Text {
+            text: @tr("Point the camera of another phone or tablet at the code: it joins this network without typing.");
+            font-size: Theme.font-s;
+            color: Theme.text-dim;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 12px;
+        padding-bottom: 14px;
+        spacing: 10px;
+        alignment: end;
+        if root.net.near == 1: Button {
+            text: @tr("Connect");
+            kind: ButtonKind.primary;
+            enabled: !SavedNetUi.busy;
+            clicked => { SavedNetUi.connect(root.net.ssid); }
+        }
+        if root.open && SavedNetUi.forgetting: Button {
+            text: @tr("Cancel");
+            kind: ButtonKind.flat;
+            clicked => { SavedNetUi.forgetting = false; }
+        }
+        Button {
+            text: @tr("Forget");
+            icon: Icons.trash;
+            kind: root.open && SavedNetUi.forgetting ? ButtonKind.danger : ButtonKind.secondary;
+            clicked => {
+                if SavedNetUi.forgetting { SavedNetUi.forget(root.net.ssid); } else { SavedNetUi.forgetting = true; }
+            }
+        }
+    }
+}
+
+component SavedRow inherits VerticalLayout {
+    in property <SavedNet> net;
+    in property <bool> divider;
+    property <bool> open: SavedNetUi.open == root.net.ssid;
+
+    Row {
+        icon: root.net.near == 0 ? Icons.wifi-off : root.net.near < 0 || root.net.signal >= 66 ? Icons.wifi : root.net.signal >= 33 ? Icons.wifi-2 : Icons.wifi-1;
+        title: root.net.ssid;
+        subtitle: (root.net.near == 2 ? @tr("Connected") : root.net.near == 1 ? @tr("In range") : root.net.near == 0 ? @tr("Not in range") : "")
+            + (root.net.auto ? "" : (root.net.near < 0 ? "" : " · ") + @tr("only when you pick it"));
+        clickable: true;
+        divider: root.divider && box.height < 1px;
+        clicked => { SavedNetUi.unfold(root.net.ssid); }
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.chevron-down;
+                width: 18px;
+                height: 18px;
+                colorize: Theme.text-faint;
+                transform-rotation: root.open ? 180deg : 0deg;
+                animate transform-rotation { duration: Theme.normal; easing: ease-out; }
+            }
+        }
+    }
+    box := Rectangle {
+        height: root.open ? inner.preferred-height : 0px;
+        animate height { duration: Theme.normal; easing: ease-out; }
+        clip: true;
+        visible: self.height > 0px;
+        background: Theme.surface-2;
+        inner := Unfolding {
+            y: 0px;
+            width: parent.width;
+            height: self.preferred-height;
+            net: root.net;
+            open: root.open;
+        }
+    }
+}
+
+export component SavedNetworks inherits PreferencesGroup {
+    title: @tr("Saved networks");
+    description: @tr("FavorOS connects to these networks automatically. The last one you chose is preferred.");
+    for n[i] in SavedNetUi.nets: SavedRow {
+        net: n;
+        divider: i < SavedNetUi.nets.length - 1;
+    }
+}

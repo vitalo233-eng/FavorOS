@@ -1,0 +1,26 @@
+[package]
+name = "favor-cell"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS mobile networks: SIM card, calls, messages and internet over ModemManager, and the way windows ask for them"
+
+[lib]
+name = "favor_cell"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-celld"
+path = "src/main.rs"
+
+[dependencies]
+favor-config.workspace = true
+favor-sys.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+toml.workspace = true
+libc.workspace = true
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[dev-dependencies]
+tempfile.workspace = true

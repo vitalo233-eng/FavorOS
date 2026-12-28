@@ -1,0 +1,15 @@
+[package]
+name = "favor-gamesync"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Xbox game dialogs: signed-in account, cloud save sync and save conflict choice"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+libc.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

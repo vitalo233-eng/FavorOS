@@ -1,0 +1,1317 @@
+wifi, Bluetooth: WCN7860
+
+Source: https://github.com/yzddmr6/xiaomipad-8pro-mainline (kernel branch), moved to 7.3.8.
+Authors there: Birk Skyum, Edouard Durand, Gianni Spadoni, Jose Ignacio Tornos Martinez, Shenghan Gao, Shuai Zhang, Teguh Sobirin, Vladimir Zapolskiy, Vladyslav Tymoshchuk, yzddmr6.
+What came with it from Linux 7.4-rc2, by: Aaradhana Sahu, Abel Vesa, Aishwarya R, Alexander Wilhelm, Andrew LaMarche, Aniket Randive, Arnd Bergmann, Baochen Qiang, Bartosz Golaszewski, Benjamin Berg, Bjorn Andersson, Daizhuang Bai, David Heidelberg, François Roux, Greg Kroah-Hartman, Guangshuo Li, Hangtian Zhu, Jakub Kicinski, Jeff Johnson, Jiale Yao, Johannes Berg, Kamil Bienkiewicz, Kang Yang, Kees Cook, Konrad Dybcio, Linkai Gong, Loic Poulain, Manish Dharanenthiran, Matthew Leach, Miaoqing Pan, Nicolas Escande, Paolo Abeni, Pavankumar Nandeshwar, Praveen Talari, Raj Kumar Bhagat, Tamizh Chelvam Raja, Thiraviyam Mariyappan, Viken Dadhaniya, Vitor Soares, Yingying Tang, bui duc phuc.
+Licence: GPL-2.0, as the files say.
+
+---
+diff --git a/Documentation/devicetree/bindings/net/bluetooth/qcom,wcn7860-bt.yaml b/Documentation/devicetree/bindings/net/bluetooth/qcom,wcn7860-bt.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed65d8b42908f80955872e2d448f6c3b9f2cfd31
+--- /dev/null
++++ b/Documentation/devicetree/bindings/net/bluetooth/qcom,wcn7860-bt.yaml
+@@ -0,0 +1,70 @@
++# SPDX-License-Identifier: (GPL-2.0 OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/net/bluetooth/qcom,wcn7860-bt.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Qualcomm WCN7860 Bluetooth
++
++maintainers:
++  - Erwin <yzddmr7@gmail.com>
++
++description:
++  Bluetooth part of the WCN7860 (GANGES) package, attached over a UART. The
++  package PMU (qcom,wcn7860-pmu) powers it; the supplies below are PMU
++  outputs, and vddaon-supply associates the device with its power sequencer.
++
++properties:
++  compatible:
++    enum:
++      - qcom,wcn7860-bt
++
++  vddaon-supply:
++    description: VDD_AON supply regulator handle
++
++  vddbtcx-supply:
++    description: VDD_BTCX supply regulator handle
++
++  vddbtcmx-supply:
++    description: VDD_BTCMX supply regulator handle
++
++  vddrfa0p9-supply:
++    description: VDD_RFA_0P9 supply regulator handle
++
++  vddrfa1p3-supply:
++    description: VDD_RFA_1P3 supply regulator handle
++
++  vddrfa1p9-supply:
++    description: VDD_RFA_1P9 supply regulator handle
++
++required:
++  - compatible
++  - vddaon-supply
++  - vddbtcx-supply
++  - vddbtcmx-supply
++  - vddrfa0p9-supply
++  - vddrfa1p3-supply
++  - vddrfa1p9-supply
++
++allOf:
++  - $ref: bluetooth-controller.yaml#
++  - $ref: qcom,bluetooth-common.yaml
++  - $ref: /schemas/serial/serial-peripheral-props.yaml#
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    serial {
++        bluetooth {
++            compatible = "qcom,wcn7860-bt";
++
++            max-speed = <3200000>;
++            vddaon-supply = <&vreg_pmu_aon_0p9>;
++            vddbtcx-supply = <&vreg_pmu_btcx_0p9>;
++            vddbtcmx-supply = <&vreg_pmu_btcmx_0p9>;
++            vddrfa0p9-supply = <&vreg_pmu_rfa_0p9>;
++            vddrfa1p3-supply = <&vreg_pmu_rfa_1p3>;
++            vddrfa1p9-supply = <&vreg_pmu_rfa_1p9>;
++        };
++    };
+diff --git a/Documentation/devicetree/bindings/net/wireless/qcom,ath12k.yaml b/Documentation/devicetree/bindings/net/wireless/qcom,ath12k.yaml
+index dc68dd59988fc757e8f53e809128cb4e820d66d1..8732be349c1f210e807235f862b11faa408bf0ec 100644
+--- a/Documentation/devicetree/bindings/net/wireless/qcom,ath12k.yaml
++++ b/Documentation/devicetree/bindings/net/wireless/qcom,ath12k.yaml
+@@ -17,6 +17,7 @@ properties:
+   compatible:
+     enum:
+       - pci17cb,1107  # WCN7850
++      - pci17cb,110e  # WCN7860
+ 
+   reg:
+     maxItems: 1
+@@ -27,6 +28,10 @@ properties:
+       If present, a board or platform specific string used to lookup
+       usecase-specific firmware files for the device.
+ 
++  local-mac-address: true
++
++  mac-address: true
++
+   vddaon-supply:
+     description: VDD_AON supply regulator handle
+ 
+@@ -48,24 +53,68 @@ properties:
+   vddrfa1p8-supply:
+     description: VDD_RFA_1P8 supply regulator handle
+ 
++  vddrfa0p9-supply:
++    description: VDD_RFA_0P9 supply regulator handle
++
++  vddrfa1p3-supply:
++    description: VDD_RFA_1P3 supply regulator handle
++
++  vddrfa1p9-supply:
++    description: VDD_RFA_1P9 supply regulator handle
++
+   vddpcie0p9-supply:
+     description: VDD_PCIE_0P9 supply regulator handle
+ 
+   vddpcie1p8-supply:
+     description: VDD_PCIE_1P8 supply regulator handle
+ 
++  vddpcie1p2-supply:
++    description: VDD_PCIE_1P2 supply regulator handle
++
+ required:
+   - compatible
+   - reg
+   - vddaon-supply
+   - vddwlcx-supply
+   - vddwlmx-supply
+-  - vddrfacmn-supply
+-  - vddrfa0p8-supply
+-  - vddrfa1p2-supply
+-  - vddrfa1p8-supply
+   - vddpcie0p9-supply
+-  - vddpcie1p8-supply
++
++allOf:
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: pci17cb,1107
++    then:
++      properties:
++        vddrfa0p9-supply: false
++        vddrfa1p3-supply: false
++        vddrfa1p9-supply: false
++        vddpcie1p2-supply: false
++      required:
++        - vddrfacmn-supply
++        - vddrfa0p8-supply
++        - vddrfa1p2-supply
++        - vddrfa1p8-supply
++        - vddpcie1p8-supply
++
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: pci17cb,110e
++    then:
++      properties:
++        vddrfacmn-supply: false
++        vddrfa0p8-supply: false
++        vddrfa1p2-supply: false
++        vddrfa1p8-supply: false
++        vddpcie1p8-supply: false
++      required:
++        - vddrfa0p9-supply
++        - vddrfa1p3-supply
++        - vddrfa1p9-supply
++        - vddpcie1p2-supply
+ 
+ additionalProperties: false
+ 
+@@ -102,3 +151,33 @@ examples:
+             };
+         };
+     };
++
++  - |
++    pcie {
++        #address-cells = <3>;
++        #size-cells = <2>;
++
++        pcie@0 {
++            device_type = "pci";
++            reg = <0x0 0x0 0x0 0x0 0x0>;
++            #address-cells = <3>;
++            #size-cells = <2>;
++            ranges;
++
++            bus-range = <0x01 0xff>;
++
++            wifi@0 {
++                compatible = "pci17cb,110e";
++                reg = <0x10000 0x0 0x0 0x0 0x0>;
++
++                vddaon-supply = <&vreg_pmu_aon_0p9>;
++                vddwlcx-supply = <&vreg_pmu_wlcx_0p9>;
++                vddwlmx-supply = <&vreg_pmu_wlmx_0p9>;
++                vddrfa0p9-supply = <&vreg_pmu_rfa_0p9>;
++                vddrfa1p3-supply = <&vreg_pmu_rfa_1p3>;
++                vddrfa1p9-supply = <&vreg_pmu_rfa_1p9>;
++                vddpcie0p9-supply = <&vreg_pmu_pcie_0p9>;
++                vddpcie1p2-supply = <&vreg_pmu_pcie_1p2>;
++            };
++        };
++    };
+diff --git a/Documentation/devicetree/bindings/serial/serial.yaml b/Documentation/devicetree/bindings/serial/serial.yaml
+index 96eb1de8771e9b4fc659aab3dadc3ac9f8599d39..c01e1fd0efc09c870b0f0fa7150c760b25c06c3f 100644
+--- a/Documentation/devicetree/bindings/serial/serial.yaml
++++ b/Documentation/devicetree/bindings/serial/serial.yaml
+@@ -91,7 +91,7 @@ properties:
+     $ref: /schemas/graph.yaml#/properties/port
+ 
+ patternProperties:
+-  "^(bluetooth|bluetooth-gnss|embedded-controller|gnss|gps|mcu|onewire)$":
++  "^(bluetooth|bluetooth-gnss|embedded-controller|gnss|gps|keyboard|mcu|onewire)$":
+     if:
+       type: object
+     then:
+diff --git a/drivers/net/wireless/ath/ath12k/ce.c b/drivers/net/wireless/ath/ath12k/ce.c
+index 67bbc6d8d0c9145524449f19b70045166cb1d2dd..c46c125710e0a433793554933802238a7679f50f 100644
+--- a/drivers/net/wireless/ath/ath12k/ce.c
++++ b/drivers/net/wireless/ath/ath12k/ce.c
+@@ -8,6 +8,19 @@
+ #include "debug.h"
+ #include "hif.h"
+ 
++/* false once ath12k_hal_srng_deinit() has freed the shadow pointers */
++static bool ath12k_ce_pipe_srng_alive(struct ath12k_base *ab,
++				      struct ath12k_ce_pipe *pipe)
++{
++	struct ath12k_ce_ring *ring;
++
++	ring = pipe->src_ring ? pipe->src_ring : pipe->dest_ring;
++	if (!ring)
++		return false;
++
++	return ab->hal.srng_list[ring->hal_ring_id].initialized;
++}
++
+ static int ath12k_ce_rx_buf_enqueue_pipe(struct ath12k_ce_pipe *pipe,
+ 					 struct sk_buff *skb, dma_addr_t paddr)
+ {
+@@ -434,6 +447,10 @@ int ath12k_ce_send(struct ath12k_base *ab, struct sk_buff *skb, u8 pipe_id,
+ 	u8 byte_swap_data = 0;
+ 	int num_used;
+ 
++	/* a late transmit after the HAL is torn down would oops */
++	if (!ath12k_ce_pipe_srng_alive(ab, pipe))
++		return -ESHUTDOWN;
++
+ 	/* Check if some entries could be regained by handling tx completion if
+ 	 * the CE has interrupts disabled and the used entries is more than the
+ 	 * defined usage threshold.
+@@ -532,6 +549,10 @@ void ath12k_ce_cleanup_pipes(struct ath12k_base *ab)
+ 
+ 	for (pipe_num = 0; pipe_num < ab->hw_params->ce_count; pipe_num++) {
+ 		pipe = &ab->ce.ce_pipe[pipe_num];
++
++		if (!ath12k_ce_pipe_srng_alive(ab, pipe))
++			continue;
++
+ 		ath12k_ce_rx_pipe_cleanup(pipe);
+ 
+ 		/* Cleanup any src CE's which have interrupts disabled */
+diff --git a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
+index e83a194b334f37893cb7347c02959a983c8428b7..2f23358d86f7e0ef5a04d6a94688dbf36d6885d0 100644
+--- a/drivers/net/wireless/ath/ath12k/core.c
++++ b/drivers/net/wireless/ath/ath12k/core.c
+@@ -192,6 +192,7 @@ int ath12k_core_resume_early(struct ath12k_base *ab)
+ 		return ret;
+ 
+ 	reinit_completion(&ab->restart_completed);
++	WRITE_ONCE(ab->resuming, true);
+ 	ret = ath12k_hif_power_up(ab);
+ 	if (ret)
+ 		ath12k_warn(ab, "failed to power up hif during resume: %d\n", ret);
+@@ -211,6 +212,7 @@ int ath12k_core_resume(struct ath12k_base *ab)
+ 
+ 	time_left = wait_for_completion_timeout(&ab->restart_completed,
+ 						ATH12K_RESET_TIMEOUT_HZ);
++	WRITE_ONCE(ab->resuming, false);
+ 	if (time_left == 0) {
+ 		ath12k_warn(ab, "timeout while waiting for restart complete");
+ 		return -ETIMEDOUT;
+@@ -949,6 +951,10 @@ static int ath12k_core_start(struct ath12k_base *ab)
+ 		}
+ 	}
+ 
++	/* Failure only leaves the firmware default in place. */
++	if (ab->hw_params->disable_async_sbs)
++		ath12k_wmi_disable_async_sbs(ab);
++
+ 	ret = ath12k_dp_tx_htt_h2t_ver_req_msg(ab);
+ 	if (ret) {
+ 		ath12k_err(ab, "failed to send htt version request message: %d\n",
+@@ -1293,7 +1299,15 @@ static void ath12k_core_trigger_partner(struct ath12k_base *ab)
+ int ath12k_core_qmi_firmware_ready(struct ath12k_base *ab)
+ {
+ 	struct ath12k_hw_group *ag = ath12k_ab_to_ag(ab);
+-	int ret, i;
++	int ret, i, gen;
++
++	/* firmware instance this bring-up belongs to */
++	gen = atomic_read(&ab->fw_generation);
++
++	if (!ab->hal.srng_config) {
++		ath12k_err(ab, "hal is not initialised, refusing firmware bring-up\n");
++		return -EINVAL;
++	}
+ 
+ 	ret = ath12k_core_start_firmware(ab, ab->fw_mode);
+ 	if (ret) {
+@@ -1359,7 +1373,12 @@ int ath12k_core_qmi_firmware_ready(struct ath12k_base *ab)
+ 	mutex_unlock(&ag->mutex);
+ 
+ err_firmware_stop:
+-	ath12k_qmi_firmware_stop(ab);
++	/* A crash mid bring-up swapped the target; do not stop the new instance. */
++	if (atomic_read(&ab->fw_generation) != gen)
++		ath12k_warn(ab, "firmware restarted during bring-up (gen %d -> %d), not stopping the new instance\n",
++			    gen, atomic_read(&ab->fw_generation));
++	else
++		ath12k_qmi_firmware_stop(ab);
+ 
+ exit:
+ 	return ret;
+@@ -1390,16 +1409,18 @@ static int ath12k_core_reconfigure_on_crash(struct ath12k_base *ab)
+ 	clear_bit(ATH12K_FLAG_CRASH_FLUSH, &ab->dev_flags);
+ 
+ 	ret = ath12k_core_qmi_firmware_ready(ab);
+-	if (ret)
+-		goto err_hal_srng_deinit;
++	if (ret) {
++		/* Keep the HAL: the next FW_READY retries through ath12k_ce_init_pipes(),
++		 * which needs it.
++		 */
++		ath12k_warn(ab, "crash recovery failed, keeping hal for retry: %d\n",
++			    ret);
++		return ret;
++	}
+ 
+ 	clear_bit(ATH12K_FLAG_RECOVERY, &ab->dev_flags);
+ 
+ 	return 0;
+-
+-err_hal_srng_deinit:
+-	ath12k_hal_srng_deinit(ab);
+-	return ret;
+ }
+ 
+ static void ath12k_rfkill_work(struct work_struct *work)
+@@ -1665,6 +1686,10 @@ static void ath12k_core_reset(struct work_struct *work)
+ 	int reset_count, fail_cont_count, i;
+ 	long time_left;
+ 
++	/* The new MHI devices are probed only after the system resume */
++	if (READ_ONCE(ab->resuming))
++		complete(&ab->restart_completed);
++
+ 	if (!(test_bit(ATH12K_FLAG_QMI_FW_READY_COMPLETE, &ab->dev_flags))) {
+ 		ath12k_warn(ab, "ignore reset dev flags 0x%lx\n", ab->dev_flags);
+ 		return;
+diff --git a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
+index c5eefb6bc28c449e8eefd08819cec6bd35b8c336..5298d62d252e47eb3d3e8b21a3070bb814da1898 100644
+--- a/drivers/net/wireless/ath/ath12k/core.h
++++ b/drivers/net/wireless/ath/ath12k/core.h
+@@ -156,9 +156,9 @@ enum ath12k_hw_rev {
+ 	ATH12K_HW_QCN9274_HW20,
+ 	ATH12K_HW_WCN7850_HW20,
+ 	ATH12K_HW_IPQ5332_HW10,
++	ATH12K_HW_WCN7860_HW20,
+ 	ATH12K_HW_QCC2072_HW10,
+ 	ATH12K_HW_IPQ5424_HW10,
+-	ATH12K_HW_WCN7860_HW20,
+ };
+ 
+ #define ATH12K_IRQ_NUM_MAX 57
+@@ -1055,10 +1055,14 @@ struct ath12k_base {
+ 	atomic_t reset_count;
+ 	atomic_t recovery_count;
+ 	bool is_reset;
++	bool resuming;
+ 	struct completion reset_complete;
+ 	/* continuous recovery fail count */
+ 	atomic_t fail_cont_count;
+ 	unsigned long reset_fail_timeout;
++
++	/* bumped when the QMI server goes away */
++	atomic_t fw_generation;
+ 	struct work_struct update_11d_work;
+ 	u8 new_alpha2[2];
+ 	struct {
+diff --git a/drivers/net/wireless/ath/ath12k/dp_peer.c b/drivers/net/wireless/ath/ath12k/dp_peer.c
+index bb5341b4251a18c502270809c9d8d9d1c6582cb3..4158e23cce24b31e1341a466064ebb3de26f22a1 100644
+--- a/drivers/net/wireless/ath/ath12k/dp_peer.c
++++ b/drivers/net/wireless/ath/ath12k/dp_peer.c
+@@ -62,6 +62,10 @@ ath12k_dp_link_peer_find_by_addr(struct ath12k_dp *dp, const u8 *addr)
+ {
+ 	lockdep_assert_held(&dp->dp_lock);
+ 
++	/* torn down by ath12k_dp_cleanup() on a crash */
++	if (!dp->rhead_peer_addr)
++		return NULL;
++
+ 	return rhashtable_lookup_fast(dp->rhead_peer_addr, addr,
+ 				      dp->rhash_peer_addr_param);
+ }
+@@ -274,14 +278,21 @@ int ath12k_dp_link_peer_rhash_tbl_init(struct ath12k_dp *dp)
+ 
+ void ath12k_dp_link_peer_rhash_tbl_destroy(struct ath12k_dp *dp)
+ {
++	struct rhashtable *tbl;
++
+ 	guard(mutex)(&dp->link_peer_rhash_tbl_lock);
+ 
+-	if (!dp->rhead_peer_addr)
++	/* clear under dp_lock; rhashtable_destroy() sleeps */
++	scoped_guard(spinlock_bh, &dp->dp_lock) {
++		tbl = dp->rhead_peer_addr;
++		dp->rhead_peer_addr = NULL;
++	}
++
++	if (!tbl)
+ 		return;
+ 
+-	rhashtable_destroy(dp->rhead_peer_addr);
+-	kfree(dp->rhead_peer_addr);
+-	dp->rhead_peer_addr = NULL;
++	rhashtable_destroy(tbl);
++	kfree(tbl);
+ }
+ 
+ static int ath12k_dp_link_peer_rhash_insert(struct ath12k_dp *dp,
+@@ -291,6 +302,9 @@ static int ath12k_dp_link_peer_rhash_insert(struct ath12k_dp *dp,
+ 
+ 	lockdep_assert_held(&dp->dp_lock);
+ 
++	if (!dp->rhead_peer_addr)
++		return -ENOENT;
++
+ 	tmp = rhashtable_lookup_get_insert_fast(dp->rhead_peer_addr, &peer->rhash_addr,
+ 						dp->rhash_peer_addr_param);
+ 	if (!tmp)
+@@ -308,6 +322,9 @@ static int ath12k_dp_link_peer_rhash_remove(struct ath12k_dp *dp,
+ 
+ 	lockdep_assert_held(&dp->dp_lock);
+ 
++	if (!dp->rhead_peer_addr)
++		return 0;
++
+ 	ret = rhashtable_remove_fast(dp->rhead_peer_addr, &peer->rhash_addr,
+ 				     dp->rhash_peer_addr_param);
+ 	if (ret && ret != -ENOENT)
+diff --git a/drivers/net/wireless/ath/ath12k/hal.c b/drivers/net/wireless/ath/ath12k/hal.c
+index c0c3d2f047ef0ed866aba145fd7f688a7fce42ef..5d26ace22817182c179390d9a812d1380ed8eb94 100644
+--- a/drivers/net/wireless/ath/ath12k/hal.c
++++ b/drivers/net/wireless/ath/ath12k/hal.c
+@@ -764,6 +764,11 @@ int ath12k_hal_srng_init(struct ath12k_base *ab)
+ void ath12k_hal_srng_deinit(struct ath12k_base *ab)
+ {
+ 	struct ath12k_hal *hal = &ab->hal;
++	int i;
++
++	/* Mark the rings dead before freeing what their shadow pointers reference. */
++	for (i = 0; i < HAL_SRNG_RING_ID_MAX; i++)
++		hal->srng_list[i].initialized = 0;
+ 
+ 	ath12k_hal_unregister_srng_lock_keys(hal);
+ 	ath12k_hal_free_cont_rdp(hal);
+diff --git a/drivers/net/wireless/ath/ath12k/hw.h b/drivers/net/wireless/ath/ath12k/hw.h
+index 35a92415f3f449528a2f3f5ba0c9704924203a02..774cdc4d90743bc5de966e6de1b93e8b99d747b9 100644
+--- a/drivers/net/wireless/ath/ath12k/hw.h
++++ b/drivers/net/wireless/ath/ath12k/hw.h
+@@ -239,6 +239,9 @@ struct ath12k_hw_params {
+ 	} client;
+ 
+ 	bool host_alloc_ml_id;
++
++	/* firmware must not switch to SBS on its own */
++	bool disable_async_sbs:1;
+ };
+ 
+ struct ath12k_hw_ops {
+diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
+index ed9bf0d393f2522256b37fb8668ca58d1aa16e1d..6518f2415e503c9f335243fcd8b1402320dab63e 100644
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -8,6 +8,7 @@
+ #include <net/cfg80211.h>
+ #include <linux/etherdevice.h>
+ #include <linux/hex.h>
++#include <linux/of.h>
+ 
+ #include "mac.h"
+ #include "core.h"
+@@ -1074,6 +1075,11 @@ static int ath12k_mac_txpower_recalc(struct ath12k *ar)
+ 	ath12k_dbg(ar->ab, ATH12K_DBG_MAC, "txpower to set in hw %d\n",
+ 		   txpower / 2);
+ 
++	/* Limit this board to the target firmware's measured HE80 envelope. */
++	if (ar->ab->hw_rev == ATH12K_HW_WCN7860_HW20 &&
++	    of_machine_is_compatible("xiaomi,piano"))
++		txpower = min(txpower, 44);
++
+ 	if ((pdev->cap.supported_bands & WMI_HOST_WLAN_2GHZ_CAP) &&
+ 	    ar->txpower_limit_2g != txpower) {
+ 		param = WMI_PDEV_PARAM_TXPOWER_LIMIT2G;
+@@ -1097,8 +1103,8 @@ static int ath12k_mac_txpower_recalc(struct ath12k *ar)
+ 	return 0;
+ 
+ fail:
+-	ath12k_warn(ar->ab, "failed to recalc txpower limit %d using pdev param %d: %d\n",
+-		    txpower / 2, param, ret);
++	ath12k_warn(ar->ab, "failed to recalc txpower limit 0x%x using pdev param %d: %d\n",
++		    txpower, param, ret);
+ 	return ret;
+ }
+ 
+@@ -5792,6 +5798,11 @@ int ath12k_mac_op_hw_scan(struct ieee80211_hw *hw,
+ 
+ 	lockdep_assert_wiphy(hw->wiphy);
+ 
++	for_each_ar(ah, ar, i) {
++		if (test_bit(ATH12K_FLAG_RECOVERY, &ar->ab->dev_flags))
++			return -EBUSY;
++	}
++
+ 	chan_list = kzalloc_objs(*chan_list, hw_req->req.n_channels);
+ 	if (!chan_list)
+ 		return -ENOMEM;
+@@ -5840,6 +5851,9 @@ int ath12k_mac_op_hw_scan(struct ieee80211_hw *hw,
+ 				continue;
+ 
+ 			ar = arvif->ar;
++			if (!ar)
++				continue;
++
+ 			if (ar->scan.arvif == arvif) {
+ 				wiphy_work_cancel(hw->wiphy, &ar->scan.vdev_clean_wk);
+ 				spin_lock_bh(&ar->data_lock);
+@@ -5881,6 +5895,7 @@ void ath12k_mac_op_cancel_hw_scan(struct ieee80211_hw *hw,
+ 		ath12k_scan_abort(ar);
+ 
+ 		cancel_delayed_work_sync(&ar->scan.timeout);
++		wiphy_work_flush(hw->wiphy, &ar->scan.vdev_clean_wk);
+ 	}
+ }
+ EXPORT_SYMBOL(ath12k_mac_op_cancel_hw_scan);
+@@ -11486,7 +11501,8 @@ ath12k_mac_vdev_start_restart(struct ath12k_link_vif *arvif,
+ 						   &arvif->reg_tpc_info);
+ 	}
+ 
+-	ar->num_started_vdevs++;
++	if (!restart)
++		ar->num_started_vdevs++;
+ 	ath12k_dbg(ab, ATH12K_DBG_MAC,  "vdev %pM started, vdev_id %d\n",
+ 		   ahvif->vif->addr, arvif->vdev_id);
+ 
+@@ -14819,6 +14835,30 @@ static char *ath12k_mac_addr_param;
+ module_param_named(macaddr, ath12k_mac_addr_param, charp, 0444);
+ MODULE_PARM_DESC(macaddr, "Permanent MAC address when the firmware node has none");
+ 
++/* Some devices have no usable address in their OTP and report an all-zero
++ * one in WMI_READY; the platform then provides it through system firmware,
++ * e.g. the devicetree node of the PCI function. If it does not, use a random
++ * address so that the interface can still be brought up.
++ */
++static void ath12k_mac_get_fw_mac_addr(struct ath12k_base *ab)
++{
++	u8 mac_addr[ETH_ALEN] = {};
++
++	if (is_valid_ether_addr(ab->mac_addr))
++		return;
++
++	if (device_get_mac_address(ab->dev, mac_addr) ||
++	    !is_valid_ether_addr(mac_addr)) {
++		ath12k_warn(ab, "no valid MAC address from device or system firmware, using a random one\n");
++		eth_random_addr(ab->mac_addr);
++		return;
++	}
++
++	ath12k_dbg(ab, ATH12K_DBG_BOOT, "using mac address %pM from system firmware\n",
++		   mac_addr);
++	ether_addr_copy(ab->mac_addr, mac_addr);
++}
++
+ static int ath12k_mac_hw_register(struct ath12k_hw *ah)
+ {
+ 	struct ieee80211_hw *hw = ah->hw;
+@@ -14864,6 +14904,7 @@ static int ath12k_mac_hw_register(struct ath12k_hw *ah)
+ 		} else if (ar->ab->pdevs_macaddr_valid) {
+ 			ether_addr_copy(ar->mac_addr, pdev->mac_addr);
+ 		} else {
++			ath12k_mac_get_fw_mac_addr(ar->ab);
+ 			ether_addr_copy(ar->mac_addr, ar->ab->mac_addr);
+ 			ar->mac_addr[4] += ar->pdev_idx;
+ 		}
+diff --git a/drivers/net/wireless/ath/ath12k/mhi.c b/drivers/net/wireless/ath/ath12k/mhi.c
+index ee87f00bc5de9617019870e90258caf2bf3b19b9..1b8d47eb59844ffc806005fd0f8b5e9dd51490d8 100644
+--- a/drivers/net/wireless/ath/ath12k/mhi.c
++++ b/drivers/net/wireless/ath/ath12k/mhi.c
+@@ -276,10 +276,22 @@ int ath12k_mhi_register(struct ath12k_pci *ab_pci)
+ 	return ret;
+ }
+ 
++/* MHI stays prepared after a failed power up, release it here */
++static void ath12k_mhi_unprepare_stale(struct ath12k_pci *ab_pci)
++{
++	if (!test_bit(ATH12K_MHI_INIT, &ab_pci->mhi_state) ||
++	    test_bit(ATH12K_MHI_POWER_ON, &ab_pci->mhi_state))
++		return;
++
++	mhi_unprepare_after_power_down(ab_pci->mhi_ctrl);
++	clear_bit(ATH12K_MHI_INIT, &ab_pci->mhi_state);
++}
++
+ void ath12k_mhi_unregister(struct ath12k_pci *ab_pci)
+ {
+ 	struct mhi_controller *mhi_ctrl = ab_pci->mhi_ctrl;
+ 
++	ath12k_mhi_unprepare_stale(ab_pci);
+ 	mhi_unregister_controller(mhi_ctrl);
+ 	kfree(mhi_ctrl->irq);
+ 	mhi_free_controller(mhi_ctrl);
+@@ -485,6 +497,8 @@ int ath12k_mhi_start(struct ath12k_pci *ab_pci)
+ 
+ 	ab_pci->mhi_ctrl->timeout_ms = MHI_TIMEOUT_DEFAULT_MS;
+ 
++	ath12k_mhi_unprepare_stale(ab_pci);
++
+ 	ret = ath12k_mhi_set_state(ab_pci, ATH12K_MHI_INIT);
+ 	if (ret)
+ 		goto out;
+diff --git a/drivers/net/wireless/ath/ath12k/pci.c b/drivers/net/wireless/ath/ath12k/pci.c
+index 12bbb75570f1f2494793d4e97fcf3c115e488ba1..4dc9f091ed27e409931f6c00a32bfefdd9f1151b 100644
+--- a/drivers/net/wireless/ath/ath12k/pci.c
++++ b/drivers/net/wireless/ath/ath12k/pci.c
+@@ -381,7 +381,8 @@ static void ath12k_pci_ce_irqs_disable(struct ath12k_base *ab)
+ {
+ 	int i;
+ 
+-	clear_bit(ATH12K_FLAG_CE_IRQ_ENABLED, &ab->dev_flags);
++	if (!test_and_clear_bit(ATH12K_FLAG_CE_IRQ_ENABLED, &ab->dev_flags))
++		return;
+ 
+ 	for (i = 0; i < ab->hw_params->ce_count; i++) {
+ 		if (ath12k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR)
+@@ -722,7 +723,8 @@ static void ath12k_pci_ce_irqs_enable(struct ath12k_base *ab)
+ {
+ 	int i;
+ 
+-	set_bit(ATH12K_FLAG_CE_IRQ_ENABLED, &ab->dev_flags);
++	if (test_and_set_bit(ATH12K_FLAG_CE_IRQ_ENABLED, &ab->dev_flags))
++		return;
+ 
+ 	for (i = 0; i < ab->hw_params->ce_count; i++) {
+ 		if (ath12k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR)
+@@ -1445,11 +1447,68 @@ static void ath12k_pci_coredump_download(struct ath12k_base *ab)
+ }
+ #endif
+ 
++/*
++ * ath12k_pci_power_down() stops MHI and resets the SoC, but leaves the device
++ * powered. Before the device is started again, e.g. after cold boot
++ * calibration or a firmware crash, reset the function as well. When the
++ * power of the device is controlled by the host through PCI pwrctrl, this
++ * reset goes through the Root Port and powers the device off and on again;
++ * the PCI core restores the config space, including MSI and ASPM, afterwards.
++ */
++static int ath12k_pci_power_cycle(struct ath12k_pci *ab_pci, bool dev_locked)
++{
++	struct pci_dev *pdev = ab_pci->pdev;
++	struct pci_dev *bridge;
++	int ret;
++
++	if (dev_locked) {
++		/*
++		 * remove() holds the device lock, which pci_reset_function()
++		 * takes after the bridge lock, so only try the latter.
++		 */
++		bridge = pci_upstream_bridge(pdev);
++		if (bridge && !pci_dev_trylock(bridge)) {
++			ret = -EAGAIN;
++		} else {
++			ret = pci_reset_function_locked(pdev);
++			if (bridge)
++				pci_dev_unlock(bridge);
++		}
++	} else {
++		/*
++		 * The calibration and recovery works that power up the device
++		 * are flushed by remove() with the device lock held, so only
++		 * try to take it.
++		 */
++		ret = pci_try_reset_function(pdev);
++	}
++
++	if (ret) {
++		ath12k_warn(ab_pci->ab, "failed to power cycle the device: %d\n",
++			    ret);
++		/* Do it before the next power up then */
++		if (ret == -EAGAIN)
++			set_bit(ATH12K_PCI_FLAG_POWER_CYCLE, &ab_pci->flags);
++		return ret;
++	}
++
++	ath12k_dbg(ab_pci->ab, ATH12K_DBG_PCI, "device power cycled\n");
++
++	return 0;
++}
++
+ int ath12k_pci_power_up(struct ath12k_base *ab)
+ {
+ 	struct ath12k_pci *ab_pci = ath12k_pci_priv(ab);
+ 	int ret;
+ 
++	if (test_and_clear_bit(ATH12K_PCI_FLAG_POWER_CYCLE, &ab_pci->flags)) {
++		ret = ath12k_pci_power_cycle(ab_pci, false);
++		/* A device whose reset failed half way must not be accessed */
++		if (ret && ret != -EAGAIN)
++			return ret;
++	}
++
+ 	ab_pci->register_window = 0;
+ 	clear_bit(ATH12K_PCI_FLAG_INIT_DONE, &ab_pci->flags);
+ 	ath12k_pci_sw_reset(ab_pci->ab, true);
+@@ -1480,7 +1539,16 @@ void ath12k_pci_power_down(struct ath12k_base *ab, bool is_suspend)
+ {
+ 	struct ath12k_pci *ab_pci = ath12k_pci_priv(ab);
+ 
+-	if (!test_bit(ATH12K_PCI_FLAG_INIT_DONE, &ab_pci->flags))
++	/*
++	 * Except across system suspend, power cycle the device before it is
++	 * powered up the next time, see ath12k_pci_power_cycle().
++	 */
++	if (!is_suspend)
++		set_bit(ATH12K_PCI_FLAG_POWER_CYCLE, &ab_pci->flags);
++
++	/* Calibration powers up MHI before mission-mode CE setup. */
++	if (!test_bit(ATH12K_PCI_FLAG_INIT_DONE, &ab_pci->flags) &&
++	    !test_bit(ATH12K_MHI_POWER_ON, &ab_pci->mhi_state))
+ 		return;
+ 
+ 	/* restore aspm in case firmware bootup fails */
+@@ -1729,6 +1797,10 @@ static void ath12k_pci_remove(struct pci_dev *pdev)
+ 
+ 	ab_pci->device_family_ops->arch_deinit(ab);
+ 
++	/* Leave a powered down device off and on again for the next probe */
++	if (test_and_clear_bit(ATH12K_PCI_FLAG_POWER_CYCLE, &ab_pci->flags))
++		ath12k_pci_power_cycle(ab_pci, true);
++
+ 	ath12k_core_free(ab);
+ }
+ 
+@@ -1862,3 +1934,4 @@ EXPORT_SYMBOL(ath12k_pci_unregister_driver);
+ /* firmware files */
+ MODULE_FIRMWARE(ATH12K_FW_DIR "/QCN9274/hw2.0/*");
+ MODULE_FIRMWARE(ATH12K_FW_DIR "/WCN7850/hw2.0/*");
++MODULE_FIRMWARE(ATH12K_FW_DIR "/WCN7860/hw2.0/*");
+diff --git a/drivers/net/wireless/ath/ath12k/pci.h b/drivers/net/wireless/ath/ath12k/pci.h
+index 0e0e2020c6ae58fef4386d56fc0b71c7ec406a59..2b0dab891a3cd6c9d8d614edeeffffe829afb2a7 100644
+--- a/drivers/net/wireless/ath/ath12k/pci.h
++++ b/drivers/net/wireless/ath/ath12k/pci.h
+@@ -93,6 +93,7 @@ enum ath12k_pci_flags {
+ 	ATH12K_PCI_FLAG_IS_MSI_64,
+ 	ATH12K_PCI_ASPM_RESTORE,
+ 	ATH12K_PCI_FLAG_MULTI_MSI_VECTORS,
++	ATH12K_PCI_FLAG_POWER_CYCLE,
+ };
+ 
+ struct ath12k_pci_ops {
+diff --git a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath12k/qmi.c
+index cf006082e605110c54a944915d857d3658baee33..f37ea8a51bd3d2218c4f7fc7eabb6bca2408f794 100644
+--- a/drivers/net/wireless/ath/ath12k/qmi.c
++++ b/drivers/net/wireless/ath/ath12k/qmi.c
+@@ -9,6 +9,7 @@
+ #include "qmi.h"
+ #include "core.h"
+ #include "debug.h"
++#include "hif.h"
+ #include <linux/of.h>
+ #include <linux/firmware.h>
+ #include <linux/of_address.h>
+@@ -4401,7 +4402,26 @@ static void ath12k_qmi_msg_fw_ready_cb(struct qmi_handle *qmi_hdl,
+ 	ath12k_qmi_driver_event_post(qmi, ATH12K_QMI_EVENT_FW_READY, NULL);
+ }
+ 
++/* WLFW CAL_DONE_IND, shared with cnss2 and WCN7750. The optional
++ * upload length only applies to hosts persisting a calibration file.
++ */
++static void ath12k_qmi_msg_cal_done_cb(struct qmi_handle *handle,
++				       struct sockaddr_qrtr *sq,
++				       struct qmi_txn *txn, const void *data)
++{
++	struct ath12k_qmi *qmi = container_of(handle, struct ath12k_qmi, handle);
++
++	ath12k_qmi_driver_event_post(qmi, ATH12K_QMI_EVENT_CAL_DONE, NULL);
++}
++
+ static const struct qmi_msg_handler ath12k_qmi_msg_handlers[] = {
++	{
++		.type = QMI_INDICATION,
++		.msg_id = QMI_WLFW_CAL_DONE_IND_V01,
++		.ei = qmi_wlanfw_fw_ready_ind_msg_v01_ei,
++		.decoded_size = sizeof(struct qmi_wlanfw_fw_ready_ind_msg_v01),
++		.fn = ath12k_qmi_msg_cal_done_cb,
++	},
+ 	{
+ 		.type = QMI_INDICATION,
+ 		.msg_id = QMI_WLFW_REQUEST_MEM_IND_V01,
+@@ -4468,6 +4488,10 @@ static void ath12k_qmi_ops_del_server(struct qmi_handle *qmi_hdl,
+ 	struct ath12k_base *ab = qmi->ab;
+ 
+ 	ath12k_dbg(ab, ATH12K_DBG_QMI, "qmi wifi fw del server\n");
++
++	/* in-flight bring-ups must not complete against the replacement */
++	atomic_inc(&ab->fw_generation);
++
+ 	ath12k_qmi_driver_event_post(qmi, ATH12K_QMI_EVENT_SERVER_EXIT, NULL);
+ }
+ 
+@@ -4528,7 +4552,33 @@ static void ath12k_qmi_driver_event_work(struct work_struct *work)
+ 			if (ret < 0)
+ 				set_bit(ATH12K_FLAG_QMI_FAIL, &ab->dev_flags);
+ 			break;
++		case ATH12K_QMI_EVENT_CAL_DONE:
++			if (!qmi->cal_running)
++				break;
++			ath12k_dbg(ab, ATH12K_DBG_QMI, "cold boot calibration completed\n");
++			ret = ath12k_qmi_wlanfw_mode_send(ab, ATH12K_QMI_FIRMWARE_MODE_OFF);
++			if (ret < 0)
++				goto cal_error;
++			qmi->cal_running = false;
++			qmi->cal_done = 1;
++			ath12k_hif_power_down(ab, false);
++			ret = ath12k_hif_power_up(ab);
++			if (ret < 0)
++				goto cal_error;
++			break;
+ 		case ATH12K_QMI_EVENT_FW_READY:
++			if (!qmi->cal_done && ab->hw_rev == ATH12K_HW_WCN7860_HW20 &&
++			    of_machine_is_compatible("xiaomi,piano")) {
++				if (!qmi->cal_running) {
++					qmi->cal_running = true;
++					ath12k_dbg(ab, ATH12K_DBG_QMI, "requesting cold boot calibration\n");
++					ret = ath12k_qmi_wlanfw_mode_send(ab,
++						ATH12K_QMI_FIRMWARE_MODE_CALIBRATION);
++					if (ret < 0)
++						goto cal_error;
++				}
++				break;
++			}
+ 			clear_bit(ATH12K_FLAG_QMI_FAIL, &ab->dev_flags);
+ 			if (test_bit(ATH12K_FLAG_QMI_FW_READY_COMPLETE, &ab->dev_flags)) {
+ 				if (ab->is_reset)
+@@ -4559,7 +4609,10 @@ static void ath12k_qmi_driver_event_work(struct work_struct *work)
+ 			ath12k_warn(ab, "invalid event type: %d\n", event->type);
+ 			break;
+ 		}
+-
++		goto skip;
++cal_error:
++		ath12k_warn(ab, "cold boot calibration transition failed: %d\n", ret);
++		set_bit(ATH12K_FLAG_QMI_FAIL, &ab->dev_flags);
+ skip:
+ 		kfree(event->data);
+ 		kfree(event);
+diff --git a/drivers/net/wireless/ath/ath12k/qmi.h b/drivers/net/wireless/ath/ath12k/qmi.h
+index 819c84089c870e5c8569147d9464ff0c0043c23a..2543d1cbba17361147214829b0651f347883e921 100644
+--- a/drivers/net/wireless/ath/ath12k/qmi.h
++++ b/drivers/net/wireless/ath/ath12k/qmi.h
+@@ -29,6 +29,7 @@
+ 
+ #define QMI_WLFW_REQUEST_MEM_IND_V01		0x0035
+ #define QMI_WLFW_FW_MEM_READY_IND_V01		0x0037
++#define QMI_WLFW_CAL_DONE_IND_V01		0x003e
+ #define QMI_WLFW_FW_READY_IND_V01		0x0038
+ #define QMI_WLFW_QDSS_TRACE_SAVE_IND_V01	0x0041
+ 
+@@ -67,6 +68,7 @@ enum ath12k_qmi_event_type {
+ 	ATH12K_QMI_EVENT_POWER_DOWN,
+ 	ATH12K_QMI_EVENT_HOST_CAP,
+ 	ATH12K_QMI_EVENT_QDSS_TRACE_SAVE,
++	ATH12K_QMI_EVENT_CAL_DONE,
+ 	ATH12K_QMI_EVENT_MAX,
+ };
+ 
+@@ -143,6 +145,7 @@ struct ath12k_qmi {
+ 	u32 mem_seg_count;
+ 	u32 target_mem_mode;
+ 	bool target_mem_delayed;
++	bool cal_running;
+ 	u8 cal_done;
+ 
+ 	/* protected with struct ath12k_qmi::event_lock */
+@@ -666,6 +669,7 @@ enum ath12k_qmi_firmware_mode {
+ 
+ 	/* firmware offline; values 2-3 reserved by firmware ABI */
+ 	ATH12K_QMI_FIRMWARE_MODE_OFF = 4,
++	ATH12K_QMI_FIRMWARE_MODE_CALIBRATION = 7,
+ };
+ 
+ static inline void ath12k_qmi_set_event_block(struct ath12k_qmi *qmi, bool block)
+diff --git a/drivers/net/wireless/ath/ath12k/reg.c b/drivers/net/wireless/ath/ath12k/reg.c
+index 89abf2e87ad1012f04af3862be882fd6a966d174..c3bb1df2b1e2abecfb2c0becfee2aa6a95141d72 100644
+--- a/drivers/net/wireless/ath/ath12k/reg.c
++++ b/drivers/net/wireless/ath/ath12k/reg.c
+@@ -300,7 +300,7 @@ int ath12k_regd_update(struct ath12k *ar, bool init)
+ 
+ 	if (supported_bands & WMI_HOST_WLAN_2GHZ_CAP) {
+ 		if (ab->hw_params->single_pdev_only) {
+-			phy_id = ar->pdev->cap.band[WMI_HOST_WLAN_2GHZ_CAP].phy_id;
++			phy_id = ar->pdev->cap.band[NL80211_BAND_2GHZ].phy_id;
+ 			reg_cap = &ab->hal_reg_cap[phy_id];
+ 		}
+ 
+@@ -310,9 +310,10 @@ int ath12k_regd_update(struct ath12k *ar, bool init)
+ 		ath12k_mac_update_freq_range(ar, freq_low, freq_high);
+ 	}
+ 
+-	if (supported_bands & WMI_HOST_WLAN_5GHZ_CAP && !ar->supports_6ghz) {
++	if (supported_bands & WMI_HOST_WLAN_5GHZ_CAP &&
++	    (!ar->supports_6ghz || ab->hw_params->single_pdev_only)) {
+ 		if (ab->hw_params->single_pdev_only) {
+-			phy_id = ar->pdev->cap.band[WMI_HOST_WLAN_5GHZ_CAP].phy_id;
++			phy_id = ar->pdev->cap.band[NL80211_BAND_5GHZ].phy_id;
+ 			reg_cap = &ab->hal_reg_cap[phy_id];
+ 		}
+ 
+diff --git a/drivers/net/wireless/ath/ath12k/thermal.c b/drivers/net/wireless/ath/ath12k/thermal.c
+index 97fc49c40ac150fb9bb6234e48581b7a1dce0ce7..7707ae4eb683f0d4285697bc7ac1e633cf7d3642 100644
+--- a/drivers/net/wireless/ath/ath12k/thermal.c
++++ b/drivers/net/wireless/ath/ath12k/thermal.c
+@@ -257,7 +257,7 @@ static void ath12k_thermal_cleanup_radio(struct ath12k_base *ab, int i)
+ 	struct ath12k *ar;
+ 
+ 	ar = ab->pdevs[i].ar;
+-	if (!ar)
++	if (!ar || !ar->thermal.cdev)
+ 		return;
+ 
+ 	hwmon_device_unregister(ar->thermal.hwmon_dev);
+diff --git a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+index ad85dd85f51da59f55e1e2da97e0607399633813..35fbe81f765e0bb4d82aea8dbbe379f49b32b60e 100644
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+@@ -753,6 +753,7 @@ static const struct ath12k_hw_params ath12k_wifi7_hw_params[] = {
+ 				   BIT(NL80211_IFTYPE_P2P_CLIENT) |
+ 				   BIT(NL80211_IFTYPE_P2P_GO),
+ 		.supports_monitor = true,
++		.supports_cong_ctrl_max_msdus = false,
+ 
+ 		.idle_ps = true,
+ 		.download_calib = false,
+@@ -799,6 +800,15 @@ static const struct ath12k_hw_params ath12k_wifi7_hw_params[] = {
+ 		.current_cc_support = true,
+ 
+ 		.dp_primary_link_only = false,
++		.client = {
++			.max_client_single = 512,
++			.max_client_dbs = 128,
++			.max_client_dbs_sbs = 128,
++		},
++
++		.host_alloc_ml_id = false,
++
++		.disable_async_sbs = true,
+ 	},
+ 	{
+ 		.name = "qcc2072 hw1.0",
+diff --git a/drivers/net/wireless/ath/ath12k/wmi.c b/drivers/net/wireless/ath/ath12k/wmi.c
+index b0610ce7d01c7386b14f3a39aff429a831bc086e..be923c0e424ee3af856cc78d3b016010a88d6bd0 100644
+--- a/drivers/net/wireless/ath/ath12k/wmi.c
++++ b/drivers/net/wireless/ath/ath12k/wmi.c
+@@ -2704,6 +2704,7 @@ int ath12k_wmi_send_scan_start_cmd(struct ath12k *ar,
+ 		arg->scan_priority = WMI_SCAN_PRIORITY_MEDIUM;
+ 	else
+ 		arg->scan_priority = WMI_SCAN_PRIORITY_LOW;
++	cmd->scan_priority = cpu_to_le32(arg->scan_priority);
+ 	cmd->notify_scan_events = cpu_to_le32(arg->notify_scan_events);
+ 
+ 	ath12k_wmi_copy_scan_event_cntrl_flags(cmd, arg);
+@@ -4420,6 +4421,48 @@ int ath12k_wmi_set_hw_mode(struct ath12k_base *ab,
+ 	return ret;
+ }
+ 
++/* Keep the dual MAC configuration the firmware advertised in
++ * WMI_SERVICE_READY_EXT_EVENTID, minus asynchronous SBS. This is what the
++ * vendor driver sends with enable_sbs=0.
++ */
++int ath12k_wmi_disable_async_sbs(struct ath12k_base *ab)
++{
++	struct ath12k_wmi_base *wmi_ab = &ab->wmi_ab;
++	struct ath12k_wmi_pdev_set_mac_config_cmd *cmd;
++	u32 scan_config, fw_mode_config;
++	struct sk_buff *skb;
++	int ret;
++
++	scan_config = wmi_ab->default_conc_scan_config_bits;
++	fw_mode_config = wmi_ab->default_fw_config_bits &
++			 ~WMI_DBS_FW_MODE_CFG_ASYNC_SBS;
++
++	skb = ath12k_wmi_alloc_skb(wmi_ab, sizeof(*cmd));
++	if (!skb)
++		return -ENOMEM;
++
++	cmd = (struct ath12k_wmi_pdev_set_mac_config_cmd *)skb->data;
++	cmd->tlv_header = ath12k_wmi_tlv_cmd_hdr(WMI_TAG_PDEV_SET_MAC_CONFIG_CMD,
++						 sizeof(*cmd));
++	cmd->pdev_id = cpu_to_le32(WMI_PDEV_ID_SOC);
++	cmd->concurrent_scan_config_bits = cpu_to_le32(scan_config);
++	cmd->fw_mode_config_bits = cpu_to_le32(fw_mode_config);
++
++	ath12k_dbg(ab, ATH12K_DBG_WMI,
++		   "WMI pdev set mac config scan 0x%x fw mode 0x%x (default 0x%x)\n",
++		   scan_config, fw_mode_config, wmi_ab->default_fw_config_bits);
++
++	ret = ath12k_wmi_cmd_send(&wmi_ab->wmi[0], skb,
++				  WMI_PDEV_SET_MAC_CONFIG_CMDID);
++	if (ret) {
++		ath12k_warn(ab, "failed to send WMI_PDEV_SET_MAC_CONFIG_CMDID: %d\n",
++			    ret);
++		dev_kfree_skb(skb);
++	}
++
++	return ret;
++}
++
+ int ath12k_wmi_cmd_init(struct ath12k_base *ab)
+ {
+ 	struct ath12k_dp *dp = ath12k_ab_to_dp(ab);
+@@ -5063,6 +5106,11 @@ static int ath12k_wmi_svc_rdy_ext_parse(struct ath12k_base *ab,
+ 			ath12k_warn(ab, "unable to extract ext params\n");
+ 			return ret;
+ 		}
++
++		ab->wmi_ab.default_conc_scan_config_bits =
++			svc_rdy_ext->arg.default_conc_scan_config_bits;
++		ab->wmi_ab.default_fw_config_bits =
++			svc_rdy_ext->arg.default_fw_config_bits;
+ 		break;
+ 
+ 	case WMI_TAG_SOC_MAC_PHY_HW_MODE_CAPS:
+diff --git a/drivers/net/wireless/ath/ath12k/wmi.h b/drivers/net/wireless/ath/ath12k/wmi.h
+index b508aa759bd8db018516f4930c37a7bbb02a61a0..295414e375f72232ce3a130b6a93df6aa83697ec 100644
+--- a/drivers/net/wireless/ath/ath12k/wmi.h
++++ b/drivers/net/wireless/ath/ath12k/wmi.h
+@@ -2549,6 +2549,18 @@ struct ath12k_wmi_pdev_set_hw_mode_cmd {
+ 	__le32 num_band_to_mac;
+ } __packed;
+ 
++/* fw_mode_config_bits of WMI_PDEV_SET_MAC_CONFIG_CMDID: firmware may enter
++ * SBS (both MACs in the 5/6 GHz band) on its own.
++ */
++#define WMI_DBS_FW_MODE_CFG_ASYNC_SBS	BIT(26)
++
++struct ath12k_wmi_pdev_set_mac_config_cmd {
++	__le32 tlv_header;
++	__le32 pdev_id;
++	__le32 concurrent_scan_config_bits;
++	__le32 fw_mode_config_bits;
++} __packed;
++
+ struct ath12k_wmi_ppe_threshold_params {
+ 	__le32 numss_m1; /** NSS - 1*/
+ 	__le32 ru_info;
+@@ -5413,6 +5425,10 @@ struct ath12k_wmi_base {
+ 
+ 	enum wmi_host_hw_mode_config_type preferred_hw_mode;
+ 
++	/* dual MAC configuration the firmware starts with */
++	u32 default_conc_scan_config_bits;
++	u32 default_fw_config_bits;
++
+ 	struct ath12k_wmi_target_cap_arg *targ_cap;
+ 
+ 	struct ath12k_svc_ext_info svc_ext_info;
+@@ -6663,6 +6679,7 @@ int ath12k_wmi_probe_resp_tmpl(struct ath12k *ar, u32 vdev_id,
+ 			       struct sk_buff *tmpl);
+ int ath12k_wmi_set_hw_mode(struct ath12k_base *ab,
+ 			   enum wmi_host_hw_mode_config_type mode);
++int ath12k_wmi_disable_async_sbs(struct ath12k_base *ab);
+ int ath12k_wmi_set_bios_cmd(struct ath12k_base *ab, u32 param_id,
+ 			    const u8 *buf, size_t buf_len);
+ int ath12k_wmi_set_bios_sar_cmd(struct ath12k_base *ab, const u8 *psar_table);
+diff --git a/drivers/power/sequencing/pwrseq-qcom-wcn.c b/drivers/power/sequencing/pwrseq-qcom-wcn.c
+index 1e893565bf5961aeee2a95102d0c450dee5b57d0..1acdf61b37c81e3db35fc0a015eeec368fb4770f 100644
+--- a/drivers/power/sequencing/pwrseq-qcom-wcn.c
++++ b/drivers/power/sequencing/pwrseq-qcom-wcn.c
+@@ -8,6 +8,7 @@
+ #include <linux/device.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/jiffies.h>
++#include <linux/ktime.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+@@ -22,6 +23,7 @@ struct pwrseq_qcom_wcn_pdata {
+ 	size_t num_vregs;
+ 	unsigned int pwup_delay_ms;
+ 	unsigned int gpio_enable_delay_ms;
++	unsigned int wlan_off_delay_ms;
+ 	const struct pwrseq_target_data **targets;
+ 	bool has_vddio; /* separate VDD IO regulator */
+ 	int (*match)(struct pwrseq_device *pwrseq, struct device *dev);
+@@ -38,6 +40,7 @@ struct pwrseq_qcom_wcn_ctx {
+ 	struct gpio_desc *xo_clk_gpio;
+ 	struct clk *clk;
+ 	unsigned long last_gpio_enable_jf;
++	ktime_t last_wlan_disable;
+ };
+ 
+ static void pwrseq_qcom_wcn_ensure_gpio_delay(struct pwrseq_qcom_wcn_ctx *ctx)
+@@ -197,10 +200,29 @@ static const struct pwrseq_unit_data pwrseq_qcom_wcn6855_bt_unit_data = {
+ 	.disable = pwrseq_qcom_wcn_bt_disable,
+ };
+ 
++/*
++ * Once WLAN_EN has been deasserted, keep it low for the minimum power-off
++ * time of the chip before asserting it again. Otherwise a quick off/on, as
++ * done when the PCI host resets the link to power-cycle the endpoint, does
++ * not take the WLAN part through a full power-on reset.
++ */
++static void pwrseq_qcom_wcn_ensure_wlan_off_delay(struct pwrseq_qcom_wcn_ctx *ctx)
++{
++	s64 off_ms;
++
++	if (!ctx->pdata->wlan_off_delay_ms || !ctx->last_wlan_disable)
++		return;
++
++	off_ms = ktime_ms_delta(ktime_get_boottime(), ctx->last_wlan_disable);
++	if (off_ms < ctx->pdata->wlan_off_delay_ms)
++		msleep(ctx->pdata->wlan_off_delay_ms - off_ms);
++}
++
+ static int pwrseq_qcom_wcn_wlan_enable(struct pwrseq_device *pwrseq)
+ {
+ 	struct pwrseq_qcom_wcn_ctx *ctx = pwrseq_device_get_drvdata(pwrseq);
+ 
++	pwrseq_qcom_wcn_ensure_wlan_off_delay(ctx);
+ 	pwrseq_qcom_wcn_ensure_gpio_delay(ctx);
+ 	gpiod_set_value_cansleep(ctx->wlan_gpio, 1);
+ 	ctx->last_gpio_enable_jf = jiffies;
+@@ -213,6 +235,7 @@ static int pwrseq_qcom_wcn_wlan_disable(struct pwrseq_device *pwrseq)
+ 	struct pwrseq_qcom_wcn_ctx *ctx = pwrseq_device_get_drvdata(pwrseq);
+ 
+ 	gpiod_set_value_cansleep(ctx->wlan_gpio, 0);
++	ctx->last_wlan_disable = ktime_get_boottime();
+ 
+ 	return 0;
+ }
+@@ -398,6 +421,24 @@ static const struct pwrseq_qcom_wcn_pdata pwrseq_wcn7850_of_data = {
+ 	.vregs = pwrseq_wcn7850_vregs,
+ 	.num_vregs = ARRAY_SIZE(pwrseq_wcn7850_vregs),
+ 	.pwup_delay_ms = 100,
++	.wlan_off_delay_ms = 100,
++	.targets = pwrseq_qcom_wcn_targets,
++};
++
++static const char *const pwrseq_wcn7860_vregs[] = {
++	"vddio",
++	"vddio1p2",
++	"vddaon",
++	"vdddig",
++	"vddrfa1p2",
++	"vddrfa1p8",
++};
++
++static const struct pwrseq_qcom_wcn_pdata pwrseq_wcn7860_of_data = {
++	.vregs = pwrseq_wcn7860_vregs,
++	.num_vregs = ARRAY_SIZE(pwrseq_wcn7860_vregs),
++	.pwup_delay_ms = 100,
++	.wlan_off_delay_ms = 100,
+ 	.targets = pwrseq_qcom_wcn_targets,
+ };
+ 
+@@ -562,6 +603,10 @@ static const struct of_device_id pwrseq_qcom_wcn_of_match[] = {
+ 		.compatible = "qcom,wcn7850-pmu",
+ 		.data = &pwrseq_wcn7850_of_data,
+ 	},
++	{
++		.compatible = "qcom,wcn7860-pmu",
++		.data = &pwrseq_wcn7860_of_data,
++	},
+ 	{
+ 		.compatible = "qcom,wcn6750-pmu",
+ 		.data = &pwrseq_wcn6750_of_data,
+diff --git a/drivers/tty/serial/qcom_geni_serial.c b/drivers/tty/serial/qcom_geni_serial.c
+index dbb1bb7160cc1d128e71ba021bb31ebbdfe5b957..34904708d8520148d475a75a76d81156abf1eeae 100644
+--- a/drivers/tty/serial/qcom_geni_serial.c
++++ b/drivers/tty/serial/qcom_geni_serial.c
+@@ -140,6 +140,7 @@ struct qcom_geni_serial_port {
+ 	dma_addr_t tx_dma_addr;
+ 	dma_addr_t rx_dma_addr;
+ 	bool setup;
++	bool suspend_irq_masked;
+ 	unsigned long poll_timeout_us;
+ 	unsigned long clk_rate;
+ 	void *rx_buf;
+@@ -1211,9 +1212,11 @@ static irqreturn_t qcom_geni_serial_isr(int isr, void *dev)
+ 	struct tty_port *tport = &uport->state->port;
+ 	struct qcom_geni_serial_port *port = to_dev_port(uport);
+ 
+-	if (uport->suspended)
+-		return IRQ_NONE;
+-
++	/*
++	 * serial core sets suspended before stopping RX and calling shutdown.
++	 * Acknowledge interrupts in that window; shutdown synchronizes this
++	 * IRQ before releasing the runtime PM reference.
++	 */
+ 	uart_port_lock(uport);
+ 
+ 	s_irq_status = readl(uport->membase + SE_GENI_S_IRQ_STATUS);
+@@ -1326,14 +1329,23 @@ static void qcom_geni_serial_shutdown(struct uart_port *uport)
+ 	/* Atomic console output queues tx_kick without taking the port lock. */
+ 	WRITE_ONCE(port->tx_kick_enabled, false);
+ 	irq_work_sync(&port->tx_kick);
+-	disable_irq(uport->irq);
+-
+ 	uart_port_lock_irq(uport);
+ 	qcom_geni_serial_stop_tx(uport);
+ 	qcom_geni_serial_stop_rx(uport);
+-
+ 	qcom_geni_serial_cancel_tx_cmd(uport);
++
++	/* Drain cancellation status before masking the dedicated IRQ. */
++	writel(readl(uport->membase + SE_GENI_M_IRQ_STATUS),
++	       uport->membase + SE_GENI_M_IRQ_CLEAR);
++	writel(readl(uport->membase + SE_GENI_S_IRQ_STATUS),
++	       uport->membase + SE_GENI_S_IRQ_CLEAR);
++	writel(readl(uport->membase + SE_DMA_TX_IRQ_STAT),
++	       uport->membase + SE_DMA_TX_IRQ_CLR);
++	writel(readl(uport->membase + SE_DMA_RX_IRQ_STAT),
++	       uport->membase + SE_DMA_RX_IRQ_CLR);
++	disable_irq_nosync(uport->irq);
+ 	uart_port_unlock_irq(uport);
++	synchronize_irq(uport->irq);
+ 
+ 	pm_runtime_put_sync(uport->dev);
+ }
+@@ -2085,6 +2097,14 @@ static int __maybe_unused qcom_geni_serial_runtime_resume(struct device *dev)
+ 	return 0;
+ }
+ 
++static void qcom_geni_serial_restore_suspend_irq(struct qcom_geni_serial_port *port)
++{
++	if (port->suspend_irq_masked) {
++		port->suspend_irq_masked = false;
++		enable_irq(port->uport.irq);
++	}
++}
++
+ static int qcom_geni_serial_suspend(struct device *dev)
+ {
+ 	struct qcom_geni_serial_port *port = dev_get_drvdata(dev);
+@@ -2101,18 +2121,34 @@ static int qcom_geni_serial_suspend(struct device *dev)
+ 		geni_icc_set_bw(&port->se);
+ 	}
+ 
+-	ret = uart_suspend_port(private_data->drv, uport);
+-	if (ret)
+-		return ret;
++	/* Keep a no_console_suspend console live, including its IRQ. */
++	if (!console_suspend_enabled && uart_console(uport))
++		return uart_suspend_port(private_data->drv, uport);
+ 
+ 	/*
+-	 * When no_console_suspend is set the console must remain active
+-	 * across system sleep, so skip the force suspend path.
++	 * Cover the whole transition, including the TTY wakeup path which
++	 * skips shutdown() before force-suspend removes power. This owns a
++	 * separate disable depth from startup()/shutdown(). Keep it masked
++	 * if force-resume fails; a later transition must not nest it again.
+ 	 */
+-	if (!console_suspend_enabled && uart_console(uport))
++	if (!port->suspend_irq_masked) {
++		disable_irq(uport->irq);
++		port->suspend_irq_masked = true;
++	}
++
++	ret = uart_suspend_port(private_data->drv, uport);
++	if (ret)
++		goto restore_irq;
++
++	ret = pm_runtime_force_suspend(dev);
++	if (!ret)
+ 		return 0;
+ 
+-	return pm_runtime_force_suspend(dev);
++	/* The PM core does not resume a device whose suspend callback failed. */
++	uart_resume_port(private_data->drv, uport);
++restore_irq:
++	qcom_geni_serial_restore_suspend_irq(port);
++	return ret;
+ }
+ 
+ static int qcom_geni_serial_resume(struct device *dev)
+@@ -2135,6 +2171,7 @@ static int qcom_geni_serial_resume(struct device *dev)
+ 	}
+ 
+ 	ret = uart_resume_port(private_data->drv, uport);
++	qcom_geni_serial_restore_suspend_irq(port);
+ 	if (uart_console(uport)) {
+ 		geni_icc_set_tag(&port->se, QCOM_ICC_TAG_ALWAYS);
+ 		geni_icc_set_bw(&port->se);

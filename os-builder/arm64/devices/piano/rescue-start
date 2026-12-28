@@ -1,0 +1,24 @@
+#!/bin/sh
+# Before the drivers load. Tablets sold outside China have board data of their own for the Wi-Fi card.
+for a in $(cat /proc/cmdline); do
+    case $a in hwid.hwid_value=*) v=${a#*=} ;; esac
+done
+case ${v:-} in
+'' | *[!0-9]*) ;;
+*) [ $((v >> 20)) -eq 1 ] && cp -r /usr/lib/firmware/piano-region-gl/. /usr/lib/firmware/ ;;
+esac
+
+touch() {
+    until [ -e /sys/bus/spi/devices/spi1.0/panel_vendor ] && ls /dev/nvt-thp-* && favor-device thp /sys/bus/spi/devices/spi1.0/panel_vendor /run/thp.json; do sleep 1; done
+    while :; do
+        /usr/libexec/piano/piano-thp-live /run/thp.json /dev/nvt-thp-*
+        sleep 1
+    done
+}
+# The card has no address of its own: the one of the factory.
+address() {
+    until [ -e /sys/class/net/wlan0 ]; do sleep 1; done
+    favor-device wlan-address wlan0
+}
+touch > /run/touch.log 2>&1 &
+address > /run/address.log 2>&1 &

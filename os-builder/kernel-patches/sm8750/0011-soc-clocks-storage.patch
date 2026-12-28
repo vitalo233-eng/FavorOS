@@ -1,0 +1,2273 @@
+soc: clocks, processors, memory and storage of SM8750
+
+Source: https://github.com/yzddmr6/xiaomipad-8pro-mainline (kernel branch), moved to 7.3.8.
+Authors there: Anthony Pighin (Nokia), Ch1rpy, GEEKiDoS, Jesse Casco, Junhao Xie, Konrad Dybcio, Lina Iyer, Miquel Raynal, Noahcdls, Oleg Keri, Vladyslav Tymoshchuk, bluseliu50, slwyts, yzddmr6.
+Licence: GPL-2.0, as the files say.
+
+---
+diff --git a/Documentation/devicetree/bindings/arm/qcom.yaml b/Documentation/devicetree/bindings/arm/qcom.yaml
+index ff8a35df7862dbf2c48163d5915ea845fc179634..82c688ca3509ed4a2e76365888c74a80b482fdfd 100644
+--- a/Documentation/devicetree/bindings/arm/qcom.yaml
++++ b/Documentation/devicetree/bindings/arm/qcom.yaml
+@@ -1168,8 +1168,10 @@ properties:
+ 
+       - items:
+           - enum:
++              - oneplus,erhai
+               - qcom,sm8750-mtp
+               - qcom,sm8750-qrd
++              - xiaomi,piano
+           - const: qcom,sm8750
+ 
+       - items:
+diff --git a/Documentation/devicetree/bindings/mfd/qcom,tcsr.yaml b/Documentation/devicetree/bindings/mfd/qcom,tcsr.yaml
+index c3889f974ed3a49d12af9e2623fd065566c47881..ac259671cca102e9ea4d53365f10ec43e763cf2e 100644
+--- a/Documentation/devicetree/bindings/mfd/qcom,tcsr.yaml
++++ b/Documentation/devicetree/bindings/mfd/qcom,tcsr.yaml
+@@ -43,6 +43,7 @@ properties:
+           - qcom,sm8250-tcsr
+           - qcom,sm8350-tcsr
+           - qcom,sm8450-tcsr
++          - qcom,sm8750-tcsr-syscon
+           - qcom,tcsr-apq8064
+           - qcom,tcsr-apq8084
+           - qcom,tcsr-ipq5018
+diff --git a/Documentation/devicetree/bindings/regulator/qcom,qca6390-pmu.yaml b/Documentation/devicetree/bindings/regulator/qcom,qca6390-pmu.yaml
+index 105174df7df27b75a150082ea3614f152341c181..83106b7a4f69926f41a7f333774b55a2cb07707f 100644
+--- a/Documentation/devicetree/bindings/regulator/qcom,qca6390-pmu.yaml
++++ b/Documentation/devicetree/bindings/regulator/qcom,qca6390-pmu.yaml
+@@ -27,6 +27,7 @@ properties:
+           - qcom,wcn6750-pmu
+           - qcom,wcn6855-pmu
+           - qcom,wcn7850-pmu
++          - qcom,wcn7860-pmu
+ 
+   vdd-supply:
+     description: VDD supply regulator handle
+@@ -182,6 +183,19 @@ allOf:
+         - vdddig-supply
+         - vddrfa1p2-supply
+         - vddrfa1p8-supply
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: qcom,wcn7860-pmu
++    then:
++      required:
++        - vddio-supply
++        - vddio1p2-supply
++        - vddaon-supply
++        - vdddig-supply
++        - vddrfa1p2-supply
++        - vddrfa1p8-supply
+ 
+ additionalProperties: false
+ 
+diff --git a/Documentation/devicetree/bindings/remoteproc/qcom,sm8750-soccp-pas.yaml b/Documentation/devicetree/bindings/remoteproc/qcom,sm8750-soccp-pas.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..10f5689181334cf94bb613dd5758178fafe2918e
+--- /dev/null
++++ b/Documentation/devicetree/bindings/remoteproc/qcom,sm8750-soccp-pas.yaml
+@@ -0,0 +1,80 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/remoteproc/qcom,sm8750-soccp-pas.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Qualcomm SM8750 SoC Control Processor Peripheral Authentication Service
++
++maintainers:
++  - Erwin <yzddmr7@gmail.com>
++
++description:
++  The SoCCP is authenticated through PAS. Its TCSR D-state register indicates
++  when the loaded firmware can release the interconnect vote held during boot.
++
++allOf:
++  - $ref: /schemas/remoteproc/qcom,pas-common.yaml#
++
++properties:
++  compatible:
++    const: qcom,sm8750-soccp-pas
++
++  clocks:
++    maxItems: 1
++
++  clock-names:
++    const: xo
++
++  power-domains:
++    maxItems: 2
++
++  power-domain-names:
++    items:
++      - const: cx
++      - const: mx
++
++  interrupts:
++    maxItems: 5
++
++  interrupt-names:
++    items:
++      - const: wdog
++      - const: fatal
++      - const: ready
++      - const: handover
++      - const: stop-ack
++
++  firmware-name:
++    maxItems: 1
++
++  memory-region:
++    maxItems: 1
++
++  interconnects:
++    maxItems: 1
++
++  qcom,smem-states:
++    maxItems: 1
++
++  qcom,smem-state-names:
++    description: Name of the stop request state sent to SoCCP.
++    maxItems: 1
++
++  qcom,soccp-dstate:
++    $ref: /schemas/types.yaml#/definitions/phandle-array
++    description: TCSR syscon and byte offset of the SoCCP D-state register.
++    items:
++      - items:
++          - description: TCSR syscon
++          - description: Register offset
++
++required:
++  - compatible
++  - power-domains
++  - power-domain-names
++  - memory-region
++  - interconnects
++  - qcom,soccp-dstate
++
++unevaluatedProperties: false
+diff --git a/Documentation/devicetree/bindings/soc/qcom/qcom,smp2p-sleepstate.yaml b/Documentation/devicetree/bindings/soc/qcom/qcom,smp2p-sleepstate.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0553a5b9c1dad20760b6fe2150fd71eccb4d47b
+--- /dev/null
++++ b/Documentation/devicetree/bindings/soc/qcom/qcom,smp2p-sleepstate.yaml
+@@ -0,0 +1,52 @@
++# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/soc/qcom/qcom,smp2p-sleepstate.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Qualcomm SMP2P sleep-state notifier
++
++maintainers:
++  - Erwin <yzddmr7@gmail.com>
++
++description:
++  Some Qualcomm SoCs publish an SMP2P entry that the remote processors use
++  to follow the sleep state of the application processor. The firmware
++  writes the application processor awake indication into that entry.
++
++  This driver owns the sleepstate SMP2P entry. It clears the awake
++  indication when the system suspends and sets it again after the resume,
++  and it keeps the inbound sleepstate interrupt as a wakeup source so that
++  a remote initiated wake still reaches the power management core.
++
++  The entry is an additional entry of an existing SMP2P edge, so the node
++  refers to the outbound entry that carries the state and to the inbound
++  entry that carries the interrupt.
++
++properties:
++  compatible:
++    const: qcom,smp2p-sleepstate
++
++  qcom,smem-states:
++    description: Outbound SMP2P state used to publish the AP awake bit.
++    $ref: /schemas/types.yaml#/definitions/phandle-array
++    items:
++      - items:
++          - description: Outbound SMP2P entry carrying the sleep state
++          - description: State index within that entry
++
++  interrupts:
++    maxItems: 1
++
++  interrupt-names:
++    items:
++      - const: smp2p-sleepstate-in
++
++required:
++  - compatible
++  - qcom,smem-states
++  - interrupt-parent
++  - interrupts
++  - interrupt-names
++
++additionalProperties: false
+diff --git a/Documentation/devicetree/bindings/soc/qcom/qcom,smp2p.yaml b/Documentation/devicetree/bindings/soc/qcom/qcom,smp2p.yaml
+index f912768228586bcad7d3abbe9cf38129fceebbe6..82b439bbb1f678ac64362c903df2627b34667706 100644
+--- a/Documentation/devicetree/bindings/soc/qcom/qcom,smp2p.yaml
++++ b/Documentation/devicetree/bindings/soc/qcom/qcom,smp2p.yaml
+@@ -60,7 +60,7 @@ properties:
+       Two identifiers of the inbound and outbound smem items used for this edge.
+ 
+ patternProperties:
+-  "^master-kernel|slave-kernel|ipa-ap-to-modem|ipa-modem-to-ap|wlan-ap-to-wpss|wlan-wpss-to-ap$":
++  "^master-kernel|slave-kernel|ipa-ap-to-modem|ipa-modem-to-ap|wlan-ap-to-wpss|wlan-wpss-to-ap|sleepstate-out|sleepstate-see$":
+     type: object
+     description:
+       Each SMP2P pair contain a set of inbound and outbound entries, these are
+diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+index 9bee5cec0b8a4c7022e2168cc5a9c43212b2dc38..e49337ae7f15f27673bad577c6b962545e4c9904 100644
+--- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
++++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+@@ -325,6 +325,8 @@ patternProperties:
+     description: Chefree Technology Corp.
+   "^chipidea,.*":
+     description: Chipidea, Inc
++  "^chipnext,.*":
++    description: Chipnext Technology Inc.
+   "^chipone,.*":
+     description: ChipOne
+   "^chipspark,.*":
+@@ -1174,6 +1176,8 @@ patternProperties:
+     description: Macronix International Co., Ltd.
+   "^myir,.*":
+     description: MYIR Tech Limited
++  "^nanosic,.*":
++    description: Nanosic Technology Co., Ltd.
+   "^national,.*":
+     description: National Semiconductor
+   "^neardi,.*":
+@@ -1283,6 +1287,8 @@ patternProperties:
+     description: OpenRISC.io
+   "^openwrt,.*":
+     description: OpenWrt
++  "^oplus,.*":
++    description: OPlus
+   "^option,.*":
+     description: Option NV
+   "^optologic,.*":
+@@ -1587,6 +1593,8 @@ patternProperties:
+     description: SKOV A/S
+   "^skyworks,.*":
+     description: Skyworks Solutions, Inc.
++  "^smartsens,.*":
++    description: SmartSens Technology Co., Ltd.
+   "^smartfiber,.*":
+     description: ShenZhen Smartfiber Technology Co, Ltd.
+   "^smartlabs,.*":
+@@ -1617,6 +1625,8 @@ patternProperties:
+     description: Sophos Ltd.
+   "^sourceparts,.*":
+     description: Source Parts Inc.
++  "^southchip,.*":
++    description: Southchip Semiconductor Technology (Shanghai) Co., Ltd.
+   "^spacemit,.*":
+     description: SpacemiT (Hangzhou) Technology Co. Ltd
+   "^spansion,.*":
+diff --git a/drivers/base/core.c b/drivers/base/core.c
+index 5378a2579a2c30e3994f2aae2c78aec9fee63d33..bbd1ca10f5ed127a05113141ae071d6bf3efffbf 100644
+--- a/drivers/base/core.c
++++ b/drivers/base/core.c
+@@ -4675,7 +4675,7 @@ int device_move(struct device *dev, struct device *new_parent,
+ {
+ 	int error;
+ 	struct device *old_parent;
+-	struct kobject *new_parent_kobj;
++	struct kobject *new_parent_kobj, *old_parent_kobj;
+ 
+ 	dev = get_device(dev);
+ 	if (!dev)
+@@ -4692,6 +4692,7 @@ int device_move(struct device *dev, struct device *new_parent,
+ 
+ 	pr_debug("device: '%s': %s: moving to '%s'\n", dev_name(dev),
+ 		 __func__, new_parent ? dev_name(new_parent) : "<NULL>");
++	old_parent_kobj = get_glue_dir(dev);
+ 	error = kobject_move(&dev->kobj, new_parent_kobj);
+ 	if (error) {
+ 		cleanup_glue_dir(dev, new_parent_kobj);
+@@ -4745,6 +4746,7 @@ int device_move(struct device *dev, struct device *new_parent,
+ 		break;
+ 	}
+ 
++	cleanup_glue_dir(dev, old_parent_kobj);
+ 	put_device(old_parent);
+ out:
+ 	device_pm_unlock();
+diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
+index d045e8d3222b7bb2231f8c19c23a4c35bb518308..6ab1b2233ef149872fc2c7379c94b604f9873816 100644
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -91,6 +91,7 @@ struct clk_parent_map {
+  *                     `clk framework flags`.
+  * @orphan:            True if this clk is currently orphaned.
+  * @rpm_enabled:       True if runtime power management is enabled for this clk.
++ * @rpm_skipped:       True if its provider did not resume in clk_pm_runtime_get_available().
+  * @enable_count:      Reference count of enables.
+  * @prepare_count:     Reference count of prepares.
+  * @protect_count:     Protection reference count against disable.
+@@ -134,6 +135,7 @@ struct clk_core {
+ 	unsigned long		flags;
+ 	bool			orphan;
+ 	bool			rpm_enabled;
++	bool			rpm_skipped;
+ 	unsigned int		enable_count;
+ 	unsigned int		prepare_count;
+ 	unsigned int		protect_count;
+@@ -187,7 +189,9 @@ static void clk_pm_runtime_put(struct clk_core *core)
+ }
+ 
+ /**
+- * clk_pm_runtime_get_all() - Runtime "get" all clk provider devices
++ * __clk_pm_runtime_get_all() - Runtime "get" all clk provider devices
++ * @self: a clk whose provider must resume while the others may fail, or NULL
++ * @all: every provider must resume
+  *
+  * Call clk_pm_runtime_get() on all runtime PM enabled clks in the clk tree so
+  * that disabling unused clks avoids a deadlock where a device is runtime PM
+@@ -201,7 +205,7 @@ static void clk_pm_runtime_put(struct clk_core *core)
+  *
+  * Return: 0 on success, negative errno otherwise.
+  */
+-static int clk_pm_runtime_get_all(void)
++static int __clk_pm_runtime_get_all(struct clk_core *self, bool all)
+ {
+ 	int ret;
+ 	struct clk_core *core, *failed;
+@@ -219,6 +223,12 @@ static int clk_pm_runtime_get_all(void)
+ 	 */
+ 	hlist_for_each_entry(core, &clk_rpm_list, rpm_node) {
+ 		ret = clk_pm_runtime_get(core);
++		core->rpm_skipped = ret && !all && core != self;
++		if (core->rpm_skipped) {
++			pr_debug("clk: provider '%s' of clk '%s' does not resume: %d\n",
++				 dev_name(core->dev), core->name, ret);
++			continue;
++		}
+ 		if (ret) {
+ 			failed = core;
+ 			pr_err("clk: Failed to runtime PM get '%s' for clk '%s'\n",
+@@ -234,13 +244,29 @@ static int clk_pm_runtime_get_all(void)
+ 		if (core == failed)
+ 			break;
+ 
+-		clk_pm_runtime_put(core);
++		if (!core->rpm_skipped)
++			clk_pm_runtime_put(core);
+ 	}
+ 	mutex_unlock(&clk_rpm_list_lock);
+ 
+ 	return ret;
+ }
+ 
++static int clk_pm_runtime_get_all(void)
++{
++	return __clk_pm_runtime_get_all(NULL, true);
++}
++
++/*
++ * Pin the providers that resume, whatever the state of unrelated ones: a
++ * provider behind a processor that has not started must not keep others from
++ * being registered.
++ */
++static int clk_pm_runtime_get_available(struct clk_core *self)
++{
++	return __clk_pm_runtime_get_all(self, false);
++}
++
+ /**
+  * clk_pm_runtime_put_all() - Runtime "put" all clk provider devices
+  *
+@@ -252,7 +278,8 @@ static void clk_pm_runtime_put_all(void)
+ 	struct clk_core *core;
+ 
+ 	hlist_for_each_entry(core, &clk_rpm_list, rpm_node)
+-		clk_pm_runtime_put(core);
++		if (!core->rpm_skipped)
++			clk_pm_runtime_put(core);
+ 	mutex_unlock(&clk_rpm_list_lock);
+ }
+ 
+@@ -3937,6 +3964,39 @@ static inline void clk_debug_unregister(struct clk_core *core)
+ }
+ #endif
+ 
++static int clk_core_reparent_orphan(struct clk_core *orphan,
++				  struct clk_core *parent)
++{
++	unsigned long flags;
++	int ret = 0;
++
++	lockdep_assert_held(&prepare_lock);
++
++	if (orphan->prepare_count) {
++		ret = clk_core_prepare(parent);
++		if (ret)
++			return ret;
++	}
++
++	/*
++	 * Only the software topology changes here; there is no set_parent()
++	 * operation needing CLK_OPS_PARENT_ENABLE. Transfer the active reference
++	 * while holding enable_lock so a concurrent enable/disable observes
++	 * either the old orphan or a parent with balanced references.
++	 */
++	flags = clk_enable_lock();
++	if (orphan->enable_count)
++		ret = clk_core_enable(parent);
++	if (!ret)
++		clk_reparent(orphan, parent);
++	clk_enable_unlock(flags);
++
++	if (ret)
++		clk_core_unprepare(parent);
++
++	return ret;
++}
++
+ static void clk_core_reparent_orphans_nolock(void)
+ {
+ 	struct clk_core *orphan;
+@@ -3950,15 +4010,13 @@ static void clk_core_reparent_orphans_nolock(void)
+ 		struct clk_core *parent = __clk_init_parent(orphan);
+ 
+ 		/*
+-		 * We need to use __clk_set_parent_before() and _after() to
+-		 * properly migrate any prepare/enable count of the orphan
+-		 * clock. This is important for CLK_IS_CRITICAL clocks, which
+-		 * are enabled during init but might not have a parent yet.
++		 * Migrate references before changing the topology. A parent may
++		 * not be ready to prepare yet; leave the orphan and its consumers'
++		 * references intact in that case.
+ 		 */
+ 		if (parent) {
+-			/* update the clk tree topology */
+-			__clk_set_parent_before(orphan, parent);
+-			__clk_set_parent_after(orphan, parent, NULL);
++			if (clk_core_reparent_orphan(orphan, parent))
++				continue;
+ 			__clk_recalc_accuracies(orphan);
+ 			__clk_recalc_rates(orphan, true, 0);
+ 
+@@ -3992,6 +4050,11 @@ static int __clk_core_init(struct clk_core *core)
+ 	unsigned long rate;
+ 	int phase;
+ 
++	/* Pin the registered providers before walking the global orphan list. */
++	ret = clk_pm_runtime_get_available(core);
++	if (ret)
++		return ret;
++
+ 	clk_prepare_lock();
+ 
+ 	/*
+@@ -4002,10 +4065,6 @@ static int __clk_core_init(struct clk_core *core)
+ 	 */
+ 	core->hw->core = core;
+ 
+-	ret = clk_pm_runtime_get(core);
+-	if (ret)
+-		goto unlock;
+-
+ 	/* check to see if a clock with this name is already registered */
+ 	if (clk_core_lookup(core->name)) {
+ 		pr_debug("%s: clk %s already initialized\n",
+@@ -4169,8 +4228,6 @@ static int __clk_core_init(struct clk_core *core)
+ 
+ 	clk_core_reparent_orphans_nolock();
+ out:
+-	clk_pm_runtime_put(core);
+-unlock:
+ 	if (ret) {
+ 		hash_del(&core->hashtable_node);
+ 		hlist_del_init(&core->child_node);
+@@ -4178,6 +4235,7 @@ static int __clk_core_init(struct clk_core *core)
+ 	}
+ 
+ 	clk_prepare_unlock();
++	clk_pm_runtime_put_all();
+ 
+ 	if (!ret)
+ 		clk_debug_register(core);
+@@ -5126,8 +5184,16 @@ int of_clk_add_provider(struct device_node *np,
+ 	mutex_unlock(&of_clk_mutex);
+ 	pr_debug("Added clock from %pOF\n", np);
+ 
++	ret = clk_pm_runtime_get_available(NULL);
++	if (ret) {
++		of_clk_del_provider(np);
++		return ret;
++	}
++
+ 	clk_core_reparent_orphans();
+ 
++	clk_pm_runtime_put_all();
++
+ 	ret = of_clk_set_defaults(np, true);
+ 	if (ret < 0)
+ 		of_clk_del_provider(np);
+@@ -5168,8 +5234,16 @@ int of_clk_add_hw_provider(struct device_node *np,
+ 	mutex_unlock(&of_clk_mutex);
+ 	pr_debug("Added clk_hw provider from %pOF\n", np);
+ 
++	ret = clk_pm_runtime_get_available(NULL);
++	if (ret) {
++		of_clk_del_provider(np);
++		return ret;
++	}
++
+ 	clk_core_reparent_orphans();
+ 
++	clk_pm_runtime_put_all();
++
+ 	ret = of_clk_set_defaults(np, true);
+ 	if (ret < 0)
+ 		of_clk_del_provider(np);
+diff --git a/drivers/clk/qcom/dispcc-sm8750.c b/drivers/clk/qcom/dispcc-sm8750.c
+index 18e86b80e581b94e3e206fbcb6320ed187f73e0b..ae994ec39145fb3f2ffc814f1928300b18462c13 100644
+--- a/drivers/clk/qcom/dispcc-sm8750.c
++++ b/drivers/clk/qcom/dispcc-sm8750.c
+@@ -697,7 +697,7 @@ static struct clk_rcg2 disp_cc_mdss_mdp_clk_src = {
+ 		 * It is not clear whether such approach should be taken instead
+ 		 * of manual control.
+ 		 */
+-		.ops = &clk_rcg2_shared_ops,
++		.ops = &clk_rcg2_shared_no_init_park_ops,
+ 	},
+ };
+ 
+diff --git a/drivers/clk/qcom/gcc-sm8750.c b/drivers/clk/qcom/gcc-sm8750.c
+index 6cfe90122268a8dea1f9b4db49f2ef03a0af37fc..bcd9a9fdd495208f3512b398e5509003ad837776 100644
+--- a/drivers/clk/qcom/gcc-sm8750.c
++++ b/drivers/clk/qcom/gcc-sm8750.c
+@@ -2889,6 +2889,7 @@ static struct gdsc gcc_pcie_0_gdsc = {
+ 	.collapse_mask = BIT(0),
+ 	.pd = {
+ 		.name = "gcc_pcie_0_gdsc",
++		.flags = GENPD_FLAG_ACTIVE_WAKEUP,
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | VOTABLE,
+@@ -2903,6 +2904,7 @@ static struct gdsc gcc_pcie_0_phy_gdsc = {
+ 	.collapse_mask = BIT(2),
+ 	.pd = {
+ 		.name = "gcc_pcie_0_phy_gdsc",
++		.flags = GENPD_FLAG_ACTIVE_WAKEUP,
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | VOTABLE,
+@@ -2940,7 +2942,7 @@ static struct gdsc gcc_usb30_prim_gdsc = {
+ 	.pd = {
+ 		.name = "gcc_usb30_prim_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_OFF_ON,
++	.pwrsts = PWRSTS_RET_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE,
+ };
+ 
+@@ -2952,7 +2954,7 @@ static struct gdsc gcc_usb3_phy_gdsc = {
+ 	.pd = {
+ 		.name = "gcc_usb3_phy_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_OFF_ON,
++	.pwrsts = PWRSTS_RET_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE,
+ };
+ 
+diff --git a/drivers/dma-buf/Kconfig b/drivers/dma-buf/Kconfig
+index 7efc0f0d07126cc58769e91945e0a0456c513bdd..af7fefa5fa0cbcf867157b56f90b960acefe33b4 100644
+--- a/drivers/dma-buf/Kconfig
++++ b/drivers/dma-buf/Kconfig
+@@ -40,6 +40,16 @@ config UDMABUF
+ 	  A driver to let userspace turn memfd regions into dma-bufs.
+ 	  Qemu can use this to create host dmabufs for guest framebuffers.
+ 
++config UDMABUF_LIST_LIMIT
++	int "Default maximum number of regions in a udmabuf"
++	depends on UDMABUF
++	range 1 2147483647
++	default 1024
++	help
++	  Maximum number of memfd regions accepted by UDMABUF_CREATE_LIST.
++	  Virtual GPU backends may need a larger limit for large resources.
++	  The udmabuf.list_limit parameter can override this default.
++
+ config DMABUF_DEBUG
+ 	bool "DMA-BUF debug checks"
+ 	depends on DMA_SHARED_BUFFER
+diff --git a/drivers/dma-buf/udmabuf.c b/drivers/dma-buf/udmabuf.c
+index df6dd0046242355a9b8f8ef466f3a7e7a4717a21..6d5311914d633a8b856c8fc87a6634c3ca6e620c 100644
+--- a/drivers/dma-buf/udmabuf.c
++++ b/drivers/dma-buf/udmabuf.c
+@@ -16,9 +16,10 @@
+ #include <linux/vmalloc.h>
+ #include <linux/iosys-map.h>
+ 
+-static int list_limit = 1024;
++static int list_limit = CONFIG_UDMABUF_LIST_LIMIT;
+ module_param(list_limit, int, 0644);
+-MODULE_PARM_DESC(list_limit, "udmabuf_create_list->count limit. Default is 1024.");
++MODULE_PARM_DESC(list_limit, "udmabuf_create_list->count limit. Default is "
++		__stringify(CONFIG_UDMABUF_LIST_LIMIT) ".");
+ 
+ static int size_limit_mb = INT_MAX;
+ module_param(size_limit_mb, int, 0644);
+@@ -256,6 +257,7 @@ static int end_cpu_udmabuf(struct dma_buf *buf,
+ }
+ 
+ static const struct dma_buf_ops udmabuf_ops = {
++	.cacheable_sysram  = true,
+ 	.map_dma_buf	   = map_udmabuf,
+ 	.unmap_dma_buf	   = unmap_udmabuf,
+ 	.release	   = release_udmabuf,
+diff --git a/drivers/i2c/busses/i2c-qcom-cci.c b/drivers/i2c/busses/i2c-qcom-cci.c
+index bd70c6bae5dc685435bf2ad031cf7a11ec60ab4f..d55806c89c06a4a65b0f8c3eba3b4928f65b6b36 100644
+--- a/drivers/i2c/busses/i2c-qcom-cci.c
++++ b/drivers/i2c/busses/i2c-qcom-cci.c
+@@ -520,6 +520,13 @@ static int cci_probe(struct platform_device *pdev)
+ 	if (!cci->data)
+ 		return -ENOENT;
+ 
++	/*
++	 * cci_reset() always waits on master 0, and the interrupt handler may
++	 * complete either master, whether or not the board uses it.
++	 */
++	for (i = 0; i < NUM_MASTERS; i++)
++		init_completion(&cci->master[i].irq_complete);
++
+ 	for_each_available_child_of_node_scoped(dev->of_node, child) {
+ 		struct cci_master *master;
+ 		u32 idx;
+@@ -558,8 +565,6 @@ static int cci_probe(struct platform_device *pdev)
+ 			else if (val == I2C_MAX_FAST_MODE_PLUS_FREQ)
+ 				master->mode = I2C_MODE_FAST_PLUS;
+ 		}
+-
+-		init_completion(&master->irq_complete);
+ 	}
+ 
+ 	/* Memory */
+diff --git a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+index 0ee9a9cfdf8ecf9e9f92500114bd32ab30f323f5..5f44c5d59adb8b463bd10365fcd09751147cd0bf 100644
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+@@ -427,6 +427,7 @@ static const struct of_device_id qcom_smmu_client_of_match[] __maybe_unused = {
+ 	{ .compatible = "qcom,sm8150-mdss" },
+ 	{ .compatible = "qcom,sm8250-mdss" },
+ 	{ .compatible = "qcom,sm8450-mdss" },
++	{ .compatible = "qcom,sm8750-mdss" },
+ 	{ .compatible = "qcom,x1e80100-mdss" },
+ 	{ }
+ };
+@@ -452,6 +453,7 @@ static int qcom_smmu_init_context(struct arm_smmu_domain *smmu_domain,
+ static int qcom_smmu_cfg_probe(struct arm_smmu_device *smmu)
+ {
+ 	struct qcom_smmu *qsmmu = to_qcom_smmu(smmu);
++	bool keep_boot = of_device_is_compatible(smmu->dev->of_node, "qcom,sm8750-smmu-500");
+ 	unsigned int last_s2cr;
+ 	u32 reg;
+ 	u32 smr;
+@@ -525,6 +527,27 @@ static int qcom_smmu_cfg_probe(struct arm_smmu_device *smmu)
+ 			smmu->smrs[i].mask = FIELD_GET(ARM_SMMU_SMR_MASK, smr);
+ 			smmu->smrs[i].valid = true;
+ 
++			/*
++			 * When the hypervisor emulates bypass, moving a live
++			 * stream from its bootloader context bank to the
++			 * emulated bypass bank resets the SoC (seen on
++			 * SM8750). Keep such routes and their banks as they
++			 * are until a translating domain is attached.
++			 */
++			reg = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_S2CR(i));
++			if (qsmmu->bypass_quirk && keep_boot &&
++			    FIELD_GET(ARM_SMMU_S2CR_TYPE, reg) == S2CR_TYPE_TRANS) {
++				u8 cbndx = FIELD_GET(ARM_SMMU_S2CR_CBNDX, reg);
++
++				smmu->s2crs[i].type = S2CR_TYPE_TRANS;
++				smmu->s2crs[i].privcfg = FIELD_GET(ARM_SMMU_S2CR_PRIVCFG, reg);
++				smmu->s2crs[i].cbndx = cbndx;
++				smmu->s2crs[i].boot = true;
++				set_bit(cbndx, smmu->boot_cbs);
++				set_bit(cbndx, smmu->context_map);
++				continue;
++			}
++
+ 			smmu->s2crs[i].type = S2CR_TYPE_BYPASS;
+ 			smmu->s2crs[i].privcfg = S2CR_PRIVCFG_DEFAULT;
+ 			smmu->s2crs[i].cbndx = 0xff;
+diff --git a/drivers/iommu/arm/arm-smmu/arm-smmu.c b/drivers/iommu/arm/arm-smmu/arm-smmu.c
+index 889a0966d36cdba2c2c6478cf71a1e0894ca42a3..0bb3a86361b6510fee5c24885521d2028fb5f4d2 100644
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu.c
+@@ -1069,7 +1069,7 @@ static int arm_smmu_find_sme(struct arm_smmu_device *smmu, u16 id, u16 mask)
+ 
+ static bool arm_smmu_free_sme(struct arm_smmu_device *smmu, int idx)
+ {
+-	if (--smmu->s2crs[idx].count)
++	if (--smmu->s2crs[idx].count || smmu->s2crs[idx].boot)
+ 		return false;
+ 
+ 	smmu->s2crs[idx] = s2cr_init_val;
+@@ -1114,7 +1114,8 @@ static int arm_smmu_master_alloc_smes(struct device *dev)
+ 
+ 	/* It worked! Now, poke the actual hardware */
+ 	for_each_cfg_sme(cfg, fwspec, i, idx)
+-		arm_smmu_write_sme(smmu, idx);
++		if (!smmu->s2crs[idx].boot)
++			arm_smmu_write_sme(smmu, idx);
+ 
+ 	mutex_unlock(&smmu->stream_map_mutex);
+ 	return 0;
+@@ -1155,6 +1156,13 @@ static void arm_smmu_master_install_s2crs(struct arm_smmu_master_cfg *cfg,
+ 		if (type == s2cr[idx].type && cbndx == s2cr[idx].cbndx)
+ 			continue;
+ 
++		/* An inherited route already bypasses translation. */
++		if (s2cr[idx].boot) {
++			if (type == S2CR_TYPE_BYPASS)
++				continue;
++			s2cr[idx].boot = false;
++		}
++
+ 		s2cr[idx].type = type;
+ 		s2cr[idx].privcfg = S2CR_PRIVCFG_DEFAULT;
+ 		s2cr[idx].cbndx = cbndx;
+@@ -1669,10 +1677,13 @@ static void arm_smmu_device_reset(struct arm_smmu_device *smmu)
+ 	 * invalid and all S2CRn as bypass unless overridden.
+ 	 */
+ 	for (i = 0; i < smmu->num_mapping_groups; ++i)
+-		arm_smmu_write_sme(smmu, i);
++		if (!smmu->s2crs[i].boot)
++			arm_smmu_write_sme(smmu, i);
+ 
+ 	/* Make sure all context banks are disabled and clear CB_FSR  */
+ 	for (i = 0; i < smmu->num_context_banks; ++i) {
++		if (test_bit(i, smmu->boot_cbs))
++			continue;
+ 		arm_smmu_write_context_bank(smmu, i);
+ 		arm_smmu_cb_write(smmu, i, ARM_SMMU_CB_FSR, ARM_SMMU_CB_FSR_FAULT);
+ 	}
+diff --git a/drivers/iommu/arm/arm-smmu/arm-smmu.h b/drivers/iommu/arm/arm-smmu/arm-smmu.h
+index 26d2e33cd328b8278888585fc07a31485d9397e2..c9634522b98f998d322bad197bee457ee0d2d71e 100644
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu.h
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu.h
+@@ -277,6 +277,8 @@ struct arm_smmu_s2cr {
+ 	enum arm_smmu_s2cr_type		type;
+ 	enum arm_smmu_s2cr_privcfg	privcfg;
+ 	u8				cbndx;
++	/* Route inherited from the bootloader, left as is while set */
++	bool				boot;
+ };
+ 
+ struct arm_smmu_smr {
+@@ -316,6 +318,8 @@ struct arm_smmu_device {
+ 	u32				num_context_banks;
+ 	u32				num_s2_context_banks;
+ 	DECLARE_BITMAP(context_map, ARM_SMMU_MAX_CBS);
++	/* Context banks used by inherited (boot) routes, never reset */
++	DECLARE_BITMAP(boot_cbs, ARM_SMMU_MAX_CBS);
+ 	struct arm_smmu_cb		*cbs;
+ 	atomic_t			irptndx;
+ 
+diff --git a/drivers/irqchip/qcom-pdc.c b/drivers/irqchip/qcom-pdc.c
+index ce6d80c7f17a3a942eff2e587ab19f5f95521106..bae72b7aba249d14c11e04b14e94077aa591edfa 100644
+--- a/drivers/irqchip/qcom-pdc.c
++++ b/drivers/irqchip/qcom-pdc.c
+@@ -108,6 +108,7 @@ struct pdc_irq_cfg {
+  *
+  * @base:           PDC base register for DRV2 / HLOS
+  * @prev_base:      PDC DRV1 base, applicable only for x1e RTL bug.
++ * @spi_cfg:        Optional PDC-to-GIC SPI interface registers
+  * @version:        PDC version
+  * @num_spis:       Total number of direct SPI interrupts
+  * @region:         PDC interrupt continuous range
+@@ -124,6 +125,7 @@ struct pdc_irq_cfg {
+ struct pdc_desc {
+ 	void __iomem			*base;
+ 	void __iomem			*prev_base;
++	struct spi_cfg_regs		*spi_cfg;
+ 	u32				version;
+ 	u32				num_spis;
+ 
+@@ -185,6 +187,11 @@ struct pdc_pin_region {
+ 
+ #define pin_to_hwirq(r, p)	((r)->parent_base + (p) - (r)->pin_base)
+ 
++struct spi_cfg_regs {
++	void __iomem *base;
++	resource_size_t size;
++};
++
+ static struct pdc_desc *pdc;
+ 
+ static void pdc_base_reg_write(void __iomem *base, int reg, u32 i, u32 val)
+@@ -338,6 +345,41 @@ static void qcom_pdc_secondary_unmask(struct irq_data *d)
+ 	irq_chip_unmask_parent(d);
+ }
+ 
++/* The interface uses one bit per GIC SPI: edge = 0, level = 1. */
++static int spi_configure_type(irq_hw_number_t hwirq, unsigned int type)
++{
++	irq_hw_number_t spi;
++	resource_size_t offset;
++	void __iomem *reg;
++	unsigned long flags;
++	u32 mask, val;
++
++	if (!pdc->spi_cfg)
++		return 0;
++
++	if (hwirq < 32)
++		return -EINVAL;
++
++	spi = hwirq - 32;
++	offset = (spi / 32) * sizeof(u32);
++	/* Routes outside the optional interface retain their firmware type. */
++	if (offset >= pdc->spi_cfg->size || pdc->spi_cfg->size - offset < sizeof(u32))
++		return 0;
++
++	reg = pdc->spi_cfg->base + offset;
++	mask = BIT(spi % 32);
++
++	raw_spin_lock_irqsave(&pdc->lock, flags);
++	val = readl(reg);
++	val &= ~mask;
++	if (type & IRQ_TYPE_LEVEL_MASK)
++		val |= mask;
++	writel(val, reg);
++	raw_spin_unlock_irqrestore(&pdc->lock, flags);
++
++	return 0;
++}
++
+ /*
+  * GIC does not handle falling edge or active low. To allow falling edge and
+  * active low interrupts to be handled at GIC, PDC has an inverter that inverts
+@@ -406,6 +448,10 @@ static int qcom_pdc_gic_set_type(struct irq_data *d, unsigned int type)
+ 	pdc_type |= (old_pdc_type & ~pdc->cfg_fields->irq_type);
+ 	pdc_reg_write(pdc->regs->irq_cfg_reg, d->hwirq, pdc_type);
+ 
++	ret = spi_configure_type(d->parent_data->hwirq, type);
++	if (ret)
++		return ret;
++
+ 	ret = irq_chip_set_type_parent(d, type);
+ 	if (ret)
+ 		return ret;
+@@ -472,6 +518,10 @@ static int qcom_pdc_gic_secondary_set_type(struct irq_data *d, unsigned int type
+ 	type = IRQ_TYPE_LEVEL_HIGH;
+ 	pdc->clear_gpio(d->hwirq);
+ 
++	ret = spi_configure_type(d->parent_data->hwirq, type);
++	if (ret)
++		return ret;
++
+ 	ret = irq_chip_set_type_parent(d, type);
+ 	if (ret)
+ 		return ret;
+@@ -601,6 +651,14 @@ static int qcom_pdc_alloc(struct irq_domain *domain, unsigned int virq,
+ 	parent_fwspec.param[1]    = pin_to_hwirq(region, hwirq);
+ 	parent_fwspec.param[2]    = type;
+ 
++	/* pdc-ranges contains SPI numbers, whereas irq_data contains INTIDs. */
++	if (pdc->spi_cfg && type != IRQ_TYPE_NONE) {
++		ret = spi_configure_type((irq_hw_number_t)parent_fwspec.param[1] + 32,
++					 type);
++		if (ret)
++			return ret;
++	}
++
+ 	return irq_domain_alloc_irqs_parent(domain, virq, nr_irqs, &parent_fwspec);
+ }
+ 
+@@ -652,6 +710,23 @@ static int pdc_setup_pin_mapping(struct device *dev)
+ 	return 0;
+ }
+ 
++static void pdc_log_unsynced_spis(struct device *dev)
++{
++	u64 limit = (pdc->spi_cfg->size / sizeof(u32)) * 32;
++	int n;
++
++	for (n = 0; n < pdc->region_cnt; n++) {
++		const struct pdc_pin_region *r = &pdc->region[n];
++		u64 first = max_t(u64, r->parent_base, limit);
++		u64 end = (u64)r->parent_base + r->cnt;
++
++		if (first < end)
++			dev_info(dev, "PDC%llu-%llu / SPI%llu-%llu outside SPI config window: skipping type synchronization\n",
++				 (u64)r->pin_base + first - r->parent_base,
++				 (u64)r->pin_base + r->cnt - 1, first, end - 1);
++	}
++}
++
+ static int qcom_pdc_probe(struct platform_device *pdev, struct device_node *parent)
+ {
+ 	struct irq_domain *parent_domain, *pdc_domain;
+@@ -744,6 +819,35 @@ static int qcom_pdc_probe(struct platform_device *pdev, struct device_node *pare
+ 		return ret;
+ 	}
+ 
++	/*
++	 * Other chips describe the second region too, but their firmware sets
++	 * the types itself and may not let us write there.
++	 */
++	if (of_device_is_compatible(node, "qcom,sm8750-pdc") &&
++	    of_get_address(node, 1, NULL, NULL)) {
++		ret = of_address_to_resource(node, 1, &res);
++		if (ret)
++			return ret;
++
++		pdc->spi_cfg = devm_kzalloc(&pdev->dev, sizeof(*pdc->spi_cfg), GFP_KERNEL);
++		if (!pdc->spi_cfg) {
++			ret = -ENOMEM;
++			return ret;
++		}
++		pdc->spi_cfg->size = resource_size(&res);
++		if (pdc->spi_cfg->size < sizeof(u32)) {
++			ret = -EINVAL;
++			return ret;
++		}
++		pdc->spi_cfg->base = devm_ioremap_resource(&pdev->dev, &res);
++		if (IS_ERR(pdc->spi_cfg->base)) {
++			ret = PTR_ERR(pdc->spi_cfg->base);
++			return ret;
++		}
++
++		pdc_log_unsynced_spis(dev);
++	}
++
+ 	pdc_domain = irq_domain_create_hierarchy(parent_domain, IRQ_DOMAIN_FLAG_QCOM_PDC_WAKEUP,
+ 						 PDC_MAX_IRQS, of_fwnode_handle(node),
+ 						 &qcom_pdc_ops, NULL);
+diff --git a/drivers/misc/fastrpc.c b/drivers/misc/fastrpc.c
+index adc6f850e753665003ad2e157ce0774f806d7568..25075a8b22b9cfe9ccd824d6859b5220391a2a16 100644
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -1328,7 +1328,9 @@ static inline int fastrpc_wait_for_response(struct fastrpc_invoke_ctx *ctx,
+ 		if (!wait_for_completion_timeout(&ctx->work, 10 * HZ))
+ 			err = -ETIMEDOUT;
+ 	} else {
+-		err = wait_for_completion_interruptible(&ctx->work);
++		/* Retain the in-flight DSP context across system sleep. */
++		err = wait_for_completion_state(&ctx->work,
++					TASK_INTERRUPTIBLE | TASK_FREEZABLE);
+ 	}
+ 
+ 	return err;
+diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
+index 026818bac9ddaa856d9f269d7ef173975ed7bbac..1487af9fb7b8d6d716e20e33fc861856353be881 100644
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -187,6 +187,7 @@
+ 
+ #define PERST_DELAY_US				1000
+ #define FLUSH_TIMEOUT_US			100
++#define LINK_DISABLE_TIMEOUT_US			(100 * USEC_PER_MSEC)
+ 
+ #define QCOM_PCIE_CRC8_POLYNOMIAL		(BIT(2) | BIT(1) | BIT(0))
+ 
+@@ -1817,16 +1818,57 @@ static int qcom_pcie_reset_root_port(struct pci_host_bridge *bridge,
+ 	struct qcom_pcie *pcie = dev_get_drvdata(dev);
+ 	struct dw_pcie *pci = pcie->pci;
+ 	struct dw_pcie_rp *pp = &pci->pp;
++	bool link_disabled = false;
++	u16 offset, lnkctl;
+ 	u32 val;
+ 	int ret;
+ 
++	/*
++	 * The reset takes the link down on purpose when the PCI core resets the
++	 * bus below this Root Port, e.g. to reset or power-cycle the endpoint.
++	 * Mask the global IRQ events so that this is not handled as a surprise
++	 * link down, which would block outbound accesses and request another
++	 * Root Port reset once this one has completed.
++	 */
++	if (pcie->global_irq) {
++		writel(0, pcie->parf + PARF_INT_ALL_MASK);
++		/* Flush the write so the events are masked before the link drops */
++		readl(pcie->parf + PARF_INT_ALL_MASK);
++	}
++
++	/*
++	 * In that case the link is still up. Disable it, so that it goes down
++	 * in an orderly way before the flush below, instead of dropping only
++	 * when qcom_pcie_host_deinit() asserts PERST# and powers the endpoint
++	 * off. On SM8750 the latter leaves the core faulting on the first DBI
++	 * access after qcom_pcie_host_init().
++	 */
++	if (dw_pcie_link_up(pci)) {
++		offset = dw_pcie_find_capability(pci, PCI_CAP_ID_EXP);
++		lnkctl = dw_pcie_readw_dbi(pci, offset + PCI_EXP_LNKCTL);
++		dw_pcie_writew_dbi(pci, offset + PCI_EXP_LNKCTL,
++				   lnkctl | PCI_EXP_LNKCTL_LD);
++		link_disabled = true;
++
++		ret = readl_relaxed_poll_timeout(pcie->parf + PARF_LTSSM, val,
++				FIELD_GET(PARF_LTSSM_STATE_MASK, val) >=
++				DW_PCIE_LTSSM_DISABLED_IDLE &&
++				FIELD_GET(PARF_LTSSM_STATE_MASK, val) <=
++				DW_PCIE_LTSSM_DISABLED, 10,
++				LINK_DISABLE_TIMEOUT_US);
++		if (ret) {
++			dev_err(dev, "Link disable failed: %d\n", ret);
++			goto err_restore;
++		}
++	}
++
+ 	/* Wait for the pending transactions to be completed */
+ 	ret = readl_relaxed_poll_timeout(pcie->parf + PARF_STATUS, val,
+ 					 val & FLUSH_COMPLETED, 10,
+ 					 FLUSH_TIMEOUT_US);
+ 	if (ret) {
+ 		dev_err(dev, "Flush completion failed: %d\n", ret);
+-		return ret;
++		goto err_restore;
+ 	}
+ 
+ 	/* Clear the FLUSH_MODE to allow the core to be reset */
+@@ -1840,7 +1882,7 @@ static int qcom_pcie_reset_root_port(struct pci_host_bridge *bridge,
+ 					 FLUSH_TIMEOUT_US);
+ 	if (ret) {
+ 		dev_err(dev, "Flush mode clear failed: %d\n", ret);
+-		return ret;
++		goto err_restore;
+ 	}
+ 
+ 	qcom_pcie_host_deinit(pp);
+@@ -1857,11 +1899,14 @@ static int qcom_pcie_reset_root_port(struct pci_host_bridge *bridge,
+ 
+ 	/*
+ 	 * Re-enable global IRQ events as the PARF_INT_ALL_MASK register is
+-	 * non-sticky.
++	 * non-sticky. Drop the link down event of this reset first.
+ 	 */
+-	if (pcie->global_irq)
++	if (pcie->global_irq) {
++		writel_relaxed(PARF_INT_ALL_LINK_DOWN,
++			       pcie->parf + PARF_INT_ALL_CLEAR);
+ 		writel_relaxed(PARF_INT_ALL_LINK_DOWN | PARF_INT_MSI_DEV_0_7,
+ 				pcie->parf + PARF_INT_ALL_MASK);
++	}
+ 
+ 	qcom_pcie_start_link(pci);
+ 
+@@ -1875,6 +1920,17 @@ static int qcom_pcie_reset_root_port(struct pci_host_bridge *bridge,
+ 	dev_dbg(dev, "Root Port reset completed\n");
+ 
+ 	return 0;
++
++err_restore:
++	/* The core was not reset, so bring the link back up */
++	if (link_disabled)
++		dw_pcie_writew_dbi(pci, offset + PCI_EXP_LNKCTL, lnkctl);
++
++	if (pcie->global_irq)
++		writel(PARF_INT_ALL_LINK_DOWN | PARF_INT_MSI_DEV_0_7,
++		       pcie->parf + PARF_INT_ALL_MASK);
++
++	return ret;
+ }
+ 
+ static int qcom_pcie_link_transition_count(struct seq_file *s, void *data)
+@@ -2402,6 +2458,14 @@ static int qcom_pcie_suspend_noirq(struct device *dev)
+ 		return ret;
+ 
+ 	if (pcie->pci->suspended) {
++		/*
++		 * A wakeup-enabled downstream device can propagate its wakeup
++		 * path here even after the link and PHY have been stopped.
++		 * Wakeup is out of band in this state, so genpd can power off
++		 * the controller's domain despite the inherited wakeup path.
++		 */
++		device_set_out_band_wakeup(dev);
++
+ 		ret = icc_disable(pcie->icc_mem);
+ 		if (ret)
+ 			dev_err(dev, "Failed to disable PCIe-MEM interconnect path: %d\n", ret);
+@@ -2413,6 +2477,9 @@ static int qcom_pcie_suspend_noirq(struct device *dev)
+ 		if (pcie->use_pm_opp)
+ 			dev_pm_opp_set_opp(pcie->pci->dev, NULL);
+ 	} else {
++		/* The active controller still needs its power domain. */
++		device_set_awake_path(dev);
++
+ 		/*
+ 		 * Set minimum bandwidth required to keep data path
+ 		 * functional during suspend.
+diff --git a/drivers/pci/pci.c b/drivers/pci/pci.c
+index 7c6f2aba81443dc4670b214d19c783d0e01aa38b..284102ca71df3c9827fc7166a33ef813680ef935 100644
+--- a/drivers/pci/pci.c
++++ b/drivers/pci/pci.c
+@@ -5381,19 +5381,34 @@ EXPORT_SYMBOL_GPL(pci_reset_function_locked);
+  */
+ int pci_try_reset_function(struct pci_dev *dev)
+ {
++	struct pci_dev *bridge;
+ 	int rc;
+ 
+ 	if (!pci_reset_supported(dev))
+ 		return -ENOTTY;
+ 
+-	if (!pci_dev_trylock(dev))
++	/*
++	 * If there's no upstream bridge, no locking is needed since there is
++	 * no upstream bridge configuration to hold consistent.
++	 */
++	bridge = pci_upstream_bridge(dev);
++	if (bridge && !pci_dev_trylock(bridge))
+ 		return -EAGAIN;
+ 
++	if (!pci_dev_trylock(dev)) {
++		rc = -EAGAIN;
++		goto out_unlock_bridge;
++	}
++
+ 	pci_dev_save_and_disable(dev);
+ 	rc = __pci_reset_function_locked(dev);
+ 	pci_dev_restore(dev);
+ 	pci_dev_unlock(dev);
+ 
++out_unlock_bridge:
++	if (bridge)
++		pci_dev_unlock(bridge);
++
+ 	return rc;
+ }
+ EXPORT_SYMBOL_GPL(pci_try_reset_function);
+diff --git a/drivers/pinctrl/qcom/pinctrl-sm8650-lpass-lpi.c b/drivers/pinctrl/qcom/pinctrl-sm8650-lpass-lpi.c
+index bc7889c993d05fdd194662145218509529fe3d76..e33d4360c094f39a01c91b6964daa014c8747b7b 100644
+--- a/drivers/pinctrl/qcom/pinctrl-sm8650-lpass-lpi.c
++++ b/drivers/pinctrl/qcom/pinctrl-sm8650-lpass-lpi.c
+@@ -220,6 +220,7 @@ static const struct of_device_id lpi_pinctrl_of_match[] = {
+ MODULE_DEVICE_TABLE(of, lpi_pinctrl_of_match);
+ 
+ static const struct dev_pm_ops lpi_pinctrl_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	RUNTIME_PM_OPS(pm_clk_suspend, pm_clk_resume, NULL)
+ };
+ 
+diff --git a/drivers/pinctrl/qcom/pinctrl-sm8750.c b/drivers/pinctrl/qcom/pinctrl-sm8750.c
+index f27e55c088d51becc98d78a87b25e39da565b3f7..129a32a408d8947b52b0924cdf407f094ee2535f 100644
+--- a/drivers/pinctrl/qcom/pinctrl-sm8750.c
++++ b/drivers/pinctrl/qcom/pinctrl-sm8750.c
+@@ -38,6 +38,7 @@
+ 		.mux_bit = 2,                                         \
+ 		.pull_bit = 0,                                        \
+ 		.drv_bit = 6,                                         \
++		.i2c_pull_bit = 13,                                   \
+ 		.egpio_enable = 12,                                   \
+ 		.egpio_present = 11,                                  \
+ 		.oe_bit = 9,                                          \
+diff --git a/drivers/pmdomain/core.c b/drivers/pmdomain/core.c
+index 052ec478dfcc4ced0b2850a6775ea29d464e972a..fa46f59c63283adb8e176173c0c91cbf80294811 100644
+--- a/drivers/pmdomain/core.c
++++ b/drivers/pmdomain/core.c
+@@ -535,11 +535,13 @@ static int genpd_drop_performance_state(struct device *dev)
+ 	return 0;
+ }
+ 
+-static void genpd_restore_performance_state(struct device *dev,
+-					    unsigned int state)
++static int genpd_restore_performance_state(struct device *dev,
++					   unsigned int state)
+ {
+ 	if (state)
+-		genpd_set_performance_state(dev, state);
++		return genpd_set_performance_state(dev, state);
++
++	return 0;
+ }
+ 
+ static int genpd_dev_pm_set_performance_state(struct device *dev,
+@@ -1306,8 +1308,12 @@ static int genpd_runtime_resume(struct device *dev)
+ 		goto out;
+ 
+ 	genpd_lock(genpd);
+-	genpd_restore_performance_state(dev, gpd_data->rpm_pstate);
+-	ret = genpd_power_on(genpd, 0);
++	ret = genpd_restore_performance_state(dev, gpd_data->rpm_pstate);
++	if (!ret) {
++		ret = genpd_power_on(genpd, 0);
++		if (ret)
++			genpd_drop_performance_state(dev);
++	}
+ 	genpd_unlock(genpd);
+ 
+ 	if (ret)
+@@ -3346,9 +3352,14 @@ static int genpd_set_required_opp(struct device *dev, unsigned int index)
+ 		ret = pstate;
+ 		goto err;
+ 	} else if (pstate > 0) {
+-		ret = dev_pm_genpd_set_performance_state(dev, pstate);
+-		if (ret)
+-			goto err;
++		/* Virtual devices start suspended with runtime PM still disabled. */
++		if (dev->bus == &genpd_bus_type) {
++			dev_gpd_data(dev)->rpm_pstate = pstate;
++		} else {
++			ret = dev_pm_genpd_set_performance_state(dev, pstate);
++			if (ret)
++				goto err;
++		}
+ 		dev_gpd_data(dev)->default_pstate = pstate;
+ 	}
+ 
+diff --git a/drivers/regulator/qcom-rpmh-regulator.c b/drivers/regulator/qcom-rpmh-regulator.c
+index 7db5730240e257c056e5e83e36e9b7816b44db7e..a64a079b2cbe7e6a38e6a5f8e6e9c7c93e36af22 100644
+--- a/drivers/regulator/qcom-rpmh-regulator.c
++++ b/drivers/regulator/qcom-rpmh-regulator.c
+@@ -157,8 +157,8 @@ struct rpmh_vreg_hw_data {
+  * @bypassed:			Boolean indicating if the regulator is in
+  *				bypass (pass-through) mode or not.  This is
+  *				only used by BOB rpmh-regulator resources.
+- * @voltage_selector:		Selector used for get_voltage_sel() and
+- *				set_voltage_sel() callbacks
++ * @voltage_selector:		Selector last requested through set_voltage_sel(),
++ *				or -ENOTRECOVERABLE until Linux requests one
+  * @mode:			RPMh VRM regulator current framework mode
+  */
+ struct rpmh_vreg {
+@@ -251,39 +251,31 @@ static int rpmh_regulator_vrm_set_voltage_sel(struct regulator_dev *rdev,
+ 	}
+ 
+ 	return _rpmh_regulator_vrm_set_voltage_sel(rdev, selector,
++					vreg->voltage_selector < 0 ||
+ 					selector > vreg->voltage_selector);
+ }
+ 
+-static int _rpmh_regulator_vrm_get_voltage(struct regulator_dev *rdev, int *uV)
++static int rpmh_regulator_vrm_get_voltage(struct regulator_dev *rdev)
+ {
+ 	struct rpmh_vreg *vreg = rdev_get_drvdata(rdev);
+ 	struct tcs_cmd cmd = {
+ 		.addr = vreg->addr + RPMH_REGULATOR_REG_VRM_VOLTAGE,
+ 	};
++	int mv;
+ 	int ret;
+ 
++	if (vreg->voltage_selector >= 0)
++		return regulator_list_voltage_linear_range(rdev, vreg->voltage_selector);
++
+ 	ret = rpmh_read(vreg->dev, &cmd);
+-	if (!ret)
+-		*uV = (cmd.data & RPMH_REGULATOR_VOLTAGE_MASK) * 1000;
+-	else
++	if (ret) {
+ 		dev_err(vreg->dev, "failed to read VOLTAGE ret = %d\n", ret);
+-
+-	return ret;
+-}
+-
+-static int rpmh_regulator_vrm_get_voltage_sel(struct regulator_dev *rdev)
+-{
+-	struct rpmh_vreg *vreg = rdev_get_drvdata(rdev);
+-	int ret, uV = 0;
+-
+-	if (vreg->voltage_selector < 0) {
+-		ret = _rpmh_regulator_vrm_get_voltage(rdev, &uV);
+-		if (!ret && uV != 0)
+-			vreg->voltage_selector = regulator_map_voltage_linear_range(rdev,
+-							uV, INT_MAX);
++		return -ENOTRECOVERABLE;
+ 	}
+ 
+-	return vreg->voltage_selector;
++	/* A firmware vote need not be representable by a Linux selector. */
++	mv = cmd.data & RPMH_REGULATOR_VOLTAGE_MASK;
++	return mv ? mv * 1000 : -ENOTRECOVERABLE;
+ }
+ 
+ static int rpmh_regulator_is_enabled(struct regulator_dev *rdev)
+@@ -303,6 +295,19 @@ static int rpmh_regulator_set_enable_state(struct regulator_dev *rdev,
+ 	};
+ 	int ret;
+ 
++	/*
++	 * Nobody has asked for a voltage yet: make the one the firmware left
++	 * our own request, or it goes with the firmware's.
++	 */
++	if (enable && vreg->enabled == -EINVAL && vreg->voltage_selector < 0 &&
++	    rdev->desc->ops->get_voltage) {
++		int uV = rdev->desc->ops->get_voltage(rdev);
++		int sel = uV > 0 ? regulator_map_voltage_linear_range(rdev, uV, INT_MAX) : -EINVAL;
++
++		if (sel >= 0)
++			vreg->voltage_selector = sel;
++	}
++
+ 	if (vreg->enabled == -EINVAL &&
+ 	    vreg->voltage_selector != -ENOTRECOVERABLE) {
+ 		ret = _rpmh_regulator_vrm_set_voltage_sel(rdev,
+@@ -444,7 +449,7 @@ static const struct regulator_ops rpmh_regulator_vrm_ops = {
+ 	.disable		= rpmh_regulator_disable,
+ 	.is_enabled		= rpmh_regulator_is_enabled,
+ 	.set_voltage_sel	= rpmh_regulator_vrm_set_voltage_sel,
+-	.get_voltage_sel	= rpmh_regulator_vrm_get_voltage_sel,
++	.get_voltage		= rpmh_regulator_vrm_get_voltage,
+ 	.list_voltage		= regulator_list_voltage_linear_range,
+ 	.set_mode		= rpmh_regulator_vrm_set_mode,
+ 	.get_mode		= rpmh_regulator_vrm_get_mode,
+@@ -455,7 +460,7 @@ static const struct regulator_ops rpmh_regulator_vrm_drms_ops = {
+ 	.disable		= rpmh_regulator_disable,
+ 	.is_enabled		= rpmh_regulator_is_enabled,
+ 	.set_voltage_sel	= rpmh_regulator_vrm_set_voltage_sel,
+-	.get_voltage_sel	= rpmh_regulator_vrm_get_voltage_sel,
++	.get_voltage		= rpmh_regulator_vrm_get_voltage,
+ 	.list_voltage		= regulator_list_voltage_linear_range,
+ 	.set_mode		= rpmh_regulator_vrm_set_mode,
+ 	.get_mode		= rpmh_regulator_vrm_get_mode,
+@@ -467,7 +472,7 @@ static const struct regulator_ops rpmh_regulator_vrm_bypass_ops = {
+ 	.disable		= rpmh_regulator_disable,
+ 	.is_enabled		= rpmh_regulator_is_enabled,
+ 	.set_voltage_sel	= rpmh_regulator_vrm_set_voltage_sel,
+-	.get_voltage_sel	= rpmh_regulator_vrm_get_voltage_sel,
++	.get_voltage		= rpmh_regulator_vrm_get_voltage,
+ 	.list_voltage		= regulator_list_voltage_linear_range,
+ 	.set_mode		= rpmh_regulator_vrm_set_mode,
+ 	.get_mode		= rpmh_regulator_vrm_get_mode,
+@@ -1958,6 +1963,10 @@ static int rpmh_regulator_probe(struct platform_device *pdev)
+ 		if (ret < 0)
+ 			return ret;
+ 
++		/* Keep a mode already applied by set_machine_constraints() */
++		if (vreg->mode != REGULATOR_MODE_INVALID)
++			continue;
++
+ 		ret = rpmh_regulator_determine_initial_mode(vreg);
+ 		if (ret < 0)
+ 			dev_err(dev, "failed to read initial mode for %s\n",
+diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_pas.c
+index a005546c265d0eccbdd6a984b04e88c3089ba690..f4a0207b44d81ec7a39f99ed7228f995c33deee3 100644
+--- a/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -10,9 +10,11 @@
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/firmware.h>
++#include <linux/interconnect.h>
+ #include <linux/interrupt.h>
+ #include <linux/iommu.h>
+ #include <linux/kernel.h>
++#include <linux/mfd/syscon.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+@@ -22,6 +24,7 @@
+ #include <linux/pm_domain.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/firmware/qcom/qcom_pas.h>
++#include <linux/regmap.h>
+ #include <linux/firmware/qcom/qcom_scm.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/remoteproc.h>
+@@ -64,6 +67,7 @@ struct qcom_pas_data {
+ 	int region_assign_vmid;
+ 	bool early_boot;
+ 	bool needs_tzmem;
++	bool boot_bus_vote;
+ };
+ 
+ struct qcom_pas {
+@@ -123,6 +127,12 @@ struct qcom_pas {
+ 
+ 	struct qcom_pas_context *pas_ctx;
+ 	struct qcom_pas_context *dtb_pas_ctx;
++
++	/* Bus vote for an image the bootloader left running, see boot_bus_vote */
++	struct icc_path *boot_path;
++	struct regmap *dstate;
++	u32 dstate_reg;
++	bool boot_voted;
+ };
+ 
+ static void qcom_pas_segment_dump(struct rproc *rproc,
+@@ -388,10 +398,72 @@ static int qcom_pas_start(struct rproc *rproc)
+ 	return ret;
+ }
+ 
++#define SOCCP_DSTATE_D3		BIT(3)
++#define SOCCP_BOOT_KBPS		1200
++#define SOCCP_D3_POLL_US		(10 * USEC_PER_MSEC)
++
++/*
++ * The SM8750 bootloader leaves an early SoCCP image running. It stays in D0,
++ * ignores SMP2P and has no bus vote of its own, and the SoC hangs on wake
++ * from a full power collapse unless the system NoC is kept on for it. Vote
++ * the SoCCP's path to DDR on its behalf, in every RPMh set, until the image
++ * loaded here has parked itself in D3. Without that image, or without the
++ * D-state register, the vote is simply kept.
++ */
++static int qcom_pas_boot_vote(struct qcom_pas *pas)
++{
++	struct device *dev = pas->dev;
++	int ret;
++
++	pas->boot_path = devm_of_icc_get(dev, NULL);
++	if (IS_ERR(pas->boot_path))
++		return dev_err_probe(dev, PTR_ERR(pas->boot_path),
++				     "failed to acquire the boot interconnect path\n");
++
++	pas->dstate = syscon_regmap_lookup_by_phandle_args(dev->of_node, "qcom,soccp-dstate",
++							   1, &pas->dstate_reg);
++	if (IS_ERR(pas->dstate)) {
++		dev_warn(dev, "no D-state register, the boot bus vote stays\n");
++		pas->dstate = NULL;
++	}
++
++	ret = icc_set_bw(pas->boot_path, SOCCP_BOOT_KBPS, SOCCP_BOOT_KBPS);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to vote the boot interconnect path\n");
++
++	pas->boot_voted = true;
++
++	return 0;
++}
++
++/* Drop the boot vote once the D-state register shows D3; true when dropped */
++static bool qcom_pas_boot_vote_release(struct qcom_pas *pas)
++{
++	u32 val = 0;
++
++	if (!pas->boot_voted)
++		return true;
++
++	if (!pas->dstate)
++		return false;
++
++	if (regmap_read_poll_timeout(pas->dstate, pas->dstate_reg, val,
++				     val & SOCCP_DSTATE_D3, 200, SOCCP_D3_POLL_US))
++		return false;
++
++	icc_set_bw(pas->boot_path, 0, 0);
++	pas->boot_voted = false;
++	dev_info(pas->dev, "in D3, boot bus vote dropped\n");
++
++	return true;
++}
++
+ static void qcom_pas_handover(struct qcom_q6v5 *q6v5)
+ {
+ 	struct qcom_pas *pas = container_of(q6v5, struct qcom_pas, q6v5);
+ 
++	qcom_pas_boot_vote_release(pas);
++
+ 	if (pas->px_supply)
+ 		regulator_disable(pas->px_supply);
+ 	if (pas->cx_supply)
+@@ -908,6 +980,12 @@ static int qcom_pas_probe(struct platform_device *pdev)
+ 		goto unassign_mem;
+ 	pas->proxy_pd_count = ret;
+ 
++	if (desc->boot_bus_vote) {
++		ret = qcom_pas_boot_vote(pas);
++		if (ret)
++			goto detach_proxy_pds;
++	}
++
+ 	ret = qcom_q6v5_init(&pas->q6v5, pdev, rproc, desc->crash_reason_smem,
+ 			     desc->load_state, qcom_pas_handover);
+ 	if (ret)
+@@ -979,6 +1057,24 @@ static void qcom_pas_remove(struct platform_device *pdev)
+ 	device_init_wakeup(pas->dev, false);
+ }
+ 
++/*
++ * An image that parks itself only after the handover is caught here, before
++ * the sleep set is flushed.
++ */
++static int qcom_pas_pm_prepare(struct device *dev)
++{
++	struct qcom_pas *pas = dev_get_drvdata(dev);
++
++	if (!qcom_pas_boot_vote_release(pas) && pas->rproc->state == RPROC_RUNNING)
++		dev_warn_once(dev, "not in D3, keeping the boot bus vote\n");
++
++	return 0;
++}
++
++static const struct dev_pm_ops qcom_pas_pm_ops = {
++	.prepare = pm_sleep_ptr(qcom_pas_pm_prepare),
++};
++
+ static const struct qcom_pas_data adsp_resource_init = {
+ 	.crash_reason_smem = 423,
+ 	.firmware_name = "adsp.mdt",
+@@ -1241,6 +1337,25 @@ static const struct qcom_pas_data sc8280xp_nsp1_resource = {
+ 	.ssctl_id = 0x20,
+ };
+ 
++/*
++ * Started by the bootloader with an early image that Linux cannot manage;
++ * loading soccp.mbn replaces it. See qcom_pas_boot_vote().
++ */
++static const struct qcom_pas_data sm8750_soccp_resource = {
++	.crash_reason_smem = 656,
++	.firmware_name = "soccp.mbn",
++	.pas_id = 51,
++	.proxy_pd_names = (char*[]){
++		"cx",
++		"mx",
++		NULL
++	},
++	.ssr_name = "soccp",
++	.sysmon_name = "soccp",
++	.auto_boot = true,
++	.boot_bus_vote = true,
++};
++
+ static const struct qcom_pas_data x1e80100_adsp_resource = {
+ 	.crash_reason_smem = 423,
+ 	.firmware_name = "adsp.mdt",
+@@ -1906,6 +2021,7 @@ static const struct of_device_id qcom_pas_of_match[] = {
+ 	{ .compatible = "qcom,sm8650-cdsp-pas", .data = &sm8650_cdsp_resource },
+ 	{ .compatible = "qcom,sm8650-mpss-pas", .data = &sm8650_mpss_resource },
+ 	{ .compatible = "qcom,sm8750-mpss-pas", .data = &sm8750_mpss_resource },
++	{ .compatible = "qcom,sm8750-soccp-pas", .data = &sm8750_soccp_resource },
+ 	{ .compatible = "qcom,x1e80100-adsp-pas", .data = &x1e80100_adsp_resource },
+ 	{ .compatible = "qcom,x1e80100-cdsp-pas", .data = &x1e80100_cdsp_resource },
+ 	{ },
+@@ -1918,6 +2034,7 @@ static struct platform_driver qcom_pas_driver = {
+ 	.driver = {
+ 		.name = "qcom_q6v5_pas",
+ 		.of_match_table = qcom_pas_of_match,
++		.pm = pm_sleep_ptr(&qcom_pas_pm_ops),
+ 	},
+ };
+ 
+diff --git a/drivers/soc/qcom/Kconfig b/drivers/soc/qcom/Kconfig
+index 2b524154d9fb331199fb162e43b0acfc03eced6b..b7e4cff2fa80d977cf1a1f4d84012a2c3b7cff41 100644
+--- a/drivers/soc/qcom/Kconfig
++++ b/drivers/soc/qcom/Kconfig
+@@ -202,6 +202,19 @@ config QCOM_SMP2P
+ 	  Say yes here to support the Qualcomm Shared Memory Point to Point
+ 	  protocol.
+ 
++config QCOM_SMP2P_SLEEPSTATE
++	tristate "Qualcomm SMP2P sleep-state notifier"
++	depends on QCOM_SMP2P
++	help
++	  Say yes here to notify the remote processors over SMP2P that the
++	  application processor is entering or leaving system sleep. Firmware
++	  that publishes a qcom,smp2p-sleepstate entry needs this: without
++	  the notification the remote processors are not told that the
++	  application processor is going to sleep.
++
++	  To compile this driver as a module, choose M here: the module will
++	  be called smp2p_sleepstate.
++
+ config QCOM_SMSM
+ 	tristate "Qualcomm Shared Memory State Machine"
+ 	depends on MAILBOX
+diff --git a/drivers/soc/qcom/Makefile b/drivers/soc/qcom/Makefile
+index 798643be3590cc8303854658fd483b7807d2230f..a5b00a41a2e5dd704f1f84bff2f7e19b4c206a07 100644
+--- a/drivers/soc/qcom/Makefile
++++ b/drivers/soc/qcom/Makefile
+@@ -28,6 +28,7 @@ obj-$(CONFIG_QCOM_SMEM) +=	qcom_smem.o
+ obj-$(CONFIG_QCOM_SMEM_STATE) += smem_state.o
+ CFLAGS_smp2p.o := -I$(src)
+ obj-$(CONFIG_QCOM_SMP2P)	+= smp2p.o
++obj-$(CONFIG_QCOM_SMP2P_SLEEPSTATE) += smp2p_sleepstate.o
+ obj-$(CONFIG_QCOM_SMSM)	+= smsm.o
+ obj-$(CONFIG_QCOM_SOCINFO)	+= socinfo.o
+ obj-$(CONFIG_QCOM_SPM)		+= spm.o
+diff --git a/drivers/soc/qcom/apr.c b/drivers/soc/qcom/apr.c
+index a2882c05391abb2977f305ff637ea1e9cb516228..cf3b3c43044e1e8e35dee068d4faee6d89fbe352 100644
+--- a/drivers/soc/qcom/apr.c
++++ b/drivers/soc/qcom/apr.c
+@@ -136,7 +136,6 @@ static int pkt_router_send_svc_pkt(struct pkt_router_svc *svc, const struct gpr_
+ 	ret = rpmsg_trysend(pr->ch, pkt, hdr->pkt_size);
+ 	spin_unlock_irqrestore(&svc->lock, flags);
+ 
+-
+ 	return ret ? ret : hdr->pkt_size;
+ }
+ 
+@@ -166,6 +165,10 @@ static int apr_callback(struct rpmsg_device *rpdev, void *buf,
+ 	struct apr_rx_buf *abuf;
+ 	unsigned long flags;
+ 
++	/* Before the end of probe: the channel keeps the message. */
++	if (!apr)
++		return -EAGAIN;
++
+ 	if (len <= APR_HDR_SIZE) {
+ 		dev_err(apr->dev, "APR: Improper apr pkt received:%p %d\n",
+ 			buf, len);
+@@ -369,18 +372,12 @@ static int apr_device_probe(struct device *dev)
+ 	int ret;
+ 
+ 	/*
+-	 * Install the callback before probing, not after.
+-	 *
+-	 * A driver may well send a command from its probe and wait for the
+-	 * reply - q6apm does exactly that, asking the ADSP for its signal
+-	 * processing framework state. The remote side answers within a few
+-	 * milliseconds, long before probe() returns, and with the callback
+-	 * still unset gpr_do_rx_callback() drops the packet silently: it finds
+-	 * the service, sees no callback, and returns. The caller then waits out
+-	 * its full timeout for a reply that already came and went.
+-	 *
+-	 * Nothing can be delivered before the device exists, so wiring this up
+-	 * first is safe; clear it again if probe fails.
++	 * Install the response callback before probing. A driver may issue a
++	 * synchronous request from its own probe - q6apm asks the DSP for the
++	 * SPF state - and the reply can arrive while probe is still running.
++	 * gpr_do_rx_callback() drops packets for a service with no callback,
++	 * so setting it afterwards loses that reply and the request always
++	 * times out, no matter how long it waits.
+ 	 */
+ 	adev->svc.callback = adrv->gpr_callback;
+ 
+@@ -643,7 +640,6 @@ static int apr_probe(struct rpmsg_device *rpdev)
+ 		return ret;
+ 	}
+ 
+-	dev_set_drvdata(dev, apr);
+ 	apr->ch = rpdev->ept;
+ 	apr->dev = dev;
+ 	apr->rxwq = create_singlethread_workqueue("qcom_apr_rx");
+@@ -652,6 +648,12 @@ static int apr_probe(struct rpmsg_device *rpdev)
+ 		return -ENOMEM;
+ 	}
+ 	INIT_WORK(&apr->rx_work, apr_rxwq);
++	INIT_LIST_HEAD(&apr->rx_list);
++	spin_lock_init(&apr->rx_lock);
++	spin_lock_init(&apr->svcs_lock);
++	idr_init(&apr->svcs_idr);
++	/* From here on messages may come in */
++	dev_set_drvdata(dev, apr);
+ 
+ 	apr->pdr = pdr_handle_alloc(apr_pd_status, apr);
+ 	if (IS_ERR(apr->pdr)) {
+@@ -660,11 +662,6 @@ static int apr_probe(struct rpmsg_device *rpdev)
+ 		goto destroy_wq;
+ 	}
+ 
+-	INIT_LIST_HEAD(&apr->rx_list);
+-	spin_lock_init(&apr->rx_lock);
+-	spin_lock_init(&apr->svcs_lock);
+-	idr_init(&apr->svcs_idr);
+-
+ 	ret = of_apr_add_pd_lookups(dev);
+ 	if (ret)
+ 		goto handle_release;
+diff --git a/drivers/soc/qcom/llcc-qcom.c b/drivers/soc/qcom/llcc-qcom.c
+index 733999867bbf6ea3f50454e0673108ec9793164f..be2e5f3e7d3126600c11f40790929b4ebf359b57 100644
+--- a/drivers/soc/qcom/llcc-qcom.c
++++ b/drivers/soc/qcom/llcc-qcom.c
+@@ -3707,7 +3707,8 @@ static const struct llcc_slice_config sm8750_data[] = {
+ 		.priority = 5,
+ 		.fixed_size = true,
+ 		.bonus_ways = 0xffffffff,
+-		.vict_prio = true,
++		.ovcap_en = true,
++		.parent_slice_id = 33,
+ 	}, {
+ 		.usecase_id = LLCC_MODPE,
+ 		.slice_id = 29,
+@@ -3761,7 +3762,7 @@ static const struct llcc_slice_config sm8750_data[] = {
+ 		.max_cap = 7936,
+ 		.priority = 7,
+ 		.fixed_size = true,
+-		.bonus_ways = 0x7fffffff,
++		.res_ways = 0x7fffffff,
+ 	}, {
+ 		.usecase_id = LLCC_DISP_WB,
+ 		.slice_id = 23,
+@@ -3784,7 +3785,7 @@ static const struct llcc_slice_config sm8750_data[] = {
+ 		.fixed_size = true,
+ 		.bonus_ways = 0xffffffff,
+ 		.cache_mode = 2,
+-		.ovcap_prio = true,
++		.ovcap_en = true,
+ 		.parent_slice_id = 33,
+ 	}, {
+ 		.usecase_id = LLCC_CAMOFE,
+@@ -3794,7 +3795,7 @@ static const struct llcc_slice_config sm8750_data[] = {
+ 		.fixed_size = true,
+ 		.bonus_ways = 0xffffffff,
+ 		.stale_en = true,
+-		.ovcap_prio = true,
++		.ovcap_en = true,
+ 		.parent_slice_id = 33,
+ 	}, {
+ 		.usecase_id = LLCC_CAMRTIP,
+@@ -3804,7 +3805,7 @@ static const struct llcc_slice_config sm8750_data[] = {
+ 		.fixed_size = true,
+ 		.bonus_ways = 0xffffffff,
+ 		.stale_en = true,
+-		.ovcap_prio = true,
++		.ovcap_en = true,
+ 		.parent_slice_id = 33,
+ 	}, {
+ 		.usecase_id = LLCC_CAMSRTIP,
+@@ -3814,17 +3815,17 @@ static const struct llcc_slice_config sm8750_data[] = {
+ 		.fixed_size = true,
+ 		.bonus_ways = 0xffffffff,
+ 		.stale_en = true,
+-		.ovcap_prio = true,
++		.ovcap_en = true,
+ 		.parent_slice_id = 33,
+ 	}, {
+ 		.usecase_id = LLCC_CAMRTRF,
+ 		.slice_id = 7,
+ 		.max_cap = 3584,
+-		.priority = 1,
++		.priority = 3,
+ 		.fixed_size = true,
+ 		.bonus_ways = 0xffffffff,
+ 		.stale_en = true,
+-		.ovcap_prio = true,
++		.ovcap_en = true,
+ 		.parent_slice_id = 33,
+ 	}, {
+ 		.usecase_id = LLCC_CAMSRTRF,
+@@ -3834,7 +3835,7 @@ static const struct llcc_slice_config sm8750_data[] = {
+ 		.fixed_size = true,
+ 		.bonus_ways = 0xffffffff,
+ 		.stale_en = true,
+-		.ovcap_prio = true,
++		.ovcap_en = true,
+ 		.parent_slice_id = 33,
+ 	}, {
+ 		.usecase_id = LLCC_CPUSSMPAM,
+diff --git a/drivers/soc/qcom/qcom_pd_mapper.c b/drivers/soc/qcom/qcom_pd_mapper.c
+index 64ca99d7fad92075aa0060acc9375478045c7d42..b90b9d576e4f0127a6a9535bc3cbe8da9192b9a6 100644
+--- a/drivers/soc/qcom/qcom_pd_mapper.c
++++ b/drivers/soc/qcom/qcom_pd_mapper.c
+@@ -663,6 +663,8 @@ static const struct of_device_id qcom_pdm_domains[] __maybe_unused = {
+ 	{ .compatible = "qcom,sm8550", .data = sm8550_domains, },
+ 	{ .compatible = "qcom,sm8650", .data = sm8550_domains, },
+ 	{ .compatible = "qcom,sm8750", .data = sm8550_domains, },
++	/* ABL-booted SM8750 devices report the codename compatibles instead */
++	{ .compatible = "qcom,sun", .data = sm8550_domains, },
+ 	{ .compatible = "qcom,x1e80100", .data = x1e80100_domains, },
+ 	{ .compatible = "qcom,x1p42100", .data = x1e80100_domains, },
+ 	{},
+diff --git a/drivers/soc/qcom/smp2p.c b/drivers/soc/qcom/smp2p.c
+index af0ceeaf6e07301accb07ee21a4d83f42a037d4e..89522997ad6db015a2a9d3fbe44817f7e2a55311 100644
+--- a/drivers/soc/qcom/smp2p.c
++++ b/drivers/soc/qcom/smp2p.c
+@@ -120,6 +120,7 @@ struct smp2p_entry {
+ 
+ /**
+  * struct qcom_smp2p - device driver context
++ * @irq:	parent interrupt carrying inbound state changes
+  * @dev:	device driver handle
+  * @in:		pointer to the inbound smem item
+  * @out:	pointer to the outbound smem item
+@@ -140,6 +141,7 @@ struct smp2p_entry {
+  */
+ struct qcom_smp2p {
+ 	struct device *dev;
++	int irq;
+ 
+ 	struct smp2p_smem_item *in;
+ 	struct smp2p_smem_item *out;
+@@ -449,11 +451,20 @@ static int smp2p_irq_get_irqchip_state(struct irq_data *irqd, enum irqchip_irq_s
+ 	return 0;
+ }
+ 
++/* Balance each child wake request on the shared physical interrupt. */
++static int smp2p_set_irq_wake(struct irq_data *irqd, unsigned int on)
++{
++	struct smp2p_entry *entry = irq_data_get_irq_chip_data(irqd);
++
++	return irq_set_irq_wake(entry->smp2p->irq, on);
++}
++
+ static struct irq_chip smp2p_irq_chip = {
+ 	.name           = "smp2p",
+ 	.irq_mask       = smp2p_mask_irq,
+ 	.irq_unmask     = smp2p_unmask_irq,
+ 	.irq_set_type	= smp2p_set_irq_type,
++	.irq_set_wake	= smp2p_set_irq_wake,
+ 	.irq_print_chip = smp2p_irq_print_chip,
+ 	.irq_get_irqchip_state = smp2p_irq_get_irqchip_state,
+ };
+@@ -662,6 +673,7 @@ static int qcom_smp2p_probe(struct platform_device *pdev)
+ 	irq = platform_get_irq(pdev, 0);
+ 	if (irq < 0)
+ 		return irq;
++	smp2p->irq = irq;
+ 
+ 	smp2p->mbox_client.dev = &pdev->dev;
+ 	smp2p->mbox_client.knows_txdone = true;
+diff --git a/drivers/soc/qcom/smp2p_sleepstate.c b/drivers/soc/qcom/smp2p_sleepstate.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3fecbe157262a15a8318fc5157c6ca5f6e6be61c
+--- /dev/null
++++ b/drivers/soc/qcom/smp2p_sleepstate.c
+@@ -0,0 +1,170 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Qualcomm SMP2P sleep-state notifier
++ *
++ * Copyright (c) 2014-2022,2024 Qualcomm Innovation Center, Inc. All rights reserved.
++ *
++ * The remote processors (ADSP/CDSP) need to know when the application
++ * processor is about to enter system sleep. The vendor firmware published
++ * a "sleepstate" SMP2P entry for this. Notification is opt-in until
++ * its standby behavior has been established on the board.
++ */
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_irq.h>
++#include <linux/platform_device.h>
++#include <linux/pm.h>
++#include <linux/pm_wakeup.h>
++#include <linux/soc/qcom/smem_state.h>
++#include <linux/suspend.h>
++
++/* Changes take effect on the next suspend attempt, never halfway through it. */
++static bool enabled;
++module_param(enabled, bool, 0644);
++MODULE_PARM_DESC(enabled, "Notify DSPs of AP sleep state (default off)");
++
++#define PROC_AWAKE_ID	12
++#define AWAKE_BIT	BIT(PROC_AWAKE_ID)
++
++struct smp2p_sleepstate {
++	struct qcom_smem_state *state;
++	struct device *dev;
++	int irq;
++	bool active;
++	struct wakeup_source *ws;
++	struct notifier_block pm_nb;
++};
++
++static int smp2p_sleepstate_pm_notifier(struct notifier_block *nb,
++					unsigned long event, void *unused)
++{
++	struct smp2p_sleepstate *ss = container_of(nb, struct smp2p_sleepstate, pm_nb);
++
++	int ret;
++
++	switch (event) {
++	case PM_SUSPEND_PREPARE:
++		if (!READ_ONCE(enabled))
++			break;
++		ret = enable_irq_wake(ss->irq);
++		if (ret)
++			return notifier_from_errno(ret);
++		WRITE_ONCE(ss->active, true);
++		ret = qcom_smem_state_update_bits(ss->state, AWAKE_BIT, 0);
++		if (ret) {
++			WRITE_ONCE(ss->active, false);
++			disable_irq_wake(ss->irq);
++			return notifier_from_errno(ret);
++		}
++		break;
++	case PM_POST_SUSPEND:
++		/* Also called when a later notifier or device aborts suspend. */
++		if (!ss->active)
++			break;
++		ret = qcom_smem_state_update_bits(ss->state, AWAKE_BIT, AWAKE_BIT);
++		if (ret)
++			dev_err(ss->dev, "failed to restore awake bit: %d\n", ret);
++		WRITE_ONCE(ss->active, false);
++		disable_irq_wake(ss->irq);
++		break;
++	}
++
++	return NOTIFY_DONE;
++}
++
++static irqreturn_t smp2p_sleepstate_handler(int irq, void *data)
++{
++	struct smp2p_sleepstate *ss = data;
++
++	if (READ_ONCE(ss->active))
++		__pm_wakeup_event(ss->ws, 200);
++
++	return IRQ_HANDLED;
++}
++
++static void smp2p_sleepstate_release_ws(void *data)
++{
++	struct smp2p_sleepstate *ss = data;
++
++	wakeup_source_unregister(ss->ws);
++}
++
++static void smp2p_sleepstate_release_notifier(void *data)
++{
++	struct smp2p_sleepstate *ss = data;
++
++	unregister_pm_notifier(&ss->pm_nb);
++}
++
++static int smp2p_sleepstate_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct smp2p_sleepstate *ss;
++	unsigned int bit;
++	int irq, ret;
++
++	ss = devm_kzalloc(dev, sizeof(*ss), GFP_KERNEL);
++	if (!ss)
++		return -ENOMEM;
++
++	ss->dev = dev;
++	ss->state = devm_qcom_smem_state_get(dev, NULL, &bit);
++	if (IS_ERR(ss->state))
++		return dev_err_probe(dev, PTR_ERR(ss->state),
++				     "failed to acquire sleepstate entry\n");
++
++	/* A registered entry must not advertise an asleep AP before its first cycle. */
++	ret = qcom_smem_state_update_bits(ss->state, AWAKE_BIT, AWAKE_BIT);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to set the awake bit\n");
++
++	irq = of_irq_get_byname(dev->of_node, "smp2p-sleepstate-in");
++	if (irq < 0)
++		return dev_err_probe(dev, irq, "failed to get the sleepstate IRQ\n");
++
++	ss->irq = irq;
++
++	/* The source must exist before the IRQ can invoke its handler. */
++	ss->ws = wakeup_source_register(dev, "smp2p-sleepstate");
++	if (!ss->ws)
++		return -ENOMEM;
++
++	ret = devm_add_action_or_reset(dev, smp2p_sleepstate_release_ws, ss);
++	if (ret)
++		return ret;
++
++	ret = devm_request_threaded_irq(dev, irq, NULL, smp2p_sleepstate_handler,
++					IRQF_ONESHOT | IRQF_NO_SUSPEND |
++					IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING,
++					"smp2p_sleepstate", ss);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to request the sleepstate IRQ\n");
++
++	ss->pm_nb.notifier_call = smp2p_sleepstate_pm_notifier;
++	ss->pm_nb.priority = INT_MAX;
++	ret = register_pm_notifier(&ss->pm_nb);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to register the PM notifier\n");
++
++	/* Reverse devres order: notifier, synchronized IRQ, wakeup source. */
++	return devm_add_action_or_reset(dev, smp2p_sleepstate_release_notifier, ss);
++}
++
++static const struct of_device_id smp2p_sleepstate_of_match[] = {
++	{ .compatible = "qcom,smp2p-sleepstate" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, smp2p_sleepstate_of_match);
++
++static struct platform_driver smp2p_sleepstate_driver = {
++	.probe = smp2p_sleepstate_probe,
++	.driver = {
++		.name = "smp2p_sleepstate",
++		.of_match_table = smp2p_sleepstate_of_match,
++	},
++};
++module_platform_driver(smp2p_sleepstate_driver);
++
++MODULE_DESCRIPTION("Qualcomm SMP2P sleep-state notifier");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/qcom/ubwc_config.c b/drivers/soc/qcom/ubwc_config.c
+index 23901a4c51f7305d95ac65e2a651fc557863a4ac..ce975199377993f1943bc6934d5c0765b13a3a20 100644
+--- a/drivers/soc/qcom/ubwc_config.c
++++ b/drivers/soc/qcom/ubwc_config.c
+@@ -166,6 +166,9 @@ static const struct of_device_id qcom_ubwc_configs[] __maybe_unused = {
+ 	{ .compatible = "qcom,sm8750", .data = &ubwc_5_0_hbb16, },
+ 	{ .compatible = "qcom,x1e80100", .data = &ubwc_4_0_hbb16, },
+ 	{ .compatible = "qcom,x1p42100", .data = &ubwc_4_0_hbb16, },
++	/* Bootloader machine names for SM8750. */
++	{ .compatible = "qcom,sun", .data = &ubwc_5_0_hbb16, },
++	{ .compatible = "qcom,sunp", .data = &ubwc_5_0_hbb16, },
+ 	{ }
+ };
+ 
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index c5e48e8a8442986b3e994720074e77e6da44cf40..07411788339963cf8a2c9a832fc0ea8f2afa1154 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1828,6 +1828,7 @@ static int __maybe_unused swrm_runtime_suspend(struct device *dev)
+ }
+ 
+ static const struct dev_pm_ops swrm_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(swrm_runtime_suspend, swrm_runtime_resume, NULL)
+ };
+ 
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index 4339b33c0a32607d1a5ae83104bd792477a06f2f..5f5682c790df47c8a161edd6fe348fa305baf078 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -309,6 +309,9 @@ static const struct ufs_dev_quirk ufs_fixups[] = {
+ 	{ .wmanufacturerid = UFS_VENDOR_TOSHIBA,
+ 	  .model = UFS_ANY_MODEL,
+ 	  .quirk = UFS_DEVICE_QUIRK_DELAY_BEFORE_LPM },
++	{ .wmanufacturerid = UFS_VENDOR_TOSHIBA,
++	  .model = "THGJFLT2G46BATPB",
++	  .quirk = UFS_DEVICE_QUIRK_NO_HEALTH_CRITICAL_EE },
+ 	{ .wmanufacturerid = UFS_VENDOR_TOSHIBA,
+ 	  .model = "THGLF2G9C8KBADG",
+ 	  .quirk = UFS_DEVICE_QUIRK_PA_TACTIVATE },
+@@ -8973,7 +8976,8 @@ static int ufs_get_device_desc(struct ufs_hba *hba)
+ 
+ 	ufshcd_temp_notif_probe(hba, desc_buf);
+ 
+-	if (dev_info->wspecversion >= 0x410) {
++	if (dev_info->wspecversion >= 0x410 &&
++	    !(hba->dev_quirks & UFS_DEVICE_QUIRK_NO_HEALTH_CRITICAL_EE)) {
+ 		hba->critical_health_count = 0;
+ 		ufshcd_enable_ee(hba, MASK_EE_HEALTH_CRITICAL);
+ 	}
+diff --git a/include/linux/device/devres.h b/include/linux/device/devres.h
+index 14ab9159bdda59d23a36a7cef4acee35d67901ac..7656c9ecd4dab07b481825bb4056d23968007f7f 100644
+--- a/include/linux/device/devres.h
++++ b/include/linux/device/devres.h
+@@ -62,6 +62,108 @@ static inline void *devm_kcalloc(struct device *dev, size_t n, size_t size, gfp_
+ {
+ 	return devm_kmalloc_array(dev, n, size, flags | __GFP_ZERO);
+ }
++
++/**
++ * __devm_alloc_objs - Device-managed allocation of objects of a given type
++ * @DEVM_ALLOC: which device-managed size-based allocator to use.
++ * @DEV: device to scope the allocation lifetime to.
++ * @GFP: GFP flags for the allocation.
++ * @TYPE: type to allocate space for.
++ * @COUNT: how many @TYPE objects to allocate.
++ *
++ * Device-managed counterpart of __alloc_objs().
++ * @DEVM_ALLOC takes (@DEV, size, gfp).
++ *
++ * Returns: Newly allocated pointer to (first) @TYPE of @COUNT-many allocated
++ * @TYPE objects, or NULL on failure.
++ */
++#define __devm_alloc_objs(DEVM_ALLOC, DEV, GFP, TYPE, COUNT)		\
++({									\
++	const size_t __obj_size = size_mul(sizeof(TYPE), COUNT);	\
++	(TYPE *)DEVM_ALLOC(DEV, __obj_size, GFP);			\
++})
++
++/**
++ * devm_kmalloc_obj - Device-managed allocation of a single typed object
++ * @DEV: Device to scope the allocation lifetime to.
++ * @VAR_OR_TYPE: Variable or type to allocate.
++ * @GFP: Optional GFP flags (defaults to %GFP_KERNEL).
++ *
++ * Device-managed counterpart of kmalloc_obj(): the allocation is sized from
++ * @VAR_OR_TYPE and returned as a pointer to that type, not void *.
++ *
++ * Returns: newly allocated pointer to a @VAR_OR_TYPE on success, or NULL on
++ * failure.
++ */
++#define devm_kmalloc_obj(DEV, VAR_OR_TYPE, ...)				\
++	__devm_alloc_objs(devm_kmalloc, DEV, default_gfp(__VA_ARGS__),	\
++			  typeof(VAR_OR_TYPE), 1)
++
++/**
++ * devm_kmalloc_objs - Device-managed allocation of an array of a typed object
++ * @DEV: Device to scope the allocation lifetime to.
++ * @VAR_OR_TYPE: Variable or type to allocate an array of.
++ * @COUNT: How many elements in the array.
++ * @GFP: Optional GFP flags (defaults to %GFP_KERNEL).
++ *
++ * Returns: newly allocated pointer to an array of @VAR_OR_TYPE on success, or
++ * NULL on failure (including when the total size overflows).
++ */
++#define devm_kmalloc_objs(DEV, VAR_OR_TYPE, COUNT, ...) \
++	__devm_alloc_objs(devm_kmalloc, DEV, default_gfp(__VA_ARGS__), \
++			  typeof(VAR_OR_TYPE), COUNT)
++
++/**
++ * __devm_alloc_flex - Device-managed allocation of a trailing-flex-array object
++ * @DEVM_ALLOC: which device-managed allocator to use.
++ * @DEV: device to scope the allocation lifetime to.
++ * @GFP: GFP flags for the allocation.
++ * @TYPE: type of structure to allocate space for.
++ * @FAM: name of the flexible array member of @TYPE.
++ * @COUNT: how many @FAM elements to allocate space for.
++ *
++ * Device-managed counterpart of __alloc_flex().
++ * @DEVM_ALLOC takes (@DEV, size, gfp).
++ *
++ * Returns: Newly allocated pointer to @TYPE with @COUNT-many trailing @FAM
++ * elements, or NULL on failure.
++ */
++#define __devm_alloc_flex(DEVM_ALLOC, DEV, GFP, TYPE, FAM, COUNT)	\
++({									\
++	const size_t __count = (COUNT);					\
++	const size_t __obj_size = struct_size_t(TYPE, FAM, __count);	\
++	TYPE *__obj_ptr = DEVM_ALLOC(DEV, __obj_size, GFP);		\
++	if (__obj_ptr)							\
++		__set_flex_counter(__obj_ptr->FAM, __count);		\
++	__obj_ptr;							\
++})
++
++/**
++ * devm_kmalloc_flex - Device-managed allocation of a flexible-array structure
++ * @DEV: Device to scope the allocation lifetime to.
++ * @VAR_OR_TYPE: Variable or type to allocate (with its flexible array).
++ * @FAM: The name of the flexible array member of the structure.
++ * @COUNT: How many flexible array member elements to allocate.
++ * @GFP: Optional GFP flags (defaults to %GFP_KERNEL).
++ *
++ * Returns: newly allocated pointer to @VAR_OR_TYPE on success, or NULL on
++ * failure. If @FAM has been annotated with __counted_by(), its counter is set
++ * to @COUNT.
++ */
++#define devm_kmalloc_flex(DEV, VAR_OR_TYPE, FAM, COUNT, ...) \
++	__devm_alloc_flex(devm_kmalloc, DEV, default_gfp(__VA_ARGS__), \
++			  typeof(VAR_OR_TYPE), FAM, COUNT)
++
++/* All devm_kzalloc aliases for devm_kmalloc_(obj|objs|flex). */
++#define devm_kzalloc_obj(DEV, P, ...) \
++	__devm_alloc_objs(devm_kzalloc, DEV, default_gfp(__VA_ARGS__), typeof(P), 1)
++#define devm_kzalloc_objs(DEV, P, COUNT, ...) \
++	__devm_alloc_objs(devm_kzalloc, DEV, default_gfp(__VA_ARGS__), \
++			  typeof(P), COUNT)
++#define devm_kzalloc_flex(DEV, P, FAM, COUNT, ...) \
++	__devm_alloc_flex(devm_kzalloc, DEV, default_gfp(__VA_ARGS__), \
++			  typeof(P), FAM, COUNT)
++
+ static inline __realloc_size(3, 4) void * __must_check
+ devm_krealloc_array(struct device *dev, void *p, size_t new_n, size_t new_size, gfp_t flags)
+ {
+diff --git a/include/linux/dma-buf.h b/include/linux/dma-buf.h
+index d15b2b31d3c91e1893cf290e3cd6db041e625e31..7d4b4cf424600f099def22ab50e4e4c45cacc456 100644
+--- a/include/linux/dma-buf.h
++++ b/include/linux/dma-buf.h
+@@ -277,6 +277,14 @@ struct dma_buf_ops {
+ 
+ 	int (*vmap)(struct dma_buf *dmabuf, struct iosys_map *map);
+ 	void (*vunmap)(struct dma_buf *dmabuf, struct iosys_map *map);
++
++	/**
++	 * @cacheable_sysram: All buffers exported with these ops use system
++	 * RAM with a normal write-back CPU mapping. An importer programming
++	 * its own device page tables can use this to select a snooping
++	 * mapping if its hardware supports cache-coherent access to RAM.
++	 */
++	bool cacheable_sysram;
+ };
+ 
+ /**
+diff --git a/include/linux/property.h b/include/linux/property.h
+index 907c790a3f013fc8282f26e510817949f80941d7..9143fe4f5c05179e595ba875aafbcb006a740824 100644
+--- a/include/linux/property.h
++++ b/include/linux/property.h
+@@ -547,6 +547,11 @@ unsigned int fwnode_graph_get_endpoint_count(const struct fwnode_handle *fwnode,
+ 	for (child = fwnode_graph_get_next_endpoint(fwnode, NULL); child;	\
+ 	     child = fwnode_graph_get_next_endpoint(fwnode, child))
+ 
++#define fwnode_graph_for_each_endpoint_scoped(fwnode, child)			\
++	for (struct fwnode_handle *child __free(fwnode_handle) =		\
++		fwnode_graph_get_next_endpoint(fwnode, NULL);			\
++	     child; child = fwnode_graph_get_next_endpoint(fwnode, child))
++
+ int fwnode_graph_parse_endpoint(const struct fwnode_handle *fwnode,
+ 				struct fwnode_endpoint *endpoint);
+ 
+diff --git a/include/linux/soc/qcom/ubwc.h b/include/linux/soc/qcom/ubwc.h
+index f3a70360b177bbf5a9ff71b8730368cd3342e4e7..b09ae05cbeae4f8e7d3e8f4e6faaa1592be2f4c0 100644
+--- a/include/linux/soc/qcom/ubwc.h
++++ b/include/linux/soc/qcom/ubwc.h
+@@ -36,6 +36,7 @@ struct qcom_ubwc_cfg_data {
+ #define UBWC_4_3 0x40030000
+ #define UBWC_5_0 0x50000000
+ #define UBWC_6_0 0x60000000
++#define UBWC_7_0 0x70000000
+ 
+ #if IS_ENABLED(CONFIG_QCOM_UBWC_CONFIG)
+ const struct qcom_ubwc_cfg_data *qcom_ubwc_config_get_data(void);
+@@ -108,6 +109,8 @@ static inline u32 qcom_ubwc_swizzle(const struct qcom_ubwc_cfg_data *cfg)
+ 
+ static inline u32 qcom_ubwc_version_tag(const struct qcom_ubwc_cfg_data *cfg)
+ {
++	if (cfg->ubwc_enc_version >= UBWC_7_0)
++		return 6;
+ 	if (cfg->ubwc_enc_version >= UBWC_6_0)
+ 		return 5;
+ 	if (cfg->ubwc_enc_version >= UBWC_5_0)
+diff --git a/include/uapi/linux/nanosic_hinge.h b/include/uapi/linux/nanosic_hinge.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..be64a878667e2953de8f61847125fb5dcdd51c01
+--- /dev/null
++++ b/include/uapi/linux/nanosic_hinge.h
+@@ -0,0 +1,28 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _UAPI_LINUX_NANOSIC_HINGE_H
++#define _UAPI_LINUX_NANOSIC_HINGE_H
++
++#include <linux/types.h>
++
++#define NANOSIC_HINGE_ABI_VERSION	1
++
++#define NANOSIC_HINGE_SAMPLE_ATTACHED	(1U << 0)
++#define NANOSIC_HINGE_SAMPLE_VALID	(1U << 1)
++
++#define NANOSIC_HINGE_CONTROL_ENABLE	(1U << 0)
++
++struct nanosic_hinge_sample {
++	__u16 version;
++	__u16 flags;
++	__s16 x;
++	__s16 y;
++	__s16 z;
++	__s16 reserved;
++};
++
++struct nanosic_hinge_control {
++	__u16 version;
++	__u16 flags;
++};
++
++#endif /* _UAPI_LINUX_NANOSIC_HINGE_H */
+diff --git a/include/uapi/linux/piano-touch.h b/include/uapi/linux/piano-touch.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1542bad829792d9506e5561a268a9f196a530f62
+--- /dev/null
++++ b/include/uapi/linux/piano-touch.h
+@@ -0,0 +1,20 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _UAPI_LINUX_PIANO_TOUCH_H
++#define _UAPI_LINUX_PIANO_TOUCH_H
++
++#include <linux/ioctl.h>
++#include <linux/types.h>
++
++/* Set on the exclusive stream fd. 0 disables scanning; 1..3 select the
++ * controller's M80P, N83P or P81C model. Requests survive firmware reloads
++ * and are deferred while the panel is off or the device is suspended.
++ * Closing the stream discards the request. Errors affect only the pen.
++ */
++#define PIANO_TOUCH_SET_PEN _IOW('P', 0x20, __u32)
++
++/* Reading arms POLLPRI notifications for later panel/system-sleep changes.
++ * A successful read acknowledges the pending notification. */
++#define PIANO_TOUCH_GET_STATE _IOR('P', 0x21, __u32)
++#define PIANO_TOUCH_STATE_ACTIVE 1U
++
++#endif
+diff --git a/include/ufs/ufs_quirks.h b/include/ufs/ufs_quirks.h
+index e9c59ec1ceae275bdefc3d1dc4d7ec69174e346c..6b90d57516a332a6d5e5eb55fa8c4a63f348ce3c 100644
+--- a/include/ufs/ufs_quirks.h
++++ b/include/ufs/ufs_quirks.h
+@@ -109,4 +109,12 @@ struct ufs_dev_quirk {
+ /* Some UFS 4 devices do not support the qTimestamp attribute */
+ #define UFS_DEVICE_QUIRK_NO_TIMESTAMP_SUPPORT	(1 << 13)
+ 
++/*
++ * Some devices report a specification version that implies support for the
++ * critical health exception event, but reject the corresponding bit when it
++ * is written to wExceptionEventControl. There is no capability bit to test
++ * for, so the deviation has to be listed here.
++ */
++#define UFS_DEVICE_QUIRK_NO_HEALTH_CRITICAL_EE	(1 << 14)
++
+ #endif /* UFS_QUIRKS_H_ */

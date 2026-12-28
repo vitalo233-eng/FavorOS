@@ -1,0 +1,44 @@
+# Target AOSP sub-repo: frameworks/libs/binary_translation
+diff --git a/base/include/berberis/base/tracing.h b/base/include/berberis/base/tracing.h
+index 65b18a0..b5eea71 100644
+--- a/base/include/berberis/base/tracing.h
++++ b/base/include/berberis/base/tracing.h
+@@ -107,9 +107,7 @@ class Tracing {
+   ALOGI(__VA_ARGS__)
+ 
+ // region digitalis
+-#define TRACE_AND_ALOGD(...) \
+-  TRACE(__VA_ARGS__);        \
+-  ALOGD(__VA_ARGS__)
++#define TRACE_AND_ALOGD(...) TRACE(__VA_ARGS__)
+ // endregion
+ 
+ #endif  // BERBERIS_BASE_TRACING_H_
+diff --git a/native_bridge/arm64/digitalis_app_support.cc b/native_bridge/arm64/digitalis_app_support.cc
+index 1b4cf45..65e8361 100644
+--- a/native_bridge/arm64/digitalis_app_support.cc
++++ b/native_bridge/arm64/digitalis_app_support.cc
+@@ -16,8 +16,8 @@
+ 
+ #include "arm64/digitalis_app_support.h"
+ 
+-#include <android/log.h>
+-#define DIGITALIS_LOG(...) __android_log_print(ANDROID_LOG_DEBUG, "berberis", __VA_ARGS__)
++#include "berberis/base/tracing.h"
++#define DIGITALIS_LOG(...) TRACE(__VA_ARGS__)
+ 
+ #include <dirent.h>
+ #include <fcntl.h>
+diff --git a/native_bridge/native_bridge.cc b/native_bridge/native_bridge.cc
+index d9f111c..098d5f2 100644
+--- a/native_bridge/native_bridge.cc
++++ b/native_bridge/native_bridge.cc
+@@ -36,7 +36,7 @@
+ #include "guest_load_error.h"
+ 
+ #include <android/log.h>
+-#define DIGITALIS_LOG(...) __android_log_print(ANDROID_LOG_DEBUG, "berberis", __VA_ARGS__)
++#define DIGITALIS_LOG(...) TRACE(__VA_ARGS__)
+ 
+ #include <cstring>
+ 

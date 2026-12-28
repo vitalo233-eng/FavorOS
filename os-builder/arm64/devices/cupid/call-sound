@@ -1,0 +1,18 @@
+# Sound of a call (favor-comp, call_sound.rs): controls of the card, set in this order.
+# The voice goes between the modem and the sound processor; streams on these two keep it running.
+card    hw:0
+sink    alsa_output.platform-sound.HiFi__Speaker__sink
+source  alsa_input.platform-sound.HiFi__Mic1__source
+
+# The upper amplifier alone is the earpiece.
+earpiece  SpkrRight Digital PCM Volume = 0
+earpiece  Voice Call Path = 1
+speaker   SpkrRight Digital PCM Volume = 817
+speaker   Voice Call Path = 2
+off       Voice Call Path = 0
+off       SpkrRight Digital PCM Volume = 817
+off       TX_DEC0 Volume = 100
+mute      TX_DEC0 Volume = 0
+unmute    TX_DEC0 Volume = 100
+# How loud the far end is; here the highest step.
+volume    Voice Call Volume = 10

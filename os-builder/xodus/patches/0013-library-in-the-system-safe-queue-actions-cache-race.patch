@@ -1,0 +1,808 @@
+Installed games get menu entries with icons; stop, uninstall (with DLC, only after the game has
+closed) and desktop shortcut; "all" actions never touch finished installs; temporary download
+failures are retried; the package cache is read only after its write has completed.
+
+--- a/crates/msixvc/src/streaming.rs
++++ b/crates/msixvc/src/streaming.rs
+@@ -210,6 +210,7 @@
+     Idle,
+     Seeking { offset: u64 },
+     Writing,
++    Flushing { written: usize },
+ }
+ 
+ pub struct PrefixCacheFile<R> {
+@@ -398,9 +399,24 @@
+                             )));
+                         }
+                         Poll::Ready(Ok(written)) => {
++                            self.cache_write_state = CacheWriteState::Flushing { written };
++                        }
++                        Poll::Ready(Err(err)) => {
++                            self.cache_write_state = CacheWriteState::Idle;
++                            return Poll::Ready(Err(err));
++                        }
++                    }
++                }
++                // tokio writes in the background: the reader, which has its own handle, may see
++                // these bytes only once the write is complete.
++                CacheWriteState::Flushing { written } => {
++                    match AsyncWrite::poll_flush(Pin::new(&mut self.cache_writer), cx) {
++                        Poll::Pending => return Poll::Pending,
++                        Poll::Ready(Ok(())) => {
+                             self.pending_chunk_offset += written;
+                             self.cached_len += written as u64;
+                             self.cache_write_pos += written as u64;
++                            self.cache_write_state = CacheWriteState::Writing;
+                             if self.pending_chunk_offset >= chunk.len() {
+                                 self.pending_chunk = None;
+                                 self.pending_chunk_offset = 0;
+@@ -903,4 +919,21 @@
+         assert!(err.to_string().contains("range resume mismatch"));
+         let _ = std::fs::remove_file(cache);
+     }
++
++    /// The bytes are read back right after they were written, through another handle.
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn cached_bytes_can_be_read_at_once() {
++        let body: Vec<u8> = (0..1_000_000u32).map(|i| (i * 7) as u8).collect();
++        for round in 0..40 {
++            let path = std::env::temp_dir().join(format!("msixvc-cache-{}-{round}", std::process::id()));
++            let mut f = PrefixCacheFile::new(std::io::Cursor::new(body.clone()), body.len() as u64, path.clone()).await.unwrap();
++            for at in (0..body.len() - 64).step_by(33_333) {
++                let mut b = [0u8; 64];
++                f.seek(SeekFrom::Start(at as u64)).await.unwrap();
++                f.read_exact(&mut b).await.unwrap();
++                assert_eq!(b[..], body[at..at + 64]);
++            }
++            let _ = std::fs::remove_file(path);
++        }
++    }
+ }
+--- a/crates/xodus/src/models/xgameruntime/xuser.rs
++++ b/crates/xodus/src/models/xgameruntime/xuser.rs
+@@ -136,6 +136,9 @@
+ #[derive(Serialize, Default)]
+ #[serde(rename_all = "PascalCase")]
+ pub struct GameQueueStatusResponse {
++    /// Grows when a game is installed or removed, whoever did it.
++    #[serde(default)]
++    pub revision: u32,
+     #[serde(default)]
+     pub item: Vec<GameQueueItem>,
+ }
+@@ -185,6 +188,10 @@
+     pub splash: String,
+     pub total_size: u64,
+     pub running_pid: u32,
++    /// A DLC: belongs to a game and is not started by itself.
++    pub is_addon: bool,
++    /// The largest logo, for the menu of the system.
++    pub logo_large: String,
+ }
+ 
+ #[derive(Serialize, Default)]
+--- a/crates/xodus-cli/src/commands/run.rs
++++ b/crates/xodus-cli/src/commands/run.rs
+@@ -118,6 +118,11 @@
+     (async || {}, "".to_owned())
+ }
+ 
++/// Parameters the Xbox app starts the game with (JSON array, set by xodus-service).
++fn game_args() -> Vec<String> {
++    std::env::var("XODUS_GAME_ARGS").ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
++}
++
+ fn compute_drive_prefix(out: &Path, out_absolute: &Path) -> String {
+     // Prefer C:\... when the game lives inside WINEPREFIX/drive_c (e.g. FavorOS
+     // system prefix which intentionally has no Z: drive), falling back to Z:\...
+@@ -404,6 +409,8 @@
+ 
+     let mut cmd = Command::new(wine);
+     cmd.arg(nt_entry)
++        .args(game_args())
++        .env_remove("XODUS_GAME_ARGS")
+         .current_dir(out_absolute)
+         .env("XODUS_LICENSE_VERIFIED", "1");
+     if !env_value.is_empty() {
+@@ -626,6 +633,8 @@
+ 
+     let mut cmd = Command::new(wine);
+     cmd.arg(nt_entry)
++        .args(game_args())
++        .env_remove("XODUS_GAME_ARGS")
+         .current_dir(&out_absolute)
+         .env("WINE_DLL_FILE_MAP", env_value)
+         // licensing.mp.microsoft.com issued this account a content license above;
+--- a/crates/xodus-service/src/connection/games.rs
++++ b/crates/xodus-service/src/connection/games.rs
+@@ -114,6 +114,20 @@
+     }
+ }
+ 
++const INSTALL_RETRIES: u32 = 4;
++
++fn may_retry(output: &str) -> bool {
++    install_failure_text(output) == install_failure_text("")
++}
++
++fn installed_text() -> &'static str {
++    match std::env::var("LANG").unwrap_or_default().get(..2) {
++        Some("ru") => "Игра установлена.",
++        Some("uk") => "Гру встановлено.",
++        _ => "The game is installed.",
++    }
++}
++
+ fn notify(title: &str, text: &str) {
+     let sent = std::process::Command::new("gdbus")
+         .args(["call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path",
+@@ -231,6 +245,19 @@
+     total
+ }
+ 
++/// Grows when a game is installed or removed: the Xbox app then reads its library again.
++static REVISION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
++
++fn games_changed() {
++    REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++    let running = HashMap::new();
++    super::shortcuts::sync(&scan_installed_games(&running));
++}
++
++fn unescape_xml(s: &str) -> String {
++    s.replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
++}
++
+ fn extract_xml_tag(xml: &str, tag: &str) -> Option<String> {
+     let open = format!("<{tag}>");
+     let close = format!("</{tag}>");
+@@ -461,6 +488,7 @@
+         .or_else(|| extract_xml_attr(&cfg, "ShellVisuals", "DefaultDisplayName"))
+         .or_else(|| extract_xml_tag(&appx_xml, "DisplayName"))
+         .or_else(|| extract_xml_attr(&appx_xml, "uap:VisualElements", "DisplayName"))
++        .map(|s| unescape_xml(&s))
+         .unwrap_or_else(|| folder_name.clone());
+ 
+     let title_id = extract_xml_tag(&cfg, "TitleId")
+@@ -502,6 +530,10 @@
+         extract_xml_attr(&cfg, "ShellVisuals", "Square150x150Logo")
+             .or_else(|| extract_xml_attr(&appx_xml, "uap:VisualElements", "Square150x150Logo")),
+     );
++    let logo_large = join_win(
++        extract_xml_attr(&cfg, "ShellVisuals", "Square480x480Logo")
++            .or_else(|| extract_xml_attr(&appx_xml, "uap:DefaultTile", "Square310x310Logo")),
++    );
+     let splash = join_win(
+         extract_xml_attr(&cfg, "ShellVisuals", "SplashScreenImage")
+             .or_else(|| extract_xml_attr(&appx_xml, "uap:SplashScreen", "Image")),
+@@ -538,23 +570,118 @@
+         splash,
+         total_size,
+         running_pid: pid,
++        is_addon: main_package(xml_for_identity).is_some(),
++        logo_large,
+     };
+     register_windowsapps_package(dir, &info, xml_for_identity);
+     Some(info)
+ }
+ 
+-fn scan_installed_games(running: &HashMap<String, u32>) -> Vec<InstalledGameInfo> {
++/// The game a DLC belongs to (package identity name).
++fn main_package(manifest: &str) -> Option<String> {
++    extract_xml_attr(manifest, "MainPackageDependency", "Name")
++        .or_else(|| extract_xml_attr(manifest, "uap3:MainPackageDependency", "Name"))
++        .or_else(|| extract_xml_attr(manifest, "uap4:MainPackageDependency", "Name"))
++}
++
++fn manifest_of(dir: &Path) -> String {
++    ["MicrosoftGame.config", "AppxManifest.xml"]
++        .iter()
++        .find_map(|n| std::fs::read_to_string(find_file_ci(dir, n)?).ok())
++        .unwrap_or_default()
++}
++
++/// Windows programs that run from the game's folder.
++fn game_processes(dir: &Path) -> Vec<(u32, String)> {
++    let mut roots = vec![dir.to_path_buf()];
++    if let Ok(real) = std::fs::canonicalize(dir) {
++        roots.push(real);
++    }
++    let mut prefixes: Vec<String> = Vec::new();
++    for r in &roots {
++        let unix = r.to_string_lossy().to_lowercase();
++        prefixes.push(format!("{unix}/"));
++        prefixes.push(format!("z:{}\\", unix.replace('/', "\\")));
++        prefixes.push(format!("{}\\", unix_to_win_path(r).to_lowercase()));
++    }
++    let mut out = Vec::new();
++    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
++        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
++        let Ok(cmd) = std::fs::read(e.path().join("cmdline")) else { continue };
++        let argv0 = String::from_utf8_lossy(cmd.split(|b| *b == 0).next().unwrap_or_default()).into_owned();
++        if program_in(&argv0, &prefixes) {
++            out.push((pid, argv0.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase()));
++        }
++    }
++    out
++}
++
++fn program_in(argv0: &str, prefixes: &[String]) -> bool {
++    // Programs started by full path show it as an NT path.
++    let a = argv0.to_lowercase();
++    let a = a.strip_prefix("\\??\\").unwrap_or(&a);
++    prefixes.iter().any(|p| a.starts_with(p.as_str()))
++}
++
++fn signal(pid: u32, sig: &str) {
++    let _ = std::process::Command::new("kill").arg(sig).arg(pid.to_string()).stderr(std::process::Stdio::null()).status();
++}
++
++/// Closes a game the way Windows does (TerminateProcess); true when nothing of it runs any more.
++async fn stop_game(dir: &Path) -> bool {
++    for round in 0..30 {
++        let left = game_processes(dir);
++        if left.is_empty() {
++            return true;
++        }
++        for (pid, _) in left {
++            signal(pid, if round < 15 { "-TERM" } else { "-KILL" });
++        }
++        tokio::time::sleep(Duration::from_millis(200)).await;
++    }
++    game_processes(dir).is_empty()
++}
++
++/// The folder may be deleted: a game's own folder inside one of the places games live in.
++fn deletable(dir: &Path, roots: &[PathBuf]) -> bool {
++    roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).any(|r| dir.parent() == Some(r.as_path()))
++}
++
++fn game_roots() -> Vec<PathBuf> {
+     let mut dirs = vec![default_games_dir()];
+     if let Ok(home) = std::env::var("HOME") {
+-        let gp = PathBuf::from(&home).join("gamepass").join("games");
+-        if gp.exists() && !dirs.contains(&gp) {
+-            dirs.push(gp);
+-        }
+-        let user_games = PathBuf::from(&home).join("Games").join("XboxGames");
+-        if user_games.exists() && !dirs.contains(&user_games) {
+-            dirs.push(user_games);
++        for d in ["gamepass/games", "Games/XboxGames"] {
++            let d = PathBuf::from(&home).join(d);
++            if d.exists() && !dirs.contains(&d) {
++                dirs.push(d);
++            }
+         }
+     }
++    dirs
++}
++
++/// Removes the files of one game or DLC.
++fn delete_game(g: &InstalledGameInfo) -> bool {
++    let dir = PathBuf::from(&g.unix_path);
++    let Ok(real) = std::fs::canonicalize(&dir) else { return false };
++    if !deletable(&real, &game_roots()) {
++        tracing::error!("uninstall: {} is not a game folder", real.display());
++        return false;
++    }
++    unregister_windowsapps_package(&g.package_full_name);
++    if let Err(e) = std::fs::remove_dir_all(&real) {
++        tracing::error!("uninstall {}: {e}", g.store_id);
++        return false;
++    }
++    if dir.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
++        let _ = std::fs::remove_file(&dir);
++    }
++    tracing::info!("Removed {} ({})", g.display_name, g.store_id);
++    true
++}
++
++fn scan_installed_games(running: &HashMap<String, u32>) -> Vec<InstalledGameInfo> {
++    let dirs = game_roots();
+     let mut seen_store_ids = std::collections::HashSet::new();
+     let mut out = Vec::new();
+     for root in dirs {
+@@ -932,7 +1059,7 @@
+         paused: false,
+     };
+     spec.save(&target_dir);
+-    run_install(Arc::clone(&context.xbl_state), instance_id.clone(), target_dir, spec);
++    run_install(Arc::clone(&context.xbl_state), instance_id.clone(), target_dir, spec, 0);
+ 
+     Ok(GameInstallResponse {
+         instance_id,
+@@ -949,6 +1076,7 @@
+     inst_id: String,
+     target: PathBuf,
+     spec: InstallSpec,
++    attempt: u32,
+ ) {
+     tokio::spawn(async move {
+         let cli = find_xodus_cli();
+@@ -999,6 +1127,14 @@
+             let mut installs = xbl_state.games.installs.lock().await;
+             if let Some(job) = installs.get_mut(&inst_id) {
+                 job.child_pid = pid;
++                // Paused or cancelled while it was starting.
++                if let Some(pid) = pid {
++                    match job.item.state {
++                        1 => signal(pid, "-STOP"),
++                        5 => signal(pid, "-KILL"),
++                        _ => {}
++                    }
++                }
+             }
+         }
+ 
+@@ -1030,6 +1166,11 @@
+                             job.item.error = 0;
+                             job.child_pid = None;
+                         }
++                        drop(installs);
++                        games_changed();
++                        if main_package(&manifest_of(&target)).is_none() && !spec.display_name.is_empty() {
++                            notify(&spec.display_name, installed_text());
++                        }
+                         tracing::info!("Game install {} completed ({final_sz} bytes)", spec.key);
+                     } else {
+                         let output = std::fs::read(&log_path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+@@ -1040,6 +1181,24 @@
+                         }
+                         let mut installs = xbl_state.games.installs.lock().await;
+                         let cancelled = installs.get(&inst_id).is_none_or(|j| j.item.state == 5);
++                        // Nothing final (no version, license, space): goes on by itself a few times.
++                        if !cancelled && attempt < INSTALL_RETRIES && may_retry(&output) {
++                            if let Some(job) = installs.get_mut(&inst_id) {
++                                job.item.data_rate = 0;
++                                job.child_pid = None;
++                            }
++                            drop(installs);
++                            tracing::warn!("Game install {}: {status}, attempt {}", spec.key, attempt + 2);
++                            tokio::time::sleep(Duration::from_secs(3 << attempt)).await;
++                            let installs = xbl_state.games.installs.lock().await;
++                            // Meanwhile paused, cancelled or started again by the user.
++                            let go = installs.get(&inst_id).is_some_and(|j| j.item.state == 2 && j.child_pid.is_none());
++                            drop(installs);
++                            if go {
++                                run_install(xbl_state.clone(), inst_id, target, spec, attempt + 1);
++                            }
++                            return;
++                        }
+                         if !cancelled {
+                             let name = if spec.display_name.is_empty() { "Xbox" } else { spec.display_name.as_str() };
+                             notify(name, install_failure_text(&output));
+@@ -1092,6 +1251,7 @@
+ 
+ /// Goes on with the installs that a restart of the computer or of this service interrupted.
+ pub async fn resume_installs(xbl_state: Arc<crate::simple_context::SharedXblState>) {
++    games_changed();
+     let Ok(entries) = std::fs::read_dir(default_games_dir()) else { return };
+     for dir in entries.flatten().map(|e| e.path()) {
+         let Some(spec) = InstallSpec::load(&dir) else { continue };
+@@ -1112,7 +1272,7 @@
+             InstallJob { item, target_dir: dir.clone(), child_pid: None },
+         );
+         if !spec.paused {
+-            run_install(xbl_state.clone(), inst_id, dir, spec);
++            run_install(xbl_state.clone(), inst_id, dir, spec, 0);
+         }
+     }
+ }
+@@ -1132,7 +1292,7 @@
+         })
+         .map(|j| j.item.clone())
+         .collect();
+-    Ok(GameQueueStatusResponse { item: items })
++    Ok(GameQueueStatusResponse { revision: REVISION.load(std::sync::atomic::Ordering::Relaxed), item: items })
+ }
+ 
+ pub async fn control_queue(
+@@ -1140,22 +1300,44 @@
+     req: GameQueueControlRequest,
+ ) -> Result<GameQueueControlResponse, Box<dyn std::error::Error + Send + Sync>> {
+     let action = req.action.to_lowercase();
+-    if action == "uninstall" {
++    if matches!(action.as_str(), "uninstall" | "terminate" | "shortcut") {
+         let running = context.xbl_state.games.running.lock().await.clone();
+         let games = scan_installed_games(&running);
+-        for g in games {
+-            if g.instance_id.eq_ignore_ascii_case(&req.instance_id)
+-                || g.store_id.eq_ignore_ascii_case(&req.instance_id)
+-            {
+-                let p = PathBuf::from(&g.unix_path);
+-                unregister_windowsapps_package(&g.package_full_name);
+-                if p.starts_with(default_games_dir()) {
+-                    let _ = std::fs::remove_dir_all(&p);
+-                    return Ok(GameQueueControlResponse { ok: true });
+-                }
+-            }
++        let wanted = |g: &&InstalledGameInfo| {
++            !req.instance_id.is_empty()
++                && (g.instance_id.eq_ignore_ascii_case(&req.instance_id)
++                    || g.store_id.eq_ignore_ascii_case(&req.instance_id))
++        };
++        let Some(game) = games.iter().find(wanted) else {
++            tracing::warn!("{action}: no installed game matches '{}'", req.instance_id);
++            return Ok(GameQueueControlResponse { ok: false });
++        };
++        let dir = PathBuf::from(&game.unix_path);
++        if action == "shortcut" {
++            return Ok(GameQueueControlResponse { ok: super::shortcuts::to_desktop(game) });
++        }
++        let stopped = stop_game(&dir).await;
++        if action == "terminate" || !stopped {
++            return Ok(GameQueueControlResponse { ok: stopped });
++        }
++        // Windows removes the DLC together with the game.
++        let name = extract_xml_attr(&manifest_of(&dir), "Identity", "Name").unwrap_or_default();
++        let mut removed = vec![game];
++        if !game.is_addon && !name.is_empty() {
++            removed.extend(games.iter().filter(|g| {
++                g.is_addon && main_package(&manifest_of(Path::new(&g.unix_path))).is_some_and(|m| m.eq_ignore_ascii_case(&name))
++            }));
+         }
+-        return Ok(GameQueueControlResponse { ok: false });
++        let mut ok = true;
++        let mut installs = context.xbl_state.games.installs.lock().await;
++        for g in removed {
++            ok &= delete_game(g);
++            // A finished install of it must not report the game as installed.
++            installs.remove(&g.instance_id);
++        }
++        drop(installs);
++        games_changed();
++        return Ok(GameQueueControlResponse { ok });
+     }
+ 
+     let mut installs = context.xbl_state.games.installs.lock().await;
+@@ -1168,42 +1350,41 @@
+                     || job.item.store_id.eq_ignore_ascii_case(&req.instance_id)))
+             || (!req.installation_id.is_empty()
+                 && job.item.installation_id.eq_ignore_ascii_case(&req.installation_id));
+-        if !is_target {
++        // "All" means the downloads: a finished install is a game, cancelling would delete it.
++        if !is_target || !control_applies(&action, job.item.state) {
+             continue;
+         }
+         matched = true;
+-        if let Some(pid) = job.child_pid {
+-            let sig = match action.as_str() {
+-                "pause" => Some("-STOP"),
+-                "resume" => Some("-CONT"),
+-                "cancel" => Some("-TERM"),
+-                _ => None,
+-            };
+-            if let Some(s) = sig {
+-                let _ = std::process::Command::new("kill")
+-                    .arg(s)
+-                    .arg(pid.to_string())
+-                    .status();
+-            }
+-        }
+-        if matches!(action.as_str(), "pause" | "resume") {
+-            if let Some(mut spec) = InstallSpec::load(&job.target_dir) {
+-                spec.paused = action == "pause";
+-                spec.save(&job.target_dir);
+-                // Paused before a restart: there is no download to wake up.
+-                if action == "resume" && job.child_pid.is_none() && job.item.state != 2 {
+-                    restart.push((job.item.instance_id.clone(), job.target_dir.clone(), spec));
++        match action.as_str() {
++            "pause" | "resume" => {
++                if let Some(pid) = job.child_pid {
++                    signal(pid, if action == "pause" { "-STOP" } else { "-CONT" });
++                }
++                if let Some(mut spec) = InstallSpec::load(&job.target_dir) {
++                    spec.paused = action == "pause";
++                    spec.save(&job.target_dir);
++                    // Paused before a restart, or failed: there is no download to wake up.
++                    if action == "resume" && job.child_pid.is_none() {
++                        restart.push((job.item.instance_id.clone(), job.target_dir.clone(), spec));
++                    }
+                 }
++                job.item.state = if action == "pause" { 1 } else { 2 };
++                job.item.data_rate = 0;
++                job.item.error = 0;
+             }
+-        }
+-        match action.as_str() {
+-            "pause" => job.item.state = 1,
+-            "resume" => job.item.state = 2,
+             "cancel" => {
+                 job.item.state = 5;
+-                // A paused process takes the signal to stop only once it runs again.
++                job.item.data_rate = 0;
+                 if let Some(pid) = job.child_pid {
+-                    let _ = std::process::Command::new("kill").arg("-CONT").arg(pid.to_string()).status();
++                    signal(pid, "-KILL");
++                    // It must not write into the folder that is being deleted.
++                    for _ in 0..40 {
++                        let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
++                        if state.rsplit(") ").next().is_none_or(|r| r.is_empty() || r.starts_with('Z')) {
++                            break;
++                        }
++                        tokio::time::sleep(Duration::from_millis(50)).await;
++                    }
+                 }
+                 let _ = std::fs::remove_file(job.target_dir.join(INSTALL_MARK));
+                 if !req.non_destructive && job.target_dir.starts_with(default_games_dir()) {
+@@ -1215,11 +1396,48 @@
+     }
+     drop(installs);
+     for (id, dir, spec) in restart {
+-        run_install(Arc::clone(&context.xbl_state), id, dir, spec);
++        run_install(Arc::clone(&context.xbl_state), id, dir, spec, 0);
+     }
+     Ok(GameQueueControlResponse { ok: matched })
+ }
+ 
++/// Which downloads an action touches: 1 paused, 2 running, 3 installed, 4 failed, 5 cancelled.
++fn control_applies(action: &str, state: i32) -> bool {
++    match action {
++        "pause" => state == 2,
++        "resume" => state == 1 || state == 4,
++        "cancel" => matches!(state, 1 | 2 | 4),
++        _ => false,
++    }
++}
++
++/// Splits a Windows command line into arguments; quotes keep spaces together.
++fn split_args(line: &str) -> Vec<String> {
++    let (mut out, mut cur, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
++    for c in line.chars() {
++        match c {
++            '"' => {
++                quoted = !quoted;
++                any = true;
++            }
++            c if c.is_whitespace() && !quoted => {
++                if any {
++                    out.push(std::mem::take(&mut cur));
++                }
++                any = false;
++            }
++            c => {
++                cur.push(c);
++                any = true;
++            }
++        }
++    }
++    if any {
++        out.push(cur);
++    }
++    out
++}
++
+ pub async fn list_games(
+     context: &SimpleContext,
+     req: GameListRequest,
+@@ -1279,6 +1497,12 @@
+         game.executable.clone()
+     };
+ 
++    let base = exe.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase();
++    if let Some((pid, _)) = game_processes(&game_dir).into_iter().find(|(_, n)| !base.is_empty() && *n == base) {
++        tracing::info!("{} already runs (pid {pid})", game.display_name);
++        return Ok(GameLaunchResponse { pid, error: 0 });
++    }
++
+     tracing::info!(
+         "Launching {} via {} run -e {:?} {} {}",
+         game.display_name,
+@@ -1293,6 +1517,11 @@
+     if !exe.is_empty() {
+         cmd.arg("-e").arg(&exe);
+     }
++    let params = split_args(&req.parameters);
++    if !params.is_empty() {
++        tracing::info!("with parameters {params:?}");
++        cmd.env("XODUS_GAME_ARGS", json!(params).to_string());
++    }
+     cmd.arg(&game_dir)
+         .arg(&wine)
+         .env("WINEPREFIX", &prefix)
+@@ -1413,7 +1642,39 @@
+     use super::*;
+ 
+     #[test]
++    fn finished_installs_are_not_cancelled() {
++        for action in ["pause", "resume", "cancel"] {
++            assert!(!control_applies(action, 3), "{action} must leave an installed game alone");
++        }
++        assert!(control_applies("resume", 4) && control_applies("cancel", 1) && !control_applies("resume", 2));
++    }
++
++    #[test]
++    fn only_game_folders_are_deleted() {
++        let t = std::env::temp_dir().join(format!("xodus-del-{}", std::process::id()));
++        let root = t.join("XboxGames");
++        std::fs::create_dir_all(root.join("GAME/sub")).unwrap();
++        let root = std::fs::canonicalize(&root).unwrap();
++        let roots = [root.clone()];
++        assert!(deletable(&root.join("GAME"), &roots));
++        assert!(!deletable(&root, &roots) && !deletable(&root.join("GAME/sub"), &roots) && !deletable(Path::new("/home"), &roots));
++        std::fs::remove_dir_all(&t).unwrap();
++    }
++
++    #[test]
++    fn game_programs_and_arguments() {
++        let p = vec!["c:\\xboxgames\\a\\".to_string()];
++        assert!(program_in("C:\\XboxGames\\A\\Game.exe", &p));
++        assert!(program_in("\\??\\C:\\XboxGames\\A\\Game.exe", &p));
++        assert!(!program_in("C:\\XboxGames\\AB\\Game.exe", &p) && !program_in("/usr/bin/favor-files", &p));
++        assert_eq!(split_args(r#"-a "b c"  "" d"#), ["-a", "b c", "", "d"]);
++        assert_eq!(main_package(r#"<uap3:MainPackageDependency Name="X.Y" />"#).as_deref(), Some("X.Y"));
++        assert_eq!(unescape_xml("&quot;Noir&quot; &amp; co"), "\"Noir\" & co");
++    }
++
++    #[test]
+     fn failure_reasons() {
++        assert!(may_retry("cache ended before cached_len") && !may_retry("Selection failed"));
+         assert_ne!(install_failure_text("Selection failed\n"), install_failure_text("no data from the server"));
+         assert_ne!(install_failure_text("not enough free disk space on /x"), install_failure_text("Selection failed"));
+     }
+--- a/crates/xodus-service/src/connection/mod.rs
++++ b/crates/xodus-service/src/connection/mod.rs
+@@ -2,6 +2,7 @@
+ pub mod games;
+ pub mod proto;
+ pub mod router;
++mod shortcuts;
+ pub mod saves;
+ pub mod xbl;
+ pub mod xml;
+--- a/crates/xodus-service/src/connection/shortcuts.rs
++++ b/crates/xodus-service/src/connection/shortcuts.rs
+@@ -0,0 +1,152 @@
++//! Installed games as programs of the system: the menu and Settings → Apps read
++//! `~/.local/share/applications`, so every game gets an entry there with its own icon.
++
++use std::path::{Path, PathBuf};
++
++use xodus::models::xgameruntime::xuser::InstalledGameInfo;
++
++const PREFIX: &str = "favor-xbox-";
++
++fn data_dir() -> Option<PathBuf> {
++    std::env::var_os("XDG_DATA_HOME")
++        .map(PathBuf::from)
++        .filter(|p| p.is_absolute())
++        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
++}
++
++fn one_line(s: &str) -> String {
++    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().replace('\\', "\\\\")
++}
++
++fn png_is_square(p: &Path) -> bool {
++    let Ok(b) = std::fs::read(p) else { return false };
++    b.len() > 24 && b.starts_with(b"\x89PNG") && b[16..20] == b[20..24]
++}
++
++/// The largest square picture the game brings.
++fn icon(game: &InstalledGameInfo) -> String {
++    let dir = Path::new(&game.unix_path);
++    let rel = |win: &str| {
++        let rel = win.strip_prefix(&game.install_path)?.trim_start_matches('\\').replace('\\', "/");
++        (!rel.is_empty()).then(|| dir.join(rel))
++    };
++    [&game.logo_large, &game.logo150, &game.logo44]
++        .into_iter()
++        .filter_map(|w| rel(w))
++        .find(|p| png_is_square(p))
++        .map(|p| tile(&p, &game.store_id).unwrap_or(p).to_string_lossy().into_owned())
++        .unwrap_or_else(|| "applications-games".to_string())
++}
++
++fn icons_dir() -> Option<PathBuf> {
++    data_dir().map(|d| d.join("icons/favorxbox"))
++}
++
++/// The logo with rounded corners, like the other icons; made again when the game changes it.
++fn tile(logo: &Path, id: &str) -> Option<PathBuf> {
++    let out = icons_dir()?.join(format!("{}.png", id.to_lowercase()));
++    let time = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
++    if time(&out) >= time(logo) && out.is_file() {
++        return Some(out);
++    }
++    let made = std::process::Command::new("/usr/bin/favor-win")
++        .arg("game-icon")
++        .arg(logo)
++        .arg(&out)
++        .stdin(std::process::Stdio::null())
++        .stdout(std::process::Stdio::null())
++        .stderr(std::process::Stdio::null())
++        .status();
++    (made.is_ok_and(|s| s.success()) && out.is_file()).then_some(out)
++}
++
++fn entry(game: &InstalledGameInfo) -> String {
++    let exe = game.executable.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase();
++    let mut s = format!(
++        "[Desktop Entry]\nType=Application\nName={}\nComment=Xbox\nExec=favor-win xbox-game run {}\nIcon={}\nCategories=Game;Windows;\nX-FavorOS-XboxGame={}\n",
++        one_line(&game.display_name),
++        game.store_id,
++        icon(game),
++        game.store_id,
++    );
++    if exe.ends_with(".exe") {
++        s.push_str(&format!("StartupWMClass={exe}\n"));
++    }
++    s
++}
++
++fn plain_id(id: &str) -> bool {
++    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
++}
++
++fn wanted(games: &[InstalledGameInfo]) -> Vec<(String, String)> {
++    games
++        .iter()
++        .filter(|g| !g.is_addon && plain_id(&g.store_id))
++        .map(|g| (format!("{PREFIX}{}.desktop", g.store_id.to_lowercase()), entry(g)))
++        .collect()
++}
++
++/// Writes the entries of the installed games and removes those of the others.
++pub fn sync(games: &[InstalledGameInfo]) {
++    let Some(dir) = data_dir().map(|d| d.join("applications")) else { return };
++    sync_in(&dir, games);
++}
++
++fn sync_in(dir: &Path, games: &[InstalledGameInfo]) {
++    let _ = std::fs::create_dir_all(dir);
++    let wanted = wanted(games);
++    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
++        let name = e.file_name().to_string_lossy().into_owned();
++        if name.starts_with(PREFIX) && name.ends_with(".desktop") && !wanted.iter().any(|(n, _)| *n == name) {
++            let _ = std::fs::remove_file(e.path());
++            if let (Some(icons), Some(id)) = (icons_dir(), name.strip_prefix(PREFIX).and_then(|n| n.strip_suffix(".desktop"))) {
++                let _ = std::fs::remove_file(icons.join(format!("{id}.png")));
++            }
++        }
++    }
++    for (name, text) in wanted {
++        let path = dir.join(&name);
++        if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
++            continue;
++        }
++        // Never a half-written entry for the menu that watches this folder.
++        let tmp = dir.join(format!(".{name}.new"));
++        if std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path)).is_err() {
++            tracing::warn!("menu entry {} not written", path.display());
++        }
++    }
++}
++
++/// "Create desktop shortcut" of the Xbox app.
++pub fn to_desktop(game: &InstalledGameInfo) -> bool {
++    use std::os::unix::fs::PermissionsExt;
++    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return false };
++    let dir = home.join("Desktop");
++    let _ = std::fs::create_dir_all(&dir);
++    let name: String = game.display_name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
++    let path = dir.join(format!("{}.desktop", name.trim()));
++    let ok = std::fs::write(&path, format!("{}X-FavorOS-Trusted=true\n", entry(game))).is_ok();
++    ok && std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).is_ok()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn entries_follow_the_library() {
++        let dir = std::env::temp_dir().join(format!("xodus-apps-{}", std::process::id()));
++        let game = InstalledGameInfo { store_id: "9ABC".into(), display_name: "A\nB".into(), executable: "Bin\\Game.exe".into(), ..Default::default() };
++        let dlc = InstalledGameInfo { store_id: "9DLC".into(), is_addon: true, ..Default::default() };
++        std::fs::create_dir_all(&dir).unwrap();
++        std::fs::write(dir.join("other.desktop"), "x").unwrap();
++        sync_in(&dir, &[game, dlc]);
++        let text = std::fs::read_to_string(dir.join("favor-xbox-9abc.desktop")).unwrap();
++        assert!(text.contains("Name=A B\n") && text.contains("StartupWMClass=game.exe\n") && text.contains("xbox-game run 9ABC\n"));
++        assert!(!dir.join("favor-xbox-9dlc.desktop").exists());
++        sync_in(&dir, &[]);
++        assert!(!dir.join("favor-xbox-9abc.desktop").exists() && dir.join("other.desktop").exists());
++        std::fs::remove_dir_all(&dir).unwrap();
++    }
++}

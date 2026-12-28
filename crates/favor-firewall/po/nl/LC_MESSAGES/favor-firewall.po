@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+
+msgid "Allow"
+msgstr "Toestaan"
+
+msgid "Block"
+msgstr "Blokkeren"
+
+msgid "Reject"
+msgstr "Weigeren"
+
+msgid "Home network"
+msgstr "Thuisnetwerk"
+
+msgid "Public network"
+msgstr "Openbaar netwerk"
+
+msgid "Strict"
+msgstr "Strikt"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Inkomende verbindingen zijn gesloten; ping en detectie in het lokale netwerk werken."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Onzichtbaar op het netwerk: geen ping-antwoorden, bescherming tegen scans en SYN-floods."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Maximale isolatie: stealth-modus en elk geblokkeerd pakket wordt gelogd."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH-server (externe terminal)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP-server (extern bureaublad)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC-server (scherm delen)"
+
+msgid "Device Link"
+msgstr "Apparaatkoppeling"
+
+msgid "Firewall"
+msgstr "Firewall"
+
+msgid "Overview"
+msgstr "Overzicht"
+
+msgid "Rules"
+msgstr "Regels"
+
+msgid "Open ports"
+msgstr "Open poorten"
+
+msgid "Log"
+msgstr "Logboek"
+
+msgid "Your computer is protected"
+msgstr "Je computer is beschermd"
+
+msgid "Protection is off"
+msgstr "Beveiliging staat uit"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Alle inkomende verbindingen zijn toegestaan. Schakel beveiliging in om ze te blokkeren."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables is hier niet beschikbaar; regels worden opgeslagen en toegepast in FavorOS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Regels zijn actief in de kernel. Profiel: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Regels zijn opgeslagen maar nog niet actief. Druk op Toepassen."
+
+msgid "Packets allowed"
+msgstr "Toegestane pakketten"
+
+msgid "Packets blocked"
+msgstr "Geblokkeerde pakketten"
+
+msgid "Listening ports"
+msgstr "Luisterende poorten"
+
+msgid "Network profile"
+msgstr "Netwerkprofiel"
+
+msgid "Protection"
+msgstr "Beveiliging"
+
+msgid "Answer ping"
+msgstr "Ping beantwoorden"
+
+msgid "Other computers can check that this one is online."
+msgstr "Andere computers kunnen controleren of deze online is."
+
+msgid "Local network discovery"
+msgstr "Lokale netwerkdetectie"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, printers en bestanden delen in het thuisnetwerk."
+
+msgid "Stealth mode"
+msgstr "Stealth-modus"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Ongewenste pakketten stilzwijgend negeren in plaats van weigeren."
+
+msgid "SYN flood protection"
+msgstr "Bescherming tegen SYN-flood"
+
+msgid "Limit the rate of new connections."
+msgstr "Beperk de frequentie van nieuwe verbindingen."
+
+msgid "Log blocked packets"
+msgstr "Geblokkeerde pakketten loggen"
+
+msgid "Shown on the Log page."
+msgstr "Weergegeven op de pagina Logboek."
+
+msgid "Block outgoing by default"
+msgstr "Uitgaand verkeer standaard blokkeren"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Alleen programma’s die door regels zijn toegestaan mogen uitgaand verbinden. Voor gevorderden."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Regels worden van boven naar beneden gecontroleerd; alles wat niet is toegestaan wordt geblokkeerd."
+
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgid "Add rule"
+msgstr "Regel toevoegen"
+
+msgid "New rule"
+msgstr "Nieuwe regel"
+
+msgid "Name"
+msgstr "Naam"
+
+msgid "For example, Game server"
+msgstr "Bijvoorbeeld Gameserver"
+
+msgid "Port or range"
+msgstr "Poort of bereik"
+
+msgid "Source address"
+msgstr "Bronadres"
+
+msgid "any or 192.168.1.0/24"
+msgstr "elke of 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Inkomend"
+
+msgid "Outgoing"
+msgstr "Uitgaand"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Poort moet een getal zijn van 1–65535, een bereik zoals 6000-6010 of een lijst."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Bron moet “any”, een IP-adres of een netwerk zoals 192.168.1.0/24 zijn."
+
+msgid "Enter a name for the rule."
+msgstr "Voer een naam in voor de regel."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP heeft geen poorten; laat het poortveld leeg."
+
+msgid "Add"
+msgstr "Toevoegen"
+
+msgid "No rules yet."
+msgstr "Nog geen regels."
+
+msgid "port {}"
+msgstr "poort {}"
+
+msgid "from {}"
+msgstr "van {}"
+
+msgid "system"
+msgstr "systeem"
+
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Programma’s op deze computer die wachten op netwerkverbindingen. Een poort is alleen van buitenaf bereikbaar als een regel dit toestaat."
+
+msgid "No programs are listening for connections."
+msgstr "Geen programma’s luisteren naar verbindingen."
+
+msgid "Unknown program"
+msgstr "Onbekend programma"
+
+msgid "Allowed"
+msgstr "Toegestaan"
+
+msgid "Recently blocked connections."
+msgstr "Recent geblokkeerde verbindingen."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Loggen van geblokkeerde pakketten staat uit (Overzicht → Beveiliging)."
+
+msgid "Nothing was blocked recently."
+msgstr "Er is recent niets geblokkeerd."
+
+msgid "There are unsaved changes."
+msgstr "Er zijn niet-opgeslagen wijzigingen."
+
+msgid "Rules applied."
+msgstr "Regels toegepast."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Regels opgeslagen. Ze worden toegepast wanneer FavorOS start (nu geen rechten om ze te wijzigen)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Kan de regels niet toepassen: {}"
+
+msgid "Firewall turned off."
+msgstr "Firewall uitgeschakeld."
+
+msgid "Revert"
+msgstr "Terugzetten"
+
+msgid "Applying…"
+msgstr "Toepassen…"
+
+msgid "Apply"
+msgstr "Toepassen"

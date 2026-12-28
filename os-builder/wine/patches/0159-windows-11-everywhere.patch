@@ -1,0 +1,1918 @@
+Windows 11 25H2 (10.0.26200) in every place that tells the version: ntdll, shared data, registry,
+WMI, AnalyticsInfo, cmd; files are 10.0.26100 as in Windows. Every module has a version resource.
+FAVOR_WIN_VERSION=program.exe=win10 gives one program another version. A prefix of the old default
+moves to Windows 11 once; a version chosen by the user stays.
+
+--- a/dlls/advapi32/Makefile.in
++++ b/dlls/advapi32/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTLIB = advapi32
+ IMPORTS   = kernelbase sechost msvcrt
+ DELAYIMPORTS = cryptsp rpcrt4 user32 userenv
+ 
+-VER_PRODUCTVERSION = 10,0,10240,16384
+ 
+ SOURCES = \
+ 	advapi.c \
+--- a/dlls/amstream/Makefile.in
++++ b/dlls/amstream/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = amstream.dll
+ IMPORTS   = strmiids strmbase uuid ole32 advapi32 ddraw msvcrt
+ 
+-VER_PRODUCTVERSION = 6,5,1,900
+ 
+ SOURCES = \
+ 	amstream_classes.idl \
+--- a/dlls/avifil32/Makefile.in
++++ b/dlls/avifil32/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = avifil32
+ IMPORTS   = uuid msacm32 msvfw32 winmm ole32 user32 advapi32 rpcrt4
+ 
+ VER_FILEDESCRIPTION_STR = "Wine AVI file support library"
+-VER_PRODUCTVERSION      = 4,0,3,1998
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/bcrypt/Makefile.in
++++ b/dlls/bcrypt/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = $(SYMCRYPT_PE_LIBS) advapi32
+ EXTRAINCL = $(SYMCRYPT_PE_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Crypto Library"
+-VER_PRODUCTVERSION      = 6,0,6000,16386
+ 
+ SOURCES = \
+ 	bcrypt_main.c
+--- a/dlls/browseui/Makefile.in
++++ b/dlls/browseui/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = uuid ole32 comctl32 user32 advapi32
+ 
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+-VER_PRODUCTVERSION  = 6,0,2900,2180
+ VER_OLESELFREGISTER = 1
+ 
+ SOURCES = \
+--- a/dlls/cabinet/Makefile.in
++++ b/dlls/cabinet/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = $(ZLIB_PE_LIBS)
+ EXTRAINCL = $(ZLIB_PE_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Cabinet File API"
+-VER_PRODUCTVERSION      = 5,0,2147,1
+ 
+ SOURCES = \
+ 	cabinet_main.c \
+--- a/dlls/comctl32/Makefile.in
++++ b/dlls/comctl32/Makefile.in
+@@ -5,7 +5,7 @@ IMPORTS   = uuid user32 gdi32 advapi32 imm32 kernelbase oleaut32
+ DELAYIMPORTS = oleacc winmm
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Common Controls"
+-VER_PRODUCTVERSION      = 5,81,4704,1100
++VER_PRODUCTVERSION = 5,82,26100,9278
+ 
+ SOURCES = \
+ 	animate.c \
+--- a/dlls/comctl32_v6/Makefile.in
++++ b/dlls/comctl32_v6/Makefile.in
+@@ -5,7 +5,7 @@ EXTRADEFS = -D_COMCTL32_ -D__WINE_COMCTL32_VERSION=6
+ PARENTSRC = ../comctl32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Common Controls"
+-VER_PRODUCTVERSION      = 6,0,2600,2982
++VER_PRODUCTVERSION = 6,10,26100,9278
+ VER_INTERNALNAME_STR    = "comctl32.dll"
+ 
+ SOURCES = \
+--- a/dlls/comdlg32/Makefile.in
++++ b/dlls/comdlg32/Makefile.in
+@@ -5,7 +5,6 @@ IMPORTS   = uuid shell32 shlwapi comctl32 user32 gdi32 advapi32
+ DELAYIMPORTS = ole32 winspool
+ 
+ VER_FILEDESCRIPTION_STR = "Common Dialog Boxes"
+-VER_PRODUCTVERSION      = 6,0,2900,5512
+ 
+ SOURCES = \
+ 	cdlg32.c \
+--- a/dlls/crypt32/Makefile.in
++++ b/dlls/crypt32/Makefile.in
+@@ -8,7 +8,6 @@ UNIX_LIBS    = $(SECURITY_LIBS)
+ UNIX_CFLAGS  = $(GNUTLS_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine CryptoAPI Library"
+-VER_PRODUCTVERSION      = 5,131,2600,1243
+ 
+ SOURCES = \
+ 	base64.c \
+--- a/dlls/d2d1/Makefile.in
++++ b/dlls/d2d1/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = d3d10_1 dxguid uuid gdi32 user32 advapi32 d3dcompiler
+ DELAYIMPORTS = dwrite xmllite ole32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Direct2D"
+-VER_PRODUCTVERSION      = 6,2,9200,16765
+ 
+ SOURCES = \
+ 	bitmap.c \
+--- a/dlls/d3d10/Makefile.in
++++ b/dlls/d3d10/Makefile.in
+@@ -6,7 +6,6 @@ PARENTSRC = ../d3dcompiler_43
+ EXTRAINCL = $(VKD3D_PE_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Direct3D"
+-VER_PRODUCTVERSION      = 6,0,6000,16386
+ 
+ SOURCES = \
+ 	blob.c \
+--- a/dlls/d3d10_1/Makefile.in
++++ b/dlls/d3d10_1/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = d3d10_1
+ IMPORTS   = dxguid d3d10core dxgi
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Direct3D"
+-VER_PRODUCTVERSION      = 6,2,9200,16492
+ 
+ SOURCES = \
+ 	d3d10_1_main.c
+--- a/dlls/d3d10core/Makefile.in
++++ b/dlls/d3d10core/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = d3d10core
+ IMPORTS   = d3d11 dxgi
+ 
+ VER_FILEDESCRIPTION_STR = "Wine D3D10 Core"
+-VER_PRODUCTVERSION      = 6,0,6000,16386
+ 
+ SOURCES = \
+ 	d3d10core_main.c
+--- a/dlls/d3d11/Makefile.in
++++ b/dlls/d3d11/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = dxguid uuid dxgi wined3d
+ EXTRAINCL = $(VKD3D_PE_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Direct3D"
+-VER_PRODUCTVERSION      = 7,0,6002,18107
+ 
+ SOURCES = \
+ 	async.c \
+--- a/dlls/d3d8/Makefile.in
++++ b/dlls/d3d8/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = dxguid uuid wined3d
+ ENABLE_ARCHS = i386
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Direct3D"
+-VER_PRODUCTVERSION      = 5,3,1,904
+ 
+ SOURCES = \
+ 	buffer.c \
+--- a/dlls/d3d8thk/Makefile.in
++++ b/dlls/d3d8thk/Makefile.in
+@@ -1,4 +1,3 @@
+ MODULE    = d3d8thk.dll
+ 
+ VER_FILEDESCRIPTION_STR = "Wine d3d8thk"
+-VER_PRODUCTVERSION      = 5,3,2600,5512
+--- a/dlls/d3d9/Makefile.in
++++ b/dlls/d3d9/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = d3d9
+ IMPORTS   = dxguid uuid wined3d
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Direct3D"
+-VER_PRODUCTVERSION      = 5,3,1,904
+ 
+ SOURCES = \
+ 	buffer.c \
+--- a/dlls/d3dcompiler_47/Makefile.in
++++ b/dlls/d3dcompiler_47/Makefile.in
+@@ -6,7 +6,6 @@ PARENTSRC = ../d3dcompiler_43
+ EXTRAINCL = $(VKD3D_PE_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine D3DCompiler"
+-VER_PRODUCTVERSION      = 6,3,9600,16984
+ 
+ SOURCES = \
+ 	asmparser.c \
+--- a/dlls/d3dim/Makefile.in
++++ b/dlls/d3dim/Makefile.in
+@@ -2,4 +2,3 @@ MODULE    = d3dim.dll
+ ENABLE_ARCHS = i386
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Direct3D Immediate Mode Utility Functions"
+-VER_PRODUCTVERSION      = 5,3,2180,14
+--- a/dlls/d3dim700/Makefile.in
++++ b/dlls/d3dim700/Makefile.in
+@@ -1,4 +1,3 @@
+ MODULE    = d3dim700.dll
+ ENABLE_ARCHS = i386
+ 
+-VER_PRODUCTVERSION = 5,3,2600,5512
+--- a/dlls/dbghelp/Makefile.in
++++ b/dlls/dbghelp/Makefile.in
+@@ -5,7 +5,6 @@ EXTRAINCL = $(ZLIB_PE_CFLAGS)
+ EXTRADEFS = -D_IMAGEHLP_SOURCE_
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Image Helper"
+-VER_PRODUCTVERSION      = 6,1,7601,17514
+ 
+ SOURCES = \
+ 	coff.c \
+--- a/dlls/dcomp/Makefile.in
++++ b/dlls/dcomp/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE   = dcomp.dll
+ IMPORTS  = d2d1 dwmapi user32 gdi32 d3dcompiler
+ 
+-VER_PRODUCTVERSION = 10,0,14393,0
+ 
+ SOURCES = \
+ 	dcomp_private_iface.idl \
+--- a/dlls/ddraw/Makefile.in
++++ b/dlls/ddraw/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = ddraw
+ IMPORTS   = dxguid uuid wined3d user32 gdi32 advapi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectDraw"
+-VER_PRODUCTVERSION      = 5,3,1,904
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/ddrawex/Makefile.in
++++ b/dlls/ddrawex/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = ddrawex.dll
+ IMPORTS   = dxguid uuid ddraw ole32 advapi32
+ 
+-VER_PRODUCTVERSION = 5,3,0,900
+ 
+ SOURCES = \
+ 	ddraw.c \
+--- a/dlls/devenum/Makefile.in
++++ b/dlls/devenum/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = dmoguids strmiids uuid ole32 oleaut32 avicap32 winmm user32 advapi32
+ DELAYIMPORTS = msvfw32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Device Enumerator Library"
+-VER_PRODUCTVERSION      = 6,5,1,902
+ 
+ SOURCES = \
+ 	createdevenum.c \
+--- a/dlls/dinput/Makefile.in
++++ b/dlls/dinput/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = dinput cfgmgr32 dxguid uuid comctl32 ole32 user32 advapi32 hid
+ EXTRADEFS = -DDIRECTINPUT_VERSION=0x0700
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectInput"
+-VER_PRODUCTVERSION      = 5,1,2600,881
+ 
+ SOURCES = \
+ 	ansi.c \
+--- a/dlls/dinput8/Makefile.in
++++ b/dlls/dinput8/Makefile.in
+@@ -5,7 +5,6 @@ EXTRADEFS = -DDIRECTINPUT_VERSION=0x0800
+ PARENTSRC = ../dinput
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectInput 8"
+-VER_PRODUCTVERSION      = 5,1,2600,881
+ 
+ SOURCES = \
+ 	ansi.c \
+--- a/dlls/dmband/Makefile.in
++++ b/dlls/dmband/Makefile.in
+@@ -4,7 +4,6 @@ ENABLE_ARCHS = i386
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Band"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ 
+ SOURCES = \
+ 	band.c \
+--- a/dlls/dmcompos/Makefile.in
++++ b/dlls/dmcompos/Makefile.in
+@@ -4,7 +4,6 @@ ENABLE_ARCHS = i386
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Composer"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ 
+ SOURCES = \
+ 	chordmap.c \
+--- a/dlls/dmime/Makefile.in
++++ b/dlls/dmime/Makefile.in
+@@ -4,7 +4,6 @@ ENABLE_ARCHS = i386
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Interactive Engine"
+-VER_PRODUCTVERSION      = 5,3,1,904
+ 
+ SOURCES = \
+ 	audiopath.c \
+--- a/dlls/dmloader/Makefile.in
++++ b/dlls/dmloader/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = dxguid uuid ole32 advapi32
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Loader"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ 
+ SOURCES = \
+ 	container.c \
+--- a/dlls/dmscript/Makefile.in
++++ b/dlls/dmscript/Makefile.in
+@@ -4,7 +4,6 @@ ENABLE_ARCHS = i386
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Scripting"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ 
+ SOURCES = \
+ 	dmobject.c \
+--- a/dlls/dmstyle/Makefile.in
++++ b/dlls/dmstyle/Makefile.in
+@@ -4,7 +4,6 @@ ENABLE_ARCHS = i386
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Style Engine"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ 
+ SOURCES = \
+ 	auditiontrack.c \
+--- a/dlls/dmsynth/Makefile.in
++++ b/dlls/dmsynth/Makefile.in
+@@ -5,7 +5,6 @@ ENABLE_ARCHS = $(CXX_PE_ARCHS)
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Software Synthesizer"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ 
+ SOURCES = \
+ 	dmsynth.idl \
+--- a/dlls/dmusic/Makefile.in
++++ b/dlls/dmusic/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dmusic.dll
+ IMPORTS   = dxguid uuid ole32 advapi32 dsound user32 winmm msacm32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic"
+-VER_PRODUCTVERSION      = 5,3,1,904
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/dmusic32/Makefile.in
++++ b/dlls/dmusic32/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dmusic32.dll
+ IMPORTS   = uuid
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Legacy Port"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ 
+ SOURCES = \
+ 	dmusic32_main.c
+--- a/dlls/dnsapi/Makefile.in
++++ b/dlls/dnsapi/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTLIB = dnsapi
+ DELAYIMPORTS = netapi32
+ UNIX_LIBS    = $(RESOLV_LIBS)
+ 
+-VER_PRODUCTVERSION = 5,2,3790,4318
+ 
+ SOURCES = \
+ 	libresolv.c \
+--- a/dlls/dplay/Makefile.in
++++ b/dlls/dplay/Makefile.in
+@@ -3,7 +3,6 @@ ENABLE_ARCHS = i386
+ EXTRADLLFLAGS = -Wb,--data-only
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectPlay"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/dplayx/Makefile.in
++++ b/dlls/dplayx/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = dxguid uuid winmm ole32 user32 advapi32
+ ENABLE_ARCHS = i386
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectPlay"
+-VER_PRODUCTVERSION      = 5,3,1,904
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/dpnaddr/Makefile.in
++++ b/dlls/dpnaddr/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dpnaddr.dll
+ EXTRADLLFLAGS = -Wb,--data-only
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DpnAddr dll"
+-VER_PRODUCTVERSION      = 5,3,2600,2180
+ 
+ SOURCES = \
+ 	dpnaddr.spec
+--- a/dlls/dpnet/Makefile.in
++++ b/dlls/dpnet/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = dpnet
+ IMPORTS   = dxguid uuid ole32 advapi32 ws2_32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectPlay 8"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ 
+ SOURCES = \
+ 	address.c \
+--- a/dlls/dpnhpast/Makefile.in
++++ b/dlls/dpnhpast/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = dpnhpast.dll
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectPlay NAT Helper PAST"
+-VER_PRODUCTVERSION      = 5,3,0,901
+ 
+ SOURCES = \
+ 	main.c
+--- a/dlls/dpnhupnp/Makefile.in
++++ b/dlls/dpnhupnp/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dpnhupnp.dll
+ 
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+-VER_PRODUCTVERSION = 5,3,2600,5512
+ 
+ SOURCES = \
+ 	main.c
+--- a/dlls/dpnlobby/Makefile.in
++++ b/dlls/dpnlobby/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dpnlobby.dll
+ EXTRADLLFLAGS = -Wb,--data-only
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DpnLobby dll"
+-VER_PRODUCTVERSION      = 5,3,2600,2180
+ 
+ SOURCES = \
+ 	dpnlobby.spec
+--- a/dlls/dpvoice/Makefile.in
++++ b/dlls/dpvoice/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = dxguid uuid
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectPlay Voice"
+-VER_PRODUCTVERSION      = 5,3,2600,5512
+ 
+ SOURCES = \
+ 	client.c \
+--- a/dlls/dpwsockx/Makefile.in
++++ b/dlls/dpwsockx/Makefile.in
+@@ -4,7 +4,6 @@ ENABLE_ARCHS = i386
+ 
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+-VER_PRODUCTVERSION = 5,3,1,904
+ 
+ SOURCES = \
+ 	dpwsockx_main.c
+--- a/dlls/dsdmo/Makefile.in
++++ b/dlls/dsdmo/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = dmoguids strmiids uuid
+ 
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+-VER_PRODUCTVERSION = 5,3,2600,5512
+ 
+ SOURCES = \
+ 	dsdmo.idl \
+--- a/dlls/dsound/Makefile.in
++++ b/dlls/dsound/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = dsound
+ IMPORTS   = dxguid uuid winmm ole32 advapi32 user32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectSound"
+-VER_PRODUCTVERSION      = 5,3,1,904
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/dswave/Makefile.in
++++ b/dlls/dswave/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = dxguid uuid ole32 advapi32 msacm32
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Wave"
+-VER_PRODUCTVERSION      = 5,3,0,900
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/dwmapi/Makefile.in
++++ b/dlls/dwmapi/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = user32
+ IMPORTLIB = dwmapi
+ 
+ VER_FILEDESCRIPTION_STR = "Desktop Window Manager API"
+-VER_PRODUCTVERSION      = 6,0,6000,16386
+ 
+ SOURCES = \
+ 	dwmapi_main.c
+--- a/dlls/dxdiagn/Makefile.in
++++ b/dlls/dxdiagn/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dxdiagn.dll
+ IMPORTS   = strmiids dxguid d3d9 ddraw dsound version ole32 oleaut32 user32 advapi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DxDiag 8"
+-VER_PRODUCTVERSION      = 5,3,1,904
+ 
+ SOURCES = \
+ 	container.c \
+--- a/dlls/dxgi/Makefile.in
++++ b/dlls/dxgi/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = dxgi
+ IMPORTS   = gdi32 dxguid uuid wined3d user32 win32u
+ EXTRAINCL = $(VKD3D_PE_CFLAGS)
+ 
+-VER_PRODUCTVERSION = 6,0,6000,16386
+ 
+ SOURCES = \
+ 	adapter.c \
+--- a/dlls/explorerframe/Makefile.in
++++ b/dlls/explorerframe/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = explorerframe.dll
+ IMPORTS   = uuid ole32 comctl32 shell32 user32
+ 
+-VER_PRODUCTVERSION  = 6,1,7601,16666
+ VER_OLESELFREGISTER = 1
+ 
+ SOURCES = \
+--- a/dlls/fltlib/Makefile.in
++++ b/dlls/fltlib/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = fltlib.dll
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Filter Library"
+-VER_PRODUCTVERSION      = 5,1,2600,5512
+ 
+ SOURCES = \
+ 	fltlib.c
+--- a/dlls/gameux/Makefile.in
++++ b/dlls/gameux/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = gameux.dll
+ IMPORTS   = uuid shell32 oleaut32 ole32 user32 advapi32 shlwapi
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Games Explorer"
+-VER_PRODUCTVERSION      = 6,1,7600,16385
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/gdiplus/Makefile.in
++++ b/dlls/gdiplus/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = gdiplus
+ IMPORTS   = uuid shlwapi ole32 oleaut32 user32 gdi32
+ DELAYIMPORTS = mlang windowscodecs
+ 
+-VER_PRODUCTVERSION = 6,1,7601,17514
+ 
+ SOURCES = \
+ 	brush.c \
+--- a/dlls/hal/Makefile.in
++++ b/dlls/hal/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = hal.dll
+ IMPORTLIB = hal
+ IMPORTS   = ntoskrnl
+ 
+-VER_PRODUCTVERSION = 5,1,2600,5512
+ 
+ SOURCES = \
+ 	hal.c
+--- a/dlls/hhctrl.ocx/Makefile.in
++++ b/dlls/hhctrl.ocx/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = htmlhelp
+ IMPORTS   = uuid advapi32 comctl32 shlwapi ole32 oleaut32 user32 gdi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine htmlhelp OCX"
+-VER_PRODUCTVERSION      = 5,2,3790,2744
+ 
+ SOURCES = \
+ 	chm.c \
+--- a/dlls/ieframe/Makefile.in
++++ b/dlls/ieframe/Makefile.in
+@@ -3,7 +3,7 @@ IMPORTLIB = ieframe
+ IMPORTS   = uuid urlmon shell32 comctl32 shlwapi oleaut32 ole32 user32 gdi32 advapi32
+ 
+ VER_FILEDESCRIPTION_STR = "Internet Browser"
+-VER_PRODUCTVERSION      = 8,00,7601,17601
++VER_PRODUCTVERSION = 11,0,26100,9278
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/imm32/Makefile.in
++++ b/dlls/imm32/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = imm32
+ IMPORTS   = user32 gdi32 advapi32 kernel32 kernelbase win32u
+ DELAYIMPORTS = ole32
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	ime.c \
+--- a/dlls/inetcpl.cpl/Makefile.in
++++ b/dlls/inetcpl.cpl/Makefile.in
+@@ -5,7 +5,7 @@ DELAYIMPORTS = cryptui wininet ole32 urlmon shell32
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Internet Control Panel"
+-VER_PRODUCTVERSION      = 8,0,6001,18939
++VER_PRODUCTVERSION = 11,0,26100,9278
+ 
+ SOURCES = \
+ 	connections.c \
+--- a/dlls/iphlpapi/Makefile.in
++++ b/dlls/iphlpapi/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = iphlpapi.dll
+ IMPORTLIB = iphlpapi
+ IMPORTS   = advapi32 dnsapi nsi uuid ws2_32
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	iphlpapi_main.c
+--- a/dlls/jscript/Makefile.in
++++ b/dlls/jscript/Makefile.in
+@@ -2,7 +2,7 @@ MODULE    = jscript.dll
+ IMPORTS   = oleaut32 ole32 user32 advapi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine JScript"
+-VER_PRODUCTVERSION      = 5,8,7601,16982
++VER_PRODUCTVERSION = 5,812,10240,16384
+ 
+ SOURCES = \
+ 	activex.c \
+--- a/dlls/ksecdd.sys/Makefile.in
++++ b/dlls/ksecdd.sys/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = ksecdd.sys
+ 
+ EXTRADLLFLAGS = -Wl,--subsystem,native
+ 
+-VER_PRODUCTVERSION = 10,0,14393,187
+ 
+ SOURCES = \
+ 	ksecdd.sys.spec \
+--- a/dlls/ksproxy.ax/Makefile.in
++++ b/dlls/ksproxy.ax/Makefile.in
+@@ -1,3 +1,2 @@
+ MODULE    = ksproxy.ax
+ 
+-VER_PRODUCTVERSION = 5,3,0,900
+--- a/dlls/ksuser/Makefile.in
++++ b/dlls/ksuser/Makefile.in
+@@ -1,3 +1,2 @@
+ MODULE    = ksuser.dll
+ 
+-VER_PRODUCTVERSION = 5,3,0,900
+--- a/dlls/localspl/Makefile.in
++++ b/dlls/localspl/Makefile.in
+@@ -7,7 +7,6 @@ UNIX_LIBS    = $(APPLICATIONSERVICES_LIBS)
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Printer spooler component"
+-VER_PRODUCTVERSION      = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	cups.c \
+--- a/dlls/localui/Makefile.in
++++ b/dlls/localui/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = localui.dll
+ IMPORTS   = winspool user32
+ 
+ VER_FILEDESCRIPTION_STR = "User Interface for the Local Monitor"
+-VER_PRODUCTVERSION      = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	localui.c \
+--- a/dlls/lz32/Makefile.in
++++ b/dlls/lz32/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = lz32
+ 
+ EXTRADLLFLAGS = -Wl,-noentry
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	lz32.spec
+--- a/dlls/mciqtz32/Makefile.in
++++ b/dlls/mciqtz32/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = mciqtz32.dll
+ IMPORTS   = strmiids oleaut32 ole32 winmm user32 gdi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectShow MCI Driver"
+-VER_PRODUCTVERSION      = 6,5,1,900
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/mpr/Makefile.in
++++ b/dlls/mpr/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = mpr
+ IMPORTS   = user32 advapi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Multiprotocol Router Library"
+-VER_PRODUCTVERSION      = 5,0,2195,6611
+ 
+ SOURCES = \
+ 	auth.c \
+--- a/dlls/msctf/Makefile.in
++++ b/dlls/msctf/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = msctf.dll
+ IMPORTS   = uuid ole32 oleaut32 user32 advapi32
+ 
+-VER_PRODUCTVERSION = 5,1,2600,3319
+ 
+ SOURCES = \
+ 	categorymgr.c \
+--- a/dlls/msdmo/Makefile.in
++++ b/dlls/msdmo/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = msdmo
+ IMPORTS   = dmoguids uuid ole32 user32 advapi32
+ 
+ VER_FILEDESCRIPTION_STR = "DMO Runtime"
+-VER_PRODUCTVERSION      = 6,5,1,900
+ 
+ SOURCES = \
+ 	dmoreg.c \
+--- a/dlls/msftedit/Makefile.in
++++ b/dlls/msftedit/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = uuid riched20
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Rich Text Edit Control"
+-VER_PRODUCTVERSION      = 5,41,15,1509
+ 
+ SOURCES = \
+ 	msftedit_main.c
+--- a/dlls/mshtml/Makefile.in
++++ b/dlls/mshtml/Makefile.in
+@@ -4,7 +4,7 @@ IMPORTS   = strmiids uuid urlmon shlwapi shell32 ole32 oleaut32 user32 gdi32 adv
+ DELAYIMPORTS = wininet inetcomm
+ 
+ VER_FILEDESCRIPTION_STR = "Wine HTML Viewer"
+-VER_PRODUCTVERSION      = 6,0,2800,1106
++VER_PRODUCTVERSION = 11,0,26100,9278
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/msi/Makefile.in
++++ b/dlls/msi/Makefile.in
+@@ -4,7 +4,7 @@ IMPORTS   = uuid urlmon wininet comctl32 shell32 shlwapi cabinet oleaut32 ole32
+ 
+ EXTRAIDLFLAGS = --prefix-server=s_
+ 
+-VER_PRODUCTVERSION = 4,5,6001,22308
++VER_PRODUCTVERSION = 5,0,26100,9278
+ 
+ SOURCES = \
+ 	action.c \
+--- a/dlls/msi/msipriv.h
++++ b/dlls/msi/msipriv.h
+@@ -744,7 +744,7 @@ typedef struct
+ 
+ #define MSI_MAJORVERSION 5
+ #define MSI_MINORVERSION 0
+-#define MSI_BUILDNUMBER 6001
++#define MSI_BUILDNUMBER 26100
+ 
+ #define GUID_SIZE 39
+ #define SQUASHED_GUID_SIZE 33
+--- a/dlls/mspatcha/Makefile.in
++++ b/dlls/mspatcha/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTLIB = mspatcha
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Wine File Patch API"
+-VER_PRODUCTVERSION      = 6,1,7600,16385
+ 
+ SOURCES = \
+ 	lzxd_dec.c \
+--- a/dlls/msvcrt/Makefile.in
++++ b/dlls/msvcrt/Makefile.in
+@@ -5,7 +5,7 @@ IMPORTS   = $(MUSL_PE_LIBS) ntdll
+ DELAYIMPORTS = advapi32 user32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine CRT library"
+-VER_PRODUCTVERSION      = 7,0,2600,2180
++VER_PRODUCTVERSION = 7,0,26100,9278
+ 
+ SOURCES = \
+ 	concurrency.c \
+--- a/dlls/mswsock/Makefile.in
++++ b/dlls/mswsock/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = mswsock.dll
+ IMPORTLIB = mswsock
+ IMPORTS   = ws2_32
+ 
+-VER_PRODUCTVERSION = 4,0,0,0
+ 
+ SOURCES = \
+ 	mswsock.c
+--- a/dlls/msxml3/Makefile.in
++++ b/dlls/msxml3/Makefile.in
+@@ -4,7 +4,7 @@ DELAYIMPORTS = winhttp
+ EXTRAINCL = $(XSLT_PE_CFLAGS) $(XML2_PE_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine MSXML 3.0"
+-VER_PRODUCTVERSION      = 8,110,7601,24402
++VER_PRODUCTVERSION = 8,110,26100,9278
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/msxml6/Makefile.in
++++ b/dlls/msxml6/Makefile.in
+@@ -2,7 +2,7 @@ MODULE    = msxml6.dll
+ IMPORTS   = oleaut32 ole32 advapi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine MSXML 6.0"
+-VER_PRODUCTVERSION      = 6,30,7601,24498
++VER_PRODUCTVERSION = 6,30,26100,9278
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/ntdll/Makefile.in
++++ b/dlls/ntdll/Makefile.in
+@@ -9,7 +9,6 @@ UNIX_LIBS    = $(IOKIT_LIBS) $(COREFOUNDATION_LIBS) $(CORESERVICES_LIBS) $(RT_LI
+ 
+ EXTRADLLFLAGS = -nodefaultlibs
+ 
+-VER_PRODUCTVERSION = 6,1,7601,24059
+ 
+ SOURCES = \
+ 	actctx.c \
+--- a/dlls/ntdll/unix/env.c
++++ b/dlls/ntdll/unix/env.c
+@@ -57,6 +57,7 @@
+ #include "winnls.h"
+ #include "wine/condrv.h"
+ #include "wine/debug.h"
++#include "ntverp.h"
+ #include "unix_private.h"
+ #include "locale_private.h"
+ #include "error.h"
+@@ -1889,7 +1890,7 @@ static void init_peb( RTL_USER_PROCESS_PARAMETERS *params )
+     peb->NumberOfProcessors         = cpu_count;
+     peb->OSMajorVersion             = 10;
+     peb->OSMinorVersion             = 0;
+-    peb->OSBuildNumber              = 19045;
++    peb->OSBuildNumber              = __WINE_OS_BUILD;
+     peb->OSPlatformId               = VER_PLATFORM_WIN32_NT;
+     peb->ImageSubSystem             = main_image_info.SubSystemType;
+     peb->ImageSubSystemMajorVersion = main_image_info.MajorSubsystemVersion;
+--- a/dlls/ntdll/version.c
++++ b/dlls/ntdll/version.c
+@@ -28,6 +28,7 @@
+ #include "ntstatus.h"
+ #include "windef.h"
+ #include "wine/debug.h"
++#include "ntverp.h"
+ #include "ntdll_misc.h"
+ #include "ddk/wdm.h"
+ 
+@@ -172,7 +173,7 @@ static const RTL_OSVERSIONINFOEXW VersionData[NB_WINDOWS_VERSIONS] =
+     },
+     /* WIN11 */
+     {
+-        sizeof(RTL_OSVERSIONINFOEXW), 10, 0, 22000, VER_PLATFORM_WIN32_NT,
++        sizeof(RTL_OSVERSIONINFOEXW), 10, 0, __WINE_OS_BUILD, VER_PLATFORM_WIN32_NT,
+         L"", 0, 0, VER_SUITE_SINGLEUSERTS, VER_NT_WORKSTATION, 0
+     },
+ };
+@@ -466,6 +467,36 @@ static BOOL parse_win_version( HANDLE hkey )
+ }
+ 
+ 
++/**********************************************************************
++ *         get_launcher_version
++ *
++ * The version the FavorOS launcher picked for the program it starts, "program.exe=win7". The
++ * programs this one starts inherit the variable, their names do not match it.
++ */
++static BOOL get_launcher_version( const WCHAR *appname )
++{
++    UNICODE_STRING name = RTL_CONSTANT_STRING( L"FAVOR_WIN_VERSION" ), value;
++    WCHAR buffer[MAX_PATH + 16], *p;
++    DWORD i;
++
++    value.Buffer = buffer;
++    value.Length = 0;
++    value.MaximumLength = sizeof(buffer) - sizeof(WCHAR);
++    if (RtlQueryEnvironmentVariable_U( NULL, &name, &value )) return FALSE;
++    buffer[value.Length / sizeof(WCHAR)] = 0;
++    if (!(p = wcsrchr( buffer, '=' ))) return FALSE;
++    *p++ = 0;
++    if (wcsicmp( buffer, appname )) return FALSE;
++    for (i = 0; i < ARRAY_SIZE(version_names); i++)
++    {
++        if (wcscmp( version_names[i].name, p )) continue;
++        current_version = &VersionData[version_names[i].ver];
++        return TRUE;
++    }
++    return FALSE;
++}
++
++
+ /**********************************************************************
+  *         version_init
+  */
+@@ -480,7 +511,7 @@ void version_init(void)
+ 
+     NtQuerySystemInformation( SystemWineVersionInformation, wine_version, sizeof(wine_version), NULL );
+ 
+-    current_version = &VersionData[WIN10];
++    current_version = &VersionData[WIN11];
+ 
+     RtlOpenCurrentUser( KEY_ALL_ACCESS, &root );
+     InitializeObjectAttributes( &attr, &nameW, OBJ_CASE_INSENSITIVE, root, NULL );
+@@ -489,12 +520,16 @@ void version_init(void)
+     /* @@ Wine registry key: HKCU\Software\Wine */
+     if (NtOpenKey( &config_key, KEY_ALL_ACCESS, &attr )) config_key = 0;
+     NtClose( root );
+-    if (!config_key) goto done;
+-
+-    /* open AppDefaults\\appname key */
+ 
+     if ((p = wcsrchr( appname, '/' ))) appname = p + 1;
+     if ((p = wcsrchr( appname, '\\' ))) appname = p + 1;
++    if (!config_key)
++    {
++        got_win_ver = get_launcher_version( appname );
++        goto done;
++    }
++
++    /* open AppDefaults\\appname key */
+ 
+     wcscpy( appversion, L"AppDefaults\\" );
+     wcscat( appversion, appname );
+@@ -509,6 +544,8 @@ void version_init(void)
+         NtClose( hkey );
+     }
+ 
++    if (!got_win_ver) got_win_ver = get_launcher_version( appname );
++
+     if (!got_win_ver)
+     {
+         TRACE( "getting default version\n" );
+--- a/dlls/ntoskrnl.exe/Makefile.in
++++ b/dlls/ntoskrnl.exe/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = ntoskrnl
+ IMPORTS   = advapi32 hal msvcrt
+ DELAYIMPORTS = rpcrt4 setupapi
+ 
+-VER_PRODUCTVERSION = 6,1,7601,21863
+ 
+ SOURCES = \
+ 	favor_kmdf.c \
+--- a/dlls/ntprint/Makefile.in
++++ b/dlls/ntprint/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = winspool
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Spooler Setup API (Printing)"
+-VER_PRODUCTVERSION      = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	ntprint.c
+--- a/dlls/odbc32/Makefile.in
++++ b/dlls/odbc32/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTLIB = odbc32
+ IMPORTS   = advapi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine ODBC Library"
+-VER_PRODUCTVERSION      = 3,520,6301,0
+ 
+ SOURCES = \
+ 	proxyodbc.c \
+--- a/dlls/odbccu32/Makefile.in
++++ b/dlls/odbccu32/Makefile.in
+@@ -1,4 +1,3 @@
+ MODULE    = odbccu32.dll
+ 
+ VER_FILEDESCRIPTION_STR = "Wine ODBC Cursor Library"
+-VER_PRODUCTVERSION      = 6,1,7601,17632
+--- a/dlls/oleacc/Makefile.in
++++ b/dlls/oleacc/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = oleacc
+ IMPORTS   = uuid oleaut32 ole32 user32 rpcrt4
+ 
+ VER_FILEDESCRIPTION_STR = "Wine OLE Accessibility"
+-VER_PRODUCTVERSION      = 7,0,0,0
+ 
+ SOURCES = \
+ 	client.c \
+--- a/dlls/oleaut32/Makefile.in
++++ b/dlls/oleaut32/Makefile.in
+@@ -5,7 +5,6 @@ IMPORTS   = uuid ole32 rpcrt4 user32 gdi32 advapi32
+ DELAYIMPORTS = comctl32 urlmon windowscodecs
+ 
+ VER_FILEDESCRIPTION_STR = "Wine OLE dll"
+-VER_PRODUCTVERSION      = 10,0,19043,1466
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/oledb32/Makefile.in
++++ b/dlls/oledb32/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = oledb32.dll
+ IMPORTS   = uuid oleaut32 ole32 comctl32 user32 advapi32
+ 
+-VER_PRODUCTVERSION = 2,81,1117,0
+ 
+ SOURCES = \
+ 	convert.c \
+--- a/dlls/olepro32/Makefile.in
++++ b/dlls/olepro32/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = olepro32
+ IMPORTS   = oleaut32
+ ENABLE_ARCHS = i386
+ 
+-VER_PRODUCTVERSION  = 5,0,4522,0
+ VER_OLESELFREGISTER = 1
+ 
+ SOURCES = \
+--- a/dlls/olethk32/Makefile.in
++++ b/dlls/olethk32/Makefile.in
+@@ -3,4 +3,3 @@ ENABLE_ARCHS = i386
+ 
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+-VER_PRODUCTVERSION = 5,1,2600,0
+--- a/dlls/opengl32/Makefile.in
++++ b/dlls/opengl32/Makefile.in
+@@ -7,7 +7,6 @@ DELAYIMPORTS = glu32
+ UNIX_LIBS    = -lwin32u $(PTHREAD_LIBS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine OpenGL Client"
+-VER_PRODUCTVERSION      = 5,1,2600,2082
+ # CATIA needs 'Microsoft' in both CompanyName _and_ LegalCopyright
+ VER_LEGALCOPYRIGHT_STR  = "Copyright (c) 1993-2026 the Wine project. Not Microsoft"
+ 
+--- a/dlls/photometadatahandler/Makefile.in
++++ b/dlls/photometadatahandler/Makefile.in
+@@ -3,4 +3,3 @@ MODULE = photometadatahandler.dll
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Wine photometadatahandler dll"
+-VER_PRODUCTVERSION      = 7,0,0,0
+--- a/dlls/printui/Makefile.in
++++ b/dlls/printui/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = shell32
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "User Interface for Printing"
+-VER_PRODUCTVERSION      = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	printui.c
+--- a/dlls/prntvpt/Makefile.in
++++ b/dlls/prntvpt/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = prntvpt
+ IMPORTS   = gdi32 winspool ole32 oleaut32
+ 
+ VER_FILEDESCRIPTION_STR = "Print Ticket Services Module"
+-VER_PRODUCTVERSION      = 10,0,19041,3636
+ 
+ SOURCES = \
+ 	main.c \
+--- a/dlls/psapi/Makefile.in
++++ b/dlls/psapi/Makefile.in
+@@ -2,4 +2,3 @@ MODULE    = psapi.dll
+ IMPORTLIB = psapi
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Process Status Helper"
+-VER_PRODUCTVERSION      = 5,1,2600,3264
+--- a/dlls/pwrshplugin/Makefile.in
++++ b/dlls/pwrshplugin/Makefile.in
+@@ -1,4 +1,3 @@
+ MODULE    = pwrshplugin.dll
+ 
+ VER_FILEDESCRIPTION_STR = "Wine powershell plugin"
+-VER_PRODUCTVERSION      = 6,3,9600,16384
+--- a/dlls/qasf/Makefile.in
++++ b/dlls/qasf/Makefile.in
+@@ -1,7 +1,7 @@
+ MODULE    = qasf.dll
+ IMPORTS   = strmbase dmoguids strmiids uuid ole32 oleaut32 wmvcore msvcrt
+ 
+-VER_PRODUCTVERSION = 9,0,0,4503
++VER_PRODUCTVERSION = 12,0,26100,9278
+ 
+ SOURCES = \
+ 	asfreader.c \
+--- a/dlls/qcap/Makefile.in
++++ b/dlls/qcap/Makefile.in
+@@ -3,7 +3,6 @@ UNIXLIB   = qcap.so
+ IMPORTS   = strmbase strmiids uuid ole32 oleaut32 winmm msvcrt
+ DELAYIMPORTS = msvfw32
+ 
+-VER_PRODUCTVERSION = 6,5,1,900
+ 
+ SOURCES = \
+ 	audiorecord.c \
+--- a/dlls/qdvd/Makefile.in
++++ b/dlls/qdvd/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = qdvd.dll
+ IMPORTS   = strmbase strmiids uuid ole32 msvcrt
+ 
+-VER_PRODUCTVERSION = 6,5,1,904
+ 
+ SOURCES = \
+ 	graph.c \
+--- a/dlls/qedit/Makefile.in
++++ b/dlls/qedit/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = qedit.dll
+ IMPORTS   = strmiids strmbase uuid oleaut32 ole32 advapi32 msvcrt
+ 
+-VER_PRODUCTVERSION = 5,3,2600,5512
+ 
+ SOURCES = \
+ 	main.c \
+--- a/dlls/quartz/Makefile.in
++++ b/dlls/quartz/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS      = $(FFMPEG_PE_LIBS) strmiids dxguid strmbase uuid dsound msacm32 ms
+ EXTRAINCL    = $(FFMPEG_PE_CFLAGS)
+ DELAYIMPORTS = ddraw
+ 
+-VER_PRODUCTVERSION  = 6,5,1,902
+ VER_OLESELFREGISTER = 1
+ 
+ SOURCES = \
+--- a/dlls/riched20/Makefile.in
++++ b/dlls/riched20/Makefile.in
+@@ -2,7 +2,7 @@ MODULE    = riched20.dll
+ IMPORTLIB = riched20
+ IMPORTS   = uuid ole32 oleaut32 imm32 user32 gdi32
+ 
+-VER_PRODUCTVERSION = 5,30,23,1215
++VER_PRODUCTVERSION = 5,31,23,1231
+ 
+ SOURCES = \
+ 	caret.c \
+--- a/dlls/riched32/Makefile.in
++++ b/dlls/riched32/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = riched32.dll
+ IMPORTS   = riched20 user32
+ 
+ VER_FILEDESCRIPTION_STR = "Wrapper Dll for Richedit"
+-VER_PRODUCTVERSION      = 5,1,2600,0
+ 
+ SOURCES = \
+ 	richedit.c
+--- a/dlls/rpcrt4/Makefile.in
++++ b/dlls/rpcrt4/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTLIB = rpcrt4
+ IMPORTS   = uuid advapi32
+ DELAYIMPORTS = iphlpapi wininet secur32 user32 ws2_32 ole32 oleaut32
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	cproxy.c \
+--- a/dlls/rsabase/Makefile.in
++++ b/dlls/rsabase/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = rsabase.dll
+ EXTRADLLFLAGS = -Wb,--data-only
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	rsabase.spec
+--- a/dlls/rsaenh/Makefile.in
++++ b/dlls/rsaenh/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = rsaenh
+ IMPORTS   = $(SYMCRYPT_PE_LIBS) crypt32 advapi32
+ EXTRAINCL = $(SYMCRYPT_PE_CFLAGS)
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	handle.c \
+--- a/dlls/schannel/Makefile.in
++++ b/dlls/schannel/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = secur32
+ 
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	lsamode.c \
+--- a/dlls/scrrun/Makefile.in
++++ b/dlls/scrrun/Makefile.in
+@@ -4,7 +4,7 @@ IMPORTS   = uuid oleaut32 version advapi32 kernelbase
+ 
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+-VER_PRODUCTVERSION = 5,8,7600,16385
++VER_PRODUCTVERSION = 5,812,10240,16384
+ 
+ SOURCES = \
+ 	dictionary.c \
+--- a/dlls/shdocvw/Makefile.in
++++ b/dlls/shdocvw/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = shdocvw
+ IMPORTS   = uuid shlwapi advapi32
+ DELAYIMPORTS = version ole32 oleaut32 ieframe
+ 
+-VER_PRODUCTVERSION  = 6,0,2900,2180
+ VER_OLESELFREGISTER = 1
+ 
+ SOURCES = \
+--- a/dlls/shell32/Makefile.in
++++ b/dlls/shell32/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTLIB = shell32
+ IMPORTS   = uuid shlwapi user32 gdi32 advapi32
+ DELAYIMPORTS = ole32 oleaut32 shdocvw version comctl32 comdlg32 gdiplus
+ 
+-VER_PRODUCTVERSION  = 6,0,2900,6242
+ VER_OLESELFREGISTER = 1
+ 
+ SOURCES = \
+--- a/dlls/shfolder/Makefile.in
++++ b/dlls/shfolder/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = shfolder
+ EXTRADLLFLAGS = -Wb,--data-only
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Shell Folder Service"
+-VER_PRODUCTVERSION      = 6,00,2800,1106
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/dlls/shlwapi/Makefile.in
++++ b/dlls/shlwapi/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTLIB = shlwapi
+ IMPORTS   = uuid shcore user32 gdi32 advapi32 kernelbase
+ DELAYIMPORTS = userenv oleaut32 ole32 comctl32 comdlg32 mpr mlang urlmon shell32 winmm
+ 
+-VER_PRODUCTVERSION = 6,0,2800,1692
+ 
+ SOURCES = \
+ 	assoc.c \
+--- a/dlls/tdh/Makefile.in
++++ b/dlls/tdh/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = tdh.dll
+ IMPORTLIB = tdh
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Event Trace Helper Library"
+-VER_PRODUCTVERSION      = 10,0,16299,15
+ 
+ SOURCES = \
+ 	tdh_main.c
+--- a/dlls/ucrtbase/Makefile.in
++++ b/dlls/ucrtbase/Makefile.in
+@@ -6,7 +6,6 @@ DELAYIMPORTS = advapi32 user32
+ PARENTSRC = ../msvcrt
+ 
+ VER_FILEDESCRIPTION_STR = "Wine runtime library"
+-VER_PRODUCTVERSION      = 10,0,14393,2247
+ 
+ SOURCES = \
+ 	atexit.c \
+--- a/dlls/urlmon/Makefile.in
++++ b/dlls/urlmon/Makefile.in
+@@ -3,7 +3,7 @@ IMPORTLIB = urlmon
+ IMPORTS   = uuid ole32 oleaut32 shell32 rpcrt4 shlwapi wininet user32 advapi32 iertutil
+ DELAYIMPORTS = advpack
+ 
+-VER_PRODUCTVERSION = 6,0,2800,1485
++VER_PRODUCTVERSION = 11,0,26100,9278
+ 
+ SOURCES = \
+ 	axinstall.c \
+--- a/dlls/user32/Makefile.in
++++ b/dlls/user32/Makefile.in
+@@ -5,7 +5,6 @@ IMPORTS   = $(PNG_PE_LIBS) gdi32 sechost advapi32 kernelbase win32u uuid
+ EXTRAINCL = $(PNG_PE_CFLAGS)
+ DELAYIMPORTS = imm32 combase
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	button.c \
+--- a/dlls/vbscript/Makefile.in
++++ b/dlls/vbscript/Makefile.in
+@@ -4,7 +4,7 @@ IMPORTS   = oleaut32 ole32 user32
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Wine VBScript"
+-VER_PRODUCTVERSION      = 5,8,7601,16978
++VER_PRODUCTVERSION = 5,812,10240,16384
+ 
+ SOURCES = \
+ 	compile.c \
+--- a/dlls/version/Makefile.in
++++ b/dlls/version/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = version.dll
+ IMPORTLIB = version
+ IMPORTS   = kernelbase
+ 
+-VER_PRODUCTVERSION = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	version.c
+--- a/dlls/vga/Makefile.in
++++ b/dlls/vga/Makefile.in
+@@ -1,4 +1,3 @@
+ MODULE    = vga.dll
+ EXTRADLLFLAGS = -Wb,--data-only -Wl,--subsystem,native
+ 
+-VER_PRODUCTVERSION = 6,1,7600,16385
+--- a/dlls/webservices/Makefile.in
++++ b/dlls/webservices/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = webservices
+ IMPORTS   = winhttp rpcrt4 user32 ws2_32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Web Services"
+-VER_PRODUCTVERSION      = 10,0,14393,0
+ 
+ SOURCES = \
+ 	channel.c \
+--- a/dlls/windowscodecs/Makefile.in
++++ b/dlls/windowscodecs/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = $(TIFF_PE_LIBS) $(JPEG_PE_LIBS) $(PNG_PE_LIBS) windowscodecs uuid ol
+ EXTRAINCL = $(TIFF_PE_CFLAGS) $(JPEG_PE_CFLAGS) $(PNG_PE_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Windows Codecs Library"
+-VER_PRODUCTVERSION      = 6,0,6001,17009
+ 
+ SOURCES = \
+ 	bitmap.c \
+--- a/dlls/winhttp/Makefile.in
++++ b/dlls/winhttp/Makefile.in
+@@ -6,7 +6,6 @@ EXTRAINCL = $(ZLIB_PE_CFLAGS)
+ DELAYIMPORTS = oleaut32 crypt32 secur32 iphlpapi dhcpcsvc
+ 
+ VER_FILEDESCRIPTION_STR = "Wine HTTP Library"
+-VER_PRODUCTVERSION      = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	cookie.c \
+--- a/dlls/wininet/Makefile.in
++++ b/dlls/wininet/Makefile.in
+@@ -6,7 +6,7 @@ EXTRAINCL = $(ZLIB_PE_CFLAGS)
+ DELAYIMPORTS = secur32 crypt32 cryptui dhcpcsvc iphlpapi
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Internet Connectivity"
+-VER_PRODUCTVERSION      = 8,00,7601,17601
++VER_PRODUCTVERSION = 11,0,26100,9278
+ 
+ SOURCES = \
+ 	cookie.c \
+--- a/dlls/winscard/Makefile.in
++++ b/dlls/winscard/Makefile.in
+@@ -4,7 +4,6 @@ UNIXLIB   = winscard.so
+ UNIX_LIBS = $(PCSCLITE_LIBS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Smart Card API"
+-VER_PRODUCTVERSION      = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	unixlib.c \
+--- a/dlls/winspool.drv/Makefile.in
++++ b/dlls/winspool.drv/Makefile.in
+@@ -7,7 +7,6 @@ UNIX_LIBS    = $(APPLICATIONSERVICES_LIBS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine core printer driver"
+ VER_FILESUBTYPE         = VFT2_DRV_PRINTER
+-VER_PRODUCTVERSION      = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	cups.c \
+--- a/dlls/wintrust/Makefile.in
++++ b/dlls/wintrust/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTLIB = wintrust
+ IMPORTS   = crypt32 user32 advapi32
+ DELAYIMPORTS = cryptui imagehlp
+ 
+-VER_PRODUCTVERSION = 6,1,7601,23769
+ 
+ SOURCES = \
+ 	asn.c \
+--- a/dlls/wintypes/main.c
++++ b/dlls/wintypes/main.c
+@@ -29,7 +29,7 @@ static const struct
+ }
+ present_contracts[] =
+ {
+-    { L"Windows.Foundation.UniversalApiContract", 10, },
++    { L"Windows.Foundation.UniversalApiContract", 19, },
+ };
+ 
+ static BOOLEAN is_api_contract_present( const HSTRING hname, unsigned int version )
+--- a/dlls/wmp/Makefile.in
++++ b/dlls/wmp/Makefile.in
+@@ -2,7 +2,7 @@ MODULE    = wmp.dll
+ IMPORTS   = oleaut32 ole32 urlmon shlwapi user32 gdi32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Media Player"
+-VER_PRODUCTVERSION      = 12,0,7601,16982
++VER_PRODUCTVERSION = 12,0,26100,9278
+ 
+ SOURCES = \
+ 	events.c \
+--- a/dlls/wmvcore/Makefile.in
++++ b/dlls/wmvcore/Makefile.in
+@@ -4,7 +4,7 @@ IMPORTS   = kernel32 combase
+ DELAYIMPORTS = winegstreamer
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Media Playback dll"
+-VER_PRODUCTVERSION      = 12,0,7601,17514
++VER_PRODUCTVERSION = 12,0,26100,9278
+ 
+ SOURCES = \
+ 	async_reader.c \
+--- a/dlls/ws2_32/Makefile.in
++++ b/dlls/ws2_32/Makefile.in
+@@ -5,7 +5,6 @@ IMPORTLIB = ws2_32
+ DELAYIMPORTS = dnsapi advapi32 iphlpapi user32
+ UNIX_LIBS    = $(PTHREAD_LIBS)
+ 
+-VER_PRODUCTVERSION = 5,1,2600,5512
+ 
+ SOURCES = \
+ 	async.c \
+--- a/dlls/wsock32/Makefile.in
++++ b/dlls/wsock32/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = wsock32.dll
+ IMPORTLIB = wsock32
+ IMPORTS   = mswsock ws2_32 iphlpapi
+ 
+-VER_PRODUCTVERSION = 4,0,0,0
+ 
+ SOURCES = \
+ 	protocol.c \
+--- a/dlls/wuaueng/Makefile.in
++++ b/dlls/wuaueng/Makefile.in
+@@ -3,4 +3,3 @@ MODULE    = wuaueng.dll
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Update Agent"
+-VER_PRODUCTVERSION      = 7,2,6001,788
+--- a/dlls/xaudio2_9/Makefile.in
++++ b/dlls/xaudio2_9/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = $(FAUDIO_PE_LIBS) advapi32 ole32 user32 uuid
+ EXTRAINCL = $(FAUDIO_PE_CFLAGS)
+ PARENTSRC = ../xaudio2_7
+ 
+-VER_PRODUCTVERSION = 10,0,19041,1
+ 
+ SOURCES = \
+ 	x3daudio.c \
+--- a/dlls/xinput1_4/Makefile.in
++++ b/dlls/xinput1_4/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = hid setupapi advapi32 user32
+ PARENTSRC = ../xinput1_3
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Common Controller API"
+-VER_PRODUCTVERSION      = 6,3,9600,16384
+ 
+ SOURCES = \
+ 	main.c
+--- a/dlls/xinput9_1_0/Makefile.in
++++ b/dlls/xinput9_1_0/Makefile.in
+@@ -1,7 +1,6 @@
+ MODULE    = xinput9_1_0.dll
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Common Controller API"
+-VER_PRODUCTVERSION      = 9,10,455,0000
+ 
+ SOURCES = \
+ 	main.c
+--- a/dlls/xinputuap/Makefile.in
++++ b/dlls/xinputuap/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = hid setupapi advapi32 user32
+ PARENTSRC = ../xinput1_3
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Common Controller API"
+-VER_PRODUCTVERSION      = 10,0,19041,746
+ 
+ SOURCES = \
+ 	main.c
+--- a/dlls/xpsprint/Makefile.in
++++ b/dlls/xpsprint/Makefile.in
+@@ -3,4 +3,3 @@ MODULE = xpsprint.dll
+ EXTRADLLFLAGS = -Wb,--prefer-native
+ 
+ VER_FILEDESCRIPTION_STR = "Wine XPS Print dll"
+-VER_PRODUCTVERSION      = 7,0,6002,18363
+--- a/include/ntverp.h.in
++++ b/include/ntverp.h.in
+@@ -18,6 +18,13 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++/* The Windows this Wine answers for: Windows 11 version 25H2. Its files carry build 26100, as 25H2
++ * is 24H2 with its features switched on. loader/wine.inf.in has the same numbers for the registry. */
++#define VER_PRODUCTBUILD      26100
++#define VER_PRODUCTBUILD_QFE  9278
++#define __WINE_OS_BUILD       26200
++#define __WINE_OS_DISPLAY_VERSION "25H2"
++
+ #define __WINE_VER_VERSTRING2(major,minor,build,platform) #major "." #minor "." #build "." #platform
+ #define __WINE_VER_VERSTRING(x) __WINE_VER_VERSTRING2(x)
+ 
+@@ -47,7 +54,7 @@
+ #endif
+ 
+ #ifndef VER_PRODUCTVERSION
+-#define VER_PRODUCTVERSION 10,0,19045,5796 /* Windows 10 version 22H2 */
++#define VER_PRODUCTVERSION 10,0,VER_PRODUCTBUILD,VER_PRODUCTBUILD_QFE
+ #endif
+ 
+ #ifndef VER_PRODUCTVERSION_STR
+--- a/loader/wine.inf.in
++++ b/loader/wine.inf.in
+@@ -1144,9 +1144,14 @@ HKLM,"System\CurrentControlSet\Services\Winsock2\Parameters\Protocol_Catalog9\Ca
+ HKLM,%CurrentVersionNT%,"CurrentVersion",2,"6.3"
+ HKLM,%CurrentVersionNT%,"CurrentMajorVersionNumber",0x10003,10
+ HKLM,%CurrentVersionNT%,"CurrentMinorVersionNumber",0x10003,0
+-HKLM,%CurrentVersionNT%,"CurrentBuild",2,"19045"
+-HKLM,%CurrentVersionNT%,"CurrentBuildNumber",2,"19045"
+-HKLM,%CurrentVersionNT%,"UBR",0x10003,5796
++HKLM,%CurrentVersionNT%,"CurrentBuild",2,"26200"
++HKLM,%CurrentVersionNT%,"CurrentBuildNumber",2,"26200"
++HKLM,%CurrentVersionNT%,"UBR",0x10003,9278
++HKLM,%CurrentVersionNT%,"DisplayVersion",2,"25H2"
++HKLM,%CurrentVersionNT%,"ReleaseId",2,"2009"
++HKLM,%CurrentVersionNT%,"BuildBranch",2,"ge_release"
++HKLM,%CurrentVersionNT%,"BuildLab",2,"26100.ge_release.240331-1435"
++HKLM,%CurrentVersionNT%,"BuildLabEx",2,"26100.1.amd64fre.ge_release.240331-1435"
+ HKLM,%CurrentVersionNT%,"CurrentType",2,"Multiprocessor Free"
+ HKLM,%CurrentVersionNT%,"DigitalProductId",1,00,00,00,00,00,00,00,00,00,00,00,\
+ 00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,\
+--- a/programs/cmd/wcmdmain.c
++++ b/programs/cmd/wcmdmain.c
+@@ -5049,7 +5049,8 @@ static void WCMD_setup(void)
+ {
+     WCHAR string[MAX_PATH];
+     RTL_OSVERSIONINFOEXW osv;
+-    char osver[50];
++    char osver[64];
++    DWORD ubr, size;
+     WCHAR *cmd;
+ 
+     srand(time(NULL));
+@@ -5079,7 +5080,13 @@ static void WCMD_setup(void)
+ 
+     /* Pre initialize some messages */
+     lstrcpyW(anykey, WCMD_LoadMessage(WCMD_ANYKEY));
+-    sprintf(osver, "%ld.%ld.%ld", osv.dwMajorVersion, osv.dwMinorVersion, osv.dwBuildNumber);
++    sprintf(osver, "[Version %ld.%ld.%ld", osv.dwMajorVersion, osv.dwMinorVersion, osv.dwBuildNumber);
++    size = sizeof(ubr);
++    if (osv.dwMajorVersion >= 10 &&
++        !RegGetValueW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows NT\\CurrentVersion", L"UBR",
++                      RRF_RT_REG_DWORD, NULL, &ubr, &size))
++        sprintf(osver + strlen(osver), ".%lu", ubr);
++    strcat(osver, "]");
+     cmd = WCMD_format_string(WCMD_LoadMessage(WCMD_VERSION), osver);
+     lstrcpyW(version_string, cmd);
+     LocalFree(cmd);
+--- a/programs/conhost/Makefile.in
++++ b/programs/conhost/Makefile.in
+@@ -5,7 +5,6 @@ ENABLE_ARCHS = $(HOST_ARCH)
+ 
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+-VER_PRODUCTVERSION = 6,1,7601,22045
+ 
+ SOURCES = \
+ 	conhost.c \
+--- a/programs/dism/Makefile.in
++++ b/programs/dism/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dism.exe
+ 
+ EXTRADLLFLAGS = -mconsole -municode
+ 
+-VER_PRODUCTVERSION = 10,0,18362,900
+ 
+ SOURCES = \
+ 	dism.c
+--- a/programs/dplaysvr/Makefile.in
++++ b/programs/dplaysvr/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dplaysvr.exe
+ 
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+-VER_PRODUCTVERSION = 5,3,2600,5512
+ 
+ SOURCES = \
+ 	main.c
+--- a/programs/dpnsvr/Makefile.in
++++ b/programs/dpnsvr/Makefile.in
+@@ -3,7 +3,6 @@ ENABLE_ARCHS = i386 x86_64 arm64ec
+ 
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+-VER_PRODUCTVERSION = 5,3,0,900
+ 
+ SOURCES = \
+ 	main.c
+--- a/programs/dpvsetup/Makefile.in
++++ b/programs/dpvsetup/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = dpvsetup.exe
+ 
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+-VER_PRODUCTVERSION = 5,3,2600,5512
+ 
+ SOURCES = \
+ 	main.c
+--- a/programs/explorer/Makefile.in
++++ b/programs/explorer/Makefile.in
+@@ -5,7 +5,6 @@ DELAYIMPORTS = comctl32 shell32 oleaut32 ole32 shlwapi
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Explorer"
+-VER_PRODUCTVERSION      = 6,1,7601,17567
+ 
+ SOURCES = \
+ 	appbar.c \
+--- a/programs/iexplore/Makefile.in
++++ b/programs/iexplore/Makefile.in
+@@ -6,7 +6,7 @@ ENABLE_ARCHS = i386 x86_64 arm64ec
+ EXTRADLLFLAGS = -mwindows -municode -Wl,--large-address-aware
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Internet Explorer"
+-VER_PRODUCTVERSION      = 9,0,8112,16421
++VER_PRODUCTVERSION = 11,0,26100,9278
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+--- a/programs/msiexec/Makefile.in
++++ b/programs/msiexec/Makefile.in
+@@ -5,7 +5,7 @@ ENABLE_ARCHS = $(PE_ARCHS)
+ EXTRADLLFLAGS = -mwindows
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Installer"
+-VER_PRODUCTVERSION      = 4,5,6001,22308
++VER_PRODUCTVERSION = 5,0,26100,9278
+ 
+ SOURCES = \
+ 	msiexec.c \
+--- a/programs/regedit/Makefile.in
++++ b/programs/regedit/Makefile.in
+@@ -5,7 +5,6 @@ DELAYIMPORTS = shlwapi shell32 comdlg32 comctl32 user32 gdi32
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Registry Editor"
+-VER_PRODUCTVERSION      = 5,2,3790,0
+ 
+ SOURCES = \
+ 	about.c \
+--- a/programs/regsvr32/Makefile.in
++++ b/programs/regsvr32/Makefile.in
+@@ -5,7 +5,6 @@ ENABLE_ARCHS = $(PE_ARCHS)
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+ VER_FILEDESCRIPTION_STR = "Wine Register Server"
+-VER_PRODUCTVERSION      = 5,1,2600,2180
+ 
+ SOURCES = \
+ 	regsvr32.c \
+--- a/programs/robocopy/Makefile.in
++++ b/programs/robocopy/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = robocopy.exe
+ 
+ EXTRADLLFLAGS = -mconsole -municode
+ 
+-VER_PRODUCTVERSION = 5,1,10,1027
+ 
+ SOURCES = \
+ 	main.c
+--- a/programs/setx/Makefile.in
++++ b/programs/setx/Makefile.in
+@@ -2,7 +2,6 @@ MODULE    = setx.exe
+ 
+ EXTRADLLFLAGS = -mconsole -municode
+ 
+-VER_PRODUCTVERSION = 10,0,19041,1
+ 
+ SOURCES = \
+ 	main.c
+--- a/programs/tasklist/Makefile.in
++++ b/programs/tasklist/Makefile.in
+@@ -3,7 +3,6 @@ IMPORTS   = user32
+ 
+ EXTRADLLFLAGS = -mconsole -municode
+ 
+-VER_PRODUCTVERSION = 6,1,7601,16385
+ 
+ SOURCES = \
+ 	tasklist.c \
+--- a/programs/wineboot/wineboot.c
++++ b/programs/wineboot/wineboot.c
+@@ -79,6 +79,7 @@
+ #include <setupapi.h>
+ #include <wininet.h>
+ #include <newdev.h>
++#include "ntverp.h"
+ #include "resource.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(wineboot);
+@@ -337,7 +338,90 @@ static UINT64 read_tsc_frequency(void)
+ 
+ #endif
+ 
+-static void create_user_shared_data(void)
++/* The version a drive C got when it was made stays in its registry (wine.inf does not overwrite it),
++ * so a drive made as Windows 10 would stay one. It moves to today's version once. A version a person
++ * chose in winecfg stays: winecfg leaves another ProductName and a CSDVersion behind. */
++static BOOL upgrade_version_key( REGSAM view, DWORD old_build )
++{
++    WCHAR build[16], product[64];
++    DWORD size;
++    HKEY key;
++    BOOL ret = FALSE;
++
++    if (RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows NT\\CurrentVersion", 0,
++                       KEY_ALL_ACCESS | view, &key )) return FALSE;
++    size = sizeof(build);
++    if (RegGetValueW( key, NULL, L"CurrentBuild", RRF_RT_REG_SZ, NULL, build, &size )) build[0] = 0;
++    size = sizeof(product);
++    if (RegGetValueW( key, NULL, L"ProductName", RRF_RT_REG_SZ, NULL, product, &size )) product[0] = 0;
++    if (wcstoul( build, NULL, 10 ) == old_build && !wcscmp( product, L"Windows 10 Pro" ) &&
++        RegQueryValueExW( key, L"CSDVersion", NULL, NULL, NULL, NULL ))
++    {
++        swprintf( build, ARRAY_SIZE(build), L"%u", __WINE_OS_BUILD );
++        set_reg_value( key, L"CurrentBuild", build );
++        set_reg_value( key, L"CurrentBuildNumber", build );
++        set_reg_value( key, L"DisplayVersion", L"" __WINE_OS_DISPLAY_VERSION );
++        set_reg_value_dword( key, L"UBR", VER_PRODUCTBUILD_QFE );
++        ret = TRUE;
++    }
++    RegCloseKey( key );
++    return ret;
++}
++
++static BOOL upgrade_default_version(void)
++{
++    DWORD size, seen = 0;
++    BOOL ret = FALSE;
++    HKEY key;
++
++    if (RegCreateKeyExW( HKEY_LOCAL_MACHINE, L"Software\\Wine", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &key, NULL ))
++        return FALSE;
++    size = sizeof(seen);
++    RegGetValueW( key, NULL, L"DefaultBuild", RRF_RT_REG_DWORD, NULL, &seen, &size );
++    if (seen != __WINE_OS_BUILD)
++    {
++        if ((ret = upgrade_version_key( KEY_WOW64_64KEY, seen ? seen : 19045 )))
++            upgrade_version_key( KEY_WOW64_32KEY, seen ? seen : 19045 );
++        set_reg_value_dword( key, L"DefaultBuild", __WINE_OS_BUILD );
++    }
++    RegCloseKey( key );
++    return ret;
++}
++
++/* wine.inf gives today's DisplayVersion to a drive that never had one, also when a person chose
++ * an older Windows for it */
++static void fix_display_version(void)
++{
++    static const REGSAM views[] = { KEY_WOW64_64KEY, KEY_WOW64_32KEY };
++    WCHAR build[16], display[16];
++    DWORD size;
++    HKEY key;
++    int i;
++
++    for (i = 0; i < ARRAY_SIZE(views); i++)
++    {
++        if (RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows NT\\CurrentVersion", 0,
++                           KEY_ALL_ACCESS | views[i], &key )) continue;
++        size = sizeof(build);
++        if (RegGetValueW( key, NULL, L"CurrentBuild", RRF_RT_REG_SZ, NULL, build, &size )) build[0] = 0;
++        size = sizeof(display);
++        if (RegGetValueW( key, NULL, L"DisplayVersion", RRF_RT_REG_SZ, NULL, display, &size )) display[0] = 0;
++        if (build[0] && wcstoul( build, NULL, 10 ) != __WINE_OS_BUILD &&
++            !wcscmp( display, L"" __WINE_OS_DISPLAY_VERSION ))
++        {
++            if (wcstoul( build, NULL, 10 ) == 19045) set_reg_value( key, L"DisplayVersion", L"22H2" );
++            else
++            {
++                /* both came with Windows 10 */
++                RegDeleteValueW( key, L"DisplayVersion" );
++                if (wcstoul( build, NULL, 10 ) < 10240) RegDeleteValueW( key, L"UBR" );
++            }
++        }
++        RegCloseKey( key );
++    }
++}
++
++static void create_user_shared_data( BOOL upgraded )
+ {
+     struct _KUSER_SHARED_DATA *data;
+     RTL_OSVERSIONINFOEXW version;
+@@ -363,7 +447,7 @@ static void create_user_shared_data(void)
+     version.dwOSVersionInfoSize = sizeof(version);
+     RtlGetVersion( &version );
+ 
+-    data->NtBuildNumber               = version.dwBuildNumber;
++    data->NtBuildNumber               = upgraded ? __WINE_OS_BUILD : version.dwBuildNumber;
+     data->NtProductType               = version.wProductType;
+     data->ProductTypeIsValid          = TRUE;
+     data->NtMajorVersion              = version.dwMajorVersion;
+@@ -1942,7 +2026,7 @@ int __cdecl main( int argc, char *argv[] )
+ 
+     ResetEvent( event );  /* in case this is a restart */
+ 
+-    create_user_shared_data();
++    create_user_shared_data( upgrade_default_version() );
+     create_hardware_registry_keys();
+     create_dynamic_registry_keys();
+     create_computer_name_keys();
+@@ -1957,7 +2041,11 @@ int __cdecl main( int argc, char *argv[] )
+         ProcessRunKeys( HKEY_LOCAL_MACHINE, L"RunServices", FALSE, FALSE );
+         start_services_process();
+     }
+-    if (init || update) update_wineprefix( update );
++    if (init || update)
++    {
++        update_wineprefix( update );
++        fix_display_version();
++    }
+ 
+     create_volatile_environment_registry_key();
+     create_known_dlls();
+--- a/programs/winecfg/appdefaults.c
++++ b/programs/winecfg/appdefaults.c
+@@ -27,6 +27,7 @@
+ #include <wine/debug.h>
+ #include <stdlib.h>
+ #include <assert.h>
++#include "ntverp.h"
+ #include "winecfg.h"
+ #include "resource.h"
+ 
+@@ -50,7 +51,7 @@ struct win_version
+ 
+ static const struct win_version win_versions[] =
+ {
+-    { L"win11",     L"Windows 11",      L"6.3", 10,  0, 22000,  588, VER_PLATFORM_WIN32_NT, L"", 0, 0, L"WinNT"},
++    { L"win11",     L"Windows 11",      L"6.3", 10,  0, __WINE_OS_BUILD, VER_PRODUCTBUILD_QFE, VER_PLATFORM_WIN32_NT, L"", 0, 0, L"WinNT"},
+     { L"win10",     L"Windows 10",      L"6.3", 10,  0, 19045, 5796, VER_PLATFORM_WIN32_NT, L"", 0, 0, L"WinNT"},
+     { L"win81",     L"Windows 8.1",     NULL,    6,  3,  9600,    0, VER_PLATFORM_WIN32_NT, L"", 0, 0, L"WinNT"},
+     { L"win8",      L"Windows 8",       NULL,    6,  2,  9200,    0, VER_PLATFORM_WIN32_NT, L"", 0, 0, L"WinNT"},
+@@ -72,7 +73,7 @@ static const struct win_version win_versions[] =
+     { L"win20",     L"Windows 2.0",     NULL,    2,  0,     0,    0, VER_PLATFORM_WIN32s, L"Win32s 1.3", 0, 0, L""}
+ };
+ 
+-#define DEFAULT_WIN_VERSION   L"win10"
++#define DEFAULT_WIN_VERSION   L"win11"
+ 
+ static const WCHAR szKey9x[] = L"Software\\Microsoft\\Windows\\CurrentVersion";
+ static const WCHAR szKeyNT[] = L"Software\\Microsoft\\Windows NT\\CurrentVersion";
+@@ -437,6 +438,7 @@ static void set_winver(const struct win_version *version)
+             set_reg_key(HKEY_LOCAL_MACHINE, szKeyNT, L"CurrentBuildNumber", NULL);
+             set_reg_key(HKEY_LOCAL_MACHINE, szKeyNT, L"ProductName", NULL);
+             set_reg_key(HKEY_LOCAL_MACHINE, szKeyNT, L"UBR", NULL);
++            set_reg_key(HKEY_LOCAL_MACHINE, szKeyNT, L"DisplayVersion", NULL);
+             set_reg_key(HKEY_LOCAL_MACHINE, szKeyProdNT, L"ProductType", NULL);
+             set_reg_key(HKEY_LOCAL_MACHINE, szKeyWindNT, L"CSDVersion", NULL);
+             set_reg_key(HKEY_LOCAL_MACHINE, szKeyEnvNT, L"OS", NULL);
+@@ -455,6 +457,9 @@ static void set_winver(const struct win_version *version)
+                 set_reg_key_dword(HKEY_LOCAL_MACHINE, szKeyNT, L"UBR", version->UBR);
+             else
+                 set_reg_key(HKEY_LOCAL_MACHINE, szKeyNT, L"UBR", NULL);
++            set_reg_key(HKEY_LOCAL_MACHINE, szKeyNT, L"DisplayVersion",
++                        version->dwBuildNumber == __WINE_OS_BUILD ? L"" __WINE_OS_DISPLAY_VERSION :
++                        version->dwMajorVersion == 10 ? L"22H2" : NULL);
+             set_reg_key_dword(HKEY_LOCAL_MACHINE, szKeyNT, L"CurrentMajorVersionNumber", version->dwMajorVersion);
+             set_reg_key_dword(HKEY_LOCAL_MACHINE, szKeyNT, L"CurrentMinorVersionNumber", version->dwMinorVersion);
+             set_reg_key(HKEY_LOCAL_MACHINE, szKeyNT, L"CSDVersion", version->szCSDVersion);
+--- a/programs/winver/Makefile.in
++++ b/programs/winver/Makefile.in
+@@ -4,7 +4,6 @@ IMPORTS   = shell32 comctl32
+ EXTRADLLFLAGS = -mwindows
+ 
+ VER_FILEDESCRIPTION_STR = "Windows Version"
+-VER_PRODUCTVERSION      = 5,1,2600,0
+ 
+ SOURCES = \
+ 	winver.c \
+--- a/programs/wmplayer/Makefile.in
++++ b/programs/wmplayer/Makefile.in
+@@ -3,7 +3,7 @@ MODULE    = wmplayer.exe
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+ VER_FILEDESCRIPTION_STR = "Windows Media Player"
+-VER_PRODUCTVERSION      = 12,0,7601,18840
++VER_PRODUCTVERSION = 12,0,26100,9278
+ 
+ SOURCES = \
+ 	main.c
+--- a/tools/makedep.c
++++ b/tools/makedep.c
+@@ -2022,12 +2022,11 @@ static struct makefile *parse_makefile( const char *path )
+ static void add_generated_version_resource( struct makefile *make )
+ {
+     struct incl_file *file, *common_ver = find_src_file( include_makefile, "common.ver" );
+-    unsigned int i;
+ 
+     if (!common_ver) return;
+ 
+-    for (i = 0; i < ARRAY_SIZE(version_vars); i++) if (get_make_variable( make, version_vars[i] )) break;
+-    if (i == ARRAY_SIZE(version_vars)) return;
++    /* like in Windows every system file has one, with the version of the system by default */
++    if (strendswith( make->module, ".a" )) return;
+ 
+     file = add_generated_source( make, "version.ver", NULL, 0 );
+     file->filename = common_ver->filename;

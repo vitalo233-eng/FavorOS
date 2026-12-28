@@ -1,0 +1,3727 @@
+--- a/dlls/windows.web/json_array.c
++++ b/dlls/windows.web/json_array.c
+@@ -25,6 +25,11 @@
+ struct json_array
+ {
+     IJsonArray IJsonArray_iface;
++    IJsonValue IJsonValue_iface;
++    IStringable IStringable_iface;
++    IVector_IJsonValue IVector_IJsonValue_iface;
++    IVectorView_IJsonValue IVectorView_IJsonValue_iface;
++    IIterable_IJsonValue IIterable_IJsonValue_iface;
+     LONG ref;
+     IJsonValue **elements;
+     ULONG capacity;
+@@ -72,6 +77,41 @@
+         return S_OK;
+     }
+ 
++    if (IsEqualGUID( iid, &IID_IJsonValue ))
++    {
++        *out = &impl->IJsonValue_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IStringable ))
++    {
++        *out = &impl->IStringable_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IVector_IJsonValue ))
++    {
++        *out = &impl->IVector_IJsonValue_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IVectorView_IJsonValue ))
++    {
++        *out = &impl->IVectorView_IJsonValue_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IIterable_IJsonValue ))
++    {
++        *out = &impl->IIterable_IJsonValue_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
+     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -198,6 +238,332 @@
+     json_array_GetBooleanAt,
+ };
+ 
++DEFINE_IINSPECTABLE( json_array_value, IJsonValue, struct json_array, IJsonArray_iface )
++
++static HRESULT WINAPI json_array_value_get_ValueType( IJsonValue *iface, JsonValueType *value )
++{
++    if (!value) return E_POINTER;
++    *value = JsonValueType_Array;
++    return S_OK;
++}
++
++static HRESULT WINAPI json_array_value_Stringify( IJsonValue *iface, HSTRING *value )
++{
++    struct json_array *impl = impl_from_IJsonValue( iface );
++    struct json_wbuf buf = {0};
++    HRESULT hr;
++
++    if (!value) return E_POINTER;
++    *value = NULL;
++    if (!json_wbuf_append_ch( &buf, '[' )) return E_OUTOFMEMORY;
++
++    for (ULONG i = 0; i < impl->length; i++)
++    {
++        HSTRING vstr = NULL;
++        UINT32 vlen = 0;
++        if (i > 0 && !json_wbuf_append_ch( &buf, ',' )) { json_wbuf_free( &buf ); return E_OUTOFMEMORY; }
++        if (impl->elements[i] && SUCCEEDED(IJsonValue_Stringify( impl->elements[i], &vstr )) && vstr)
++        {
++            const WCHAR *vraw = WindowsGetStringRawBuffer( vstr, &vlen );
++            BOOL ok = json_wbuf_append( &buf, vraw ? vraw : L"null", vraw ? vlen : 4 );
++            WindowsDeleteString( vstr );
++            if (!ok) { json_wbuf_free( &buf ); return E_OUTOFMEMORY; }
++        }
++        else
++        {
++            if (!json_wbuf_append( &buf, L"null", 4 )) { json_wbuf_free( &buf ); return E_OUTOFMEMORY; }
++        }
++    }
++
++    if (!json_wbuf_append_ch( &buf, ']' )) { json_wbuf_free( &buf ); return E_OUTOFMEMORY; }
++    hr = WindowsCreateString( buf.data, buf.len, value );
++    json_wbuf_free( &buf );
++    return hr;
++}
++
++static HRESULT WINAPI json_array_value_GetString( IJsonValue *iface, HSTRING *value ) { return E_ILLEGAL_METHOD_CALL; }
++static HRESULT WINAPI json_array_value_GetNumber( IJsonValue *iface, DOUBLE *value ) { return E_ILLEGAL_METHOD_CALL; }
++static HRESULT WINAPI json_array_value_GetBoolean( IJsonValue *iface, boolean *value ) { return E_ILLEGAL_METHOD_CALL; }
++static HRESULT WINAPI json_array_value_GetArray( IJsonValue *iface, IJsonArray **value )
++{
++    struct json_array *impl = impl_from_IJsonValue( iface );
++    if (!value) return E_POINTER;
++    IJsonArray_AddRef( &impl->IJsonArray_iface );
++    *value = &impl->IJsonArray_iface;
++    return S_OK;
++}
++static HRESULT WINAPI json_array_value_GetObject( IJsonValue *iface, IJsonObject **value ) { return E_ILLEGAL_METHOD_CALL; }
++
++static const struct IJsonValueVtbl json_array_value_vtbl =
++{
++    json_array_value_QueryInterface,
++    json_array_value_AddRef,
++    json_array_value_Release,
++    json_array_value_GetIids,
++    json_array_value_GetRuntimeClassName,
++    json_array_value_GetTrustLevel,
++    json_array_value_get_ValueType,
++    json_array_value_Stringify,
++    json_array_value_GetString,
++    json_array_value_GetNumber,
++    json_array_value_GetBoolean,
++    json_array_value_GetArray,
++    json_array_value_GetObject,
++};
++
++DEFINE_IINSPECTABLE( json_array_stringable, IStringable, struct json_array, IJsonArray_iface )
++
++static HRESULT WINAPI json_array_stringable_ToString( IStringable *iface, HSTRING *value )
++{
++    struct json_array *impl = impl_from_IStringable( iface );
++    return json_array_value_Stringify( &impl->IJsonValue_iface, value );
++}
++
++static const struct IStringableVtbl json_array_stringable_vtbl =
++{
++    json_array_stringable_QueryInterface,
++    json_array_stringable_AddRef,
++    json_array_stringable_Release,
++    json_array_stringable_GetIids,
++    json_array_stringable_GetRuntimeClassName,
++    json_array_stringable_GetTrustLevel,
++    json_array_stringable_ToString,
++};
++
++struct json_arr_iter
++{
++    IIterator_IJsonValue iface;
++    LONG ref;
++    struct json_array *arr;
++    ULONG idx;
++};
++static inline struct json_arr_iter *arr_iter_from_iface( IIterator_IJsonValue *i )
++{
++    return CONTAINING_RECORD( i, struct json_arr_iter, iface );
++}
++static HRESULT WINAPI arr_iter_QI( IIterator_IJsonValue *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IIterator_IJsonValue ))
++    {
++        *out = i;
++        IIterator_IJsonValue_AddRef( i );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI arr_iter_AddRef( IIterator_IJsonValue *i ) { return InterlockedIncrement( &arr_iter_from_iface(i)->ref ); }
++static ULONG WINAPI arr_iter_Release( IIterator_IJsonValue *i )
++{
++    struct json_arr_iter *impl = arr_iter_from_iface( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref) { json_array_Release( &impl->arr->IJsonArray_iface ); free( impl ); }
++    return ref;
++}
++static HRESULT WINAPI arr_iter_GetIids( IIterator_IJsonValue *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI arr_iter_GetName( IIterator_IJsonValue *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.Collections.IIterator`1", 42, n ); }
++static HRESULT WINAPI arr_iter_GetTrust( IIterator_IJsonValue *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI arr_iter_get_Current( IIterator_IJsonValue *i, IJsonValue **val )
++{
++    struct json_arr_iter *impl = arr_iter_from_iface( i );
++    if (!val) return E_POINTER;
++    if (impl->idx >= impl->arr->length) return E_BOUNDS;
++    *val = impl->arr->elements[impl->idx];
++    if (*val) IJsonValue_AddRef( *val );
++    return S_OK;
++}
++static HRESULT WINAPI arr_iter_get_HasCurrent( IIterator_IJsonValue *i, boolean *val )
++{
++    struct json_arr_iter *impl = arr_iter_from_iface( i );
++    *val = impl->idx < impl->arr->length;
++    return S_OK;
++}
++static HRESULT WINAPI arr_iter_MoveNext( IIterator_IJsonValue *i, boolean *val )
++{
++    struct json_arr_iter *impl = arr_iter_from_iface( i );
++    if (impl->idx < impl->arr->length) impl->idx++;
++    *val = impl->idx < impl->arr->length;
++    return S_OK;
++}
++static HRESULT WINAPI arr_iter_GetMany( IIterator_IJsonValue *i, UINT32 cap, IJsonValue **items, UINT32 *got )
++{
++    struct json_arr_iter *impl = arr_iter_from_iface( i );
++    UINT32 n = 0;
++    while (n < cap && impl->idx < impl->arr->length)
++    {
++        items[n] = impl->arr->elements[impl->idx++];
++        if (items[n]) IJsonValue_AddRef( items[n] );
++        n++;
++    }
++    *got = n;
++    return S_OK;
++}
++static const IIterator_IJsonValueVtbl json_arr_iter_vtbl =
++{
++    arr_iter_QI, arr_iter_AddRef, arr_iter_Release,
++    arr_iter_GetIids, arr_iter_GetName, arr_iter_GetTrust,
++    arr_iter_get_Current, arr_iter_get_HasCurrent, arr_iter_MoveNext, arr_iter_GetMany,
++};
++
++DEFINE_IINSPECTABLE( json_array_iterable, IIterable_IJsonValue, struct json_array, IJsonArray_iface )
++static HRESULT WINAPI json_array_iterable_First( IIterable_IJsonValue *iface, IIterator_IJsonValue **first )
++{
++    struct json_array *impl = impl_from_IIterable_IJsonValue( iface );
++    struct json_arr_iter *it;
++    if (!first) return E_POINTER;
++    if (!(it = calloc( 1, sizeof(*it) ))) return E_OUTOFMEMORY;
++    it->iface.lpVtbl = &json_arr_iter_vtbl;
++    it->ref = 1;
++    it->arr = impl;
++    json_array_AddRef( &impl->IJsonArray_iface );
++    *first = &it->iface;
++    return S_OK;
++}
++static const IIterable_IJsonValueVtbl json_array_iterable_vtbl =
++{
++    json_array_iterable_QueryInterface, json_array_iterable_AddRef, json_array_iterable_Release,
++    json_array_iterable_GetIids, json_array_iterable_GetRuntimeClassName, json_array_iterable_GetTrustLevel,
++    json_array_iterable_First,
++};
++
++DEFINE_IINSPECTABLE( json_array_vecview, IVectorView_IJsonValue, struct json_array, IJsonArray_iface )
++static HRESULT WINAPI json_array_vecview_GetAt( IVectorView_IJsonValue *iface, UINT32 idx, IJsonValue **val )
++{
++    struct json_array *impl = impl_from_IVectorView_IJsonValue( iface );
++    if (idx >= impl->length) return E_BOUNDS;
++    *val = impl->elements[idx];
++    if (*val) IJsonValue_AddRef( *val );
++    return S_OK;
++}
++static HRESULT WINAPI json_array_vecview_get_Size( IVectorView_IJsonValue *iface, UINT32 *size )
++{
++    *size = impl_from_IVectorView_IJsonValue( iface )->length;
++    return S_OK;
++}
++static HRESULT WINAPI json_array_vecview_IndexOf( IVectorView_IJsonValue *iface, IJsonValue *el, UINT32 *idx, BOOLEAN *found )
++{
++    struct json_array *impl = impl_from_IVectorView_IJsonValue( iface );
++    for (UINT32 i = 0; i < impl->length; i++)
++        if (impl->elements[i] == el) { *idx = i; *found = TRUE; return S_OK; }
++    *idx = 0; *found = FALSE; return S_OK;
++}
++static HRESULT WINAPI json_array_vecview_GetMany( IVectorView_IJsonValue *iface, UINT32 start, UINT32 cap, IJsonValue **items, UINT32 *got )
++{
++    struct json_array *impl = impl_from_IVectorView_IJsonValue( iface );
++    UINT32 n = 0;
++    while (n < cap && start + n < impl->length)
++    {
++        items[n] = impl->elements[start + n];
++        if (items[n]) IJsonValue_AddRef( items[n] );
++        n++;
++    }
++    *got = n;
++    return S_OK;
++}
++static const IVectorView_IJsonValueVtbl json_array_vecview_vtbl =
++{
++    json_array_vecview_QueryInterface, json_array_vecview_AddRef, json_array_vecview_Release,
++    json_array_vecview_GetIids, json_array_vecview_GetRuntimeClassName, json_array_vecview_GetTrustLevel,
++    json_array_vecview_GetAt, json_array_vecview_get_Size, json_array_vecview_IndexOf, json_array_vecview_GetMany,
++};
++
++DEFINE_IINSPECTABLE( json_array_vec, IVector_IJsonValue, struct json_array, IJsonArray_iface )
++static HRESULT WINAPI json_array_vec_GetAt( IVector_IJsonValue *iface, UINT32 idx, IJsonValue **val )
++{
++    return json_array_vecview_GetAt( &impl_from_IVector_IJsonValue(iface)->IVectorView_IJsonValue_iface, idx, val );
++}
++static HRESULT WINAPI json_array_vec_get_Size( IVector_IJsonValue *iface, UINT32 *size )
++{
++    *size = impl_from_IVector_IJsonValue( iface )->length;
++    return S_OK;
++}
++static HRESULT WINAPI json_array_vec_GetView( IVector_IJsonValue *iface, IVectorView_IJsonValue **view )
++{
++    struct json_array *impl = impl_from_IVector_IJsonValue( iface );
++    *view = &impl->IVectorView_IJsonValue_iface;
++    IVectorView_IJsonValue_AddRef( *view );
++    return S_OK;
++}
++static HRESULT WINAPI json_array_vec_IndexOf( IVector_IJsonValue *iface, IJsonValue *el, UINT32 *idx, BOOLEAN *found )
++{
++    return json_array_vecview_IndexOf( &impl_from_IVector_IJsonValue(iface)->IVectorView_IJsonValue_iface, el, idx, found );
++}
++static HRESULT WINAPI json_array_vec_SetAt( IVector_IJsonValue *iface, UINT32 idx, IJsonValue *val )
++{
++    struct json_array *impl = impl_from_IVector_IJsonValue( iface );
++    if (idx >= impl->length) return E_BOUNDS;
++    if (val) IJsonValue_AddRef( val );
++    if (impl->elements[idx]) IJsonValue_Release( impl->elements[idx] );
++    impl->elements[idx] = val;
++    return S_OK;
++}
++static HRESULT WINAPI json_array_vec_InsertAt( IVector_IJsonValue *iface, UINT32 idx, IJsonValue *val )
++{
++    struct json_array *impl = impl_from_IVector_IJsonValue( iface );
++    HRESULT hr;
++    if (idx > impl->length) return E_BOUNDS;
++    hr = json_array_push( &impl->IJsonArray_iface, val );
++    if (FAILED(hr)) return hr;
++    if (idx < impl->length - 1)
++    {
++        IJsonValue *v = impl->elements[impl->length - 1];
++        memmove( &impl->elements[idx + 1], &impl->elements[idx], (impl->length - 1 - idx) * sizeof(*impl->elements) );
++        impl->elements[idx] = v;
++    }
++    return S_OK;
++}
++static HRESULT WINAPI json_array_vec_RemoveAt( IVector_IJsonValue *iface, UINT32 idx )
++{
++    struct json_array *impl = impl_from_IVector_IJsonValue( iface );
++    if (idx >= impl->length) return E_BOUNDS;
++    if (impl->elements[idx]) IJsonValue_Release( impl->elements[idx] );
++    if (idx + 1 < impl->length)
++        memmove( &impl->elements[idx], &impl->elements[idx + 1], (impl->length - idx - 1) * sizeof(*impl->elements) );
++    impl->length--;
++    return S_OK;
++}
++static HRESULT WINAPI json_array_vec_Append( IVector_IJsonValue *iface, IJsonValue *val )
++{
++    return json_array_push( &impl_from_IVector_IJsonValue(iface)->IJsonArray_iface, val );
++}
++static HRESULT WINAPI json_array_vec_RemoveAtEnd( IVector_IJsonValue *iface )
++{
++    struct json_array *impl = impl_from_IVector_IJsonValue( iface );
++    if (!impl->length) return E_BOUNDS;
++    return json_array_vec_RemoveAt( iface, impl->length - 1 );
++}
++static HRESULT WINAPI json_array_vec_Clear( IVector_IJsonValue *iface )
++{
++    struct json_array *impl = impl_from_IVector_IJsonValue( iface );
++    for (UINT32 i = 0; i < impl->length; i++)
++        if (impl->elements[i]) IJsonValue_Release( impl->elements[i] );
++    impl->length = 0;
++    return S_OK;
++}
++static HRESULT WINAPI json_array_vec_GetMany( IVector_IJsonValue *iface, UINT32 start, UINT32 cap, IJsonValue **items, UINT32 *got )
++{
++    return json_array_vecview_GetMany( &impl_from_IVector_IJsonValue(iface)->IVectorView_IJsonValue_iface, start, cap, items, got );
++}
++static HRESULT WINAPI json_array_vec_ReplaceAll( IVector_IJsonValue *iface, UINT32 count, IJsonValue **items )
++{
++    json_array_vec_Clear( iface );
++    for (UINT32 i = 0; i < count; i++)
++    {
++        HRESULT hr = json_array_vec_Append( iface, items[i] );
++        if (FAILED(hr)) return hr;
++    }
++    return S_OK;
++}
++static const IVector_IJsonValueVtbl json_array_vec_vtbl =
++{
++    json_array_vec_QueryInterface, json_array_vec_AddRef, json_array_vec_Release,
++    json_array_vec_GetIids, json_array_vec_GetRuntimeClassName, json_array_vec_GetTrustLevel,
++    json_array_vec_GetAt, json_array_vec_get_Size, json_array_vec_GetView, json_array_vec_IndexOf,
++    json_array_vec_SetAt, json_array_vec_InsertAt, json_array_vec_RemoveAt, json_array_vec_Append,
++    json_array_vec_RemoveAtEnd, json_array_vec_Clear, json_array_vec_GetMany, json_array_vec_ReplaceAll,
++};
++
+ struct json_array_statics
+ {
+     IActivationFactory IActivationFactory_iface;
+@@ -274,6 +640,11 @@
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+ 
+     impl->IJsonArray_iface.lpVtbl = &json_array_vtbl;
++    impl->IJsonValue_iface.lpVtbl = &json_array_value_vtbl;
++    impl->IStringable_iface.lpVtbl = &json_array_stringable_vtbl;
++    impl->IVector_IJsonValue_iface.lpVtbl = &json_array_vec_vtbl;
++    impl->IVectorView_IJsonValue_iface.lpVtbl = &json_array_vecview_vtbl;
++    impl->IIterable_IJsonValue_iface.lpVtbl = &json_array_iterable_vtbl;
+     impl->ref = 1;
+ 
+     *instance = (IInspectable *)&impl->IJsonArray_iface;
+--- a/dlls/windows.web/json_object.c
++++ b/dlls/windows.web/json_object.c
+@@ -23,11 +23,65 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(web);
+ 
++/* {2289f159-54de-45d8-abcc-22603fa066a0} */
++static const GUID IID_IJsonObjectStatics_local =
++    {0x2289f159, 0x54de, 0x45d8, {0xab, 0xcc, 0x22, 0x60, 0x3f, 0xa0, 0x66, 0xa0}};
++
++/* {d960d2a2-b7f0-4f00-8e44-d82cf415ea13} */
++static const GUID IID_IJsonObjectWithDefaultValues_local =
++    {0xd960d2a2, 0xb7f0, 0x4f00, {0x8e, 0x44, 0xd8, 0x2c, 0xf4, 0x15, 0xea, 0x13}};
++
++typedef struct IJsonObjectStatics_local IJsonObjectStatics_local;
++typedef struct IJsonObjectStatics_localVtbl
++{
++    HRESULT (WINAPI *QueryInterface)(IJsonObjectStatics_local *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(IJsonObjectStatics_local *);
++    ULONG (WINAPI *Release)(IJsonObjectStatics_local *);
++    HRESULT (WINAPI *GetIids)(IJsonObjectStatics_local *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(IJsonObjectStatics_local *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(IJsonObjectStatics_local *, TrustLevel *);
++    HRESULT (WINAPI *Parse)(IJsonObjectStatics_local *, HSTRING, IJsonObject **);
++    HRESULT (WINAPI *TryParse)(IJsonObjectStatics_local *, HSTRING, IJsonObject **, boolean *);
++} IJsonObjectStatics_localVtbl;
++struct IJsonObjectStatics_local { const IJsonObjectStatics_localVtbl *lpVtbl; };
++
++typedef struct IJsonObjectWithDefaultValues_local IJsonObjectWithDefaultValues_local;
++typedef struct IJsonObjectWithDefaultValues_localVtbl
++{
++    HRESULT (WINAPI *QueryInterface)(IJsonObjectWithDefaultValues_local *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(IJsonObjectWithDefaultValues_local *);
++    ULONG (WINAPI *Release)(IJsonObjectWithDefaultValues_local *);
++    HRESULT (WINAPI *GetIids)(IJsonObjectWithDefaultValues_local *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(IJsonObjectWithDefaultValues_local *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(IJsonObjectWithDefaultValues_local *, TrustLevel *);
++    HRESULT (WINAPI *GetNamedValueOrDefault)(IJsonObjectWithDefaultValues_local *, HSTRING, IJsonValue *, IJsonValue **);
++    HRESULT (WINAPI *GetNamedObjectOrDefault)(IJsonObjectWithDefaultValues_local *, HSTRING, IJsonObject *, IJsonObject **);
++    HRESULT (WINAPI *GetNamedStringOrDefault)(IJsonObjectWithDefaultValues_local *, HSTRING, HSTRING, HSTRING *);
++    HRESULT (WINAPI *GetNamedArrayOrDefault)(IJsonObjectWithDefaultValues_local *, HSTRING, IJsonArray *, IJsonArray **);
++    HRESULT (WINAPI *GetNamedNumberOrDefault)(IJsonObjectWithDefaultValues_local *, HSTRING, DOUBLE, DOUBLE *);
++    HRESULT (WINAPI *GetNamedBooleanOrDefault)(IJsonObjectWithDefaultValues_local *, HSTRING, boolean, boolean *);
++} IJsonObjectWithDefaultValues_localVtbl;
++struct IJsonObjectWithDefaultValues_local { const IJsonObjectWithDefaultValues_localVtbl *lpVtbl; };
++
++struct json_entry
++{
++    HSTRING key;
++    IJsonValue *value;
++};
++
+ struct json_object
+ {
+     IJsonObject IJsonObject_iface;
++    IJsonValue IJsonValue_iface;
++    IStringable IStringable_iface;
++    IJsonObjectWithDefaultValues_local IJsonObjectWithDefaultValues_iface;
++    IMap_HSTRING_IJsonValue IMap_HSTRING_IJsonValue_iface;
++    IMapView_HSTRING_IJsonValue IMapView_HSTRING_IJsonValue_iface;
++    IIterable_IKeyValuePair_HSTRING_IJsonValue IIterable_IKeyValuePair_HSTRING_IJsonValue_iface;
+     LONG ref;
+-    IMap_HSTRING_IInspectable *members;
++    struct json_entry *entries;
++    ULONG count;
++    ULONG cap;
+ };
+ 
+ static inline struct json_object *impl_from_IJsonObject( IJsonObject *iface )
+@@ -35,6 +89,17 @@
+     return CONTAINING_RECORD( iface, struct json_object, IJsonObject_iface );
+ }
+ 
++static LONG find_entry( const struct json_object *impl, HSTRING name )
++{
++    INT32 cmp = 0;
++    for (ULONG i = 0; i < impl->count; i++)
++    {
++        if (SUCCEEDED(WindowsCompareStringOrdinal( impl->entries[i].key, name, &cmp )) && cmp == 0)
++            return (LONG)i;
++    }
++    return -1;
++}
++
+ static HRESULT WINAPI json_object_QueryInterface( IJsonObject *iface, REFIID iid, void **out )
+ {
+     struct json_object *impl = impl_from_IJsonObject( iface );
+@@ -51,6 +116,48 @@
+         return S_OK;
+     }
+ 
++    if (IsEqualGUID( iid, &IID_IJsonValue ))
++    {
++        *out = &impl->IJsonValue_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IStringable ))
++    {
++        *out = &impl->IStringable_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IJsonObjectWithDefaultValues_local ))
++    {
++        *out = &impl->IJsonObjectWithDefaultValues_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IMap_HSTRING_IJsonValue ))
++    {
++        *out = &impl->IMap_HSTRING_IJsonValue_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IMapView_HSTRING_IJsonValue ))
++    {
++        *out = &impl->IMapView_HSTRING_IJsonValue_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
++    if (IsEqualGUID( iid, &IID_IIterable_IKeyValuePair_HSTRING_IJsonValue ))
++    {
++        *out = &impl->IIterable_IKeyValuePair_HSTRING_IJsonValue_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
+     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -73,7 +180,12 @@
+ 
+     if (!ref)
+     {
+-        IMap_HSTRING_IInspectable_Release( impl->members );
++        for (ULONG i = 0; i < impl->count; i++)
++        {
++            WindowsDeleteString( impl->entries[i].key );
++            if (impl->entries[i].value) IJsonValue_Release( impl->entries[i].value );
++        }
++        free( impl->entries );
+         free( impl );
+     }
+     return ref;
+@@ -81,46 +193,78 @@
+ 
+ static HRESULT WINAPI json_object_GetIids( IJsonObject *iface, ULONG *iid_count, IID **iids )
+ {
+-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
+-    return E_NOTIMPL;
++    *iid_count = 0;
++    *iids = NULL;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI json_object_GetRuntimeClassName( IJsonObject *iface, HSTRING *class_name )
+ {
+-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
+-    return E_NOTIMPL;
++    return WindowsCreateString( L"Windows.Data.Json.JsonObject", 28, class_name );
+ }
+ 
+ static HRESULT WINAPI json_object_GetTrustLevel( IJsonObject *iface, TrustLevel *trust_level )
+ {
+-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
+-    return E_NOTIMPL;
++    *trust_level = BaseTrust;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI json_object_GetNamedValue( IJsonObject *iface, HSTRING name, IJsonValue **value )
+ {
+     struct json_object *impl = impl_from_IJsonObject( iface );
+-    boolean exists;
+-    HRESULT hr;
++    LONG idx;
+ 
+     TRACE( "iface %p, name %s, value %p.\n", iface, debugstr_hstring( name ), value );
+ 
+     if (!value) return E_POINTER;
++    *value = NULL;
++    idx = find_entry( impl, name );
++    if (idx < 0) return WEB_E_JSON_VALUE_NOT_FOUND;
+ 
+-    hr = IMap_HSTRING_IInspectable_HasKey( impl->members, name, &exists );
+-    if (FAILED(hr) || !exists) return WEB_E_JSON_VALUE_NOT_FOUND;
+-
+-    return IMap_HSTRING_IInspectable_Lookup( impl->members, name, (IInspectable **)value );
++    *value = impl->entries[idx].value;
++    if (*value) IJsonValue_AddRef( *value );
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI json_object_SetNamedValue( IJsonObject *iface, HSTRING name, IJsonValue *value )
+ {
+     struct json_object *impl = impl_from_IJsonObject( iface );
+-    boolean dummy;
++    LONG idx;
++    IJsonValue *stored = value;
+ 
+     TRACE( "iface %p, name %s, value %p.\n", iface, debugstr_hstring( name ), value );
+ 
+-    return IMap_HSTRING_IInspectable_Insert( impl->members, name, (IInspectable *)value, &dummy );
++    if (stored) IJsonValue_AddRef( stored );
++
++    idx = find_entry( impl, name );
++    if (idx >= 0)
++    {
++        if (impl->entries[idx].value) IJsonValue_Release( impl->entries[idx].value );
++        impl->entries[idx].value = stored;
++        return S_OK;
++    }
++
++    if (impl->count == impl->cap)
++    {
++        ULONG ncap = impl->cap ? impl->cap * 2 : 16;
++        struct json_entry *ne = realloc( impl->entries, ncap * sizeof(*ne) );
++        if (!ne)
++        {
++            if (stored) IJsonValue_Release( stored );
++            return E_OUTOFMEMORY;
++        }
++        impl->entries = ne;
++        impl->cap = ncap;
++    }
++
++    if (FAILED(WindowsDuplicateString( name, &impl->entries[impl->count].key )))
++    {
++        if (stored) IJsonValue_Release( stored );
++        return E_OUTOFMEMORY;
++    }
++    impl->entries[impl->count].value = stored;
++    impl->count++;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI json_object_GetNamedObject( IJsonObject *iface, HSTRING name, IJsonObject **value )
+@@ -135,11 +279,11 @@
+     if (FAILED(hr = IJsonObject_GetNamedValue( iface, name, &internal_value )))
+         return hr;
+ 
+-    IJsonValue_Release( internal_value );
++    if (!internal_value) return E_ILLEGAL_METHOD_CALL;
+     IJsonValue_get_ValueType( internal_value, &value_type );
+-    if (value_type != JsonValueType_Object) return E_ILLEGAL_METHOD_CALL;
+-
+-    return IJsonValue_GetObject( internal_value, value );
++    hr = (value_type == JsonValueType_Object) ? IJsonValue_GetObject( internal_value, value ) : E_ILLEGAL_METHOD_CALL;
++    IJsonValue_Release( internal_value );
++    return hr;
+ }
+ 
+ static HRESULT WINAPI json_object_GetNamedArray( IJsonObject *iface, HSTRING name, IJsonArray **value )
+@@ -154,11 +298,11 @@
+     if (FAILED(hr = IJsonObject_GetNamedValue( iface, name, &internal_value )))
+         return hr;
+ 
+-    IJsonValue_Release( internal_value );
++    if (!internal_value) return E_ILLEGAL_METHOD_CALL;
+     IJsonValue_get_ValueType( internal_value, &value_type );
+-    if (value_type != JsonValueType_Array) return E_ILLEGAL_METHOD_CALL;
+-
+-    return IJsonValue_GetArray( internal_value, value );
++    hr = (value_type == JsonValueType_Array) ? IJsonValue_GetArray( internal_value, value ) : E_ILLEGAL_METHOD_CALL;
++    IJsonValue_Release( internal_value );
++    return hr;
+ }
+ 
+ static HRESULT WINAPI json_object_GetNamedString( IJsonObject *iface, HSTRING name, HSTRING *value )
+@@ -173,11 +317,11 @@
+     if (FAILED(hr = IJsonObject_GetNamedValue( iface, name, &internal_value )))
+         return hr;
+ 
+-    IJsonValue_Release( internal_value );
++    if (!internal_value) return E_ILLEGAL_METHOD_CALL;
+     IJsonValue_get_ValueType( internal_value, &value_type );
+-    if (value_type != JsonValueType_String) return E_ILLEGAL_METHOD_CALL;
+-
+-    return IJsonValue_GetString( internal_value, value );
++    hr = (value_type == JsonValueType_String) ? IJsonValue_GetString( internal_value, value ) : E_ILLEGAL_METHOD_CALL;
++    IJsonValue_Release( internal_value );
++    return hr;
+ }
+ 
+ static HRESULT WINAPI json_object_GetNamedNumber( IJsonObject *iface, HSTRING name, DOUBLE *value )
+@@ -192,11 +336,11 @@
+     if (FAILED(hr = IJsonObject_GetNamedValue( iface, name, &internal_value )))
+         return hr;
+ 
+-    IJsonValue_Release( internal_value );
++    if (!internal_value) return E_ILLEGAL_METHOD_CALL;
+     IJsonValue_get_ValueType( internal_value, &value_type );
+-    if (value_type != JsonValueType_Number) return E_ILLEGAL_METHOD_CALL;
+-
+-    return IJsonValue_GetNumber( internal_value, value );
++    hr = (value_type == JsonValueType_Number) ? IJsonValue_GetNumber( internal_value, value ) : E_ILLEGAL_METHOD_CALL;
++    IJsonValue_Release( internal_value );
++    return hr;
+ }
+ 
+ static HRESULT WINAPI json_object_GetNamedBoolean( IJsonObject *iface, HSTRING name, boolean *value )
+@@ -211,11 +355,11 @@
+     if (FAILED(hr = IJsonObject_GetNamedValue( iface, name, &internal_value )))
+         return hr;
+ 
+-    IJsonValue_Release( internal_value );
++    if (!internal_value) return E_ILLEGAL_METHOD_CALL;
+     IJsonValue_get_ValueType( internal_value, &value_type );
+-    if (value_type != JsonValueType_Boolean) return E_ILLEGAL_METHOD_CALL;
+-
+-    return IJsonValue_GetBoolean( internal_value, value );
++    hr = (value_type == JsonValueType_Boolean) ? IJsonValue_GetBoolean( internal_value, value ) : E_ILLEGAL_METHOD_CALL;
++    IJsonValue_Release( internal_value );
++    return hr;
+ }
+ 
+ static const struct IJsonObjectVtbl json_object_vtbl =
+@@ -237,9 +381,474 @@
+     json_object_GetNamedBoolean,
+ };
+ 
++/* IJsonValue on JsonObject */
++DEFINE_IINSPECTABLE( json_object_value, IJsonValue, struct json_object, IJsonObject_iface )
++
++static HRESULT WINAPI json_object_value_get_ValueType( IJsonValue *iface, JsonValueType *value )
++{
++    if (!value) return E_POINTER;
++    *value = JsonValueType_Object;
++    return S_OK;
++}
++
++static HRESULT WINAPI json_object_value_Stringify( IJsonValue *iface, HSTRING *value )
++{
++    struct json_object *impl = impl_from_IJsonValue( iface );
++    struct json_wbuf buf = {0};
++    HRESULT hr;
++
++    if (!value) return E_POINTER;
++    *value = NULL;
++    if (!json_wbuf_append_ch( &buf, '{' )) return E_OUTOFMEMORY;
++
++    for (ULONG i = 0; i < impl->count; i++)
++    {
++        UINT32 klen = 0, vlen = 0;
++        const WCHAR *kraw = WindowsGetStringRawBuffer( impl->entries[i].key, &klen );
++        HSTRING vstr = NULL;
++
++        if (i > 0 && !json_wbuf_append_ch( &buf, ',' )) { json_wbuf_free( &buf ); return E_OUTOFMEMORY; }
++        if (!json_wbuf_append_escaped( &buf, kraw ? kraw : L"", klen ) || !json_wbuf_append_ch( &buf, ':' ))
++        {
++            json_wbuf_free( &buf );
++            return E_OUTOFMEMORY;
++        }
++        if (impl->entries[i].value && SUCCEEDED(IJsonValue_Stringify( impl->entries[i].value, &vstr )) && vstr)
++        {
++            const WCHAR *vraw = WindowsGetStringRawBuffer( vstr, &vlen );
++            BOOL ok = json_wbuf_append( &buf, vraw ? vraw : L"null", vraw ? vlen : 4 );
++            WindowsDeleteString( vstr );
++            if (!ok) { json_wbuf_free( &buf ); return E_OUTOFMEMORY; }
++        }
++        else
++        {
++            if (!json_wbuf_append( &buf, L"null", 4 )) { json_wbuf_free( &buf ); return E_OUTOFMEMORY; }
++        }
++    }
++
++    if (!json_wbuf_append_ch( &buf, '}' )) { json_wbuf_free( &buf ); return E_OUTOFMEMORY; }
++    hr = WindowsCreateString( buf.data, buf.len, value );
++    json_wbuf_free( &buf );
++    return hr;
++}
++
++static HRESULT WINAPI json_object_value_GetString( IJsonValue *iface, HSTRING *value ) { return E_ILLEGAL_METHOD_CALL; }
++static HRESULT WINAPI json_object_value_GetNumber( IJsonValue *iface, DOUBLE *value ) { return E_ILLEGAL_METHOD_CALL; }
++static HRESULT WINAPI json_object_value_GetBoolean( IJsonValue *iface, boolean *value ) { return E_ILLEGAL_METHOD_CALL; }
++static HRESULT WINAPI json_object_value_GetArray( IJsonValue *iface, IJsonArray **value ) { return E_ILLEGAL_METHOD_CALL; }
++static HRESULT WINAPI json_object_value_GetObject( IJsonValue *iface, IJsonObject **value )
++{
++    struct json_object *impl = impl_from_IJsonValue( iface );
++    if (!value) return E_POINTER;
++    IJsonObject_AddRef( &impl->IJsonObject_iface );
++    *value = &impl->IJsonObject_iface;
++    return S_OK;
++}
++
++static const struct IJsonValueVtbl json_object_value_vtbl =
++{
++    json_object_value_QueryInterface,
++    json_object_value_AddRef,
++    json_object_value_Release,
++    json_object_value_GetIids,
++    json_object_value_GetRuntimeClassName,
++    json_object_value_GetTrustLevel,
++    json_object_value_get_ValueType,
++    json_object_value_Stringify,
++    json_object_value_GetString,
++    json_object_value_GetNumber,
++    json_object_value_GetBoolean,
++    json_object_value_GetArray,
++    json_object_value_GetObject,
++};
++
++/* IStringable on JsonObject */
++DEFINE_IINSPECTABLE( json_object_stringable, IStringable, struct json_object, IJsonObject_iface )
++
++static HRESULT WINAPI json_object_stringable_ToString( IStringable *iface, HSTRING *value )
++{
++    struct json_object *impl = impl_from_IStringable( iface );
++    return json_object_value_Stringify( &impl->IJsonValue_iface, value );
++}
++
++static const struct IStringableVtbl json_object_stringable_vtbl =
++{
++    json_object_stringable_QueryInterface,
++    json_object_stringable_AddRef,
++    json_object_stringable_Release,
++    json_object_stringable_GetIids,
++    json_object_stringable_GetRuntimeClassName,
++    json_object_stringable_GetTrustLevel,
++    json_object_stringable_ToString,
++};
++
++/* IJsonObjectWithDefaultValues on JsonObject */
++static inline struct json_object *impl_from_def( IJsonObjectWithDefaultValues_local *i )
++{
++    return CONTAINING_RECORD( i, struct json_object, IJsonObjectWithDefaultValues_iface );
++}
++static HRESULT WINAPI jod_QI( IJsonObjectWithDefaultValues_local *i, REFIID iid, void **out )
++{
++    return json_object_QueryInterface( &impl_from_def(i)->IJsonObject_iface, iid, out );
++}
++static ULONG WINAPI jod_AddRef( IJsonObjectWithDefaultValues_local *i )
++{
++    return json_object_AddRef( &impl_from_def(i)->IJsonObject_iface );
++}
++static ULONG WINAPI jod_Release( IJsonObjectWithDefaultValues_local *i )
++{
++    return json_object_Release( &impl_from_def(i)->IJsonObject_iface );
++}
++static HRESULT WINAPI jod_GetIids( IJsonObjectWithDefaultValues_local *i, ULONG *c, IID **ids )
++{
++    return json_object_GetIids( &impl_from_def(i)->IJsonObject_iface, c, ids );
++}
++static HRESULT WINAPI jod_GetName( IJsonObjectWithDefaultValues_local *i, HSTRING *n )
++{
++    return json_object_GetRuntimeClassName( &impl_from_def(i)->IJsonObject_iface, n );
++}
++static HRESULT WINAPI jod_GetTrust( IJsonObjectWithDefaultValues_local *i, TrustLevel *l )
++{
++    return json_object_GetTrustLevel( &impl_from_def(i)->IJsonObject_iface, l );
++}
++static HRESULT WINAPI jod_GetNamedValueOrDefault( IJsonObjectWithDefaultValues_local *i, HSTRING name, IJsonValue *def, IJsonValue **out )
++{
++    if (!out) return E_POINTER;
++    if (SUCCEEDED(json_object_GetNamedValue( &impl_from_def(i)->IJsonObject_iface, name, out ))) return S_OK;
++    *out = def;
++    if (def) IJsonValue_AddRef( def );
++    return S_OK;
++}
++static HRESULT WINAPI jod_GetNamedObjectOrDefault( IJsonObjectWithDefaultValues_local *i, HSTRING name, IJsonObject *def, IJsonObject **out )
++{
++    if (!out) return E_POINTER;
++    if (SUCCEEDED(json_object_GetNamedObject( &impl_from_def(i)->IJsonObject_iface, name, out ))) return S_OK;
++    *out = def;
++    if (def) IJsonObject_AddRef( def );
++    return S_OK;
++}
++static HRESULT WINAPI jod_GetNamedStringOrDefault( IJsonObjectWithDefaultValues_local *i, HSTRING name, HSTRING def, HSTRING *out )
++{
++    if (!out) return E_POINTER;
++    if (SUCCEEDED(json_object_GetNamedString( &impl_from_def(i)->IJsonObject_iface, name, out ))) return S_OK;
++    return WindowsDuplicateString( def, out );
++}
++static HRESULT WINAPI jod_GetNamedArrayOrDefault( IJsonObjectWithDefaultValues_local *i, HSTRING name, IJsonArray *def, IJsonArray **out )
++{
++    if (!out) return E_POINTER;
++    if (SUCCEEDED(json_object_GetNamedArray( &impl_from_def(i)->IJsonObject_iface, name, out ))) return S_OK;
++    *out = def;
++    if (def) IJsonArray_AddRef( def );
++    return S_OK;
++}
++static HRESULT WINAPI jod_GetNamedNumberOrDefault( IJsonObjectWithDefaultValues_local *i, HSTRING name, DOUBLE def, DOUBLE *out )
++{
++    if (!out) return E_POINTER;
++    if (SUCCEEDED(json_object_GetNamedNumber( &impl_from_def(i)->IJsonObject_iface, name, out ))) return S_OK;
++    *out = def;
++    return S_OK;
++}
++static HRESULT WINAPI jod_GetNamedBooleanOrDefault( IJsonObjectWithDefaultValues_local *i, HSTRING name, boolean def, boolean *out )
++{
++    if (!out) return E_POINTER;
++    if (SUCCEEDED(json_object_GetNamedBoolean( &impl_from_def(i)->IJsonObject_iface, name, out ))) return S_OK;
++    *out = def;
++    return S_OK;
++}
++
++static const IJsonObjectWithDefaultValues_localVtbl json_object_def_vtbl =
++{
++    jod_QI, jod_AddRef, jod_Release,
++    jod_GetIids, jod_GetName, jod_GetTrust,
++    jod_GetNamedValueOrDefault,
++    jod_GetNamedObjectOrDefault,
++    jod_GetNamedStringOrDefault,
++    jod_GetNamedArrayOrDefault,
++    jod_GetNamedNumberOrDefault,
++    jod_GetNamedBooleanOrDefault,
++};
++
++/* IKeyValuePair<HSTRING, IJsonValue*> */
++struct json_kvp
++{
++    IKeyValuePair_HSTRING_IJsonValue iface;
++    LONG ref;
++    HSTRING key;
++    IJsonValue *value;
++};
++
++static inline struct json_kvp *kvp_from_iface( IKeyValuePair_HSTRING_IJsonValue *i )
++{
++    return CONTAINING_RECORD( i, struct json_kvp, iface );
++}
++static HRESULT WINAPI kvp_QI( IKeyValuePair_HSTRING_IJsonValue *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IKeyValuePair_HSTRING_IJsonValue ))
++    {
++        *out = i;
++        IKeyValuePair_HSTRING_IJsonValue_AddRef( i );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI kvp_AddRef( IKeyValuePair_HSTRING_IJsonValue *i ) { return InterlockedIncrement( &kvp_from_iface(i)->ref ); }
++static ULONG WINAPI kvp_Release( IKeyValuePair_HSTRING_IJsonValue *i )
++{
++    struct json_kvp *impl = kvp_from_iface( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        WindowsDeleteString( impl->key );
++        if (impl->value) IJsonValue_Release( impl->value );
++        free( impl );
++    }
++    return ref;
++}
++static HRESULT WINAPI kvp_GetIids( IKeyValuePair_HSTRING_IJsonValue *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI kvp_GetName( IKeyValuePair_HSTRING_IJsonValue *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.Collections.IKeyValuePair`2", 46, n ); }
++static HRESULT WINAPI kvp_GetTrust( IKeyValuePair_HSTRING_IJsonValue *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI kvp_get_Key( IKeyValuePair_HSTRING_IJsonValue *i, HSTRING *k ) { return WindowsDuplicateString( kvp_from_iface(i)->key, k ); }
++static HRESULT WINAPI kvp_get_Value( IKeyValuePair_HSTRING_IJsonValue *i, IJsonValue **v )
++{
++    struct json_kvp *impl = kvp_from_iface( i );
++    *v = impl->value;
++    if (*v) IJsonValue_AddRef( *v );
++    return S_OK;
++}
++static const IKeyValuePair_HSTRING_IJsonValueVtbl json_kvp_vtbl =
++{
++    kvp_QI, kvp_AddRef, kvp_Release,
++    kvp_GetIids, kvp_GetName, kvp_GetTrust,
++    kvp_get_Key, kvp_get_Value,
++};
++
++/* IIterator<IKeyValuePair<HSTRING, IJsonValue*>> */
++struct json_obj_iter
++{
++    IIterator_IKeyValuePair_HSTRING_IJsonValue iface;
++    LONG ref;
++    struct json_object *obj;
++    ULONG idx;
++};
++
++static inline struct json_obj_iter *iter_from_iface( IIterator_IKeyValuePair_HSTRING_IJsonValue *i )
++{
++    return CONTAINING_RECORD( i, struct json_obj_iter, iface );
++}
++static HRESULT WINAPI obj_iter_QI( IIterator_IKeyValuePair_HSTRING_IJsonValue *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IIterator_IKeyValuePair_HSTRING_IJsonValue ))
++    {
++        *out = i;
++        IIterator_IKeyValuePair_HSTRING_IJsonValue_AddRef( i );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI obj_iter_AddRef( IIterator_IKeyValuePair_HSTRING_IJsonValue *i ) { return InterlockedIncrement( &iter_from_iface(i)->ref ); }
++static ULONG WINAPI obj_iter_Release( IIterator_IKeyValuePair_HSTRING_IJsonValue *i )
++{
++    struct json_obj_iter *impl = iter_from_iface( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        json_object_Release( &impl->obj->IJsonObject_iface );
++        free( impl );
++    }
++    return ref;
++}
++static HRESULT WINAPI obj_iter_GetIids( IIterator_IKeyValuePair_HSTRING_IJsonValue *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI obj_iter_GetName( IIterator_IKeyValuePair_HSTRING_IJsonValue *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.Collections.IIterator`1", 42, n ); }
++static HRESULT WINAPI obj_iter_GetTrust( IIterator_IKeyValuePair_HSTRING_IJsonValue *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI obj_iter_get_Current( IIterator_IKeyValuePair_HSTRING_IJsonValue *i, IKeyValuePair_HSTRING_IJsonValue **value )
++{
++    struct json_obj_iter *impl = iter_from_iface( i );
++    struct json_kvp *kvp;
++    if (!value) return E_POINTER;
++    *value = NULL;
++    if (impl->idx >= impl->obj->count) return E_BOUNDS;
++    if (!(kvp = calloc( 1, sizeof(*kvp) ))) return E_OUTOFMEMORY;
++    kvp->iface.lpVtbl = &json_kvp_vtbl;
++    kvp->ref = 1;
++    WindowsDuplicateString( impl->obj->entries[impl->idx].key, &kvp->key );
++    kvp->value = impl->obj->entries[impl->idx].value;
++    if (kvp->value) IJsonValue_AddRef( kvp->value );
++    *value = &kvp->iface;
++    return S_OK;
++}
++static HRESULT WINAPI obj_iter_get_HasCurrent( IIterator_IKeyValuePair_HSTRING_IJsonValue *i, boolean *value )
++{
++    struct json_obj_iter *impl = iter_from_iface( i );
++    if (!value) return E_POINTER;
++    *value = impl->idx < impl->obj->count;
++    return S_OK;
++}
++static HRESULT WINAPI obj_iter_MoveNext( IIterator_IKeyValuePair_HSTRING_IJsonValue *i, boolean *value )
++{
++    struct json_obj_iter *impl = iter_from_iface( i );
++    if (!value) return E_POINTER;
++    if (impl->idx < impl->obj->count) impl->idx++;
++    *value = impl->idx < impl->obj->count;
++    return S_OK;
++}
++static HRESULT WINAPI obj_iter_GetMany( IIterator_IKeyValuePair_HSTRING_IJsonValue *i, UINT32 cap, IKeyValuePair_HSTRING_IJsonValue **items, UINT32 *got )
++{
++    struct json_obj_iter *impl = iter_from_iface( i );
++    UINT32 n = 0;
++    if (!got) return E_POINTER;
++    while (n < cap && impl->idx < impl->obj->count)
++    {
++        if (FAILED(obj_iter_get_Current( i, &items[n] ))) break;
++        impl->idx++;
++        n++;
++    }
++    *got = n;
++    return S_OK;
++}
++static const IIterator_IKeyValuePair_HSTRING_IJsonValueVtbl json_obj_iter_vtbl =
++{
++    obj_iter_QI, obj_iter_AddRef, obj_iter_Release,
++    obj_iter_GetIids, obj_iter_GetName, obj_iter_GetTrust,
++    obj_iter_get_Current, obj_iter_get_HasCurrent, obj_iter_MoveNext, obj_iter_GetMany,
++};
++
++/* IIterable<IKeyValuePair<HSTRING, IJsonValue*>> */
++DEFINE_IINSPECTABLE( json_object_iterable, IIterable_IKeyValuePair_HSTRING_IJsonValue, struct json_object, IJsonObject_iface )
++
++static HRESULT WINAPI json_object_iterable_First( IIterable_IKeyValuePair_HSTRING_IJsonValue *iface, IIterator_IKeyValuePair_HSTRING_IJsonValue **first )
++{
++    struct json_object *impl = impl_from_IIterable_IKeyValuePair_HSTRING_IJsonValue( iface );
++    struct json_obj_iter *it;
++    if (!first) return E_POINTER;
++    if (!(it = calloc( 1, sizeof(*it) ))) return E_OUTOFMEMORY;
++    it->iface.lpVtbl = &json_obj_iter_vtbl;
++    it->ref = 1;
++    it->obj = impl;
++    it->idx = 0;
++    json_object_AddRef( &impl->IJsonObject_iface );
++    *first = &it->iface;
++    return S_OK;
++}
++static const IIterable_IKeyValuePair_HSTRING_IJsonValueVtbl json_object_iterable_vtbl =
++{
++    json_object_iterable_QueryInterface,
++    json_object_iterable_AddRef,
++    json_object_iterable_Release,
++    json_object_iterable_GetIids,
++    json_object_iterable_GetRuntimeClassName,
++    json_object_iterable_GetTrustLevel,
++    json_object_iterable_First,
++};
++
++/* IMapView<HSTRING, IJsonValue*> */
++DEFINE_IINSPECTABLE( json_object_mapview, IMapView_HSTRING_IJsonValue, struct json_object, IJsonObject_iface )
++static HRESULT WINAPI json_object_mapview_Lookup( IMapView_HSTRING_IJsonValue *iface, HSTRING key, IJsonValue **val )
++{
++    struct json_object *impl = impl_from_IMapView_HSTRING_IJsonValue( iface );
++    LONG idx = find_entry( impl, key );
++    if (idx < 0) return E_BOUNDS;
++    *val = impl->entries[idx].value;
++    if (*val) IJsonValue_AddRef( *val );
++    return S_OK;
++}
++static HRESULT WINAPI json_object_mapview_get_Size( IMapView_HSTRING_IJsonValue *iface, unsigned int *size )
++{
++    *size = impl_from_IMapView_HSTRING_IJsonValue( iface )->count;
++    return S_OK;
++}
++static HRESULT WINAPI json_object_mapview_HasKey( IMapView_HSTRING_IJsonValue *iface, HSTRING key, boolean *found )
++{
++    *found = find_entry( impl_from_IMapView_HSTRING_IJsonValue( iface ), key ) >= 0;
++    return S_OK;
++}
++static HRESULT WINAPI json_object_mapview_Split( IMapView_HSTRING_IJsonValue *iface, IMapView_HSTRING_IJsonValue **first, IMapView_HSTRING_IJsonValue **second )
++{
++    *first = NULL;
++    *second = NULL;
++    return S_OK;
++}
++static const IMapView_HSTRING_IJsonValueVtbl json_object_mapview_vtbl =
++{
++    json_object_mapview_QueryInterface, json_object_mapview_AddRef, json_object_mapview_Release,
++    json_object_mapview_GetIids, json_object_mapview_GetRuntimeClassName, json_object_mapview_GetTrustLevel,
++    json_object_mapview_Lookup, json_object_mapview_get_Size, json_object_mapview_HasKey, json_object_mapview_Split,
++};
++
++/* IMap<HSTRING, IJsonValue*> */
++DEFINE_IINSPECTABLE( json_object_map, IMap_HSTRING_IJsonValue, struct json_object, IJsonObject_iface )
++static HRESULT WINAPI json_object_map_Lookup( IMap_HSTRING_IJsonValue *iface, HSTRING key, IJsonValue **val )
++{
++    struct json_object *impl = impl_from_IMap_HSTRING_IJsonValue( iface );
++    LONG idx = find_entry( impl, key );
++    if (idx < 0) return E_BOUNDS;
++    *val = impl->entries[idx].value;
++    if (*val) IJsonValue_AddRef( *val );
++    return S_OK;
++}
++static HRESULT WINAPI json_object_map_get_Size( IMap_HSTRING_IJsonValue *iface, unsigned int *size )
++{
++    *size = impl_from_IMap_HSTRING_IJsonValue( iface )->count;
++    return S_OK;
++}
++static HRESULT WINAPI json_object_map_HasKey( IMap_HSTRING_IJsonValue *iface, HSTRING key, boolean *found )
++{
++    *found = find_entry( impl_from_IMap_HSTRING_IJsonValue( iface ), key ) >= 0;
++    return S_OK;
++}
++static HRESULT WINAPI json_object_map_GetView( IMap_HSTRING_IJsonValue *iface, IMapView_HSTRING_IJsonValue **view )
++{
++    struct json_object *impl = impl_from_IMap_HSTRING_IJsonValue( iface );
++    *view = &impl->IMapView_HSTRING_IJsonValue_iface;
++    IMapView_HSTRING_IJsonValue_AddRef( *view );
++    return S_OK;
++}
++static HRESULT WINAPI json_object_map_Insert( IMap_HSTRING_IJsonValue *iface, HSTRING key, IJsonValue *val, boolean *replaced )
++{
++    struct json_object *impl = impl_from_IMap_HSTRING_IJsonValue( iface );
++    BOOL existed = find_entry( impl, key ) >= 0;
++    HRESULT hr = json_object_SetNamedValue( &impl->IJsonObject_iface, key, val );
++    if (replaced) *replaced = existed;
++    return hr;
++}
++static HRESULT WINAPI json_object_map_Remove( IMap_HSTRING_IJsonValue *iface, HSTRING key )
++{
++    struct json_object *impl = impl_from_IMap_HSTRING_IJsonValue( iface );
++    LONG idx = find_entry( impl, key );
++    if (idx < 0) return E_BOUNDS;
++    WindowsDeleteString( impl->entries[idx].key );
++    if (impl->entries[idx].value) IJsonValue_Release( impl->entries[idx].value );
++    if ((ULONG)idx + 1 < impl->count)
++        memmove( &impl->entries[idx], &impl->entries[idx + 1], (impl->count - idx - 1) * sizeof(*impl->entries) );
++    impl->count--;
++    return S_OK;
++}
++static HRESULT WINAPI json_object_map_Clear( IMap_HSTRING_IJsonValue *iface )
++{
++    struct json_object *impl = impl_from_IMap_HSTRING_IJsonValue( iface );
++    for (ULONG i = 0; i < impl->count; i++)
++    {
++        WindowsDeleteString( impl->entries[i].key );
++        if (impl->entries[i].value) IJsonValue_Release( impl->entries[i].value );
++    }
++    impl->count = 0;
++    return S_OK;
++}
++static const IMap_HSTRING_IJsonValueVtbl json_object_map_vtbl =
++{
++    json_object_map_QueryInterface, json_object_map_AddRef, json_object_map_Release,
++    json_object_map_GetIids, json_object_map_GetRuntimeClassName, json_object_map_GetTrustLevel,
++    json_object_map_Lookup, json_object_map_get_Size, json_object_map_HasKey,
++    json_object_map_GetView, json_object_map_Insert, json_object_map_Remove, json_object_map_Clear,
++};
++
+ struct json_object_statics
+ {
+     IActivationFactory IActivationFactory_iface;
++    IJsonObjectStatics_local IJsonObjectStatics_iface;
+     LONG ref;
+ };
+ 
+@@ -264,6 +873,13 @@
+         return S_OK;
+     }
+ 
++    if (IsEqualGUID( iid, &IID_IJsonObjectStatics_local ))
++    {
++        *out = &impl->IJsonObjectStatics_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
+     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -287,29 +903,25 @@
+ 
+ static HRESULT WINAPI factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
+ {
+-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
+-    return E_NOTIMPL;
++    *iid_count = 0;
++    *iids = NULL;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
+ {
+-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
+-    return E_NOTIMPL;
++    return WindowsCreateString( L"Windows.Data.Json.JsonObject", 28, class_name );
+ }
+ 
+ static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
+ {
+-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
+-    return E_NOTIMPL;
++    *trust_level = BaseTrust;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
+ {
+-    IPropertySet *property_set;
+-    HSTRING property_set_class;
+     struct json_object *impl;
+-    HSTRING_HEADER header;
+-    HRESULT hr;
+ 
+     TRACE( "iface %p, instance %p.\n", iface, instance );
+ 
+@@ -317,22 +929,16 @@
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+ 
+     impl->IJsonObject_iface.lpVtbl = &json_object_vtbl;
++    impl->IJsonValue_iface.lpVtbl = &json_object_value_vtbl;
++    impl->IStringable_iface.lpVtbl = &json_object_stringable_vtbl;
++    impl->IJsonObjectWithDefaultValues_iface.lpVtbl = &json_object_def_vtbl;
++    impl->IMap_HSTRING_IJsonValue_iface.lpVtbl = &json_object_map_vtbl;
++    impl->IMapView_HSTRING_IJsonValue_iface.lpVtbl = &json_object_mapview_vtbl;
++    impl->IIterable_IKeyValuePair_HSTRING_IJsonValue_iface.lpVtbl = &json_object_iterable_vtbl;
+     impl->ref = 1;
+ 
+-    WindowsCreateStringReference( RuntimeClass_Windows_Foundation_Collections_PropertySet, wcslen( RuntimeClass_Windows_Foundation_Collections_PropertySet ),
+-                                  &header, &property_set_class );
+-    if (FAILED(hr = RoActivateInstance( property_set_class, (IInspectable **)&property_set ))) goto failed;
+-
+-    hr = IPropertySet_QueryInterface( property_set, &IID_IMap_HSTRING_IInspectable, (void **)&impl->members );
+-    IPropertySet_Release( property_set );
+-    if (FAILED(hr)) goto failed;
+-
+     *instance = (IInspectable *)&impl->IJsonObject_iface;
+     return S_OK;
+-
+-failed:
+-    free( impl );
+-    return hr;
+ }
+ 
+ static const struct IActivationFactoryVtbl factory_vtbl =
+@@ -348,9 +954,67 @@
+     factory_ActivateInstance,
+ };
+ 
++static HRESULT WINAPI jos_QI( IJsonObjectStatics_local *i, REFIID iid, void **out )
++{
++    struct json_object_statics *impl = CONTAINING_RECORD( i, struct json_object_statics, IJsonObjectStatics_iface );
++    return factory_QueryInterface( &impl->IActivationFactory_iface, iid, out );
++}
++static ULONG WINAPI jos_AddRef( IJsonObjectStatics_local *i )
++{
++    struct json_object_statics *impl = CONTAINING_RECORD( i, struct json_object_statics, IJsonObjectStatics_iface );
++    return factory_AddRef( &impl->IActivationFactory_iface );
++}
++static ULONG WINAPI jos_Release( IJsonObjectStatics_local *i )
++{
++    struct json_object_statics *impl = CONTAINING_RECORD( i, struct json_object_statics, IJsonObjectStatics_iface );
++    return factory_Release( &impl->IActivationFactory_iface );
++}
++static HRESULT WINAPI jos_GetIids( IJsonObjectStatics_local *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI jos_GetName( IJsonObjectStatics_local *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Data.Json.JsonObject", 28, n ); }
++static HRESULT WINAPI jos_GetTrust( IJsonObjectStatics_local *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI jos_Parse( IJsonObjectStatics_local *i, HSTRING input, IJsonObject **out )
++{
++    IJsonValueStatics *vs = NULL;
++    IJsonValue *val = NULL;
++    JsonValueType vt = JsonValueType_Null;
++    HRESULT hr;
++
++    if (!out) return E_POINTER;
++    *out = NULL;
++    hr = IActivationFactory_QueryInterface( json_value_factory, &IID_IJsonValueStatics, (void **)&vs );
++    if (FAILED(hr)) return hr;
++    hr = IJsonValueStatics_Parse( vs, input, &val );
++    IJsonValueStatics_Release( vs );
++    if (FAILED(hr)) return hr;
++    IJsonValue_get_ValueType( val, &vt );
++    hr = (vt == JsonValueType_Object) ? IJsonValue_GetObject( val, out ) : WEB_E_INVALID_JSON_STRING;
++    IJsonValue_Release( val );
++    return hr;
++}
++
++static HRESULT WINAPI jos_TryParse( IJsonObjectStatics_local *i, HSTRING input, IJsonObject **out, boolean *succeeded )
++{
++    HRESULT hr;
++    if (!out || !succeeded) return E_POINTER;
++    *out = NULL;
++    *succeeded = FALSE;
++    hr = jos_Parse( i, input, out );
++    if (SUCCEEDED(hr)) *succeeded = TRUE;
++    return S_OK;
++}
++
++static const IJsonObjectStatics_localVtbl json_object_statics_vtbl =
++{
++    jos_QI, jos_AddRef, jos_Release,
++    jos_GetIids, jos_GetName, jos_GetTrust,
++    jos_Parse, jos_TryParse,
++};
++
+ static struct json_object_statics json_object_statics =
+ {
+     {&factory_vtbl},
++    {&json_object_statics_vtbl},
+     1,
+ };
+ 
+--- a/dlls/windows.web/json_value.c
++++ b/dlls/windows.web/json_value.c
+@@ -20,9 +20,72 @@
+ 
+ #include "private.h"
+ #include "wine/debug.h"
++#include <math.h>
++#include <stdio.h>
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(web);
+ 
++BOOL json_wbuf_append( struct json_wbuf *b, const WCHAR *s, size_t n )
++{
++    if (!n) return TRUE;
++    if (b->len + n + 1 > b->cap)
++    {
++        size_t ncap = b->cap ? b->cap * 2 : 128;
++        WCHAR *ndata;
++        while (ncap < b->len + n + 1) ncap *= 2;
++        ndata = realloc( b->data, ncap * sizeof(WCHAR) );
++        if (!ndata) return FALSE;
++        b->data = ndata;
++        b->cap = ncap;
++    }
++    memcpy( b->data + b->len, s, n * sizeof(WCHAR) );
++    b->len += n;
++    b->data[b->len] = 0;
++    return TRUE;
++}
++
++BOOL json_wbuf_append_ch( struct json_wbuf *b, WCHAR c )
++{
++    return json_wbuf_append( b, &c, 1 );
++}
++
++BOOL json_wbuf_append_escaped( struct json_wbuf *b, const WCHAR *s, size_t n )
++{
++    size_t i;
++    if (!json_wbuf_append_ch( b, '"' )) return FALSE;
++    for (i = 0; i < n; i++)
++    {
++        WCHAR c = s[i];
++        switch (c)
++        {
++        case '"':  if (!json_wbuf_append( b, L"\\\"", 2 )) return FALSE; break;
++        case '\\': if (!json_wbuf_append( b, L"\\\\", 2 )) return FALSE; break;
++        case '\b': if (!json_wbuf_append( b, L"\\b", 2 )) return FALSE; break;
++        case '\f': if (!json_wbuf_append( b, L"\\f", 2 )) return FALSE; break;
++        case '\n': if (!json_wbuf_append( b, L"\\n", 2 )) return FALSE; break;
++        case '\r': if (!json_wbuf_append( b, L"\\r", 2 )) return FALSE; break;
++        case '\t': if (!json_wbuf_append( b, L"\\t", 2 )) return FALSE; break;
++        default:
++            if (c < 0x20)
++            {
++                WCHAR esc[8];
++                swprintf( esc, ARRAY_SIZE(esc), L"\\u%04x", (unsigned)c );
++                if (!json_wbuf_append( b, esc, 6 )) return FALSE;
++            }
++            else if (!json_wbuf_append_ch( b, c )) return FALSE;
++            break;
++        }
++    }
++    return json_wbuf_append_ch( b, '"' );
++}
++
++void json_wbuf_free( struct json_wbuf *b )
++{
++    free( b->data );
++    b->data = NULL;
++    b->len = b->cap = 0;
++}
++
+ static const GUID IID_IJsonValueStatics2_local =
+     {0x1d9ecbe4, 0x3fe8, 0x4335, {0x83, 0x92, 0x93, 0xd8, 0xe3, 0x68, 0x65, 0xf0}};
+ 
+@@ -143,6 +206,7 @@
+ struct json_value
+ {
+     IJsonValue IJsonValue_iface;
++    IStringable IStringable_iface;
+     LONG ref;
+ 
+     JsonValueType json_value_type;
+@@ -177,6 +241,13 @@
+         return S_OK;
+     }
+ 
++    if (IsEqualGUID( iid, &IID_IStringable ))
++    {
++        *out = &impl->IStringable_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
+     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -243,8 +314,68 @@
+ 
+ static HRESULT WINAPI json_value_Stringify( IJsonValue *iface, HSTRING *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    struct json_value *impl = impl_from_IJsonValue( iface );
++    struct json_wbuf buf = {0};
++    HRESULT hr = S_OK;
++
++    TRACE( "iface %p, value %p.\n", iface, value );
++
++    if (!value) return E_POINTER;
++    *value = NULL;
++
++    switch (impl->json_value_type)
++    {
++    case JsonValueType_Null:
++        return WindowsCreateString( L"null", 4, value );
++    case JsonValueType_Boolean:
++        return impl->boolean_value ? WindowsCreateString( L"true", 4, value )
++                                   : WindowsCreateString( L"false", 5, value );
++    case JsonValueType_Number:
++    {
++        WCHAR num[64];
++        if (isnan( impl->number_value ) || isinf( impl->number_value ))
++            return WindowsCreateString( L"null", 4, value );
++        swprintf( num, ARRAY_SIZE(num), L"%.15g", impl->number_value );
++        return WindowsCreateString( num, wcslen( num ), value );
++    }
++    case JsonValueType_String:
++    {
++        UINT32 len = 0;
++        const WCHAR *raw = WindowsGetStringRawBuffer( impl->string_value, &len );
++        if (!json_wbuf_append_escaped( &buf, raw ? raw : L"", len ))
++        {
++            json_wbuf_free( &buf );
++            return E_OUTOFMEMORY;
++        }
++        hr = WindowsCreateString( buf.data, buf.len, value );
++        json_wbuf_free( &buf );
++        return hr;
++    }
++    case JsonValueType_Array:
++    {
++        IJsonValue *arr_val = NULL;
++        hr = IJsonArray_QueryInterface( impl->array_value, &IID_IJsonValue, (void **)&arr_val );
++        if (SUCCEEDED(hr))
++        {
++            hr = IJsonValue_Stringify( arr_val, value );
++            IJsonValue_Release( arr_val );
++        }
++        return hr;
++    }
++    case JsonValueType_Object:
++    {
++        IJsonValue *obj_val = NULL;
++        hr = IJsonObject_QueryInterface( impl->object_value, &IID_IJsonValue, (void **)&obj_val );
++        if (SUCCEEDED(hr))
++        {
++            hr = IJsonValue_Stringify( obj_val, value );
++            IJsonValue_Release( obj_val );
++        }
++        return hr;
++    }
++    default:
++        return WindowsCreateString( L"null", 4, value );
++    }
+ }
+ 
+ static HRESULT WINAPI json_value_GetString( IJsonValue *iface, HSTRING *value )
+@@ -332,6 +463,25 @@
+     json_value_GetObject,
+ };
+ 
++DEFINE_IINSPECTABLE( json_value_stringable, IStringable, struct json_value, IJsonValue_iface )
++
++static HRESULT WINAPI json_value_stringable_ToString( IStringable *iface, HSTRING *value )
++{
++    struct json_value *impl = impl_from_IStringable( iface );
++    return json_value_Stringify( &impl->IJsonValue_iface, value );
++}
++
++static const struct IStringableVtbl json_value_stringable_vtbl =
++{
++    json_value_stringable_QueryInterface,
++    json_value_stringable_AddRef,
++    json_value_stringable_Release,
++    json_value_stringable_GetIids,
++    json_value_stringable_GetRuntimeClassName,
++    json_value_stringable_GetTrustLevel,
++    json_value_stringable_ToString,
++};
++
+ DEFINE_IINSPECTABLE( json_value_statics, IJsonValueStatics, struct json_value_statics, IActivationFactory_iface )
+ 
+ struct json_buffer
+@@ -501,6 +651,7 @@
+ 
+     if (!(impl = calloc( 1, sizeof( *impl ) ))) return E_OUTOFMEMORY;
+     impl->IJsonValue_iface.lpVtbl = &json_value_vtbl;
++    impl->IStringable_iface.lpVtbl = &json_value_stringable_vtbl;
+     impl->ref = 1;
+ 
+     if (json_buffer_take( json, L"null", TRUE ))
+@@ -611,6 +762,7 @@
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+ 
+     impl->IJsonValue_iface.lpVtbl = &json_value_vtbl;
++    impl->IStringable_iface.lpVtbl = &json_value_stringable_vtbl;
+     impl->ref = 1;
+     impl->json_value_type = JsonValueType_Boolean;
+     impl->boolean_value = input != FALSE;
+@@ -630,6 +782,7 @@
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+ 
+     impl->IJsonValue_iface.lpVtbl = &json_value_vtbl;
++    impl->IStringable_iface.lpVtbl = &json_value_stringable_vtbl;
+     impl->ref = 1;
+     impl->json_value_type = JsonValueType_Number;
+     impl->number_value = input;
+@@ -650,6 +803,7 @@
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+ 
+     impl->IJsonValue_iface.lpVtbl = &json_value_vtbl;
++    impl->IStringable_iface.lpVtbl = &json_value_stringable_vtbl;
+     impl->ref = 1;
+     impl->json_value_type = JsonValueType_String;
+     if (FAILED(hr = WindowsDuplicateString( input, &impl->string_value )))
+@@ -704,6 +858,7 @@
+     if (!value) return E_POINTER;
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+     impl->IJsonValue_iface.lpVtbl = &json_value_vtbl;
++    impl->IStringable_iface.lpVtbl = &json_value_stringable_vtbl;
+     impl->ref = 1;
+     impl->json_value_type = JsonValueType_Null;
+     *value = &impl->IJsonValue_iface;
+--- a/dlls/windows.web/private.h
++++ b/dlls/windows.web/private.h
+@@ -43,6 +43,18 @@
+ 
+ HRESULT json_array_push( IJsonArray *iface, IJsonValue *value );
+ 
++struct json_wbuf
++{
++    WCHAR *data;
++    size_t len;
++    size_t cap;
++};
++
++BOOL json_wbuf_append( struct json_wbuf *b, const WCHAR *s, size_t n );
++BOOL json_wbuf_append_ch( struct json_wbuf *b, WCHAR c );
++BOOL json_wbuf_append_escaped( struct json_wbuf *b, const WCHAR *s, size_t n );
++void json_wbuf_free( struct json_wbuf *b );
++
+ #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
+     static inline impl_type *impl_from( iface_type *iface )                                        \
+     {                                                                                              \
+--- a/dlls/wintypes/main.c
++++ b/dlls/wintypes/main.c
+@@ -1850,6 +1850,182 @@
+     return gh_act_QI(&guid_helper_statics.IActivationFactory_iface, iid, out);
+ }
+ 
++/* Windows.Foundation.Deferral */
++struct deferral_obj
++{
++    IDeferral IDeferral_iface;
++    IClosable IClosable_iface;
++    IDeferralCompletedHandler *handler;
++    LONG ref;
++};
++
++static inline struct deferral_obj *impl_from_IDeferral(IDeferral *iface)
++{
++    return CONTAINING_RECORD(iface, struct deferral_obj, IDeferral_iface);
++}
++
++static inline struct deferral_obj *impl_from_deferral_IClosable(IClosable *iface)
++{
++    return CONTAINING_RECORD(iface, struct deferral_obj, IClosable_iface);
++}
++
++static HRESULT WINAPI deferral_QI(IDeferral *iface, REFIID iid, void **out)
++{
++    struct deferral_obj *impl = impl_from_IDeferral(iface);
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IDeferral))
++    {
++        InterlockedIncrement(&impl->ref);
++        *out = &impl->IDeferral_iface;
++        return S_OK;
++    }
++    if (IsEqualGUID(iid, &IID_IClosable))
++    {
++        InterlockedIncrement(&impl->ref);
++        *out = &impl->IClosable_iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI deferral_AddRef(IDeferral *iface)
++{
++    struct deferral_obj *impl = impl_from_IDeferral(iface);
++    return InterlockedIncrement(&impl->ref);
++}
++
++static void deferral_invoke_once(struct deferral_obj *impl)
++{
++    IDeferralCompletedHandler *h = InterlockedExchangePointer((void **)&impl->handler, NULL);
++    if (h)
++    {
++        IDeferralCompletedHandler_Invoke(h);
++        IDeferralCompletedHandler_Release(h);
++    }
++}
++
++static ULONG WINAPI deferral_Release(IDeferral *iface)
++{
++    struct deferral_obj *impl = impl_from_IDeferral(iface);
++    ULONG ref = InterlockedDecrement(&impl->ref);
++    if (!ref)
++    {
++        IDeferralCompletedHandler *h = InterlockedExchangePointer((void **)&impl->handler, NULL);
++        if (h) IDeferralCompletedHandler_Release(h);
++        free(impl);
++    }
++    return ref;
++}
++
++static HRESULT WINAPI deferral_GetIids(IDeferral *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI deferral_GetName(IDeferral *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Deferral", 27, n); }
++static HRESULT WINAPI deferral_GetTrust(IDeferral *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI deferral_Complete(IDeferral *iface)
++{
++    struct deferral_obj *impl = impl_from_IDeferral(iface);
++    deferral_invoke_once(impl);
++    return S_OK;
++}
++
++static const IDeferralVtbl deferral_vtbl =
++{
++    deferral_QI, deferral_AddRef, deferral_Release,
++    deferral_GetIids, deferral_GetName, deferral_GetTrust,
++    deferral_Complete,
++};
++
++static HRESULT WINAPI deferral_close_QI(IClosable *i, REFIID iid, void **out)
++{
++    return deferral_QI(&impl_from_deferral_IClosable(i)->IDeferral_iface, iid, out);
++}
++static ULONG WINAPI deferral_close_AddRef(IClosable *i)
++{
++    return deferral_AddRef(&impl_from_deferral_IClosable(i)->IDeferral_iface);
++}
++static ULONG WINAPI deferral_close_Release(IClosable *i)
++{
++    return deferral_Release(&impl_from_deferral_IClosable(i)->IDeferral_iface);
++}
++static HRESULT WINAPI deferral_close_GetIids(IClosable *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI deferral_close_GetName(IClosable *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Deferral", 27, n); }
++static HRESULT WINAPI deferral_close_GetTrust(IClosable *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI deferral_close_Close(IClosable *i)
++{
++    deferral_invoke_once(impl_from_deferral_IClosable(i));
++    return S_OK;
++}
++
++static const IClosableVtbl deferral_closable_vtbl =
++{
++    deferral_close_QI, deferral_close_AddRef, deferral_close_Release,
++    deferral_close_GetIids, deferral_close_GetName, deferral_close_GetTrust,
++    deferral_close_Close,
++};
++
++struct deferral_factory
++{
++    IActivationFactory IActivationFactory_iface;
++    IDeferralFactory IDeferralFactory_iface;
++};
++
++static HRESULT WINAPI df_act_QI(IActivationFactory *i, REFIID iid, void **out);
++static ULONG WINAPI df_AddRef(IActivationFactory *i) { return 2; }
++static ULONG WINAPI df_Release(IActivationFactory *i) { return 1; }
++static HRESULT WINAPI df_GetIids(IActivationFactory *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI df_GetName(IActivationFactory *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Deferral", 27, n); }
++static HRESULT WINAPI df_GetTrust(IActivationFactory *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI df_Activate(IActivationFactory *i, IInspectable **out) { *out = NULL; return E_NOTIMPL; }
++static const IActivationFactoryVtbl df_act_vtbl = { df_act_QI, df_AddRef, df_Release, df_GetIids, df_GetName, df_GetTrust, df_Activate };
++
++static HRESULT WINAPI dff_QI(IDeferralFactory *i, REFIID iid, void **out);
++static ULONG WINAPI dff_AddRef(IDeferralFactory *i) { return 2; }
++static ULONG WINAPI dff_Release(IDeferralFactory *i) { return 1; }
++static HRESULT WINAPI dff_GetIids(IDeferralFactory *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI dff_GetName(IDeferralFactory *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Deferral", 27, n); }
++static HRESULT WINAPI dff_GetTrust(IDeferralFactory *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI dff_Create(IDeferralFactory *i, IDeferralCompletedHandler *handler, IDeferral **result)
++{
++    struct deferral_obj *obj;
++    if (!result) return E_POINTER;
++    *result = NULL;
++    if (!handler) return E_INVALIDARG;
++    obj = calloc(1, sizeof(*obj));
++    if (!obj) return E_OUTOFMEMORY;
++    obj->IDeferral_iface.lpVtbl = &deferral_vtbl;
++    obj->IClosable_iface.lpVtbl = &deferral_closable_vtbl;
++    obj->handler = handler;
++    IDeferralCompletedHandler_AddRef(handler);
++    obj->ref = 1;
++    *result = &obj->IDeferral_iface;
++    return S_OK;
++}
++
++static const IDeferralFactoryVtbl dff_vtbl =
++{
++    dff_QI, dff_AddRef, dff_Release, dff_GetIids, dff_GetName, dff_GetTrust,
++    dff_Create,
++};
++
++static struct deferral_factory deferral_factory = { { &df_act_vtbl }, { &dff_vtbl } };
++
++static HRESULT WINAPI df_act_QI(IActivationFactory *i, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
++    { *out = &deferral_factory.IActivationFactory_iface; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IDeferralFactory))
++    { *out = &deferral_factory.IDeferralFactory_iface; return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static HRESULT WINAPI dff_QI(IDeferralFactory *i, REFIID iid, void **out)
++{
++    return df_act_QI(&deferral_factory.IActivationFactory_iface, iid, out);
++}
++
+ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **factory)
+ {
+     const WCHAR *buffer = WindowsGetStringRawBuffer(classid, NULL);
+@@ -1864,6 +2040,8 @@
+         IActivationFactory_AddRef((*factory = &property_value_statics.IActivationFactory_iface));
+     if (!wcscmp(buffer, L"Windows.Foundation.GuidHelper"))
+         *factory = &guid_helper_statics.IActivationFactory_iface;
++    if (!wcscmp(buffer, L"Windows.Foundation.Deferral"))
++        *factory = &deferral_factory.IActivationFactory_iface;
+     if (!wcscmp(buffer, L"Windows.Foundation.Collections.PropertySet"))
+         IActivationFactory_AddRef((*factory = property_set_factory));
+     if (!wcscmp(buffer, L"Windows.Storage.Streams.Buffer"))
+--- a/dlls/iertutil/main.c
++++ b/dlls/iertutil/main.c
+@@ -18,12 +18,15 @@
+ 
+ #include "private.h"
+ #include "iertutil_classes.h"
++#include "shlwapi.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(iertutil);
+ 
+ struct uri
+ {
+     IUriRuntimeClass IUriRuntimeClass_iface;
++    IUriRuntimeClassWithAbsoluteCanonicalUri IUriRuntimeClassWithAbsoluteCanonicalUri_iface;
++    IStringable IStringable_iface;
+     IUri *uri;
+     LONG ref;
+ };
+@@ -35,16 +38,31 @@
+ 
+ static HRESULT STDMETHODCALLTYPE uri_QueryInterface(IUriRuntimeClass *iface, REFIID iid, void **out)
+ {
+-    TRACE("iface %p, iid %s, out %p stub!\n", iface, debugstr_guid(iid), out);
++    struct uri *impl = impl_from_IUriRuntimeClass(iface);
++
++    TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
+ 
+     if (IsEqualGUID(iid, &IID_IUnknown)
+         || IsEqualGUID(iid, &IID_IInspectable)
++        || IsEqualGUID(iid, &IID_IAgileObject)
+         || IsEqualGUID(iid, &IID_IUriRuntimeClass))
+     {
+         IUnknown_AddRef(iface);
+         *out = iface;
+         return S_OK;
+     }
++    if (IsEqualGUID(iid, &IID_IUriRuntimeClassWithAbsoluteCanonicalUri))
++    {
++        IUnknown_AddRef(iface);
++        *out = &impl->IUriRuntimeClassWithAbsoluteCanonicalUri_iface;
++        return S_OK;
++    }
++    if (IsEqualGUID(iid, &IID_IStringable))
++    {
++        IUnknown_AddRef(iface);
++        *out = &impl->IStringable_iface;
++        return S_OK;
++    }
+ 
+     FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+     *out = NULL;
+@@ -85,14 +103,14 @@
+ static HRESULT STDMETHODCALLTYPE uri_GetRuntimeClassName(IUriRuntimeClass *iface,
+                                                          HSTRING *class_name)
+ {
+-    FIXME("iface %p, class_name %p stub!\n", iface, class_name);
+-    return E_NOTIMPL;
++    static const WCHAR name[] = L"Windows.Foundation.Uri";
++    return WindowsCreateString(name, ARRAY_SIZE(name) - 1, class_name);
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE uri_GetTrustLevel(IUriRuntimeClass *iface, TrustLevel *trust_level)
+ {
+-    FIXME("iface %p, trust_level %p stub!\n", iface, trust_level);
+-    return E_NOTIMPL;
++    *trust_level = BaseTrust;
++    return S_OK;
+ }
+ 
+ static HRESULT uri_prop_to_hstring(IUri *uri, Uri_PROPERTY prop, HSTRING *out)
+@@ -200,11 +218,26 @@
+     return uri_prop_to_hstring(impl->uri, Uri_PROPERTY_QUERY, value);
+ }
+ 
++static HRESULT form_url_decoder_create(const WCHAR *query, UINT32 query_len,
++                                       IWwwFormUrlDecoderRuntimeClass **out);
++
+ static HRESULT STDMETHODCALLTYPE uri_QueryParsed(IUriRuntimeClass *iface,
+                                                  IWwwFormUrlDecoderRuntimeClass **decoder)
+ {
+-    FIXME("iface %p, decoder %p stub!\n", iface, decoder);
+-    return E_NOTIMPL;
++    struct uri *impl = impl_from_IUriRuntimeClass(iface);
++    BSTR bstr = NULL;
++    HRESULT hr;
++
++    TRACE("iface %p, decoder %p.\n", iface, decoder);
++    if (!decoder) return E_POINTER;
++    *decoder = NULL;
++
++    hr = IUri_GetPropertyBSTR(impl->uri, Uri_PROPERTY_QUERY, &bstr, 0);
++    if (FAILED(hr)) return hr;
++
++    hr = form_url_decoder_create(bstr ? bstr : L"", bstr ? SysStringLen(bstr) : 0, decoder);
++    SysFreeString(bstr);
++    return hr;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE uri_RawUri(IUriRuntimeClass *iface, HSTRING *value)
+@@ -254,22 +287,88 @@
+ 
+ static HRESULT STDMETHODCALLTYPE uri_Suspicious(IUriRuntimeClass *iface, boolean *value)
+ {
+-    FIXME("iface %p, value %p stub!\n", iface, value);
+-    return E_NOTIMPL;
++    TRACE("iface %p, value %p.\n", iface, value);
++    if (!value) return E_POINTER;
++    *value = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE uri_Equals(IUriRuntimeClass *iface, IUriRuntimeClass *uri,
+                                             boolean *value)
+ {
+-    FIXME("iface %p, uri %p, value %p stub!\n", iface, uri, value);
+-    return E_NOTIMPL;
++    struct uri *impl = impl_from_IUriRuntimeClass(iface);
++    HSTRING a = NULL, b = NULL;
++    HRESULT hr;
++
++    TRACE("iface %p, uri %p, value %p.\n", iface, uri, value);
++    if (!value) return E_POINTER;
++    *value = FALSE;
++    if (!uri) return S_OK;
++
++    hr = uri_prop_to_hstring(impl->uri, Uri_PROPERTY_ABSOLUTE_URI, &a);
++    if (FAILED(hr)) return hr;
++    hr = IUriRuntimeClass_get_AbsoluteUri(uri, &b);
++    if (SUCCEEDED(hr))
++    {
++        INT32 cmp = 0;
++        WindowsCompareStringOrdinal(a, b, &cmp);
++        *value = (cmp == 0);
++        WindowsDeleteString(b);
++    }
++    WindowsDeleteString(a);
++    return hr;
++}
++
++static HRESULT create_uri_from_raw(const WCHAR *raw_buffer, IUriRuntimeClass **instance);
++
++static HRESULT combine_uri_strings(const WCHAR *base_str, const WCHAR *rel_str, IUriRuntimeClass **instance)
++{
++    WCHAR stack_buf[2048];
++    WCHAR *buf = stack_buf;
++    DWORD len = ARRAY_SIZE(stack_buf);
++    HRESULT hr;
++
++    if (!base_str || !instance) return E_POINTER;
++    *instance = NULL;
++    if (!rel_str || !*rel_str)
++        return create_uri_from_raw(base_str, instance);
++
++    hr = UrlCombineW(base_str, rel_str, buf, &len, URL_DONT_SIMPLIFY);
++    if (hr == E_POINTER)
++    {
++        buf = malloc((len + 1) * sizeof(WCHAR));
++        if (!buf) return E_OUTOFMEMORY;
++        hr = UrlCombineW(base_str, rel_str, buf, &len, URL_DONT_SIMPLIFY);
++    }
++    if (SUCCEEDED(hr))
++        hr = create_uri_from_raw(buf, instance);
++    else
++        hr = E_INVALIDARG;
++
++    if (buf != stack_buf) free(buf);
++    return hr;
+ }
+ 
+ static HRESULT STDMETHODCALLTYPE uri_CombineUri(IUriRuntimeClass *iface, HSTRING relative_uri,
+                                                 IUriRuntimeClass **instance)
+ {
+-    FIXME("iface %p, relative_uri %s, instance %p stub!\n", iface, debugstr_hstring(relative_uri), instance);
+-    return E_NOTIMPL;
++    struct uri *impl = impl_from_IUriRuntimeClass(iface);
++    const WCHAR *rel_str;
++    BSTR base_bstr = NULL;
++    HRESULT hr;
++
++    TRACE("iface %p, relative_uri %s, instance %p.\n", iface, debugstr_hstring(relative_uri), instance);
++    if (!instance) return E_POINTER;
++    *instance = NULL;
++
++    hr = IUri_GetPropertyBSTR(impl->uri, Uri_PROPERTY_ABSOLUTE_URI, &base_bstr, 0);
++    if (FAILED(hr) || !base_bstr)
++        return E_INVALIDARG;
++
++    rel_str = relative_uri ? WindowsGetStringRawBuffer(relative_uri, NULL) : L"";
++    hr = combine_uri_strings(base_bstr, rel_str, instance);
++    SysFreeString(base_bstr);
++    return hr;
+ }
+ 
+ static const struct IUriRuntimeClassVtbl uri_vtbl =
+@@ -301,10 +400,58 @@
+     uri_CombineUri,
+ };
+ 
++DEFINE_IINSPECTABLE(uri_canon, IUriRuntimeClassWithAbsoluteCanonicalUri, struct uri, IUriRuntimeClass_iface)
++
++static HRESULT STDMETHODCALLTYPE uri_canon_AbsoluteCanonicalUri(
++        IUriRuntimeClassWithAbsoluteCanonicalUri *iface, HSTRING *value)
++{
++    struct uri *impl = impl_from_IUriRuntimeClassWithAbsoluteCanonicalUri(iface);
++    return uri_prop_to_hstring(impl->uri, Uri_PROPERTY_ABSOLUTE_URI, value);
++}
++
++static HRESULT STDMETHODCALLTYPE uri_canon_DisplayIri(
++        IUriRuntimeClassWithAbsoluteCanonicalUri *iface, HSTRING *value)
++{
++    struct uri *impl = impl_from_IUriRuntimeClassWithAbsoluteCanonicalUri(iface);
++    return uri_prop_to_hstring(impl->uri, Uri_PROPERTY_DISPLAY_URI, value);
++}
++
++static const struct IUriRuntimeClassWithAbsoluteCanonicalUriVtbl uri_canon_vtbl =
++{
++    uri_canon_QueryInterface,
++    uri_canon_AddRef,
++    uri_canon_Release,
++    uri_canon_GetIids,
++    uri_canon_GetRuntimeClassName,
++    uri_canon_GetTrustLevel,
++    uri_canon_AbsoluteCanonicalUri,
++    uri_canon_DisplayIri,
++};
++
++DEFINE_IINSPECTABLE(uri_stringable, IStringable, struct uri, IUriRuntimeClass_iface)
++
++static HRESULT STDMETHODCALLTYPE uri_stringable_ToString(IStringable *iface, HSTRING *value)
++{
++    struct uri *impl = impl_from_IStringable(iface);
++    return uri_prop_to_hstring(impl->uri, Uri_PROPERTY_ABSOLUTE_URI, value);
++}
++
++static const struct IStringableVtbl uri_stringable_vtbl =
++{
++    uri_stringable_QueryInterface,
++    uri_stringable_AddRef,
++    uri_stringable_Release,
++    uri_stringable_GetIids,
++    uri_stringable_GetRuntimeClassName,
++    uri_stringable_GetTrustLevel,
++    uri_stringable_ToString,
++};
++
+ struct iertutil
+ {
+     IActivationFactory IActivationFactory_iface;
+     IUriRuntimeClassFactory IUriRuntimeClassFactory_iface;
++    IUriEscapeStatics IUriEscapeStatics_iface;
+     LONG ref;
+ };
+ 
+@@ -318,7 +465,7 @@
+ {
+     struct iertutil *impl = impl_from_IActivationFactory(iface);
+ 
+-    TRACE("iface %p, iid %s, out %p stub!\n", iface, debugstr_guid(iid), out);
++    TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
+ 
+     if (IsEqualGUID(iid, &IID_IUnknown)
+         || IsEqualGUID(iid, &IID_IInspectable)
+@@ -335,6 +482,12 @@
+         *out = &impl->IUriRuntimeClassFactory_iface;
+         return S_OK;
+     }
++    else if (IsEqualGUID(iid, &IID_IUriEscapeStatics))
++    {
++        IUriEscapeStatics_AddRef(&impl->IUriEscapeStatics_iface);
++        *out = &impl->IUriEscapeStatics_iface;
++        return S_OK;
++    }
+ 
+     FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+     *out = NULL;
+@@ -400,21 +553,14 @@
+ 
+ DEFINE_IINSPECTABLE(uri_factory, IUriRuntimeClassFactory, struct iertutil, IActivationFactory_iface)
+ 
+-static HRESULT STDMETHODCALLTYPE uri_factory_CreateUri(IUriRuntimeClassFactory *iface,
+-                                                       HSTRING uri_string,
+-                                                       IUriRuntimeClass **instance)
++static HRESULT create_uri_from_raw(const WCHAR *raw_buffer, IUriRuntimeClass **instance)
+ {
+-    const WCHAR *raw_buffer;
+     struct uri *uri_impl;
+     HRESULT hr;
+     IUri *uri;
+ 
+-    TRACE("iface %p, uri_string %s, instance %p.\n", iface, debugstr_hstring(uri_string), instance);
+-
+-    if (!uri_string)
+-        return E_POINTER;
++    if (!raw_buffer || !instance) return E_POINTER;
+ 
+-    raw_buffer = WindowsGetStringRawBuffer(uri_string, NULL);
+     hr = CreateUri(raw_buffer, Uri_CREATE_ALLOW_IMPLICIT_FILE_SCHEME | Uri_CREATE_NO_DECODE_EXTRA_INFO, 0, &uri);
+     if (FAILED(hr))
+     {
+@@ -430,6 +576,8 @@
+     }
+ 
+     uri_impl->IUriRuntimeClass_iface.lpVtbl = &uri_vtbl;
++    uri_impl->IUriRuntimeClassWithAbsoluteCanonicalUri_iface.lpVtbl = &uri_canon_vtbl;
++    uri_impl->IStringable_iface.lpVtbl = &uri_stringable_vtbl;
+     uri_impl->uri = uri;
+     uri_impl->ref = 1;
+ 
+@@ -437,14 +585,37 @@
+     return S_OK;
+ }
+ 
++static HRESULT STDMETHODCALLTYPE uri_factory_CreateUri(IUriRuntimeClassFactory *iface,
++                                                       HSTRING uri_string,
++                                                       IUriRuntimeClass **instance)
++{
++    const WCHAR *raw_buffer;
++
++    TRACE("iface %p, uri_string %s, instance %p.\n", iface, debugstr_hstring(uri_string), instance);
++
++    if (!uri_string || !instance)
++        return E_POINTER;
++
++    raw_buffer = WindowsGetStringRawBuffer(uri_string, NULL);
++    return create_uri_from_raw(raw_buffer, instance);
++}
++
+ static HRESULT STDMETHODCALLTYPE uri_factory_CreateWithRelativeUri(IUriRuntimeClassFactory *iface,
+                                                                    HSTRING base_uri,
+                                                                    HSTRING relative_uri,
+                                                                    IUriRuntimeClass **instance)
+ {
+-    FIXME("iface %p, base_uri %s, relative_uri %s, instance %p stub!\n", iface,
++    const WCHAR *base_str, *rel_str;
++
++    TRACE("iface %p, base_uri %s, relative_uri %s, instance %p.\n", iface,
+           debugstr_hstring(base_uri), debugstr_hstring(relative_uri), instance);
+-    return E_NOTIMPL;
++
++    if (!base_uri || !instance)
++        return E_POINTER;
++
++    base_str = WindowsGetStringRawBuffer(base_uri, NULL);
++    rel_str = relative_uri ? WindowsGetStringRawBuffer(relative_uri, NULL) : L"";
++    return combine_uri_strings(base_str, rel_str, instance);
+ }
+ 
+ static const struct IUriRuntimeClassFactoryVtbl uri_factory_vtbl =
+@@ -461,10 +632,160 @@
+     uri_factory_CreateWithRelativeUri,
+ };
+ 
++DEFINE_IINSPECTABLE(uri_escape, IUriEscapeStatics, struct iertutil, IActivationFactory_iface)
++
++static int hex_val(WCHAR c)
++{
++    if (c >= '0' && c <= '9') return c - '0';
++    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
++    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
++    return -1;
++}
++
++static HRESULT STDMETHODCALLTYPE uri_escape_UnescapeComponent(IUriEscapeStatics *iface,
++                                                              HSTRING to_unescape, HSTRING *value)
++{
++    const WCHAR *src;
++    UINT32 src_len, i;
++    char *utf8, *out_utf8;
++    int utf8_len, wlen;
++    size_t out_pos = 0;
++    WCHAR *wbuf;
++    HRESULT hr;
++
++    TRACE("iface %p, to_unescape %s, value %p.\n", iface, debugstr_hstring(to_unescape), value);
++    if (!value) return E_POINTER;
++    *value = NULL;
++    if (!to_unescape) return S_OK;
++
++    src = WindowsGetStringRawBuffer(to_unescape, &src_len);
++    if (!src || !src_len) return S_OK;
++
++    utf8_len = WideCharToMultiByte(CP_UTF8, 0, src, src_len, NULL, 0, NULL, NULL);
++    if (utf8_len <= 0) return E_INVALIDARG;
++
++    utf8 = malloc(utf8_len + 1);
++    out_utf8 = malloc(utf8_len + 1);
++    if (!utf8 || !out_utf8)
++    {
++        free(utf8);
++        free(out_utf8);
++        return E_OUTOFMEMORY;
++    }
++
++    WideCharToMultiByte(CP_UTF8, 0, src, src_len, utf8, utf8_len, NULL, NULL);
++    for (i = 0; i < (UINT32)utf8_len; )
++    {
++        if (utf8[i] == '%' && i + 2 < (UINT32)utf8_len)
++        {
++            int hi = hex_val((unsigned char)utf8[i + 1]);
++            int lo = hex_val((unsigned char)utf8[i + 2]);
++            if (hi >= 0 && lo >= 0)
++            {
++                out_utf8[out_pos++] = (char)((hi << 4) | lo);
++                i += 3;
++                continue;
++            }
++        }
++        out_utf8[out_pos++] = utf8[i++];
++    }
++    free(utf8);
++
++    wlen = MultiByteToWideChar(CP_UTF8, 0, out_utf8, (int)out_pos, NULL, 0);
++    if (wlen <= 0)
++    {
++        free(out_utf8);
++        return S_OK;
++    }
++
++    wbuf = malloc((wlen + 1) * sizeof(WCHAR));
++    if (!wbuf)
++    {
++        free(out_utf8);
++        return E_OUTOFMEMORY;
++    }
++    MultiByteToWideChar(CP_UTF8, 0, out_utf8, (int)out_pos, wbuf, wlen);
++    free(out_utf8);
++
++    hr = WindowsCreateString(wbuf, wlen, value);
++    free(wbuf);
++    return hr;
++}
++
++static HRESULT STDMETHODCALLTYPE uri_escape_EscapeComponent(IUriEscapeStatics *iface,
++                                                            HSTRING to_escape, HSTRING *value)
++{
++    static const WCHAR hex[] = L"0123456789ABCDEF";
++    const WCHAR *src;
++    UINT32 src_len;
++    char *utf8;
++    int utf8_len, i;
++    WCHAR *out;
++    size_t out_pos = 0;
++    HRESULT hr;
++
++    TRACE("iface %p, to_escape %s, value %p.\n", iface, debugstr_hstring(to_escape), value);
++    if (!value) return E_POINTER;
++    *value = NULL;
++    if (!to_escape) return S_OK;
++
++    src = WindowsGetStringRawBuffer(to_escape, &src_len);
++    if (!src || !src_len) return S_OK;
++
++    utf8_len = WideCharToMultiByte(CP_UTF8, 0, src, src_len, NULL, 0, NULL, NULL);
++    if (utf8_len <= 0) return E_INVALIDARG;
++
++    utf8 = malloc(utf8_len + 1);
++    out = malloc((utf8_len * 3 + 1) * sizeof(WCHAR));
++    if (!utf8 || !out)
++    {
++        free(utf8);
++        free(out);
++        return E_OUTOFMEMORY;
++    }
++
++    WideCharToMultiByte(CP_UTF8, 0, src, src_len, utf8, utf8_len, NULL, NULL);
++    for (i = 0; i < utf8_len; i++)
++    {
++        unsigned char c = (unsigned char)utf8[i];
++        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
++            || c == '-' || c == '.' || c == '_' || c == '~')
++        {
++            out[out_pos++] = c;
++        }
++        else
++        {
++            out[out_pos++] = '%';
++            out[out_pos++] = hex[c >> 4];
++            out[out_pos++] = hex[c & 0x0f];
++        }
++    }
++    free(utf8);
++
++    hr = WindowsCreateString(out, (UINT32)out_pos, value);
++    free(out);
++    return hr;
++}
++
++static const struct IUriEscapeStaticsVtbl uri_escape_vtbl =
++{
++    uri_escape_QueryInterface,
++    uri_escape_AddRef,
++    uri_escape_Release,
++    /* IInspectable methods */
++    uri_escape_GetIids,
++    uri_escape_GetRuntimeClassName,
++    uri_escape_GetTrustLevel,
++    /* IUriEscapeStatics methods */
++    uri_escape_UnescapeComponent,
++    uri_escape_EscapeComponent,
++};
++
+ static struct iertutil iertutil =
+ {
+     {&activation_factory_vtbl},
+     {&uri_factory_vtbl},
++    {&uri_escape_vtbl},
+     1
+ };
+ 
+@@ -554,9 +875,722 @@
+     return CLASS_E_CLASSNOTAVAILABLE;
+ }
+ 
++struct form_entry
++{
++    IWwwFormUrlDecoderEntry IWwwFormUrlDecoderEntry_iface;
++    HSTRING name;
++    HSTRING value;
++    LONG ref;
++};
++
++static inline struct form_entry *impl_from_IWwwFormUrlDecoderEntry(IWwwFormUrlDecoderEntry *iface)
++{
++    return CONTAINING_RECORD(iface, struct form_entry, IWwwFormUrlDecoderEntry_iface);
++}
++
++static HRESULT STDMETHODCALLTYPE form_entry_QueryInterface(IWwwFormUrlDecoderEntry *iface,
++                                                           REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown)
++        || IsEqualGUID(iid, &IID_IInspectable)
++        || IsEqualGUID(iid, &IID_IAgileObject)
++        || IsEqualGUID(iid, &IID_IWwwFormUrlDecoderEntry))
++    {
++        IUnknown_AddRef(iface);
++        *out = iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG STDMETHODCALLTYPE form_entry_AddRef(IWwwFormUrlDecoderEntry *iface)
++{
++    struct form_entry *impl = impl_from_IWwwFormUrlDecoderEntry(iface);
++    return InterlockedIncrement(&impl->ref);
++}
++
++static ULONG STDMETHODCALLTYPE form_entry_Release(IWwwFormUrlDecoderEntry *iface)
++{
++    struct form_entry *impl = impl_from_IWwwFormUrlDecoderEntry(iface);
++    ULONG ref = InterlockedDecrement(&impl->ref);
++    if (!ref)
++    {
++        WindowsDeleteString(impl->name);
++        WindowsDeleteString(impl->value);
++        free(impl);
++    }
++    return ref;
++}
++
++static HRESULT STDMETHODCALLTYPE form_entry_GetIids(IWwwFormUrlDecoderEntry *iface,
++                                                    ULONG *count, IID **iids)
++{
++    *count = 0;
++    *iids = NULL;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_entry_GetRuntimeClassName(IWwwFormUrlDecoderEntry *iface,
++                                                                HSTRING *name)
++{
++    static const WCHAR cls[] = L"Windows.Foundation.WwwFormUrlDecoderEntry";
++    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
++}
++
++static HRESULT STDMETHODCALLTYPE form_entry_GetTrustLevel(IWwwFormUrlDecoderEntry *iface,
++                                                          TrustLevel *level)
++{
++    *level = BaseTrust;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_entry_get_Name(IWwwFormUrlDecoderEntry *iface, HSTRING *value)
++{
++    struct form_entry *impl = impl_from_IWwwFormUrlDecoderEntry(iface);
++    return WindowsDuplicateString(impl->name, value);
++}
++
++static HRESULT STDMETHODCALLTYPE form_entry_get_Value(IWwwFormUrlDecoderEntry *iface, HSTRING *value)
++{
++    struct form_entry *impl = impl_from_IWwwFormUrlDecoderEntry(iface);
++    return WindowsDuplicateString(impl->value, value);
++}
++
++static const struct IWwwFormUrlDecoderEntryVtbl form_entry_vtbl =
++{
++    form_entry_QueryInterface,
++    form_entry_AddRef,
++    form_entry_Release,
++    form_entry_GetIids,
++    form_entry_GetRuntimeClassName,
++    form_entry_GetTrustLevel,
++    form_entry_get_Name,
++    form_entry_get_Value,
++};
++
++struct form_decoder
++{
++    IWwwFormUrlDecoderRuntimeClass IWwwFormUrlDecoderRuntimeClass_iface;
++    IVectorView_IWwwFormUrlDecoderEntry IVectorView_iface;
++    IIterable_IWwwFormUrlDecoderEntry IIterable_iface;
++    struct form_entry **entries;
++    UINT32 count;
++    LONG ref;
++};
++
++static inline struct form_decoder *impl_from_IWwwFormUrlDecoderRuntimeClass(
++        IWwwFormUrlDecoderRuntimeClass *iface)
++{
++    return CONTAINING_RECORD(iface, struct form_decoder, IWwwFormUrlDecoderRuntimeClass_iface);
++}
++
++struct form_iterator
++{
++    IIterator_IWwwFormUrlDecoderEntry IIterator_iface;
++    struct form_decoder *decoder;
++    UINT32 index;
++    LONG ref;
++};
++
++static inline struct form_iterator *impl_from_form_iterator(IIterator_IWwwFormUrlDecoderEntry *iface)
++{
++    return CONTAINING_RECORD(iface, struct form_iterator, IIterator_iface);
++}
++
++static HRESULT STDMETHODCALLTYPE form_iter_QueryInterface(IIterator_IWwwFormUrlDecoderEntry *iface,
++                                                          REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown)
++        || IsEqualGUID(iid, &IID_IInspectable)
++        || IsEqualGUID(iid, &IID_IAgileObject)
++        || IsEqualGUID(iid, &IID_IIterator_IWwwFormUrlDecoderEntry))
++    {
++        IUnknown_AddRef(iface);
++        *out = iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG STDMETHODCALLTYPE form_iter_AddRef(IIterator_IWwwFormUrlDecoderEntry *iface)
++{
++    struct form_iterator *impl = impl_from_form_iterator(iface);
++    return InterlockedIncrement(&impl->ref);
++}
++
++static ULONG STDMETHODCALLTYPE form_iter_Release(IIterator_IWwwFormUrlDecoderEntry *iface)
++{
++    struct form_iterator *impl = impl_from_form_iterator(iface);
++    ULONG ref = InterlockedDecrement(&impl->ref);
++    if (!ref)
++    {
++        IWwwFormUrlDecoderRuntimeClass_Release(&impl->decoder->IWwwFormUrlDecoderRuntimeClass_iface);
++        free(impl);
++    }
++    return ref;
++}
++
++static HRESULT STDMETHODCALLTYPE form_iter_GetIids(IIterator_IWwwFormUrlDecoderEntry *iface,
++                                                   ULONG *count, IID **iids)
++{
++    *count = 0;
++    *iids = NULL;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_iter_GetRuntimeClassName(
++        IIterator_IWwwFormUrlDecoderEntry *iface, HSTRING *name)
++{
++    *name = NULL;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_iter_GetTrustLevel(IIterator_IWwwFormUrlDecoderEntry *iface,
++                                                         TrustLevel *level)
++{
++    *level = BaseTrust;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_iter_get_Current(IIterator_IWwwFormUrlDecoderEntry *iface,
++                                                       IWwwFormUrlDecoderEntry **value)
++{
++    struct form_iterator *impl = impl_from_form_iterator(iface);
++    if (!value) return E_POINTER;
++    if (impl->index >= impl->decoder->count)
++    {
++        *value = NULL;
++        return E_BOUNDS;
++    }
++    *value = &impl->decoder->entries[impl->index]->IWwwFormUrlDecoderEntry_iface;
++    IWwwFormUrlDecoderEntry_AddRef(*value);
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_iter_get_HasCurrent(IIterator_IWwwFormUrlDecoderEntry *iface,
++                                                          boolean *value)
++{
++    struct form_iterator *impl = impl_from_form_iterator(iface);
++    if (!value) return E_POINTER;
++    *value = (impl->index < impl->decoder->count);
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_iter_MoveNext(IIterator_IWwwFormUrlDecoderEntry *iface,
++                                                    boolean *value)
++{
++    struct form_iterator *impl = impl_from_form_iterator(iface);
++    if (!value) return E_POINTER;
++    if (impl->index < impl->decoder->count)
++        impl->index++;
++    *value = (impl->index < impl->decoder->count);
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_iter_GetMany(IIterator_IWwwFormUrlDecoderEntry *iface,
++                                                   UINT32 count, IWwwFormUrlDecoderEntry **items,
++                                                   UINT32 *actual)
++{
++    struct form_iterator *impl = impl_from_form_iterator(iface);
++    UINT32 n = 0;
++    if (!actual) return E_POINTER;
++    while (n < count && impl->index < impl->decoder->count)
++    {
++        items[n] = &impl->decoder->entries[impl->index]->IWwwFormUrlDecoderEntry_iface;
++        IWwwFormUrlDecoderEntry_AddRef(items[n]);
++        n++;
++        impl->index++;
++    }
++    *actual = n;
++    return S_OK;
++}
++
++static const struct IIterator_IWwwFormUrlDecoderEntryVtbl form_iter_vtbl =
++{
++    form_iter_QueryInterface,
++    form_iter_AddRef,
++    form_iter_Release,
++    form_iter_GetIids,
++    form_iter_GetRuntimeClassName,
++    form_iter_GetTrustLevel,
++    form_iter_get_Current,
++    form_iter_get_HasCurrent,
++    form_iter_MoveNext,
++    form_iter_GetMany,
++};
++
++static HRESULT STDMETHODCALLTYPE form_decoder_QueryInterface(
++        IWwwFormUrlDecoderRuntimeClass *iface, REFIID iid, void **out)
++{
++    struct form_decoder *impl = impl_from_IWwwFormUrlDecoderRuntimeClass(iface);
++    if (IsEqualGUID(iid, &IID_IUnknown)
++        || IsEqualGUID(iid, &IID_IInspectable)
++        || IsEqualGUID(iid, &IID_IAgileObject)
++        || IsEqualGUID(iid, &IID_IWwwFormUrlDecoderRuntimeClass))
++    {
++        IUnknown_AddRef(iface);
++        *out = iface;
++        return S_OK;
++    }
++    if (IsEqualGUID(iid, &IID_IVectorView_IWwwFormUrlDecoderEntry))
++    {
++        IUnknown_AddRef(iface);
++        *out = &impl->IVectorView_iface;
++        return S_OK;
++    }
++    if (IsEqualGUID(iid, &IID_IIterable_IWwwFormUrlDecoderEntry))
++    {
++        IUnknown_AddRef(iface);
++        *out = &impl->IIterable_iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG STDMETHODCALLTYPE form_decoder_AddRef(IWwwFormUrlDecoderRuntimeClass *iface)
++{
++    struct form_decoder *impl = impl_from_IWwwFormUrlDecoderRuntimeClass(iface);
++    return InterlockedIncrement(&impl->ref);
++}
++
++static ULONG STDMETHODCALLTYPE form_decoder_Release(IWwwFormUrlDecoderRuntimeClass *iface)
++{
++    struct form_decoder *impl = impl_from_IWwwFormUrlDecoderRuntimeClass(iface);
++    ULONG ref = InterlockedDecrement(&impl->ref);
++    if (!ref)
++    {
++        UINT32 i;
++        for (i = 0; i < impl->count; i++)
++            IWwwFormUrlDecoderEntry_Release(&impl->entries[i]->IWwwFormUrlDecoderEntry_iface);
++        free(impl->entries);
++        free(impl);
++    }
++    return ref;
++}
++
++static HRESULT STDMETHODCALLTYPE form_decoder_GetIids(IWwwFormUrlDecoderRuntimeClass *iface,
++                                                      ULONG *count, IID **iids)
++{
++    *count = 0;
++    *iids = NULL;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_decoder_GetRuntimeClassName(
++        IWwwFormUrlDecoderRuntimeClass *iface, HSTRING *name)
++{
++    static const WCHAR cls[] = L"Windows.Foundation.WwwFormUrlDecoder";
++    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
++}
++
++static HRESULT STDMETHODCALLTYPE form_decoder_GetTrustLevel(IWwwFormUrlDecoderRuntimeClass *iface,
++                                                            TrustLevel *level)
++{
++    *level = BaseTrust;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_decoder_GetFirstValueByName(
++        IWwwFormUrlDecoderRuntimeClass *iface, HSTRING name, HSTRING *value)
++{
++    struct form_decoder *impl = impl_from_IWwwFormUrlDecoderRuntimeClass(iface);
++    UINT32 i;
++
++    if (!value) return E_POINTER;
++    *value = NULL;
++    for (i = 0; i < impl->count; i++)
++    {
++        INT32 cmp = 1;
++        WindowsCompareStringOrdinal(impl->entries[i]->name, name, &cmp);
++        if (cmp == 0)
++            return WindowsDuplicateString(impl->entries[i]->value, value);
++    }
++    return E_INVALIDARG;
++}
++
++static const struct IWwwFormUrlDecoderRuntimeClassVtbl form_decoder_vtbl =
++{
++    form_decoder_QueryInterface,
++    form_decoder_AddRef,
++    form_decoder_Release,
++    form_decoder_GetIids,
++    form_decoder_GetRuntimeClassName,
++    form_decoder_GetTrustLevel,
++    form_decoder_GetFirstValueByName,
++};
++
++DEFINE_IINSPECTABLE_(form_vec, IVectorView_IWwwFormUrlDecoderEntry, struct form_decoder,
++                     impl_from_form_vec, IVectorView_iface, &impl->IWwwFormUrlDecoderRuntimeClass_iface)
++
++static HRESULT STDMETHODCALLTYPE form_vec_GetAt(IVectorView_IWwwFormUrlDecoderEntry *iface,
++                                                UINT32 index, IWwwFormUrlDecoderEntry **value)
++{
++    struct form_decoder *impl = impl_from_form_vec(iface);
++    if (!value) return E_POINTER;
++    if (index >= impl->count)
++    {
++        *value = NULL;
++        return E_BOUNDS;
++    }
++    *value = &impl->entries[index]->IWwwFormUrlDecoderEntry_iface;
++    IWwwFormUrlDecoderEntry_AddRef(*value);
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_vec_get_Size(IVectorView_IWwwFormUrlDecoderEntry *iface,
++                                                   UINT32 *value)
++{
++    struct form_decoder *impl = impl_from_form_vec(iface);
++    if (!value) return E_POINTER;
++    *value = impl->count;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_vec_IndexOf(IVectorView_IWwwFormUrlDecoderEntry *iface,
++                                                  IWwwFormUrlDecoderEntry *value,
++                                                  UINT32 *index, boolean *found)
++{
++    struct form_decoder *impl = impl_from_form_vec(iface);
++    UINT32 i;
++    if (!index || !found) return E_POINTER;
++    *index = 0;
++    *found = FALSE;
++    for (i = 0; i < impl->count; i++)
++    {
++        if (&impl->entries[i]->IWwwFormUrlDecoderEntry_iface == value)
++        {
++            *index = i;
++            *found = TRUE;
++            break;
++        }
++    }
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_vec_GetMany(IVectorView_IWwwFormUrlDecoderEntry *iface,
++                                                  UINT32 start, UINT32 count,
++                                                  IWwwFormUrlDecoderEntry **items, UINT32 *actual)
++{
++    struct form_decoder *impl = impl_from_form_vec(iface);
++    UINT32 n = 0;
++    if (!actual) return E_POINTER;
++    while (n < count && start + n < impl->count)
++    {
++        items[n] = &impl->entries[start + n]->IWwwFormUrlDecoderEntry_iface;
++        IWwwFormUrlDecoderEntry_AddRef(items[n]);
++        n++;
++    }
++    *actual = n;
++    return S_OK;
++}
++
++static const struct IVectorView_IWwwFormUrlDecoderEntryVtbl form_vec_vtbl =
++{
++    form_vec_QueryInterface,
++    form_vec_AddRef,
++    form_vec_Release,
++    form_vec_GetIids,
++    form_vec_GetRuntimeClassName,
++    form_vec_GetTrustLevel,
++    form_vec_GetAt,
++    form_vec_get_Size,
++    form_vec_IndexOf,
++    form_vec_GetMany,
++};
++
++DEFINE_IINSPECTABLE_(form_iter_able, IIterable_IWwwFormUrlDecoderEntry, struct form_decoder,
++                     impl_from_form_iterable, IIterable_iface, &impl->IWwwFormUrlDecoderRuntimeClass_iface)
++
++static HRESULT STDMETHODCALLTYPE form_iter_able_First(IIterable_IWwwFormUrlDecoderEntry *iface,
++                                                      IIterator_IWwwFormUrlDecoderEntry **first)
++{
++    struct form_decoder *impl = impl_from_form_iterable(iface);
++    struct form_iterator *it;
++
++    if (!first) return E_POINTER;
++    it = calloc(1, sizeof(*it));
++    if (!it) return E_OUTOFMEMORY;
++    it->IIterator_iface.lpVtbl = &form_iter_vtbl;
++    it->decoder = impl;
++    it->index = 0;
++    it->ref = 1;
++    IWwwFormUrlDecoderRuntimeClass_AddRef(&impl->IWwwFormUrlDecoderRuntimeClass_iface);
++    *first = &it->IIterator_iface;
++    return S_OK;
++}
++
++static const struct IIterable_IWwwFormUrlDecoderEntryVtbl form_iterable_vtbl =
++{
++    form_iter_able_QueryInterface,
++    form_iter_able_AddRef,
++    form_iter_able_Release,
++    form_iter_able_GetIids,
++    form_iter_able_GetRuntimeClassName,
++    form_iter_able_GetTrustLevel,
++    form_iter_able_First,
++};
++
++static HRESULT form_unescape_part(const WCHAR *src, UINT32 len, HSTRING *out)
++{
++    char *utf8, *dec;
++    int utf8_len, wlen, i;
++    size_t dec_pos = 0;
++    WCHAR *wbuf;
++    HRESULT hr;
++
++    *out = NULL;
++    if (!src || !len) return S_OK;
++
++    utf8_len = WideCharToMultiByte(CP_UTF8, 0, src, len, NULL, 0, NULL, NULL);
++    if (utf8_len <= 0) return S_OK;
++    utf8 = malloc(utf8_len + 1);
++    dec = malloc(utf8_len + 1);
++    if (!utf8 || !dec)
++    {
++        free(utf8);
++        free(dec);
++        return E_OUTOFMEMORY;
++    }
++
++    WideCharToMultiByte(CP_UTF8, 0, src, len, utf8, utf8_len, NULL, NULL);
++    for (i = 0; i < utf8_len; )
++    {
++        if (utf8[i] == '+')
++        {
++            dec[dec_pos++] = ' ';
++            i++;
++        }
++        else if (utf8[i] == '%' && i + 2 < utf8_len)
++        {
++            int hi = hex_val((unsigned char)utf8[i + 1]);
++            int lo = hex_val((unsigned char)utf8[i + 2]);
++            if (hi >= 0 && lo >= 0)
++            {
++                dec[dec_pos++] = (char)((hi << 4) | lo);
++                i += 3;
++                continue;
++            }
++            dec[dec_pos++] = utf8[i++];
++        }
++        else
++        {
++            dec[dec_pos++] = utf8[i++];
++        }
++    }
++    free(utf8);
++
++    wlen = MultiByteToWideChar(CP_UTF8, 0, dec, (int)dec_pos, NULL, 0);
++    if (wlen <= 0)
++    {
++        free(dec);
++        return S_OK;
++    }
++    wbuf = malloc((wlen + 1) * sizeof(WCHAR));
++    if (!wbuf)
++    {
++        free(dec);
++        return E_OUTOFMEMORY;
++    }
++    MultiByteToWideChar(CP_UTF8, 0, dec, (int)dec_pos, wbuf, wlen);
++    free(dec);
++    hr = WindowsCreateString(wbuf, wlen, out);
++    free(wbuf);
++    return hr;
++}
++
++static HRESULT form_url_decoder_create(const WCHAR *query, UINT32 query_len,
++                                       IWwwFormUrlDecoderRuntimeClass **out)
++{
++    struct form_decoder *dec;
++    UINT32 pos = 0, cap = 0;
++
++    dec = calloc(1, sizeof(*dec));
++    if (!dec) return E_OUTOFMEMORY;
++    dec->IWwwFormUrlDecoderRuntimeClass_iface.lpVtbl = &form_decoder_vtbl;
++    dec->IVectorView_iface.lpVtbl = &form_vec_vtbl;
++    dec->IIterable_iface.lpVtbl = &form_iterable_vtbl;
++    dec->ref = 1;
++
++    if (query && query_len > 0 && query[0] == '?')
++        pos = 1;
++
++    while (query && pos < query_len)
++    {
++        UINT32 seg_start = pos;
++        UINT32 eq_pos = query_len;
++        UINT32 seg_end;
++        struct form_entry *entry;
++
++        while (pos < query_len && query[pos] != '&')
++        {
++            if (query[pos] == '=' && eq_pos == query_len)
++                eq_pos = pos;
++            pos++;
++        }
++        seg_end = pos;
++        if (pos < query_len && query[pos] == '&')
++            pos++;
++        if (seg_end == seg_start)
++            continue;
++
++        entry = calloc(1, sizeof(*entry));
++        if (!entry) break;
++        entry->IWwwFormUrlDecoderEntry_iface.lpVtbl = &form_entry_vtbl;
++        entry->ref = 1;
++
++        if (eq_pos < seg_end)
++        {
++            form_unescape_part(query + seg_start, eq_pos - seg_start, &entry->name);
++            form_unescape_part(query + eq_pos + 1, seg_end - (eq_pos + 1), &entry->value);
++        }
++        else
++        {
++            form_unescape_part(query + seg_start, seg_end - seg_start, &entry->name);
++            entry->value = NULL;
++        }
++
++        if (dec->count == cap)
++        {
++            UINT32 new_cap = cap ? cap * 2 : 8;
++            struct form_entry **tmp = realloc(dec->entries, new_cap * sizeof(*tmp));
++            if (!tmp)
++            {
++                IWwwFormUrlDecoderEntry_Release(&entry->IWwwFormUrlDecoderEntry_iface);
++                break;
++            }
++            dec->entries = tmp;
++            cap = new_cap;
++        }
++        dec->entries[dec->count++] = entry;
++    }
++
++    *out = &dec->IWwwFormUrlDecoderRuntimeClass_iface;
++    return S_OK;
++}
++
++struct form_decoder_factory
++{
++    IActivationFactory IActivationFactory_iface;
++    IWwwFormUrlDecoderRuntimeClassFactory IWwwFormUrlDecoderRuntimeClassFactory_iface;
++    LONG ref;
++};
++
++static inline struct form_decoder_factory *impl_from_form_af(IActivationFactory *iface)
++{
++    return CONTAINING_RECORD(iface, struct form_decoder_factory, IActivationFactory_iface);
++}
++
++static HRESULT STDMETHODCALLTYPE form_af_QueryInterface(IActivationFactory *iface,
++                                                        REFIID iid, void **out)
++{
++    struct form_decoder_factory *impl = impl_from_form_af(iface);
++    if (IsEqualGUID(iid, &IID_IUnknown)
++        || IsEqualGUID(iid, &IID_IInspectable)
++        || IsEqualGUID(iid, &IID_IAgileObject)
++        || IsEqualGUID(iid, &IID_IActivationFactory))
++    {
++        IUnknown_AddRef(iface);
++        *out = iface;
++        return S_OK;
++    }
++    if (IsEqualGUID(iid, &IID_IWwwFormUrlDecoderRuntimeClassFactory))
++    {
++        IUnknown_AddRef(iface);
++        *out = &impl->IWwwFormUrlDecoderRuntimeClassFactory_iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG STDMETHODCALLTYPE form_af_AddRef(IActivationFactory *iface)
++{
++    struct form_decoder_factory *impl = impl_from_form_af(iface);
++    return InterlockedIncrement(&impl->ref);
++}
++
++static ULONG STDMETHODCALLTYPE form_af_Release(IActivationFactory *iface)
++{
++    struct form_decoder_factory *impl = impl_from_form_af(iface);
++    return InterlockedDecrement(&impl->ref);
++}
++
++static HRESULT STDMETHODCALLTYPE form_af_GetIids(IActivationFactory *iface, ULONG *c, IID **iids)
++{
++    *c = 0; *iids = NULL; return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_af_GetRuntimeClassName(IActivationFactory *iface, HSTRING *n)
++{
++    *n = NULL; return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_af_GetTrustLevel(IActivationFactory *iface, TrustLevel *l)
++{
++    *l = BaseTrust; return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE form_af_ActivateInstance(IActivationFactory *iface, IInspectable **inst)
++{
++    return E_NOTIMPL;
++}
++
++static const struct IActivationFactoryVtbl form_af_vtbl =
++{
++    form_af_QueryInterface,
++    form_af_AddRef,
++    form_af_Release,
++    form_af_GetIids,
++    form_af_GetRuntimeClassName,
++    form_af_GetTrustLevel,
++    form_af_ActivateInstance,
++};
++
++DEFINE_IINSPECTABLE(form_factory, IWwwFormUrlDecoderRuntimeClassFactory,
++                    struct form_decoder_factory, IActivationFactory_iface)
++
++static HRESULT STDMETHODCALLTYPE form_factory_CreateWwwFormUrlDecoder(
++        IWwwFormUrlDecoderRuntimeClassFactory *iface, HSTRING query,
++        IWwwFormUrlDecoderRuntimeClass **instance)
++{
++    UINT32 len = 0;
++    const WCHAR *buf = query ? WindowsGetStringRawBuffer(query, &len) : L"";
++    if (!instance) return E_POINTER;
++    return form_url_decoder_create(buf, len, instance);
++}
++
++static const struct IWwwFormUrlDecoderRuntimeClassFactoryVtbl form_factory_vtbl =
++{
++    form_factory_QueryInterface,
++    form_factory_AddRef,
++    form_factory_Release,
++    form_factory_GetIids,
++    form_factory_GetRuntimeClassName,
++    form_factory_GetTrustLevel,
++    form_factory_CreateWwwFormUrlDecoder,
++};
++
++static struct form_decoder_factory form_decoder_factory =
++{
++    {&form_af_vtbl},
++    {&form_factory_vtbl},
++    1
++};
++
+ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **factory)
+ {
++    const WCHAR *name = WindowsGetStringRawBuffer(classid, NULL);
++
+     TRACE("classid %s, factory %p.\n", debugstr_hstring(classid), factory);
++    if (name && !wcscmp(name, L"Windows.Foundation.WwwFormUrlDecoder"))
++    {
++        *factory = &form_decoder_factory.IActivationFactory_iface;
++        IUnknown_AddRef(*factory);
++        return S_OK;
++    }
+     *factory = &iertutil.IActivationFactory_iface;
+     IUnknown_AddRef(*factory);
+     return S_OK;
+--- a/dlls/iertutil/private.h
++++ b/dlls/iertutil/private.h
+@@ -29,6 +29,7 @@
+ #include "activation.h"
+ 
+ #define WIDL_using_Windows_Foundation
++#define WIDL_using_Windows_Foundation_Collections
+ #include "windows.foundation.h"
+ 
+ #define DEFINE_IINSPECTABLE_(pfx, iface_type, impl_type, impl_from, iface_mem, expr)        \
+--- a/dlls/shcore/main.c
++++ b/dlls/shcore/main.c
+@@ -32,6 +32,10 @@
+ #include "shellscalingapi.h"
+ #include "shcore.h"
+ #include "appmodel.h"
++#define WIDL_using_Windows_Foundation
++#define WIDL_using_Windows_Storage_Streams
++#include "windows.storage.streams.h"
++#include "robuffer.h"
+ #define WINSHLWAPI
+ #include "shlwapi.h"
+ 
+@@ -2577,6 +2581,522 @@
+     return E_NOTIMPL;
+ }
+ 
++struct ras_buffer
++{
++    IBuffer IBuffer_iface;
++    IBufferByteAccess IBufferByteAccess_iface;
++    BYTE *data;
++    UINT32 capacity;
++    UINT32 length;
++    LONG ref;
++};
++
++static inline struct ras_buffer *impl_from_ras_IBuffer(IBuffer *iface)
++{
++    return CONTAINING_RECORD(iface, struct ras_buffer, IBuffer_iface);
++}
++
++static inline struct ras_buffer *impl_from_ras_IBufferByteAccess(IBufferByteAccess *iface)
++{
++    return CONTAINING_RECORD(iface, struct ras_buffer, IBufferByteAccess_iface);
++}
++
++static HRESULT STDMETHODCALLTYPE ras_buf_QueryInterface(IBuffer *iface, REFIID iid, void **out)
++{
++    struct ras_buffer *impl = impl_from_ras_IBuffer(iface);
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable)
++        || IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IBuffer))
++    {
++        InterlockedIncrement(&impl->ref);
++        *out = &impl->IBuffer_iface;
++        return S_OK;
++    }
++    if (IsEqualGUID(iid, &IID_IBufferByteAccess))
++    {
++        InterlockedIncrement(&impl->ref);
++        *out = &impl->IBufferByteAccess_iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG STDMETHODCALLTYPE ras_buf_AddRef(IBuffer *iface)
++{
++    struct ras_buffer *impl = impl_from_ras_IBuffer(iface);
++    return InterlockedIncrement(&impl->ref);
++}
++
++static ULONG STDMETHODCALLTYPE ras_buf_Release(IBuffer *iface)
++{
++    struct ras_buffer *impl = impl_from_ras_IBuffer(iface);
++    ULONG ref = InterlockedDecrement(&impl->ref);
++    if (!ref) free(impl);
++    return ref;
++}
++
++static HRESULT STDMETHODCALLTYPE ras_buf_GetIids(IBuffer *iface, ULONG *c, IID **iids)
++{
++    *c = 0; *iids = NULL; return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE ras_buf_GetRuntimeClassName(IBuffer *iface, HSTRING *n)
++{
++    *n = NULL; return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE ras_buf_GetTrustLevel(IBuffer *iface, TrustLevel *l)
++{
++    *l = BaseTrust; return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE ras_buf_get_Capacity(IBuffer *iface, UINT32 *value)
++{
++    struct ras_buffer *impl = impl_from_ras_IBuffer(iface);
++    *value = impl->capacity;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE ras_buf_get_Length(IBuffer *iface, UINT32 *value)
++{
++    struct ras_buffer *impl = impl_from_ras_IBuffer(iface);
++    *value = impl->length;
++    return S_OK;
++}
++
++static HRESULT STDMETHODCALLTYPE ras_buf_put_Length(IBuffer *iface, UINT32 value)
++{
++    struct ras_buffer *impl = impl_from_ras_IBuffer(iface);
++    if (value > impl->capacity) return E_INVALIDARG;
++    impl->length = value;
++    return S_OK;
++}
++
++static const struct IBufferVtbl ras_buf_vtbl =
++{
++    ras_buf_QueryInterface,
++    ras_buf_AddRef,
++    ras_buf_Release,
++    ras_buf_GetIids,
++    ras_buf_GetRuntimeClassName,
++    ras_buf_GetTrustLevel,
++    ras_buf_get_Capacity,
++    ras_buf_get_Length,
++    ras_buf_put_Length,
++};
++
++static HRESULT STDMETHODCALLTYPE ras_bba_QueryInterface(IBufferByteAccess *iface, REFIID iid, void **out)
++{
++    return ras_buf_QueryInterface(&impl_from_ras_IBufferByteAccess(iface)->IBuffer_iface, iid, out);
++}
++
++static ULONG STDMETHODCALLTYPE ras_bba_AddRef(IBufferByteAccess *iface)
++{
++    return ras_buf_AddRef(&impl_from_ras_IBufferByteAccess(iface)->IBuffer_iface);
++}
++
++static ULONG STDMETHODCALLTYPE ras_bba_Release(IBufferByteAccess *iface)
++{
++    return ras_buf_Release(&impl_from_ras_IBufferByteAccess(iface)->IBuffer_iface);
++}
++
++static HRESULT STDMETHODCALLTYPE ras_bba_Buffer(IBufferByteAccess *iface, BYTE **value)
++{
++    struct ras_buffer *impl = impl_from_ras_IBufferByteAccess(iface);
++    *value = impl->data;
++    return S_OK;
++}
++
++static const struct IBufferByteAccessVtbl ras_bba_vtbl =
++{
++    ras_bba_QueryInterface,
++    ras_bba_AddRef,
++    ras_bba_Release,
++    ras_bba_Buffer,
++};
++
++struct ras_read_handler
++{
++    IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 iface;
++    HANDLE event;
++    LONG ref;
++};
++
++static inline struct ras_read_handler *impl_from_ras_handler(
++        IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 *iface)
++{
++    return CONTAINING_RECORD(iface, struct ras_read_handler, iface);
++}
++
++static HRESULT STDMETHODCALLTYPE ras_rh_QueryInterface(
++        IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 *iface, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IAgileObject)
++        || IsEqualGUID(iid, &IID_IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32))
++    {
++        InterlockedIncrement(&impl_from_ras_handler(iface)->ref);
++        *out = iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG STDMETHODCALLTYPE ras_rh_AddRef(
++        IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 *iface)
++{
++    return InterlockedIncrement(&impl_from_ras_handler(iface)->ref);
++}
++
++static ULONG STDMETHODCALLTYPE ras_rh_Release(
++        IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 *iface)
++{
++    struct ras_read_handler *impl = impl_from_ras_handler(iface);
++    ULONG ref = InterlockedDecrement(&impl->ref);
++    if (!ref) free(impl);
++    return ref;
++}
++
++static HRESULT STDMETHODCALLTYPE ras_rh_Invoke(
++        IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 *iface,
++        IAsyncOperationWithProgress_IBuffer_UINT32 *async_info, AsyncStatus status)
++{
++    struct ras_read_handler *impl = impl_from_ras_handler(iface);
++    SetEvent(impl->event);
++    return S_OK;
++}
++
++static const struct IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32Vtbl ras_rh_vtbl =
++{
++    ras_rh_QueryInterface,
++    ras_rh_AddRef,
++    ras_rh_Release,
++    ras_rh_Invoke,
++};
++
++struct ras_stream
++{
++    IStream IStream_iface;
++    IRandomAccessStream *ras;
++    IInputStream *input;
++    LONG ref;
++};
++
++static inline struct ras_stream *impl_from_ras_IStream(IStream *iface)
++{
++    return CONTAINING_RECORD(iface, struct ras_stream, IStream_iface);
++}
++
++static HRESULT WINAPI ras_stream_QueryInterface(IStream *iface, REFIID iid, void **out)
++{
++    struct ras_stream *impl = impl_from_ras_IStream(iface);
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_ISequentialStream)
++        || IsEqualGUID(iid, &IID_IStream) || IsEqualGUID(iid, &IID_IAgileObject))
++    {
++        InterlockedIncrement(&impl->ref);
++        *out = &impl->IStream_iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI ras_stream_AddRef(IStream *iface)
++{
++    struct ras_stream *impl = impl_from_ras_IStream(iface);
++    return InterlockedIncrement(&impl->ref);
++}
++
++static ULONG WINAPI ras_stream_Release(IStream *iface)
++{
++    struct ras_stream *impl = impl_from_ras_IStream(iface);
++    ULONG ref = InterlockedDecrement(&impl->ref);
++    if (!ref)
++    {
++        if (impl->input) IInputStream_Release(impl->input);
++        if (impl->ras) IRandomAccessStream_Release(impl->ras);
++        free(impl);
++    }
++    return ref;
++}
++
++static HRESULT WINAPI ras_stream_Read(IStream *iface, void *pv, ULONG cb, ULONG *pcbRead)
++{
++    struct ras_stream *impl = impl_from_ras_IStream(iface);
++    struct ras_buffer *buf;
++    IAsyncOperationWithProgress_IBuffer_UINT32 *op = NULL;
++    IAsyncInfo *info = NULL;
++    IBuffer *out_buf = NULL;
++    AsyncStatus status = Started;
++    UINT32 got = 0;
++    HRESULT hr;
++
++    if (pcbRead) *pcbRead = 0;
++    if (!pv && cb) return STG_E_INVALIDPOINTER;
++    if (!cb) return S_OK;
++    if (!impl->input) return E_FAIL;
++
++    buf = calloc(1, sizeof(*buf));
++    if (!buf) return E_OUTOFMEMORY;
++    buf->IBuffer_iface.lpVtbl = &ras_buf_vtbl;
++    buf->IBufferByteAccess_iface.lpVtbl = &ras_bba_vtbl;
++    buf->data = (BYTE *)pv;
++    buf->capacity = cb;
++    buf->length = 0;
++    buf->ref = 1;
++
++    hr = IInputStream_ReadAsync(impl->input, &buf->IBuffer_iface, cb, InputStreamOptions_Partial, &op);
++    if (FAILED(hr) || !op)
++    {
++        IBuffer_Release(&buf->IBuffer_iface);
++        return FAILED(hr) ? hr : E_FAIL;
++    }
++
++    if (SUCCEEDED(IAsyncOperationWithProgress_IBuffer_UINT32_QueryInterface(op, &IID_IAsyncInfo, (void **)&info)))
++    {
++        IAsyncInfo_get_Status(info, &status);
++    }
++
++    if (status == Started)
++    {
++        HANDLE ev = CreateEventW(NULL, TRUE, FALSE, NULL);
++        struct ras_read_handler *rh = calloc(1, sizeof(*rh));
++        if (ev && rh)
++        {
++            rh->iface.lpVtbl = &ras_rh_vtbl;
++            rh->event = ev;
++            rh->ref = 1;
++            hr = IAsyncOperationWithProgress_IBuffer_UINT32_put_Completed(op, &rh->iface);
++            if (SUCCEEDED(hr))
++                WaitForSingleObject(ev, INFINITE);
++            IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32_Release(&rh->iface);
++            CloseHandle(ev);
++        }
++        else
++        {
++            free(rh);
++            if (ev) CloseHandle(ev);
++        }
++    }
++
++    hr = IAsyncOperationWithProgress_IBuffer_UINT32_GetResults(op, &out_buf);
++    if (SUCCEEDED(hr) && out_buf)
++    {
++        IBuffer_get_Length(out_buf, &got);
++        if (got > cb) got = cb;
++        if (out_buf != &buf->IBuffer_iface && got > 0)
++        {
++            IBufferByteAccess *bba = NULL;
++            if (SUCCEEDED(IBuffer_QueryInterface(out_buf, &IID_IBufferByteAccess, (void **)&bba)))
++            {
++                BYTE *src = NULL;
++                if (SUCCEEDED(IBufferByteAccess_Buffer(bba, &src)) && src)
++                    memcpy(pv, src, got);
++                IBufferByteAccess_Release(bba);
++            }
++        }
++        IBuffer_Release(out_buf);
++    }
++
++    if (info)
++    {
++        IAsyncInfo_Close(info);
++        IAsyncInfo_Release(info);
++    }
++    IAsyncOperationWithProgress_IBuffer_UINT32_Release(op);
++    IBuffer_Release(&buf->IBuffer_iface);
++
++    if (FAILED(hr)) return hr;
++    if (pcbRead) *pcbRead = got;
++    return (got < cb) ? S_FALSE : S_OK;
++}
++
++static HRESULT WINAPI ras_stream_Write(IStream *iface, const void *pv, ULONG cb, ULONG *pcbWritten)
++{
++    if (pcbWritten) *pcbWritten = 0;
++    FIXME("(%p, %p, %lu, %p) stub\n", iface, pv, cb, pcbWritten);
++    return STG_E_ACCESSDENIED;
++}
++
++static HRESULT WINAPI ras_stream_Seek(IStream *iface, LARGE_INTEGER move, DWORD origin, ULARGE_INTEGER *new_pos)
++{
++    struct ras_stream *impl = impl_from_ras_IStream(iface);
++    UINT64 cur = 0, size = 0, target = 0;
++    LONGLONG signed_target;
++    HRESULT hr;
++
++    if (!impl->ras) return E_NOTIMPL;
++
++    if (origin == STREAM_SEEK_CUR)
++    {
++        hr = IRandomAccessStream_get_Position(impl->ras, &cur);
++        if (FAILED(hr)) return hr;
++        signed_target = (LONGLONG)cur + move.QuadPart;
++    }
++    else if (origin == STREAM_SEEK_END)
++    {
++        hr = IRandomAccessStream_get_Size(impl->ras, &size);
++        if (FAILED(hr)) return hr;
++        signed_target = (LONGLONG)size + move.QuadPart;
++    }
++    else if (origin == STREAM_SEEK_SET)
++    {
++        signed_target = move.QuadPart;
++    }
++    else
++    {
++        return STG_E_INVALIDFUNCTION;
++    }
++
++    if (signed_target < 0) return STG_E_INVALIDFUNCTION;
++    target = (UINT64)signed_target;
++    hr = IRandomAccessStream_Seek(impl->ras, target);
++    if (SUCCEEDED(hr) && new_pos)
++        new_pos->QuadPart = target;
++    return hr;
++}
++
++static HRESULT WINAPI ras_stream_SetSize(IStream *iface, ULARGE_INTEGER new_size)
++{
++    struct ras_stream *impl = impl_from_ras_IStream(iface);
++    if (!impl->ras) return E_NOTIMPL;
++    return IRandomAccessStream_put_Size(impl->ras, new_size.QuadPart);
++}
++
++static HRESULT WINAPI ras_stream_CopyTo(IStream *iface, IStream *dest, ULARGE_INTEGER cb,
++                                        ULARGE_INTEGER *pcbRead, ULARGE_INTEGER *pcbWritten)
++{
++    BYTE buf[8192];
++    UINT64 left = cb.QuadPart, total_read = 0, total_written = 0;
++    HRESULT hr = S_OK;
++
++    while (left > 0)
++    {
++        ULONG chunk = left > sizeof(buf) ? sizeof(buf) : (ULONG)left;
++        ULONG rd = 0, wr = 0;
++        hr = IStream_Read(iface, buf, chunk, &rd);
++        if (FAILED(hr)) break;
++        total_read += rd;
++        if (!rd) { hr = S_OK; break; }
++        hr = IStream_Write(dest, buf, rd, &wr);
++        total_written += wr;
++        if (FAILED(hr)) break;
++        left -= rd;
++    }
++    if (pcbRead) pcbRead->QuadPart = total_read;
++    if (pcbWritten) pcbWritten->QuadPart = total_written;
++    return hr;
++}
++
++static HRESULT WINAPI ras_stream_Commit(IStream *iface, DWORD flags)
++{
++    return S_OK;
++}
++
++static HRESULT WINAPI ras_stream_Revert(IStream *iface)
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI ras_stream_LockRegion(IStream *iface, ULARGE_INTEGER off, ULARGE_INTEGER cb, DWORD type)
++{
++    return STG_E_INVALIDFUNCTION;
++}
++
++static HRESULT WINAPI ras_stream_UnlockRegion(IStream *iface, ULARGE_INTEGER off, ULARGE_INTEGER cb, DWORD type)
++{
++    return STG_E_INVALIDFUNCTION;
++}
++
++static HRESULT WINAPI ras_stream_Stat(IStream *iface, STATSTG *statstg, DWORD flags)
++{
++    struct ras_stream *impl = impl_from_ras_IStream(iface);
++    UINT64 size = 0;
++
++    if (!statstg) return STG_E_INVALIDPOINTER;
++    memset(statstg, 0, sizeof(*statstg));
++    statstg->type = STGTY_STREAM;
++    if (impl->ras)
++        IRandomAccessStream_get_Size(impl->ras, &size);
++    statstg->cbSize.QuadPart = size;
++    return S_OK;
++}
++
++HRESULT WINAPI CreateStreamOverRandomAccessStream(IUnknown *random_access_stream, REFIID riid, void **ppv);
++
++static HRESULT WINAPI ras_stream_Clone(IStream *iface, IStream **ppstm)
++{
++    struct ras_stream *impl = impl_from_ras_IStream(iface);
++    IRandomAccessStream *cloned = NULL;
++    HRESULT hr;
++
++    if (!ppstm) return STG_E_INVALIDPOINTER;
++    *ppstm = NULL;
++    if (!impl->ras) return E_NOTIMPL;
++    hr = IRandomAccessStream_CloneStream(impl->ras, &cloned);
++    if (FAILED(hr)) return hr;
++    hr = CreateStreamOverRandomAccessStream((IUnknown *)cloned, &IID_IStream, (void **)ppstm);
++    IRandomAccessStream_Release(cloned);
++    return hr;
++}
++
++static const IStreamVtbl ras_stream_vtbl =
++{
++    ras_stream_QueryInterface,
++    ras_stream_AddRef,
++    ras_stream_Release,
++    ras_stream_Read,
++    ras_stream_Write,
++    ras_stream_Seek,
++    ras_stream_SetSize,
++    ras_stream_CopyTo,
++    ras_stream_Commit,
++    ras_stream_Revert,
++    ras_stream_LockRegion,
++    ras_stream_UnlockRegion,
++    ras_stream_Stat,
++    ras_stream_Clone,
++};
++
++/*************************************************************************
++ * CreateStreamOverRandomAccessStream        [SHCORE.@]
++ */
++HRESULT WINAPI CreateStreamOverRandomAccessStream(IUnknown *random_access_stream, REFIID riid, void **ppv)
++{
++    struct ras_stream *impl;
++    IRandomAccessStream *ras = NULL;
++    IInputStream *input = NULL;
++    HRESULT hr;
++
++    TRACE("(%p, %s, %p)\n", random_access_stream, debugstr_guid(riid), ppv);
++
++    if (!ppv) return E_POINTER;
++    *ppv = NULL;
++    if (!random_access_stream) return E_INVALIDARG;
++
++    IUnknown_QueryInterface(random_access_stream, &IID_IRandomAccessStream, (void **)&ras);
++    IUnknown_QueryInterface(random_access_stream, &IID_IInputStream, (void **)&input);
++    if (!ras && !input)
++        return E_NOINTERFACE;
++
++    impl = calloc(1, sizeof(*impl));
++    if (!impl)
++    {
++        if (input) IInputStream_Release(input);
++        if (ras) IRandomAccessStream_Release(ras);
++        return E_OUTOFMEMORY;
++    }
++
++    impl->IStream_iface.lpVtbl = &ras_stream_vtbl;
++    impl->ras = ras;
++    impl->input = input;
++    impl->ref = 1;
++
++    hr = IStream_QueryInterface(&impl->IStream_iface, riid, ppv);
++    IStream_Release(&impl->IStream_iface);
++    return hr;
++}
++
+ /*************************************************************************
+  * CreateRandomAccessStreamOverStream        [SHCORE.@]
+  */
+--- a/dlls/shcore/shcore.spec
++++ b/dlls/shcore/shcore.spec
+@@ -2,7 +2,7 @@
+ @ stdcall CommandLineToArgvW(wstr ptr)
+ @ stub CreateRandomAccessStreamOnFile
+ @ stdcall CreateRandomAccessStreamOverStream(ptr long ptr ptr)
+-@ stub CreateStreamOverRandomAccessStream
++@ stdcall CreateStreamOverRandomAccessStream(ptr ptr ptr)
+ @ stdcall -private DllCanUnloadNow()
+ @ stub DllGetActivationFactory
+ @ stub DllGetClassObject
+--- a/dlls/coremessaging/main.c
++++ b/dlls/coremessaging/main.c
+@@ -18,6 +18,7 @@
+ WINE_DEFAULT_DEBUG_CHANNEL(messaging);
+ 
+ #define WM_FAVOR_DQ_INVOKE (WM_APP + 0x31)
++#define WM_FAVOR_DQ_TIMER  (WM_APP + 0x32)
+ 
+ typedef ATOM (WINAPI *pRegisterClassW)( const WNDCLASSW * );
+ typedef HWND (WINAPI *pCreateWindowExW)( DWORD, const WCHAR *, const WCHAR *, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, void * );
+@@ -44,6 +45,8 @@
+ static DWORD dq_tls_index = TLS_OUT_OF_INDEXES;
+ 
+ struct dispatcher_queue;
++struct dq_timer;
++static void dq_timer_fire( struct dq_timer *t );
+ 
+ static LRESULT CALLBACK dq_wndproc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
+ {
+@@ -54,6 +57,11 @@
+         IDispatcherQueueHandler_Release( cb );
+         return 0;
+     }
++    if (msg == WM_FAVOR_DQ_TIMER && lp)
++    {
++        dq_timer_fire( (struct dq_timer *)lp );
++        return 0;
++    }
+     return fn_DefWindowProcW ? fn_DefWindowProcW( hwnd, msg, wp, lp ) : 0;
+ }
+ 
+@@ -108,9 +116,30 @@
+     boolean is_running;
+     boolean is_repeating;
+     ITypedEventHandler_DispatcherQueueTimer_IInspectable *handler;
++    PTP_TIMER tp_timer;
+ };
+ 
+ static inline struct dq_timer *dqt_from( IDispatcherQueueTimer *i ) { return CONTAINING_RECORD( i, struct dq_timer, IDispatcherQueueTimer_iface ); }
++
++static void dq_timer_fire( struct dq_timer *impl )
++{
++    if (impl->is_running && impl->handler)
++    {
++        if (!impl->is_repeating) impl->is_running = FALSE;
++        ITypedEventHandler_DispatcherQueueTimer_IInspectable_Invoke( impl->handler, &impl->IDispatcherQueueTimer_iface, NULL );
++    }
++    IDispatcherQueueTimer_Release( &impl->IDispatcherQueueTimer_iface );
++}
++
++static VOID CALLBACK dqt_tp_cb( PTP_CALLBACK_INSTANCE inst, PVOID ctx, PTP_TIMER timer )
++{
++    struct dq_timer *impl = (struct dq_timer *)ctx;
++    if (!impl->is_running || !impl->queue || !impl->queue->hwnd || !fn_PostMessageW) return;
++    IDispatcherQueueTimer_AddRef( &impl->IDispatcherQueueTimer_iface );
++    if (!fn_PostMessageW( impl->queue->hwnd, WM_FAVOR_DQ_TIMER, 0, (LPARAM)impl ))
++        IDispatcherQueueTimer_Release( &impl->IDispatcherQueueTimer_iface );
++}
++
+ static HRESULT WINAPI dqt_QI( IDispatcherQueueTimer *i, REFIID iid, void **out )
+ {
+     if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+@@ -126,6 +155,7 @@
+     ULONG ref = InterlockedDecrement( &impl->ref );
+     if (!ref)
+     {
++        if (impl->tp_timer) CloseThreadpoolTimer( impl->tp_timer );
+         if (impl->handler) ITypedEventHandler_DispatcherQueueTimer_IInspectable_Release( impl->handler );
+         if (impl->queue) IDispatcherQueue_Release( &impl->queue->IDispatcherQueue_iface );
+         free( impl );
+@@ -140,8 +170,36 @@
+ static HRESULT WINAPI dqt_get_IsRunning( IDispatcherQueueTimer *i, boolean *v ) { *v = dqt_from( i )->is_running; return S_OK; }
+ static HRESULT WINAPI dqt_get_IsRepeating( IDispatcherQueueTimer *i, boolean *v ) { *v = dqt_from( i )->is_repeating; return S_OK; }
+ static HRESULT WINAPI dqt_put_IsRepeating( IDispatcherQueueTimer *i, boolean v ) { dqt_from( i )->is_repeating = v; return S_OK; }
+-static HRESULT WINAPI dqt_Start( IDispatcherQueueTimer *i ) { dqt_from( i )->is_running = TRUE; return S_OK; }
+-static HRESULT WINAPI dqt_Stop( IDispatcherQueueTimer *i ) { dqt_from( i )->is_running = FALSE; return S_OK; }
++static HRESULT WINAPI dqt_Start( IDispatcherQueueTimer *i )
++{
++    struct dq_timer *impl = dqt_from( i );
++    LONGLONG due;
++    FILETIME ft;
++    DWORD period_ms = 0;
++    TRACE( "dqt_Start impl=%p interval=%lld repeating=%d\n", impl, (long long)impl->interval.Duration, impl->is_repeating );
++    impl->is_running = TRUE;
++    if (!impl->tp_timer) impl->tp_timer = CreateThreadpoolTimer( dqt_tp_cb, impl, NULL );
++    if (impl->tp_timer)
++    {
++        due = -(impl->interval.Duration > 0 ? impl->interval.Duration : 10000);
++        if (impl->is_repeating)
++        {
++            period_ms = (DWORD)(impl->interval.Duration > 0 ? (impl->interval.Duration / 10000) : 1);
++            if (!period_ms) period_ms = 1;
++        }
++        ft.dwLowDateTime = (DWORD)(due & 0xffffffff);
++        ft.dwHighDateTime = (DWORD)((due >> 32) & 0xffffffff);
++        SetThreadpoolTimer( impl->tp_timer, &ft, period_ms, 0 );
++    }
++    return S_OK;
++}
++static HRESULT WINAPI dqt_Stop( IDispatcherQueueTimer *i )
++{
++    struct dq_timer *impl = dqt_from( i );
++    impl->is_running = FALSE;
++    if (impl->tp_timer) SetThreadpoolTimer( impl->tp_timer, NULL, 0, 0 );
++    return S_OK;
++}
+ static HRESULT WINAPI dqt_add_Tick( IDispatcherQueueTimer *i, ITypedEventHandler_DispatcherQueueTimer_IInspectable *h, EventRegistrationToken *tok )
+ {
+     struct dq_timer *impl = dqt_from( i );
+@@ -350,8 +408,12 @@
+     if (!result) return E_POINTER;
+     ensure_user32();
+     q = (dq_tls_index != TLS_OUT_OF_INDEXES) ? (struct dispatcher_queue *)TlsGetValue( dq_tls_index ) : NULL;
+-    if (!q) q = create_dispatcher_queue( FALSE );
+-    if (!q) { *result = NULL; return E_OUTOFMEMORY; }
++    TRACE( "GetForCurrentThread tid=%lu -> %p\n", GetCurrentThreadId(), q );
++    if (!q)
++    {
++        *result = NULL;
++        return S_OK;
++    }
+     IDispatcherQueue_AddRef( &q->IDispatcherQueue_iface );
+     *result = &q->IDispatcherQueue_iface;
+     return S_OK;
+--- a/dlls/appxdeploymentclient/package.c
++++ b/dlls/appxdeploymentclient/package.c
+@@ -669,6 +669,8 @@
+     }
+ 
+     *out = &list->IIterable_Package_iface;
++    TRACE( "scan_packages fam=%s name=%s pub=%s types=%#x -> count=%u\n",
++           debugstr_w( filter_family ), debugstr_w( filter_name ), debugstr_w( filter_pub ), types, list->count );
+     return S_OK;
+ }
+ 
+@@ -952,6 +954,7 @@
+         IInspectable_AddRef( *out );
+         return S_OK;
+     }
++    FIXME( "PackageManager unhandled iid %s\n", debugstr_guid( iid ) );
+     *out = NULL;
+     return E_NOINTERFACE;
+ }

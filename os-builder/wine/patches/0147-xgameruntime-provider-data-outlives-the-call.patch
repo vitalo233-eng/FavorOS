@@ -1,0 +1,130 @@
+xgameruntime: the data a provider gets lives as long as its operation.
+
+The Xbox services library keeps the XAsyncProviderData pointer and completes the operation with it
+later. It pointed into the stack of a finished call, so another operation was completed instead:
+Tell Me Why stayed at "Connecting to Xbox Live" after it asked for the achievements.
+
+diff -u a/dlls/xgameruntime/xasync.c b/dlls/xgameruntime/xasync.c
+--- a/dlls/xgameruntime/xasync.c
++++ b/dlls/xgameruntime/xasync.c
+@@ -876,7 +876,8 @@
+     LONG ref;
+     XAsyncBlock *block;
+     XAsyncProvider *provider;
+-    void *context;
++    XAsyncProviderData data;    /* lives as long as the operation: the Xbox services library keeps
++                                 * the pointer its provider got and completes the operation with it */
+     const void *identity;
+     const char *name;
+     XTaskQueueHandle queue;
+@@ -928,14 +929,13 @@
+ /* Detaches the state from the block and runs Cleanup once. */
+ static void async_detach( struct async_state *state )
+ {
+-    XAsyncProviderData data = { state->block, 0, NULL, state->context };
+     BOOL detach;
+ 
+     EnterCriticalSection( &async_cs );
+     if ((detach = state->block->internal[0] == state)) state->block->internal[0] = NULL;
+     LeaveCriticalSection( &async_cs );
+     if (!detach) return;
+-    state->provider( XAsyncOp_Cleanup, &data );
++    state->provider( XAsyncOp_Cleanup, &state->data );
+     async_release( state );
+ }
+ 
+@@ -988,14 +988,13 @@
+ static void WINAPI async_work_cb( void *context, BOOLEAN canceled )
+ {
+     struct async_state *state = context;
+-    XAsyncProviderData data = { state->block, 0, NULL, state->context };
+     HRESULT hr;
+ 
+     InterlockedExchange( &state->work_queued, 0 );
+     if (canceled) x_async_complete( state->block, E_ABORT, 0 );
+     else if (block_status( state->block ) == E_PENDING)
+     {
+-        hr = state->provider( XAsyncOp_DoWork, &data );
++        hr = state->provider( XAsyncOp_DoWork, &state->data );
+         if (hr != E_PENDING) x_async_complete( state->block, hr, 0 );
+     }
+     async_release( state );
+@@ -1023,7 +1022,6 @@
+ 
+ HRESULT x_async_begin( XAsyncBlock *block, void *context, const void *identity, const char *name, XAsyncProvider *provider )
+ {
+-    XAsyncProviderData data = { block, 0, NULL, context };
+     struct async_state *state;
+     XTaskQueueHandle queue;
+     HRESULT hr;
+@@ -1041,7 +1039,8 @@
+     state->ref = 1; /* owned by the block until detached */
+     state->block = block;
+     state->provider = provider;
+-    state->context = context;
++    state->data.async = block;
++    state->data.context = context;
+     state->identity = identity;
+     state->name = name;
+     state->queue = queue;
+@@ -1053,7 +1052,8 @@
+     block->internal[2] = ASYNC_SIGNATURE;
+     LeaveCriticalSection( &async_cs );
+ 
+-    if (FAILED(hr = provider( XAsyncOp_Begin, &data )))
++    InterlockedIncrement( &state->ref ); /* the operation may complete inside the call */
++    if (FAILED(hr = provider( XAsyncOp_Begin, &state->data )))
+     {
+         /* like Microsoft's XAsyncBegin: the failure is reported through completion (status,
+          * callback) and the call itself succeeds, so callers do not clean up a second time */
+@@ -1061,6 +1061,7 @@
+         x_async_complete( block, hr, 0 );
+         hr = S_OK;
+     }
++    async_release( state );
+     return hr;
+ }
+ 
+@@ -1098,7 +1099,6 @@
+ HRESULT x_async_get_result( XAsyncBlock *block, const void *identity, SIZE_T size, void *buffer, SIZE_T *used )
+ {
+     struct async_state *state;
+-    XAsyncProviderData data;
+     HRESULT hr;
+ 
+     TRACE( "block %p, identity %p, size %Iu, buffer %p, used %p.\n", block, identity, size, buffer, used );
+@@ -1125,11 +1125,9 @@
+         return E_NOT_SUFFICIENT_BUFFER;
+     }
+ 
+-    data.async = block;
+-    data.bufferSize = state->needed;
+-    data.buffer = buffer;
+-    data.context = state->context;
+-    hr = state->provider( XAsyncOp_GetResult, &data );
++    state->data.bufferSize = state->needed;
++    state->data.buffer = buffer;
++    hr = state->provider( XAsyncOp_GetResult, &state->data );
+     if (used && SUCCEEDED(hr)) *used = state->needed;
+     state->result_pending = FALSE;
+     async_detach( state );
+@@ -1140,18 +1138,13 @@
+ void x_async_cancel( XAsyncBlock *block )
+ {
+     struct async_state *state;
+-    XAsyncProviderData data;
+ 
+     TRACE( "block %p.\n", block );
+ 
+     if (!block || !(state = async_get( block ))) return;
+     if (block_status( block ) == E_PENDING)
+     {
+-        data.async = block;
+-        data.bufferSize = 0;
+-        data.buffer = NULL;
+-        data.context = state->context;
+-        state->provider( XAsyncOp_Cancel, &data );
++        state->provider( XAsyncOp_Cancel, &state->data );
+         x_async_complete( block, E_ABORT, 0 );
+     }
+     async_release( state );

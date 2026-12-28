@@ -1,0 +1,521 @@
+// Settings → Apps → Favor Trust: programs that were blocked or allowed, and the journal of it.
+// Filled from `src/trust.rs`; the rules are in favor-fileops (`trust`, `trust_apps`).
+import { Theme, Icons, Button, ButtonKind, IconButton, SwitchRow, ComboRow, PreferencesGroup, Row, SearchField, Segmented, Spinner, FilePicker, PickerPlace, PickerEntry } from "@favor";
+import { Dialog, Centered } from "@parts";
+import { PageHeader } from "header.slint";
+
+export struct TrustRow {
+    index: int,
+    // 0 Linux, 1 Windows, 2 Android, 3 a script or shortcut
+    kind: int,
+    // 0 quiet, 1 allowed, 2 blocked, 3 a question
+    tone: int,
+    icon: image,
+    name: string,
+    // The first line under the name, then what else is known.
+    line: string,
+    detail: string,
+    // The program is open now.
+    open: bool,
+    // Decided by the administrator for everybody.
+    admin: bool,
+    // Came after the page was opened: grows into its place.
+    fresh: bool,
+    // Goes away.
+    leaving: bool,
+}
+
+export struct TrustProgram {
+    index: int,
+    kind: int,
+    icon: image,
+    name: string,
+    source: string,
+}
+
+export global TrustUi {
+    in-out property <int> tab;
+    in property <[TrustRow]> blocked;
+    in property <[TrustRow]> allowed;
+    in property <[TrustRow]> journal;
+    // How many there are without the filter.
+    in property <int> blocked-count;
+    in property <int> allowed-count;
+    in property <int> journal-count;
+    in-out property <string> query;
+    in-out property <int> kind;
+    in-out property <int> decision;
+    in property <string> message;
+    in property <bool> message-bad;
+    in-out property <bool> busy;
+
+    // The list to add from.
+    in-out property <bool> adding;
+    in-out property <string> add-query;
+    in property <[TrustProgram]> programs;
+    in-out property <int> chosen: -1;
+    in property <string> chosen-file;
+    in-out property <bool> for-all;
+    in property <bool> may-for-all;
+    in property <string> add-problem;
+
+    in-out property <bool> asking-clear;
+
+    in-out property <bool> picking;
+    in property <bool> pick-folder;
+    in property <string> pick-title;
+    in property <[PickerPlace]> pick-places;
+    in property <[PickerEntry]> pick-entries;
+    in property <string> pick-current;
+    in property <bool> pick-can-up;
+    in-out property <int> pick-selected: -1;
+
+    callback filter();
+    callback unblock(int);
+    callback ask-again(int);
+    callback block-allowed(int);
+    callback begin-add();
+    callback filter-add();
+    callback add();
+    callback pick-file();
+    callback save();
+    callback clear();
+    callback pick-go(string);
+    callback pick-up();
+    callback pick-open(int);
+    callback pick-accept();
+}
+
+component KindIcon inherits Rectangle {
+    in property <image> picture;
+    in property <int> kind;
+    in property <int> tone;
+    width: 36px;
+    height: 36px;
+    property <color> tint: root.tone == 1 ? Theme.ok : root.tone == 2 ? Theme.warn : Theme.accent;
+    if root.picture.width > 0: Image { source: root.picture; width: 32px; height: 32px; image-fit: contain; }
+    if root.picture.width == 0: Rectangle {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: root.tint.with-alpha(0.16);
+        Image {
+            source: root.kind == 1 ? Icons.file-exe : root.kind == 2 ? Icons.phone : root.kind == 3 ? Icons.file-script : Icons.apps;
+            width: Theme.icon-l;
+            height: Theme.icon-l;
+            colorize: root.tint;
+        }
+    }
+}
+
+// The sign of what was decided, in the journal.
+component Mark inherits Rectangle {
+    in property <int> tone;
+    property <color> tint: root.tone == 1 ? Theme.ok : root.tone == 2 ? Theme.warn : root.tone == 3 ? Theme.accent : Theme.text-dim;
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background: root.tint.with-alpha(0.14);
+    Image {
+        source: root.tone == 1 ? Icons.check : root.tone == 2 ? Icons.minus : root.tone == 3 ? Icons.question : Icons.restart;
+        width: Theme.icon-m;
+        height: Theme.icon-m;
+        colorize: root.tint;
+    }
+}
+
+// A line that takes its place smoothly and gives it back the same way.
+component TrustLine inherits Rectangle {
+    in property <TrustRow> entry;
+    in property <bool> last;
+    in property <bool> marks;
+    in property <[string]> actions;
+    callback action(int);
+    property <bool> there: !root.entry.fresh || !Theme.animations;
+    property <float> t: root.there && !root.entry.leaving ? 1 : 0;
+    animate t { duration: Theme.slow; easing: cubic-bezier(0.2, 0.8, 0.2, 1.0); }
+    init => { root.there = true; }
+    height: inner.preferred-height * root.t;
+    opacity: root.t;
+    clip: true;
+    background: ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    accessible-role: list-item;
+    accessible-label: root.entry.name + ". " + root.entry.line + ". " + root.entry.detail;
+    ta := TouchArea { }
+    inner := VerticalLayout {
+        y: 0px;
+        width: root.width;
+        height: self.preferred-height;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 12px;
+            padding-top: 11px;
+            padding-bottom: 11px;
+            spacing: 13px;
+            Centered { if root.marks: Mark { tone: root.entry.tone; } if !root.marks: KindIcon { picture: root.entry.icon; kind: root.entry.kind; tone: root.entry.tone; } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.entry.name; color: Theme.text; font-size: Theme.font-m; font-weight: 550; overflow: elide; }
+                Text { text: root.entry.line; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+                detail := Text { text: root.entry.detail; visible: self.text != ""; height: self.visible ? self.preferred-height : 0px; color: Theme.text-faint; font-size: Theme.font-s; overflow: elide; }
+                Rectangle {
+                    visible: root.entry.open;
+                    height: root.entry.open ? now.preferred-height : 0px;
+                    now := Text { width: parent.width; text: @tr("Open now. The block counts from the next start."); color: Theme.warn; font-size: Theme.font-s; wrap: word-wrap; }
+                }
+            }
+            if !Theme.narrow && root.actions.length > 0: Centered {
+                HorizontalLayout {
+                    spacing: 6px;
+                    for a[i] in root.actions: Button { text: a; kind: ButtonKind.flat; enabled: !TrustUi.busy && !root.entry.leaving; clicked => { root.action(i); } }
+                }
+            }
+        }
+        if Theme.narrow && root.actions.length > 0: HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-bottom: 10px;
+            spacing: 6px;
+            alignment: end;
+            for a[i] in root.actions: Button { text: a; kind: ButtonKind.secondary; enabled: !TrustUi.busy && !root.entry.leaving; clicked => { root.action(i); } }
+        }
+    }
+    Rectangle { x: 65px; y: parent.height - 1px; width: max(0px, parent.width - 81px); height: 1px; background: Theme.border; visible: !root.last; }
+}
+
+// Nothing here yet: a shield, and what the list is for.
+component Nothing inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    property <bool> shown: !Theme.animations;
+    init => { root.shown = true; }
+    padding: 34px;
+    spacing: 8px;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.slow; easing: ease-out; }
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 76px;
+            height: 76px;
+            Rectangle {
+                width: root.shown ? 76px : 40px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: @radial-gradient(circle, Theme.accent.with-alpha(0.26) 0%, Theme.accent.with-alpha(0) 72%);
+                animate width { duration: Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1.2); }
+            }
+            Image { source: root.icon; width: 34px; height: 34px; colorize: Theme.accent; }
+        }
+    }
+    Text { text: root.title; font-size: Theme.font-l; font-weight: 650; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+    Text { text: root.text; font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+component Find inherits Rectangle {
+    in property <string> placeholder;
+    in-out property <string> text;
+    callback edited();
+    height: Theme.tall(54px, 68px);
+    HorizontalLayout {
+        padding: 10px;
+        SearchField { placeholder: root.placeholder; text <=> root.text; edited => { root.edited(); } }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}
+
+component Scope inherits Rectangle {
+    border-radius: Theme.radius-m;
+    background: Theme.accent.with-alpha(Theme.dark ? 0.10 : 0.12);
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 12px;
+        VerticalLayout { alignment: start; Image { source: Icons.info; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.accent; } }
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("It counts for programs started through FavorOS. A program can still be started in other ways, for example from the Terminal.");
+            font-size: Theme.font-s;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component TrustPage inherits VerticalLayout {
+    callback back();
+    spacing: 18px;
+    alignment: start;
+
+    HorizontalLayout {
+        spacing: 10px;
+        Centered { IconButton { size: 36px; icon: Icons.back; accessible-role: button; accessible-label: @tr("Back"); clicked => { root.back(); } } }
+        PageHeader {
+            horizontal-stretch: 1;
+            // The name of the section is not translated.
+            title: "Favor Trust";
+            subtitle: @tr("Programs you blocked or allowed, and what was decided about them");
+        }
+    }
+
+    Segmented {
+        items: [@tr("Blocked"), @tr("Allowed"), @tr("Journal")];
+        current <=> TrustUi.tab;
+        selected => { TrustUi.query = ""; TrustUi.filter(); }
+    }
+
+    if TrustUi.message != "": Rectangle {
+        border-radius: Theme.radius-m;
+        background: (TrustUi.message-bad ? Theme.danger : Theme.ok).with-alpha(0.12);
+        VerticalLayout {
+            padding: 12px;
+            Text { text: TrustUi.message; font-size: Theme.font-m; color: Theme.text; wrap: word-wrap; }
+        }
+    }
+
+    if TrustUi.tab == 0: VerticalLayout {
+        spacing: 14px;
+        PreferencesGroup {
+            title: @tr("Blocked programs");
+            description: @tr("They do not start until you lift the block.");
+            action-text: @tr("Add…");
+            action-enabled: !TrustUi.busy;
+            action-clicked => { TrustUi.begin-add(); }
+            if TrustUi.blocked-count > 7: Find { placeholder: @tr("Search apps"); text <=> TrustUi.query; edited => { TrustUi.filter(); } }
+            if TrustUi.blocked.length == 0: Nothing {
+                icon: Icons.shield;
+                title: TrustUi.blocked-count == 0 ? @tr("Nothing is blocked") : @tr("Nothing found");
+                text: TrustUi.blocked-count == 0 ? @tr("Add a program that should not start on this device.") : "";
+            }
+            for r[i] in TrustUi.blocked: TrustLine {
+                entry: r;
+                last: i == TrustUi.blocked.length - 1;
+                actions: [@tr("Unblock")];
+                action => { TrustUi.unblock(r.index); }
+            }
+        }
+        Scope { }
+    }
+
+    if TrustUi.tab == 1: PreferencesGroup {
+        title: @tr("Allowed files");
+        description: @tr("Programs from elsewhere that you agreed to run. FavorOS does not ask about them again.");
+        if TrustUi.allowed-count > 7: Find { placeholder: @tr("Search apps"); text <=> TrustUi.query; edited => { TrustUi.filter(); } }
+        if TrustUi.allowed.length == 0: Nothing {
+            icon: Icons.check;
+            title: TrustUi.allowed-count == 0 ? @tr("Nothing yet") : @tr("Nothing found");
+            text: TrustUi.allowed-count == 0 ? @tr("Downloaded programs appear here after you run them for the first time.") : "";
+        }
+        for r[i] in TrustUi.allowed: TrustLine {
+            entry: r;
+            last: i == TrustUi.allowed.length - 1;
+            actions: [@tr("Ask again"), @tr("Block")];
+            action(a) => { if a == 0 { TrustUi.ask-again(r.index); } else { TrustUi.block-allowed(r.index); } }
+        }
+    }
+
+    if TrustUi.tab == 2: VerticalLayout {
+        spacing: 14px;
+        PreferencesGroup {
+            ComboRow {
+                icon: Icons.apps;
+                title: @tr("Programs");
+                items: [@tr("All"), "Windows", "Linux", "Android"];
+                current <=> TrustUi.kind;
+                selected => { TrustUi.filter(); }
+            }
+            ComboRow {
+                icon: Icons.filter;
+                title: @tr("Decision");
+                items: [@tr("All"), @tr("Allowed"), @tr("Blocked"), @tr("Not started"), @tr("Asked")];
+                current <=> TrustUi.decision;
+                divider: false;
+                selected => { TrustUi.filter(); }
+            }
+        }
+        PreferencesGroup {
+            title: @tr("Journal");
+            description: @tr("It stays on this device: the last 90 days, at most 1000 records.");
+            if TrustUi.journal-count > 0: Find { placeholder: @tr("Search the journal"); text <=> TrustUi.query; edited => { TrustUi.filter(); } }
+            if TrustUi.journal.length == 0: Nothing {
+                icon: Icons.time;
+                title: TrustUi.journal-count == 0 ? @tr("The journal is empty") : @tr("Nothing found");
+                text: TrustUi.journal-count == 0 ? @tr("Your answers and blocked starts are written down here.") : "";
+            }
+            for r[i] in TrustUi.journal: TrustLine {
+                entry: r;
+                marks: true;
+                last: i == TrustUi.journal.length - 1;
+            }
+        }
+        if TrustUi.journal-count > 0: HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            Button { text: @tr("Save to a file…"); icon: Icons.download; enabled: !TrustUi.busy; clicked => { TrustUi.save(); } }
+            Button { text: @tr("Clear the journal"); icon: Icons.trash; enabled: !TrustUi.busy; clicked => { TrustUi.asking-clear = true; } }
+        }
+    }
+}
+
+// What lies over the whole window: the list to add from, the question about the journal, files.
+export component TrustDialogs inherits Rectangle {
+    if TrustUi.adding: over := Rectangle {
+        property <bool> shown: !Theme.animations;
+        init => { over.shown = true; keys.focus(); }
+        background: Theme.scrim.with-alpha(self.shown ? 0.55 : 0);
+        animate background { duration: Theme.normal; easing: ease-out; }
+        TouchArea { clicked => { TrustUi.adding = false; } }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape || e.text == Key.Back { TrustUi.adding = false; return accept; }
+                reject
+            }
+        }
+        Rectangle {
+            width: min(520px, parent.width - 24px);
+            height: min(660px, parent.height - 24px);
+            y: (parent.height - self.height) / 2 + (over.shown ? 0px : 18px);
+            opacity: over.shown ? 1 : 0;
+            animate opacity { duration: Theme.normal; easing: ease-out; }
+            animate y { duration: Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1.08); }
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 30px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: Theme.dark ? #00000080 : #0F172A2E;
+            clip: true;
+            TouchArea { }
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: @tr("What to block"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                // All of it scrolls where the window is too low for it.
+                form := Flickable {
+                    vertical-stretch: 1;
+                    mouse-drag-pan-enabled: Theme.touch;
+                    content-width: self.width;
+                    content-height: max(self.height, fields.preferred-height);
+                    fields := VerticalLayout {
+                        width: form.width;
+                        height: max(form.height, self.preferred-height);
+                        spacing: 12px;
+                        SearchField { placeholder: @tr("Search apps"); text <=> TrustUi.add-query; edited => { TrustUi.filter-add(); } }
+                        Rectangle {
+                            vertical-stretch: 1;
+                            min-height: 132px;
+                            border-radius: Theme.radius-m;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.surface;
+                            clip: true;
+                            if TrustUi.programs.length == 0: Text { text: @tr("Nothing found"); font-size: Theme.font-m; color: Theme.text-dim; }
+                            list := Flickable {
+                                width: 100%;
+                                height: 100%;
+                                content-width: self.width;
+                                content-height: rows.preferred-height;
+                                rows := VerticalLayout {
+                                    width: list.width;
+                                    alignment: start;
+                                    for p in TrustUi.programs: Rectangle {
+                                        property <bool> mine: TrustUi.chosen == p.index;
+                                        height: Theme.tall(50px, 60px);
+                                        background: self.mine ? Theme.accent-soft : pick.has-hover ? Theme.surface-hover : transparent;
+                                        animate background { duration: Theme.fast; }
+                                        accessible-role: radio-button;
+                                        accessible-label: p.name;
+                                        accessible-checked: self.mine;
+                                        pick := TouchArea { mouse-cursor: pointer; clicked => { TrustUi.chosen = p.index; } }
+                                        HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 14px;
+                                            spacing: 12px;
+                                            Centered { KindIcon { picture: p.icon; kind: p.kind; } }
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                Text { text: p.name; font-size: Theme.font-m; font-weight: 500; color: Theme.text; overflow: elide; }
+                                                Text { text: p.source; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                                            }
+                                            Centered {
+                                                Image {
+                                                    source: Icons.check;
+                                                    width: 18px;
+                                                    height: 18px;
+                                                    colorize: Theme.accent;
+                                                    opacity: mine ? 1 : 0;
+                                                    animate opacity { duration: Theme.fast; }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Button { text: @tr("Choose a file…"); icon: Icons.folder-open; clicked => { TrustUi.pick-file(); } }
+                            Text { horizontal-stretch: 1; min-width: 0px; text: TrustUi.chosen-file; font-size: Theme.font-s; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                        }
+                        if TrustUi.may-for-all: Rectangle {
+                            border-radius: Theme.radius-m;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.surface;
+                            VerticalLayout {
+                                SwitchRow {
+                                    title: @tr("For everybody on this device");
+                                    subtitle: @tr("Asks for the administrator's password, now and to lift the block.");
+                                    checked <=> TrustUi.for-all;
+                                    divider: false;
+                                }
+                            }
+                        }
+                        if TrustUi.add-problem != "": Text { text: TrustUi.add-problem; font-size: Theme.font-s; color: Theme.danger; wrap: word-wrap; }
+                        Scope { }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: @tr("Cancel"); clicked => { TrustUi.adding = false; } }
+                    Button { text: @tr("Block"); kind: ButtonKind.primary; enabled: !TrustUi.busy && (TrustUi.chosen >= 0 || TrustUi.chosen-file != ""); clicked => { TrustUi.add(); } }
+                }
+            }
+        }
+    }
+
+    if TrustUi.asking-clear: Dialog {
+        title: @tr("Clear the journal?");
+        text: @tr("The records are removed. What is blocked stays blocked, and what is allowed stays allowed.");
+        ok: @tr("Clear");
+        cancel: @tr("Cancel");
+        danger: true;
+        accept => { TrustUi.asking-clear = false; TrustUi.clear(); }
+        dismiss => { TrustUi.asking-clear = false; }
+    }
+
+    if TrustUi.picking: FilePicker {
+        title: TrustUi.pick-title;
+        folder-mode: TrustUi.pick-folder;
+        ok-text: TrustUi.pick-folder ? @tr("Save here") : @tr("Choose");
+        cancel-text: @tr("Cancel");
+        places: TrustUi.pick-places;
+        entries: TrustUi.pick-entries;
+        current: TrustUi.pick-current;
+        location: TrustUi.pick-current;
+        can-up: TrustUi.pick-can-up;
+        selected <=> TrustUi.pick-selected;
+        go(p) => { TrustUi.pick-go(p); }
+        up => { TrustUi.pick-up(); }
+        open-entry(i) => { TrustUi.pick-open(i); }
+        accept => { TrustUi.pick-accept(); }
+        cancel => { TrustUi.picking = false; }
+    }
+}

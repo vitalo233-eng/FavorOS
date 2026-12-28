@@ -1,0 +1,17 @@
+[package]
+name = "favor-fingerprint"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS fingerprint service for readers behind the Qualcomm secure world (net.reactivated.Fprint)"
+
+[dependencies]
+favor-sys.workspace = true
+libc.workspace = true
+serde.workspace = true
+toml.workspace = true
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+favor-bio.workspace = true

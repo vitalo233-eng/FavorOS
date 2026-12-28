@@ -1,0 +1,36 @@
+Windows commands typed in a Linux terminal.
+FAVOR_OEM_UTF8=1: the OEM code page is UTF-8, so console tools speak it with Linux commands in a pipe.
+FAVOR_CMDLINE: the command of `cmd /c` as it was typed; a Linux argument would get its quotes escaped.
+
+--- a/dlls/ntdll/locale.c
++++ b/dlls/ntdll/locale.c
+@@ -364,6 +364,10 @@ void locale_init(void)
+         }
+     }
+ 
++    /* A Windows command in a pipe of a Linux terminal: its neighbours read and write UTF-8 */
++    if (!RtlQueryEnvironmentVariable( NULL, L"FAVOR_OEM_UTF8", 14, locale, ARRAY_SIZE(locale), &size ) && locale[0] == '1')
++        oem_cp = CP_UTF8;
++
+     NtGetNlsSectionPtr( 10, 0, NULL, &case_ptr, &size );
+     NtCurrentTeb()->Peb->UnicodeCaseTableData = case_ptr;
+     if (peb64) peb64->UnicodeCaseTableData = PtrToUlong( case_ptr );
+--- a/programs/cmd/wcmdmain.c
++++ b/programs/cmd/wcmdmain.c
+@@ -4988,6 +4988,16 @@ static void parse_command_line_parameters(struct cmd_parameters *parameters)
+     if (parameters->opt_c || parameters->opt_k)
+     {
+         WCHAR *q1 = NULL, *q2 = NULL, *p;
++        DWORD size;
++
++        /* A line typed in a Linux terminal: a Linux argument would get its quotes escaped */
++        if (!*arg && (size = GetEnvironmentVariableW(L"FAVOR_CMDLINE", NULL, 0)))
++        {
++            parameters->initial_command = xalloc(size * sizeof(WCHAR));
++            GetEnvironmentVariableW(L"FAVOR_CMDLINE", parameters->initial_command, size);
++            SetEnvironmentVariableW(L"FAVOR_CMDLINE", NULL);
++            return;
++        }
+ 
+         /* Take a copy */
+         parameters->initial_command = xstrdupW(arg);

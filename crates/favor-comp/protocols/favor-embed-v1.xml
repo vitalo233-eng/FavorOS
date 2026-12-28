@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="favor_embed_v1">
+  <copyright>
+    Copyright 2026 FavorOS. Permission is hereby granted, free of charge, to any person
+    obtaining a copy of this software, to deal in it without restriction (MIT license).
+  </copyright>
+
+  <description summary="show one client's surface inside another client's window">
+    Windows lets a process draw into a child window whose top-level window belongs to
+    another process (web views, plug-ins, out-of-process renderers). Wayland subsurfaces
+    only work inside one client, so this protocol lets a client publish its window surface
+    under a name it chooses, and another client place its own surface inside it.
+
+    The embedded surface is drawn on top of the parent surface, at a position relative to
+    the parent surface's origin, clipped to the parent. It never takes input: input goes to
+    the parent window, whose client forwards it.
+  </description>
+
+  <interface name="favor_embed_manager_v1" version="1">
+    <request name="destroy" type="destructor"/>
+
+    <request name="export">
+      <description summary="publish a surface under a name">
+        Makes the surface available as a parent under the given name until the returned
+        object is destroyed. A later export with the same name replaces the earlier one.
+      </description>
+      <arg name="id" type="new_id" interface="favor_embed_export_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="name" type="string"/>
+    </request>
+
+    <request name="get_embedded_surface">
+      <description summary="place a surface inside an exported surface">
+        The surface must not have a role. If no surface is exported under the name (now
+        or later), the surface stays hidden until one is.
+      </description>
+      <arg name="id" type="new_id" interface="favor_embedded_surface_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="parent_name" type="string"/>
+    </request>
+  </interface>
+
+  <interface name="favor_embed_export_v1" version="1">
+    <request name="destroy" type="destructor"/>
+  </interface>
+
+  <interface name="favor_embedded_surface_v1" version="1">
+    <request name="destroy" type="destructor"/>
+
+    <request name="set_position">
+      <description summary="position relative to the parent surface origin">
+        In the parent surface's coordinates (logical pixels). Takes effect at once.
+      </description>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+    </request>
+
+    <request name="set_z">
+      <description summary="stacking among surfaces embedded in the same parent">
+        Higher values are drawn above lower ones. Default 0; equal values keep creation order.
+      </description>
+      <arg name="z" type="int"/>
+    </request>
+  </interface>
+</protocol>

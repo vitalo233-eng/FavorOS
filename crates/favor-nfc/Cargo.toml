@@ -1,0 +1,27 @@
+[package]
+name = "favor-nfc"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS NFC: a window and a command that read and write tags"
+
+[[bin]]
+name = "favor-nfc"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-sys.workspace = true
+favor-nfcore.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+libc = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,26 @@
+[package]
+name = "favor-pkg"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS package installer window (.deb, .rpm, Arch packages)"
+
+[[bin]]
+name = "favor-pkg"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+slint = { workspace = true, features = ["renderer-software"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-fileops.workspace = true
+libc.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

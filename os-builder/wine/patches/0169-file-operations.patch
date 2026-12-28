@@ -1,0 +1,4144 @@
+File operations and shell items: IFileOperation with name collisions, recycle bin, questions, progress and
+moves of folders between volumes; SHFileOperation gives new names on collision and reports them; properties
+and contents of shell items, data objects of item arrays; shortcuts keep their properties, extra data and
+flags, load the window state, Unicode targets and targets on shares.
+
+--- a/dlls/propsys/propvar.c
++++ b/dlls/propsys/propvar.c
+@@ -1441,16 +1441,33 @@ HRESULT WINAPI PropVariantGetStringElem(const PROPVARIANT *propvar, ULONG idx, W
+ 
+ HRESULT WINAPI PropVariantToFileTime(REFPROPVARIANT propvar, PSTIME_FLAGS flags, FILETIME *timestamp)
+ {
++    FILETIME time, local;
++    SYSTEMTIME st;
++
+     TRACE("%p, %#x, %p\n", propvar, flags, timestamp);
+ 
+     switch (propvar->vt)
+     {
++    case VT_FILETIME:
++        time = propvar->filetime;
++        break;
++    case VT_DATE:
++        /* kept in local time */
++        if (!VariantTimeToSystemTime(propvar->date, &st) || !SystemTimeToFileTime(&st, &local)
++                || !LocalFileTimeToFileTime(&local, &time))
++            return E_INVALIDARG;
++        break;
+     case VT_EMPTY:
+         return E_INVALIDARG;
+     default:
+         FIXME("Unimplemented for type %d.\n", propvar->vt);
+         return E_NOTIMPL;
+     }
++
++    if (flags & PSTF_LOCAL)
++        return FileTimeToLocalFileTime(&time, timestamp) ? S_OK : HRESULT_FROM_WIN32(GetLastError());
++    *timestamp = time;
++    return S_OK;
+ }
+ 
+ HRESULT WINAPI PropVariantToUInt32Vector(REFPROPVARIANT propvar, ULONG *buffer, ULONG size, ULONG *count)
+--- a/dlls/shell32/Makefile.in
++++ b/dlls/shell32/Makefile.in
+@@ -2,7 +2,7 @@ EXTRADEFS = -D_SHELL32_
+ MODULE    = shell32.dll
+ IMPORTLIB = shell32
+ IMPORTS   = uuid shlwapi user32 gdi32 advapi32
+-DELAYIMPORTS = ole32 oleaut32 shdocvw version comctl32 comdlg32 gdiplus
++DELAYIMPORTS = ole32 oleaut32 shdocvw version comctl32 comdlg32 gdiplus propsys
+ 
+ VER_OLESELFREGISTER = 1
+ 
+@@ -24,8 +24,10 @@ SOURCES = \
+ 	ebrowser.c \
+ 	enumidlist.c \
+ 	enumobjects.c \
++	fileoperation.c \
+ 	folders.c \
+ 	iconcache.c \
++	itemprops.c \
+ 	new_menu.c \
+ 	pidl.c \
+ 	recyclebin.c \
+--- a/dlls/shell32/clipboard.c
++++ b/dlls/shell32/clipboard.c
+@@ -55,10 +55,29 @@ WINE_DEFAULT_DEBUG_CHANNEL(shell);
+  *
+  * creates a CF_HDROP structure
+  */
++/* The path of an item; children may be several levels deep. */
++static void get_child_path(const ITEMIDLIST *root, const WCHAR *root_path, const ITEMIDLIST *child, WCHAR *path)
++{
++	ITEMIDLIST *full;
++
++	path[0] = 0;
++	if (child->mkid.cb && ((const ITEMIDLIST *)((const BYTE *)child + child->mkid.cb))->mkid.cb)
++	{
++	  if ((full = ILCombine(root, child)))
++	  {
++	    SHGetPathFromIDListW(full, path);
++	    ILFree(full);
++	  }
++	  return;
++	}
++	lstrcpyW(path, root_path);
++	_ILSimpleGetTextW(child, path + lstrlenW(path), MAX_PATH - lstrlenW(path));
++}
++
+ HGLOBAL RenderHDROP(const ITEMIDLIST *pidlRoot, const ITEMIDLIST **apidl, unsigned int cidl)
+ {
+ 	UINT i;
+-	int rootlen = 0,size = 0;
++	int size = 0;
+ 	WCHAR wszRootPath[MAX_PATH];
+ 	WCHAR wszFileName[MAX_PATH];
+ 	HGLOBAL hGlobal;
+@@ -72,12 +91,11 @@ HGLOBAL RenderHDROP(const ITEMIDLIST *pidlRoot, const ITEMIDLIST **apidl, unsign
+ 
+ 	SHGetPathFromIDListW(pidlRoot, wszRootPath);
+ 	PathAddBackslashW(wszRootPath);
+-	rootlen = lstrlenW(wszRootPath);
+ 
+ 	for (i=0; i<cidl;i++)
+ 	{
+-	  _ILSimpleGetTextW(apidl[i], wszFileName, MAX_PATH);
+-	  size += (rootlen + lstrlenW(wszFileName) + 1) * sizeof(WCHAR);
++	  get_child_path(pidlRoot, wszRootPath, apidl[i], wszFileName);
++	  size += (lstrlenW(wszFileName) + 1) * sizeof(WCHAR);
+ 	}
+ 
+ 	size += sizeof(WCHAR);
+@@ -91,12 +109,10 @@ HGLOBAL RenderHDROP(const ITEMIDLIST *pidlRoot, const ITEMIDLIST **apidl, unsign
+         pDropFiles->pFiles = offset * sizeof(WCHAR);
+         pDropFiles->fWide = TRUE;
+ 
+-	lstrcpyW(wszFileName, wszRootPath);
+-
+ 	for (i=0; i<cidl;i++)
+ 	{
+ 
+-	  _ILSimpleGetTextW(apidl[i], wszFileName + rootlen, MAX_PATH - rootlen);
++	  get_child_path(pidlRoot, wszRootPath, apidl[i], wszFileName);
+ 	  lstrcpyW(((WCHAR*)pDropFiles)+offset, wszFileName);
+ 	  offset += lstrlenW(wszFileName) + 1;
+ 	}
+--- /dev/null
++++ b/dlls/shell32/fileoperation.c
+@@ -0,0 +1,1675 @@
++/*
++ * IFileOperation
++ *
++ * Copyright 2026 FavorOS contributors
++ *
++ * The queue, the notifications and the interface are from shlfileop.c of Wine.
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#define COBJMACROS
++
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++
++#include "windef.h"
++#include "winbase.h"
++#include "wingdi.h"
++#include "winuser.h"
++#include "shlobj.h"
++#include "shlwapi.h"
++#include "sherrors.h"
++
++#include "shell32_main.h"
++#include "shfldr.h"
++
++#include "wine/debug.h"
++#include "wine/list.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(shell);
++
++/* Work that takes less shows no window. */
++#define PROGRESS_DELAY 700
++
++enum copy_engine_opcode
++{
++    COPY_ENGINE_MOVE,
++    COPY_ENGINE_COPY,
++    COPY_ENGINE_DELETE,
++    COPY_ENGINE_RENAME,
++    COPY_ENGINE_NEW,
++    COPY_ENGINE_REMOVE_DIRECTORY_SILENT,
++};
++
++#define TSF_UNKNOWN_MEGRE_FLAG 0x1000
++#define TSF_DEFAULT (TSF_COPY_LOCALIZED_NAME | TSF_COPY_WRITE_TIME | TSF_COPY_CREATION_TIME | TSF_OVERWRITE_EXIST)
++
++struct copy_engine_operation
++{
++    struct list entry;
++    IFileOperationProgressSink *sink;
++    enum copy_engine_opcode opcode;
++    IShellItem *folder;
++    PIDLIST_ABSOLUTE item_pidl;
++    WCHAR *path;         /* the item, when it is not from the caller */
++    WCHAR *folder_path;  /* the same for the folder */
++    WCHAR *name;
++    WCHAR *template;
++    DWORD attributes;
++    DWORD tsf;
++};
++
++struct file_operation_sink
++{
++    struct list entry;
++    IFileOperationProgressSink *sink;
++    DWORD cookie;
++};
++
++struct file_operation
++{
++    IFileOperation IFileOperation_iface;
++    LONG ref;
++    struct list sinks;
++    DWORD next_cookie;
++    struct list ops;
++    DWORD flags;
++    HWND owner;
++    BOOL aborted;
++    unsigned int progress_total, progress_sofar;
++
++    /* the state of PerformOperations */
++    BOOL performing, cancelled, delete_confirmed;
++    DWORD yes_to_all;
++    IOperationsProgressDialog *client_dialog;
++    IProgressDialog *dialog;
++    struct copy_engine_operation *current;
++    ULONGLONG start_time, bytes_done, bytes_total, file_done;
++};
++
++static void free_operation(struct copy_engine_operation *op)
++{
++    if (op->sink)
++        IFileOperationProgressSink_Release(op->sink);
++    ILFree(op->item_pidl);
++    if (op->folder)
++        IShellItem_Release(op->folder);
++    free(op->path);
++    free(op->folder_path);
++    free(op->name);
++    free(op->template);
++    free(op);
++}
++
++static void free_file_operation_ops(struct file_operation *operation)
++{
++    struct copy_engine_operation *op, *next;
++
++    LIST_FOR_EACH_ENTRY_SAFE(op, next, &operation->ops, struct copy_engine_operation, entry)
++    {
++        list_remove(&op->entry);
++        free_operation(op);
++    }
++}
++
++static BOOL valid_name(const WCHAR *name)
++{
++    return !wcspbrk(name, L"\\/:*?\"<>|") && wcscmp(name, L".") && wcscmp(name, L"..");
++}
++
++static HRESULT add_operation(struct file_operation *operation, enum copy_engine_opcode opcode, IShellItem *item,
++        IShellItem *folder, const WCHAR *name, IFileOperationProgressSink *sink, DWORD tsf,
++        struct copy_engine_operation **ret)
++{
++    struct copy_engine_operation *op;
++    PIDLIST_ABSOLUTE pidl;
++    HRESULT hr;
++
++    if (operation->performing)
++        return E_UNEXPECTED;
++    if (!name)
++        name = L"";
++    if (!valid_name(name))
++        return E_INVALIDARG;
++    if (folder)
++    {
++        if (FAILED(SHGetIDListFromObject((IUnknown *)folder, &pidl)))
++            return E_INVALIDARG;
++        ILFree(pidl);
++    }
++
++    if (!(op = calloc(1, sizeof(*op))))
++        return E_OUTOFMEMORY;
++
++    op->opcode = opcode;
++    if (item && FAILED((hr = SHGetIDListFromObject((IUnknown *)item, &op->item_pidl))))
++    {
++        hr = E_INVALIDARG;
++        goto error;
++    }
++
++    op->tsf = tsf;
++    if (folder)
++    {
++        IShellItem_AddRef(folder);
++        op->folder = folder;
++    }
++    if (!(op->name = wcsdup(name)))
++    {
++        hr = E_OUTOFMEMORY;
++        goto error;
++    }
++    if (sink)
++    {
++        IFileOperationProgressSink_AddRef(sink);
++        op->sink = sink;
++    }
++    list_add_tail(&operation->ops, &op->entry);
++    if (ret)
++        *ret = op;
++    return S_OK;
++
++error:
++    free_operation(op);
++    return hr;
++}
++
++/* Queues work on an entry of a folder. Takes "path". */
++static struct copy_engine_operation *add_child_operation(struct copy_engine_operation *parent,
++        enum copy_engine_opcode opcode, WCHAR *path, const WCHAR *folder_path, IShellItem *folder, struct list *add_after)
++{
++    struct copy_engine_operation *op;
++
++    if (!path || !(op = calloc(1, sizeof(*op))))
++    {
++        free(path);
++        return NULL;
++    }
++    op->opcode = opcode;
++    op->path = path;
++    op->name = wcsdup(L"");
++    op->tsf = (parent->tsf & ~TSF_COPY_LOCALIZED_NAME) | TSF_UNKNOWN_MEGRE_FLAG;
++    if (folder_path)
++        op->folder_path = wcsdup(folder_path);
++    if (folder)
++    {
++        IShellItem_AddRef(folder);
++        op->folder = folder;
++    }
++    if (parent->sink && opcode != COPY_ENGINE_REMOVE_DIRECTORY_SILENT)
++    {
++        IFileOperationProgressSink_AddRef(parent->sink);
++        op->sink = parent->sink;
++    }
++    if (!op->name || (folder_path && !op->folder_path))
++    {
++        free_operation(op);
++        return NULL;
++    }
++    list_add_after(add_after, &op->entry);
++    return op;
++}
++
++static HRESULT file_operation_notify(struct file_operation *operation, struct copy_engine_operation *op, BOOL post_notif,
++        void *context,
++        HRESULT (*callback)(IFileOperationProgressSink *, struct file_operation *, struct copy_engine_operation *op, void *))
++{
++    struct file_operation_sink *op_sink;
++    HRESULT hr = S_OK;
++
++    if (op && op->sink && post_notif)
++    {
++        if (FAILED(hr = callback(op->sink, operation, op, context)))
++            goto done;
++    }
++    LIST_FOR_EACH_ENTRY(op_sink, &operation->sinks, struct file_operation_sink, entry)
++    {
++        if (FAILED(hr = callback(op_sink->sink, operation, op, context)))
++            goto done;
++    }
++    if (op && op->sink && !post_notif)
++        hr = callback(op->sink, operation, op, context);
++
++done:
++    if (FAILED(hr))
++        WARN("sink returned %#lx.\n", hr);
++    return hr;
++}
++
++static HRESULT notify_start_operations(IFileOperationProgressSink *sink, struct file_operation *operations,
++        struct copy_engine_operation *op, void *context)
++{
++    return IFileOperationProgressSink_StartOperations(sink);
++}
++
++static HRESULT notify_reset_timer(IFileOperationProgressSink *sink, struct file_operation *operations,
++        struct copy_engine_operation *op, void *context)
++{
++    return IFileOperationProgressSink_ResetTimer(sink);
++}
++
++static HRESULT notify_finish_operations(IFileOperationProgressSink *sink, struct file_operation *operations,
++        struct copy_engine_operation *op, void *context)
++{
++    IFileOperationProgressSink_FinishOperations(sink, *(HRESULT *)context);
++    return S_OK;
++}
++
++static HRESULT notify_update_progress(IFileOperationProgressSink *sink, struct file_operation *operations,
++        struct copy_engine_operation *op, void *context)
++{
++    return IFileOperationProgressSink_UpdateProgress(sink, operations->progress_total, operations->progress_sofar);
++}
++
++struct notify_param
++{
++    IShellItem *item;
++    IShellItem *folder;
++    IShellItem *new_item;
++    HRESULT result;
++};
++
++static HRESULT notify_pre_item(IFileOperationProgressSink *sink, struct file_operation *operations,
++        struct copy_engine_operation *op, void *context)
++{
++    DWORD tsf = op->tsf & ~TSF_UNKNOWN_MEGRE_FLAG;
++    struct notify_param *p = context;
++
++    switch (op->opcode)
++    {
++    case COPY_ENGINE_MOVE:
++        return IFileOperationProgressSink_PreMoveItem(sink, tsf, p->item, p->folder, op->name);
++    case COPY_ENGINE_COPY:
++        return IFileOperationProgressSink_PreCopyItem(sink, tsf, p->item, p->folder, op->name);
++    case COPY_ENGINE_DELETE:
++        return IFileOperationProgressSink_PreDeleteItem(sink, tsf, p->item);
++    case COPY_ENGINE_RENAME:
++        return IFileOperationProgressSink_PreRenameItem(sink, tsf, p->item, op->name);
++    case COPY_ENGINE_NEW:
++        return IFileOperationProgressSink_PreNewItem(sink, tsf, p->folder, op->name);
++    default:
++        return S_OK;
++    }
++}
++
++static HRESULT notify_post_item(IFileOperationProgressSink *sink, struct file_operation *operations,
++        struct copy_engine_operation *op, void *context)
++{
++    struct notify_param *p = context;
++
++    switch (op->opcode)
++    {
++    case COPY_ENGINE_MOVE:
++        return IFileOperationProgressSink_PostMoveItem(sink, op->tsf, p->item, p->folder, op->name, p->result, p->new_item);
++    case COPY_ENGINE_COPY:
++        return IFileOperationProgressSink_PostCopyItem(sink, op->tsf, p->item, p->folder, op->name, p->result, p->new_item);
++    case COPY_ENGINE_DELETE:
++        return IFileOperationProgressSink_PostDeleteItem(sink, op->tsf, p->item, p->result, p->new_item);
++    case COPY_ENGINE_RENAME:
++        return IFileOperationProgressSink_PostRenameItem(sink, op->tsf, p->item, op->name, p->result, p->new_item);
++    case COPY_ENGINE_NEW:
++        return IFileOperationProgressSink_PostNewItem(sink, op->tsf, p->folder, op->name, op->template, op->attributes,
++                p->result, p->new_item);
++    default:
++        return S_OK;
++    }
++}
++
++static void set_file_operation_progress(struct file_operation *operation, unsigned int total, unsigned int sofar)
++{
++    operation->progress_total = total;
++    operation->progress_sofar = sofar;
++    file_operation_notify(operation, NULL, FALSE, NULL, notify_update_progress);
++}
++
++/***********************************************************************
++ *          paths and trees
++ */
++static WCHAR *join_path(const WCHAR *folder, const WCHAR *name)
++{
++    size_t len = wcslen(folder), size = len + wcslen(name) + 2;
++    WCHAR *path;
++
++    if (!(path = malloc(size * sizeof(WCHAR))))
++        return NULL;
++    swprintf(path, size, len && folder[len - 1] == '\\' ? L"%s%s" : L"%s\\%s", folder, name);
++    return path;
++}
++
++static BOOL is_real_dir(DWORD attributes)
++{
++    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
++}
++
++static BOOL is_dot_dir(const WCHAR *name)
++{
++    return !wcscmp(name, L".") || !wcscmp(name, L"..");
++}
++
++static ULONGLONG tree_size(const WCHAR *path)
++{
++    WIN32_FIND_DATAW data;
++    ULONGLONG size = 0;
++    WCHAR *pattern, *child;
++    HANDLE find;
++
++    if ((find = FindFirstFileW(path, &data)) == INVALID_HANDLE_VALUE)
++        return 0;
++    FindClose(find);
++    if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
++        return ((ULONGLONG)data.nFileSizeHigh << 32) | data.nFileSizeLow;
++    if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
++        return 0;
++    if (!(pattern = join_path(path, L"*")))
++        return 0;
++    find = FindFirstFileW(pattern, &data);
++    free(pattern);
++    if (find == INVALID_HANDLE_VALUE)
++        return 0;
++    do
++    {
++        if (is_dot_dir(data.cFileName))
++            continue;
++        if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
++            size += ((ULONGLONG)data.nFileSizeHigh << 32) | data.nFileSizeLow;
++        else if ((child = join_path(path, data.cFileName)))
++        {
++            size += tree_size(child);
++            free(child);
++        }
++    } while (FindNextFileW(find, &data));
++    FindClose(find);
++    return size;
++}
++
++/* A link to a folder is removed, not what it leads to. */
++static DWORD delete_tree(const WCHAR *path, DWORD attributes, BOOL (*cancelled)(void *), void *context)
++{
++    WIN32_FIND_DATAW data;
++    WCHAR *pattern, *child;
++    DWORD error = ERROR_SUCCESS;
++    HANDLE find;
++
++    if (cancelled && cancelled(context))
++        return ERROR_CANCELLED;
++    if (attributes & FILE_ATTRIBUTE_READONLY)
++        SetFileAttributesW(path, attributes & ~FILE_ATTRIBUTE_READONLY);
++    if (!(attributes & FILE_ATTRIBUTE_DIRECTORY))
++        return DeleteFileW(path) ? ERROR_SUCCESS : GetLastError();
++
++    if (!(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
++    {
++        if (!(pattern = join_path(path, L"*")))
++            return ERROR_OUTOFMEMORY;
++        find = FindFirstFileW(pattern, &data);
++        free(pattern);
++        if (find != INVALID_HANDLE_VALUE)
++        {
++            do
++            {
++                if (is_dot_dir(data.cFileName))
++                    continue;
++                if (!(child = join_path(path, data.cFileName)))
++                    error = ERROR_OUTOFMEMORY;
++                else
++                    error = delete_tree(child, data.dwFileAttributes, cancelled, context);
++                free(child);
++            } while (!error && FindNextFileW(find, &data));
++            FindClose(find);
++        }
++        if (error)
++            return error;
++    }
++    return RemoveDirectoryW(path) ? ERROR_SUCCESS : GetLastError();
++}
++
++static BOOL copy_tree(const WCHAR *src, const WCHAR *dst)
++{
++    DWORD attributes = GetFileAttributesW(src);
++    WCHAR *pattern, *child_src, *child_dst;
++    WIN32_FIND_DATAW data;
++    BOOL ret = TRUE;
++    HANDLE find;
++
++    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
++        return FALSE;
++    if (!(attributes & FILE_ATTRIBUTE_DIRECTORY))
++        return CopyFileW(src, dst, TRUE);
++    if (!CreateDirectoryExW(src, dst, NULL) || !(pattern = join_path(src, L"*")))
++        return FALSE;
++    find = FindFirstFileW(pattern, &data);
++    free(pattern);
++    if (find == INVALID_HANDLE_VALUE)
++        return GetLastError() == ERROR_FILE_NOT_FOUND;
++    do
++    {
++        if (is_dot_dir(data.cFileName))
++            continue;
++        child_src = join_path(src, data.cFileName);
++        child_dst = join_path(dst, data.cFileName);
++        ret = child_src && child_dst && copy_tree(child_src, child_dst);
++        free(child_src);
++        free(child_dst);
++    } while (ret && FindNextFileW(find, &data));
++    FindClose(find);
++    return ret;
++}
++
++/* Moves a file or a folder, to another volume too. Nothing is lost when it fails. */
++BOOL move_file_tree(const WCHAR *src, const WCHAR *dst)
++{
++    DWORD attributes, error;
++
++    if (MoveFileW(src, dst))
++        return TRUE;
++    error = GetLastError();
++    attributes = GetFileAttributesW(src);
++    if (is_real_dir(attributes) && GetFileAttributesW(dst) == INVALID_FILE_ATTRIBUTES &&
++        (error == ERROR_NOT_SAME_DEVICE || error == ERROR_ACCESS_DENIED))
++    {
++        if (copy_tree(src, dst))
++        {
++            delete_tree(src, attributes, NULL, NULL);
++            if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES)
++                return TRUE;
++            /* What is left in the old place stays there. */
++            WARN("%s was not removed completely.\n", debugstr_w(src));
++            return TRUE;
++        }
++        if ((attributes = GetFileAttributesW(dst)) != INVALID_FILE_ATTRIBUTES)
++            delete_tree(dst, attributes, NULL, NULL);
++    }
++    SetLastError(error);
++    return FALSE;
++}
++
++/* "name (2).ext" */
++WCHAR *unique_path(const WCHAR *path)
++{
++    const WCHAR *ext = PathFindExtensionW(path);
++    size_t size = wcslen(path) + 14;
++    unsigned int i;
++    WCHAR *ret;
++
++    if (is_real_dir(GetFileAttributesW(path)))
++        ext = path + wcslen(path);
++    if (!(ret = malloc(size * sizeof(WCHAR))))
++        return NULL;
++    for (i = 2; i < 100000; i++)
++    {
++        swprintf(ret, size, L"%.*s (%u)%s", (int)(ext - path), path, i, ext);
++        if (GetFileAttributesW(ret) == INVALID_FILE_ATTRIBUTES)
++            return ret;
++    }
++    free(ret);
++    return NULL;
++}
++
++/***********************************************************************
++ *          progress and questions
++ */
++static BOOL operation_cancelled(void *context)
++{
++    struct file_operation *operation = context;
++    PDOPSTATUS status;
++
++    if (operation->client_dialog)
++    {
++        while (SUCCEEDED(IOperationsProgressDialog_GetOperationStatus(operation->client_dialog, &status)))
++        {
++            if (status == PDOPS_CANCELLED || status == PDOPS_STOPPED)
++                operation->cancelled = TRUE;
++            if (status != PDOPS_PAUSED || operation->cancelled)
++                break;
++            Sleep(50);
++        }
++    }
++    else if (operation->dialog && IProgressDialog_HasUserCancelled(operation->dialog))
++        operation->cancelled = TRUE;
++    return operation->cancelled;
++}
++
++static WCHAR *get_operation_path(struct copy_engine_operation *op)
++{
++    WCHAR *str, *ret;
++
++    if (op->path)
++        return wcsdup(op->path);
++    if (!op->item_pidl || FAILED(SHGetNameFromIDList(op->item_pidl, SIGDN_FILESYSPATH, &str)))
++        return NULL;
++    ret = wcsdup(str);
++    CoTaskMemFree(str);
++    return ret;
++}
++
++static ULONGLONG remaining_size(struct file_operation *operation)
++{
++    struct copy_engine_operation *op = operation->current;
++    ULONGLONG size = 0;
++    struct list *entry;
++    WCHAR *path;
++
++    for (entry = &op->entry; entry; entry = list_next(&operation->ops, entry))
++    {
++        op = LIST_ENTRY(entry, struct copy_engine_operation, entry);
++        if (op->opcode != COPY_ENGINE_COPY && op->opcode != COPY_ENGINE_MOVE)
++            continue;
++        if (!(path = get_operation_path(op)))
++            continue;
++        /* The entries of a folder that is being copied are in the queue already. */
++        if (op != operation->current || !is_real_dir(GetFileAttributesW(path)))
++            size += tree_size(path);
++        free(path);
++    }
++    return size;
++}
++
++static void update_dialog(struct file_operation *operation, const WCHAR *src, const WCHAR *dst)
++{
++    ULONGLONG done;
++
++    if (!operation->client_dialog && !operation->dialog)
++    {
++        DWORD flags = PROGDLG_NORMAL | PROGDLG_AUTOTIME;
++
++        if ((operation->flags & FOF_SILENT) || GetTickCount64() - operation->start_time < PROGRESS_DELAY)
++            return;
++        if (FAILED(CoCreateInstance(&CLSID_ProgressDialog, NULL, CLSCTX_INPROC_SERVER, &IID_IProgressDialog,
++                                    (void **)&operation->dialog)))
++        {
++            operation->start_time = ~(ULONGLONG)0 / 2;
++            return;
++        }
++        if (operation->flags & FOFX_NOMINIMIZEBOX)
++            flags |= PROGDLG_NOMINIMIZE;
++        operation->bytes_total = operation->bytes_done + remaining_size(operation);
++        IProgressDialog_SetTitle(operation->dialog, dst ? dst : src);
++        IProgressDialog_StartProgressDialog(operation->dialog, operation->owner, NULL, flags, NULL);
++    }
++
++    done = operation->bytes_done + operation->file_done;
++    if (operation->client_dialog)
++    {
++        IOperationsProgressDialog_UpdateProgress(operation->client_dialog, operation->progress_sofar,
++                operation->progress_total, done, max(done, operation->bytes_total), operation->progress_sofar,
++                operation->progress_total);
++        return;
++    }
++    if (src && !(operation->flags & FOFX_DONTDISPLAYSOURCEPATH))
++        IProgressDialog_SetLine(operation->dialog, 1, src, TRUE, NULL);
++    if (dst && !(operation->flags & FOFX_DONTDISPLAYDESTPATH))
++        IProgressDialog_SetLine(operation->dialog, 2, dst, TRUE, NULL);
++    if (operation->bytes_total)
++        IProgressDialog_SetProgress64(operation->dialog, done, max(done, operation->bytes_total));
++    else
++        IProgressDialog_SetProgress64(operation->dialog, operation->progress_sofar, operation->progress_total);
++}
++
++struct copy_context
++{
++    struct file_operation *operation;
++    const WCHAR *src, *dst;
++    ULONGLONG last;
++};
++
++static DWORD CALLBACK copy_progress(LARGE_INTEGER total, LARGE_INTEGER done, LARGE_INTEGER stream_total,
++        LARGE_INTEGER stream_done, DWORD stream, DWORD reason, HANDLE src, HANDLE dst, void *context)
++{
++    struct copy_context *copy = context;
++    ULONGLONG now = GetTickCount64();
++
++    copy->operation->file_done = done.QuadPart;
++    if (now - copy->last >= 50)
++    {
++        copy->last = now;
++        update_dialog(copy->operation, copy->src, copy->dst);
++    }
++    return operation_cancelled(copy->operation) ? PROGRESS_CANCEL : PROGRESS_CONTINUE;
++}
++
++static BOOL is_quiet(struct file_operation *operation)
++{
++    return !!(operation->flags & FOF_NOERRORUI);
++}
++
++/* Shows an error. TRUE is one more attempt. */
++static BOOL retry_after_error(struct file_operation *operation, const WCHAR *path, HRESULT hr)
++{
++    WCHAR *message = NULL, *text;
++    DWORD error;
++    size_t size;
++    int ret;
++
++    if (is_quiet(operation) || operation->cancelled)
++        return FALSE;
++    switch (hr)
++    {
++    case COPYENGINE_E_SAME_FILE:
++    case COPYENGINE_E_FLD_IS_FILE_DEST:
++    case COPYENGINE_E_FILE_IS_FLD_DEST:
++    case COPYENGINE_E_ALREADY_EXISTS_NORMAL:
++    case COPYENGINE_E_ALREADY_EXISTS_FOLDER:
++        error = ERROR_ALREADY_EXISTS;
++        break;
++    case COPYENGINE_E_DEST_SUBTREE:
++        error = ERROR_BAD_PATHNAME;
++        break;
++    default:
++        error = hr;
++        break;
++    }
++    FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
++                   NULL, error, 0, (WCHAR *)&message, 0, NULL);
++    size = wcslen(path) + (message ? wcslen(message) : 0) + 16;
++    if (!(text = malloc(size * sizeof(WCHAR))))
++    {
++        LocalFree(message);
++        return FALSE;
++    }
++    if (message)
++        swprintf(text, size, L"%s\n\n%s", path, message);
++    else
++        swprintf(text, size, L"%s\n\n0x%08x", path, (unsigned int)hr);
++    ret = MessageBoxW(operation->owner, text, PathFindFileNameW(path), MB_CANCELTRYCONTINUE | MB_ICONWARNING);
++    free(text);
++    LocalFree(message);
++    if (ret == IDCANCEL)
++        operation->cancelled = TRUE;
++    return ret == IDTRYAGAIN;
++}
++
++/* Decides what happens to an existing item in the place of the new one. S_OK is to go on, "target" may have changed. */
++static HRESULT resolve_conflict(struct file_operation *operation, const WCHAR *src, DWORD src_attrs, WCHAR **target)
++{
++    DWORD dst_attrs = GetFileAttributesW(*target);
++    WIN32_FILE_ATTRIBUTE_DATA src_data, dst_data;
++    WCHAR *unique;
++    int answer;
++
++    if (dst_attrs == INVALID_FILE_ATTRIBUTES)
++        return S_OK;
++    if (operation->flags & FOF_RENAMEONCOLLISION)
++    {
++        if (!(unique = unique_path(*target)))
++            return E_OUTOFMEMORY;
++        free(*target);
++        *target = unique;
++        return S_OK;
++    }
++    if (is_real_dir(src_attrs) != is_real_dir(dst_attrs))
++        return is_real_dir(src_attrs) ? COPYENGINE_E_FLD_IS_FILE_DEST : COPYENGINE_E_FILE_IS_FLD_DEST;
++    if (!wcsicmp(src, *target))
++        return is_real_dir(src_attrs) ? COPYENGINE_E_DEST_SAME_TREE : COPYENGINE_E_SAME_FILE;
++    if ((operation->flags & FOFX_KEEPNEWERFILE) && !is_real_dir(src_attrs) &&
++        GetFileAttributesExW(src, GetFileExInfoStandard, &src_data) &&
++        GetFileAttributesExW(*target, GetFileExInfoStandard, &dst_data) &&
++        CompareFileTime(&dst_data.ftLastWriteTime, &src_data.ftLastWriteTime) >= 0)
++        return COPYENGINE_S_USER_IGNORED;
++    if (!(operation->flags & FOF_NOCONFIRMATION))
++    {
++        answer = SHELL_ConfirmReplace(operation->owner, is_real_dir(dst_attrs), PathFindFileNameW(*target),
++                                      list_count(&operation->ops) > 1, &operation->yes_to_all);
++        if (answer != IDYES)
++        {
++            operation->aborted = TRUE;
++            if (answer != IDCANCEL)
++                return COPYENGINE_S_USER_IGNORED;
++            operation->cancelled = TRUE;
++            return COPYENGINE_E_USER_CANCELLED;
++        }
++    }
++    if (!is_real_dir(dst_attrs) && (dst_attrs & FILE_ATTRIBUTE_READONLY))
++        SetFileAttributesW(*target, dst_attrs & ~FILE_ATTRIBUTE_READONLY);
++    return S_OK;
++}
++
++/***********************************************************************
++ *          the operations
++ */
++static HRESULT last_error(struct file_operation *operation)
++{
++    DWORD error = GetLastError();
++
++    if (error == ERROR_REQUEST_ABORTED || error == ERROR_CANCELLED || operation->cancelled)
++        return COPYENGINE_E_USER_CANCELLED;
++    return error ? HRESULT_FROM_WIN32(error) : E_FAIL;
++}
++
++static BOOL has_sinks(struct file_operation *operation, struct copy_engine_operation *op)
++{
++    return op->sink || !list_empty(&operation->sinks);
++}
++
++static void create_new_item(struct file_operation *operation, struct copy_engine_operation *op, const WCHAR *path,
++        IShellItem **item)
++{
++    if (has_sinks(operation, op) && FAILED(SHCreateItemFromParsingName(path, NULL, &IID_IShellItem, (void **)item)))
++        *item = NULL;
++}
++
++/* Queues the entries of a folder after it, files before folders. */
++static HRESULT queue_children(struct copy_engine_operation *op, const WCHAR *src, const WCHAR *target, IShellItem *folder,
++        struct list **add_after)
++{
++    struct list *add_files_after = *add_after;
++    struct copy_engine_operation *child;
++    WIN32_FIND_DATAW data;
++    WCHAR *pattern;
++    HRESULT hr = S_OK;
++    HANDLE find;
++
++    if (!(pattern = join_path(src, L"*")))
++        return E_OUTOFMEMORY;
++    find = FindFirstFileW(pattern, &data);
++    free(pattern);
++    if (find == INVALID_HANDLE_VALUE)
++        return S_OK;
++    do
++    {
++        BOOL dir = !!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY), last = add_files_after == *add_after;
++
++        if (is_dot_dir(data.cFileName))
++            continue;
++        if (!(child = add_child_operation(op, op->opcode, join_path(src, data.cFileName), target, folder,
++                                          dir ? *add_after : add_files_after)))
++        {
++            hr = E_OUTOFMEMORY;
++            break;
++        }
++        if (dir || last)
++            *add_after = &child->entry;
++        if (!dir)
++            add_files_after = &child->entry;
++    } while (FindNextFileW(find, &data));
++    FindClose(find);
++    return hr;
++}
++
++static HRESULT set_operation_name(struct copy_engine_operation *op, const WCHAR *path)
++{
++    WCHAR *name = wcsdup(PathFindFileNameW(path));
++
++    if (!name)
++        return E_OUTOFMEMORY;
++    free(op->name);
++    op->name = name;
++    return S_OK;
++}
++
++/* The name for a copy of "src"; an extension is kept when the flags say so. */
++static WCHAR *target_path(struct file_operation *operation, struct copy_engine_operation *op, const WCHAR *src,
++        const WCHAR *folder)
++{
++    const WCHAR *name = *op->name ? op->name : PathFindFileNameW(src), *ext = PathFindExtensionW(src);
++    WCHAR *path, *ret;
++    size_t size;
++
++    if (!(path = join_path(folder, name)))
++        return NULL;
++    if (!(operation->flags & FOFX_PRESERVEFILEEXTENSIONS) || !*op->name || !*ext ||
++        !wcsicmp(PathFindExtensionW(name), ext) || is_real_dir(GetFileAttributesW(src)))
++        return path;
++    size = wcslen(path) + wcslen(ext) + 1;
++    if ((ret = malloc(size * sizeof(WCHAR))))
++        swprintf(ret, size, L"%s%s", path, ext);
++    free(path);
++    return ret;
++}
++
++static HRESULT copy_engine_copy_move(struct file_operation *operation, struct copy_engine_operation *op, const WCHAR *src,
++        const WCHAR *folder, IShellItem **new_item)
++{
++    struct copy_context context = { operation, src, folder };
++    BOOL move = op->opcode == COPY_ENGINE_MOVE, ret, created = FALSE;
++    struct list *add_after = &op->entry;
++    DWORD src_attrs, dst_attrs;
++    WCHAR *target;
++    size_t len;
++    HRESULT hr;
++
++    if ((src_attrs = GetFileAttributesW(src)) == INVALID_FILE_ATTRIBUTES)
++        return HRESULT_FROM_WIN32(GetLastError());
++    if (!(target = target_path(operation, op, src, folder)))
++        return E_OUTOFMEMORY;
++    if (move && !wcsicmp(src, target))
++    {
++        /* already there */
++        create_new_item(operation, op, target, new_item);
++        hr = COPYENGINE_S_DONT_PROCESS_CHILDREN;
++        goto done;
++    }
++    if ((hr = resolve_conflict(operation, src, src_attrs, &target)) != S_OK)
++        goto done;
++    if (FAILED(hr = set_operation_name(op, target)))
++        goto done;
++    len = wcslen(src);
++    if (is_real_dir(src_attrs) && !wcsnicmp(src, target, len) && target[len] == '\\')
++    {
++        hr = COPYENGINE_E_DEST_SUBTREE;
++        goto done;
++    }
++    /* The folder may be new too. */
++    if (!is_real_dir(GetFileAttributesW(folder)))
++        SHCreateDirectoryExW(NULL, folder, NULL);
++    dst_attrs = GetFileAttributesW(target);
++
++    if (!is_real_dir(src_attrs))
++    {
++        context.last = GetTickCount64();
++        operation->file_done = 0;
++        update_dialog(operation, src, folder);
++        if (move)
++            ret = MoveFileWithProgressW(src, target, copy_progress, &context,
++                                        MOVEFILE_COPY_ALLOWED | MOVEFILE_REPLACE_EXISTING);
++        else
++            ret = CopyFileExW(src, target, copy_progress, &context, NULL, 0);
++        if (!ret)
++        {
++            hr = last_error(operation);
++            goto done;
++        }
++        operation->bytes_done += operation->file_done;
++        operation->file_done = 0;
++        create_new_item(operation, op, target, new_item);
++        if (move)
++            SHChangeNotify(SHCNE_RENAMEITEM, SHCNF_PATHW, src, target);
++        else
++            SHChangeNotify(dst_attrs == INVALID_FILE_ATTRIBUTES ? SHCNE_CREATE : SHCNE_UPDATEITEM, SHCNF_PATHW, target, NULL);
++        hr = COPYENGINE_S_DONT_PROCESS_CHILDREN;
++        goto done;
++    }
++
++    if (dst_attrs == INVALID_FILE_ATTRIBUTES)
++    {
++        if (move)
++        {
++            if (MoveFileExW(src, target, 0))
++            {
++                create_new_item(operation, op, target, new_item);
++                SHChangeNotify(SHCNE_RENAMEFOLDER, SHCNF_PATHW, src, target);
++                hr = COPYENGINE_S_DONT_PROCESS_CHILDREN;
++                goto done;
++            }
++            if (GetLastError() != ERROR_NOT_SAME_DEVICE)
++            {
++                hr = last_error(operation);
++                goto done;
++            }
++        }
++        if (!CreateDirectoryExW(src, target, NULL) && !CreateDirectoryW(target, NULL))
++        {
++            hr = last_error(operation);
++            goto done;
++        }
++        SHChangeNotify(SHCNE_MKDIR, SHCNF_PATHW, target, NULL);
++        created = TRUE;
++    }
++    create_new_item(operation, op, target, new_item);
++    if ((src_attrs & FILE_ATTRIBUTE_REPARSE_POINT) && !(operation->flags & FOFX_NOSKIPJUNCTIONS))
++    {
++        /* What a link leads to is not copied. */
++        hr = COPYENGINE_S_DONT_PROCESS_CHILDREN;
++        goto done;
++    }
++    if (FAILED(hr = queue_children(op, src, target, *new_item, &add_after)))
++        goto done;
++    if (move)
++        add_child_operation(op, COPY_ENGINE_REMOVE_DIRECTORY_SILENT, wcsdup(src), NULL, NULL, add_after);
++    hr = created && !move ? S_OK : COPYENGINE_S_NOT_HANDLED;
++
++done:
++    if (FAILED(hr) && *new_item)
++    {
++        IShellItem_Release(*new_item);
++        *new_item = NULL;
++    }
++    free(target);
++    return hr;
++}
++
++static BOOL uses_trash(struct file_operation *operation)
++{
++    return (operation->flags & (FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE)) && is_trash_available();
++}
++
++/* One question for everything that is deleted. */
++static BOOL confirm_delete(struct file_operation *operation, const WCHAR *path)
++{
++    BOOL trash = uses_trash(operation), dir = is_real_dir(GetFileAttributesW(path));
++    struct copy_engine_operation *op;
++    unsigned int count = 0;
++    WCHAR number[12];
++
++    if (operation->delete_confirmed)
++        return TRUE;
++    operation->delete_confirmed = TRUE;
++    if ((operation->flags & FOF_NOCONFIRMATION) && (trash || !(operation->flags & FOF_WANTNUKEWARNING)))
++        return TRUE;
++    LIST_FOR_EACH_ENTRY(op, &operation->ops, struct copy_engine_operation, entry)
++        if (op->opcode == COPY_ENGINE_DELETE) count++;
++    if (count > 1)
++    {
++        swprintf(number, ARRAY_SIZE(number), L"%u", count);
++        return SHELL_ConfirmYesNoW(operation->owner, trash ? ASK_TRASH_MULTIPLE_ITEM : ASK_DELETE_MULTIPLE_ITEM, number);
++    }
++    if (dir)
++        return SHELL_ConfirmYesNoW(operation->owner, trash ? ASK_TRASH_FOLDER : ASK_DELETE_FOLDER, path);
++    return SHELL_ConfirmYesNoW(operation->owner, trash ? ASK_TRASH_FILE : ASK_DELETE_FILE, path);
++}
++
++static HRESULT copy_engine_delete(struct file_operation *operation, struct copy_engine_operation *op, const WCHAR *path,
++        IShellItem **new_item)
++{
++    DWORD attributes, error;
++    WCHAR *trashed;
++
++    if ((attributes = GetFileAttributesW(path)) == INVALID_FILE_ATTRIBUTES)
++        return HRESULT_FROM_WIN32(GetLastError());
++    if (!confirm_delete(operation, path))
++    {
++        operation->cancelled = TRUE;
++        return COPYENGINE_E_USER_CANCELLED;
++    }
++    update_dialog(operation, path, NULL);
++    if (uses_trash(operation))
++    {
++        if (trash_file(path, &trashed))
++        {
++            create_new_item(operation, op, trashed, new_item);
++            free(trashed);
++            SHChangeNotify(is_real_dir(attributes) ? SHCNE_RMDIR : SHCNE_DELETE, SHCNF_PATHW, path, NULL);
++            return COPYENGINE_S_DONT_PROCESS_CHILDREN;
++        }
++        if ((!(operation->flags & FOF_NOCONFIRMATION) || (operation->flags & FOF_WANTNUKEWARNING)) &&
++            !SHELL_ConfirmYesNoW(operation->owner, ASK_CANT_TRASH_ITEM, path))
++        {
++            operation->aborted = TRUE;
++            return COPYENGINE_S_USER_IGNORED;
++        }
++    }
++    if ((error = delete_tree(path, attributes, operation_cancelled, operation)))
++    {
++        SetLastError(error);
++        return last_error(operation);
++    }
++    SHChangeNotify(is_real_dir(attributes) ? SHCNE_RMDIR : SHCNE_DELETE, SHCNF_PATHW, path, NULL);
++    return COPYENGINE_S_DONT_PROCESS_CHILDREN;
++}
++
++static HRESULT copy_engine_rename(struct file_operation *operation, struct copy_engine_operation *op, const WCHAR *path,
++        IShellItem **new_item)
++{
++    WCHAR *folder, *target, *unique;
++    DWORD attributes;
++    HRESULT hr;
++
++    if ((attributes = GetFileAttributesW(path)) == INVALID_FILE_ATTRIBUTES)
++        return HRESULT_FROM_WIN32(GetLastError());
++    if (!(folder = wcsdup(path)))
++        return E_OUTOFMEMORY;
++    *PathFindFileNameW(folder) = 0;
++    target = target_path(operation, op, path, folder);
++    free(folder);
++    if (!target)
++        return E_OUTOFMEMORY;
++
++    /* only the case of letters may change */
++    if (wcsicmp(path, target) && GetFileAttributesW(target) != INVALID_FILE_ATTRIBUTES)
++    {
++        if (!(operation->flags & FOF_RENAMEONCOLLISION))
++        {
++            hr = is_real_dir(GetFileAttributesW(target)) ? COPYENGINE_E_ALREADY_EXISTS_FOLDER
++                                                         : COPYENGINE_E_ALREADY_EXISTS_NORMAL;
++            free(target);
++            return hr;
++        }
++        unique = unique_path(target);
++        free(target);
++        if (!(target = unique))
++            return E_OUTOFMEMORY;
++    }
++    if (!MoveFileExW(path, target, 0))
++        hr = last_error(operation);
++    else if (SUCCEEDED(hr = set_operation_name(op, target)))
++    {
++        create_new_item(operation, op, target, new_item);
++        SHChangeNotify(is_real_dir(attributes) ? SHCNE_RENAMEFOLDER : SHCNE_RENAMEITEM, SHCNF_PATHW, path, target);
++        hr = COPYENGINE_S_DONT_PROCESS_CHILDREN;
++    }
++    free(target);
++    return hr;
++}
++
++static BOOL create_from_template(const WCHAR *template, const WCHAR *target)
++{
++    static const int folders[] = { CSIDL_TEMPLATES, CSIDL_COMMON_TEMPLATES };
++    WCHAR folder[MAX_PATH], *path;
++    unsigned int i;
++    BOOL ret;
++
++    if (!PathIsRelativeW(template))
++        return CopyFileW(template, target, TRUE);
++    for (i = 0; i < ARRAY_SIZE(folders); i++)
++    {
++        if (!SHGetSpecialFolderPathW(NULL, folder, folders[i], FALSE) || !(path = join_path(folder, template)))
++            continue;
++        ret = CopyFileW(path, target, TRUE);
++        free(path);
++        if (ret)
++            return TRUE;
++    }
++    return FALSE;
++}
++
++static HRESULT copy_engine_new(struct file_operation *operation, struct copy_engine_operation *op, const WCHAR *folder,
++        IShellItem **new_item)
++{
++    BOOL dir = !!(op->attributes & FILE_ATTRIBUTE_DIRECTORY), ret;
++    WCHAR *target, *unique;
++    HANDLE file;
++    HRESULT hr;
++
++    if (!(target = join_path(folder, op->name)))
++        return E_OUTOFMEMORY;
++    if (GetFileAttributesW(target) != INVALID_FILE_ATTRIBUTES)
++    {
++        if (!(operation->flags & FOF_RENAMEONCOLLISION))
++        {
++            hr = is_real_dir(GetFileAttributesW(target)) ? COPYENGINE_E_ALREADY_EXISTS_FOLDER
++                                                         : COPYENGINE_E_ALREADY_EXISTS_NORMAL;
++            free(target);
++            return hr;
++        }
++        unique = unique_path(target);
++        free(target);
++        if (!(target = unique))
++            return E_OUTOFMEMORY;
++    }
++    if (dir)
++        ret = CreateDirectoryW(target, NULL);
++    else if (op->template)
++        ret = create_from_template(op->template, target);
++    else
++    {
++        file = CreateFileW(target, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
++        if ((ret = file != INVALID_HANDLE_VALUE))
++            CloseHandle(file);
++    }
++    if (!ret)
++        hr = last_error(operation);
++    else if (SUCCEEDED(hr = set_operation_name(op, target)))
++    {
++        if (op->attributes & ~(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_NORMAL))
++            SetFileAttributesW(target, op->attributes & ~FILE_ATTRIBUTE_DIRECTORY);
++        create_new_item(operation, op, target, new_item);
++        SHChangeNotify(dir ? SHCNE_MKDIR : SHCNE_CREATE, SHCNF_PATHW, target, NULL);
++        hr = COPYENGINE_S_DONT_PROCESS_CHILDREN;
++    }
++    free(target);
++    return hr;
++}
++
++/* An error is what a sink returned: it stops everything. The result of the operation is in "result". */
++static HRESULT perform_operation(struct file_operation *operation, struct copy_engine_operation *op, HRESULT *result)
++{
++    WCHAR *path = NULL, *folder = NULL, *str;
++    struct notify_param p = {0};
++    HRESULT hr = S_OK;
++
++    *result = S_OK;
++    if (op->opcode == COPY_ENGINE_DELETE && uses_trash(operation))
++        op->tsf |= TSF_DELETE_RECYCLE_IF_POSSIBLE;
++
++    if (has_sinks(operation, op))
++    {
++        if (op->item_pidl)
++            *result = SHCreateItemFromIDList(op->item_pidl, &IID_IShellItem, (void **)&p.item);
++        else if (op->path)
++            *result = SHCreateItemFromParsingName(op->path, NULL, &IID_IShellItem, (void **)&p.item);
++        if (op->folder)
++        {
++            p.folder = op->folder;
++            IShellItem_AddRef(p.folder);
++        }
++        else if (op->folder_path && SUCCEEDED(*result))
++            *result = SHCreateItemFromParsingName(op->folder_path, NULL, &IID_IShellItem, (void **)&p.folder);
++        if (FAILED(*result))
++            goto done;
++        if (FAILED(hr = file_operation_notify(operation, op, FALSE, &p, notify_pre_item)))
++            goto done;
++    }
++
++    if (op->opcode != COPY_ENGINE_NEW && !(path = get_operation_path(op)))
++        p.result = E_INVALIDARG;
++    else if (op->folder_path)
++        p.result = (folder = wcsdup(op->folder_path)) ? S_OK : E_OUTOFMEMORY;
++    else if (op->folder && SUCCEEDED(p.result = IShellItem_GetDisplayName(op->folder, SIGDN_FILESYSPATH, &str)))
++    {
++        if (!(folder = wcsdup(str)))
++            p.result = E_OUTOFMEMORY;
++        CoTaskMemFree(str);
++    }
++
++    if (SUCCEEDED(p.result))
++    {
++        do
++        {
++            switch (op->opcode)
++            {
++            case COPY_ENGINE_MOVE:
++            case COPY_ENGINE_COPY:
++                p.result = copy_engine_copy_move(operation, op, path, folder, &p.new_item);
++                break;
++            case COPY_ENGINE_DELETE:
++                p.result = copy_engine_delete(operation, op, path, &p.new_item);
++                break;
++            case COPY_ENGINE_RENAME:
++                p.result = copy_engine_rename(operation, op, path, &p.new_item);
++                break;
++            case COPY_ENGINE_NEW:
++                p.result = copy_engine_new(operation, op, folder, &p.new_item);
++                break;
++            default:
++                p.result = E_NOTIMPL;
++                break;
++            }
++        } while (FAILED(p.result) && retry_after_error(operation, path ? path : folder, p.result));
++    }
++    *result = p.result;
++    if (has_sinks(operation, op))
++        hr = file_operation_notify(operation, op, TRUE, &p, notify_post_item);
++
++done:
++    if (p.item)
++        IShellItem_Release(p.item);
++    if (p.folder)
++        IShellItem_Release(p.folder);
++    if (p.new_item)
++        IShellItem_Release(p.new_item);
++    free(path);
++    free(folder);
++    return hr;
++}
++
++static HRESULT perform_file_operations(struct file_operation *operation)
++{
++    struct copy_engine_operation *op;
++    HRESULT hr = S_OK, result;
++
++    operation->cancelled = operation->delete_confirmed = FALSE;
++    operation->yes_to_all = 0;
++    operation->bytes_done = operation->bytes_total = operation->file_done = 0;
++    operation->start_time = GetTickCount64();
++
++    file_operation_notify(operation, NULL, FALSE, NULL, notify_start_operations);
++    set_file_operation_progress(operation, 0, 0);
++    set_file_operation_progress(operation, list_count(&operation->ops), 0);
++    file_operation_notify(operation, NULL, FALSE, NULL, notify_reset_timer);
++    if (operation->client_dialog)
++    {
++        op = LIST_ENTRY(list_head(&operation->ops), struct copy_engine_operation, entry);
++        operation->current = op;
++        IOperationsProgressDialog_StartProgressDialog(operation->client_dialog, operation->owner, OPPROGDLG_DEFAULT);
++        IOperationsProgressDialog_SetOperation(operation->client_dialog, op->opcode == COPY_ENGINE_MOVE ? SPACTION_MOVING :
++                op->opcode == COPY_ENGINE_DELETE ? SPACTION_DELETING : op->opcode == COPY_ENGINE_RENAME ? SPACTION_RENAMING :
++                SPACTION_COPYING);
++        IOperationsProgressDialog_SetMode(operation->client_dialog, PDM_RUN);
++        operation->bytes_total = remaining_size(operation);
++    }
++
++    LIST_FOR_EACH_ENTRY(op, &operation->ops, struct copy_engine_operation, entry)
++    {
++        operation->current = op;
++        if (operation_cancelled(operation))
++        {
++            hr = COPYENGINE_E_USER_CANCELLED;
++            break;
++        }
++        if (op->opcode == COPY_ENGINE_REMOVE_DIRECTORY_SILENT)
++        {
++            result = S_OK;
++            if (RemoveDirectoryW(op->path))
++                SHChangeNotify(SHCNE_RMDIR, SHCNF_PATHW, op->path, NULL);
++            else
++                WARN("Remove directory failed, err %lu.\n", GetLastError());
++        }
++        else if (FAILED(hr = perform_operation(operation, op, &result)))
++            break;
++        set_file_operation_progress(operation, list_count(&operation->ops), operation->progress_sofar + 1);
++        TRACE("op %d, result %#lx.\n", op->opcode, result);
++        operation->aborted = FAILED(result) || operation->aborted;
++        if (operation->cancelled)
++        {
++            hr = COPYENGINE_E_USER_CANCELLED;
++            break;
++        }
++        if (FAILED(result) && (operation->flags & FOFX_EARLYFAILURE) && is_quiet(operation))
++        {
++            hr = result;
++            break;
++        }
++    }
++    if (FAILED(hr))
++        operation->aborted = TRUE;
++    operation->current = NULL;
++    if (operation->client_dialog)
++        IOperationsProgressDialog_StopProgressDialog(operation->client_dialog);
++    if (operation->dialog)
++    {
++        IProgressDialog_StopProgressDialog(operation->dialog);
++        IProgressDialog_Release(operation->dialog);
++        operation->dialog = NULL;
++    }
++    file_operation_notify(operation, NULL, FALSE, &hr, notify_finish_operations);
++    return hr;
++}
++
++/***********************************************************************
++ *          the interface
++ */
++static inline struct file_operation *impl_from_IFileOperation(IFileOperation *iface)
++{
++    return CONTAINING_RECORD(iface, struct file_operation, IFileOperation_iface);
++}
++
++static HRESULT WINAPI file_operation_QueryInterface(IFileOperation *iface, REFIID riid, void **out)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++
++    TRACE("(%p, %s, %p).\n", iface, debugstr_guid(riid), out);
++
++    if (IsEqualIID(&IID_IFileOperation, riid) ||
++        IsEqualIID(&IID_IUnknown, riid))
++        *out = &operation->IFileOperation_iface;
++    else
++    {
++        FIXME("not implemented for %s.\n", debugstr_guid(riid));
++        *out = NULL;
++        return E_NOINTERFACE;
++    }
++
++    IUnknown_AddRef((IUnknown *)*out);
++    return S_OK;
++}
++
++static ULONG WINAPI file_operation_AddRef(IFileOperation *iface)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++    ULONG ref = InterlockedIncrement(&operation->ref);
++
++    TRACE("(%p): ref=%lu.\n", iface, ref);
++
++    return ref;
++}
++
++static ULONG WINAPI file_operation_Release(IFileOperation *iface)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++    ULONG ref = InterlockedDecrement(&operation->ref);
++
++    TRACE("(%p): ref=%lu.\n", iface, ref);
++
++    if (!ref)
++    {
++        struct file_operation_sink *sink, *next_sink;
++
++        LIST_FOR_EACH_ENTRY_SAFE(sink, next_sink, &operation->sinks, struct file_operation_sink, entry)
++        {
++            IFileOperationProgressSink_Release(sink->sink);
++            list_remove(&sink->entry);
++            free(sink);
++        }
++        free_file_operation_ops(operation);
++        if (operation->client_dialog)
++            IOperationsProgressDialog_Release(operation->client_dialog);
++        free(operation);
++    }
++
++    return ref;
++}
++
++static HRESULT WINAPI file_operation_Advise(IFileOperation *iface, IFileOperationProgressSink *sink, DWORD *cookie)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++    struct file_operation_sink *op_sink;
++
++    TRACE("(%p, %p, %p).\n", iface, sink, cookie);
++
++    if (!sink)
++        return E_INVALIDARG;
++    if (!(op_sink = calloc(1, sizeof(*op_sink))))
++        return E_OUTOFMEMORY;
++
++    op_sink->cookie = ++operation->next_cookie;
++    if (cookie)
++        *cookie = op_sink->cookie;
++    IFileOperationProgressSink_AddRef(sink);
++    op_sink->sink = sink;
++    list_add_tail(&operation->sinks, &op_sink->entry);
++    return S_OK;
++}
++
++static HRESULT WINAPI file_operation_Unadvise(IFileOperation *iface, DWORD cookie)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++    struct file_operation_sink *sink;
++
++    TRACE("(%p, %lx).\n", iface, cookie);
++    LIST_FOR_EACH_ENTRY(sink, &operation->sinks, struct file_operation_sink, entry)
++    {
++        if (sink->cookie == cookie)
++        {
++            IFileOperationProgressSink_Release(sink->sink);
++            list_remove(&sink->entry);
++            free(sink);
++            return S_OK;
++        }
++    }
++    return S_OK;
++}
++
++static HRESULT WINAPI file_operation_SetOperationFlags(IFileOperation *iface, DWORD flags)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++
++    TRACE("(%p, %lx).\n", iface, flags);
++
++    operation->flags = flags;
++    return S_OK;
++}
++
++static HRESULT WINAPI file_operation_SetProgressMessage(IFileOperation *iface, LPCWSTR message)
++{
++    FIXME("(%p, %s): stub.\n", iface, debugstr_w(message));
++
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI file_operation_SetProgressDialog(IFileOperation *iface, IOperationsProgressDialog *dialog)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++
++    TRACE("(%p, %p).\n", iface, dialog);
++
++    if (operation->performing)
++        return E_UNEXPECTED;
++    if (dialog)
++        IOperationsProgressDialog_AddRef(dialog);
++    if (operation->client_dialog)
++        IOperationsProgressDialog_Release(operation->client_dialog);
++    operation->client_dialog = dialog;
++    return S_OK;
++}
++
++static HRESULT WINAPI file_operation_SetProperties(IFileOperation *iface, IPropertyChangeArray *array)
++{
++    FIXME("(%p, %p): stub.\n", iface, array);
++
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI file_operation_SetOwnerWindow(IFileOperation *iface, HWND owner)
++{
++    TRACE("(%p, %p).\n", iface, owner);
++
++    impl_from_IFileOperation(iface)->owner = owner;
++    return S_OK;
++}
++
++static HRESULT WINAPI file_operation_ApplyPropertiesToItem(IFileOperation *iface, IShellItem *item)
++{
++    FIXME("(%p, %p): stub.\n", iface, item);
++
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI file_operation_ApplyPropertiesToItems(IFileOperation *iface, IUnknown *items)
++{
++    FIXME("(%p, %p): stub.\n", iface, items);
++
++    return E_NOTIMPL;
++}
++
++/* The items of an item, an array, an enumerator or a data object. */
++static HRESULT add_operations(struct file_operation *operation, enum copy_engine_opcode opcode, IUnknown *items,
++        IShellItem *folder, const WCHAR *name, DWORD tsf)
++{
++    IEnumShellItems *enumerator;
++    IShellItemArray *array;
++    IDataObject *data;
++    IShellItem *item;
++    DWORD i, count;
++    HRESULT hr;
++
++    if (!items)
++        return E_INVALIDARG;
++    if (SUCCEEDED(IUnknown_QueryInterface(items, &IID_IShellItem, (void **)&item)))
++    {
++        hr = add_operation(operation, opcode, item, folder, name, NULL, tsf, NULL);
++        IShellItem_Release(item);
++        return hr;
++    }
++    if (SUCCEEDED(IUnknown_QueryInterface(items, &IID_IEnumShellItems, (void **)&enumerator)))
++    {
++        while ((hr = IEnumShellItems_Next(enumerator, 1, &item, NULL)) == S_OK)
++        {
++            hr = add_operation(operation, opcode, item, folder, name, NULL, tsf, NULL);
++            IShellItem_Release(item);
++            if (FAILED(hr))
++                break;
++        }
++        IEnumShellItems_Release(enumerator);
++        return FAILED(hr) ? hr : S_OK;
++    }
++    if (FAILED(hr = IUnknown_QueryInterface(items, &IID_IShellItemArray, (void **)&array)))
++    {
++        if (FAILED(hr = IUnknown_QueryInterface(items, &IID_IDataObject, (void **)&data)))
++            return hr;
++        hr = SHCreateShellItemArrayFromDataObject(data, &IID_IShellItemArray, (void **)&array);
++        IDataObject_Release(data);
++        if (FAILED(hr))
++            return hr;
++    }
++    hr = IShellItemArray_GetCount(array, &count);
++    for (i = 0; SUCCEEDED(hr) && i < count; i++)
++    {
++        if (FAILED(hr = IShellItemArray_GetItemAt(array, i, &item)))
++            break;
++        hr = add_operation(operation, opcode, item, folder, name, NULL, tsf, NULL);
++        IShellItem_Release(item);
++    }
++    IShellItemArray_Release(array);
++    return hr;
++}
++
++static HRESULT WINAPI file_operation_RenameItem(IFileOperation *iface, IShellItem *item, LPCWSTR name,
++        IFileOperationProgressSink *sink)
++{
++    TRACE("(%p, %p, %s, %p).\n", iface, item, debugstr_w(name), sink);
++
++    if (!item || !name || !*name)
++        return E_INVALIDARG;
++
++    return add_operation(impl_from_IFileOperation(iface), COPY_ENGINE_RENAME, item, NULL, name, sink, TSF_DEFAULT, NULL);
++}
++
++static HRESULT WINAPI file_operation_RenameItems(IFileOperation *iface, IUnknown *items, LPCWSTR name)
++{
++    TRACE("(%p, %p, %s).\n", iface, items, debugstr_w(name));
++
++    if (!name || !*name)
++        return E_INVALIDARG;
++
++    return add_operations(impl_from_IFileOperation(iface), COPY_ENGINE_RENAME, items, NULL, name, TSF_DEFAULT);
++}
++
++static HRESULT WINAPI file_operation_MoveItem(IFileOperation *iface, IShellItem *item, IShellItem *folder,
++        LPCWSTR name, IFileOperationProgressSink *sink)
++{
++    TRACE("(%p, %p, %p, %s, %p).\n", iface, item, folder, debugstr_w(name), sink);
++
++    if (!folder || !item)
++        return E_INVALIDARG;
++
++    return add_operation(impl_from_IFileOperation(iface), COPY_ENGINE_MOVE, item, folder, name, sink, TSF_DEFAULT, NULL);
++}
++
++static HRESULT WINAPI file_operation_MoveItems(IFileOperation *iface, IUnknown *items, IShellItem *folder)
++{
++    TRACE("(%p, %p, %p).\n", iface, items, folder);
++
++    if (!folder)
++        return E_INVALIDARG;
++
++    return add_operations(impl_from_IFileOperation(iface), COPY_ENGINE_MOVE, items, folder, NULL, TSF_DEFAULT);
++}
++
++static HRESULT WINAPI file_operation_CopyItem(IFileOperation *iface, IShellItem *item, IShellItem *folder,
++        LPCWSTR name, IFileOperationProgressSink *sink)
++{
++    TRACE("(%p, %p, %p, %s, %p).\n", iface, item, folder, debugstr_w(name), sink);
++
++    if (!folder || !item)
++        return E_INVALIDARG;
++
++    return add_operation(impl_from_IFileOperation(iface), COPY_ENGINE_COPY, item, folder, name, sink, TSF_DEFAULT, NULL);
++}
++
++static HRESULT WINAPI file_operation_CopyItems(IFileOperation *iface, IUnknown *items, IShellItem *folder)
++{
++    TRACE("(%p, %p, %p).\n", iface, items, folder);
++
++    if (!folder)
++        return E_INVALIDARG;
++
++    return add_operations(impl_from_IFileOperation(iface), COPY_ENGINE_COPY, items, folder, NULL, TSF_DEFAULT);
++}
++
++static HRESULT WINAPI file_operation_DeleteItem(IFileOperation *iface, IShellItem *item,
++        IFileOperationProgressSink *sink)
++{
++    TRACE("(%p, %p, %p).\n", iface, item, sink);
++
++    if (!item)
++        return E_INVALIDARG;
++
++    return add_operation(impl_from_IFileOperation(iface), COPY_ENGINE_DELETE, item, NULL, NULL, sink, TSF_NORMAL, NULL);
++}
++
++static HRESULT WINAPI file_operation_DeleteItems(IFileOperation *iface, IUnknown *items)
++{
++    TRACE("(%p, %p).\n", iface, items);
++
++    return add_operations(impl_from_IFileOperation(iface), COPY_ENGINE_DELETE, items, NULL, NULL, TSF_NORMAL);
++}
++
++static HRESULT WINAPI file_operation_NewItem(IFileOperation *iface, IShellItem *folder, DWORD attributes,
++        LPCWSTR name, LPCWSTR template, IFileOperationProgressSink *sink)
++{
++    struct copy_engine_operation *op;
++    HRESULT hr;
++
++    TRACE("(%p, %p, %lx, %s, %s, %p).\n", iface, folder, attributes, debugstr_w(name), debugstr_w(template), sink);
++
++    if (!folder || !name || !*name)
++        return E_INVALIDARG;
++    if (FAILED(hr = add_operation(impl_from_IFileOperation(iface), COPY_ENGINE_NEW, NULL, folder, name, sink,
++                                  TSF_DEFAULT, &op)))
++        return hr;
++    op->attributes = attributes;
++    if (template && *template)
++        op->template = wcsdup(template);
++    return S_OK;
++}
++
++static HRESULT WINAPI file_operation_PerformOperations(IFileOperation *iface)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++    HRESULT hr;
++
++    TRACE("(%p).\n", iface);
++
++    if (operation->performing || list_empty(&operation->ops))
++        return E_UNEXPECTED;
++
++    operation->performing = TRUE;
++    hr = perform_file_operations(operation);
++    free_file_operation_ops(operation);
++    operation->performing = FALSE;
++    return hr;
++}
++
++static HRESULT WINAPI file_operation_GetAnyOperationsAborted(IFileOperation *iface, BOOL *aborted)
++{
++    struct file_operation *operation = impl_from_IFileOperation(iface);
++
++    TRACE("(%p, %p).\n", iface, aborted);
++
++    if (!aborted)
++        return E_POINTER;
++    *aborted = operation->aborted;
++    TRACE("-> aborted %d.\n", *aborted);
++    return S_OK;
++}
++
++static const IFileOperationVtbl file_operation_vtbl =
++{
++    file_operation_QueryInterface,
++    file_operation_AddRef,
++    file_operation_Release,
++    file_operation_Advise,
++    file_operation_Unadvise,
++    file_operation_SetOperationFlags,
++    file_operation_SetProgressMessage,
++    file_operation_SetProgressDialog,
++    file_operation_SetProperties,
++    file_operation_SetOwnerWindow,
++    file_operation_ApplyPropertiesToItem,
++    file_operation_ApplyPropertiesToItems,
++    file_operation_RenameItem,
++    file_operation_RenameItems,
++    file_operation_MoveItem,
++    file_operation_MoveItems,
++    file_operation_CopyItem,
++    file_operation_CopyItems,
++    file_operation_DeleteItem,
++    file_operation_DeleteItems,
++    file_operation_NewItem,
++    file_operation_PerformOperations,
++    file_operation_GetAnyOperationsAborted
++};
++
++HRESULT WINAPI IFileOperation_Constructor(IUnknown *outer, REFIID riid, void **out)
++{
++    struct file_operation *object;
++    HRESULT hr;
++
++    object = calloc(1, sizeof(*object));
++    if (!object)
++        return E_OUTOFMEMORY;
++
++    object->IFileOperation_iface.lpVtbl = &file_operation_vtbl;
++    object->flags = FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR;
++    list_init(&object->sinks);
++    list_init(&object->ops);
++    object->ref = 1;
++
++    hr = IFileOperation_QueryInterface(&object->IFileOperation_iface, riid, out);
++    IFileOperation_Release(&object->IFileOperation_iface);
++
++    return hr;
++}
+--- /dev/null
++++ b/dlls/shell32/itemprops.c
+@@ -0,0 +1,279 @@
++/*
++ * Properties of shell items
++ *
++ * Copyright 2026 FavorOS contributors
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#define COBJMACROS
++
++#include <stdarg.h>
++#include <stdio.h>
++
++#include "windef.h"
++#include "winbase.h"
++#include "winuser.h"
++#include "winver.h"
++#include "shlobj.h"
++#include "shlwapi.h"
++#include "propsys.h"
++#include "propvarutil.h"
++#include "propkey.h"
++
++#include "shell32_main.h"
++
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(shell);
++
++static void set_string(IPropertyStore *store, REFPROPERTYKEY key, const WCHAR *value)
++{
++    PROPVARIANT var;
++
++    if (!value || !*value) return;
++    var.vt = VT_LPWSTR;
++    var.pwszVal = (WCHAR *)value;
++    IPropertyStore_SetValue(store, key, &var);
++}
++
++static void set_uint(IPropertyStore *store, REFPROPERTYKEY key, ULONG value)
++{
++    PROPVARIANT var;
++
++    var.vt = VT_UI4;
++    var.ulVal = value;
++    IPropertyStore_SetValue(store, key, &var);
++}
++
++static void set_time(IPropertyStore *store, REFPROPERTYKEY key, const FILETIME *value)
++{
++    PROPVARIANT var;
++
++    if (!value->dwLowDateTime && !value->dwHighDateTime) return;
++    var.vt = VT_FILETIME;
++    var.filetime = *value;
++    IPropertyStore_SetValue(store, key, &var);
++}
++
++static void set_kind(IPropertyStore *store, const WCHAR *ext, BOOL folder)
++{
++    static const struct { const WCHAR *kind, *exts; } kinds[] =
++    {
++        { L"picture", L".jpg.jpeg.png.gif.bmp.tif.tiff.webp.heic.ico.svg." },
++        { L"music", L".mp3.wav.flac.ogg.m4a.wma.aac.opus." },
++        { L"video", L".mp4.mkv.avi.mov.wmv.webm.m4v.mpg.mpeg." },
++        { L"document", L".txt.doc.docx.pdf.rtf.odt.xls.xlsx.ppt.pptx.csv.xml.htm.html." },
++        { L"program", L".exe.msi.bat.cmd.com." },
++        { L"link", L".lnk.url." },
++    };
++    const WCHAR *kind = folder ? L"folder" : NULL;
++    WCHAR key[16], *lower;
++    unsigned int i;
++    PROPVARIANT var;
++
++    if (!kind)
++    {
++        if (!*ext || wcslen(ext) > 12) return;
++        swprintf(key, ARRAY_SIZE(key), L"%s.", ext);
++        for (lower = key; *lower; lower++) *lower = towlower(*lower);
++        for (i = 0; i < ARRAY_SIZE(kinds) && !kind; i++)
++            if (wcsstr(kinds[i].exts, key)) kind = kinds[i].kind;
++        if (!kind) return;
++    }
++    if (FAILED(InitPropVariantFromStringVector(&kind, 1, &var))) return;
++    IPropertyStore_SetValue(store, &PKEY_Kind, &var);
++    PropVariantClear(&var);
++}
++
++/* Texts of the version resource. */
++static void add_version(IPropertyStore *store, const WCHAR *path)
++{
++    static const struct { const WCHAR *name; const PROPERTYKEY *key; } strings[] =
++    {
++        { L"FileDescription", &PKEY_FileDescription },
++        { L"ProductName", &PKEY_Software_ProductName },
++        { L"CompanyName", &PKEY_Company },
++        { L"LegalCopyright", &PKEY_Copyright },
++    };
++    struct { WORD language, codepage; } *translation;
++    VS_FIXEDFILEINFO *info;
++    WCHAR text[64], *value;
++    DWORD size, handle;
++    unsigned int i;
++    void *data;
++    UINT len;
++
++    if (!(size = GetFileVersionInfoSizeW(path, &handle)) || !(data = malloc(size))) return;
++    if (GetFileVersionInfoW(path, 0, size, data))
++    {
++        if (VerQueryValueW(data, L"\\", (void **)&info, &len) && len >= sizeof(*info))
++        {
++            swprintf(text, ARRAY_SIZE(text), L"%u.%u.%u.%u", HIWORD(info->dwFileVersionMS), LOWORD(info->dwFileVersionMS),
++                     HIWORD(info->dwFileVersionLS), LOWORD(info->dwFileVersionLS));
++            set_string(store, &PKEY_FileVersion, text);
++        }
++        if (VerQueryValueW(data, L"\\VarFileInfo\\Translation", (void **)&translation, &len) && len >= sizeof(*translation))
++        {
++            for (i = 0; i < ARRAY_SIZE(strings); i++)
++            {
++                swprintf(text, ARRAY_SIZE(text), L"\\StringFileInfo\\%04x%04x\\%s", translation->language,
++                         translation->codepage, strings[i].name);
++                if (VerQueryValueW(data, text, (void **)&value, &len) && len) set_string(store, strings[i].key, value);
++            }
++        }
++    }
++    free(data);
++}
++
++/* The target of a shortcut and what the program that made it has stored there. */
++static void add_link(IPropertyStore *store, const WCHAR *path)
++{
++    IPropertyStore *link_store;
++    IPersistFile *file;
++    IShellLinkW *link;
++    WCHAR target[MAX_PATH];
++    PROPERTYKEY key;
++    PROPVARIANT var;
++    DWORD i, count;
++
++    if (FAILED(IShellLink_Constructor(NULL, &IID_IShellLinkW, (void **)&link))) return;
++    if (SUCCEEDED(IShellLinkW_QueryInterface(link, &IID_IPersistFile, (void **)&file)))
++    {
++        if (SUCCEEDED(IPersistFile_Load(file, path, STGM_READ)))
++        {
++            if (IShellLinkW_GetPath(link, target, ARRAY_SIZE(target), NULL, 0) == S_OK)
++                set_string(store, &PKEY_Link_TargetParsingPath, target);
++            if (SUCCEEDED(IShellLinkW_QueryInterface(link, &IID_IPropertyStore, (void **)&link_store)))
++            {
++                if (FAILED(IPropertyStore_GetCount(link_store, &count))) count = 0;
++                for (i = 0; i < count; i++)
++                {
++                    if (FAILED(IPropertyStore_GetAt(link_store, i, &key))) continue;
++                    PropVariantInit(&var);
++                    if (SUCCEEDED(IPropertyStore_GetValue(link_store, &key, &var))) IPropertyStore_SetValue(store, &key, &var);
++                    PropVariantClear(&var);
++                }
++                IPropertyStore_Release(link_store);
++            }
++        }
++        IPersistFile_Release(file);
++    }
++    IShellLinkW_Release(link);
++}
++
++static void add_display_name(IPropertyStore *store, IShellItem2 *item, SIGDN form, REFPROPERTYKEY key)
++{
++    WCHAR *name;
++
++    if (FAILED(IShellItem2_GetDisplayName(item, form, &name))) return;
++    set_string(store, key, name);
++    CoTaskMemFree(name);
++}
++
++/* Properties are a copy: changes of them do not reach the file. */
++HRESULT create_item_property_store(IShellItem2 *item, GETPROPERTYSTOREFLAGS flags, REFIID riid, void **ppv)
++{
++    WIN32_FILE_ATTRIBUTE_DATA data;
++    SFGAOF attributes = ~SFGAO_VALIDATE;
++    IPropertyStore *store;
++    IShellItem *parent;
++    const WCHAR *ext;
++    SHFILEINFOW info;
++    PROPVARIANT var;
++    WCHAR *path;
++    BOOL folder;
++    HRESULT hr;
++
++    *ppv = NULL;
++    if (flags & GPS_READWRITE)
++    {
++        FIXME("writing is not supported.\n");
++        return STG_E_ACCESSDENIED;
++    }
++    if (FAILED(hr = PSCreateMemoryPropertyStore(&IID_IPropertyStore, (void **)&store))) return hr;
++
++    add_display_name(store, item, SIGDN_NORMALDISPLAY, &PKEY_ItemNameDisplay);
++    add_display_name(store, item, SIGDN_PARENTRELATIVEPARSING, &PKEY_ParsingName);
++    add_display_name(store, item, SIGDN_DESKTOPABSOLUTEPARSING, &PKEY_ParsingPath);
++    add_display_name(store, item, SIGDN_DESKTOPABSOLUTEEDITING, &PKEY_ItemPathDisplay);
++    if (SUCCEEDED(IShellItem2_GetAttributes(item, attributes, &attributes)))
++        set_uint(store, &PKEY_SFGAOFlags, attributes);
++    if (SUCCEEDED(IShellItem2_GetParent(item, &parent)))
++    {
++        if (SUCCEEDED(IShellItem_GetDisplayName(parent, SIGDN_NORMALDISPLAY, &path)))
++        {
++            set_string(store, &PKEY_ItemFolderNameDisplay, path);
++            CoTaskMemFree(path);
++        }
++        if (SUCCEEDED(IShellItem_GetDisplayName(parent, SIGDN_DESKTOPABSOLUTEEDITING, &path)))
++        {
++            set_string(store, &PKEY_ItemFolderPathDisplay, path);
++            CoTaskMemFree(path);
++        }
++        IShellItem_Release(parent);
++    }
++
++    if (SUCCEEDED(IShellItem2_GetDisplayName(item, SIGDN_FILESYSPATH, &path)))
++    {
++        if (GetFileAttributesExW(path, GetFileExInfoStandard, &data))
++        {
++            folder = !!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
++            ext = folder ? L"" : PathFindExtensionW(path);
++            set_string(store, &PKEY_FileName, PathFindFileNameW(path));
++            set_string(store, &PKEY_ItemName, PathFindFileNameW(path));
++            set_string(store, &PKEY_FileExtension, ext);
++            set_string(store, &PKEY_ItemType, folder ? L"Directory" : ext);
++            set_uint(store, &PKEY_FileAttributes, data.dwFileAttributes);
++            set_time(store, &PKEY_DateModified, &data.ftLastWriteTime);
++            set_time(store, &PKEY_ItemDate, &data.ftLastWriteTime);
++            set_time(store, &PKEY_DateCreated, &data.ftCreationTime);
++            set_time(store, &PKEY_DateAccessed, &data.ftLastAccessTime);
++            set_kind(store, ext, folder);
++            if (!folder)
++            {
++                var.vt = VT_UI8;
++                var.uhVal.HighPart = data.nFileSizeHigh;
++                var.uhVal.LowPart = data.nFileSizeLow;
++                IPropertyStore_SetValue(store, &PKEY_Size, &var);
++            }
++            if (SHGetFileInfoW(path, data.dwFileAttributes, &info, sizeof(info), SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES))
++                set_string(store, &PKEY_ItemTypeText, info.szTypeName);
++            if (!(flags & GPS_FASTPROPERTIESONLY))
++            {
++                if (!wcsicmp(ext, L".lnk")) add_link(store, path);
++                else if (!wcsicmp(ext, L".exe") || !wcsicmp(ext, L".dll") || !wcsicmp(ext, L".sys")) add_version(store, path);
++            }
++        }
++        CoTaskMemFree(path);
++    }
++
++    hr = IPropertyStore_QueryInterface(store, riid, ppv);
++    IPropertyStore_Release(store);
++    return hr;
++}
++
++HRESULT get_item_property(IShellItem2 *item, REFPROPERTYKEY key, PROPVARIANT *var)
++{
++    IPropertyStore *store;
++    HRESULT hr;
++
++    PropVariantInit(var);
++    if (FAILED(hr = create_item_property_store(item, GPS_DEFAULT, &IID_IPropertyStore, (void **)&store))) return hr;
++    hr = IPropertyStore_GetValue(store, key, var);
++    IPropertyStore_Release(store);
++    if (SUCCEEDED(hr) && var->vt == VT_EMPTY) hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    return hr;
++}
+--- a/dlls/shell32/recyclebin.c
++++ b/dlls/shell32/recyclebin.c
+@@ -268,12 +268,13 @@ static void read_trashinfo_file( HANDLE handle, WIN32_FIND_DATAW *data )
+ }
+ 
+ 
+-BOOL trash_file( const WCHAR *path )
++BOOL trash_file( const WCHAR *path, WCHAR **trashed )
+ {
+     WCHAR *dest = NULL, *file = PathFindFileNameW( path );
+     BOOL ret = TRUE;
+     ULONG i, len;
+ 
++    if (trashed) *trashed = NULL;
+     InitOnceExecuteOnce( &trash_dir_once, init_trash_dirs, NULL, NULL );
+     if (!trash_dir) return FALSE;
+ 
+@@ -299,7 +300,7 @@ BOOL trash_file( const WCHAR *path )
+             {
+                 ULONG namelen = lstrlenW(info) - lstrlenW(trash_info_dir) - 10 /* .trashinfo */;
+                 swprintf( dest, len, L"%s%.*s", trash_dir, namelen, info + lstrlenW(trash_info_dir) );
+-                ret = MoveFileW( path, dest );
++                ret = move_file_tree( path, dest );
+             }
+             CloseHandle( handle );
+             if (!ret) DeleteFileW( info );
+@@ -310,13 +311,14 @@ BOOL trash_file( const WCHAR *path )
+         swprintf( dest, len, L"%s\\%s", trash_dir, file );
+         for (i = 0; i < 1000; i++)
+         {
+-            ret = MoveFileW( path, dest );
++            ret = move_file_tree( path, dest );
+             if (ret || GetLastError() != ERROR_ALREADY_EXISTS) break;
+             swprintf( dest, len, L"%s\\%s-%08x", trash_dir, file, RtlRandom( &random_seed ));
+         }
+     }
+     if (ret) TRACE( "%s -> %s\n", debugstr_w(path), debugstr_w(dest) );
+-    free( dest );
++    if (ret && trashed) *trashed = dest;
++    else free( dest );
+     return ret;
+ }
+ 
+--- a/dlls/shell32/shell32_main.h
++++ b/dlls/shell32/shell32_main.h
+@@ -162,6 +162,11 @@ void FreeChangeNotifications(void);
+ #define ASK_CANT_TRASH_ITEM      10
+ #define ASK_OVERWRITE_FOLDER     11
+ 
++WCHAR *unique_path(const WCHAR *path);
++HRESULT create_item_property_store(IShellItem2 *item, GETPROPERTYSTOREFLAGS flags, REFIID riid, void **ppv);
++HRESULT get_item_property(IShellItem2 *item, REFPROPERTYKEY key, PROPVARIANT *var);
++int SHELL_ConfirmReplace(HWND hwnd, BOOL folder, const WCHAR *name, BOOL many, DWORD *yes_to_all);
++BOOL move_file_tree(const WCHAR *src, const WCHAR *dst);
+ BOOL SHELL_ConfirmYesNoW(HWND hWnd, int nKindOfDialog, LPCWSTR szDir);
+ 
+ static inline BOOL SHELL_OsIsUnicode(void)
+--- a/dlls/shell32/shellitem.c
++++ b/dlls/shell32/shellitem.c
+@@ -29,6 +29,7 @@
+ #include "pidl.h"
+ #include "shell32_main.h"
+ #include "debughlp.h"
++#include "propvarutil.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(shell);
+ 
+@@ -196,6 +197,63 @@ static HRESULT ShellItem_get_shellfolder(struct shell_item *This, IBindCtx *pbc,
+     return ret;
+ }
+ 
++static HRESULT IEnumShellItems_Constructor(IShellItemArray *array, IEnumShellItems **ppesi);
++static HRESULT create_shellitemarray(IShellItem **items, DWORD count, IShellItemArray **ret);
++
++/* The entries of a folder. */
++static HRESULT ShellItem_enum_items(struct shell_item *This, IBindCtx *pbc, REFIID riid, void **obj)
++{
++    IShellItem **items = NULL, **new_items;
++    IEnumShellItems *enumerator;
++    IShellItemArray *array;
++    unsigned int count = 0, size = 0;
++    IEnumIDList *ids = NULL;
++    IShellFolder *folder;
++    ITEMIDLIST *child;
++    HRESULT hr;
++
++    if (FAILED(hr = ShellItem_get_shellfolder(This, pbc, &folder))) return hr;
++    if (FAILED(hr = IShellFolder_EnumObjects(folder, NULL, SHCONTF_FOLDERS | SHCONTF_NONFOLDERS, &ids)))
++    {
++        IShellFolder_Release(folder);
++        return hr;
++    }
++    while (ids && IEnumIDList_Next(ids, 1, &child, NULL) == S_OK)
++    {
++        if (count == size)
++        {
++            size = max(size * 2, 32);
++            if (!(new_items = realloc(items, size * sizeof(*items))))
++            {
++                ILFree(child);
++                hr = E_OUTOFMEMORY;
++                break;
++            }
++            items = new_items;
++        }
++        if (SUCCEEDED(SHCreateShellItem(This->pidl, NULL, child, &items[count]))) count++;
++        ILFree(child);
++    }
++    if (ids) IEnumIDList_Release(ids);
++    IShellFolder_Release(folder);
++
++    if (SUCCEEDED(hr)) hr = create_shellitemarray(items, count, &array);
++    if (FAILED(hr))
++    {
++        while (count) IShellItem_Release(items[--count]);
++        free(items);
++        return hr;
++    }
++    free(items);
++    if (SUCCEEDED(hr = IEnumShellItems_Constructor(array, &enumerator)))
++    {
++        hr = IEnumShellItems_QueryInterface(enumerator, riid, obj);
++        IEnumShellItems_Release(enumerator);
++    }
++    IShellItemArray_Release(array);
++    return hr;
++}
++
+ static HRESULT WINAPI ShellItem_BindToHandler(IShellItem2 *iface, IBindCtx *pbc,
+     REFGUID rbhid, REFIID riid, void **ppvOut)
+ {
+@@ -237,6 +295,54 @@ static HRESULT WINAPI ShellItem_BindToHandler(IShellItem2 *iface, IBindCtx *pbc,
+                                        &IID_IDataObject, ppvOut);
+     }
+ 
++    else if (IsEqualGUID(rbhid, &BHID_EnumItems) || IsEqualGUID(rbhid, &BHID_StorageEnum))
++    {
++        return ShellItem_enum_items(This, pbc, riid, ppvOut);
++    }
++    else if (IsEqualGUID(rbhid, &BHID_PropertyStore))
++    {
++        if (_ILIsDesktop(This->pidl)) return E_NOINTERFACE;
++        return IShellItem2_GetPropertyStore((IShellItem2 *)iface, GPS_DEFAULT, riid, ppvOut);
++    }
++    else if (IsEqualGUID(rbhid, &BHID_SFViewObject))
++    {
++        IShellFolder *psf;
++        if (SUCCEEDED(ret = ShellItem_get_shellfolder(This, pbc, &psf)))
++        {
++            ret = IShellFolder_CreateViewObject(psf, NULL, riid, ppvOut);
++            IShellFolder_Release(psf);
++        }
++        return ret;
++    }
++    else if (IsEqualGUID(rbhid, &BHID_Stream))
++    {
++        IStream *stream;
++        WCHAR *path;
++
++        if (FAILED(ret = SHGetNameFromIDList(This->pidl, SIGDN_FILESYSPATH, &path))) return ret;
++        ret = SHCreateStreamOnFileEx(path, STGM_READ | STGM_SHARE_DENY_NONE, 0, FALSE, NULL, &stream);
++        CoTaskMemFree(path);
++        if (FAILED(ret)) return ret;
++        ret = IStream_QueryInterface(stream, riid, ppvOut);
++        IStream_Release(stream);
++        return ret;
++    }
++    else if (IsEqualGUID(rbhid, &BHID_LinkTargetItem))
++    {
++        IShellLinkW *link;
++        ITEMIDLIST *pidl;
++
++        if (FAILED(ret = ShellItem_BindToHandler(iface, pbc, &BHID_SFUIObject, &IID_IShellLinkW, (void **)&link))) return ret;
++        if ((ret = IShellLinkW_GetIDList(link, &pidl)) == S_OK)
++        {
++            ret = SHCreateItemFromIDList(pidl, riid, ppvOut);
++            ILFree(pidl);
++        }
++        else if (SUCCEEDED(ret)) ret = E_FAIL;
++        IShellLinkW_Release(link);
++        return ret;
++    }
++
+     FIXME("Unsupported BHID %s.\n", debugstr_guid(rbhid));
+ 
+     return MK_E_NOOBJECT;
+@@ -353,30 +459,30 @@ static HRESULT WINAPI ShellItem_Compare(IShellItem2 *iface, IShellItem *oth,
+         return S_OK;
+ }
+ 
++static const char *debugstr_item_key(const PROPERTYKEY *key)
++{
++    return key ? wine_dbg_sprintf("{%s, %lu}", debugstr_guid(&key->fmtid), key->pid) : "(null)";
++}
++
+ static HRESULT WINAPI ShellItem2_GetPropertyStore(IShellItem2 *iface, GETPROPERTYSTOREFLAGS flags,
+     REFIID riid, void **ppv)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%d, %s, %p)\n", This, flags, shdebugstr_guid(riid), ppv);
+-    return E_NOTIMPL;
++    TRACE("%p (%#x, %s, %p)\n", iface, flags, shdebugstr_guid(riid), ppv);
++    return create_item_property_store(iface, flags, riid, ppv);
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetPropertyStoreWithCreateObject(IShellItem2 *iface,
+     GETPROPERTYSTOREFLAGS flags, IUnknown *punkCreateObject, REFIID riid, void **ppv)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%08x, %p, %s, %p)\n",
+-          This, flags, punkCreateObject, shdebugstr_guid(riid), ppv);
+-    return E_NOTIMPL;
++    TRACE("%p (%#x, %p, %s, %p)\n", iface, flags, punkCreateObject, shdebugstr_guid(riid), ppv);
++    return create_item_property_store(iface, flags, riid, ppv);
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetPropertyStoreForKeys(IShellItem2 *iface, const PROPERTYKEY *rgKeys,
+     UINT cKeys, GETPROPERTYSTOREFLAGS flags, REFIID riid, void **ppv)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %d, %08x, %s, %p)\n",
+-          This, rgKeys, cKeys, flags, shdebugstr_guid(riid), ppv);
+-    return E_NOTIMPL;
++    TRACE("%p (%p, %u, %#x, %s, %p)\n", iface, rgKeys, cKeys, flags, shdebugstr_guid(riid), ppv);
++    return create_item_property_store(iface, flags, riid, ppv);
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetPropertyDescriptionList(IShellItem2 *iface,
+@@ -389,65 +495,107 @@ static HRESULT WINAPI ShellItem2_GetPropertyDescriptionList(IShellItem2 *iface,
+ 
+ static HRESULT WINAPI ShellItem2_Update(IShellItem2 *iface, IBindCtx *pbc)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p)\n", This, pbc);
+-    return E_NOTIMPL;
++    /* properties are read every time */
++    TRACE("%p (%p)\n", iface, pbc);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetProperty(IShellItem2 *iface, REFPROPERTYKEY key, PROPVARIANT *ppropvar)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %p)\n", This, key, ppropvar);
+-    return E_NOTIMPL;
++    TRACE("%p (%s, %p)\n", iface, debugstr_item_key(key), ppropvar);
++    return get_item_property(iface, key, ppropvar);
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetCLSID(IShellItem2 *iface, REFPROPERTYKEY key, CLSID *pclsid)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %p)\n", This, key, pclsid);
+-    return E_NOTIMPL;
++    PROPVARIANT var;
++    HRESULT hr;
++
++    TRACE("%p (%s, %p)\n", iface, debugstr_item_key(key), pclsid);
++
++    if (FAILED(hr = get_item_property(iface, key, &var))) return hr;
++    hr = PropVariantToGUID(&var, pclsid);
++    PropVariantClear(&var);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetFileTime(IShellItem2 *iface, REFPROPERTYKEY key, FILETIME *pft)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %p)\n", This, key, pft);
+-    return E_NOTIMPL;
++    PROPVARIANT var;
++    HRESULT hr;
++
++    TRACE("%p (%s, %p)\n", iface, debugstr_item_key(key), pft);
++
++    if (FAILED(hr = get_item_property(iface, key, &var))) return hr;
++    hr = PropVariantToFileTime(&var, PSTF_UTC, pft);
++    PropVariantClear(&var);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetInt32(IShellItem2 *iface, REFPROPERTYKEY key, int *pi)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %p)\n", This, key, pi);
+-    return E_NOTIMPL;
++    PROPVARIANT var;
++    HRESULT hr;
++
++    TRACE("%p (%s, %p)\n", iface, debugstr_item_key(key), pi);
++
++    if (FAILED(hr = get_item_property(iface, key, &var))) return hr;
++    hr = PropVariantToInt32(&var, (LONG *)pi);
++    PropVariantClear(&var);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetString(IShellItem2 *iface, REFPROPERTYKEY key, LPWSTR *ppsz)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %p)\n", This, key, ppsz);
+-    return E_NOTIMPL;
++    PROPVARIANT var;
++    HRESULT hr;
++
++    TRACE("%p (%s, %p)\n", iface, debugstr_item_key(key), ppsz);
++
++    *ppsz = NULL;
++    if (FAILED(hr = get_item_property(iface, key, &var))) return hr;
++    hr = PropVariantToStringAlloc(&var, ppsz);
++    PropVariantClear(&var);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetUInt32(IShellItem2 *iface, REFPROPERTYKEY key, ULONG *pui)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %p)\n", This, key, pui);
+-    return E_NOTIMPL;
++    PROPVARIANT var;
++    HRESULT hr;
++
++    TRACE("%p (%s, %p)\n", iface, debugstr_item_key(key), pui);
++
++    if (FAILED(hr = get_item_property(iface, key, &var))) return hr;
++    hr = PropVariantToUInt32(&var, pui);
++    PropVariantClear(&var);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetUInt64(IShellItem2 *iface, REFPROPERTYKEY key, ULONGLONG *pull)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %p)\n", This, key, pull);
+-    return E_NOTIMPL;
++    PROPVARIANT var;
++    HRESULT hr;
++
++    TRACE("%p (%s, %p)\n", iface, debugstr_item_key(key), pull);
++
++    if (FAILED(hr = get_item_property(iface, key, &var))) return hr;
++    hr = PropVariantToUInt64(&var, pull);
++    PropVariantClear(&var);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI ShellItem2_GetBool(IShellItem2 *iface, REFPROPERTYKEY key, BOOL *pf)
+ {
+-    struct shell_item *This = impl_from_IShellItem2(iface);
+-    FIXME("Stub: %p (%p, %p)\n", This, key, pf);
+-    return E_NOTIMPL;
++    PROPVARIANT var;
++    HRESULT hr;
++
++    TRACE("%p (%s, %p)\n", iface, debugstr_item_key(key), pf);
++
++    if (FAILED(hr = get_item_property(iface, key, &var))) return hr;
++    hr = PropVariantToBoolean(&var, pf);
++    PropVariantClear(&var);
++    return hr;
+ }
+ 
+ 
+@@ -1032,7 +1180,12 @@ static HRESULT WINAPI IEnumShellItems_fnSkip(IEnumShellItems* iface, ULONG celt)
+     IEnumShellItemsImpl *This = impl_from_IEnumShellItems(iface);
+     TRACE("%p (%ld)\n", This, celt);
+ 
+-    This->position = min(This->position + celt, This->count-1);
++    if (celt > This->count - This->position)
++    {
++        This->position = This->count;
++        return S_FALSE;
++    }
++    This->position += celt;
+ 
+     return S_OK;
+ }
+@@ -1049,12 +1202,10 @@ static HRESULT WINAPI IEnumShellItems_fnReset(IEnumShellItems* iface)
+ 
+ static HRESULT WINAPI IEnumShellItems_fnClone(IEnumShellItems* iface, IEnumShellItems **ppenum)
+ {
+-    IEnumShellItemsImpl *This = impl_from_IEnumShellItems(iface);
+-    TRACE("%p (%p)\n", This, ppenum);
++    TRACE("%p (%p)\n", iface, ppenum);
+ 
+-    /* Not implemented anywhere */
++    /* Windows does not implement it either */
+     *ppenum = NULL;
+-
+     return E_NOTIMPL;
+ }
+ 
+@@ -1169,10 +1320,66 @@ static HRESULT WINAPI IShellItemArray_fnBindToHandler(IShellItemArray *iface,
+                                                       void **ppvOut)
+ {
+     IShellItemArrayImpl *This = impl_from_IShellItemArray(iface);
+-    FIXME("Stub: %p (%p, %s, %s, %p)\n",
+-          This, pbc, shdebugstr_guid(bhid), shdebugstr_guid(riid), ppvOut);
++    ITEMIDLIST **pidls, *parent = NULL, *other;
++    BOOL same = TRUE;
++    IShellFolder *folder;
++    IDataObject *data;
++    DWORD i, count = 0;
++    HRESULT hr = S_OK;
+ 
+-    return E_NOTIMPL;
++    TRACE("%p (%p, %s, %s, %p)\n", This, pbc, shdebugstr_guid(bhid), shdebugstr_guid(riid), ppvOut);
++
++    *ppvOut = NULL;
++    if (!This->item_count) return E_INVALIDARG;
++    if (!IsEqualGUID(bhid, &BHID_DataObject) && !IsEqualGUID(bhid, &BHID_SFUIObject))
++        return IShellItem_BindToHandler(This->array[0], pbc, bhid, riid, ppvOut);
++
++    if (!(pidls = calloc(This->item_count, sizeof(*pidls)))) return E_OUTOFMEMORY;
++    for (i = 0; i < This->item_count && SUCCEEDED(hr); i++)
++        if (SUCCEEDED(hr = SHGetIDListFromObject((IUnknown *)This->array[i], &pidls[i]))) count++;
++    if (SUCCEEDED(hr) && !(parent = ILClone(pidls[0]))) hr = E_OUTOFMEMORY;
++    if (SUCCEEDED(hr)) ILRemoveLastID(parent);
++    for (i = 1; i < count && SUCCEEDED(hr) && same; i++)
++    {
++        if (!(other = ILClone(pidls[i])))
++        {
++            hr = E_OUTOFMEMORY;
++            break;
++        }
++        ILRemoveLastID(other);
++        same = ILIsEqual(parent, other);
++        ILFree(other);
++    }
++    if (SUCCEEDED(hr) && same)
++    {
++        const ITEMIDLIST **children = malloc(count * sizeof(*children));
++
++        if (!children) hr = E_OUTOFMEMORY;
++        else
++        {
++            for (i = 0; i < count; i++) children[i] = ILFindLastID(pidls[i]);
++            if (_ILIsDesktop(parent)) hr = SHGetDesktopFolder(&folder);
++            else hr = SHBindToObject(NULL, parent, NULL, &IID_IShellFolder, (void **)&folder);
++            if (SUCCEEDED(hr))
++            {
++                hr = IShellFolder_GetUIObjectOf(folder, NULL, count, children, riid, NULL, ppvOut);
++                IShellFolder_Release(folder);
++            }
++            free(children);
++        }
++    }
++    else if (SUCCEEDED(hr) && IsEqualIID(riid, &IID_IDataObject))
++    {
++        /* items of different folders, from the desktop */
++        while (!_ILIsDesktop(parent)) ILRemoveLastID(parent);
++        if ((data = IDataObject_Constructor(NULL, parent, (const ITEMIDLIST **)pidls, count))) *ppvOut = data;
++        else hr = E_OUTOFMEMORY;
++    }
++    else if (SUCCEEDED(hr)) hr = E_NOTIMPL;
++    ILFree(parent);
++    for (i = 0; i < This->item_count; i++) ILFree(pidls[i]);
++    free(pidls);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI IShellItemArray_fnGetPropertyStore(IShellItemArray *iface,
+@@ -1181,9 +1388,21 @@ static HRESULT WINAPI IShellItemArray_fnGetPropertyStore(IShellItemArray *iface,
+                                                          void **ppv)
+ {
+     IShellItemArrayImpl *This = impl_from_IShellItemArray(iface);
+-    FIXME("Stub: %p (%x, %s, %p)\n", This, flags, shdebugstr_guid(riid), ppv);
++    IShellItem2 *item;
++    HRESULT hr;
+ 
+-    return E_NOTIMPL;
++    TRACE("%p (%x, %s, %p)\n", This, flags, shdebugstr_guid(riid), ppv);
++
++    *ppv = NULL;
++    if (This->item_count != 1)
++    {
++        FIXME("common properties of %lu items are not supported\n", This->item_count);
++        return E_NOTIMPL;
++    }
++    if (FAILED(hr = IShellItem_QueryInterface(This->array[0], &IID_IShellItem2, (void **)&item))) return hr;
++    hr = IShellItem2_GetPropertyStore(item, flags, riid, ppv);
++    IShellItem2_Release(item);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI IShellItemArray_fnGetPropertyDescriptionList(IShellItemArray *iface,
+--- a/dlls/shell32/shelllink.c
++++ b/dlls/shell32/shelllink.c
+@@ -50,6 +50,7 @@
+ #include "shlwapi.h"
+ #include "msi.h"
+ #include "appmgmt.h"
++#include "propsys.h"
+ 
+ #include "initguid.h"
+ 
+@@ -115,6 +116,13 @@ typedef struct volume_info_t
+ 
+ /* IShellLink Implementation */
+ 
++/* a block of extra data at the end of the file, kept as it is */
++struct link_block
++{
++    struct link_block *next;
++    DATABLOCK_HEADER   header;   /* the data follows */
++};
++
+ typedef struct
+ {
+         IShellLinkA IShellLinkA_iface;
+@@ -153,6 +161,9 @@ typedef struct
+ 	IUnknown      *site;
+ 
+ 	LPOLESTR      filepath; /* file path returned by IPersistFile::GetCurFile */
++	DWORD         flags;    /* flags that do not follow from the other fields */
++	IPropertyStore *store;
++	struct link_block *blocks;
+ } IShellLinkImpl;
+ 
+ static inline IShellLinkImpl *impl_from_IShellLinkA(IShellLinkA *iface)
+@@ -614,13 +625,35 @@ static LPWSTR Stream_LoadPath( LPCSTR p, DWORD maxlen )
+     return path;
+ }
+ 
++/* A string of the location information, in Unicode when there is one. */
++static WCHAR *load_location_string( const char *p, DWORD size, DWORD offset, DWORD unicode_offset )
++{
++    const WCHAR *str;
++    WCHAR *ret;
++    DWORD len = 0;
++
++    if (unicode_offset && unicode_offset < size)
++    {
++        str = (const WCHAR *)(p + unicode_offset);
++        while (len < (size - unicode_offset) / sizeof(WCHAR) && str[len]) len++;
++        if (!(ret = malloc( (len + 1) * sizeof(WCHAR) ))) return NULL;
++        memcpy( ret, str, len * sizeof(WCHAR) );
++        ret[len] = 0;
++        return ret;
++    }
++    if (offset && offset < size) return Stream_LoadPath( &p[offset], size - offset );
++    return NULL;
++}
++
+ static HRESULT Stream_LoadLocation( IStream *stm,
+                 volume_info *volume, LPWSTR *path )
+ {
+     char *p = NULL;
+     LOCATION_INFO *loc;
++    const DWORD *net;
++    WCHAR *base = NULL, *suffix;
++    BOOL unicode;
+     HRESULT r;
+-    DWORD n;
+ 
+     r = Stream_ReadChunk( stm, (LPVOID*) &p );
+     if( FAILED(r) )
+@@ -643,10 +676,31 @@ static HRESULT Stream_LoadLocation( IStream *stm,
+         Stream_LoadVolume( volume_info, volume );
+     }
+ 
+-    /* if there's a local path, load it */
+-    n = loc->dwLocalPathOfs;
+-    if( n && (n < loc->dwTotalSize) )
+-        *path = Stream_LoadPath( &p[n], loc->dwTotalSize - n );
++    /* the header has two more fields when there are Unicode strings */
++    unicode = loc->dwHeaderSize >= sizeof(LOCATION_INFO) + 2 * sizeof(DWORD) &&
++              loc->dwTotalSize >= sizeof(LOCATION_INFO) + 2 * sizeof(DWORD);
++
++    /* a local path, or a share, and the rest of the path */
++    net = (const DWORD *)(p + loc->dwNetworkVolTableOfs);
++    if( loc->dwLocalPathOfs )
++        base = load_location_string( p, loc->dwTotalSize, loc->dwLocalPathOfs,
++                                     unicode ? ((const DWORD *)(loc + 1))[0] : 0 );
++    else if( loc->dwNetworkVolTableOfs && loc->dwNetworkVolTableOfs + 5 * sizeof(DWORD) <= loc->dwTotalSize )
++        base = load_location_string( (const char *)net, min( net[0], loc->dwTotalSize - loc->dwNetworkVolTableOfs ),
++                                     net[2], net[2] > 5 * sizeof(DWORD) ? net[5] : 0 );
++    suffix = load_location_string( p, loc->dwTotalSize, loc->dwFinalPathOfs,
++                                   unicode ? ((const DWORD *)(loc + 1))[1] : 0 );
++    if( base && suffix && *suffix )
++    {
++        size_t len = wcslen( base ) + wcslen( suffix ) + 2;
++
++        if ((*path = malloc( len * sizeof(WCHAR) )))
++            swprintf( *path, len, L"%s%s%s", base,
++                      !loc->dwLocalPathOfs && *base && base[wcslen( base ) - 1] != '\\' ? L"\\" : L"", suffix );
++        free( base );
++    }
++    else *path = base;
++    free( suffix );
+ 
+     TRACE("type %ld serial %08lx name %s path %s\n", volume->type,
+           volume->serial, debugstr_w(volume->label), debugstr_w(*path));
+@@ -655,59 +709,263 @@ static HRESULT Stream_LoadLocation( IStream *stm,
+     return S_OK;
+ }
+ 
+-/*
+- *  The format of the advertised shortcut info seems to be:
+- *
+- *  Offset     Description
+- *  ------     -----------
+- *
+- *    0          Length of the block (4 bytes, usually 0x314)
+- *    4          tag (dword)
+- *    8          string data in ANSI
+- *    8+0x104    string data in UNICODE
+- *
+- * In the original Win32 implementation the buffers are not initialized
+- *  to zero, so data trailing the string is random garbage.
+- */
+-static HRESULT Stream_LoadAdvertiseInfo( IStream* stm, LPWSTR *str )
++#define STORAGE_VERSION 0x53505331   /* "1SPS" */
++#define LINK_SETTABLE_FLAGS (~(SLDF_HAS_ID_LIST | SLDF_HAS_LINK_INFO | SLDF_HAS_NAME | SLDF_HAS_RELPATH | SLDF_HAS_WORKINGDIR \
++                             | SLDF_HAS_ARGS | SLDF_HAS_ICONLOCATION | SLDF_UNICODE | SLDF_HAS_LOGO3ID | SLDF_HAS_DARWINID))
++
++static struct link_block **find_block( IShellLinkImpl *This, DWORD signature )
+ {
+-    DWORD size;
+-    ULONG count;
+-    HRESULT r;
+-    EXP_DARWIN_LINK buffer;
+-    
+-    TRACE("%p\n",stm);
++    struct link_block **block = &This->blocks;
+ 
+-    r = IStream_Read( stm, &buffer.dbh.cbSize, sizeof (DWORD), &count );
+-    if( FAILED( r ) )
+-        return r;
++    while (*block && (*block)->header.dwSignature != signature) block = &(*block)->next;
++    return block;
++}
++
++static void free_blocks( IShellLinkImpl *This )
++{
++    struct link_block *block;
+ 
+-    /* make sure that we read the size of the structure even on error */
+-    size = sizeof buffer - sizeof (DWORD);
+-    if( buffer.dbh.cbSize != sizeof buffer )
++    while ((block = This->blocks))
+     {
+-        ERR("Ooops.  This structure is not as expected...\n");
+-        return E_FAIL;
++        This->blocks = block->next;
++        free( block );
+     }
++}
+ 
+-    r = IStream_Read( stm, &buffer.dbh.dwSignature, size, &count );
+-    if( FAILED( r ) )
+-        return r;
++static HRESULT add_block( IShellLinkImpl *This, const DATABLOCK_HEADER *data )
++{
++    struct link_block *block, **end = &This->blocks;
+ 
+-    if( count != size )
+-        return E_FAIL;
++    if (!(block = malloc( offsetof( struct link_block, header ) + data->cbSize ))) return E_OUTOFMEMORY;
++    block->next = NULL;
++    memcpy( &block->header, data, data->cbSize );
++    while (*end) end = &(*end)->next;
++    *end = block;
++    return S_OK;
++}
++
++static HRESULT get_link_store( IShellLinkImpl *This )
++{
++    if (This->store) return S_OK;
++    return PSCreateMemoryPropertyStore( &IID_IPropertyStore, (void **)&This->store );
++}
++
++/* Values of the types that shortcuts have; the others stay in memory only. */
++static DWORD store_value( const PROPVARIANT *var, BYTE *data )
++{
++    const WCHAR *str = NULL;
++    DWORD len;
+ 
+-    TRACE("magic %08lx  string = %s\n", buffer.dbh.dwSignature, debugstr_w(buffer.szwDarwinID));
++    if (data) *(DWORD *)data = var->vt;
++    switch (var->vt)
++    {
++    case VT_BOOL:
++    case VT_I2:
++    case VT_UI2:
++        if (data) *(DWORD *)(data + 4) = var->uiVal;
++        return 8;
++    case VT_I4:
++    case VT_UI4:
++        if (data) *(DWORD *)(data + 4) = var->ulVal;
++        return 8;
++    case VT_I8:
++    case VT_UI8:
++    case VT_FILETIME:
++        if (data) memcpy( data + 4, &var->uhVal, 8 );
++        return 12;
++    case VT_CLSID:
++        if (data) memcpy( data + 4, var->puuid, sizeof(GUID) );
++        return 4 + sizeof(GUID);
++    case VT_LPWSTR:
++        str = var->pwszVal;
++        break;
++    case VT_BSTR:
++        str = var->bstrVal;
++        if (data) *(DWORD *)data = VT_LPWSTR;
++        break;
++    }
++    if (!str) return 0;
++    len = wcslen( str ) + 1;
++    if (data)
++    {
++        *(DWORD *)(data + 4) = len;
++        memcpy( data + 8, str, len * sizeof(WCHAR) );
++        if (len & 1) *(WCHAR *)(data + 8 + len * sizeof(WCHAR)) = 0;
++    }
++    return 8 + ((len + 1) & ~1) * sizeof(WCHAR);
++}
+ 
+-    if( (buffer.dbh.dwSignature&0xffff0000) != 0xa0000000 )
++static BOOL load_value( const BYTE *data, DWORD size, PROPVARIANT *var )
++{
++    DWORD len;
++
++    PropVariantInit( var );
++    if (size < 8) return FALSE;
++    switch (*(const WORD *)data)
+     {
+-        ERR("Unknown magic number %08lx in advertised shortcut\n", buffer.dbh.dwSignature);
+-        return E_FAIL;
++    case VT_BOOL:
++    case VT_I2:
++    case VT_UI2:
++        var->uiVal = *(const WORD *)(data + 4);
++        break;
++    case VT_I4:
++    case VT_UI4:
++        var->ulVal = *(const DWORD *)(data + 4);
++        break;
++    case VT_I8:
++    case VT_UI8:
++    case VT_FILETIME:
++        if (size < 12) return FALSE;
++        memcpy( &var->uhVal, data + 4, 8 );
++        break;
++    case VT_CLSID:
++        if (size < 4 + sizeof(GUID) || !(var->puuid = CoTaskMemAlloc( sizeof(GUID) ))) return FALSE;
++        memcpy( var->puuid, data + 4, sizeof(GUID) );
++        break;
++    case VT_LPWSTR:
++        len = *(const DWORD *)(data + 4);
++        if (len > (size - 8) / sizeof(WCHAR)) return FALSE;
++        if (!(var->pwszVal = CoTaskMemAlloc( (len + 1) * sizeof(WCHAR) ))) return FALSE;
++        memcpy( var->pwszVal, data + 8, len * sizeof(WCHAR) );
++        var->pwszVal[len] = 0;
++        break;
++    default:
++        FIXME( "type %#x is not supported.\n", *(const WORD *)data );
++        return FALSE;
+     }
++    var->vt = *(const WORD *)data;
++    return TRUE;
++}
+ 
+-    *str = wcsdup( buffer.szwDarwinID );
++/* [MS-PROPSTORE]: storages of one format id each, with values by number. */
++static void load_properties( IShellLinkImpl *This, const BYTE *data, DWORD size )
++{
++    DWORD storage, value, pos;
++    PROPERTYKEY key;
++    PROPVARIANT var;
+ 
+-    return S_OK;
++    if (FAILED(get_link_store( This ))) return;
++    while (size >= 4 && (storage = *(const UNALIGNED DWORD *)data) >= 28 && storage <= size)
++    {
++        if (*(const UNALIGNED DWORD *)(data + 4) == STORAGE_VERSION)
++        {
++            memcpy( &key.fmtid, data + 8, sizeof(key.fmtid) );
++            pos = 24;
++            while (pos + 4 <= storage && (value = *(const UNALIGNED DWORD *)(data + pos)) >= 9 && value <= storage - pos)
++            {
++                /* values by name are in a format id of their own */
++                static const GUID named = { 0xd5cdd505, 0x2e9c, 0x101b, { 0x93,0x97,0x08,0x00,0x2b,0x2c,0xf9,0xae } };
++
++                key.pid = *(const UNALIGNED DWORD *)(data + pos + 4);
++                if (!IsEqualGUID( &key.fmtid, &named ) && load_value( data + pos + 9, value - 9, &var ))
++                {
++                    IPropertyStore_SetValue( This->store, &key, &var );
++                    PropVariantClear( &var );
++                }
++                pos += value;
++            }
++        }
++        data += storage;
++        size -= storage;
++    }
++}
++
++static HRESULT save_properties( IShellLinkImpl *This, IStream *stm )
++{
++    DWORD i, count, size, value, total = sizeof(DATABLOCK_HEADER) + 4;
++    PROPERTYKEY key;
++    PROPVARIANT var;
++    BYTE *data, *ptr;
++    HRESULT hr;
++
++    if (!This->store || FAILED(IPropertyStore_GetCount( This->store, &count )) || !count) return S_OK;
++    for (i = 0; i < count; i++)
++    {
++        if (FAILED(IPropertyStore_GetAt( This->store, i, &key )) || FAILED(IPropertyStore_GetValue( This->store, &key, &var )))
++            continue;
++        if ((value = store_value( &var, NULL ))) total += 24 + 9 + value + 4;
++        PropVariantClear( &var );
++    }
++    if (total == sizeof(DATABLOCK_HEADER) + 4) return S_OK;
++    if (!(data = calloc( 1, total ))) return E_OUTOFMEMORY;
++    ((DATABLOCK_HEADER *)data)->cbSize = total;
++    ((DATABLOCK_HEADER *)data)->dwSignature = EXP_PROPERTYSTORAGE_SIG;
++    ptr = data + sizeof(DATABLOCK_HEADER);
++    for (i = 0; i < count; i++)
++    {
++        if (FAILED(IPropertyStore_GetAt( This->store, i, &key )) || FAILED(IPropertyStore_GetValue( This->store, &key, &var )))
++            continue;
++        if ((value = store_value( &var, NULL )))
++        {
++            BYTE *copy = malloc( value );
++
++            size = 24 + 9 + value + 4;
++            if (copy)
++            {
++                store_value( &var, copy );
++                *(UNALIGNED DWORD *)ptr = size;
++                *(UNALIGNED DWORD *)(ptr + 4) = STORAGE_VERSION;
++                memcpy( ptr + 8, &key.fmtid, sizeof(key.fmtid) );
++                *(UNALIGNED DWORD *)(ptr + 24) = 9 + value;
++                *(UNALIGNED DWORD *)(ptr + 28) = key.pid;
++                memcpy( ptr + 33, copy, value );
++                free( copy );
++                ptr += size;
++            }
++        }
++        PropVariantClear( &var );
++    }
++    hr = IStream_Write( stm, data, total, NULL );
++    free( data );
++    return hr;
++}
++
++/* Everything after the strings. */
++static void load_blocks( IShellLinkImpl *This, IStream *stm, DWORD flags )
++{
++    struct link_block *target;
++    DATABLOCK_HEADER *data;
++    ULONG count;
++    DWORD size;
++
++    while (SUCCEEDED(IStream_Read( stm, &size, sizeof(size), &count )) && count == sizeof(size) && size >= sizeof(*data))
++    {
++        if (size > 0x100000 || !(data = malloc( size ))) break;
++        data->cbSize = size;
++        if (FAILED(IStream_Read( stm, &data->dwSignature, size - sizeof(size), &count )) || count != size - sizeof(size))
++        {
++            free( data );
++            break;
++        }
++        TRACE( "block %#lx, %lu bytes\n", data->dwSignature, size );
++        if (data->dwSignature == EXP_PROPERTYSTORAGE_SIG)
++            load_properties( This, (BYTE *)(data + 1), size - sizeof(*data) );
++        else if (size == sizeof(EXP_DARWIN_LINK) && ((data->dwSignature == EXP_DARWIN_ID_SIG && (flags & SLDF_HAS_DARWINID)) ||
++                 (data->dwSignature == EXP_SZ_ICON_SIG && (flags & SLDF_HAS_LOGO3ID))))
++        {
++            EXP_DARWIN_LINK *link = (EXP_DARWIN_LINK *)data;
++            WCHAR **str = data->dwSignature == EXP_DARWIN_ID_SIG ? &This->sComponent : &This->sProduct;
++
++            link->szwDarwinID[MAX_PATH - 1] = 0;
++            free( *str );
++            *str = wcsdup( link->szwDarwinID );
++            TRACE( "advertised %#lx -> %s\n", data->dwSignature, debugstr_w(*str) );
++        }
++        else
++            add_block( This, data );
++        free( data );
++    }
++
++    /* a target that is known only with environment variables */
++    if (!This->sPath && !This->pPidl && (target = *find_block( This, EXP_SZ_LINK_SIG )) &&
++        target->header.cbSize == sizeof(EXP_SZ_LINK))
++    {
++        EXP_SZ_LINK *link = (EXP_SZ_LINK *)&target->header;
++        WCHAR path[MAX_PATH];
++
++        link->szwTarget[MAX_PATH - 1] = 0;
++        if (ExpandEnvironmentStringsW( link->szwTarget, path, MAX_PATH ) <= MAX_PATH && *path) This->sPath = wcsdup( path );
++    }
+ }
+ 
+ /************************************************************************
+@@ -721,7 +979,6 @@ static HRESULT WINAPI IPersistStream_fnLoad(
+     ULONG    dwBytesRead;
+     BOOL     unicode;
+     HRESULT  r;
+-    DWORD    zero;
+ 
+     IShellLinkImpl *This = impl_from_IPersistStream(iface);
+ 
+@@ -762,9 +1019,14 @@ static HRESULT WINAPI IPersistStream_fnLoad(
+     This->sProduct = NULL;
+     free(This->sComponent);
+     This->sComponent = NULL;
+-        
++    if (This->store) IPropertyStore_Release( This->store );
++    This->store = NULL;
++    free_blocks( This );
++
++    This->flags = hdr.dwFlags & LINK_SETTABLE_FLAGS;
+     This->wHotKey = hdr.wHotKey;
+     This->iIcoNdx = hdr.nIcon;
++    This->iShowCmd = hdr.fStartup ? hdr.fStartup : SW_SHOWNORMAL;
+     FileTimeToSystemTime (&hdr.CreationTime, &This->CreationTime);
+     FileTimeToSystemTime (&hdr.AccessTime, &This->AccessTime);
+     FileTimeToSystemTime (&hdr.WriteTime, &This->WriteTime);
+@@ -835,32 +1097,7 @@ static HRESULT WINAPI IPersistStream_fnLoad(
+     if( FAILED( r ) )
+         goto end;
+ 
+-    if( hdr.dwFlags & SLDF_HAS_LOGO3ID )
+-    {
+-        r = Stream_LoadAdvertiseInfo( stm, &This->sProduct );
+-        TRACE("Product      -> %s\n",debugstr_w(This->sProduct));
+-    }
+-    if( FAILED( r ) )
+-        goto end;
+-
+-    if( hdr.dwFlags & SLDF_HAS_DARWINID )
+-    {
+-        r = Stream_LoadAdvertiseInfo( stm, &This->sComponent );
+-        TRACE("Component    -> %s\n",debugstr_w(This->sComponent));
+-    }
+-    if( FAILED( r ) )
+-        goto end;
+-
+-    r = IStream_Read(stm, &zero, sizeof zero, &dwBytesRead);
+-    if( FAILED( r ) || zero || dwBytesRead != sizeof zero )
+-    {
+-        /* Some lnk files have extra data blocks starting with a
+-         * DATABLOCK_HEADER. For instance EXP_SPECIAL_FOLDER and an unknown
+-         * one with a 0xa0000003 signature. However these don't seem to matter
+-         * too much.
+-         */
+-        WARN("Last word was not zero\n");
+-    }
++    load_blocks( This, stm, hdr.dwFlags );
+ 
+     TRACE("OK\n");
+ 
+@@ -908,7 +1145,8 @@ static HRESULT Stream_WriteString( IStream* stm, LPCWSTR str )
+ static HRESULT Stream_WriteLocationInfo( IStream* stm, LPCWSTR path,
+                                          volume_info *volume )
+ {
+-    DWORD total_size, path_size, volume_info_size, label_size, final_path_size;
++    DWORD total_size, path_size, volume_info_size, label_size, final_path_size, header_size, unicode_size = 0;
++    BOOL lossy = FALSE;
+     LOCAL_VOLUME_INFO *vol;
+     LOCATION_INFO *loc;
+     LPSTR szLabel, szPath, szFinalPath;
+@@ -921,26 +1159,40 @@ static HRESULT Stream_WriteLocationInfo( IStream* stm, LPCWSTR path,
+     label_size = WideCharToMultiByte( CP_ACP, 0, volume->label, -1,
+                                       NULL, 0, NULL, NULL );
+     path_size = WideCharToMultiByte( CP_ACP, 0, path, -1,
+-                                     NULL, 0, NULL, NULL );
++                                     NULL, 0, NULL, &lossy );
++    header_size = sizeof *loc;
++    if (lossy)  /* the name does not fit into the ANSI code page */
++    {
++        header_size += 2 * sizeof(DWORD);
++        unicode_size = (wcslen( path ) + 2) * sizeof(WCHAR);
++    }
+     volume_info_size = sizeof *vol + label_size;
+     final_path_size = 1;
+-    total_size = sizeof *loc + volume_info_size + path_size + final_path_size;
++    total_size = header_size + volume_info_size + path_size + final_path_size;
++    if (lossy) total_size = (total_size + 1) & ~1;
++    total_size += unicode_size;
+ 
+     /* create pointers to everything */
+     loc = calloc(1, total_size);
+-    vol = (LOCAL_VOLUME_INFO*) &loc[1];
++    vol = (LOCAL_VOLUME_INFO*)((char *)loc + header_size);
+     szLabel = (LPSTR) &vol[1];
+     szPath = &szLabel[label_size];
+     szFinalPath = &szPath[path_size];
+ 
+     /* fill in the location information header */
+     loc->dwTotalSize = total_size;
+-    loc->dwHeaderSize = sizeof (*loc);
++    loc->dwHeaderSize = header_size;
+     loc->dwFlags = 1;
+-    loc->dwVolTableOfs = sizeof (*loc);
+-    loc->dwLocalPathOfs = sizeof (*loc) + volume_info_size;
++    loc->dwVolTableOfs = header_size;
++    loc->dwLocalPathOfs = header_size + volume_info_size;
+     loc->dwNetworkVolTableOfs = 0;
+-    loc->dwFinalPathOfs = sizeof (*loc) + volume_info_size + path_size;
++    loc->dwFinalPathOfs = header_size + volume_info_size + path_size;
++    if (lossy)
++    {
++        ((DWORD *)(loc + 1))[0] = total_size - unicode_size;
++        ((DWORD *)(loc + 1))[1] = total_size - sizeof(WCHAR);
++        memcpy( (char *)loc + total_size - unicode_size, path, unicode_size - sizeof(WCHAR) );
++    }
+ 
+     /* fill in the volume information */
+     vol->dwSize = volume_info_size;
+@@ -997,6 +1249,7 @@ static HRESULT WINAPI IPersistStream_fnSave(
+ 	BOOL             fClearDirty)
+ {
+     LINK_HEADER header;
++    struct link_block *block;
+     ULONG   count;
+     DWORD   zero;
+     HRESULT r;
+@@ -1019,6 +1272,8 @@ static HRESULT WINAPI IPersistStream_fnSave(
+         header.dwFlags |= SLDF_HAS_LINK_INFO;
+     if( This->sDescription )
+         header.dwFlags |= SLDF_HAS_NAME;
++    if( This->sPathRel )
++        header.dwFlags |= SLDF_HAS_RELPATH;
+     if( This->sWorkDir )
+         header.dwFlags |= SLDF_HAS_WORKINGDIR;
+     if( This->sArgs )
+@@ -1029,6 +1284,7 @@ static HRESULT WINAPI IPersistStream_fnSave(
+         header.dwFlags |= SLDF_HAS_LOGO3ID;
+     if( This->sComponent )
+         header.dwFlags |= SLDF_HAS_DARWINID;
++    header.dwFlags |= This->flags & LINK_SETTABLE_FLAGS;
+ 
+     SystemTimeToFileTime ( &This->CreationTime, &header.CreationTime );
+     SystemTimeToFileTime ( &This->AccessTime, &header.AccessTime );
+@@ -1079,6 +1335,10 @@ static HRESULT WINAPI IPersistStream_fnSave(
+     if( This->sComponent )
+         r = Stream_WriteAdvertiseInfo( stm, This->sComponent, EXP_DARWIN_ID_SIG );
+ 
++    for (block = This->blocks; block; block = block->next)
++        IStream_Write( stm, &block->header, block->header.cbSize, &count );
++    save_properties( This, stm );
++
+     /* the last field is a single zero dword */
+     zero = 0;
+     r = IStream_Write( stm, &zero, sizeof zero, &count );
+@@ -1644,6 +1904,9 @@ static ULONG WINAPI IShellLinkW_fnRelease(IShellLinkW * iface)
+     free(This->sProduct);
+     free(This->sComponent);
+     free(This->filepath);
++    free_blocks(This);
++    if (This->store)
++        IPropertyStore_Release(This->store);
+ 
+     if (This->site)
+         IUnknown_Release( This->site );
+@@ -2206,14 +2469,27 @@ ShellLink_DataList_Release( IShellLinkDataList* iface )
+ static HRESULT WINAPI
+ ShellLink_AddDataBlock( IShellLinkDataList* iface, void* pDataBlock )
+ {
+-    FIXME("(%p)->(%p): stub\n", iface, pDataBlock);
+-    return E_NOTIMPL;
++    IShellLinkImpl *This = impl_from_IShellLinkDataList(iface);
++    const DATABLOCK_HEADER *data = pDataBlock;
++    HRESULT hr;
++
++    TRACE("%p %p\n", iface, pDataBlock);
++
++    if (!data || data->cbSize < sizeof(*data)) return E_INVALIDARG;
++    if (*find_block( This, data->dwSignature )) return S_FALSE;
++    if (SUCCEEDED(hr = add_block( This, data )))
++    {
++        if (data->dwSignature == EXP_SZ_LINK_SIG) This->flags |= SLDF_HAS_EXP_SZ;
++        This->bDirty = TRUE;
++    }
++    return hr;
+ }
+ 
+ static HRESULT WINAPI
+ ShellLink_CopyDataBlock( IShellLinkDataList* iface, DWORD dwSig, void** ppDataBlock )
+ {
+     IShellLinkImpl *This = impl_from_IShellLinkDataList(iface);
++    struct link_block *found;
+     LPVOID block = NULL;
+     HRESULT r = E_FAIL;
+ 
+@@ -2227,15 +2503,11 @@ ShellLink_CopyDataBlock( IShellLinkDataList* iface, DWORD dwSig, void** ppDataBl
+         block = shelllink_build_darwinid( This->sComponent, dwSig );
+         r = S_OK;
+         break;
+-    case EXP_SZ_LINK_SIG:
+-    case NT_CONSOLE_PROPS_SIG:
+-    case NT_FE_CONSOLE_PROPS_SIG:
+-    case EXP_SPECIAL_FOLDER_SIG:
+-    case EXP_SZ_ICON_SIG:
+-        FIXME("valid but unhandled datablock %08lx\n", dwSig);
+-        break;
+     default:
+-        ERR("unknown datablock %08lx\n", dwSig);
++        if (!(found = *find_block( This, dwSig )) || !(block = LocalAlloc( LMEM_FIXED, found->header.cbSize )))
++            break;
++        memcpy( block, &found->header, found->header.cbSize );
++        r = S_OK;
+     }
+     *ppDataBlock = block;
+     return r;
+@@ -2244,19 +2516,27 @@ ShellLink_CopyDataBlock( IShellLinkDataList* iface, DWORD dwSig, void** ppDataBl
+ static HRESULT WINAPI
+ ShellLink_RemoveDataBlock( IShellLinkDataList* iface, DWORD dwSig )
+ {
+-    FIXME("(%p)->(%lu): stub\n", iface, dwSig);
+-    return E_NOTIMPL;
++    IShellLinkImpl *This = impl_from_IShellLinkDataList(iface);
++    struct link_block **ptr = find_block( This, dwSig ), *block = *ptr;
++
++    TRACE("%p %#lx\n", iface, dwSig);
++
++    if (!block) return E_FAIL;
++    *ptr = block->next;
++    free( block );
++    if (dwSig == EXP_SZ_LINK_SIG) This->flags &= ~SLDF_HAS_EXP_SZ;
++    This->bDirty = TRUE;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI
+ ShellLink_GetFlags( IShellLinkDataList* iface, DWORD* pdwFlags )
+ {
+     IShellLinkImpl *This = impl_from_IShellLinkDataList(iface);
+-    DWORD flags = 0;
++    DWORD flags = This->flags & LINK_SETTABLE_FLAGS;
+ 
+-    FIXME("(%p)->(%p): partially implemented\n", This, pdwFlags);
++    TRACE("(%p)->(%p)\n", This, pdwFlags);
+ 
+-    /* FIXME: add more */
+     if (This->sArgs)
+         flags |= SLDF_HAS_ARGS;
+     if (This->sComponent)
+@@ -2276,7 +2556,12 @@ ShellLink_GetFlags( IShellLinkDataList* iface, DWORD* pdwFlags )
+ static HRESULT WINAPI
+ ShellLink_SetFlags( IShellLinkDataList* iface, DWORD dwFlags )
+ {
+-    FIXME("(%p)->(%lu): stub\n", iface, dwFlags);
++    IShellLinkImpl *This = impl_from_IShellLinkDataList(iface);
++
++    TRACE("(%p)->(%#lx)\n", This, dwFlags);
++
++    This->flags = dwFlags & LINK_SETTABLE_FLAGS;
++    This->bDirty = TRUE;
+     return S_OK;
+ }
+ 
+@@ -2626,36 +2911,54 @@ static ULONG WINAPI propertystore_Release(IPropertyStore *iface)
+ static HRESULT WINAPI propertystore_GetCount(IPropertyStore *iface, DWORD *props)
+ {
+     IShellLinkImpl *This = impl_from_IPropertyStore(iface);
+-    FIXME("(%p)->(%p): stub\n", This, props);
+-    return E_NOTIMPL;
++    HRESULT hr;
++
++    TRACE("(%p)->(%p)\n", This, props);
++
++    if (FAILED(hr = get_link_store( This ))) return hr;
++    return IPropertyStore_GetCount( This->store, props );
+ }
+ 
+ static HRESULT WINAPI propertystore_GetAt(IPropertyStore *iface, DWORD propid, PROPERTYKEY *key)
+ {
+     IShellLinkImpl *This = impl_from_IPropertyStore(iface);
+-    FIXME("(%p)->(%ld %p): stub\n", This, propid, key);
+-    return E_NOTIMPL;
++    HRESULT hr;
++
++    TRACE("(%p)->(%ld %p)\n", This, propid, key);
++
++    if (FAILED(hr = get_link_store( This ))) return hr;
++    return IPropertyStore_GetAt( This->store, propid, key );
+ }
+ 
+ static HRESULT WINAPI propertystore_GetValue(IPropertyStore *iface, REFPROPERTYKEY key, PROPVARIANT *value)
+ {
+     IShellLinkImpl *This = impl_from_IPropertyStore(iface);
+-    FIXME("(%p)->(%p %p): stub\n", This, key, value);
+-    return E_NOTIMPL;
++    HRESULT hr;
++
++    TRACE("(%p)->(%p %p)\n", This, key, value);
++
++    if (FAILED(hr = get_link_store( This ))) return hr;
++    return IPropertyStore_GetValue( This->store, key, value );
+ }
+ 
+ static HRESULT WINAPI propertystore_SetValue(IPropertyStore *iface, REFPROPERTYKEY key, REFPROPVARIANT value)
+ {
+     IShellLinkImpl *This = impl_from_IPropertyStore(iface);
+-    FIXME("(%p)->(%p %p): stub\n", This, key, value);
+-    return S_OK;
++    HRESULT hr;
++
++    TRACE("(%p)->(%p %p)\n", This, key, value);
++
++    if (FAILED(hr = get_link_store( This ))) return hr;
++    if (SUCCEEDED(hr = IPropertyStore_SetValue( This->store, key, value ))) This->bDirty = TRUE;
++    return hr;
+ }
+ 
+ static HRESULT WINAPI propertystore_Commit(IPropertyStore *iface)
+ {
+     IShellLinkImpl *This = impl_from_IPropertyStore(iface);
+-    FIXME("(%p): stub\n", This);
+-    return S_OK;
++    TRACE("(%p)\n", This);
++
++    return S_OK;  /* saved with the shortcut */
+ }
+ 
+ static const IPropertyStoreVtbl propertystorevtbl = {
+--- a/dlls/shell32/shfldr.h
++++ b/dlls/shell32/shfldr.h
+@@ -57,7 +57,7 @@ HRESULT SHELL32_CompareIDs(IShellFolder2 *iface, LPARAM lParam, LPCITEMIDLIST pi
+ LPITEMIDLIST SHELL32_CreatePidlFromBindCtx(IBindCtx *pbc, LPCWSTR path);
+ 
+ BOOL is_trash_available(void);
+-BOOL trash_file( const WCHAR *path );
++BOOL trash_file( const WCHAR *path, WCHAR **trashed );
+ 
+ static inline int SHELL32_GUIDToStringA (REFGUID guid, LPSTR str)
+ {
+--- a/dlls/shell32/shlfileop.c
++++ b/dlls/shell32/shlfileop.c
+@@ -41,7 +41,6 @@
+ #include "shlwapi.h"
+ #include "shell32_main.h"
+ #include "shfldr.h"
+-#include "sherrors.h"
+ #include "wine/debug.h"
+ #include "wine/list.h"
+ 
+@@ -84,8 +83,47 @@ typedef struct
+     DWORD dwYesToAllMask;
+     BOOL bManyItems;
+     BOOL bCancelled;
++    HDSA mappings;
+ } FILE_OPERATION;
+ 
++/* A new free name instead of the name of an existing file. */
++static BOOL rename_on_collision(FILE_OPERATION *op, WCHAR *target)
++{
++    SHNAMEMAPPINGW mapping;
++    WCHAR *path;
++
++    if (!(path = unique_path(target)))
++        return FALSE;
++    if (wcslen(path) >= MAX_PATH)
++    {
++        free(path);
++        return FALSE;
++    }
++    if (op->req->fFlags & FOF_WANTMAPPINGHANDLE)
++    {
++        if (!op->mappings)
++            op->mappings = DSA_Create(sizeof(mapping), 8);
++        mapping.pszOldPath = SHAlloc((wcslen(target) + 1) * sizeof(WCHAR));
++        mapping.pszNewPath = SHAlloc((wcslen(path) + 1) * sizeof(WCHAR));
++        if (op->mappings && mapping.pszOldPath && mapping.pszNewPath)
++        {
++            wcscpy(mapping.pszOldPath, target);
++            wcscpy(mapping.pszNewPath, path);
++            mapping.cchOldPath = wcslen(target);
++            mapping.cchNewPath = wcslen(path);
++            DSA_InsertItem(op->mappings, DSA_APPEND, &mapping);
++        }
++        else
++        {
++            SHFree(mapping.pszOldPath);
++            SHFree(mapping.pszNewPath);
++        }
++    }
++    wcscpy(target, path);
++    free(path);
++    return TRUE;
++}
++
+ /* Confirm dialogs with an optional "Yes To All" as used in file operations confirmations
+  */
+ struct confirm_msg_info
+@@ -1180,7 +1218,12 @@ static DWORD do_copy_move(FILE_OPERATION *op, const FILE_ENTRY *from, const FILE
+     }
+ 
+     /* Fail if target is illegal. */
+-    if (PathFileExistsW(target))
++    if ((op->req->fFlags & FOF_RENAMEONCOLLISION) && !has_wildcard(from->szFullPath) && PathFileExistsW(target)
++            && rename_on_collision(op, target))
++    {
++        TRACE("New name %s.\n", debugstr_w(target));
++    }
++    else if (PathFileExistsW(target))
+     {
+         BOOL target_is_dir = !!PathIsDirectoryW(target);
+         if (target_is_dir != IsAttribDir(from->attributes))
+@@ -1192,7 +1235,7 @@ static DWORD do_copy_move(FILE_OPERATION *op, const FILE_ENTRY *from, const FILE
+                         PathFindFileNameW(target), op))
+             return DE_OPCANCELLED;
+     }
+-    if (PathIsPrefixW(from->szFullPath, to->szFullPath))
++    if (wcsicmp(from->szFullPath, to->szFullPath) && PathIsPrefixW(from->szFullPath, to->szFullPath))
+         return DE_DESTSUBTREE;
+ 
+     /* Create target dir. */
+@@ -1319,7 +1362,7 @@ static int delete_files(LPSHFILEOPSTRUCTW lpFileOp, const FILE_LIST *flFrom)
+         if (bTrash)
+         {
+             BOOL bDelete;
+-            if (trash_file(fileEntry->szFullPath))
++            if (trash_file(fileEntry->szFullPath, NULL))
+                 continue;
+ 
+             /* Note: Windows silently deletes the file in such a situation, we show a dialog */
+@@ -1350,9 +1393,10 @@ static int delete_files(LPSHFILEOPSTRUCTW lpFileOp, const FILE_LIST *flFrom)
+ }
+ 
+ /* The FO_RENAME operation of SHFileOperation. */
+-static DWORD rename_files(SHFILEOPSTRUCTW *op, const FILE_LIST *from, const FILE_LIST *to)
++static DWORD rename_files(FILE_OPERATION *op, const FILE_LIST *from, const FILE_LIST *to)
+ {
+     const FILE_ENTRY *entry_from, *entry_to;
++    WCHAR target[MAX_PATH];
+ 
+     if (from->dwNumFiles != 1)
+         return DE_MANYSRC1DEST;
+@@ -1370,6 +1414,13 @@ static DWORD rename_files(SHFILEOPSTRUCTW *op, const FILE_LIST *from, const FILE
+     if (wcscmp(entry_from->szDirectory, entry_to->szDirectory) != 0)
+         return DE_DIFFDIR;
+ 
++    if (entry_to->bExists && (op->req->fFlags & FOF_RENAMEONCOLLISION) && wcslen(entry_to->szFullPath) < MAX_PATH)
++    {
++        wcscpy(target, entry_to->szFullPath);
++        if (rename_on_collision(op, target))
++            return SHNotifyMoveFileW(entry_from->szFullPath, target);
++    }
++
+     if (entry_to->bExists && IsAttribDir(entry_from->attributes) != IsAttribDir(entry_to->attributes))
+         return IsAttribDir(entry_to->attributes) ? DE_FILEDESTISFLD : DE_FLDDESTISFILE;
+ 
+@@ -1380,8 +1431,7 @@ static DWORD rename_files(SHFILEOPSTRUCTW *op, const FILE_LIST *from, const FILE
+ static void check_flags(FILEOP_FLAGS fFlags)
+ {
+     WORD wUnsupportedFlags = FOF_NO_CONNECTED_ELEMENTS |
+-        FOF_NOCOPYSECURITYATTRIBS | FOF_NORECURSEREPARSE |
+-        FOF_RENAMEONCOLLISION | FOF_WANTMAPPINGHANDLE;
++        FOF_NOCOPYSECURITYATTRIBS | FOF_NORECURSEREPARSE;
+ 
+     if (fFlags & wUnsupportedFlags)
+         FIXME("Unsupported flags: %04x\n", fFlags);
+@@ -1435,7 +1485,7 @@ int WINAPI SHFileOperationW(LPSHFILEOPSTRUCTW lpFileOp)
+             ret = delete_files(lpFileOp, &flFrom);
+             break;
+         case FO_RENAME:
+-            ret = rename_files(lpFileOp, &flFrom, &flTo);
++            ret = rename_files(&op, &flFrom, &flTo);
+             break;
+         default:
+             assert(0); /* Should never be here. */
+@@ -1444,6 +1494,9 @@ int WINAPI SHFileOperationW(LPSHFILEOPSTRUCTW lpFileOp)
+     file_list_destroy(&flFrom);
+     file_list_destroy(&flTo);
+ 
++    if (lpFileOp->fFlags & FOF_WANTMAPPINGHANDLE)
++        lpFileOp->hNameMappings = op.mappings;
++
+     if (ret == ERROR_CANCELLED)
+         lpFileOp->fAnyOperationsAborted = TRUE;
+ 
+@@ -1689,658 +1742,20 @@ HRESULT WINAPI SHMultiFileProperties(IDataObject *pdtobj, DWORD flags)
+     return E_NOTIMPL;
+ }
+ 
+-enum copy_engine_opcode
+-{
+-    COPY_ENGINE_MOVE,
+-    COPY_ENGINE_REMOVE_DIRECTORY_SILENT,
+-};
+-
+-#define TSF_UNKNOWN_MEGRE_FLAG 0x1000
+-
+-struct copy_engine_operation
+-{
+-    struct list entry;
+-    IFileOperationProgressSink *sink;
+-    enum copy_engine_opcode opcode;
+-    IShellItem *folder;
+-    PIDLIST_ABSOLUTE item_pidl;
+-    WCHAR *name;
+-    DWORD tsf;
+-};
+-
+-struct file_operation_sink
+-{
+-    struct list entry;
+-    IFileOperationProgressSink *sink;
+-    DWORD cookie;
+-};
+-
+-struct file_operation
+-{
+-    IFileOperation IFileOperation_iface;
+-    LONG ref;
+-    struct list sinks;
+-    DWORD next_cookie;
+-    struct list ops;
+-    DWORD flags;
+-    BOOL aborted;
+-    unsigned int progress_total, progress_sofar;
+-};
+-
+-static void free_file_operation_ops(struct file_operation *operation)
+-{
+-    struct copy_engine_operation *op, *next;
+-
+-    LIST_FOR_EACH_ENTRY_SAFE(op, next, &operation->ops, struct copy_engine_operation, entry)
+-    {
+-        if (op->sink)
+-            IFileOperationProgressSink_Release(op->sink);
+-        ILFree(op->item_pidl);
+-        if (op->folder)
+-            IShellItem_Release(op->folder);
+-        CoTaskMemFree(op->name);
+-        list_remove(&op->entry);
+-        free(op);
+-    }
+-}
+-
+-static HRESULT add_operation(struct file_operation *operation, enum copy_engine_opcode opcode, IShellItem *item,
+-        IShellItem *folder, const WCHAR *name, IFileOperationProgressSink *sink, DWORD tsf, struct list *add_after)
+-{
+-    struct copy_engine_operation *op;
+-    HRESULT hr;
+-
+-    if (!name)
+-        name = L"";
+-
+-    if (!(op = calloc(1, sizeof(*op))))
+-        return E_OUTOFMEMORY;
+-
+-    op->opcode = opcode;
+-    if (item && FAILED((hr = SHGetIDListFromObject((IUnknown *)item, &op->item_pidl))))
+-    {
+-        hr = E_INVALIDARG;
+-        goto error;
+-    }
+-
+-    op->tsf = tsf;
+-    if (folder)
+-    {
+-        IShellItem_AddRef(folder);
+-        op->folder = folder;
+-    }
+-    if (!(op->name = wcsdup(name)))
+-    {
+-        hr = E_OUTOFMEMORY;
+-        goto error;
+-    }
+-    if (sink)
+-    {
+-        IFileOperationProgressSink_AddRef(sink);
+-        op->sink = sink;
+-    }
+-    if (add_after)
+-        list_add_after(add_after, &op->entry);
+-    else
+-        list_add_tail(&operation->ops, &op->entry);
+-    return S_OK;
+-
+-error:
+-    ILFree(op->item_pidl);
+-    if (op->folder)
+-        IShellItem_Release(op->folder);
+-    if (op->sink)
+-        IFileOperationProgressSink_Release(sink);
+-    CoTaskMemFree(op->name);
+-    free(op);
+-    return hr;
+-}
+-
+-static HRESULT file_operation_notify(struct file_operation *operation, struct copy_engine_operation *op, BOOL post_notif,
+-        void *context,
+-        HRESULT (*callback)(IFileOperationProgressSink *, struct file_operation *, struct copy_engine_operation *op, void *))
++/* Asks before a file or a folder is replaced. "many" offers an answer for all, kept in "yes_to_all".
++ * Returns IDYES, IDNO or IDCANCEL. */
++int SHELL_ConfirmReplace(HWND hwnd, BOOL folder, const WCHAR *name, BOOL many, DWORD *yes_to_all)
+ {
+-    struct file_operation_sink *op_sink;
+-    HRESULT hr = S_OK;
++    SHFILEOPSTRUCTW req = {0};
++    FILE_OPERATION op = {0};
+ 
+-    if (op && op->sink && post_notif)
++    op.req = &req;
++    op.dwYesToAllMask = *yes_to_all;
++    op.bManyItems = many;
++    if (SHELL_ConfirmDialogW(hwnd, folder ? ASK_OVERWRITE_FOLDER : ASK_OVERWRITE_FILE, name, &op))
+     {
+-        if (FAILED(hr = callback(op->sink, operation, op, context)))
+-            goto done;
++        *yes_to_all = op.dwYesToAllMask;
++        return IDYES;
+     }
+-    LIST_FOR_EACH_ENTRY(op_sink, &operation->sinks, struct file_operation_sink, entry)
+-    {
+-        if (FAILED(hr = callback(op_sink->sink, operation, op, context)))
+-            goto done;
+-    }
+-    if (op && op->sink && !post_notif)
+-        hr = callback(op->sink, operation, op, context);
+-
+-done:
+-    if (FAILED(hr))
+-        WARN("sink returned %#lx.\n", hr);
+-    return hr;
+-}
+-
+-static HRESULT notify_start_operations(IFileOperationProgressSink *sink, struct file_operation *operations,
+-        struct copy_engine_operation *op, void *context)
+-{
+-    return IFileOperationProgressSink_StartOperations(sink);
+-}
+-
+-static HRESULT notify_reset_timer(IFileOperationProgressSink *sink, struct file_operation *operations,
+-        struct copy_engine_operation *op, void *context)
+-{
+-    return IFileOperationProgressSink_ResetTimer(sink);
+-}
+-
+-static HRESULT notify_finish_operations(IFileOperationProgressSink *sink, struct file_operation *operations,
+-        struct copy_engine_operation *op, void *context)
+-{
+-    return IFileOperationProgressSink_FinishOperations(sink, S_OK);
+-}
+-
+-static HRESULT notify_update_progress(IFileOperationProgressSink *sink, struct file_operation *operations,
+-        struct copy_engine_operation *op, void *context)
+-{
+-    return IFileOperationProgressSink_UpdateProgress(sink, operations->progress_total, operations->progress_sofar);
+-}
+-
+-struct notify_move_item_param
+-{
+-    IShellItem *item;
+-    IShellItem *new_item;
+-    HRESULT result;
+-};
+-
+-static HRESULT notify_pre_move_item(IFileOperationProgressSink *sink, struct file_operation *operations,
+-        struct copy_engine_operation *op, void *context)
+-{
+-    struct notify_move_item_param *p = context;
+-
+-    return IFileOperationProgressSink_PreMoveItem(sink, op->tsf & ~TSF_UNKNOWN_MEGRE_FLAG, p->item, op->folder, op->name);
+-}
+-
+-static HRESULT notify_post_move_item(IFileOperationProgressSink *sink, struct file_operation *operations,
+-        struct copy_engine_operation *op, void *context)
+-{
+-    struct notify_move_item_param *p = context;
+-
+-    return IFileOperationProgressSink_PostMoveItem(sink, op->tsf, p->item, op->folder, op->name, p->result, p->new_item);
+-}
+-
+-static void set_file_operation_progress(struct file_operation *operation, unsigned int total, unsigned int sofar)
+-{
+-    operation->progress_total = total;
+-    operation->progress_sofar = sofar;
+-    file_operation_notify(operation, NULL, FALSE, NULL, notify_update_progress);
+-}
+-
+-static HRESULT copy_engine_merge_dir(struct file_operation *operation, struct copy_engine_operation *op,
+-        const WCHAR *src_dir_path, IShellItem *dest_folder, struct list **add_after)
+-{
+-    struct list *add_files_after, *curr_add_after;
+-    WIN32_FIND_DATAW wfd;
+-    WCHAR path[MAX_PATH];
+-    IShellItem *item;
+-    HRESULT hr = S_OK;
+-    HANDLE fh;
+-
+-    if (!PathCombineW(path, src_dir_path, L"*.*"))
+-        return HRESULT_FROM_WIN32(GetLastError());
+-
+-    fh = FindFirstFileW(path, &wfd);
+-    if (fh == INVALID_HANDLE_VALUE) return S_OK;
+-    add_files_after = *add_after;
+-    do
+-    {
+-        if (!wcscmp(wfd.cFileName, L".") || !wcscmp(wfd.cFileName, L".."))
+-            continue;
+-        if (!PathCombineW(path, src_dir_path, wfd.cFileName))
+-        {
+-            hr = HRESULT_FROM_WIN32(GetLastError());
+-            break;
+-        }
+-        if (FAILED(hr = SHCreateItemFromParsingName(path, NULL, &IID_IShellItem, (void **)&item)))
+-            break;
+-
+-        /* Queue files before directories. */
+-        curr_add_after = IsAttribFile(wfd.dwFileAttributes) ? add_files_after : *add_after;
+-        hr = add_operation(operation, COPY_ENGINE_MOVE, item, dest_folder, NULL, op->sink,
+-                (op->tsf & ~TSF_COPY_LOCALIZED_NAME) | TSF_UNKNOWN_MEGRE_FLAG, curr_add_after);
+-        IShellItem_Release(item);
+-        if (FAILED(hr))
+-            break;
+-        if (curr_add_after == *add_after)
+-            *add_after = (*add_after)->next;
+-        if (IsAttribFile(wfd.dwFileAttributes))
+-            add_files_after = add_files_after->next;
+-    } while (FindNextFileW(fh, &wfd));
+-    FindClose(fh);
+-    return hr;
+-}
+-
+-static HRESULT copy_engine_move(struct file_operation *operation, struct copy_engine_operation *op, IShellItem *src_item,
+-        IShellItem **dest_folder)
+-{
+-    WCHAR path[MAX_PATH], item_path[MAX_PATH];
+-    DWORD src_attrs, dst_attrs;
+-    struct list *add_after;
+-    WCHAR *str, *ptr;
+-    HRESULT hr;
+-
+-    *dest_folder = NULL;
+-    if (FAILED(hr = IShellItem_GetDisplayName(src_item, SIGDN_FILESYSPATH, &str)))
+-        return hr;
+-    wcscpy_s(item_path, ARRAY_SIZE(item_path), str);
+-    if (!*op->name && (ptr = StrRChrW(str, NULL, '\\')))
+-    {
+-        free(op->name);
+-        op->name = wcsdup(ptr + 1);
+-    }
+-    CoTaskMemFree(str);
+-
+-    if (FAILED(hr = IShellItem_GetDisplayName(op->folder, SIGDN_FILESYSPATH, &str)))
+-        return hr;
+-    hr = PathCombineW(path, str, op->name) ? S_OK : HRESULT_FROM_WIN32(GetLastError());
+-    CoTaskMemFree(str);
+-    if (FAILED(hr))
+-        return hr;
+-
+-    if ((src_attrs = GetFileAttributesW(item_path)) == INVALID_FILE_ATTRIBUTES)
+-        return HRESULT_FROM_WIN32(GetLastError());
+-    dst_attrs = GetFileAttributesW(path);
+-    if (IsAttribFile(src_attrs) && IsAttribDir(dst_attrs))
+-        return COPYENGINE_E_FILE_IS_FLD_DEST;
+-    if (IsAttribDir(src_attrs) && IsAttribFile(dst_attrs))
+-        return COPYENGINE_E_FLD_IS_FILE_DEST;
+-    if (dst_attrs == INVALID_FILE_ATTRIBUTES || (IsAttribFile(src_attrs) && IsAttribFile(dst_attrs)))
+-    {
+-        if (MoveFileExW(item_path, path, MOVEFILE_COPY_ALLOWED | MOVEFILE_REPLACE_EXISTING))
+-        {
+-            if (FAILED((hr = SHCreateItemFromParsingName(path, NULL, &IID_IShellItem, (void **)dest_folder))))
+-                return hr;
+-            return COPYENGINE_S_DONT_PROCESS_CHILDREN;
+-        }
+-        IShellItem_Release(*dest_folder);
+-        return HRESULT_FROM_WIN32(GetLastError());
+-    }
+-
+-    /* Merge directory to existing directory. */
+-    if (FAILED((hr = SHCreateItemFromParsingName(path, NULL, &IID_IShellItem, (void **)dest_folder))))
+-        return hr;
+-
+-    add_after = &op->entry;
+-    if (FAILED((hr = copy_engine_merge_dir(operation, op, item_path, *dest_folder, &add_after))))
+-    {
+-        IShellItem_Release(*dest_folder);
+-        *dest_folder = NULL;
+-        return hr;
+-    }
+-    add_operation(operation, COPY_ENGINE_REMOVE_DIRECTORY_SILENT, src_item, NULL, NULL, NULL, 0, add_after);
+-
+-    return COPYENGINE_S_NOT_HANDLED;
+-}
+-
+-static HRESULT perform_file_operations(struct file_operation *operation)
+-{
+-    struct copy_engine_operation *op;
+-    HRESULT hr;
+-
+-    file_operation_notify(operation, NULL, FALSE, NULL, notify_start_operations);
+-    set_file_operation_progress(operation, 0, 0);
+-    set_file_operation_progress(operation, list_count(&operation->ops), 0);
+-    file_operation_notify(operation, NULL, FALSE, NULL, notify_reset_timer);
+-
+-    LIST_FOR_EACH_ENTRY(op, &operation->ops, struct copy_engine_operation, entry)
+-    {
+-        hr = E_FAIL;
+-        switch (op->opcode)
+-        {
+-            case COPY_ENGINE_REMOVE_DIRECTORY_SILENT:
+-            {
+-                WCHAR *path;
+-                if (FAILED(SHGetNameFromIDList(op->item_pidl, SIGDN_FILESYSPATH, &path)))
+-                {
+-                    ERR("SHGetNameFromIDList failed.\n");
+-                    break;
+-                }
+-                if (!RemoveDirectoryW(path))
+-                    WARN("Remove directory failed, err %lu.\n", GetLastError());
+-                CoTaskMemFree(path);
+-                break;
+-            }
+-
+-            case COPY_ENGINE_MOVE:
+-            {
+-                struct notify_move_item_param p;
+-
+-                p.new_item = NULL;
+-                if (FAILED(hr = SHCreateItemFromIDList(op->item_pidl, &IID_IShellItem, (void**)&p.item)))
+-                    break;
+-                if (FAILED((hr = file_operation_notify(operation, op, FALSE, &p, notify_pre_move_item))))
+-                {
+-                    IShellItem_Release(p.item);
+-                    return hr;
+-                }
+-                hr = copy_engine_move(operation, op, p.item, &p.new_item);
+-                p.result = hr;
+-                if (FAILED(hr = file_operation_notify(operation, op, TRUE, &p, notify_post_move_item)))
+-                {
+-                    if (p.new_item)
+-                        IShellItem_Release(p.new_item);
+-                    return hr;
+-                }
+-                hr = p.result;
+-                IShellItem_Release(p.item);
+-                if (p.new_item)
+-                    IShellItem_Release(p.new_item);
+-                break;
+-            }
+-        }
+-        set_file_operation_progress(operation, list_count(&operation->ops), operation->progress_sofar + 1);
+-        TRACE("op %d, hr %#lx.\n", op->opcode, hr);
+-        operation->aborted = FAILED(hr) || operation->aborted;
+-    }
+-    file_operation_notify(operation, NULL, FALSE, NULL, notify_finish_operations);
+-    return S_OK;
+-}
+-
+-static inline struct file_operation *impl_from_IFileOperation(IFileOperation *iface)
+-{
+-    return CONTAINING_RECORD(iface, struct file_operation, IFileOperation_iface);
+-}
+-
+-static HRESULT WINAPI file_operation_QueryInterface(IFileOperation *iface, REFIID riid, void **out)
+-{
+-    struct file_operation *operation = impl_from_IFileOperation(iface);
+-
+-    TRACE("(%p, %s, %p).\n", iface, debugstr_guid(riid), out);
+-
+-    if (IsEqualIID(&IID_IFileOperation, riid) ||
+-        IsEqualIID(&IID_IUnknown, riid))
+-        *out = &operation->IFileOperation_iface;
+-    else
+-    {
+-        FIXME("not implemented for %s.\n", debugstr_guid(riid));
+-        *out = NULL;
+-        return E_NOINTERFACE;
+-    }
+-
+-    IUnknown_AddRef((IUnknown *)*out);
+-    return S_OK;
+-}
+-
+-static ULONG WINAPI file_operation_AddRef(IFileOperation *iface)
+-{
+-    struct file_operation *operation = impl_from_IFileOperation(iface);
+-    ULONG ref = InterlockedIncrement(&operation->ref);
+-
+-    TRACE("(%p): ref=%lu.\n", iface, ref);
+-
+-    return ref;
+-}
+-
+-static ULONG WINAPI file_operation_Release(IFileOperation *iface)
+-{
+-    struct file_operation *operation = impl_from_IFileOperation(iface);
+-    ULONG ref = InterlockedDecrement(&operation->ref);
+-
+-    TRACE("(%p): ref=%lu.\n", iface, ref);
+-
+-    if (!ref)
+-    {
+-        struct file_operation_sink *sink, *next_sink;
+-
+-        LIST_FOR_EACH_ENTRY_SAFE(sink, next_sink, &operation->sinks, struct file_operation_sink, entry)
+-        {
+-            IFileOperationProgressSink_Release(sink->sink);
+-            list_remove(&sink->entry);
+-            free(sink);
+-        }
+-        free_file_operation_ops(operation);
+-        free(operation);
+-    }
+-
+-    return ref;
+-}
+-
+-static HRESULT WINAPI file_operation_Advise(IFileOperation *iface, IFileOperationProgressSink *sink, DWORD *cookie)
+-{
+-    struct file_operation *operation = impl_from_IFileOperation(iface);
+-    struct file_operation_sink *op_sink;
+-
+-    TRACE("(%p, %p, %p).\n", iface, sink, cookie);
+-
+-    if (!sink)
+-        return E_INVALIDARG;
+-    if (!(op_sink = calloc(1, sizeof(*op_sink))))
+-        return E_OUTOFMEMORY;
+-
+-    op_sink->cookie = ++operation->next_cookie;
+-    IFileOperationProgressSink_AddRef(sink);
+-    op_sink->sink = sink;
+-    list_add_tail(&operation->sinks, &op_sink->entry);
+-    return S_OK;
+-}
+-
+-static HRESULT WINAPI file_operation_Unadvise(IFileOperation *iface, DWORD cookie)
+-{
+-    struct file_operation *operation = impl_from_IFileOperation(iface);
+-    struct file_operation_sink *sink;
+-
+-    TRACE("(%p, %lx).\n", iface, cookie);
+-    LIST_FOR_EACH_ENTRY(sink, &operation->sinks, struct file_operation_sink, entry)
+-    {
+-        if (sink->cookie == cookie)
+-        {
+-            IFileOperationProgressSink_Release(sink->sink);
+-            list_remove(&sink->entry);
+-            free(sink);
+-            return S_OK;
+-        }
+-    }
+-    return S_OK;
+-}
+-
+-static HRESULT WINAPI file_operation_SetOperationFlags(IFileOperation *iface, DWORD flags)
+-{
+-    struct file_operation *operation = impl_from_IFileOperation(iface);
+-
+-    TRACE("(%p, %lx).\n", iface, flags);
+-
+-    operation->flags = flags;
+-    return S_OK;
+-}
+-
+-static HRESULT WINAPI file_operation_SetProgressMessage(IFileOperation *iface, LPCWSTR message)
+-{
+-    FIXME("(%p, %s): stub.\n", iface, debugstr_w(message));
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_SetProgressDialog(IFileOperation *iface, IOperationsProgressDialog *dialog)
+-{
+-    FIXME("(%p, %p): stub.\n", iface, dialog);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_SetProperties(IFileOperation *iface, IPropertyChangeArray *array)
+-{
+-    FIXME("(%p, %p): stub.\n", iface, array);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_SetOwnerWindow(IFileOperation *iface, HWND owner)
+-{
+-    FIXME("(%p, %p): stub.\n", iface, owner);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_ApplyPropertiesToItem(IFileOperation *iface, IShellItem *item)
+-{
+-    FIXME("(%p, %p): stub.\n", iface, item);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_ApplyPropertiesToItems(IFileOperation *iface, IUnknown *items)
+-{
+-    FIXME("(%p, %p): stub.\n", iface, items);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_RenameItem(IFileOperation *iface, IShellItem *item, LPCWSTR name,
+-        IFileOperationProgressSink *sink)
+-{
+-    FIXME("(%p, %p, %s, %p): stub.\n", iface, item, debugstr_w(name), sink);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_RenameItems(IFileOperation *iface, IUnknown *items, LPCWSTR name)
+-{
+-    FIXME("(%p, %p, %s): stub.\n", iface, items, debugstr_w(name));
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_MoveItem(IFileOperation *iface, IShellItem *item, IShellItem *folder,
+-        LPCWSTR name, IFileOperationProgressSink *sink)
+-{
+-    TRACE("(%p, %p, %p, %s, %p).\n", iface, item, folder, debugstr_w(name), sink);
+-
+-    if (!folder || !item)
+-        return E_INVALIDARG;
+-
+-    return add_operation(impl_from_IFileOperation(iface), COPY_ENGINE_MOVE, item, folder, name, sink,
+-            TSF_COPY_LOCALIZED_NAME | TSF_COPY_WRITE_TIME | TSF_COPY_CREATION_TIME | TSF_OVERWRITE_EXIST, NULL);
+-}
+-
+-static HRESULT WINAPI file_operation_MoveItems(IFileOperation *iface, IUnknown *items, IShellItem *folder)
+-{
+-    FIXME("(%p, %p, %p): stub.\n", iface, items, folder);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_CopyItem(IFileOperation *iface, IShellItem *item, IShellItem *folder,
+-        LPCWSTR name, IFileOperationProgressSink *sink)
+-{
+-    FIXME("(%p, %p, %p, %s, %p): stub.\n", iface, item, folder, debugstr_w(name), sink);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_CopyItems(IFileOperation *iface, IUnknown *items, IShellItem *folder)
+-{
+-    FIXME("(%p, %p, %p): stub.\n", iface, items, folder);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_DeleteItem(IFileOperation *iface, IShellItem *item,
+-        IFileOperationProgressSink *sink)
+-{
+-    FIXME("(%p, %p, %p): stub.\n", iface, item, sink);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_DeleteItems(IFileOperation *iface, IUnknown *items)
+-{
+-    FIXME("(%p, %p): stub.\n", iface, items);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_NewItem(IFileOperation *iface, IShellItem *folder, DWORD attributes,
+-        LPCWSTR name, LPCWSTR template, IFileOperationProgressSink *sink)
+-{
+-    FIXME("(%p, %p, %lx, %s, %s, %p): stub.\n", iface, folder, attributes,
+-          debugstr_w(name), debugstr_w(template), sink);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI file_operation_PerformOperations(IFileOperation *iface)
+-{
+-    struct file_operation *operation = impl_from_IFileOperation(iface);
+-    HRESULT hr;
+-
+-    TRACE("(%p).\n", iface);
+-
+-    if (list_empty(&operation->ops))
+-        return E_UNEXPECTED;
+-
+-    if (operation->flags != FOF_NO_UI)
+-        FIXME("Unhandled flags %#lx.\n", operation->flags);
+-    hr = perform_file_operations(operation);
+-    free_file_operation_ops(operation);
+-    return hr;
+-}
+-
+-static HRESULT WINAPI file_operation_GetAnyOperationsAborted(IFileOperation *iface, BOOL *aborted)
+-{
+-    struct file_operation *operation = impl_from_IFileOperation(iface);
+-
+-    TRACE("(%p, %p).\n", iface, aborted);
+-
+-    if (!aborted)
+-        return E_POINTER;
+-    *aborted = operation->aborted;
+-    TRACE("-> aborted %d.\n", *aborted);
+-    return S_OK;
+-}
+-
+-static const IFileOperationVtbl file_operation_vtbl =
+-{
+-    file_operation_QueryInterface,
+-    file_operation_AddRef,
+-    file_operation_Release,
+-    file_operation_Advise,
+-    file_operation_Unadvise,
+-    file_operation_SetOperationFlags,
+-    file_operation_SetProgressMessage,
+-    file_operation_SetProgressDialog,
+-    file_operation_SetProperties,
+-    file_operation_SetOwnerWindow,
+-    file_operation_ApplyPropertiesToItem,
+-    file_operation_ApplyPropertiesToItems,
+-    file_operation_RenameItem,
+-    file_operation_RenameItems,
+-    file_operation_MoveItem,
+-    file_operation_MoveItems,
+-    file_operation_CopyItem,
+-    file_operation_CopyItems,
+-    file_operation_DeleteItem,
+-    file_operation_DeleteItems,
+-    file_operation_NewItem,
+-    file_operation_PerformOperations,
+-    file_operation_GetAnyOperationsAborted
+-};
+-
+-HRESULT WINAPI IFileOperation_Constructor(IUnknown *outer, REFIID riid, void **out)
+-{
+-    struct file_operation *object;
+-    HRESULT hr;
+-
+-    object = calloc(1, sizeof(*object));
+-    if (!object)
+-        return E_OUTOFMEMORY;
+-
+-    object->IFileOperation_iface.lpVtbl = &file_operation_vtbl;
+-    list_init(&object->sinks);
+-    list_init(&object->ops);
+-    object->ref = 1;
+-
+-    hr = IFileOperation_QueryInterface(&object->IFileOperation_iface, riid, out);
+-    IFileOperation_Release(&object->IFileOperation_iface);
+-
+-    return hr;
++    return op.bCancelled ? IDCANCEL : IDNO;
+ }
+--- a/dlls/shell32/shlfolder.c
++++ b/dlls/shell32/shlfolder.c
+@@ -641,7 +641,7 @@ HRESULT WINAPI SHOpenFolderAndSelectItems(PCIDLIST_ABSOLUTE pidlFolder, UINT cid
+     SHELLEXECUTEINFOW sei = {0};
+     COPYDATASTRUCT cds = {0};
+     IDispatch *dispatch;
+-    int timeout = 1000;
++    int timeout = 5000;
+     unsigned char *ptr;
+     IShellWindows *sw;
+     BOOL ret = FALSE;

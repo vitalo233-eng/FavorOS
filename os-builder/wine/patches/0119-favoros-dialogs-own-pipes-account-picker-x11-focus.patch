@@ -1,0 +1,442 @@
+From: FavorOS
+Subject: FavorOS game dialogs: real pipes, account picker, X11 take-focus
+
+Wine starts a Unix program from a process without a console (every game) in a
+new session with stdin and stdout on /dev/null, so the game never received the
+choice made in favor-gamesync and could not close the sync card. The WAM unix
+side now forks the dialog itself with its own pipes; the stdin end is handed
+to the caller as a Wine handle.
+
+"Who's playing?" is asked before the game's first Xbox Live token, once per
+run, and other token requests wait for it: the player picks a saved account or
+signs in another one. The old self-closing "Playing as" card is gone.
+
+winex11: smithay-based compositors send WM_TAKE_FOCUS with CurrentTime when
+they hand the keyboard to a window; do not let a stored click time on the
+previous foreground window veto it, or the game stays inactive after a dialog.
+
+--- a/dlls/windows.security.authentication.web.core/main.c
++++ b/dlls/windows.security.authentication.web.core/main.c
+@@ -99,31 +99,56 @@
+  * stdin_out != NULL: the dialog stays open until the returned stdin handle is closed.
+  * out != NULL: waits for the dialog and returns the choice it printed.
+  * Neither: shows the dialog and returns at once. */
++/* Splits a Windows-style argument string ("quoted" or bare words) into NUL-separated UTF-8. */
++static UINT32 wam_split_args( const WCHAR *args, char *buf, UINT32 size, UINT32 *used )
++{
++    UINT32 argc = 0, pos = *used;
++    const WCHAR *p = args;
++    WCHAR word[512];
++
++    while (*p)
++    {
++        UINT32 n = 0;
++        int len;
++        while (*p == ' ') p++;
++        if (!*p) break;
++        if (*p == '"')
++        {
++            p++;
++            while (*p && *p != '"' && n + 1 < ARRAY_SIZE(word)) word[n++] = *p++;
++            if (*p == '"') p++;
++        }
++        else while (*p && *p != ' ' && n + 1 < ARRAY_SIZE(word)) word[n++] = *p++;
++        word[n] = 0;
++        len = WideCharToMultiByte( CP_UTF8, 0, word, -1, buf + pos, size - pos, NULL, NULL );
++        if (!len) break;
++        pos += len;
++        argc++;
++    }
++    *used = pos;
++    return argc;
++}
++
++/* Shows a FavorOS dialog (favor-gamesync <args> --game <exe name>). With stdin_out the dialog
++ * stays up until that handle is closed; otherwise this waits and returns the choice it printed
++ * (S_FALSE: closed without one). */
+ HRESULT WINAPI FavorGameDialog( const WCHAR *args, char *out, UINT32 out_size, HANDLE *stdin_out )
+ {
+-    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+-    STARTUPINFOW si = { sizeof(si) };
+-    PROCESS_INFORMATION pi = { 0 };
+-    WCHAR unix_path[MAX_PATH], exe[MAX_PATH + 16], name[MAX_PATH], *base, *dot, *cmd, *p;
+-    HANDLE in_read = INVALID_HANDLE_VALUE, in_write = NULL, out_read = NULL, out_write = INVALID_HANDLE_VALUE;
+-    HANDLE nul_in, nul_out;
+-    size_t len;
+-    DWORD got, total = 0;
+-    BOOL ok;
++    struct wam_spawn_dialog_params params = { 0 };
++    WCHAR unix_path[MAX_PATH], name[MAX_PATH], *base, *dot;
++    char argv[4096];
++    UINT32 used = 0, argc, out_len = 0;
++    NTSTATUS status;
++    int len;
+ 
+     if (out && out_size) *out = 0;
+     if (stdin_out) *stdin_out = NULL;
+     if (!GetEnvironmentVariableW( L"FAVOR_GAMESYNC", unix_path, ARRAY_SIZE(unix_path) ))
+         wcscpy( unix_path, L"/usr/bin/favor-gamesync" );
+     if (unix_path[0] != '/') return E_INVALIDARG;
+-    /* FavorOS prefixes have no Z: drive: name the Unix file directly */
+-    swprintf( exe, ARRAY_SIZE(exe), L"\\\\?\\unix%s", unix_path );
+-    for (p = exe; *p; p++) if (*p == '/') *p = '\\';
+-    if (GetFileAttributesW( exe ) == INVALID_FILE_ATTRIBUTES)
+-    {
+-        WARN( "%s not found\n", debugstr_w(exe) );
+-        return HRESULT_FROM_WIN32( ERROR_FILE_NOT_FOUND );
+-    }
++    if (!(len = WideCharToMultiByte( CP_UTF8, 0, unix_path, -1, argv, sizeof(argv), NULL, NULL ))) return E_INVALIDARG;
++    used = len;
++    argc = 1 + wam_split_args( args, argv, sizeof(argv), &used );
+ 
+     name[0] = 0;
+     if (GetModuleFileNameW( NULL, name, ARRAY_SIZE(name) ))
+@@ -131,66 +156,63 @@
+         base = wcsrchr( name, '\\' );
+         memmove( name, base ? base + 1 : name, (wcslen( base ? base + 1 : name ) + 1) * sizeof(WCHAR) );
+         if ((dot = wcsrchr( name, '.' ))) *dot = 0;
+-        for (p = name; *p; p++) if (*p == '"') *p = '\'';
+-    }
+-    len = wcslen( exe ) + wcslen( args ) + wcslen( name ) + 32;
+-    if (!(cmd = malloc( len * sizeof(WCHAR) ))) return E_OUTOFMEMORY;
+-    swprintf( cmd, len, L"\"%s\" %s --game \"%s\"", exe, args, name );
+-
+-    nul_in = CreateFileW( L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL );
+-    nul_out = CreateFileW( L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL );
+-    if (stdin_out && CreatePipe( &in_read, &in_write, &sa, 0 ))
+-        SetHandleInformation( in_write, HANDLE_FLAG_INHERIT, 0 );
+-    if (out && CreatePipe( &out_read, &out_write, &sa, 0 ))
+-        SetHandleInformation( out_read, HANDLE_FLAG_INHERIT, 0 );
+-    si.dwFlags = STARTF_USESTDHANDLES;
+-    si.hStdInput = in_read != INVALID_HANDLE_VALUE ? in_read : nul_in;
+-    si.hStdOutput = out_write != INVALID_HANDLE_VALUE ? out_write : nul_out;
+-    si.hStdError = GetStdHandle( STD_ERROR_HANDLE );
+-
+-    TRACE( "%s\n", debugstr_w(cmd) );
+-    ok = CreateProcessW( exe, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi );
+-    free( cmd );
+-    /* a native program has no process handle: its end shows as EOF on the pipe */
+-    if (pi.hProcess) CloseHandle( pi.hProcess );
+-    if (pi.hThread) CloseHandle( pi.hThread );
+-    if (in_read != INVALID_HANDLE_VALUE) CloseHandle( in_read );
+-    if (out_write != INVALID_HANDLE_VALUE) CloseHandle( out_write );
+-    if (nul_in != INVALID_HANDLE_VALUE) CloseHandle( nul_in );
+-    if (nul_out != INVALID_HANDLE_VALUE) CloseHandle( nul_out );
+-    if (!ok)
+-    {
+-        WARN( "favor-gamesync failed to start: %lu\n", GetLastError() );
+-        if (in_write) CloseHandle( in_write );
+-        if (out_read) CloseHandle( out_read );
+-        return HRESULT_FROM_WIN32( GetLastError() );
+-    }
+-    if (stdin_out) *stdin_out = in_write;
+-    if (out_read)
+-    {
+-        while (total + 1 < out_size && ReadFile( out_read, out + total, out_size - 1 - total, &got, NULL ) && got)
+-            total += got;
+-        CloseHandle( out_read );
+-        while (total && (out[total - 1] == '\n' || out[total - 1] == '\r' || out[total - 1] == ' ')) total--;
+-        out[total] = 0;
+-        TRACE( "-> %s\n", debugstr_a(out) );
+-        if (!total) return S_FALSE;
+     }
+-    return S_OK;
+-}
+-
+-/* "Playing as <gamertag>" card, once per game run, like the Xbox sign-in toast. */
+-static void wam_show_account_once( const char *gamertag )
+-{
+-    static LONG shown;
+-    WCHAR args[160], tag[64];
++    if (name[0] && used + 8 < sizeof(argv))
++    {
++        memcpy( argv + used, "--game", 7 );
++        used += 7;
++        if ((len = WideCharToMultiByte( CP_UTF8, 0, name, -1, argv + used, sizeof(argv) - used, NULL, NULL )))
++            argc += 2, used += len;
++        else used -= 7;
++    }
++
++    TRACE( "%s %s (%s)\n", debugstr_w(unix_path), debugstr_w(args), debugstr_w(name) );
++    params.argv = argv;
++    params.argc = argc;
++    params.out = stdin_out ? NULL : out;
++    params.out_size = out_size;
++    params.out_len = &out_len;
++    params.stdin_handle = stdin_out;
++    if ((status = WINE_UNIX_CALL( unix_wam_spawn_dialog, &params )))
++    {
++        WARN( "favor-gamesync failed to start: %#lx\n", status );
++        return HRESULT_FROM_NT( status );
++    }
++    if (stdin_out || !out) return S_OK;
++    while (out_len && (out[out_len - 1] == '\n' || out[out_len - 1] == '\r' || out[out_len - 1] == ' ')) out_len--;
++    out[out_len] = 0;
++    TRACE( "-> %s\n", debugstr_a(out) );
++    return out_len ? S_OK : S_FALSE;
++}
++
++static BOOL wam_xodus_get_user( char **xuid_out, char **gamertag_out, char **uhs_out );
++
++/* "Who's playing?" before the game's first Xbox Live token, once per game run, as Gaming
++ * Services asks on Windows. The player may pick another saved account or sign in a new one
++ * (favor-gamesync replaces the xodus keyring; xodus-service follows it). Other token requests
++ * wait for the choice. */
++static void wam_choose_account(void)
++{
++    static SRWLOCK lock = SRWLOCK_INIT;
++    static BOOL done;
++    char *xuid = NULL, *gt = NULL, choice[32];
++    WCHAR args[256], tag[64];
+     WCHAR *p;
+ 
+-    if (!gamertag || !*gamertag || InterlockedExchange( &shown, 1 )) return;
+-    if (!MultiByteToWideChar( CP_UTF8, 0, gamertag, -1, tag, ARRAY_SIZE(tag) )) return;
+-    for (p = tag; *p; p++) if (*p == '"') *p = '\'';
+-    swprintf( args, ARRAY_SIZE(args), L"account --gamertag \"%s\" --auto 5", tag );
+-    FavorGameDialog( args, NULL, 0, NULL );
++    if (done) return;
++    AcquireSRWLockExclusive( &lock );
++    if (!done && wam_xodus_get_user( &xuid, &gt, NULL )
++        && MultiByteToWideChar( CP_UTF8, 0, gt, -1, tag, ARRAY_SIZE(tag) ))
++    {
++        for (p = tag; *p; p++) if (*p == '"') *p = '\'';
++        swprintf( args, ARRAY_SIZE(args), L"account --gamertag \"%s\" --xuid %S", tag, xuid );
++        if (FavorGameDialog( args, choice, sizeof(choice), NULL ) == S_OK)
++            TRACE( "player chose %s\n", debugstr_a(choice) );
++    }
++    done = TRUE;
++    ReleaseSRWLockExclusive( &lock );
++    free( xuid );
++    free( gt );
+ }
+ 
+ void WINAPI FavorXodusFree( void *ptr )
+@@ -2155,6 +2177,7 @@
+ 
+     TRACE( "method %s url %s body %u force %s\n", debugstr_a(method), debugstr_a(url),
+            body ? (unsigned)strlen( body ) : 0, debugstr_a(force) );
++    wam_choose_account();
+ 
+     if (FAILED( FavorXodusRequest( XODUS_MSG_XBL_USER_REQ, "", &user ) ) || !user ||
+         !(xuid = wam_xml_tag( user, "Xuid" )) || !*xuid)
+@@ -2193,7 +2216,6 @@
+     wresp->IWebTokenResponse_iface.lpVtbl = &wresp_vtbl;
+     wresp->ref = 1;
+     wam_utf8_to_hstring( token, &wresp->token );
+-    wam_show_account_once( gt );
+     if (acc_in)
+     {
+         wresp->account = acc_in;
+@@ -2266,6 +2288,7 @@
+         free( id );
+     }
+ 
++    wam_choose_account();
+     if (!wam_xodus_get_user( &xuid, &gt, &uhs ))
+     {
+         TRACE( "xodus-service has no signed-in user -> status %d\n", fallback_status );
+@@ -2300,8 +2323,6 @@
+     }
+ 
+     if (token_str && *token_str)
+-        wam_show_account_once( gt );
+-    if (token_str && *token_str)
+     {
+         struct web_token_resp *wresp = calloc( 1, sizeof(*wresp) );
+         if (wresp)
+--- a/dlls/windows.security.authentication.web.core/unixlib.c
++++ b/dlls/windows.security.authentication.web.core/unixlib.c
+@@ -26,12 +26,15 @@
+ #include <sys/socket.h>
+ #include <sys/un.h>
+ #include <sys/time.h>
++#include <sys/wait.h>
++#include <sys/syscall.h>
+ 
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+ #include "windef.h"
+ #include "winternl.h"
+ #include "wine/debug.h"
++#include "wine/server.h"
+ 
+ #include "unixlib.h"
+ 
+@@ -176,10 +179,92 @@
+     return STATUS_SUCCESS;
+ }
+ 
++/* Wine starts Unix programs from a process without a console (a game) in a new session with
++ * stdin/stdout on /dev/null, so the dialog program is started here with real pipes. */
++static NTSTATUS wam_spawn_dialog( void *args )
++{
++    struct wam_spawn_dialog_params *params = args;
++    int in_fd[2] = { -1, -1 }, out_fd[2] = { -1, -1 }, status;
++    char **argv;
++    const char *p;
++    size_t total = 0;
++    pid_t pid;
++    UINT32 i;
++
++    if (!params->argv || !params->argc || params->argc > 64) return STATUS_INVALID_PARAMETER;
++    if (params->out_len) *params->out_len = 0;
++    if (!(argv = calloc( params->argc + 1, sizeof(*argv) ))) return STATUS_NO_MEMORY;
++    for (i = 0, p = params->argv; i < params->argc; i++, p += strlen( p ) + 1) argv[i] = (char *)p;
++
++    if ((params->stdin_handle && pipe2( in_fd, O_CLOEXEC ) < 0) ||
++        (params->out && pipe2( out_fd, O_CLOEXEC ) < 0))
++    {
++        if (in_fd[0] != -1) { close( in_fd[0] ); close( in_fd[1] ); }
++        free( argv );
++        return STATUS_TOO_MANY_OPENED_FILES;
++    }
++
++    if (!(pid = fork()))
++    {
++        /* the grandchild runs the dialog, so nothing is left to reap */
++        if (!fork())
++        {
++            int null_fd = open( "/dev/null", O_RDWR );
++            setsid();
++            dup2( in_fd[0] != -1 ? in_fd[0] : null_fd, 0 );
++            dup2( out_fd[1] != -1 ? out_fd[1] : null_fd, 1 );
++#ifdef SYS_close_range
++            if (syscall( SYS_close_range, 3, ~0u, 0 ))
++#endif
++            {
++                int fd;
++                for (fd = 3; fd < 4096; fd++) close( fd );
++            }
++            execv( argv[0], argv );
++            _exit( 127 );
++        }
++        _exit( 0 );
++    }
++    if (in_fd[0] != -1) close( in_fd[0] );
++    if (out_fd[1] != -1) close( out_fd[1] );
++    free( argv );
++    if (pid > 0) while (waitpid( pid, &status, 0 ) < 0 && errno == EINTR);
++    if (pid < 0)
++    {
++        if (in_fd[1] != -1) close( in_fd[1] );
++        if (out_fd[0] != -1) close( out_fd[0] );
++        return STATUS_UNSUCCESSFUL;
++    }
++
++    if (in_fd[1] != -1)
++    {
++        NTSTATUS ret = wine_server_fd_to_handle( in_fd[1], GENERIC_WRITE | SYNCHRONIZE, 0, params->stdin_handle );
++        close( in_fd[1] );
++        if (ret) return ret;
++    }
++    if (out_fd[0] != -1)
++    {
++        for (;;)
++        {
++            ssize_t n;
++            if (total + 1 >= params->out_size) break;
++            n = read( out_fd[0], params->out + total, params->out_size - 1 - total );
++            if (n < 0 && errno == EINTR) continue;
++            if (n <= 0) break;
++            total += n;
++        }
++        close( out_fd[0] );
++        params->out[total] = 0;
++        if (params->out_len) *params->out_len = total;
++    }
++    return STATUS_SUCCESS;
++}
++
+ const unixlib_entry_t __wine_unix_call_funcs[] =
+ {
+     wam_xodus_call,
+     wam_read_file,
++    wam_spawn_dialog,
+ };
+ 
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_funcs) == wam_unix_funcs_count );
+@@ -234,10 +319,40 @@
+     return wam_read_file( &params );
+ }
+ 
++static NTSTATUS wow64_wam_spawn_dialog( void *args )
++{
++    struct
++    {
++        PTR32 argv;
++        UINT32 argc;
++        PTR32 out;
++        UINT32 out_size;
++        PTR32 out_len;
++        PTR32 stdin_handle;
++    } const *params32 = args;
++    HANDLE handle = NULL;
++    NTSTATUS status;
++
++    struct wam_spawn_dialog_params params =
++    {
++        ULongToPtr( params32->argv ),
++        params32->argc,
++        ULongToPtr( params32->out ),
++        params32->out_size,
++        ULongToPtr( params32->out_len ),
++        params32->stdin_handle ? &handle : NULL,
++    };
++
++    status = wam_spawn_dialog( &params );
++    if (params32->stdin_handle) *(ULONG *)ULongToPtr( params32->stdin_handle ) = HandleToULong( handle );
++    return status;
++}
++
+ const unixlib_entry_t __wine_unix_call_wow64_funcs[] =
+ {
+     wow64_wam_xodus_call,
+     wow64_wam_read_file,
++    wow64_wam_spawn_dialog,
+ };
+ 
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_wow64_funcs) == wam_unix_funcs_count );
+--- a/dlls/windows.security.authentication.web.core/unixlib.h
++++ b/dlls/windows.security.authentication.web.core/unixlib.h
+@@ -29,10 +29,24 @@
+     UINT32 *bytes_read;
+ };
+ 
++/* Runs a FavorOS dialog program (favor-gamesync). argv: argc NUL-terminated UTF-8 strings.
++ * With stdin_handle, returns at once with a handle to the program's stdin (closing it closes
++ * the dialog); otherwise waits for the program and returns what it printed. */
++struct wam_spawn_dialog_params
++{
++    const char *argv;
++    UINT32 argc;
++    char *out;
++    UINT32 out_size;
++    UINT32 *out_len;
++    HANDLE *stdin_handle;
++};
++
+ enum wam_unix_funcs
+ {
+     unix_wam_xodus_call,
+     unix_wam_read_file,
++    unix_wam_spawn_dialog,
+     wam_unix_funcs_count
+ };
+ 
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -598,7 +598,12 @@
+     {
+         HWND last_focus = x11drv_thread_data()->last_focus, foreground = NtUserGetForegroundWindow();
+ 
+-        if (window_has_pending_wm_state( hwnd, -1 ) || (hwnd != foreground && !window_should_take_focus( foreground, event_time )))
++        /* Compositors that manage X11 windows through XWayland (smithay, which FavorOS uses)
++         * send WM_TAKE_FOCUS with CurrentTime: the compositor already decided this window gets
++         * the keyboard (a new game window, or the one below a closed dialog), so a click time
++         * stored on another window of ours must not veto it. */
++        if (window_has_pending_wm_state( hwnd, -1 ) ||
++            (hwnd != foreground && event_time != CurrentTime && !window_should_take_focus( foreground, event_time )))
+         {
+             WARN( "Ignoring window %p/%lx WM_TAKE_FOCUS serial %lu, event_time %ld, foreground %p during WM_STATE change\n",
+                   hwnd, event->window, event->serial, event_time, foreground );

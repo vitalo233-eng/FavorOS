@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 03:26:58 +0200
+Subject: [PATCH] No voice and picture search of Google in the search box
+
+
+diff --git a/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc b/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc
+index 7e0b794dfe..0c07852469 100644
+--- a/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc
++++ b/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc
+@@ -546,8 +546,9 @@ base::DictValue SearchboxHandler::GetProfileIndependentWebUIDataSourceDict(
+                                        ? kSearchIconResourceName
+                                        : kSearchOldIconResourceName);
+ 
+-  dict.Set("searchboxVoiceSearch", options.enable_voice_search);
+-  dict.Set("searchboxLensSearch", options.enable_lens_search);
++  // Both are services of Google behind its keys.
++  dict.Set("searchboxVoiceSearch", false);
++  dict.Set("searchboxLensSearch", false);
+   dict.Set("searchboxCr23Theming",
+            base::FeatureList::IsEnabled(ntp_features::kRealboxCr23Theming));
+   dict.Set("searchboxCr23SteadyStateShadow",

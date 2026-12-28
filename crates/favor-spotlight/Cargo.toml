@@ -1,0 +1,30 @@
+[package]
+name = "favor-spotlight"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS quick bar (Super+Space): programs, open windows, files, settings, clipboard and calculator"
+
+[lib]
+name = "favor_spotlight"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-spotlight"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software", "unstable-winit-030"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-fileops.workspace = true
+serde = { workspace = true }
+toml = { workspace = true }
+libc = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

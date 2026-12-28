@@ -1,0 +1,3033 @@
+SM8850: clocks, power domains, memory speed, temperatures, pins, battery
+
+Source: https://github.com/joonhoekim/tb323fu-linux (kernel/patches), moved to 7.3.8.
+Authors there: Dmitry Baryshkov, EYC, Joonhoe Kim, Nazar Kompanets, Qiang Yu, Sibi Sankar, Victor Fuentes, Yongxing Mou.
+
+---
+diff --git a/drivers/clk/qcom/clk-branch.c b/drivers/clk/qcom/clk-branch.c
+index 444e7d8648d4..4304e861c563 100644
+--- a/drivers/clk/qcom/clk-branch.c
++++ b/drivers/clk/qcom/clk-branch.c
+@@ -105,7 +105,12 @@ static int clk_branch_toggle(struct clk_hw *hw, bool en,
+ 		clk_disable_regmap(hw);
+ 	}
+ 
+-	return clk_branch_wait(br, en, check_halt);
++	ret = clk_branch_wait(br, en, check_halt);
++	/* The clk core considers a branch that failed to turn on off */
++	if (ret && en)
++		clk_disable_regmap(hw);
++
++	return ret;
+ }
+ 
+ static int clk_branch_enable(struct clk_hw *hw)
+diff --git a/drivers/clk/qcom/dispcc-kaanapali.c b/drivers/clk/qcom/dispcc-kaanapali.c
+index f8832482bd7a..d4301edde7d3 100644
+--- a/drivers/clk/qcom/dispcc-kaanapali.c
++++ b/drivers/clk/qcom/dispcc-kaanapali.c
+@@ -688,7 +688,7 @@ static struct clk_rcg2 disp_cc_mdss_mdp_clk_src = {
+ 		.parent_data = disp_cc_parent_data_9,
+ 		.num_parents = ARRAY_SIZE(disp_cc_parent_data_9),
+ 		.flags = CLK_SET_RATE_PARENT,
+-		.ops = &clk_rcg2_shared_ops,
++		.ops = &clk_rcg2_shared_no_init_park_ops,
+ 	},
+ };
+ 
+diff --git a/drivers/clk/qcom/gcc-kaanapali.c b/drivers/clk/qcom/gcc-kaanapali.c
+index c40d2da1086a..c6031652b51f 100644
+--- a/drivers/clk/qcom/gcc-kaanapali.c
++++ b/drivers/clk/qcom/gcc-kaanapali.c
+@@ -3189,7 +3189,7 @@ static struct gdsc gcc_usb30_prim_gdsc = {
+ 	.pd = {
+ 		.name = "gcc_usb30_prim_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_OFF_ON,
++	.pwrsts = PWRSTS_RET_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE,
+ };
+ 
+@@ -3201,7 +3201,7 @@ static struct gdsc gcc_usb3_phy_gdsc = {
+ 	.pd = {
+ 		.name = "gcc_usb3_phy_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_OFF_ON,
++	.pwrsts = PWRSTS_RET_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE,
+ };
+ 
+@@ -3484,6 +3484,10 @@ static void clk_kaanapali_regs_configure(struct device *dev, struct regmap *regm
+ 
+ 	/* FORCE_MEM_CORE_ON for ufs phy ice core clocks */
+ 	qcom_branch_set_force_mem_core(regmap, gcc_ufs_phy_ice_core_clk, true);
++	qcom_branch_set_force_mem_core(regmap, gcc_ufs_phy_axi_clk, true);
++
++	qcom_branch_set_force_mem_core(regmap, gcc_pcie_0_pipe_clk, true);
++	qcom_branch_set_force_periph_on(regmap, gcc_pcie_0_pipe_clk, true);
+ }
+ 
+ static const struct qcom_cc_driver_data gcc_kaanapali_driver_data = {
+diff --git a/drivers/clk/qcom/gdsc.c b/drivers/clk/qcom/gdsc.c
+index b99d70149af3..20a9e6152027 100644
+--- a/drivers/clk/qcom/gdsc.c
++++ b/drivers/clk/qcom/gdsc.c
+@@ -12,6 +12,7 @@
+ #include <linux/kernel.h>
+ #include <linux/ktime.h>
+ #include <linux/pm_domain.h>
++#include <linux/pm_runtime.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/reset-controller.h>
+@@ -282,9 +283,8 @@ static void gdsc_retain_ff_on(struct gdsc *sc)
+ 	regmap_update_bits(sc->regmap, sc->gdscr, mask, mask);
+ }
+ 
+-static int gdsc_enable(struct generic_pm_domain *domain)
++static int gdsc_enable_hw(struct gdsc *sc)
+ {
+-	struct gdsc *sc = domain_to_gdsc(domain);
+ 	int ret;
+ 
+ 	if (sc->pwrsts == PWRSTS_ON)
+@@ -340,9 +340,8 @@ static int gdsc_enable(struct generic_pm_domain *domain)
+ 	return 0;
+ }
+ 
+-static int gdsc_disable(struct generic_pm_domain *domain)
++static int gdsc_disable_hw(struct gdsc *sc, struct generic_pm_domain *domain)
+ {
+-	struct gdsc *sc = domain_to_gdsc(domain);
+ 	int ret;
+ 
+ 	if (sc->pwrsts == PWRSTS_ON)
+@@ -389,6 +388,46 @@ static int gdsc_disable(struct generic_pm_domain *domain)
+ 	return 0;
+ }
+ 
++/*
++ * A GDSC under the controller's pd_list needs the controller's required-opps
++ * vote while it switches on: keep the controller runtime active while the
++ * GDSC is on.
++ */
++static int gdsc_enable(struct generic_pm_domain *domain)
++{
++	struct gdsc *sc = domain_to_gdsc(domain);
++	int ret;
++
++	if (sc->rpm_dev && !sc->rpm_held) {
++		ret = pm_runtime_resume_and_get(sc->rpm_dev);
++		if (ret < 0)
++			return ret;
++		sc->rpm_held = true;
++	}
++
++	ret = gdsc_enable_hw(sc);
++	if (ret && sc->rpm_held) {
++		pm_runtime_put(sc->rpm_dev);
++		sc->rpm_held = false;
++	}
++
++	return ret;
++}
++
++static int gdsc_disable(struct generic_pm_domain *domain)
++{
++	struct gdsc *sc = domain_to_gdsc(domain);
++	int ret;
++
++	ret = gdsc_disable_hw(sc, domain);
++	if (!ret && sc->rpm_held) {
++		pm_runtime_put(sc->rpm_dev);
++		sc->rpm_held = false;
++	}
++
++	return ret;
++}
++
+ static int gdsc_set_hwmode(struct generic_pm_domain *domain, struct device *dev, bool mode)
+ {
+ 	struct gdsc *sc = domain_to_gdsc(domain);
+@@ -649,6 +688,15 @@ int gdsc_register(struct gdsc_desc *desc,
+ 		ret = gdsc_init(scs[i]);
+ 		if (ret)
+ 			return ret;
++		if (desc->pd_list && scs[i]->pwrsts != PWRSTS_ON &&
++		    pm_runtime_enabled(dev)) {
++			scs[i]->rpm_dev = dev;
++			/* already on: its disable will drop this */
++			if (gdsc_check_status(scs[i], GDSC_ON) > 0) {
++				pm_runtime_get_noresume(dev);
++				scs[i]->rpm_held = true;
++			}
++		}
+ 		data->domains[i] = &scs[i]->pd;
+ 	}
+ 
+diff --git a/drivers/clk/qcom/gdsc.h b/drivers/clk/qcom/gdsc.h
+index 2f9665b664e6..80756498f1d6 100644
+--- a/drivers/clk/qcom/gdsc.h
++++ b/drivers/clk/qcom/gdsc.h
+@@ -76,6 +76,10 @@ struct gdsc {
+ 	const char 			*supply;
+ 	struct regulator		*rsupply;
+ 
++	/* the clock controller, held active while the GDSC is on (pd_list) */
++	struct device			*rpm_dev;
++	bool				rpm_held;
++
+ 	bool				needs_icc;
+ 	unsigned int			icc_path_index;
+ 	struct icc_path			*icc_path;
+diff --git a/drivers/cpuidle/cpuidle-psci-domain.c b/drivers/cpuidle/cpuidle-psci-domain.c
+index b9e4ad7d43a3..a0979f829114 100644
+--- a/drivers/cpuidle/cpuidle-psci-domain.c
++++ b/drivers/cpuidle/cpuidle-psci-domain.c
+@@ -12,12 +12,15 @@
+ #include <linux/cpu.h>
+ #include <linux/device.h>
+ #include <linux/kernel.h>
++#include <linux/moduleparam.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_domain.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/psci.h>
+ #include <linux/slab.h>
+ #include <linux/string.h>
++#include <linux/suspend.h>
+ 
+ #include "cpuidle-psci.h"
+ #include "dt_idle_genpd.h"
+@@ -29,11 +32,30 @@ struct psci_pd_provider {
+ 
+ static LIST_HEAD(psci_pd_providers);
+ 
++static bool allow_cluster_off = true;
++module_param(allow_cluster_off, bool, 0644);
++MODULE_PARM_DESC(allow_cluster_off,
++		 "Use the idle states of cluster domains (parents of CPU domains) in runtime idle (default: Y)");
++
++static bool psci_pd_is_cluster(struct generic_pm_domain *pd)
++{
++	struct gpd_link *link;
++
++	link = list_first_entry_or_null(&pd->parent_links, struct gpd_link,
++					parent_node);
++	return link && list_empty(&link->child->parent_links);
++}
++
+ static int psci_pd_power_off(struct generic_pm_domain *pd)
+ {
+ 	struct genpd_power_state *state = &pd->states[pd->state_idx];
+ 	u32 *pd_state;
+ 
++	/* s2idle needs the cluster states to reach the system domain state. */
++	if (!READ_ONCE(allow_cluster_off) && !idle_should_enter_s2idle() &&
++	    psci_pd_is_cluster(pd))
++		return -EBUSY;
++
+ 	if (!state->data)
+ 		return 0;
+ 
+@@ -71,6 +93,9 @@ static int psci_pd_init(struct device_node *np, bool use_osi)
+ 		pd->flags |= GENPD_FLAG_ACTIVE_WAKEUP;
+ 		if (IS_ENABLED(CONFIG_PREEMPT_RT))
+ 			pd->flags |= GENPD_FLAG_RPM_ALWAYS_ON;
++		if (of_machine_is_compatible("lenovo,baldur") &&
++		    of_node_name_eq(np, "power-domain-system"))
++			pd->flags |= GENPD_FLAG_RPM_ALWAYS_ON;
+ 	} else {
+ 		pd->flags |= GENPD_FLAG_ALWAYS_ON;
+ 	}
+diff --git a/drivers/devfreq/Kconfig b/drivers/devfreq/Kconfig
+index c999c4a1e567..fdf6484fc72c 100644
+--- a/drivers/devfreq/Kconfig
++++ b/drivers/devfreq/Kconfig
+@@ -56,6 +56,14 @@ config DEVFREQ_GOV_POWERSAVE
+ 	  the DEVFREQ framework returns the lowest frequency available
+ 	  at any time.
+ 
++config DEVFREQ_GOV_REMOTE
++	tristate "Remote"
++	help
++	  A simple governor to track the frequency of devices whose
++	  dvfs control lies outside the kernel. This governor acts
++	  as an observer and provides for ways to track frequency and
++	  set/get information related to the remote dvfs device.
++
+ config DEVFREQ_GOV_USERSPACE
+ 	tristate "Userspace"
+ 	help
+@@ -161,6 +169,21 @@ config ARM_SUN8I_A33_MBUS_DEVFREQ
+ 	  This adds the DEVFREQ driver for the MBUS controller in some
+ 	  Allwinner sun8i (A33 through H3) and sun50i (A64 and H5) SoCs.
+ 
++config SCMI_QCOM_MEMLAT_DEVFREQ
++	tristate "Qualcomm SCMI memory latency (memlat) devfreq driver"
++	depends on QCOM_SCMI_GENERIC_EXT || COMPILE_TEST
++	select DEVFREQ_GOV_REMOTE
++	help
++	  Enable memory-bus (DDR/LLCC/DDR_QOS) scaling on Qualcomm Glymur,
++	  X1E/X1P-class and Kaanapali SoCs. The scaling algorithm itself runs
++	  autonomously on the CPU Control Processor (CPUCP); this driver only
++	  configures and starts it at boot and then exposes each bus as a
++	  devfreq device so its operating point is visible via trans_stat and
++	  tunable from userspace.
++
++	  Nothing else needs to be enabled for the scaling to take effect. Say Y
++	  or M here on the affected Qualcomm SoCs; otherwise say N.
++
+ source "drivers/devfreq/event/Kconfig"
+ 
+ endif # PM_DEVFREQ
+diff --git a/drivers/devfreq/Makefile b/drivers/devfreq/Makefile
+index 404179d79a9d..b11f94e2f485 100644
+--- a/drivers/devfreq/Makefile
++++ b/drivers/devfreq/Makefile
+@@ -4,6 +4,7 @@ obj-$(CONFIG_PM_DEVFREQ_EVENT)	+= devfreq-event.o
+ obj-$(CONFIG_DEVFREQ_GOV_SIMPLE_ONDEMAND)	+= governor_simpleondemand.o
+ obj-$(CONFIG_DEVFREQ_GOV_PERFORMANCE)	+= governor_performance.o
+ obj-$(CONFIG_DEVFREQ_GOV_POWERSAVE)	+= governor_powersave.o
++obj-$(CONFIG_DEVFREQ_GOV_REMOTE)	+= governor_remote.o
+ obj-$(CONFIG_DEVFREQ_GOV_USERSPACE)	+= governor_userspace.o
+ obj-$(CONFIG_DEVFREQ_GOV_PASSIVE)	+= governor_passive.o
+ 
+@@ -16,6 +17,7 @@ obj-$(CONFIG_ARM_MEDIATEK_CCI_DEVFREQ)	+= mtk-cci-devfreq.o
+ obj-$(CONFIG_ARM_RK3399_DMC_DEVFREQ)	+= rk3399_dmc.o
+ obj-$(CONFIG_ARM_SUN8I_A33_MBUS_DEVFREQ)	+= sun8i-a33-mbus.o
+ obj-$(CONFIG_ARM_TEGRA_DEVFREQ)		+= tegra30-devfreq.o
++obj-$(CONFIG_SCMI_QCOM_MEMLAT_DEVFREQ)	+= scmi-qcom-memlat-devfreq.o
+ 
+ # DEVFREQ Event Drivers
+ obj-$(CONFIG_PM_DEVFREQ_EVENT)		+= event/
+diff --git a/drivers/devfreq/devfreq.c b/drivers/devfreq/devfreq.c
+index 82dd9a43dc62..216c126004d2 100644
+--- a/drivers/devfreq/devfreq.c
++++ b/drivers/devfreq/devfreq.c
+@@ -348,6 +348,26 @@ static int devfreq_set_target(struct devfreq *devfreq, unsigned long new_freq,
+ 	unsigned long cur_freq;
+ 	int err = 0;
+ 
++	/*
++	 * When a remote agent (e.g. firmware) owns the frequency, skip the
++	 * local profile->target() call. Still emit the PRECHANGE/POSTCHANGE
++	 * pair and the trace event so that transition-notifier subscribers
++	 * (passive governor, devfreq cooling, etc.) and tracing observe the
++	 * frequency change exactly as they would on the normal path.
++	 */
++	if (devfreq->governor &&
++	    IS_SUPPORTED_FLAG(devfreq->governor->flags, TRACK_REMOTE)) {
++		freqs.old = devfreq->previous_freq;
++		freqs.new = new_freq;
++		devfreq_notify_transition(devfreq, &freqs, DEVFREQ_PRECHANGE);
++
++		if (trace_devfreq_frequency_enabled() && new_freq != freqs.old)
++			trace_devfreq_frequency(devfreq, new_freq, freqs.old);
++
++		devfreq_notify_transition(devfreq, &freqs, DEVFREQ_POSTCHANGE);
++		goto update_status;
++	}
++
+ 	if (devfreq->profile->get_cur_freq)
+ 		devfreq->profile->get_cur_freq(devfreq->dev.parent, &cur_freq);
+ 	else
+@@ -375,6 +395,7 @@ static int devfreq_set_target(struct devfreq *devfreq, unsigned long new_freq,
+ 	freqs.new = new_freq;
+ 	devfreq_notify_transition(devfreq, &freqs, DEVFREQ_POSTCHANGE);
+ 
++update_status:
+ 	if (devfreq_update_status(devfreq, new_freq))
+ 		dev_warn(&devfreq->dev,
+ 			 "Couldn't update frequency transition information.\n");
+@@ -1562,6 +1583,12 @@ static ssize_t target_freq_show(struct device *dev,
+ {
+ 	struct devfreq *df = to_devfreq(dev);
+ 
++	guard(mutex)(&devfreq_list_lock);
++
++	if (!df->profile || !df->governor ||
++	    !IS_SUPPORTED_ATTR(df->governor->attrs, TARGET_FREQ))
++		return -EINVAL;
++
+ 	return sprintf(buf, "%lu\n", df->previous_freq);
+ }
+ static DEVICE_ATTR_RO(target_freq);
+diff --git a/drivers/devfreq/governor_passive.c b/drivers/devfreq/governor_passive.c
+index d7feecd900f1..b75e4bbee4b1 100644
+--- a/drivers/devfreq/governor_passive.c
++++ b/drivers/devfreq/governor_passive.c
+@@ -448,6 +448,7 @@ static int devfreq_passive_event_handler(struct devfreq *devfreq,
+ 
+ static struct devfreq_governor devfreq_passive = {
+ 	.name = DEVFREQ_GOV_PASSIVE,
++	.attrs = DEVFREQ_GOV_ATTR_TARGET_FREQ,
+ 	.flags = DEVFREQ_GOV_FLAG_IMMUTABLE,
+ 	.get_target_freq = devfreq_passive_get_target_freq,
+ 	.event_handler = devfreq_passive_event_handler,
+diff --git a/drivers/devfreq/governor_performance.c b/drivers/devfreq/governor_performance.c
+index fdb22bf512cf..b9ec587f582c 100644
+--- a/drivers/devfreq/governor_performance.c
++++ b/drivers/devfreq/governor_performance.c
+@@ -37,6 +37,7 @@ static int devfreq_performance_handler(struct devfreq *devfreq,
+ 
+ static struct devfreq_governor devfreq_performance = {
+ 	.name = DEVFREQ_GOV_PERFORMANCE,
++	.attrs = DEVFREQ_GOV_ATTR_TARGET_FREQ,
+ 	.get_target_freq = devfreq_performance_func,
+ 	.event_handler = devfreq_performance_handler,
+ };
+diff --git a/drivers/devfreq/governor_powersave.c b/drivers/devfreq/governor_powersave.c
+index ee2d6ec8a512..69eab1d0a7fc 100644
+--- a/drivers/devfreq/governor_powersave.c
++++ b/drivers/devfreq/governor_powersave.c
+@@ -37,6 +37,7 @@ static int devfreq_powersave_handler(struct devfreq *devfreq,
+ 
+ static struct devfreq_governor devfreq_powersave = {
+ 	.name = DEVFREQ_GOV_POWERSAVE,
++	.attrs = DEVFREQ_GOV_ATTR_TARGET_FREQ,
+ 	.get_target_freq = devfreq_powersave_func,
+ 	.event_handler = devfreq_powersave_handler,
+ };
+diff --git a/drivers/devfreq/governor_remote.c b/drivers/devfreq/governor_remote.c
+new file mode 100644
+index 000000000000..df3819757e56
+--- /dev/null
++++ b/drivers/devfreq/governor_remote.c
+@@ -0,0 +1,73 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
++ */
++
++#include <linux/errno.h>
++#include <linux/module.h>
++#include <linux/devfreq.h>
++#include <linux/devfreq-governor.h>
++
++static int devfreq_remote_track_func(struct devfreq *devfreq, unsigned long *freq)
++{
++	if (!devfreq->profile->get_cur_freq)
++		return -ENXIO;
++
++	return devfreq->profile->get_cur_freq(devfreq->dev.parent, freq);
++}
++
++static int devfreq_remote_track_handler(struct devfreq *devfreq, unsigned int event, void *data)
++{
++	switch (event) {
++	case DEVFREQ_GOV_START:
++		devfreq_monitor_start(devfreq);
++		break;
++
++	case DEVFREQ_GOV_STOP:
++		devfreq_monitor_stop(devfreq);
++		break;
++
++	case DEVFREQ_GOV_UPDATE_INTERVAL:
++		devfreq_update_interval(devfreq, (unsigned int *)data);
++		break;
++
++	case DEVFREQ_GOV_SUSPEND:
++		devfreq_monitor_suspend(devfreq);
++		break;
++
++	case DEVFREQ_GOV_RESUME:
++		devfreq_monitor_resume(devfreq);
++		break;
++	}
++
++	return 0;
++}
++
++static struct devfreq_governor devfreq_remote_track = {
++	.name = DEVFREQ_GOV_REMOTE,
++	.attrs = DEVFREQ_GOV_ATTR_POLLING_INTERVAL
++		| DEVFREQ_GOV_ATTR_TIMER,
++	.flags = DEVFREQ_GOV_FLAG_IMMUTABLE
++		| DEVFREQ_GOV_FLAG_TRACK_REMOTE,
++	.get_target_freq = devfreq_remote_track_func,
++	.event_handler = devfreq_remote_track_handler,
++};
++
++static int __init devfreq_remote_track_init(void)
++{
++	return devfreq_add_governor(&devfreq_remote_track);
++}
++subsys_initcall(devfreq_remote_track_init);
++
++static void __exit devfreq_remote_track_exit(void)
++{
++	int ret;
++
++	ret = devfreq_remove_governor(&devfreq_remote_track);
++	if (ret)
++		pr_err("%s: failed to remove governor %d\n", __func__, ret);
++}
++module_exit(devfreq_remote_track_exit);
++
++MODULE_DESCRIPTION("DEVFREQ Remote Tracking governor");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/devfreq/governor_simpleondemand.c b/drivers/devfreq/governor_simpleondemand.c
+index ac9c5e9e51a4..65ff9d912ef9 100644
+--- a/drivers/devfreq/governor_simpleondemand.c
++++ b/drivers/devfreq/governor_simpleondemand.c
+@@ -118,6 +118,7 @@ static int devfreq_simple_ondemand_handler(struct devfreq *devfreq,
+ static struct devfreq_governor devfreq_simple_ondemand = {
+ 	.name = DEVFREQ_GOV_SIMPLE_ONDEMAND,
+ 	.attrs = DEVFREQ_GOV_ATTR_POLLING_INTERVAL
++		| DEVFREQ_GOV_ATTR_TARGET_FREQ
+ 		| DEVFREQ_GOV_ATTR_TIMER,
+ 	.get_target_freq = devfreq_simple_ondemand_func,
+ 	.event_handler = devfreq_simple_ondemand_handler,
+diff --git a/drivers/devfreq/governor_userspace.c b/drivers/devfreq/governor_userspace.c
+index 3906ebedbae8..d1b765a7b8e5 100644
+--- a/drivers/devfreq/governor_userspace.c
++++ b/drivers/devfreq/governor_userspace.c
+@@ -135,6 +135,7 @@ static int devfreq_userspace_handler(struct devfreq *devfreq,
+ 
+ static struct devfreq_governor devfreq_userspace = {
+ 	.name = DEVFREQ_GOV_USERSPACE,
++	.attrs = DEVFREQ_GOV_ATTR_TARGET_FREQ,
+ 	.get_target_freq = devfreq_userspace_func,
+ 	.event_handler = devfreq_userspace_handler,
+ };
+diff --git a/drivers/devfreq/hisi_uncore_freq.c b/drivers/devfreq/hisi_uncore_freq.c
+index ac55641b0259..1e67f7547e04 100644
+--- a/drivers/devfreq/hisi_uncore_freq.c
++++ b/drivers/devfreq/hisi_uncore_freq.c
+@@ -398,6 +398,7 @@ static struct devfreq_governor hisi_platform_governor = {
+ 	 * Set interrupt_driven to skip the devfreq monitor mechanism, though
+ 	 * this governor is not interrupt-driven.
+ 	 */
++	.attrs = DEVFREQ_GOV_ATTR_TARGET_FREQ,
+ 	.flags = DEVFREQ_GOV_FLAG_IRQ_DRIVEN,
+ 	.get_target_freq = hisi_platform_gov_func,
+ 	.event_handler = hisi_platform_gov_handler,
+diff --git a/drivers/devfreq/scmi-qcom-memlat-devfreq.c b/drivers/devfreq/scmi-qcom-memlat-devfreq.c
+new file mode 100644
+index 000000000000..98951f21310c
+--- /dev/null
++++ b/drivers/devfreq/scmi-qcom-memlat-devfreq.c
+@@ -0,0 +1,1326 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
++ */
++
++#include <linux/cpu.h>
++#include <linux/devfreq.h>
++#include <linux/device/faux.h>
++#include <linux/err.h>
++#include <linux/errno.h>
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/pm_opp.h>
++#include <linux/scmi_protocol.h>
++#include <linux/scmi_qcom_protocol.h>
++#include <linux/units.h>
++
++/* CPUCP AMU event indices programmed into the common/group event maps. */
++#define MEMLAT_EV_CPU_CYCLES		0
++#define MEMLAT_EV_CNT_CYCLES		1
++#define MEMLAT_EV_INST_RETIRED		2
++#define MEMLAT_EV_STALL_BACKEND_MEM	3
++#define MEMLAT_EV_L2_D_RFILL		5
++
++/* Sentinel for an event slot that is not wired to any AMU counter. */
++#define MEMLAT_INVALID_IDX		0xff
++
++/* hw_type value that targets every group (common events are not group-scoped). */
++#define MEMLAT_HW_TYPE_ALL		0xff
++
++#define MEMLAT_ALGO_STR			0x4d454d4c4154ULL /* "MEMLAT" */
++
++/**
++ * struct scmi_qcom_map_table - one row of a monitor's cpufreq->memfreq map
++ * @cpu_freq_mhz: CPU frequency threshold, in MHz. When the monitor's busiest
++ *                CPU is at or above this frequency, the firmware votes the
++ *                paired memory frequency.
++ * @mem_freq_mhz: memory frequency to vote, in MHz (a 0/1 level for DDR_QOS).
++ */
++struct scmi_qcom_map_table {
++	unsigned int cpu_freq_mhz;
++	unsigned int mem_freq_mhz;
++};
++
++struct scmi_qcom_opp_data {
++	u64 freq;
++};
++
++struct scmi_qcom_memory_range {
++	unsigned int min_freq_khz;
++	unsigned int max_freq_khz;
++};
++
++enum common_ev_idx {
++	INST_IDX,
++	CYC_IDX,
++	CONST_CYC_IDX,
++	FE_STALL_IDX,
++	BE_STALL_IDX,
++	NUM_COMMON_EVS
++};
++
++enum grp_ev_idx {
++	MISS_IDX,
++	WB_IDX,
++	ACC_IDX,
++	NUM_GRP_EVS
++};
++
++/*
++ * hw_type identifiers for the memory buses. These are a firmware-defined
++ * encoding carried in the node/scalar/map/ev messages; the driver only
++ * mirrors them here.
++ */
++enum scmi_qcom_memlat_hw_type {
++	MEMLAT_HW_DDR			= 0,
++	MEMLAT_HW_LLCC			= 1,
++	MEMLAT_HW_DDR_QOS_COMPUTE	= 2,
++	MEMLAT_HW_DDR_QOS_MOBILE	= 3,
++};
++
++/**
++ * struct scmi_qcom_monitor_cfg - per-monitor firmware tuneables
++ * @table: cpufreq->memfreq voting map for this monitor.
++ * @name: monitor name, forwarded to the firmware and used in its log lines.
++ * @be_stall_floor: back-end-stall gating threshold, in percent. Each sample
++ *                  window the firmware computes a per-CPU back-end-stall
++ *                  percentage (stall cycles / total cycles); a CPU only
++ *                  contributes its frequency vote to this monitor when that
++ *                  percentage is at or above @be_stall_floor. A value of 1
++ *                  therefore means "any stall counts", i.e. the CPU is
++ *                  effectively always eligible.
++ * @cpu_mask: bitmask of CPUs whose counters this monitor aggregates.
++ * @ipm_ceil: instructions-per-miss ceiling. A CPU is treated as
++ *            memory-latency-bound (and eligible to vote) only when its IPM is
++ *            at or below this ceiling; a monitor with @ipm_ceil == 0 is a
++ *            "compute" monitor and scales passively with cpufreq.
++ * @table_len: number of valid rows in @table.
++ */
++struct scmi_qcom_monitor_cfg {
++	const struct scmi_qcom_map_table *table;
++	const char *name;
++	u32 be_stall_floor;
++	u32 cpu_mask;
++	u32 ipm_ceil;
++	u32 table_len;
++};
++
++struct scmi_qcom_memory_cfg {
++	const struct scmi_qcom_monitor_cfg *monitor_cfg;
++	const struct scmi_qcom_opp_data *mem_table;
++	struct scmi_qcom_memory_range memory_range;
++	const u32 *grp_ev;
++	const char *name;
++	enum scmi_qcom_memlat_hw_type memory_type;
++	u32 monitor_cnt;
++	u32 num_opps;
++};
++
++struct scmi_qcom_memlat_cfg_data {
++	const struct scmi_qcom_memory_cfg *memory_cfg;
++	const u32 *common_ev;
++	bool cpucp_legacy_freq_method;
++	u32 cpucp_sample_ms;
++	u32 memory_cnt;
++};
++
++#define MEMLAT_MAX_NAME_LEN			20
++#define MEMLAT_MAX_MAP_ENTRIES		10
++
++/*
++ * param_ids of the "MEMLAT" algo_str hosted by the Qualcomm Generic Vendor
++ * Protocol. MEMLAT detects memory-latency-bound workloads and scales the
++ * memory buses accordingly; these are the fixed wire-protocol tokens that
++ * the firmware matches.
++ *
++ * MEMLAT_SET_MEM_GROUP: initializes the frequency/level scaling functions for the memory bus.
++ * MEMLAT_SET_MONITOR: configures the monitor to work on a specific memory bus.
++ * MEMLAT_SET_COMMON_EV_MAP: set up common counters used to monitor the cpu frequency.
++ * MEMLAT_SET_GRP_EV_MAP: set up any specific counters used to monitor the memory bus.
++ * MEMLAT_ADAPTIVE_LOW_FREQ: set the adaptive low frequency floor of the memory bus.
++ * MEMLAT_ADAPTIVE_HIGH_FREQ: set the adaptive high frequency floor of the memory bus.
++ * MEMLAT_GET_ADAPTIVE_CUR_FREQ: query the current adaptive frequency of the memory bus.
++ * MEMLAT_IPM_CEIL: set the IPM (Instruction Per Misses) ceiling per monitor.
++ * MEMLAT_FE_STALL_FLOOR: set the front-end stall floor per monitor.
++ * MEMLAT_BE_STALL_FLOOR: set the back-end stall floor per monitor.
++ * MEMLAT_WB_PCT: set the write-back percentage threshold per monitor.
++ * MEMLAT_IPM_FILTER: set the IPM filter used to reject non-latency samples per monitor.
++ * MEMLAT_FREQ_SCALE_PCT: set the frequency scaling percentage per monitor.
++ * MEMLAT_FREQ_SCALE_CEIL_MHZ: set the cpu frequency ceiling for scaling per monitor.
++ * MEMLAT_FREQ_SCALE_FLOOR_MHZ: set the cpu frequency floor for scaling per monitor.
++ * MEMLAT_SAMPLE_MS: set the sampling period for all the monitors.
++ * MEMLAT_MON_FREQ_MAP: setup the cpufreq to memfreq map.
++ * MEMLAT_SET_MIN_FREQ: set the min frequency of the memory bus.
++ * MEMLAT_SET_MAX_FREQ: set the max frequency of the memory bus.
++ * MEMLAT_GET_CUR_FREQ: query the current frequency/level of the memory bus.
++ * MEMLAT_START_TIMER: start all the monitors with the requested sampling period.
++ * MEMLAT_STOP_TIMER: stop all the running monitors.
++ * MEMLAT_GET_TIMESTAMP: query the firmware timestamp.
++ * MEMLAT_SET_EFFECTIVE_FREQ_METHOD: set the method used to determine cpu frequency.
++ */
++#define MEMLAT_SET_MEM_GROUP			16
++#define MEMLAT_SET_MONITOR				17
++#define MEMLAT_SET_COMMON_EV_MAP		18
++#define MEMLAT_SET_GRP_EV_MAP			19
++#define MEMLAT_ADAPTIVE_LOW_FREQ		20
++#define MEMLAT_ADAPTIVE_HIGH_FREQ		21
++#define MEMLAT_GET_ADAPTIVE_CUR_FREQ	22
++#define MEMLAT_IPM_CEIL					23
++#define MEMLAT_FE_STALL_FLOOR			24
++#define MEMLAT_BE_STALL_FLOOR			25
++#define MEMLAT_WB_PCT					26
++#define MEMLAT_IPM_FILTER				27
++#define MEMLAT_FREQ_SCALE_PCT			28
++#define MEMLAT_FREQ_SCALE_CEIL_MHZ		29
++#define MEMLAT_FREQ_SCALE_FLOOR_MHZ		30
++#define MEMLAT_SAMPLE_MS				31
++#define MEMLAT_MON_FREQ_MAP				32
++#define MEMLAT_SET_MIN_FREQ				33
++#define MEMLAT_SET_MAX_FREQ				34
++#define MEMLAT_GET_CUR_FREQ				35
++#define MEMLAT_START_TIMER				36
++#define MEMLAT_STOP_TIMER				37
++#define MEMLAT_GET_TIMESTAMP			38
++#define MEMLAT_SET_EFFECTIVE_FREQ_METHOD 39
++
++struct cpucp_map_table {
++	__le16 cpu_freq_mhz;
++	__le16 mem_freq_mhz;
++};
++
++struct map_param_msg {
++	__le32 hw_type;
++	__le32 mon_idx;
++	__le32 nr_rows;
++	struct cpucp_map_table tbl[MEMLAT_MAX_MAP_ENTRIES];
++};
++
++struct node_msg {
++	__le32 cpumask;
++	__le32 hw_type;
++	__le32 mon_type;
++	__le32 mon_idx;
++	char mon_name[MEMLAT_MAX_NAME_LEN];
++};
++
++struct scalar_param_msg {
++	__le32 hw_type;
++	__le32 mon_idx;
++	__le32 val;
++};
++
++struct ev_map_msg {
++	__le32 num_evs;
++	__le32 hw_type;
++	__le32 cid[NUM_COMMON_EVS];
++};
++
++/*
++ * MEMLAT_GET_CUR_FREQ reuses the request buffer for its response, so express
++ * the in/out aliasing as a union rather than reinterpreting the bytes.
++ */
++union cur_freq_msg {
++	struct scalar_param_msg req;
++	__le32 resp;
++};
++
++struct scmi_qcom_memory_info {
++	const struct scmi_qcom_memory_cfg *cfg;
++	struct devfreq_dev_profile profile;
++	struct devfreq *devfreq;
++	struct faux_device *fdev;
++	struct scmi_protocol_handle *ph;
++	const struct qcom_generic_ext_ops *ops;
++};
++
++struct scmi_qcom_memlat_info {
++	struct scmi_protocol_handle *ph;
++	const struct qcom_generic_ext_ops *ops;
++	const struct scmi_qcom_memlat_cfg_data *cfg_data;
++	struct scmi_qcom_memory_info **memory;
++	u32 memory_cnt;
++};
++
++/*
++ * ==========================================================================
++ * Per-SoC configuration
++ * ==========================================================================
++ */
++
++static const u32 glymur_common_ev[NUM_COMMON_EVS] = {
++	[INST_IDX]      = MEMLAT_EV_INST_RETIRED,
++	[CYC_IDX]       = MEMLAT_EV_CPU_CYCLES,
++	[CONST_CYC_IDX] = MEMLAT_EV_CNT_CYCLES,
++	[FE_STALL_IDX]  = MEMLAT_INVALID_IDX,
++	[BE_STALL_IDX]  = MEMLAT_EV_STALL_BACKEND_MEM,
++};
++
++static const u32 glymur_ddr_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 glymur_llcc_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 glymur_ddr_qos_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 hamoa_common_ev[NUM_COMMON_EVS] = {
++	[INST_IDX]      = MEMLAT_EV_INST_RETIRED,
++	[CYC_IDX]       = MEMLAT_EV_CPU_CYCLES,
++	[CONST_CYC_IDX] = MEMLAT_EV_CNT_CYCLES,
++	[FE_STALL_IDX]  = MEMLAT_INVALID_IDX,
++	[BE_STALL_IDX]  = MEMLAT_EV_STALL_BACKEND_MEM,
++};
++
++static const u32 hamoa_ddr_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 hamoa_llcc_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 hamoa_ddr_qos_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 kaanapali_common_ev[NUM_COMMON_EVS] = {
++	[INST_IDX]      = MEMLAT_EV_INST_RETIRED,
++	[CYC_IDX]       = MEMLAT_EV_CPU_CYCLES,
++	[CONST_CYC_IDX] = MEMLAT_INVALID_IDX,
++	[FE_STALL_IDX]  = MEMLAT_INVALID_IDX,
++	[BE_STALL_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 kaanapali_ddr_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 kaanapali_llcc_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const u32 kaanapali_ddr_qos_grp_ev[NUM_GRP_EVS] = {
++	[MISS_IDX] = MEMLAT_EV_L2_D_RFILL,
++	[WB_IDX]   = MEMLAT_INVALID_IDX,
++	[ACC_IDX]  = MEMLAT_INVALID_IDX,
++};
++
++static const struct scmi_qcom_opp_data glymur_llcc_table[] = {
++	{ .freq = 315000000 },
++	{ .freq = 479000000 },
++	{ .freq = 545000000 },
++	{ .freq = 725000000 },
++	{ .freq = 840000000 },
++	{ .freq = 959000000 },
++	{ .freq = 1090000000 },
++	{ .freq = 1211000000 },
++};
++
++static const struct scmi_qcom_opp_data hamoa_llcc_table[] = {
++	{ .freq = 300000000 },
++	{ .freq = 466000000 },
++	{ .freq = 600000000 },
++	{ .freq = 806000000 },
++	{ .freq = 933000000 },
++	{ .freq = 1066000000 },
++};
++
++static const struct scmi_qcom_opp_data kaanapali_llcc_table[] = {
++	{ .freq = 282000000 },
++	{ .freq = 350000000 },
++	{ .freq = 533000000 },
++	{ .freq = 605600000 },
++	{ .freq = 806000000 },
++	{ .freq = 933000000 },
++	{ .freq = 1066000000 },
++	{ .freq = 1211000000 },
++	{ .freq = 1350000000 },
++};
++
++static const struct scmi_qcom_opp_data glymur_ddr_table[] = {
++	{ .freq = 200000000 },
++	{ .freq = 547000000 },
++	{ .freq = 1353000000 },
++	{ .freq = 1555000000 },
++	{ .freq = 1708000000 },
++	{ .freq = 2092000000 },
++	{ .freq = 2736000000 },
++	{ .freq = 3187000000 },
++	{ .freq = 3686000000 },
++	{ .freq = 4224000000 },
++	{ .freq = 4761000000 },
++};
++
++static const struct scmi_qcom_opp_data hamoa_ddr_table[] = {
++	{ .freq = 200000000 },
++	{ .freq = 547000000 },
++	{ .freq = 768000000 },
++	{ .freq = 1555000000 },
++	{ .freq = 1708000000 },
++	{ .freq = 2092000000 },
++	{ .freq = 2736000000 },
++	{ .freq = 3187000000 },
++	{ .freq = 3686000000 },
++	{ .freq = 4224000000 },
++};
++
++static const struct scmi_qcom_opp_data kaanapali_ddr_table[] = {
++	{ .freq = 547000000 },
++	{ .freq = 1353000000 },
++	{ .freq = 1555000000 },
++	{ .freq = 1708000000 },
++	{ .freq = 2092000000 },
++	{ .freq = 2736000000 },
++	{ .freq = 3187000000 },
++	{ .freq = 3686000000 },
++	{ .freq = 4224000000 },
++	{ .freq = 4780000000 },
++	{ .freq = 5333000000 },
++};
++
++/*
++ * DDR_QOS is a boolean bus: the firmware reports level 0 (nominal) or 1
++ * (boost) rather than a frequency. dev_pm_opp_add_dynamic() rejects a zero
++ * frequency, so the two OPP entries below use 1 and 100 purely as distinct,
++ * non-zero devfreq keys for the two levels; the values are not real
++ * frequencies. scmi_qcom_devfreq_get_cur_freq() maps the reported level back
++ * to the matching OPP frequency.
++ */
++static const struct scmi_qcom_opp_data glymur_ddr_qos_table[] = {
++	{ .freq = 1 },
++	{ .freq = 100 },
++};
++
++static const struct scmi_qcom_memory_cfg glymur_memory_cfg[] = {
++	{
++		.memory_type = MEMLAT_HW_DDR,
++		.name = "ddr",
++		.mem_table = glymur_ddr_table,
++		.num_opps = ARRAY_SIZE(glymur_ddr_table),
++		.grp_ev = glymur_ddr_grp_ev,
++		.monitor_cnt = 4,
++		.memory_range = { .min_freq_khz = 547000, .max_freq_khz = 4761000 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0x3f,
++				.ipm_ceil = 60000000,
++				.be_stall_floor = 1,
++				.table_len = 8,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 960, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 1133, .mem_freq_mhz = 1353 },
++					{ .cpu_freq_mhz = 1594, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 1920, .mem_freq_mhz = 1708 },
++					{ .cpu_freq_mhz = 2228, .mem_freq_mhz = 2736 },
++					{ .cpu_freq_mhz = 2362, .mem_freq_mhz = 3187 },
++					{ .cpu_freq_mhz = 2650, .mem_freq_mhz = 3686 },
++					{ .cpu_freq_mhz = 2938, .mem_freq_mhz = 4761 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xfc0,
++				.ipm_ceil = 60000000,
++				.be_stall_floor = 1,
++				.table_len = 8,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 356, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 1018, .mem_freq_mhz = 1353 },
++					{ .cpu_freq_mhz = 1536, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 1748, .mem_freq_mhz = 1708 },
++					{ .cpu_freq_mhz = 2324, .mem_freq_mhz = 2736 },
++					{ .cpu_freq_mhz = 2496, .mem_freq_mhz = 3187 },
++					{ .cpu_freq_mhz = 2900, .mem_freq_mhz = 3686 },
++					{ .cpu_freq_mhz = 3514, .mem_freq_mhz = 4761 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0x3f000,
++				.ipm_ceil = 60000000,
++				.be_stall_floor = 1,
++				.table_len = 8,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 356, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 1018, .mem_freq_mhz = 1353 },
++					{ .cpu_freq_mhz = 1536, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 1748, .mem_freq_mhz = 1708 },
++					{ .cpu_freq_mhz = 2324, .mem_freq_mhz = 2736 },
++					{ .cpu_freq_mhz = 2496, .mem_freq_mhz = 3187 },
++					{ .cpu_freq_mhz = 2900, .mem_freq_mhz = 3686 },
++					{ .cpu_freq_mhz = 3514, .mem_freq_mhz = 4761 },
++				}
++			},
++			{
++				.name = "mon_3",
++				.cpu_mask = 0x3ffff,
++				.table_len = 4,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2823, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 3034, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 3226, .mem_freq_mhz = 1708 },
++					{ .cpu_freq_mhz = 5012, .mem_freq_mhz = 2092 },
++				}
++			},
++		},
++	},
++	{
++		.memory_type = MEMLAT_HW_LLCC,
++		.name = "llcc",
++		.mem_table = glymur_llcc_table,
++		.num_opps = ARRAY_SIZE(glymur_llcc_table),
++		.grp_ev = glymur_llcc_grp_ev,
++		.monitor_cnt = 3,
++		.memory_range = { .min_freq_khz = 315000, .max_freq_khz = 1211000 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0x3f,
++				.ipm_ceil = 60000000,
++				.be_stall_floor = 1,
++				.table_len = 7,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 960, .mem_freq_mhz = 315 },
++					{ .cpu_freq_mhz = 1113, .mem_freq_mhz = 479 },
++					{ .cpu_freq_mhz = 1594, .mem_freq_mhz = 545 },
++					{ .cpu_freq_mhz = 1920, .mem_freq_mhz = 725 },
++					{ .cpu_freq_mhz = 2362, .mem_freq_mhz = 840 },
++					{ .cpu_freq_mhz = 2650, .mem_freq_mhz = 959 },
++					{ .cpu_freq_mhz = 2938, .mem_freq_mhz = 1211 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xfc0,
++				.ipm_ceil = 60000000,
++				.be_stall_floor = 1,
++				.table_len = 7,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 356, .mem_freq_mhz = 315 },
++					{ .cpu_freq_mhz = 1018, .mem_freq_mhz = 479 },
++					{ .cpu_freq_mhz = 1536, .mem_freq_mhz = 545 },
++					{ .cpu_freq_mhz = 1748, .mem_freq_mhz = 725 },
++					{ .cpu_freq_mhz = 2496, .mem_freq_mhz = 840 },
++					{ .cpu_freq_mhz = 2900, .mem_freq_mhz = 959 },
++					{ .cpu_freq_mhz = 3514, .mem_freq_mhz = 1211 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0x3f000,
++				.ipm_ceil = 60000000,
++				.be_stall_floor = 1,
++				.table_len = 7,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 356, .mem_freq_mhz = 315 },
++					{ .cpu_freq_mhz = 1018, .mem_freq_mhz = 479 },
++					{ .cpu_freq_mhz = 1536, .mem_freq_mhz = 545 },
++					{ .cpu_freq_mhz = 1748, .mem_freq_mhz = 725 },
++					{ .cpu_freq_mhz = 2496, .mem_freq_mhz = 840 },
++					{ .cpu_freq_mhz = 2900, .mem_freq_mhz = 959 },
++					{ .cpu_freq_mhz = 3514, .mem_freq_mhz = 1211 },
++				}
++			},
++		},
++	},
++	{
++		.memory_type = MEMLAT_HW_DDR_QOS_COMPUTE,
++		.name = "ddr-qos",
++		.monitor_cnt = 3,
++		.mem_table = glymur_ddr_qos_table,
++		.num_opps = ARRAY_SIZE(glymur_ddr_qos_table),
++		.grp_ev = glymur_ddr_qos_grp_ev,
++		.memory_range = { .min_freq_khz = 0, .max_freq_khz = 1 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0x3f,
++				.ipm_ceil = 80000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2362, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 2938, .mem_freq_mhz = 1 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xfc0,
++				.ipm_ceil = 80000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2496, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 3514, .mem_freq_mhz = 1 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0x3f000,
++				.ipm_ceil = 80000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2496, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 3514, .mem_freq_mhz = 1 },
++				}
++			},
++		},
++	},
++};
++
++static const struct scmi_qcom_memory_cfg hamoa_memory_cfg[] = {
++	{
++		.memory_type = MEMLAT_HW_DDR,
++		.name = "ddr",
++		.mem_table = hamoa_ddr_table,
++		.num_opps = ARRAY_SIZE(hamoa_ddr_table),
++		.grp_ev = hamoa_ddr_grp_ev,
++		.monitor_cnt = 4,
++		.memory_range = { .min_freq_khz = 200000, .max_freq_khz = 4224000 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0xf,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 6,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 999, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 1440, .mem_freq_mhz = 768 },
++					{ .cpu_freq_mhz = 1671, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 2092 },
++					{ .cpu_freq_mhz = 2516, .mem_freq_mhz = 3187 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 4224 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xf0,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 6,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 999, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 1440, .mem_freq_mhz = 768 },
++					{ .cpu_freq_mhz = 1671, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 2092 },
++					{ .cpu_freq_mhz = 2516, .mem_freq_mhz = 3187 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 4224 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0xf00,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 6,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 999, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 1440, .mem_freq_mhz = 768 },
++					{ .cpu_freq_mhz = 1671, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 2092 },
++					{ .cpu_freq_mhz = 2516, .mem_freq_mhz = 3187 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 4224 },
++				}
++			},
++			{
++				.name = "mon_3",
++				.cpu_mask = 0xfff,
++				.table_len = 4,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 1440, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 768 },
++					{ .cpu_freq_mhz = 2516, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 2092 },
++				}
++			},
++		},
++	},
++	{
++		.memory_type = MEMLAT_HW_LLCC,
++		.name = "llcc",
++		.mem_table = hamoa_llcc_table,
++		.num_opps = ARRAY_SIZE(hamoa_llcc_table),
++		.grp_ev = hamoa_llcc_grp_ev,
++		.monitor_cnt = 3,
++		.memory_range = { .min_freq_khz = 300000, .max_freq_khz = 1066000 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0xf,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 6,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 999, .mem_freq_mhz = 300 },
++					{ .cpu_freq_mhz = 1440, .mem_freq_mhz = 466 },
++					{ .cpu_freq_mhz = 1671, .mem_freq_mhz = 600 },
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 806 },
++					{ .cpu_freq_mhz = 2516, .mem_freq_mhz = 933 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 1066 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xf0,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 6,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 999, .mem_freq_mhz = 300 },
++					{ .cpu_freq_mhz = 1440, .mem_freq_mhz = 466 },
++					{ .cpu_freq_mhz = 1671, .mem_freq_mhz = 600 },
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 806 },
++					{ .cpu_freq_mhz = 2516, .mem_freq_mhz = 933 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 1066 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0xf00,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 6,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 999, .mem_freq_mhz = 300 },
++					{ .cpu_freq_mhz = 1440, .mem_freq_mhz = 466 },
++					{ .cpu_freq_mhz = 1671, .mem_freq_mhz = 600 },
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 806 },
++					{ .cpu_freq_mhz = 2516, .mem_freq_mhz = 933 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 1066 },
++				}
++			},
++		},
++	},
++	{
++		.memory_type = MEMLAT_HW_DDR_QOS_COMPUTE,
++		.name = "ddr-qos",
++		.monitor_cnt = 3,
++		.mem_table = glymur_ddr_qos_table,
++		.num_opps = ARRAY_SIZE(glymur_ddr_qos_table),
++		.grp_ev = hamoa_ddr_qos_grp_ev,
++		.memory_range = { .min_freq_khz = 0, .max_freq_khz = 1 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0xf,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 1 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xf0,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 1 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0xf00,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2189, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 3860, .mem_freq_mhz = 1 },
++				}
++			},
++		},
++	},
++};
++
++static const struct scmi_qcom_memory_cfg kaanapali_memory_cfg[] = {
++	{
++		.memory_type = MEMLAT_HW_DDR,
++		.name = "ddr",
++		.mem_table = kaanapali_ddr_table,
++		.num_opps = ARRAY_SIZE(kaanapali_ddr_table),
++		.grp_ev = kaanapali_ddr_grp_ev,
++		.monitor_cnt = 4,
++		.memory_range = { .min_freq_khz = 547000, .max_freq_khz = 5333000 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0x3f,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 6,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 787, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 960, .mem_freq_mhz = 1353 },
++					{ .cpu_freq_mhz = 1200, .mem_freq_mhz = 1555 },
++					{ .cpu_freq_mhz = 1536, .mem_freq_mhz = 2092 },
++					{ .cpu_freq_mhz = 2534, .mem_freq_mhz = 3187 },
++					{ .cpu_freq_mhz = 3552, .mem_freq_mhz = 3686 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xc0,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 8,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 614, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 864, .mem_freq_mhz = 1353 },
++					{ .cpu_freq_mhz = 1382, .mem_freq_mhz = 2092 },
++					{ .cpu_freq_mhz = 2131, .mem_freq_mhz = 3187 },
++					{ .cpu_freq_mhz = 2726, .mem_freq_mhz = 3686 },
++					{ .cpu_freq_mhz = 3513, .mem_freq_mhz = 4224 },
++					{ .cpu_freq_mhz = 3916, .mem_freq_mhz = 4780 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 5333 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0xff,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2035, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 2092 },
++				}
++			},
++			{
++				.name = "mon_3",
++				.cpu_mask = 0xc0,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2726, .mem_freq_mhz = 547 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 4224 },
++				}
++			},
++		},
++	},
++	{
++		.memory_type = MEMLAT_HW_LLCC,
++		.name = "llcc",
++		.mem_table = kaanapali_llcc_table,
++		.num_opps = ARRAY_SIZE(kaanapali_llcc_table),
++		.grp_ev = kaanapali_llcc_grp_ev,
++		.monitor_cnt = 3,
++		.memory_range = { .min_freq_khz = 282000, .max_freq_khz = 1350000 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0x3f,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 5,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 787, .mem_freq_mhz = 282 },
++					{ .cpu_freq_mhz = 960, .mem_freq_mhz = 350 },
++					{ .cpu_freq_mhz = 1536, .mem_freq_mhz = 533 },
++					{ .cpu_freq_mhz = 2534, .mem_freq_mhz = 806 },
++					{ .cpu_freq_mhz = 3552, .mem_freq_mhz = 933 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xc0,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 8,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 614, .mem_freq_mhz = 282 },
++					{ .cpu_freq_mhz = 864, .mem_freq_mhz = 350 },
++					{ .cpu_freq_mhz = 1382, .mem_freq_mhz = 533 },
++					{ .cpu_freq_mhz = 2131, .mem_freq_mhz = 806 },
++					{ .cpu_freq_mhz = 2726, .mem_freq_mhz = 933 },
++					{ .cpu_freq_mhz = 3513, .mem_freq_mhz = 1066 },
++					{ .cpu_freq_mhz = 3916, .mem_freq_mhz = 1211 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 1350 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0xff,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2035, .mem_freq_mhz = 282 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 533 },
++				}
++			},
++		},
++	},
++	{
++		.memory_type = MEMLAT_HW_DDR_QOS_MOBILE,
++		.name = "ddr-qos",
++		.monitor_cnt = 4,
++		.mem_table = glymur_ddr_qos_table,
++		.num_opps = ARRAY_SIZE(glymur_ddr_qos_table),
++		.grp_ev = kaanapali_ddr_qos_grp_ev,
++		.memory_range = { .min_freq_khz = 0, .max_freq_khz = 1 },
++		.monitor_cfg = (const struct scmi_qcom_monitor_cfg[]) {
++			{
++				.name = "mon_0",
++				.cpu_mask = 0xff,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2035, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 1 },
++				}
++			},
++			{
++				.name = "mon_1",
++				.cpu_mask = 0xc0,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 1574, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 1 },
++				}
++			},
++			{
++				.name = "mon_2",
++				.cpu_mask = 0xc0,
++				.ipm_ceil = 20000000,
++				.be_stall_floor = 1,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 2131, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 1 },
++				}
++			},
++			{
++				.name = "mon_3",
++				.cpu_mask = 0xc0,
++				.table_len = 2,
++				.table = (const struct scmi_qcom_map_table[]) {
++					{ .cpu_freq_mhz = 3513, .mem_freq_mhz = 0 },
++					{ .cpu_freq_mhz = 4185, .mem_freq_mhz = 1 },
++				}
++			},
++		},
++	},
++};
++
++static const struct scmi_qcom_memlat_cfg_data glymur_memlat_data = {
++	.memory_cfg = glymur_memory_cfg,
++	.common_ev = glymur_common_ev,
++	.cpucp_legacy_freq_method = true,
++	.cpucp_sample_ms = 4,
++	.memory_cnt = ARRAY_SIZE(glymur_memory_cfg),
++};
++
++static const struct scmi_qcom_memlat_cfg_data hamoa_memlat_data = {
++	.memory_cfg = hamoa_memory_cfg,
++	.common_ev = hamoa_common_ev,
++	.cpucp_legacy_freq_method = true,
++	.cpucp_sample_ms = 4,
++	.memory_cnt = ARRAY_SIZE(hamoa_memory_cfg),
++};
++
++static const struct scmi_qcom_memlat_cfg_data kaanapali_memlat_data = {
++	.memory_cfg = kaanapali_memory_cfg,
++	.common_ev = kaanapali_common_ev,
++	.cpucp_legacy_freq_method = true,
++	.cpucp_sample_ms = 4,
++	.memory_cnt = ARRAY_SIZE(kaanapali_memory_cfg),
++};
++
++static const struct of_device_id scmi_qcom_memlat_configs[] = {
++	{ .compatible = "qcom,glymur", .data = &glymur_memlat_data },
++	{ .compatible = "qcom,mahua", .data = &glymur_memlat_data },
++	{ .compatible = "qcom,x1e80100", .data = &hamoa_memlat_data },
++	{ .compatible = "qcom,x1p42100", .data = &hamoa_memlat_data },
++	{ .compatible = "qcom,kaanapali", .data = &kaanapali_memlat_data },
++	{ }
++};
++
++static int memlat_set_param(struct scmi_qcom_memlat_info *info, void *msg,
++			    size_t size, u32 param_id)
++{
++	return info->ops->set_param(info->ph, msg, size, MEMLAT_ALGO_STR, param_id);
++}
++
++static int configure_cpucp_common_events(struct scmi_qcom_memlat_info *info)
++{
++	struct ev_map_msg ev = {};
++	int i;
++
++	ev.num_evs = cpu_to_le32(NUM_COMMON_EVS);
++	ev.hw_type = cpu_to_le32(MEMLAT_HW_TYPE_ALL);
++	for (i = 0; i < NUM_COMMON_EVS; i++)
++		ev.cid[i] = cpu_to_le32(info->cfg_data->common_ev[i]);
++
++	return memlat_set_param(info, &ev, sizeof(ev), MEMLAT_SET_COMMON_EV_MAP);
++}
++
++static int configure_cpucp_grp(struct device *dev, struct scmi_qcom_memlat_info *info,
++			       int memory_index)
++{
++	const struct scmi_qcom_memory_cfg *cfg = &info->cfg_data->memory_cfg[memory_index];
++	struct ev_map_msg ev = {};
++	struct node_msg node = {};
++	int ret, i;
++
++	node.cpumask = cpu_to_le32(*cpumask_bits(cpu_possible_mask));
++	node.hw_type = cpu_to_le32(cfg->memory_type);
++
++	/* mon_type/mon_idx are don't-care for SET_MEM_GROUP; leave them zero. */
++	ret = memlat_set_param(info, &node, sizeof(node), MEMLAT_SET_MEM_GROUP);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "failed to configure mem type %d\n",
++				     cfg->memory_type);
++
++	ev.num_evs = cpu_to_le32(NUM_GRP_EVS);
++	ev.hw_type = cpu_to_le32(cfg->memory_type);
++	for (i = 0; i < NUM_GRP_EVS; i++)
++		ev.cid[i] = cpu_to_le32(cfg->grp_ev[i]);
++
++	ret = memlat_set_param(info, &ev, sizeof(ev), MEMLAT_SET_GRP_EV_MAP);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "failed to configure event map for mem type %d\n",
++				     cfg->memory_type);
++
++	return 0;
++}
++
++static int configure_cpucp_mon(struct device *dev, struct scmi_qcom_memlat_info *info,
++			       int memory_index, int monitor_index)
++{
++	const struct scmi_qcom_memory_cfg *cfg = &info->cfg_data->memory_cfg[memory_index];
++	const struct scmi_qcom_monitor_cfg *mon = &cfg->monitor_cfg[monitor_index];
++	struct scalar_param_msg scalar = {};
++	struct map_param_msg map = {};
++	struct node_msg node = {};
++	int ret, i;
++
++	if (mon->table_len > MEMLAT_MAX_MAP_ENTRIES)
++		return -EINVAL;
++
++	node.cpumask = cpu_to_le32(mon->cpu_mask);
++	node.hw_type = cpu_to_le32(cfg->memory_type);
++
++	/* The compute monitor passively scales with cpufreq irrespective of IPM ratio. */
++	node.mon_type = cpu_to_le32(!mon->ipm_ceil);
++	node.mon_idx = cpu_to_le32(monitor_index);
++	strscpy(node.mon_name, mon->name, sizeof(node.mon_name));
++	ret = memlat_set_param(info, &node, sizeof(node), MEMLAT_SET_MONITOR);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "failed to configure monitor %s\n", mon->name);
++
++	scalar.hw_type = cpu_to_le32(cfg->memory_type);
++	scalar.mon_idx = cpu_to_le32(monitor_index);
++	scalar.val = cpu_to_le32(mon->ipm_ceil);
++	ret = memlat_set_param(info, &scalar, sizeof(scalar), MEMLAT_IPM_CEIL);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "failed to set ipm ceil for %s\n", mon->name);
++
++	scalar.val = cpu_to_le32(mon->be_stall_floor);
++	ret = memlat_set_param(info, &scalar, sizeof(scalar), MEMLAT_BE_STALL_FLOOR);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "failed to set be_stall_floor for %s\n", mon->name);
++
++	map.hw_type = cpu_to_le32(cfg->memory_type);
++	map.mon_idx = cpu_to_le32(monitor_index);
++	map.nr_rows = cpu_to_le32(mon->table_len);
++	for (i = 0; i < mon->table_len; i++) {
++		map.tbl[i].cpu_freq_mhz = cpu_to_le16(mon->table[i].cpu_freq_mhz);
++		map.tbl[i].mem_freq_mhz = cpu_to_le16(mon->table[i].mem_freq_mhz);
++	}
++	ret = memlat_set_param(info, &map, sizeof(map), MEMLAT_MON_FREQ_MAP);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "failed to configure freq_map for %s\n", mon->name);
++
++	scalar.val = cpu_to_le32(cfg->memory_range.min_freq_khz);
++	ret = memlat_set_param(info, &scalar, sizeof(scalar), MEMLAT_SET_MIN_FREQ);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "failed to set min_freq for %s\n", mon->name);
++
++	scalar.val = cpu_to_le32(cfg->memory_range.max_freq_khz);
++	ret = memlat_set_param(info, &scalar, sizeof(scalar), MEMLAT_SET_MAX_FREQ);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "failed to set max_freq for %s\n", mon->name);
++
++	return 0;
++}
++
++static int scmi_qcom_devfreq_get_cur_freq(struct device *dev, unsigned long *freq)
++{
++	struct scmi_qcom_memory_info *memory = dev_get_drvdata(dev);
++	const struct qcom_generic_ext_ops *ops = memory->ops;
++	const struct scmi_qcom_memory_cfg *cfg = memory->cfg;
++	u32 max_freq_khz = 0;
++	int ret, i;
++
++	/* The bus's voted frequency is the max reported across all its monitors. */
++	for (i = 0; i < cfg->monitor_cnt; i++) {
++		union cur_freq_msg msg = {};
++
++		msg.req.hw_type = cpu_to_le32(cfg->memory_type);
++		msg.req.mon_idx = cpu_to_le32(i);
++
++		ret = ops->get_param(memory->ph, &msg, sizeof(msg.req), MEMLAT_ALGO_STR,
++				     MEMLAT_GET_CUR_FREQ, sizeof(msg.resp));
++		if (ret < 0) {
++			/* One monitor failing shouldn't abort the whole read-back. */
++			dev_warn_once(dev, "failed to get current frequency for %s\n",
++				      cfg->monitor_cfg[i].name);
++			continue;
++		}
++
++		max_freq_khz = max(max_freq_khz, le32_to_cpu(msg.resp));
++	}
++
++	/*
++	 * DDR/LLCC report a frequency in kHz (converted to Hz for the OPP
++	 * table); DDR_QOS reports a 0/1 level mapped to its synthetic OPP keys.
++	 */
++	if (cfg->memory_range.max_freq_khz > 1)
++		*freq = (unsigned long)((u64)max_freq_khz * HZ_PER_KHZ);
++	else
++		*freq = max_freq_khz ? 100 : 1;
++
++	return 0;
++}
++
++static void scmi_qcom_memlat_teardown(struct scmi_qcom_memlat_info *info)
++{
++	for (int i = 0; i < info->memory_cnt; i++) {
++		struct scmi_qcom_memory_info *memory = info->memory[i];
++
++		if (!memory || !memory->fdev)
++			continue;
++
++		if (memory->devfreq)
++			devfreq_remove_device(memory->devfreq);
++		dev_pm_opp_remove_all_dynamic(&memory->fdev->dev);
++		faux_device_destroy(memory->fdev);
++	}
++}
++
++static int scmi_qcom_memlat_configure_events(struct scmi_device *sdev,
++					     struct scmi_qcom_memlat_info *info)
++{
++	const struct qcom_generic_ext_ops *ops = info->ops;
++	struct scmi_protocol_handle *ph = info->ph;
++	__le32 sample_ms, freq_method;
++	int i, j, ret;
++
++	ret = configure_cpucp_common_events(info);
++	if (ret < 0)
++		return dev_err_probe(&sdev->dev, ret, "failed to configure common events\n");
++
++	for (i = 0; i < info->memory_cnt; i++) {
++		ret = configure_cpucp_grp(&sdev->dev, info, i);
++		if (ret < 0)
++			return ret;
++
++		for (j = 0; j < info->memory[i]->cfg->monitor_cnt; j++) {
++			ret = configure_cpucp_mon(&sdev->dev, info, i, j);
++			if (ret < 0)
++				return ret;
++		}
++	}
++
++	sample_ms = cpu_to_le32(info->cfg_data->cpucp_sample_ms);
++	ret = memlat_set_param(info, &sample_ms, sizeof(sample_ms), MEMLAT_SAMPLE_MS);
++	if (ret < 0)
++		return dev_err_probe(&sdev->dev, ret, "failed to set sample_ms\n");
++
++	freq_method = cpu_to_le32(info->cfg_data->cpucp_legacy_freq_method);
++	ret = memlat_set_param(info, &freq_method, sizeof(freq_method),
++			       MEMLAT_SET_EFFECTIVE_FREQ_METHOD);
++	if (ret < 0)
++		return dev_err_probe(&sdev->dev, ret,
++				     "failed to set effective frequency calc method\n");
++
++	/* Start sampling and voting timer */
++	ret = ops->start_activity(ph, NULL, 0, MEMLAT_ALGO_STR, MEMLAT_START_TIMER);
++	if (ret < 0)
++		return dev_err_probe(&sdev->dev, ret, "failed to start memory group timer\n");
++
++	for (i = 0; i < info->memory_cnt; i++) {
++		struct scmi_qcom_memory_info *memory = info->memory[i];
++		const struct scmi_qcom_memory_range *range = &memory->cfg->memory_range;
++		struct devfreq_dev_profile *profile = &memory->profile;
++
++		/* a polling_interval of cpucp_sample_ms / 2 sees every vote */
++		profile->polling_ms = 0;
++		profile->get_cur_freq = scmi_qcom_devfreq_get_cur_freq;
++		profile->initial_freq = range->max_freq_khz > 1 ?
++					(unsigned long)((u64)range->min_freq_khz * HZ_PER_KHZ) :
++					range->min_freq_khz;
++
++		faux_device_set_drvdata(memory->fdev, memory);
++
++		memory->devfreq = devfreq_add_device(&memory->fdev->dev, profile,
++						     DEVFREQ_GOV_REMOTE, NULL);
++		if (IS_ERR(memory->devfreq)) {
++			ret = PTR_ERR(memory->devfreq);
++			memory->devfreq = NULL;
++			ops->stop_activity(ph, NULL, 0, MEMLAT_ALGO_STR, MEMLAT_STOP_TIMER);
++			return dev_err_probe(&sdev->dev, ret, "failed to add devfreq device\n");
++		}
++	}
++
++	return 0;
++}
++
++static int scmi_qcom_memlat_setup(struct scmi_device *sdev, struct scmi_qcom_memlat_info *info)
++{
++	const struct scmi_qcom_memlat_cfg_data *cfg_data;
++	int ret, i, j;
++
++	cfg_data = of_machine_get_match_data(scmi_qcom_memlat_configs);
++	if (!cfg_data) {
++		dev_dbg(&sdev->dev, "no memlat config data for this platform\n");
++		return -ENODEV;
++	}
++
++	info->cfg_data = cfg_data;
++	info->memory = devm_kcalloc(&sdev->dev, cfg_data->memory_cnt,
++				    sizeof(*info->memory), GFP_KERNEL);
++	if (!info->memory)
++		return -ENOMEM;
++
++	for (i = 0; i < cfg_data->memory_cnt; i++) {
++		const struct scmi_qcom_memory_cfg *memory_cfg = &cfg_data->memory_cfg[i];
++		struct scmi_qcom_memory_info *memory;
++
++		memory = devm_kzalloc(&sdev->dev, sizeof(*memory), GFP_KERNEL);
++		if (!memory) {
++			ret = -ENOMEM;
++			goto err_teardown;
++		}
++
++		memory->cfg = memory_cfg;
++		memory->ops = info->ops;
++		memory->ph = info->ph;
++		info->memory[i] = memory;
++
++		memory->fdev = faux_device_create(memory_cfg->name, &sdev->dev, NULL);
++		if (!memory->fdev) {
++			ret = dev_err_probe(&sdev->dev, -ENODEV,
++					    "failed to create faux device\n");
++			goto err_teardown;
++		}
++		info->memory_cnt = i + 1;
++
++		for (j = 0; j < memory_cfg->num_opps; j++) {
++			struct dev_pm_opp_data data = {
++				.freq = memory_cfg->mem_table[j].freq,
++			};
++
++			ret = dev_pm_opp_add_dynamic(&memory->fdev->dev, &data);
++			if (ret) {
++				dev_err_probe(&sdev->dev, ret, "failed to add OPP\n");
++				goto err_teardown;
++			}
++		}
++	}
++
++	return 0;
++
++err_teardown:
++	scmi_qcom_memlat_teardown(info);
++	return ret;
++}
++
++static int scmi_qcom_devfreq_memlat_probe(struct scmi_device *sdev)
++{
++	const struct scmi_handle *handle = sdev->handle;
++	const struct qcom_generic_ext_ops *ops;
++	struct scmi_qcom_memlat_info *info;
++	struct scmi_protocol_handle *ph;
++	int ret;
++
++	if (!handle)
++		return -ENODEV;
++
++	info = devm_kzalloc(&sdev->dev, sizeof(*info), GFP_KERNEL);
++	if (!info)
++		return -ENOMEM;
++
++	ops = handle->devm_protocol_get(sdev, SCMI_PROTOCOL_QCOM_GENERIC, &ph);
++	if (IS_ERR(ops))
++		return PTR_ERR(ops);
++
++	info->ops = ops;
++	info->ph = ph;
++
++	ret = scmi_qcom_memlat_setup(sdev, info);
++	if (ret)
++		return ret;
++
++	ret = scmi_qcom_memlat_configure_events(sdev, info);
++	if (ret) {
++		scmi_qcom_memlat_teardown(info);
++		return ret;
++	}
++
++	dev_set_drvdata(&sdev->dev, info);
++
++	return 0;
++}
++
++static void scmi_qcom_devfreq_memlat_remove(struct scmi_device *sdev)
++{
++	struct scmi_qcom_memlat_info *info = dev_get_drvdata(&sdev->dev);
++	int ret;
++
++	ret = info->ops->stop_activity(info->ph, NULL, 0, MEMLAT_ALGO_STR, MEMLAT_STOP_TIMER);
++	if (ret < 0)
++		dev_err(&sdev->dev, "failed to stop memory group timer\n");
++
++	scmi_qcom_memlat_teardown(info);
++}
++
++static const struct scmi_device_id scmi_id_table[] = {
++	{ SCMI_PROTOCOL_QCOM_GENERIC, "qcom-generic-ext" },
++	{ },
++};
++MODULE_DEVICE_TABLE(scmi, scmi_id_table);
++
++static struct scmi_driver scmi_qcom_devfreq_memlat_driver = {
++	.name		= "scmi-qcom-devfreq-memlat",
++	.probe		= scmi_qcom_devfreq_memlat_probe,
++	.remove		= scmi_qcom_devfreq_memlat_remove,
++	.id_table	= scmi_id_table,
++};
++module_scmi_driver(scmi_qcom_devfreq_memlat_driver);
++
++MODULE_AUTHOR("Pragnesh Papaniya <pragnesh.papaniya@oss.qualcomm.com>");
++MODULE_AUTHOR("Sibi Sankar <sibi.sankar@oss.qualcomm.com>");
++MODULE_DESCRIPTION("Qualcomm SCMI memlat devfreq driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/devfreq/tegra30-devfreq.c b/drivers/devfreq/tegra30-devfreq.c
+index 401aac6a9f07..fcb278c4a74c 100644
+--- a/drivers/devfreq/tegra30-devfreq.c
++++ b/drivers/devfreq/tegra30-devfreq.c
+@@ -776,7 +776,8 @@ static int tegra_governor_event_handler(struct devfreq *devfreq,
+ 
+ static struct devfreq_governor tegra_devfreq_governor = {
+ 	.name = "tegra_actmon",
+-	.attrs = DEVFREQ_GOV_ATTR_POLLING_INTERVAL,
++	.attrs = DEVFREQ_GOV_ATTR_POLLING_INTERVAL
++		| DEVFREQ_GOV_ATTR_TARGET_FREQ,
+ 	.flags = DEVFREQ_GOV_FLAG_IMMUTABLE
+ 		| DEVFREQ_GOV_FLAG_IRQ_DRIVEN,
+ 	.get_target_freq = tegra_governor_get_target,
+diff --git a/drivers/firmware/arm_scmi/Kconfig b/drivers/firmware/arm_scmi/Kconfig
+index 783c24a20e29..3918aa2e7140 100644
+--- a/drivers/firmware/arm_scmi/Kconfig
++++ b/drivers/firmware/arm_scmi/Kconfig
+@@ -84,6 +84,7 @@ config ARM_SCMI_QUIRKS
+ 
+ source "drivers/firmware/arm_scmi/transports/Kconfig"
+ source "drivers/firmware/arm_scmi/vendors/imx/Kconfig"
++source "drivers/firmware/arm_scmi/vendors/qcom/Kconfig"
+ 
+ endif #ARM_SCMI_PROTOCOL
+ 
+diff --git a/drivers/firmware/arm_scmi/Makefile b/drivers/firmware/arm_scmi/Makefile
+index 780cd62b2f78..5a0e003c2477 100644
+--- a/drivers/firmware/arm_scmi/Makefile
++++ b/drivers/firmware/arm_scmi/Makefile
+@@ -13,6 +13,7 @@ scmi-module-objs := $(scmi-driver-y) $(scmi-protocols-y) $(scmi-transport-y)
+ 
+ obj-$(CONFIG_ARM_SCMI_PROTOCOL) += transports/
+ obj-$(CONFIG_ARM_SCMI_PROTOCOL) += vendors/imx/
++obj-$(CONFIG_ARM_SCMI_PROTOCOL) += vendors/qcom/
+ 
+ obj-$(CONFIG_ARM_SCMI_PROTOCOL) += scmi-core.o
+ obj-$(CONFIG_ARM_SCMI_PROTOCOL) += scmi-module.o
+diff --git a/drivers/firmware/arm_scmi/vendors/qcom/Kconfig b/drivers/firmware/arm_scmi/vendors/qcom/Kconfig
+new file mode 100644
+index 000000000000..8aa0efd6a03d
+--- /dev/null
++++ b/drivers/firmware/arm_scmi/vendors/qcom/Kconfig
+@@ -0,0 +1,15 @@
++# SPDX-License-Identifier: GPL-2.0-only
++menu "ARM SCMI QCOM Vendor Protocols"
++
++config QCOM_SCMI_GENERIC_EXT
++	tristate "Qualcomm Technologies, Inc. SCMI Generic Vendor Protocol"
++	depends on ARM_SCMI_PROTOCOL || (COMPILE_TEST && OF)
++	help
++	  The QCOM SCMI vendor protocol provides a generic way of exposing
++	  a number of Qualcomm SoC specific features (like memory bus scaling)
++	  through a mixture of pre-determined algorithm strings and param_id
++	  pairs hosted on the SCMI controller.
++
++	  This driver defines/documents the message IDs used for this
++	  communication and also exposes the operations used by the clients.
++endmenu
+diff --git a/drivers/firmware/arm_scmi/vendors/qcom/Makefile b/drivers/firmware/arm_scmi/vendors/qcom/Makefile
+new file mode 100644
+index 000000000000..6b98fabbebb8
+--- /dev/null
++++ b/drivers/firmware/arm_scmi/vendors/qcom/Makefile
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-$(CONFIG_QCOM_SCMI_GENERIC_EXT) += qcom-generic-ext.o
+diff --git a/drivers/firmware/arm_scmi/vendors/qcom/qcom-generic-ext.c b/drivers/firmware/arm_scmi/vendors/qcom/qcom-generic-ext.c
+new file mode 100644
+index 000000000000..7ca920c8da05
+--- /dev/null
++++ b/drivers/firmware/arm_scmi/vendors/qcom/qcom-generic-ext.c
+@@ -0,0 +1,183 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
++ */
++
++#include <linux/module.h>
++#include <linux/scmi_qcom_protocol.h>
++#include <linux/string.h>
++#include <linux/stringify.h>
++#include <linux/types.h>
++
++#include "../../common.h"
++
++/*
++ * This protocol is intended as a generic way of exposing a number of Qualcomm
++ * SoC specific features through a mixture of pre-determined algorithm string
++ * and param_id pairs hosted on the SCMI controller.
++ *
++ * The QCOM SCMI Vendor Protocol has the protocol id as 0x80 and vendor id set
++ * to Qualcomm and the supported version is set to 0x10000. The PROTOCOL_VERSION
++ * command returns version 1.0.
++ */
++
++/**
++ * enum qcom_generic_ext_protocol_cmd - vendor specific commands supported by SCMI Qualcomm
++ *                                      generic vendor protocol.
++ *
++ * @QCOM_SCMI_SET_PARAM: is used to set the parameter of a specific algo_str hosted on
++ *			 QCOM SCMI Vendor Protocol. The tx len depends on the algo_str used.
++ * @QCOM_SCMI_GET_PARAM: is used to get parameter information of a specific algo_str
++ *			 hosted on QCOM SCMI Vendor Protocol. The tx and rx len depends
++ *			 on the algo_str used.
++ * @QCOM_SCMI_START_ACTIVITY: is used to start the activity performed by the algo_str.
++ * @QCOM_SCMI_STOP_ACTIVITY: is used to stop a pre-existing activity performed by the algo_str.
++ */
++enum qcom_generic_ext_protocol_cmd {
++	QCOM_SCMI_SET_PARAM = 0x10,
++	QCOM_SCMI_GET_PARAM = 0x11,
++	QCOM_SCMI_START_ACTIVITY = 0x12,
++	QCOM_SCMI_STOP_ACTIVITY = 0x13,
++};
++
++/**
++ * struct qcom_scmi_msg - represents the various parameters to be populated
++ *                        for using the QCOM SCMI Vendor Protocol
++ *
++ * @ext_id: reserved, must be zero
++ * @algo_low: lower 32 bits of the algo_str
++ * @algo_high: upper 32 bits of the algo_str
++ * @param_id: serves as token message id to the specific algo_str
++ * @buf: serves as the payload to the specified param_id and algo_str pair
++ */
++struct qcom_scmi_msg {
++	__le32 ext_id;
++	__le32 algo_low;
++	__le32 algo_high;
++	__le32 param_id;
++	__le32 buf[];
++};
++
++/*
++ * The firmware only implements a handful of algorithm strings. Keep an
++ * allowlist so a client cannot push an unsupported (or garbage) string to
++ * the firmware; extend it as new algorithms are added.
++ */
++static const u64 qcom_scmi_algo_str[] = {
++	0x4d454d4c4154ULL, /* "MEMLAT" */
++};
++
++static bool qcom_scmi_algo_str_valid(u64 algo_str)
++{
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(qcom_scmi_algo_str); i++)
++		if (algo_str == qcom_scmi_algo_str[i])
++			return true;
++
++	return false;
++}
++
++static int qcom_scmi_common_xfer(const struct scmi_protocol_handle *ph,
++				 enum qcom_generic_ext_protocol_cmd cmd_id, void *buf,
++				 size_t buf_len, u64 algo_str, u32 param_id, size_t rx_size)
++{
++	struct scmi_xfer *t;
++	struct qcom_scmi_msg *msg;
++	int ret;
++
++	if (!qcom_scmi_algo_str_valid(algo_str))
++		return -EINVAL;
++
++	/* Reject calls where rx_size exceeds buf_len. */
++	if (rx_size > buf_len)
++		return -EINVAL;
++
++	ret = ph->xops->xfer_get_init(ph, cmd_id, buf_len + sizeof(*msg), rx_size, &t);
++	if (ret)
++		return ret;
++
++	msg = t->tx.buf;
++	msg->ext_id = 0;
++	msg->algo_low = cpu_to_le32(lower_32_bits(algo_str));
++	msg->algo_high = cpu_to_le32(upper_32_bits(algo_str));
++	msg->param_id = cpu_to_le32(param_id);
++	if (buf_len)
++		memcpy(msg->buf, buf, buf_len);
++
++	ret = ph->xops->do_xfer(ph, t);
++	if (!ret && rx_size) {
++		/*
++		 * The response is returned into the caller's @buf, replacing
++		 * the tx payload. Bound the copy to the caller's buffer since
++		 * t->rx.len is reported by the firmware, and require at least
++		 * the expected rx_size so the caller never reads stale tx data.
++		 */
++		if (t->rx.len < rx_size || t->rx.len > buf_len)
++			ret = -EPROTO;
++		else
++			memcpy(buf, t->rx.buf, rx_size);
++	}
++	ph->xops->xfer_put(ph, t);
++
++	return ret;
++}
++
++static int qcom_scmi_set_param(const struct scmi_protocol_handle *ph, void *buf, size_t buf_len,
++			       u64 algo_str, u32 param_id)
++{
++	return qcom_scmi_common_xfer(ph, QCOM_SCMI_SET_PARAM, buf, buf_len, algo_str,
++				     param_id, 0);
++}
++
++static int qcom_scmi_get_param(const struct scmi_protocol_handle *ph, void *buf, size_t buf_len,
++			       u64 algo_str, u32 param_id, size_t rx_size)
++{
++	return qcom_scmi_common_xfer(ph, QCOM_SCMI_GET_PARAM, buf, buf_len, algo_str,
++				     param_id, rx_size);
++}
++
++static int qcom_scmi_start_activity(const struct scmi_protocol_handle *ph, void *buf,
++				    size_t buf_len, u64 algo_str, u32 param_id)
++{
++	return qcom_scmi_common_xfer(ph, QCOM_SCMI_START_ACTIVITY, buf, buf_len, algo_str,
++				     param_id, 0);
++}
++
++static int qcom_scmi_stop_activity(const struct scmi_protocol_handle *ph, void *buf,
++				   size_t buf_len, u64 algo_str, u32 param_id)
++{
++	return qcom_scmi_common_xfer(ph, QCOM_SCMI_STOP_ACTIVITY, buf, buf_len, algo_str,
++				     param_id, 0);
++}
++
++static const struct qcom_generic_ext_ops qcom_proto_ops = {
++	.set_param = qcom_scmi_set_param,
++	.get_param = qcom_scmi_get_param,
++	.start_activity = qcom_scmi_start_activity,
++	.stop_activity = qcom_scmi_stop_activity,
++};
++
++static int qcom_generic_ext_protocol_init(const struct scmi_protocol_handle *ph)
++{
++	dev_dbg(ph->dev, "QCOM Generic Vendor Version %d.%d\n",
++		PROTOCOL_REV_MAJOR(ph->version), PROTOCOL_REV_MINOR(ph->version));
++
++	return 0;
++}
++
++static const struct scmi_protocol qcom_generic_ext = {
++	.id = SCMI_PROTOCOL_QCOM_GENERIC,
++	.owner = THIS_MODULE,
++	.instance_init = &qcom_generic_ext_protocol_init,
++	.ops = &qcom_proto_ops,
++	.vendor_id = "Qualcomm",
++	.supported_version = 0x10000,
++};
++module_scmi_protocol(qcom_generic_ext);
++
++MODULE_ALIAS("scmi-protocol-" __stringify(SCMI_PROTOCOL_QCOM_GENERIC) "-Qualcomm");
++MODULE_AUTHOR("Pragnesh Papaniya <pragnesh.papaniya@oss.qualcomm.com>");
++MODULE_AUTHOR("Sibi Sankar <sibi.sankar@oss.qualcomm.com>");
++MODULE_DESCRIPTION("QCOM SCMI Generic Vendor Protocol");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/iio/adc/qcom-spmi-adc5-gen3.c b/drivers/iio/adc/qcom-spmi-adc5-gen3.c
+index c68c6c5f6aca..810d25b665b1 100644
+--- a/drivers/iio/adc/qcom-spmi-adc5-gen3.c
++++ b/drivers/iio/adc/qcom-spmi-adc5-gen3.c
+@@ -86,7 +86,9 @@ int adc5_gen3_write(struct adc5_device_data *adc, unsigned int sdam_index,
+ }
+ EXPORT_SYMBOL_NS_GPL(adc5_gen3_write, "QCOM_SPMI_ADC5_GEN3");
+ 
+-static int adc5_gen3_read_voltage_data(struct adc5_chip *adc, u16 *data)
++static int adc5_gen3_read_voltage_data(struct adc5_chip *adc,
++				       struct adc5_channel_common_prop *prop,
++				       u16 *data)
+ {
+ 	u8 rslt[2];
+ 	int ret;
+@@ -99,8 +101,10 @@ static int adc5_gen3_read_voltage_data(struct adc5_chip *adc, u16 *data)
+ 	*data = get_unaligned_le16(rslt);
+ 
+ 	if (*data == ADC5_USR_DATA_CHECK) {
+-		dev_err(adc->dev, "Invalid data:%#x\n", *data);
+-		return -EINVAL;
++		if (!(prop->generation == ADC5_GEN4 && prop->cal_method == ADC5_RATIOMETRIC_CAL)) {
++			dev_err(adc->dev, "Invalid data:%#x\n", *data);
++			return -EINVAL;
++		}
+ 	}
+ 
+ 	dev_dbg(adc->dev, "voltage raw code:%#x\n", *data);
+@@ -131,8 +135,9 @@ static int adc5_gen3_configure(struct adc5_chip *adc,
+ 	if (ret)
+ 		return ret;
+ 
+-	/* Write SID */
+-	buf[0] = FIELD_PREP(ADC5_GEN3_SID_MASK, prop->sid);
++	/* Write SID and bus_id*/
++	buf[0] = FIELD_PREP(ADC5_GEN4_BUS_INDEX_MASK, prop->bus_index) |
++		 FIELD_PREP(ADC5_GEN4_SID_MASK, prop->sid);
+ 
+ 	/*
+ 	 * Use channel 0 by default for immediate conversion and to indicate
+@@ -268,7 +273,7 @@ static int adc5_gen3_do_conversion(struct adc5_chip *adc,
+ 		return -ETIMEDOUT;
+ 	}
+ 
+-	ret = adc5_gen3_read_voltage_data(adc, data_volt);
++	ret = adc5_gen3_read_voltage_data(adc, prop, data_volt);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -325,7 +330,7 @@ static int adc5_gen3_fwnode_xlate(struct iio_dev *indio_dev,
+ 	int i, v_channel;
+ 
+ 	for (i = 0; i < adc->nchannels; i++) {
+-		v_channel = ADC5_GEN3_V_CHAN(adc->chan_props[i].common_props);
++		v_channel = ADC5_GEN4_V_CHAN(adc->chan_props[i].common_props);
+ 		if (v_channel == iiospec->args[0])
+ 			return i;
+ 	}
+@@ -351,7 +356,7 @@ static int adc5_gen3_read_raw(struct iio_dev *indio_dev,
+ 			return ret;
+ 
+ 		ret = qcom_adc5_hw_scale(prop->scale_fn_type, prop->prescale,
+-					 adc->data, adc_code_volt, val);
++					 prop->data, adc_code_volt, val);
+ 		if (ret)
+ 			return ret;
+ 
+@@ -433,15 +438,89 @@ static const struct adc5_channels adc5_gen3_chans_pmic[ADC5_MAX_CHANNEL] = {
+ 					SCALE_HW_CALIB_THERM_100K_PU_PM7)
+ };
+ 
++static const struct adc5_channels adc5_gen4_chans_pmic[ADC5_MAX_CHANNEL] = {
++	[ADC5_GEN4_OFFSET_REF]		= ADC5_CHAN_VOLT(0,
++						SCALE_HW_CALIB_DEFAULT)
++	[ADC5_GEN4_1P25VREF]		= ADC5_CHAN_VOLT(0,
++						SCALE_HW_CALIB_DEFAULT)
++	[ADC5_GEN4_VPH_PWR]		= ADC5_CHAN_VOLT(1,
++						SCALE_HW_CALIB_DEFAULT)
++	[ADC5_GEN4_VBAT_SNS_QBG]	= ADC5_CHAN_VOLT(1,
++						SCALE_HW_CALIB_DEFAULT)
++	[ADC5_GEN4_DIE_TEMP]		= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_PMIC_THERM_PM7)
++	[ADC5_GEN4_AMUX1_THM_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX2_THM_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX3_THM_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX4_THM_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX5_THM_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX6_THM_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX1_GPIO_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX2_GPIO_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX3_GPIO_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX4_GPIO_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++	[ADC5_GEN4_AMUX5_GPIO_100K_PU]	= ADC5_CHAN_TEMP(0,
++						SCALE_HW_CALIB_THERM_100K_PU_GEN4)
++};
++
++static const struct adc5_data adc5_gen3_data_pmic = {
++	.full_scale_code_volt = 0x70e4,
++	.adc_chans = adc5_gen3_chans_pmic,
++	.info = &adc5_gen3_info,
++	.decimation = (unsigned int [ADC5_DECIMATION_SAMPLES_MAX])
++			   { 85, 340, 1360 },
++	.hw_settle_1 = (unsigned int [VADC_HW_SETTLE_SAMPLES_MAX])
++			   { 15, 100, 200, 300,
++			     400, 500, 600, 700,
++			     1000, 2000, 4000, 8000,
++			     16000, 32000, 64000, 128000 },
++};
++
++static const struct adc5_data adc5_gen4_data_pmic = {
++	.full_scale_code_volt = 0x70e4,
++	.adc_chans = adc5_gen4_chans_pmic,
++	.info = &adc5_gen3_info,
++	.decimation = (unsigned int [ADC5_DECIMATION_SAMPLES_MAX])
++			   { 85, 340, 1360 },
++	.hw_settle_1 = (unsigned int [VADC_HW_SETTLE_SAMPLES_MAX])
++			   { 15, 100, 200, 300,
++			     400, 500, 600, 700,
++			     1000, 2000, 4000, 8000,
++			     16000, 32000, 64000, 128000 },
++};
++
++static const struct of_device_id adc5_match_table[] = {
++	{
++		.compatible = "qcom,spmi-adc5-gen3",
++		.data = &adc5_gen3_data_pmic,
++	},
++	{
++		.compatible = "qcom,spmi-adc5-gen4",
++		.data = &adc5_gen4_data_pmic,
++	},
++	{ }
++};
++MODULE_DEVICE_TABLE(of, adc5_match_table);
++
+ static int adc5_gen3_get_fw_channel_data(struct adc5_chip *adc,
+ 					 struct adc5_channel_prop *prop,
+ 					 struct fwnode_handle *fwnode)
+ {
+ 	const char *name = fwnode_get_name(fwnode);
+-	const struct adc5_data *data = adc->data;
++	const struct adc5_data *data;
++	u32 chan, value, sid, bus_index;
+ 	struct device *dev = adc->dev;
+ 	const char *channel_name;
+-	u32 chan, value, sid;
+ 	u32 varr[2];
+ 	int ret;
+ 
+@@ -452,27 +531,46 @@ static int adc5_gen3_get_fw_channel_data(struct adc5_chip *adc,
+ 
+ 	/*
+ 	 * Value read from "reg" is virtual channel number
+-	 * virtual channel number = sid << 8 | channel number
++	 * virtual channel number = bus index << 13 | sid << 8 | channel number
++	 * For ADC5 GEN3 channels, bus index = 0
+ 	 */
+-	sid = FIELD_GET(ADC5_GEN3_VIRTUAL_SID_MASK, chan);
+-	chan = FIELD_GET(ADC5_GEN3_CHANNEL_MASK, chan);
++	bus_index = FIELD_GET(ADC5_GEN4_V_CHAN_BUS_INDEX_MASK, chan);
++	sid = FIELD_GET(ADC5_GEN4_V_CHAN_SID_MASK, chan);
++	chan = FIELD_GET(ADC5_GEN4_V_CHAN_CHANNEL_MASK, chan);
+ 
+ 	if (chan >= ADC5_MAX_CHANNEL)
+ 		return dev_err_probe(dev, -EINVAL,
+ 				     "%s invalid channel number %d\n",
+ 				     name, chan);
+ 
++	prop->common_props.bus_index = bus_index;
+ 	prop->common_props.channel = chan;
+ 	prop->common_props.sid = sid;
+ 
+-	if (!adc->data->adc_chans[chan].info_mask)
++	if (fwnode_property_read_bool(fwnode, "qcom,adc5-gen4")) {
++		prop->common_props.generation = ADC5_GEN4;
++		data = &adc5_gen4_data_pmic;
++	} else if (fwnode_property_read_bool(fwnode, "qcom,adc5-gen3")) {
++		prop->common_props.generation = ADC5_GEN3;
++		data = &adc5_gen3_data_pmic;
++	} else {
++		prop->common_props.generation = (adc->data == &adc5_gen3_data_pmic) ?
++						 ADC5_GEN3 : ADC5_GEN4;
++		data = adc->data;
++	}
++	prop->common_props.data = data;
++
++	if (!data->adc_chans[chan].info_mask)
+ 		return dev_err_probe(dev, -EINVAL, "Channel %#x not supported\n", chan);
+ 
+ 	channel_name = name;
+ 	fwnode_property_read_string(fwnode, "label", &channel_name);
+ 	prop->common_props.label = channel_name;
+ 
+-	value = data->decimation[ADC5_DECIMATION_DEFAULT];
++	if (prop->common_props.generation == ADC5_GEN3)
++		value = data->decimation[ADC5_DECIMATION_DEFAULT];
++	else
++		value = data->decimation[ADC5_GEN4_DECIMATION_DEFAULT];
+ 	fwnode_property_read_u32(fwnode, "qcom,decimation", &value);
+ 	ret = qcom_adc5_decimation_from_dt(value, data->decimation);
+ 	if (ret < 0)
+@@ -480,7 +578,7 @@ static int adc5_gen3_get_fw_channel_data(struct adc5_chip *adc,
+ 				     chan, value);
+ 	prop->common_props.decimation = ret;
+ 
+-	prop->common_props.prescale = adc->data->adc_chans[chan].prescale_index;
++	prop->common_props.prescale = data->adc_chans[chan].prescale_index;
+ 	ret = fwnode_property_read_u32_array(fwnode, "qcom,pre-scaling", varr, 2);
+ 	if (!ret) {
+ 		ret = qcom_adc5_prescaling_from_dt(varr[0], varr[1]);
+@@ -526,34 +624,13 @@ static int adc5_gen3_get_fw_channel_data(struct adc5_chip *adc,
+ 	return 0;
+ }
+ 
+-static const struct adc5_data adc5_gen3_data_pmic = {
+-	.full_scale_code_volt = 0x70e4,
+-	.adc_chans = adc5_gen3_chans_pmic,
+-	.info = &adc5_gen3_info,
+-	.decimation = (unsigned int [ADC5_DECIMATION_SAMPLES_MAX])
+-			   { 85, 340, 1360 },
+-	.hw_settle_1 = (unsigned int [VADC_HW_SETTLE_SAMPLES_MAX])
+-			   { 15, 100, 200, 300,
+-			     400, 500, 600, 700,
+-			     1000, 2000, 4000, 8000,
+-			     16000, 32000, 64000, 128000 },
+-};
+-
+-static const struct of_device_id adc5_match_table[] = {
+-	{
+-		.compatible = "qcom,spmi-adc5-gen3",
+-		.data = &adc5_gen3_data_pmic,
+-	},
+-	{ }
+-};
+-MODULE_DEVICE_TABLE(of, adc5_match_table);
+-
+ static int adc5_get_fw_data(struct adc5_chip *adc)
+ {
+ 	const struct adc5_channels *adc_chan;
+ 	struct adc5_channel_prop *chan_props;
+ 	struct iio_chan_spec *iio_chan;
+ 	struct device *dev = adc->dev;
++	const struct adc5_data *data;
+ 	unsigned int index = 0;
+ 	int ret;
+ 
+@@ -582,10 +659,11 @@ static int adc5_get_fw_data(struct adc5_chip *adc)
+ 			return ret;
+ 
+ 		chan_props->chip = adc;
+-		adc_chan = &adc->data->adc_chans[chan_props->common_props.channel];
++		data = chan_props->common_props.data;
++		adc_chan = &data->adc_chans[chan_props->common_props.channel];
+ 		chan_props->common_props.scale_fn_type = adc_chan->scale_fn_type;
+ 
+-		iio_chan->channel = ADC5_GEN3_V_CHAN(chan_props->common_props);
++		iio_chan->channel = ADC5_GEN4_V_CHAN(chan_props->common_props);
+ 		iio_chan->info_mask_separate = adc_chan->info_mask;
+ 		iio_chan->type = adc_chan->type;
+ 		iio_chan->address = index;
+@@ -697,7 +775,7 @@ int adc5_gen3_get_scaled_reading(struct device *dev,
+ 
+ 	return qcom_adc5_hw_scale(common_props->scale_fn_type,
+ 				  common_props->prescale,
+-				  adc->data, adc_code_volt, val);
++				  common_props->data, adc_code_volt, val);
+ }
+ EXPORT_SYMBOL_NS_GPL(adc5_gen3_get_scaled_reading, "QCOM_SPMI_ADC5_GEN3");
+ 
+@@ -705,12 +783,9 @@ int adc5_gen3_therm_code_to_temp(struct device *dev,
+ 				 struct adc5_channel_common_prop *common_props,
+ 				 u16 code, int *val)
+ {
+-	struct iio_dev *indio_dev = dev_get_drvdata(dev->parent);
+-	struct adc5_chip *adc = iio_priv(indio_dev);
+-
+ 	return qcom_adc5_hw_scale(common_props->scale_fn_type,
+ 				  common_props->prescale,
+-				  adc->data, code, val);
++				  common_props->data, code, val);
+ }
+ EXPORT_SYMBOL_NS_GPL(adc5_gen3_therm_code_to_temp, "QCOM_SPMI_ADC5_GEN3");
+ 
+diff --git a/drivers/iio/adc/qcom-vadc-common.c b/drivers/iio/adc/qcom-vadc-common.c
+index b03cf584b165..25bd4622c389 100644
+--- a/drivers/iio/adc/qcom-vadc-common.c
++++ b/drivers/iio/adc/qcom-vadc-common.c
+@@ -301,6 +301,10 @@ static const struct u32_fract adc5_prescale_ratios[] = {
+ 	{ .numerator =  1, .denominator = 16 },
+ };
+ 
++static int qcom_adc5_gen4_scale_hw_calib_therm(
++				const struct u32_fract *prescale,
++				const struct adc5_data *data,
++				u16 adc_code, int *result_mdec);
+ static int qcom_vadc_scale_hw_calib_volt(
+ 				const struct u32_fract *prescale,
+ 				const struct adc5_data *data,
+@@ -341,6 +345,8 @@ static const struct qcom_adc5_scale_type scale_adc5_fn[] = {
+ 					qcom_vadc7_scale_hw_calib_die_temp},
+ 	[SCALE_HW_CALIB_PM5_CHG_TEMP] = {qcom_vadc_scale_hw_chg5_temp},
+ 	[SCALE_HW_CALIB_PM5_SMB_TEMP] = {qcom_vadc_scale_hw_smb_temp},
++	[SCALE_HW_CALIB_THERM_100K_PU_GEN4] = {
++					qcom_adc5_gen4_scale_hw_calib_therm},
+ };
+ 
+ static int qcom_vadc_map_voltage_temp(const struct vadc_map_pt *pts,
+@@ -556,6 +562,32 @@ static int qcom_vadc7_scale_hw_calib_therm(
+ 	return 0;
+ }
+ 
++static int qcom_adc5_gen4_scale_hw_calib_therm(
++				const struct u32_fract *prescale,
++				const struct adc5_data *data,
++				u16 adc_code, int *result_mdec)
++{
++	s64 resistance = adc_code;
++	int ret, result;
++
++	if (adc_code >= RATIO_MAX_ADC5_GEN4)
++		return -EINVAL;
++
++	/* (ADC code * R_PULLUP (100Kohm)) / (full_scale_code - ADC code)*/
++	resistance *= R_PU_100K;
++	resistance = div64_s64(resistance, RATIO_MAX_ADC5_GEN4 - adc_code);
++
++	ret = qcom_vadc_map_voltage_temp(adcmap7_100k,
++					 ARRAY_SIZE(adcmap7_100k),
++					 resistance, &result);
++	if (ret)
++		return ret;
++
++	*result_mdec = result;
++
++	return 0;
++}
++
+ static int qcom_vadc_scale_hw_calib_volt(
+ 				const struct u32_fract *prescale,
+ 				const struct adc5_data *data,
+@@ -688,6 +720,17 @@ u16 qcom_adc_tm5_gen2_temp_res_scale(int temp)
+ }
+ EXPORT_SYMBOL(qcom_adc_tm5_gen2_temp_res_scale);
+ 
++u16 qcom_adc_tm5_gen4_temp_res_scale(int temp)
++{
++	s64 resistance;
++
++	resistance = qcom_vadc_map_temp_voltage(adcmap7_100k,
++						ARRAY_SIZE(adcmap7_100k), temp);
++
++	return div64_s64(resistance * RATIO_MAX_ADC5_GEN4, resistance + R_PU_100K);
++}
++EXPORT_SYMBOL(qcom_adc_tm5_gen4_temp_res_scale);
++
+ int qcom_adc5_hw_scale(enum vadc_scale_fn_type scaletype,
+ 		    unsigned int prescale_ratio,
+ 		    const struct adc5_data *data,
+diff --git a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+index 795e8ec7e8fa..0ee9a9cfdf8e 100644
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+@@ -407,6 +407,7 @@ static const struct of_device_id qcom_smmu_client_of_match[] __maybe_unused = {
+ 	{ .compatible = "qcom,adreno" },
+ 	{ .compatible = "qcom,adreno-gmu" },
+ 	{ .compatible = "qcom,glymur-mdss" },
++	{ .compatible = "qcom,kaanapali-mdss" },
+ 	{ .compatible = "qcom,mdp4" },
+ 	{ .compatible = "qcom,mdss" },
+ 	{ .compatible = "qcom,qcm2290-mdss" },
+diff --git a/drivers/pinctrl/qcom/pinctrl-kaanapali.c b/drivers/pinctrl/qcom/pinctrl-kaanapali.c
+index e95ac064b84c..e9351e29d38e 100644
+--- a/drivers/pinctrl/qcom/pinctrl-kaanapali.c
++++ b/drivers/pinctrl/qcom/pinctrl-kaanapali.c
+@@ -37,6 +37,7 @@
+ 		.mux_bit = 2,			\
+ 		.pull_bit = 0,			\
+ 		.drv_bit = 6,			\
++		.i2c_pull_bit = 13,		\
+ 		.egpio_enable = 12,		\
+ 		.egpio_present = 11,		\
+ 		.oe_bit = 9,			\
+diff --git a/drivers/power/supply/qcom_battmgr.c b/drivers/power/supply/qcom_battmgr.c
+index 140cae3e2016..18e575757eac 100644
+--- a/drivers/power/supply/qcom_battmgr.c
++++ b/drivers/power/supply/qcom_battmgr.c
+@@ -261,6 +261,8 @@ struct qcom_battmgr_info {
+ 	unsigned int charge_count;
+ 	unsigned int charge_ctrl_start;
+ 	unsigned int charge_ctrl_end;
++	unsigned int charge_current_limit;
++	unsigned int charge_current_limit_max;
+ 	char model_number[BATTMGR_STRING_LEN];
+ 	char serial_number[BATTMGR_STRING_LEN];
+ 	char oem_info[BATTMGR_STRING_LEN];
+@@ -314,6 +316,8 @@ struct qcom_battmgr {
+ 	struct pmic_glink_client *client;
+ 
+ 	enum qcom_battmgr_variant variant;
++	/* the firmware reports the battery current with discharge positive */
++	bool current_inverted;
+ 
+ 	struct power_supply *ac_psy;
+ 	struct power_supply *bat_psy;
+@@ -470,6 +474,8 @@ static const u8 sm8350_bat_prop_map[] = {
+ 	[POWER_SUPPLY_PROP_POWER_NOW] = BATT_POWER_NOW,
+ 	[POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD] = BATT_CHG_CTRL_START_THR,
+ 	[POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD] = BATT_CHG_CTRL_END_THR,
++	[POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT] = BATT_CHG_CTRL_LIM,
++	[POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX] = BATT_CHG_CTRL_LIM_MAX,
+ };
+ 
+ #define BATTMGR_MAX_TIMEOUTS	3
+@@ -672,6 +678,12 @@ static int qcom_battmgr_bat_get_property(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
+ 		val->intval = battmgr->info.charge_ctrl_end;
+ 		break;
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		val->intval = battmgr->info.charge_current_limit;
++		break;
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
++		val->intval = battmgr->info.charge_current_limit_max;
++		break;
+ 	case POWER_SUPPLY_PROP_MANUFACTURE_YEAR:
+ 		val->intval = battmgr->info.year;
+ 		break;
+@@ -766,6 +778,26 @@ static int qcom_battmgr_set_charge_end_threshold(struct qcom_battmgr *battmgr, i
+ 	return 0;
+ }
+ 
++static int qcom_battmgr_set_charge_current_limit(struct qcom_battmgr *battmgr, int ua)
++{
++	int ret;
++
++	if (ua < 0)
++		return -EINVAL;
++
++	mutex_lock(&battmgr->lock);
++	ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_GET,
++					    BATT_CHG_CTRL_LIM_MAX, 0);
++	if (!ret) {
++		ua = min_t(u32, ua, battmgr->info.charge_current_limit_max);
++		ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_SET,
++						    BATT_CHG_CTRL_LIM, ua);
++	}
++	mutex_unlock(&battmgr->lock);
++
++	return ret;
++}
++
+ static int qcom_battmgr_charge_control_thresholds_init(struct qcom_battmgr *battmgr)
+ {
+ 	int ret;
+@@ -801,6 +833,7 @@ static int qcom_battmgr_bat_is_writeable(struct power_supply *psy,
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
+ 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
+ 		return 1;
+ 	default:
+ 		return 0;
+@@ -823,6 +856,8 @@ static int qcom_battmgr_bat_set_property(struct power_supply *psy,
+ 		return qcom_battmgr_set_charge_start_threshold(battmgr, pval->intval);
+ 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
+ 		return qcom_battmgr_set_charge_end_threshold(battmgr, pval->intval);
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		return qcom_battmgr_set_charge_current_limit(battmgr, pval->intval);
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -958,6 +993,8 @@ static const enum power_supply_property sm8550_bat_props[] = {
+ 	POWER_SUPPLY_PROP_POWER_NOW,
+ 	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+ 	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
+ };
+ 
+ static const struct power_supply_desc sm8550_bat_psy_desc = {
+@@ -1545,11 +1582,11 @@ static void qcom_battmgr_sm8350_callback(struct qcom_battmgr *battmgr,
+ 		case BATT_CURR_NOW:
+ 			battmgr->status.current_now = le32_to_cpu(resp->intval.value);
+ 			/*
+-			 * Xiaomi's firmware reports the battery current the
++			 * Some firmware reports the battery current the
+ 			 * Android way round, negative while charging; the
+ 			 * power supply ABI (and upower) want positive.
+ 			 */
+-			if (battmgr->xiaomi_bat_props)
++			if (battmgr->current_inverted)
+ 				battmgr->status.current_now = -battmgr->status.current_now;
+ 			break;
+ 		case BATT_TEMP:
+@@ -1595,6 +1632,12 @@ static void qcom_battmgr_sm8350_callback(struct qcom_battmgr *battmgr,
+ 		case BATT_CHG_CTRL_END_THR:
+ 			battmgr->info.charge_ctrl_end = le32_to_cpu(resp->intval.value);
+ 			break;
++		case BATT_CHG_CTRL_LIM:
++			battmgr->info.charge_current_limit = le32_to_cpu(resp->intval.value);
++			break;
++		case BATT_CHG_CTRL_LIM_MAX:
++			battmgr->info.charge_current_limit_max = le32_to_cpu(resp->intval.value);
++			break;
+ 		default:
+ 			dev_warn(battmgr->dev, "unknown property %#x\n", property);
+ 			break;
+@@ -1689,6 +1732,7 @@ static void qcom_battmgr_sm8350_callback(struct qcom_battmgr *battmgr,
+ 		break;
+ 	case BATTMGR_REQUEST_NOTIFICATION:
+ 	case BATTMGR_CHG_CTRL_LIMIT_EN:
++	case BATTMGR_BAT_PROPERTY_SET:
+ 		battmgr->error = 0;
+ 		break;
+ 	default:
+@@ -1795,6 +1839,9 @@ static int qcom_battmgr_probe(struct auxiliary_device *adev,
+ 	else
+ 		battmgr->variant = QCOM_BATTMGR_SM8350;
+ 
++	battmgr->current_inverted = battmgr->xiaomi_bat_props ||
++		device_is_compatible(dev->parent, "qcom,kaanapali-pmic-glink");
++
+ 	ret = qcom_battmgr_charge_control_thresholds_init(battmgr);
+ 	if (ret < 0)
+ 		return dev_err_probe(dev, ret,
+diff --git a/drivers/soc/qcom/pmic_glink_altmode.c b/drivers/soc/qcom/pmic_glink_altmode.c
+index 465e5d2316a0..4db4440304f0 100644
+--- a/drivers/soc/qcom/pmic_glink_altmode.c
++++ b/drivers/soc/qcom/pmic_glink_altmode.c
+@@ -121,6 +121,13 @@ struct pmic_glink_altmode_port {
+ 	u8 hpd_state;
+ 	u8 hpd_irq;
+ 	u8 mux_ctrl;
++	bool hpd_connected;
++
++	/* Last DP state successfully programmed into the retimer. */
++	bool retimer_dp_valid;
++	u8 retimer_dp_mode;
++	bool retimer_dp_hpd_state;
++	enum typec_orientation retimer_dp_orientation;
+ };
+ 
+ #define work_to_altmode(w) container_of((w), struct pmic_glink_altmode, enable_work)
+@@ -180,6 +187,7 @@ static void pmic_glink_altmode_enable_dp(struct pmic_glink_altmode *altmode,
+ 					 bool hpd_irq)
+ {
+ 	struct typec_displayport_data dp_data = {};
++	bool retimer_state_unchanged;
+ 	int ret;
+ 
+ 	dp_data.status = DP_STATUS_ENABLED;
+@@ -200,10 +208,31 @@ static void pmic_glink_altmode_enable_dp(struct pmic_glink_altmode *altmode,
+ 	port->retimer_state.alt = &port->dp_alt;
+ 	port->retimer_state.data = &dp_data;
+ 	port->retimer_state.mode = TYPEC_MODAL_STATE(mode);
++	retimer_state_unchanged = port->retimer_dp_valid &&
++		port->retimer_dp_mode == mode &&
++		port->retimer_dp_hpd_state == hpd_state &&
++		port->retimer_dp_orientation == port->orientation;
++
++	/*
++	 * An HPD IRQ is a sink-side DP interrupt, not a Type-C routing change.
++	 * Avoid rewriting an already configured retimer while DP link training or
++	 * video transmission is in progress. The DRM HPD IRQ notification below
++	 * is deliberately still delivered.
++	 */
++	if (hpd_irq && retimer_state_unchanged)
++		return;
+ 
+ 	ret = typec_retimer_set(port->typec_retimer, &port->retimer_state);
+-	if (ret)
++	if (ret) {
++		/* A failed write may have left the retimer only partly configured. */
++		port->retimer_dp_valid = false;
+ 		dev_err(altmode->dev, "failed to setup retimer to DP: %d\n", ret);
++	} else {
++		port->retimer_dp_valid = true;
++		port->retimer_dp_mode = mode;
++		port->retimer_dp_hpd_state = hpd_state;
++		port->retimer_dp_orientation = port->orientation;
++	}
+ }
+ 
+ static void pmic_glink_altmode_enable_tbt(struct pmic_glink_altmode *altmode,
+@@ -214,6 +243,8 @@ static void pmic_glink_altmode_enable_tbt(struct pmic_glink_altmode *altmode,
+ 	u32 cable_speed;
+ 	int ret;
+ 
++	port->retimer_dp_valid = false;
++
+ 	/* Device Discover Mode VDO */
+ 	tbt_data.device_mode = TBT_MODE;
+ 	tbt_data.device_mode |= TBT_SET_ADAPTER(TBT_ADAPTER_TBT3);
+@@ -271,6 +302,8 @@ static void pmic_glink_altmode_enable_usb4(struct pmic_glink_altmode *altmode,
+ 	struct enter_usb_data data = {};
+ 	int ret;
+ 
++	port->retimer_dp_valid = false;
++
+ 	data.eudo = FIELD_PREP(EUDO_USB_MODE_MASK, EUDO_USB_MODE_USB4);
+ 
+ 	if (tbt->usb_speed == 0) {
+@@ -307,6 +340,8 @@ static void pmic_glink_altmode_enable_usb(struct pmic_glink_altmode *altmode,
+ {
+ 	int ret;
+ 
++	port->retimer_dp_valid = false;
++
+ 	port->state.alt = NULL;
+ 	port->state.data = NULL;
+ 	port->state.mode = TYPEC_STATE_USB;
+@@ -329,6 +364,8 @@ static void pmic_glink_altmode_safe(struct pmic_glink_altmode *altmode,
+ {
+ 	int ret;
+ 
++	port->retimer_dp_valid = false;
++
+ 	port->state.alt = NULL;
+ 	port->state.data = NULL;
+ 	port->state.mode = TYPEC_STATE_SAFE;
+@@ -374,7 +411,12 @@ static void pmic_glink_altmode_worker(struct work_struct *work)
+ 		else
+ 			conn_status = connector_status_disconnected;
+ 
+-		drm_aux_hpd_bridge_notify(&alt_port->bridge->dev, conn_status);
++		drm_aux_hpd_bridge_notify_extra(&alt_port->bridge->dev,
++						conn_status,
++						alt_port->hpd_irq ?
++						DRM_CONNECTOR_DP_IRQ_HPD :
++						DRM_CONNECTOR_NO_EXTRA_STATUS);
++		alt_port->hpd_connected = conn_status == connector_status_connected;
+ 	} else if (alt_port->mux_ctrl == MUX_CTRL_STATE_TUNNELING) {
+ 		if (alt_port->svid == USB_TYPEC_TBT_SID)
+ 			pmic_glink_altmode_enable_tbt(altmode, alt_port);
+@@ -390,6 +432,12 @@ static void pmic_glink_altmode_worker(struct work_struct *work)
+ 		pmic_glink_altmode_safe(altmode, alt_port);
+ 	}
+ 
++	if (alt_port->svid != USB_TYPEC_DP_SID && alt_port->hpd_connected) {
++		drm_aux_hpd_bridge_notify(&alt_port->bridge->dev,
++					  connector_status_disconnected);
++		alt_port->hpd_connected = false;
++	}
++
+ 	pmic_glink_altmode_request(altmode, ALTMODE_PAN_ACK, alt_port->index);
+ }
+ 
+diff --git a/drivers/thermal/qcom/qcom-spmi-adc-tm5-gen3.c b/drivers/thermal/qcom/qcom-spmi-adc-tm5-gen3.c
+index 9cf552d36868..80e820b6dc4b 100644
+--- a/drivers/thermal/qcom/qcom-spmi-adc-tm5-gen3.c
++++ b/drivers/thermal/qcom/qcom-spmi-adc-tm5-gen3.c
+@@ -207,15 +207,23 @@ static int adc_tm5_gen3_disable_channel(struct adc_tm5_gen3_channel_props *prop)
+ 			       ADC5_GEN3_CONV_REQ, &val, sizeof(val));
+ }
+ 
++typedef u16 (*temp_res_scale)(int temp);
++
+ static int adc_tm5_gen3_configure(struct adc_tm5_gen3_channel_props *prop,
+ 				  int low_temp, int high_temp)
+ {
+ 	struct adc_tm5_gen3_chip *adc_tm5 = prop->chip;
+ 	u8 buf[ADC_TM5_GEN3_CONFIG_REGS];
++	temp_res_scale tm_scal_fn;
+ 	u8 conv_req;
+ 	u16 adc_code;
+ 	int ret;
+ 
++	if (prop->common_props.generation == ADC5_GEN4)
++		tm_scal_fn = qcom_adc_tm5_gen4_temp_res_scale;
++	else
++		tm_scal_fn = qcom_adc_tm5_gen2_temp_res_scale;
++
+ 	ret = adc5_gen3_poll_wait_hs(adc_tm5->dev_data, prop->sdam_index);
+ 	if (ret < 0)
+ 		return ret;
+@@ -225,8 +233,9 @@ static int adc_tm5_gen3_configure(struct adc_tm5_gen3_channel_props *prop,
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	/* Write SID */
+-	buf[0] = FIELD_PREP(ADC5_GEN3_SID_MASK, prop->common_props.sid);
++	/* Write SID and bus_id*/
++	buf[0] = FIELD_PREP(ADC5_GEN4_BUS_INDEX_MASK, prop->common_props.bus_index) |
++		 FIELD_PREP(ADC5_GEN4_SID_MASK, prop->common_props.sid);
+ 
+ 	/* Select TM channel and indicate there is an actual conversion request */
+ 	buf[1] = ADC5_GEN3_CHAN_CONV_REQ | prop->tm_chan_index;
+@@ -252,7 +261,7 @@ static int adc_tm5_gen3_configure(struct adc_tm5_gen3_channel_props *prop,
+ 	/* High temperature corresponds to low voltage threshold */
+ 	prop->low_thr_en = (high_temp != INT_MAX);
+ 	if (prop->low_thr_en) {
+-		adc_code = qcom_adc_tm5_gen2_temp_res_scale(high_temp);
++		adc_code = tm_scal_fn(high_temp);
+ 		put_unaligned_le16(adc_code, &buf[8]);
+ 		buf[7] |= ADC5_GEN3_LOW_THR_INT_EN;
+ 	}
+@@ -260,7 +269,7 @@ static int adc_tm5_gen3_configure(struct adc_tm5_gen3_channel_props *prop,
+ 	/* Low temperature corresponds to high voltage threshold */
+ 	prop->high_thr_en = (low_temp != -INT_MAX);
+ 	if (prop->high_thr_en) {
+-		adc_code = qcom_adc_tm5_gen2_temp_res_scale(low_temp);
++		adc_code = tm_scal_fn(low_temp);
+ 		put_unaligned_le16(adc_code, &buf[10]);
+ 		buf[7] |= ADC5_GEN3_HIGH_THR_INT_EN;
+ 	}
+@@ -306,7 +315,7 @@ static int adc_tm5_register_tzd(struct adc_tm5_gen3_chip *adc_tm5)
+ 	int ret;
+ 
+ 	for (int i = 0; i < adc_tm5->nchannels; i++) {
+-		channel = ADC5_GEN3_V_CHAN(adc_tm5->chan_props[i].common_props);
++		channel = ADC5_GEN4_V_CHAN(adc_tm5->chan_props[i].common_props);
+ 		tzd = devm_thermal_of_zone_register(adc_tm5->dev, channel,
+ 						    &adc_tm5->chan_props[i],
+ 						    &adc_tm_ops);
+diff --git a/include/linux/devfreq-governor.h b/include/linux/devfreq-governor.h
+index dfdd0160a29f..e4f7b6cb07bc 100644
+--- a/include/linux/devfreq-governor.h
++++ b/include/linux/devfreq-governor.h
+@@ -33,9 +33,14 @@
+  *   : This governor is never changeable to other governors.
+  * - DEVFREQ_GOV_FLAG_IRQ_DRIVEN
+  *   : The devfreq won't schedule the work for this governor.
++ * - DEVFREQ_GOV_FLAG_TRACK_REMOTE
++ *   : The governor only tracks frequency changes performed by a remote
++ *     agent (e.g. firmware); devfreq skips the local profile->target()
++ *     call and just keeps its statistics and notifiers in sync.
+  */
+ #define DEVFREQ_GOV_FLAG_IMMUTABLE			BIT(0)
+ #define DEVFREQ_GOV_FLAG_IRQ_DRIVEN			BIT(1)
++#define DEVFREQ_GOV_FLAG_TRACK_REMOTE			BIT(2)
+ 
+ /*
+  * Definition of governor attribute flags except for common sysfs attributes
+@@ -43,9 +48,12 @@
+  *   : Indicate polling_interval sysfs attribute
+  * - DEVFREQ_GOV_ATTR_TIMER
+  *   : Indicate timer sysfs attribute
++ * - DEVFREQ_GOV_ATTR_TARGET_FREQ
++ *   : Indicate the target freq sysfs attribute
+  */
+ #define DEVFREQ_GOV_ATTR_POLLING_INTERVAL		BIT(0)
+ #define DEVFREQ_GOV_ATTR_TIMER				BIT(1)
++#define DEVFREQ_GOV_ATTR_TARGET_FREQ			BIT(2)
+ 
+ /**
+  * struct devfreq_governor - Devfreq policy governor
+diff --git a/include/linux/devfreq.h b/include/linux/devfreq.h
+index dc1075dc3446..4d50cf230950 100644
+--- a/include/linux/devfreq.h
++++ b/include/linux/devfreq.h
+@@ -21,6 +21,7 @@
+ #define DEVFREQ_GOV_POWERSAVE		"powersave"
+ #define DEVFREQ_GOV_USERSPACE		"userspace"
+ #define DEVFREQ_GOV_PASSIVE		"passive"
++#define DEVFREQ_GOV_REMOTE		"remote"
+ 
+ /* DEVFREQ notifier interface */
+ #define DEVFREQ_TRANSITION_NOTIFIER	(0)
+diff --git a/include/linux/iio/adc/qcom-adc5-gen3-common.h b/include/linux/iio/adc/qcom-adc5-gen3-common.h
+index 39cbfcbdb101..5d8e38350827 100644
+--- a/include/linux/iio/adc/qcom-adc5-gen3-common.h
++++ b/include/linux/iio/adc/qcom-adc5-gen3-common.h
+@@ -40,7 +40,8 @@
+ #define ADC5_GEN3_CONV_ERR_CLR_REQ		BIT(0)
+ 
+ #define ADC5_GEN3_SID				0x4f
+-#define ADC5_GEN3_SID_MASK			GENMASK(3, 0)
++#define ADC5_GEN4_SID_MASK			GENMASK(4, 0)
++#define ADC5_GEN4_BUS_INDEX_MASK		GENMASK(6, 5)
+ 
+ #define ADC5_GEN3_PERPH_CH			0x50
+ #define ADC5_GEN3_CHAN_CONV_REQ			BIT(7)
+@@ -51,6 +52,7 @@
+ #define ADC5_GEN3_DIG_PARAM			0x52
+ #define ADC5_GEN3_DIG_PARAM_CAL_SEL_MASK	GENMASK(5, 4)
+ #define ADC5_GEN3_DIG_PARAM_DEC_RATIO_SEL_MASK	GENMASK(3, 2)
++#define ADC5_GEN4_DECIMATION_DEFAULT	1
+ 
+ #define ADC5_GEN3_FAST_AVG			0x53
+ #define ADC5_GEN3_FAST_AVG_CTL_EN		BIT(7)
+@@ -75,10 +77,13 @@
+ #define ADC5_GEN3_CONV_REQ			0xe5
+ #define ADC5_GEN3_CONV_REQ_REQ			BIT(0)
+ 
+-#define ADC5_GEN3_VIRTUAL_SID_MASK		GENMASK(15, 8)
+-#define ADC5_GEN3_CHANNEL_MASK			GENMASK(7, 0)
+-#define ADC5_GEN3_V_CHAN(x)		\
+-	(FIELD_PREP(ADC5_GEN3_VIRTUAL_SID_MASK, (x).sid) | (x).channel)
++#define ADC5_GEN4_V_CHAN_BUS_INDEX_MASK		GENMASK(14, 13)
++#define ADC5_GEN4_V_CHAN_SID_MASK		GENMASK(12, 8)
++#define ADC5_GEN4_V_CHAN_CHANNEL_MASK		GENMASK(7, 0)
++#define ADC5_GEN4_V_CHAN(x) \
++	(FIELD_PREP(ADC5_GEN4_V_CHAN_BUS_INDEX_MASK, (x).bus_index) | \
++	 FIELD_PREP(ADC5_GEN4_V_CHAN_SID_MASK, (x).sid) | \
++	 FIELD_PREP(ADC5_GEN4_V_CHAN_CHANNEL_MASK, (x).channel))
+ 
+ /* ADC channels for PMIC5 Gen3 */
+ #define ADC5_GEN3_REF_GND			0x00
+@@ -102,6 +107,27 @@
+ 
+ #define ADC5_MAX_CHANNEL			0xc0
+ 
++/* ADC channels for PMIC5 Gen4 */
++#define ADC5_GEN4_OFFSET_REF		0x00
++#define ADC5_GEN4_1P25VREF			0x01
++#define ADC5_GEN4_DIE_TEMP			0x03
++#define ADC5_GEN4_USB_SNS_DIV20			0x11
++#define ADC5_GEN4_VIN_DIV20_MUX			0x12
++#define ADC5_GEN4_VPH_PWR			0x8e
++#define ADC5_GEN4_VBAT_SNS_QBG			0x8f
++/* 100k pull-up channels */
++#define ADC5_GEN4_AMUX1_THM_100K_PU		0x44
++#define ADC5_GEN4_AMUX2_THM_100K_PU		0x45
++#define ADC5_GEN4_AMUX3_THM_100K_PU		0x46
++#define ADC5_GEN4_AMUX4_THM_100K_PU		0x47
++#define ADC5_GEN4_AMUX5_THM_100K_PU		0x48
++#define ADC5_GEN4_AMUX6_THM_100K_PU		0x49
++#define ADC5_GEN4_AMUX1_GPIO_100K_PU		0x4a
++#define ADC5_GEN4_AMUX2_GPIO_100K_PU		0x4b
++#define ADC5_GEN4_AMUX3_GPIO_100K_PU		0x4c
++#define ADC5_GEN4_AMUX4_GPIO_100K_PU		0x4d
++#define ADC5_GEN4_AMUX5_GPIO_100K_PU		0x5e
++
+ enum adc5_cal_method {
+ 	ADC5_NO_CAL = 0,
+ 	ADC5_RATIOMETRIC_CAL,
+@@ -117,6 +143,11 @@ enum adc5_time_select {
+ 	MEAS_INT_NONE,
+ };
+ 
++enum adc_generation {
++	ADC5_GEN3 = 0,
++	ADC5_GEN4,
++};
++
+ /**
+  * struct adc5_sdam_data - data per SDAM allocated for adc usage
+  * @base_addr: base address for the ADC SDAM peripheral.
+@@ -166,6 +197,9 @@ struct adc5_channel_common_prop {
+ 	unsigned int hw_settle_time_us;
+ 	unsigned int avg_samples;
+ 	enum vadc_scale_fn_type scale_fn_type;
++	enum adc_generation generation;
++	unsigned int bus_index;
++	const struct adc5_data *data;
+ };
+ 
+ /**
+diff --git a/include/linux/iio/adc/qcom-vadc-common.h b/include/linux/iio/adc/qcom-vadc-common.h
+index 3bf4c49726a7..55efad27ed73 100644
+--- a/include/linux/iio/adc/qcom-vadc-common.h
++++ b/include/linux/iio/adc/qcom-vadc-common.h
+@@ -54,6 +54,7 @@
+ 
+ #define R_PU_100K				100000
+ #define RATIO_MAX_ADC7				BIT(14)
++#define RATIO_MAX_ADC5_GEN4			0xffff
+ 
+ /*
+  * VADC_CALIB_ABSOLUTE: uses the 625mV and 1.25V as reference channels.
+@@ -105,6 +106,8 @@ struct vadc_linear_graph {
+  *	charger temperature.
+  * @SCALE_HW_CALIB_PM5_SMB_TEMP: Returns result in millidegrees for PMIC5
+  *	SMB1390 temperature.
++ * @SCALE_HW_CALIB_THERM_100K_PU_GEN4: Returns temperature in millidegC using
++ *	lookup table for PMIC5 Gen4 ADC. The hardware applies offset/slope to adc code.
+  */
+ enum vadc_scale_fn_type {
+ 	SCALE_DEFAULT = 0,
+@@ -120,6 +123,7 @@ enum vadc_scale_fn_type {
+ 	SCALE_HW_CALIB_PMIC_THERM_PM7,
+ 	SCALE_HW_CALIB_PM5_CHG_TEMP,
+ 	SCALE_HW_CALIB_PM5_SMB_TEMP,
++	SCALE_HW_CALIB_THERM_100K_PU_GEN4,
+ 	/* private: */
+ 	SCALE_HW_CALIB_INVALID,
+ };
+@@ -155,6 +159,8 @@ u16 qcom_adc_tm5_temp_volt_scale(unsigned int prescale_ratio,
+ 
+ u16 qcom_adc_tm5_gen2_temp_res_scale(int temp);
+ 
++u16 qcom_adc_tm5_gen4_temp_res_scale(int temp);
++
+ int qcom_adc5_prescaling_from_dt(u32 num, u32 den);
+ 
+ int qcom_adc5_hw_settle_time_from_dt(u32 value, const unsigned int *hw_settle);
+diff --git a/include/linux/scmi_qcom_protocol.h b/include/linux/scmi_qcom_protocol.h
+new file mode 100644
+index 000000000000..41632ee7bbc7
+--- /dev/null
++++ b/include/linux/scmi_qcom_protocol.h
+@@ -0,0 +1,37 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * SCMI Message Protocol driver QCOM extension header
++ *
++ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
++ */
++
++#ifndef _LINUX_SCMI_QCOM_PROTOCOL_H
++#define _LINUX_SCMI_QCOM_PROTOCOL_H
++
++#include <linux/types.h>
++
++#define SCMI_PROTOCOL_QCOM_GENERIC    0x80
++
++struct scmi_protocol_handle;
++
++/**
++ * struct qcom_generic_ext_ops - represents the various operations provided
++ *				 by QCOM Generic Vendor Protocol
++ *
++ * @set_param: set parameter specified by param_id and algo_str pair.
++ * @get_param: retrieve parameter specified by param_id and algo_str pair.
++ * @start_activity: initiate a specific activity defined by algo_str.
++ * @stop_activity: halt previously initiated activity defined by algo_str.
++ */
++struct qcom_generic_ext_ops {
++	int (*set_param)(const struct scmi_protocol_handle *ph, void *buf, size_t buf_len,
++			 u64 algo_str, u32 param_id);
++	int (*get_param)(const struct scmi_protocol_handle *ph, void *buf, size_t buf_len,
++			 u64 algo_str, u32 param_id, size_t rx_size);
++	int (*start_activity)(const struct scmi_protocol_handle *ph, void *buf, size_t buf_len,
++			      u64 algo_str, u32 param_id);
++	int (*stop_activity)(const struct scmi_protocol_handle *ph, void *buf, size_t buf_len,
++			     u64 algo_str, u32 param_id);
++};
++
++#endif /* _LINUX_SCMI_QCOM_PROTOCOL_H */

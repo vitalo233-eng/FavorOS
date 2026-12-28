@@ -1,0 +1,93 @@
+#!/bin/sh
+# Runs favor_boot of ./init (Favor Boot out of boot_a, tasks/89) offline: an image made by
+# ../favor-boot-image.py from small fakes, a fake disk with a GPT whose boot_a or boot_b is active,
+# a fake /sys/class/block. Checks what lands in the root and which slot is told.
+#
+#   sh os-builder/arm64/devices/tb323fu/initramfs/test-favor-boot.sh [SHELL ...]
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+[ $# -gt 0 ] || {
+	command -v busybox >/dev/null && set -- "busybox sh"
+	command -v dash >/dev/null && set -- "$@" dash
+}
+fails=0; runs=0
+ok() { runs=$((runs + 1)); echo "  ok   $*"; }
+bad() { runs=$((runs + 1)); fails=$((fails + 1)); echo "  FAIL $*"; }
+
+W=$(mktemp -d /tmp/tb323fu-favor-boot.XXXXXX)
+trap 'rm -rf "$W"' EXIT
+mkdir -p "$W/in/fi"
+head -c 5000 /dev/urandom | gzip -n > "$W/in/Image.gz"
+printf 'favor-init\n' > "$W/in/fi/init"
+(cd "$W/in/fi" && echo init | cpio -o -H newc 2>/dev/null) | gzip -n > "$W/in/fi.cpio.gz"
+head -c 10001 /dev/urandom > "$W/in/rescue.sqsh"
+python3 "$here/../favor-boot-image.py" --kernel "$W/in/Image.gz" --initramfs "$W/in/fi.cpio.gz" \
+	--rescue "$W/in/rescue.sqsh" --output "$W/in/boot.img" > /dev/null || { echo "favor-boot-image.py failed"; exit 1; }
+
+# disk: 4 KiB blocks, GPT header in block 1, entries from block 2, 128 bytes each;
+# entry ACTIVE (1 or 2) gets attribute bit 50 (byte 6 of the attributes = 0x04)
+fake() {
+	T=$1; active=$2
+	mkdir -p "$T/sys/block/sda/queue" "$T/sys/block/sda/sda1" "$T/sys/block/sda/sda2" "$T/sys/class/block" "$T/dev" "$T/root/tmp" "$T/root/run"
+	echo 4096 > "$T/sys/block/sda/queue/logical_block_size"
+	for n in 1 2; do
+		s=a; [ $n = 2 ] && s=b
+		printf 'PARTN=%s\nPARTNAME=boot_%s\n' $n $s > "$T/sys/block/sda/sda$n/uevent"
+		ln -s ../../block/sda/sda$n "$T/sys/class/block/sda$n"
+	done
+	python3 - "$T/dev/sda" "$active" <<'E'
+import struct, sys
+d = bytearray(4 * 4096)
+d[4096:4096 + 8] = b'EFI PART'
+struct.pack_into('<Q', d, 4096 + 72, 2)
+struct.pack_into('<I', d, 4096 + 84, 128)
+a = int(sys.argv[2])
+if a:
+    d[2 * 4096 + (a - 1) * 128 + 48 + 6] = 0x04
+open(sys.argv[1], 'wb').write(d)
+E
+	cp "$W/in/boot.img" "$T/dev/sda1"
+	cp "$W/in/boot.img" "$T/dev/sda2"
+}
+
+# the function, with its absolute paths moved under $T
+run() {
+	SH=$1; T=$2
+	{
+		echo "say() { echo \"\$@\" >> $T/said; }"
+		echo "modimg="
+		sed -n '/^gpt_active() {/,/^# >>> root selection/p' "$here/init" | sed '/^if \[ "\$end" = "hold" \]/,$d' | sed \
+			-e "s#/tmp/favor-initramfs#$T/root/tmp/favor-initramfs#g" \
+			-e "s#/sys/class/block#$T/sys/class/block#g" \
+			-e "s#/sys/block#$T/sys/block#g" \
+			-e "s#/dev/\\\$disk#$T/dev/\$disk#g" \
+			-e "s#boot=/dev/#boot=$T/dev/#g" \
+			-e "s#/rescue.sqsh#$T/root/rescue.sqsh#g" \
+			-e "s#/run/favor-boot#$T/root/run/favor-boot#g" \
+			-e "s#cd / \&\&#cd $T/root \&\&#g" \
+			-e "s#exec /init#echo handed-over >> $T/said; return 0#g"
+		echo "favor_boot; echo \"rc=\$?\" >> $T/said"
+	} > "$T/run.sh"
+	$SH "$T/run.sh" > "$T/out" 2>&1
+}
+
+for SH in "$@"; do
+	echo "== $SH"
+	for active in 1 2; do
+		T="$W/t$active"; rm -rf "$T"; fake "$T" $active; run "$SH" "$T"
+		s=a; [ $active = 2 ] && s=b
+		if grep -q handed-over "$T/said" && cmp -s "$T/root/rescue.sqsh" "$W/in/rescue.sqsh" &&
+			[ "$(cat "$T/root/init" 2>/dev/null)" = favor-init ] &&
+			[ "$(cat "$T/root/run/favor-boot/told" 2>/dev/null)" = "androidboot.slot_suffix=_$s" ]; then
+			ok "boot_$s active: Favor Boot and the first stage out of it, slot told"
+		else
+			bad "boot_$s active"; cat "$T/said" "$T/out"
+		fi
+	done
+	T="$W/t0"; rm -rf "$T"; fake "$T" 0; run "$SH" "$T"
+	grep -q 'rc=1' "$T/said" && ! grep -q handed-over "$T/said" && ok "no active slot: the multiboot goes on" || { bad "no active slot"; cat "$T/said" "$T/out"; }
+	T="$W/t3"; rm -rf "$T"; fake "$T" 1; head -c 8192 "$W/in/boot.img" > "$T/dev/sda1"; head -c 300000 /dev/zero >> "$T/dev/sda1"; run "$SH" "$T"
+	grep -q 'rc=1' "$T/said" && ! grep -q handed-over "$T/said" && ok "an image without Favor Boot: the multiboot goes on" || { bad "no table"; cat "$T/said" "$T/out"; }
+done
+echo "$((runs - fails))/$runs passed"
+[ $fails -eq 0 ]

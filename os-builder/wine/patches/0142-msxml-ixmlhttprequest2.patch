@@ -1,0 +1,1014 @@
+msxml3, msxml6: FreeThreadedXMLHTTP60 (IXMLHTTPRequest2 and 3) over
+WinHTTP. Store games reach Xbox Live with it.
+
+diff -urN -x '*.orig' -x '*.rej' a/dlls/msxml3/factory.c b/dlls/msxml3/factory.c
+--- a/dlls/msxml3/factory.c
++++ b/dlls/msxml3/factory.c
+@@ -44,6 +44,7 @@
+ #include "initguid.h"
+ DEFINE_GUID(CLSID_FreeThreadedDOMDocument60, 0x88d96a06, 0xf192, 0x11d4, 0xa6, 0x5f, 0x00, 0x40, 0x96, 0x32, 0x51, 0xe5);
+ DEFINE_GUID(CLSID_XMLHTTP60, 0x88d96a0a, 0xf192, 0x11d4, 0xa6, 0x5f, 0x00, 0x40, 0x96, 0x32, 0x51, 0xe5);
++DEFINE_GUID(CLSID_FreeThreadedXMLHTTP60, 0x88d96a09, 0xf192, 0x11d4, 0xa6, 0x5f, 0x00, 0x40, 0x96, 0x32, 0x51, 0xe5);
+ DEFINE_GUID(CLSID_ServerXMLHTTP60, 0x88d96a0b, 0xf192, 0x11d4, 0xa6,0x5f, 0x00,0x40,0x96,0x32,0x51,0xe5);
+ DEFINE_GUID(CLSID_SAXXMLReader60, 0x88d96a0c, 0xf192, 0x11d4, 0xa6, 0x5f, 0x00, 0x40, 0x96, 0x32, 0x51, 0xe5);
+ DEFINE_GUID(CLSID_SAXAttributes60, 0x88d96a0e, 0xf192, 0x11d4, 0xa6, 0x5f, 0x00, 0x40, 0x96, 0x32, 0x51, 0xe5);
+@@ -290,6 +291,7 @@
+ 
+ static ClassFactory xmldoccf = { { &ClassFactoryVtbl }, XMLDocument_create };
+ static ClassFactory httpreqcf = { { &ClassFactoryVtbl }, XMLHTTPRequest_create };
++static ClassFactory httpreq2cf = { { &ClassFactoryVtbl }, XMLHTTPRequest2_create };
+ static ClassFactory serverhttp = { { &ClassFactoryVtbl }, ServerXMLHTTP_create };
+ static ClassFactory xsltemplatecf = { { &ClassFactoryVtbl }, XSLTemplate_create };
+ static ClassFactory mxnsmanagercf = { {&ClassFactoryVtbl }, MXNamespaceManager_create };
+@@ -351,6 +353,10 @@
+     {
+         cf = &httpreqcf.IClassFactory_iface;
+     }
++    else if( IsEqualCLSID( rclsid, &CLSID_FreeThreadedXMLHTTP60 ) )
++    {
++        cf = &httpreq2cf.IClassFactory_iface;
++    }
+     else if( IsEqualCLSID( rclsid, &CLSID_ServerXMLHTTP ) ||
+              IsEqualCLSID( rclsid, &CLSID_ServerXMLHTTP30 ) ||
+              IsEqualCLSID( rclsid, &CLSID_ServerXMLHTTP40 ) ||
+diff -urN -x '*.orig' -x '*.rej' a/dlls/msxml3/Makefile.in b/dlls/msxml3/Makefile.in
+--- a/dlls/msxml3/Makefile.in
++++ b/dlls/msxml3/Makefile.in
+@@ -1,5 +1,6 @@
+ MODULE    = msxml3.dll
+ IMPORTS   = $(XSLT_PE_LIBS) $(XML2_PE_LIBS) uuid urlmon shlwapi oleaut32 ole32 user32 advapi32
++DELAYIMPORTS = winhttp
+ EXTRAINCL = $(XSLT_PE_CFLAGS) $(XML2_PE_CFLAGS)
+ 
+ VER_FILEDESCRIPTION_STR = "Wine MSXML 3.0"
+@@ -42,6 +43,7 @@
+ 	text.c \
+ 	uuid.c \
+ 	xdr.c \
++	xhr2.c \
+ 	xmldoc.c \
+ 	xmlparser.c \
+ 	xmlparser.idl \
+diff -urN -x '*.orig' -x '*.rej' a/dlls/msxml3/msxml_private.h b/dlls/msxml3/msxml_private.h
+--- a/dlls/msxml3/msxml_private.h
++++ b/dlls/msxml3/msxml_private.h
+@@ -582,6 +582,7 @@
+ extern HRESULT SAXXMLReader_create(MSXML_VERSION, void**);
+ extern HRESULT SAXAttributes_create(MSXML_VERSION, void**);
+ extern HRESULT XMLHTTPRequest_create(void **);
++extern HRESULT XMLHTTPRequest2_create(void **);
+ extern HRESULT ServerXMLHTTP_create(void **);
+ extern HRESULT XSLTemplate_create(void**);
+ extern HRESULT MXWriter_create(MSXML_VERSION, void**);
+diff -urN -x '*.orig' -x '*.rej' a/dlls/msxml3/xhr2.c b/dlls/msxml3/xhr2.c
+--- a/dlls/msxml3/xhr2.c
++++ b/dlls/msxml3/xhr2.c
+@@ -0,0 +1,898 @@
++/*
++ * IXMLHTTPRequest2 / IXMLHTTPRequest3 (FreeThreadedXMLHTTP60)
++ *
++ * Copyright 2026 FavorOS
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++/* The request runs synchronously in a thread of its own, the callbacks are called from there. Store
++ * apps (the Xbox Live SDK among them) have no other HTTP client: the C++ REST SDK uses this class. */
++
++#define COBJMACROS
++
++#include <stdarg.h>
++#include "windef.h"
++#include "winbase.h"
++#include "winuser.h"
++#include "winhttp.h"
++#include "ole2.h"
++#include "msxml6.h"
++#include "urlmon.h"
++
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(msxml);
++
++/* not in the uuid library */
++const IID IID_IXMLHTTPRequest2 = { 0xe5d37dc0, 0x552a, 0x4d52, { 0x9c, 0xc0, 0xa1, 0x4d, 0x54, 0x6f, 0xbd, 0x04 } };
++const IID IID_IXMLHTTPRequest3 = { 0xa1c9feee, 0x0617, 0x4f23, { 0x9d, 0x58, 0x89, 0x61, 0xea, 0x43, 0x56, 0x7c } };
++
++#define BLOCK_SIZE      0x10000
++
++/* the response body: written by the request thread, read by the app */
++struct body_stream
++{
++    ISequentialStream ISequentialStream_iface;
++    LONG ref;
++    CRITICAL_SECTION cs;
++    BYTE *data;
++    SIZE_T size, capacity, pos;
++    BOOL complete;
++};
++
++static struct body_stream *impl_from_ISequentialStream( ISequentialStream *iface )
++{
++    return CONTAINING_RECORD( iface, struct body_stream, ISequentialStream_iface );
++}
++
++static HRESULT WINAPI body_stream_QueryInterface( ISequentialStream *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_ISequentialStream ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ))
++    {
++        ISequentialStream_AddRef( iface );
++        *out = iface;
++        return S_OK;
++    }
++    WARN( "%s not implemented\n", debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI body_stream_AddRef( ISequentialStream *iface )
++{
++    return InterlockedIncrement( &impl_from_ISequentialStream( iface )->ref );
++}
++
++static ULONG WINAPI body_stream_Release( ISequentialStream *iface )
++{
++    struct body_stream *stream = impl_from_ISequentialStream( iface );
++    ULONG ref = InterlockedDecrement( &stream->ref );
++
++    if (!ref)
++    {
++        DeleteCriticalSection( &stream->cs );
++        free( stream->data );
++        free( stream );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI body_stream_Read( ISequentialStream *iface, void *buffer, ULONG size, ULONG *read )
++{
++    struct body_stream *stream = impl_from_ISequentialStream( iface );
++    HRESULT hr = S_OK;
++    ULONG len;
++
++    if (!buffer) return STG_E_INVALIDPOINTER;
++
++    EnterCriticalSection( &stream->cs );
++    len = min( size, stream->size - stream->pos );
++    memcpy( buffer, stream->data + stream->pos, len );
++    stream->pos += len;
++    if (len < size) hr = stream->complete ? S_FALSE : len ? S_OK : E_PENDING;
++    if (stream->pos == stream->size) stream->pos = stream->size = 0;
++    LeaveCriticalSection( &stream->cs );
++
++    if (read) *read = len;
++    return hr;
++}
++
++static HRESULT WINAPI body_stream_Write( ISequentialStream *iface, const void *buffer, ULONG size, ULONG *written )
++{
++    return STG_E_ACCESSDENIED;
++}
++
++static const ISequentialStreamVtbl body_stream_vtbl =
++{
++    body_stream_QueryInterface,
++    body_stream_AddRef,
++    body_stream_Release,
++    body_stream_Read,
++    body_stream_Write,
++};
++
++static struct body_stream *body_stream_create(void)
++{
++    struct body_stream *stream;
++
++    if (!(stream = calloc( 1, sizeof(*stream) ))) return NULL;
++    stream->ISequentialStream_iface.lpVtbl = &body_stream_vtbl;
++    stream->ref = 1;
++    InitializeCriticalSection( &stream->cs );
++    return stream;
++}
++
++static HRESULT body_stream_append( struct body_stream *stream, const void *data, SIZE_T size )
++{
++    HRESULT hr = S_OK;
++
++    EnterCriticalSection( &stream->cs );
++    if (stream->size + size > stream->capacity)
++    {
++        SIZE_T capacity = max( stream->capacity * 2, stream->size + size );
++        BYTE *tmp;
++
++        if ((tmp = realloc( stream->data, capacity )))
++        {
++            stream->data = tmp;
++            stream->capacity = capacity;
++        }
++        else hr = E_OUTOFMEMORY;
++    }
++    if (SUCCEEDED(hr))
++    {
++        memcpy( stream->data + stream->size, data, size );
++        stream->size += size;
++    }
++    LeaveCriticalSection( &stream->cs );
++    return hr;
++}
++
++static void body_stream_finish( struct body_stream *stream )
++{
++    EnterCriticalSection( &stream->cs );
++    stream->complete = TRUE;
++    LeaveCriticalSection( &stream->cs );
++}
++
++enum xhr2_state
++{
++    XHR2_CREATED,
++    XHR2_OPENED,
++    XHR2_SENT,
++    XHR2_DONE,
++};
++
++struct xhr2
++{
++    IXMLHTTPRequest3 IXMLHTTPRequest3_iface;
++    LONG ref;
++    CRITICAL_SECTION cs;
++    enum xhr2_state state;
++
++    WCHAR *method;
++    WCHAR *url;
++    WCHAR *user, *password;
++    WCHAR *proxy_user, *proxy_password;
++    WCHAR *request_headers;
++    WCHAR *response_headers;
++    IXMLHTTPRequest2Callback *callback;
++
++    ISequentialStream *body;
++    ULONGLONG body_length;
++    ISequentialStream *custom_stream;
++
++    DWORD timeout;
++    BOOL report_redirects;
++    BOOL no_default_headers;
++    BOOL no_cache;
++};
++
++static struct xhr2 *impl_from_IXMLHTTPRequest3( IXMLHTTPRequest3 *iface )
++{
++    return CONTAINING_RECORD( iface, struct xhr2, IXMLHTTPRequest3_iface );
++}
++
++static IXMLHTTPRequest2 *xhr2_iface( struct xhr2 *xhr )
++{
++    return (IXMLHTTPRequest2 *)&xhr->IXMLHTTPRequest3_iface;
++}
++
++static HRESULT WINAPI xhr2_QueryInterface( IXMLHTTPRequest3 *iface, REFIID iid, void **out )
++{
++    TRACE( "iface %p, iid %s, out %p\n", iface, debugstr_guid( iid ), out );
++
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IXMLHTTPRequest2 ) ||
++        IsEqualGUID( iid, &IID_IXMLHTTPRequest3 ) || IsEqualGUID( iid, &IID_IAgileObject ))
++    {
++        IXMLHTTPRequest3_AddRef( iface );
++        *out = iface;
++        return S_OK;
++    }
++    WARN( "%s not implemented\n", debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI xhr2_AddRef( IXMLHTTPRequest3 *iface )
++{
++    return InterlockedIncrement( &impl_from_IXMLHTTPRequest3( iface )->ref );
++}
++
++static ULONG WINAPI xhr2_Release( IXMLHTTPRequest3 *iface )
++{
++    struct xhr2 *xhr = impl_from_IXMLHTTPRequest3( iface );
++    ULONG ref = InterlockedDecrement( &xhr->ref );
++
++    if (!ref)
++    {
++        if (xhr->callback) IXMLHTTPRequest2Callback_Release( xhr->callback );
++        if (xhr->body) ISequentialStream_Release( xhr->body );
++        if (xhr->custom_stream) ISequentialStream_Release( xhr->custom_stream );
++        DeleteCriticalSection( &xhr->cs );
++        free( xhr->method );
++        free( xhr->url );
++        free( xhr->user );
++        free( xhr->password );
++        free( xhr->proxy_user );
++        free( xhr->proxy_password );
++        free( xhr->request_headers );
++        free( xhr->response_headers );
++        free( xhr );
++    }
++    return ref;
++}
++
++static HRESULT copy_string( WCHAR **dst, const WCHAR *src )
++{
++    free( *dst );
++    *dst = NULL;
++    if (src && !(*dst = wcsdup( src ))) return E_OUTOFMEMORY;
++    return S_OK;
++}
++
++static HRESULT WINAPI xhr2_Open( IXMLHTTPRequest3 *iface, const WCHAR *method, const WCHAR *url,
++                                 IXMLHTTPRequest2Callback *callback, const WCHAR *user, const WCHAR *password,
++                                 const WCHAR *proxy_user, const WCHAR *proxy_password )
++{
++    struct xhr2 *xhr = impl_from_IXMLHTTPRequest3( iface );
++    URL_COMPONENTS uc = { .dwStructSize = sizeof(uc) };
++    HRESULT hr = S_OK;
++
++    TRACE( "iface %p, method %s, callback %p\n", iface, debugstr_w( method ), callback );
++
++    if (!method || !method[0] || !url || !callback) return E_INVALIDARG;
++    if (!WinHttpCrackUrl( url, 0, 0, &uc )) return INET_E_INVALID_URL;
++
++    EnterCriticalSection( &xhr->cs );
++    if (xhr->state != XHR2_CREATED) hr = E_UNEXPECTED;
++    else if (FAILED(copy_string( &xhr->method, method )) || FAILED(copy_string( &xhr->url, url )) ||
++             FAILED(copy_string( &xhr->user, user )) || FAILED(copy_string( &xhr->password, password )) ||
++             FAILED(copy_string( &xhr->proxy_user, proxy_user )) ||
++             FAILED(copy_string( &xhr->proxy_password, proxy_password )))
++        hr = E_OUTOFMEMORY;
++    else
++    {
++        IXMLHTTPRequest2Callback_AddRef( callback );
++        xhr->callback = callback;
++        xhr->state = XHR2_OPENED;
++    }
++    LeaveCriticalSection( &xhr->cs );
++    return hr;
++}
++
++/* Takes the callback for the last notification: whoever gets it (the request thread or Abort())
++ * ends the request, nothing is reported after that. */
++static IXMLHTTPRequest2Callback *xhr2_finish( struct xhr2 *xhr )
++{
++    IXMLHTTPRequest2Callback *callback = NULL;
++
++    EnterCriticalSection( &xhr->cs );
++    if (xhr->state == XHR2_SENT)
++    {
++        xhr->state = XHR2_DONE;
++        callback = xhr->callback;
++        xhr->callback = NULL;
++    }
++    LeaveCriticalSection( &xhr->cs );
++    return callback;
++}
++
++static void xhr2_fail( struct xhr2 *xhr, HRESULT error )
++{
++    IXMLHTTPRequest2Callback *callback;
++
++    if (!(callback = xhr2_finish( xhr ))) return;
++    TRACE( "xhr %p, error %#lx\n", xhr, error );
++    IXMLHTTPRequest2Callback_OnError( callback, xhr2_iface( xhr ), error );
++    IXMLHTTPRequest2Callback_Release( callback );
++}
++
++/* a reference to the callback while the request is running */
++static IXMLHTTPRequest2Callback *xhr2_get_callback( struct xhr2 *xhr )
++{
++    IXMLHTTPRequest2Callback *callback = NULL;
++
++    EnterCriticalSection( &xhr->cs );
++    if (xhr->state == XHR2_SENT && (callback = xhr->callback)) IXMLHTTPRequest2Callback_AddRef( callback );
++    LeaveCriticalSection( &xhr->cs );
++    return callback;
++}
++
++static HRESULT hresult_from_winhttp( DWORD error )
++{
++    switch (error)
++    {
++    case ERROR_WINHTTP_NAME_NOT_RESOLVED:     return INET_E_RESOURCE_NOT_FOUND;
++    case ERROR_WINHTTP_CANNOT_CONNECT:        return INET_E_RESOURCE_NOT_FOUND;
++    case ERROR_WINHTTP_TIMEOUT:               return INET_E_CONNECTION_TIMEOUT;
++    case ERROR_WINHTTP_CONNECTION_ERROR:      return INET_E_DOWNLOAD_FAILURE;
++    case ERROR_WINHTTP_SECURE_FAILURE:        return INET_E_INVALID_CERTIFICATE;
++    case ERROR_WINHTTP_INVALID_URL:           return INET_E_INVALID_URL;
++    case ERROR_WINHTTP_UNRECOGNIZED_SCHEME:   return INET_E_UNKNOWN_PROTOCOL;
++    case ERROR_SUCCESS:                       return E_FAIL;
++    default:                                  return HRESULT_FROM_WIN32( error );
++    }
++}
++
++static HRESULT last_error(void)
++{
++    return hresult_from_winhttp( GetLastError() );
++}
++
++static HINTERNET session;
++
++static BOOL CALLBACK session_init( INIT_ONCE *once, void *param, void **context )
++{
++    HMODULE module;
++
++    /* the request threads run code of this module */
++    GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
++                        (const WCHAR *)session_init, &module );
++    session = WinHttpOpen( L"Mozilla/5.0 (Windows NT 10.0; Win64; x64; MSAppHost/3.0)",
++                           WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0 );
++    return session != NULL;
++}
++
++static void CALLBACK redirect_callback( HINTERNET handle, DWORD_PTR context, DWORD status, void *info, DWORD len )
++{
++    struct xhr2 *xhr = (struct xhr2 *)context;
++    IXMLHTTPRequest2Callback *callback;
++
++    if (status != WINHTTP_CALLBACK_STATUS_REDIRECT || !xhr) return;
++    if (!(callback = xhr2_get_callback( xhr ))) return;
++    IXMLHTTPRequest2Callback_OnRedirect( callback, xhr2_iface( xhr ), info );
++    IXMLHTTPRequest2Callback_Release( callback );
++}
++
++/* a body of unknown length is sent as one block */
++static HRESULT read_body( ISequentialStream *stream, BYTE **data, DWORD *size )
++{
++    SIZE_T capacity = BLOCK_SIZE, len = 0;
++    BYTE *buffer, *tmp;
++    ULONG read;
++    HRESULT hr;
++
++    if (!(buffer = malloc( capacity ))) return E_OUTOFMEMORY;
++    for (;;)
++    {
++        read = 0;
++        hr = ISequentialStream_Read( stream, buffer + len, capacity - len, &read );
++        if (FAILED(hr)) break;
++        len += read;
++        if (hr == S_FALSE || !read) break;
++        if (len == capacity)
++        {
++            if (!(tmp = realloc( buffer, capacity * 2 )))
++            {
++                hr = E_OUTOFMEMORY;
++                break;
++            }
++            buffer = tmp;
++            capacity *= 2;
++        }
++    }
++    if (FAILED(hr))
++    {
++        free( buffer );
++        return hr;
++    }
++    *data = buffer;
++    *size = len;
++    return S_OK;
++}
++
++static HRESULT send_request( struct xhr2 *xhr, HINTERNET request )
++{
++    ULONGLONG left = xhr->body_length;
++    BYTE *buffer = NULL;
++    DWORD size = 0, written;
++    ULONG read;
++    HRESULT hr;
++
++    if (!xhr->body || !left)
++    {
++        if (!WinHttpSendRequest( request, NULL, 0, NULL, 0, 0, (DWORD_PTR)xhr )) return last_error();
++        return S_OK;
++    }
++
++    if (left >= MAXDWORD) /* unknown */
++    {
++        if (FAILED(hr = read_body( xhr->body, &buffer, &size ))) return hr;
++        if (!WinHttpSendRequest( request, NULL, 0, buffer, size, size, (DWORD_PTR)xhr )) hr = last_error();
++        free( buffer );
++        return hr;
++    }
++
++    if (!(buffer = malloc( BLOCK_SIZE ))) return E_OUTOFMEMORY;
++    hr = S_OK;
++    if (!WinHttpSendRequest( request, NULL, 0, NULL, 0, left, (DWORD_PTR)xhr )) hr = last_error();
++    while (SUCCEEDED(hr) && left)
++    {
++        read = 0;
++        hr = ISequentialStream_Read( xhr->body, buffer, min( left, BLOCK_SIZE ), &read );
++        if (FAILED(hr)) break;
++        if (!read)
++        {
++            hr = E_UNEXPECTED; /* shorter than announced */
++            break;
++        }
++        if (!WinHttpWriteData( request, buffer, read, &written )) hr = last_error();
++        left -= read;
++    }
++    free( buffer );
++    return hr;
++}
++
++static WCHAR *query_header( HINTERNET request, DWORD level )
++{
++    DWORD size = 0;
++    WCHAR *ret;
++
++    WinHttpQueryHeaders( request, level, WINHTTP_HEADER_NAME_BY_INDEX, NULL, &size, WINHTTP_NO_HEADER_INDEX );
++    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) return wcsdup( L"" );
++    if (!(ret = malloc( size ))) return NULL;
++    if (!WinHttpQueryHeaders( request, level, WINHTTP_HEADER_NAME_BY_INDEX, ret, &size, WINHTTP_NO_HEADER_INDEX ))
++        ret[0] = 0;
++    return ret;
++}
++
++static HRESULT receive_response( struct xhr2 *xhr, HINTERNET request )
++{
++    IXMLHTTPRequest2Callback *callback;
++    struct body_stream *body = NULL;
++    ISequentialStream *stream;
++    WCHAR *headers, *text;
++    DWORD status = 0, size = sizeof(status);
++    BYTE *buffer;
++    HRESULT hr;
++
++    if (!WinHttpReceiveResponse( request, NULL )) return last_error();
++    if (!WinHttpQueryHeaders( request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
++                              WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX ))
++        return last_error();
++
++    if (!(headers = query_header( request, WINHTTP_QUERY_RAW_HEADERS_CRLF ))) return E_OUTOFMEMORY;
++    EnterCriticalSection( &xhr->cs );
++    xhr->response_headers = headers;
++    LeaveCriticalSection( &xhr->cs );
++
++    if (xhr->custom_stream)
++    {
++        stream = xhr->custom_stream;
++        ISequentialStream_AddRef( stream );
++    }
++    else
++    {
++        if (!(body = body_stream_create())) return E_OUTOFMEMORY;
++        stream = &body->ISequentialStream_iface;
++    }
++
++    hr = S_OK;
++    if (!(buffer = malloc( BLOCK_SIZE )) || !(text = query_header( request, WINHTTP_QUERY_STATUS_TEXT )))
++        hr = E_OUTOFMEMORY;
++    else if ((callback = xhr2_get_callback( xhr )))
++    {
++        TRACE( "xhr %p, status %lu %s\n", xhr, status, debugstr_w( text ) );
++        hr = IXMLHTTPRequest2Callback_OnHeadersAvailable( callback, xhr2_iface( xhr ), status, text );
++        IXMLHTTPRequest2Callback_Release( callback );
++        free( text );
++    }
++    else free( text );
++
++    while (SUCCEEDED(hr))
++    {
++        if (!WinHttpReadData( request, buffer, BLOCK_SIZE, &size ))
++        {
++            hr = last_error();
++            break;
++        }
++        if (!size) break;
++        if (body) hr = body_stream_append( body, buffer, size );
++        else
++        {
++            ULONG done = 0, written;
++
++            while (SUCCEEDED(hr) && done < size)
++            {
++                written = 0;
++                hr = ISequentialStream_Write( stream, buffer + done, size - done, &written );
++                if (SUCCEEDED(hr) && !written) hr = STG_E_MEDIUMFULL;
++                done += written;
++            }
++        }
++        if (FAILED(hr)) break;
++
++        if (!(callback = xhr2_get_callback( xhr ))) break; /* aborted */
++        hr = IXMLHTTPRequest2Callback_OnDataAvailable( callback, xhr2_iface( xhr ), stream );
++        IXMLHTTPRequest2Callback_Release( callback );
++    }
++
++    if (body) body_stream_finish( body );
++    if (SUCCEEDED(hr) && (callback = xhr2_finish( xhr )))
++    {
++        IXMLHTTPRequest2Callback_OnResponseReceived( callback, xhr2_iface( xhr ), stream );
++        IXMLHTTPRequest2Callback_Release( callback );
++    }
++    ISequentialStream_Release( stream );
++    free( buffer );
++    return hr;
++}
++
++static void set_option( HINTERNET request, DWORD option, DWORD value )
++{
++    if (!WinHttpSetOption( request, option, &value, sizeof(value) ))
++        WARN( "option %lu failed, error %lu\n", option, GetLastError() );
++}
++
++static HRESULT run_request( struct xhr2 *xhr )
++{
++    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
++    static const WCHAR *accept_types[] = { L"*/*", NULL };
++    URL_COMPONENTS uc = { .dwStructSize = sizeof(uc) };
++    HINTERNET connection, request = NULL;
++    WCHAR *host, *path, *fragment;
++    DWORD flags = 0;
++    HRESULT hr;
++
++    if (!InitOnceExecuteOnce( &once, session_init, NULL, NULL )) return last_error();
++
++    uc.dwHostNameLength = uc.dwUrlPathLength = uc.dwExtraInfoLength = ~0u;
++    if (!WinHttpCrackUrl( xhr->url, 0, 0, &uc )) return last_error();
++
++    host = malloc( (uc.dwHostNameLength + 1) * sizeof(WCHAR) );
++    path = malloc( (uc.dwUrlPathLength + uc.dwExtraInfoLength + 2) * sizeof(WCHAR) );
++    if (!host || !path)
++    {
++        free( host );
++        free( path );
++        return E_OUTOFMEMORY;
++    }
++    memcpy( host, uc.lpszHostName, uc.dwHostNameLength * sizeof(WCHAR) );
++    host[uc.dwHostNameLength] = 0;
++    path[0] = 0;
++    if (!uc.dwUrlPathLength) wcscpy( path, L"/" );
++    wcsncat( path, uc.lpszUrlPath, uc.dwUrlPathLength );
++    wcsncat( path, uc.lpszExtraInfo, uc.dwExtraInfoLength );
++    if ((fragment = wcschr( path, '#' ))) *fragment = 0;
++
++    hr = S_OK;
++    if (uc.nScheme == INTERNET_SCHEME_HTTPS) flags |= WINHTTP_FLAG_SECURE;
++    if (xhr->no_cache) flags |= WINHTTP_FLAG_REFRESH;
++    if (!(connection = WinHttpConnect( session, host, uc.nPort, 0 )) ||
++        !(request = WinHttpOpenRequest( connection, xhr->method, path, NULL, WINHTTP_NO_REFERER,
++                                        xhr->no_default_headers ? NULL : accept_types, flags )))
++        hr = last_error();
++    free( host );
++    free( path );
++
++    if (SUCCEEDED(hr))
++    {
++        if (xhr->report_redirects) set_option( request, WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_NEVER );
++        else WinHttpSetStatusCallback( request, redirect_callback, WINHTTP_CALLBACK_FLAG_REDIRECT, 0 );
++        if (xhr->timeout) WinHttpSetTimeouts( request, xhr->timeout, xhr->timeout, xhr->timeout, xhr->timeout );
++        if (xhr->user)
++            WinHttpSetCredentials( request, WINHTTP_AUTH_TARGET_SERVER, WINHTTP_AUTH_SCHEME_BASIC,
++                                   xhr->user, xhr->password, NULL );
++        if (xhr->proxy_user)
++            WinHttpSetCredentials( request, WINHTTP_AUTH_TARGET_PROXY, WINHTTP_AUTH_SCHEME_BASIC,
++                                   xhr->proxy_user, xhr->proxy_password, NULL );
++        if (xhr->request_headers &&
++            !WinHttpAddRequestHeaders( request, xhr->request_headers, ~0u,
++                                       WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE ))
++            hr = last_error();
++    }
++
++    if (SUCCEEDED(hr)) hr = send_request( xhr, request );
++    if (SUCCEEDED(hr)) hr = receive_response( xhr, request );
++
++    if (request) WinHttpCloseHandle( request );
++    if (connection) WinHttpCloseHandle( connection );
++    return hr;
++}
++
++static DWORD WINAPI request_thread( void *arg )
++{
++    struct xhr2 *xhr = arg;
++    HRESULT hr;
++
++    SetThreadDescription( GetCurrentThread(), L"msxml_xhr2" );
++    CoInitializeEx( NULL, COINIT_MULTITHREADED );
++    if (FAILED(hr = run_request( xhr )))
++    {
++        WARN( "request %p failed, hr %#lx\n", xhr, hr );
++        xhr2_fail( xhr, hr );
++    }
++    IXMLHTTPRequest3_Release( &xhr->IXMLHTTPRequest3_iface );
++    CoUninitialize();
++    return 0;
++}
++
++static HRESULT WINAPI xhr2_Send( IXMLHTTPRequest3 *iface, ISequentialStream *body, ULONGLONG length )
++{
++    struct xhr2 *xhr = impl_from_IXMLHTTPRequest3( iface );
++    HRESULT hr = S_OK;
++    HANDLE thread;
++
++    TRACE( "iface %p, body %p, length %s\n", iface, body, wine_dbgstr_longlong( length ) );
++
++    EnterCriticalSection( &xhr->cs );
++    if (xhr->state != XHR2_OPENED) hr = E_UNEXPECTED;
++    else
++    {
++        if ((xhr->body = body)) ISequentialStream_AddRef( body );
++        xhr->body_length = length;
++        xhr->state = XHR2_SENT;
++        IXMLHTTPRequest3_AddRef( iface );
++        if ((thread = CreateThread( NULL, 0, request_thread, xhr, 0, NULL ))) CloseHandle( thread );
++        else
++        {
++            hr = HRESULT_FROM_WIN32( GetLastError() );
++            xhr->state = XHR2_DONE;
++            IXMLHTTPRequest3_Release( iface );
++        }
++    }
++    LeaveCriticalSection( &xhr->cs );
++    return hr;
++}
++
++static DWORD WINAPI abort_thread( void *arg )
++{
++    struct xhr2 *xhr = arg;
++
++    CoInitializeEx( NULL, COINIT_MULTITHREADED );
++    xhr2_fail( xhr, E_ABORT );
++    IXMLHTTPRequest3_Release( &xhr->IXMLHTTPRequest3_iface );
++    CoUninitialize();
++    return 0;
++}
++
++static HRESULT WINAPI xhr2_Abort( IXMLHTTPRequest3 *iface )
++{
++    HANDLE thread;
++
++    TRACE( "iface %p\n", iface );
++
++    IXMLHTTPRequest3_AddRef( iface );
++    if (!(thread = CreateThread( NULL, 0, abort_thread, impl_from_IXMLHTTPRequest3( iface ), 0, NULL )))
++    {
++        IXMLHTTPRequest3_Release( iface );
++        return HRESULT_FROM_WIN32( GetLastError() );
++    }
++    CloseHandle( thread );
++    return S_OK;
++}
++
++static HRESULT WINAPI xhr2_SetCookie( IXMLHTTPRequest3 *iface, const XHR_COOKIE *cookie, DWORD *state )
++{
++    FIXME( "iface %p, cookie %p, state %p stub!\n", iface, cookie, state );
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI xhr2_SetCustomResponseStream( IXMLHTTPRequest3 *iface, ISequentialStream *stream )
++{
++    struct xhr2 *xhr = impl_from_IXMLHTTPRequest3( iface );
++    HRESULT hr = S_OK;
++
++    TRACE( "iface %p, stream %p\n", iface, stream );
++
++    if (!stream) return E_INVALIDARG;
++    EnterCriticalSection( &xhr->cs );
++    if (xhr->state >= XHR2_SENT) hr = E_UNEXPECTED;
++    else
++    {
++        ISequentialStream_AddRef( stream );
++        if (xhr->custom_stream) ISequentialStream_Release( xhr->custom_stream );
++        xhr->custom_stream = stream;
++    }
++    LeaveCriticalSection( &xhr->cs );
++    return hr;
++}
++
++static HRESULT WINAPI xhr2_SetProperty( IXMLHTTPRequest3 *iface, XHR_PROPERTY property, ULONGLONG value )
++{
++    struct xhr2 *xhr = impl_from_IXMLHTTPRequest3( iface );
++    HRESULT hr = S_OK;
++
++    TRACE( "iface %p, property %u, value %s\n", iface, property, wine_dbgstr_longlong( value ) );
++
++    EnterCriticalSection( &xhr->cs );
++    if (xhr->state >= XHR2_SENT) hr = E_UNEXPECTED;
++    else switch (property)
++    {
++    case XHR_PROP_TIMEOUT:
++        xhr->timeout = min( value, MAXLONG );
++        break;
++    case XHR_PROP_REPORT_REDIRECT_STATUS:
++        xhr->report_redirects = !!value;
++        break;
++    case XHR_PROP_NO_DEFAULT_HEADERS:
++        xhr->no_default_headers = !!value;
++        break;
++    case XHR_PROP_NO_CACHE:
++        xhr->no_cache = !!value;
++        break;
++    /* never prompts, reports every block, and has no limit of its own on connections */
++    case XHR_PROP_NO_CRED_PROMPT:
++    case XHR_PROP_NO_AUTH:
++    case XHR_PROP_EXTENDED_ERROR:
++    case XHR_PROP_QUERY_STRING_UTF8:
++    case XHR_PROP_ONDATA_THRESHOLD:
++    case XHR_PROP_MAX_CONNECTIONS:
++        break;
++    default:
++        FIXME( "property %u, value %s ignored\n", property, wine_dbgstr_longlong( value ) );
++        break;
++    }
++    LeaveCriticalSection( &xhr->cs );
++    return hr;
++}
++
++static HRESULT WINAPI xhr2_SetRequestHeader( IXMLHTTPRequest3 *iface, const WCHAR *header, const WCHAR *value )
++{
++    struct xhr2 *xhr = impl_from_IXMLHTTPRequest3( iface );
++    HRESULT hr = S_OK;
++    SIZE_T old, len;
++    WCHAR *tmp;
++
++    /* the value may be a token of the user */
++    TRACE( "iface %p, header %s\n", iface, debugstr_w( header ) );
++
++    if (!header || !header[0] || wcspbrk( header, L"\r\n:" )) return E_INVALIDARG;
++    if (!value) value = L"";
++    if (wcspbrk( value, L"\r\n" )) return E_INVALIDARG;
++
++    EnterCriticalSection( &xhr->cs );
++    old = xhr->request_headers ? wcslen( xhr->request_headers ) : 0;
++    len = old + wcslen( header ) + 2 + wcslen( value ) + 2 + 1;
++    if (xhr->state != XHR2_OPENED) hr = E_UNEXPECTED;
++    else if (!(tmp = realloc( xhr->request_headers, len * sizeof(WCHAR) ))) hr = E_OUTOFMEMORY;
++    else
++    {
++        swprintf( tmp + old, len - old, L"%s: %s\r\n", header, value );
++        xhr->request_headers = tmp;
++    }
++    LeaveCriticalSection( &xhr->cs );
++    return hr;
++}
++
++static HRESULT task_string( const WCHAR *src, SIZE_T len, WCHAR **out )
++{
++    if (!(*out = CoTaskMemAlloc( (len + 1) * sizeof(WCHAR) ))) return E_OUTOFMEMORY;
++    memcpy( *out, src, len * sizeof(WCHAR) );
++    (*out)[len] = 0;
++    return S_OK;
++}
++
++static HRESULT WINAPI xhr2_GetAllResponseHeaders( IXMLHTTPRequest3 *iface, WCHAR **headers )
++{
++    struct xhr2 *xhr = impl_from_IXMLHTTPRequest3( iface );
++    const WCHAR *start;
++    HRESULT hr;
++
++    TRACE( "iface %p, headers %p\n", iface, headers );
++
++    if (!headers) return E_POINTER;
++    *headers = NULL;
++
++    EnterCriticalSection( &xhr->cs );
++    if (!xhr->response_headers) hr = E_UNEXPECTED;
++    else
++    {
++        /* without the status line */
++        start = wcsstr( xhr->response_headers, L"\r\n" );
++        start = start ? start + 2 : xhr->response_headers;
++        hr = task_string( start, wcslen( start ), headers );
++    }
++    LeaveCriticalSection( &xhr->cs );
++    return hr;
++}
++
++static HRESULT WINAPI xhr2_GetCookie( IXMLHTTPRequest3 *iface, const WCHAR *url, const WCHAR *name, DWORD flags,
++                                      ULONG *count, XHR_COOKIE **cookies )
++{
++    FIXME( "iface %p, name %s, flags %#lx stub!\n", iface, debugstr_w( name ), flags );
++    if (count) *count = 0;
++    if (cookies) *cookies = NULL;
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI xhr2_GetResponseHeader( IXMLHTTPRequest3 *iface, const WCHAR *header, WCHAR **value )
++{
++    struct xhr2 *xhr = impl_from_IXMLHTTPRequest3( iface );
++    const WCHAR *line, *end;
++    SIZE_T len;
++    HRESULT hr;
++
++    TRACE( "iface %p, header %s, value %p\n", iface, debugstr_w( header ), value );
++
++    if (!header || !value) return E_INVALIDARG;
++    *value = NULL;
++    len = wcslen( header );
++
++    EnterCriticalSection( &xhr->cs );
++    hr = xhr->response_headers ? HRESULT_FROM_WIN32( ERROR_WINHTTP_HEADER_NOT_FOUND ) : E_UNEXPECTED;
++    for (line = xhr->response_headers; line && *line; line = *end ? end + 2 : end)
++    {
++        if (!(end = wcsstr( line, L"\r\n" ))) end = line + wcslen( line );
++        if (end - line <= len || line[len] != ':' || wcsnicmp( line, header, len )) continue;
++        line += len + 1;
++        while (line < end && *line == ' ') line++;
++        hr = task_string( line, end - line, value );
++        break;
++    }
++    LeaveCriticalSection( &xhr->cs );
++    return hr;
++}
++
++static HRESULT WINAPI xhr3_SetClientCertificate( IXMLHTTPRequest3 *iface, DWORD count, const BYTE *hashes, const WCHAR *pin )
++{
++    FIXME( "iface %p, count %lu stub!\n", iface, count );
++    return E_NOTIMPL;
++}
++
++static const IXMLHTTPRequest3Vtbl xhr3_vtbl =
++{
++    xhr2_QueryInterface,
++    xhr2_AddRef,
++    xhr2_Release,
++    xhr2_Open,
++    xhr2_Send,
++    xhr2_Abort,
++    xhr2_SetCookie,
++    xhr2_SetCustomResponseStream,
++    xhr2_SetProperty,
++    xhr2_SetRequestHeader,
++    xhr2_GetAllResponseHeaders,
++    xhr2_GetCookie,
++    xhr2_GetResponseHeader,
++    xhr3_SetClientCertificate,
++};
++
++HRESULT XMLHTTPRequest2_create( void **out )
++{
++    struct xhr2 *xhr;
++
++    TRACE( "out %p\n", out );
++
++    if (!(xhr = calloc( 1, sizeof(*xhr) ))) return E_OUTOFMEMORY;
++    xhr->IXMLHTTPRequest3_iface.lpVtbl = &xhr3_vtbl;
++    xhr->ref = 1;
++    InitializeCriticalSection( &xhr->cs );
++    *out = &xhr->IXMLHTTPRequest3_iface;
++    return S_OK;
++}
+diff -urN -x '*.orig' -x '*.rej' a/dlls/msxml6/Makefile.in b/dlls/msxml6/Makefile.in
+--- a/dlls/msxml6/Makefile.in
++++ b/dlls/msxml6/Makefile.in
+@@ -6,5 +6,6 @@
+ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
++	msxml6_classes.idl \
+ 	msxml6_tlb.idl \
+ 	rsrc.rc
+diff -urN -x '*.orig' -x '*.rej' a/dlls/msxml6/msxml6_classes.idl b/dlls/msxml6/msxml6_classes.idl
+--- a/dlls/msxml6/msxml6_classes.idl
++++ b/dlls/msxml6/msxml6_classes.idl
+@@ -0,0 +1,36 @@
++/*
++ * Copyright 2026 FavorOS
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++/* classes of msxml6.idl outside of its type library */
++
++#pragma makedep register
++
++import "unknwn.idl";
++
++interface IXMLHTTPRequest2;
++
++[
++    helpstring("Free Threaded XML HTTP Request class 6.0"),
++    progid("Msxml2.FreeThreadedXMLHTTP60.6.0"),
++    threading(both),
++    uuid(88d96a09-f192-11d4-a65f-0040963251e5)
++]
++coclass FreeThreadedXMLHTTP60
++{
++    [default] interface IXMLHTTPRequest2;
++}

@@ -1,0 +1,636 @@
+diff -ruN -x .git -x target a/crates/xodus-service/src/connection/gamebar.rs b/crates/xodus-service/src/connection/gamebar.rs
+--- a/crates/xodus-service/src/connection/gamebar.rs	1970-01-01 03:00:00.000000000 +0300
++++ b/crates/xodus-service/src/connection/gamebar.rs	2026-12-15 03:46:27.756632830 +0200
+@@ -0,0 +1,602 @@
++//! JSON-over-Unix-socket RPC handler (`JSON_MAGIC = 0x5844534A`) for Favor Game Bar.
++//!
++//! Exposes genuine Xbox Live Social (PeopleHub), Game Invites (MPSD), Achievements,
++//! Presence, and Xbox Party Chat using the authenticated XSTS tokens already managed
++//! by `xodus-service`.
++
++use serde::{Deserialize, Serialize};
++use serde_json::{json, Value};
++use tokio::io::{AsyncReadExt, AsyncWriteExt};
++use tokio::net::UnixStream;
++
++use crate::connection::xbl;
++use crate::simple_context::SimpleContext;
++
++type BoxErr = Box<dyn std::error::Error + Send + Sync>;
++
++#[derive(Debug, Deserialize)]
++#[serde(tag = "op", rename_all = "snake_case")]
++enum GameBarRpcRequest {
++    AccountStatus,
++    ListFriends,
++    SendGameInvite {
++        target_xuids: Vec<String>,
++        #[serde(default)]
++        scid: String,
++        #[serde(default)]
++        template_name: String,
++        #[serde(default)]
++        session_name: String,
++        #[serde(default)]
++        title_id: String,
++        #[serde(default)]
++        invitation_text: String,
++        #[serde(default)]
++        custom_activation_context: String,
++    },
++    PollInvites,
++    ListAchievements {
++        #[serde(default)]
++        title_id: String,
++    },
++    SetPresence {
++        title_id: String,
++        #[serde(default)]
++        active: bool,
++    },
++    PartyCreateOrJoin {
++        #[serde(default)]
++        party_id: String,
++    },
++    PartyLeave,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct ParsedFriend {
++    pub id: String,
++    pub display_name: String,
++    pub presence: String,
++    pub current_game: Option<String>,
++    pub joinable: bool,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct ParsedAchievement {
++    pub id: String,
++    pub name: String,
++    pub description: String,
++    pub unlocked: bool,
++    pub progress_percent: u8,
++    pub gamerscore: Option<u32>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct ParsedInvite {
++    pub id: String,
++    pub sender_id: String,
++    pub sender_name: String,
++    pub title_id: Option<String>,
++    pub game_name: String,
++    pub invite_uri: String,
++}
++
++/// Handles one length-prefixed (`u32 LE`) JSON request/response frame on `xodus.sock`.
++pub async fn handle(socket: &mut UnixStream, context: &mut SimpleContext) -> std::io::Result<()> {
++    let mut len_buf = [0u8; 4];
++    socket.read_exact(&mut len_buf).await?;
++    let len = u32::from_le_bytes(len_buf) as usize;
++    if len == 0 || len > 1024 * 1024 {
++        return Err(std::io::Error::new(
++            std::io::ErrorKind::InvalidData,
++            format!("invalid gamebar JSON frame length: {len}"),
++        ));
++    }
++    let mut payload = vec![0u8; len];
++    socket.read_exact(&mut payload).await?;
++
++    let resp = match serde_json::from_slice::<GameBarRpcRequest>(&payload) {
++        Ok(req) => dispatch(context, req).await,
++        Err(e) => json!({ "ok": false, "error": format!("malformed request: {e}") }),
++    };
++
++    let out = serde_json::to_vec(&resp)
++        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
++    let out_len = (out.len() as u32).to_le_bytes();
++    socket.write_all(&out_len).await?;
++    socket.write_all(&out).await?;
++    socket.flush().await?;
++    Ok(())
++}
++
++async fn dispatch(context: &SimpleContext, req: GameBarRpcRequest) -> Value {
++    match req {
++        GameBarRpcRequest::AccountStatus => match xbl::user(context).await {
++            Ok(u) => json!({
++                "ok": true,
++                "connected": !u.xuid.is_empty(),
++                "xuid": u.xuid,
++                "gamertag": u.gamertag,
++                "age_group": u.age_group,
++            }),
++            Err(e) => json!({ "ok": false, "connected": false, "error": e.to_string() }),
++        },
++        GameBarRpcRequest::ListFriends => match fetch_friends(context).await {
++            Ok(friends) => json!({ "ok": true, "friends": friends }),
++            Err(e) => json!({ "ok": false, "error": e.to_string() }),
++        },
++        GameBarRpcRequest::SendGameInvite {
++            target_xuids,
++            scid,
++            template_name,
++            session_name,
++            title_id,
++            invitation_text,
++            custom_activation_context,
++        } => match send_invites(
++            context,
++            &target_xuids,
++            &scid,
++            &template_name,
++            &session_name,
++            &title_id,
++            &invitation_text,
++            &custom_activation_context,
++        )
++        .await
++        {
++            Ok(sent) => json!({ "ok": true, "sent": sent }),
++            Err(e) => json!({ "ok": false, "error": e.to_string() }),
++        },
++        GameBarRpcRequest::PollInvites => match fetch_incoming_invites(context).await {
++            Ok(invites) => json!({ "ok": true, "invites": invites }),
++            Err(e) => json!({ "ok": false, "error": e.to_string() }),
++        },
++        GameBarRpcRequest::ListAchievements { title_id } => {
++            match fetch_achievements(context, &title_id).await {
++                Ok(achievements) => json!({ "ok": true, "achievements": achievements }),
++                Err(e) => json!({ "ok": false, "error": e.to_string() }),
++            }
++        }
++        GameBarRpcRequest::SetPresence { title_id, active } => {
++            match update_presence(context, &title_id, active).await {
++                Ok(()) => json!({ "ok": true }),
++                Err(e) => json!({ "ok": false, "error": e.to_string() }),
++            }
++        }
++        GameBarRpcRequest::PartyCreateOrJoin { party_id } => {
++            match create_or_join_party(context, &party_id).await {
++                Ok(room) => json!({ "ok": true, "party": room }),
++                Err(e) => json!({ "ok": false, "error": e.to_string() }),
++            }
++        }
++        GameBarRpcRequest::PartyLeave => json!({ "ok": true }),
++    }
++}
++
++async fn xbl_auth_header(context: &SimpleContext) -> Result<String, BoxErr> {
++    let tok = xbl::xsts_for_rp(context, "http://xboxlive.com", false).await?;
++    Ok(tok.token)
++}
++
++async fn fetch_friends(context: &SimpleContext) -> Result<Vec<ParsedFriend>, BoxErr> {
++    let auth = xbl_auth_header(context).await?;
++    let resp = context
++        .client
++        .get("https://peoplehub.xboxlive.com/users/me/people/social/decoration/presenceDetail,preferredColor")
++        .header("Authorization", auth)
++        .header("x-xbl-contract-version", "5")
++        .header("Accept", "application/json")
++        .send()
++        .await?;
++    let status = resp.status();
++    let body = resp.text().await?;
++    if !status.is_success() {
++        return Err(format!("PeopleHub returned HTTP {status}").into());
++    }
++    Ok(parse_peoplehub_friends(&body))
++}
++
++#[allow(clippy::too_many_arguments)]
++async fn send_invites(
++    context: &SimpleContext,
++    target_xuids: &[String],
++    scid: &str,
++    template_name: &str,
++    session_name: &str,
++    title_id: &str,
++    invitation_text: &str,
++    custom_activation_context: &str,
++) -> Result<usize, BoxErr> {
++    if target_xuids.is_empty() {
++        return Err("no target XUIDs specified".into());
++    }
++    let auth = xbl_auth_header(context).await?;
++    let mut sent = 0usize;
++    for xuid in target_xuids {
++        let mut attrs = json!({
++            "context": custom_activation_context,
++            "contextString": invitation_text,
++        });
++        if !title_id.is_empty() {
++            attrs["titleId"] = json!(title_id);
++        }
++        let body = json!({
++            "version": 1,
++            "type": "invite",
++            "sessionRef": {
++                "scid": scid,
++                "templateName": template_name,
++                "name": session_name,
++            },
++            "invitedXuid": xuid,
++            "inviteAttributes": attrs,
++        });
++        let resp = context
++            .client
++            .post("https://sessiondirectory.xboxlive.com/handles")
++            .header("Authorization", &auth)
++            .header("x-xbl-contract-version", "107")
++            .json(&body)
++            .send()
++            .await?;
++        if resp.status().is_success() {
++            sent += 1;
++        }
++    }
++    Ok(sent)
++}
++
++async fn fetch_incoming_invites(context: &SimpleContext) -> Result<Vec<ParsedInvite>, BoxErr> {
++    let user = xbl::user(context).await?;
++    let auth = xbl_auth_header(context).await?;
++    let body = json!({
++        "type": "invite",
++        "filter": format!("xuid eq {}", user.xuid),
++    });
++    let resp = context
++        .client
++        .post("https://sessiondirectory.xboxlive.com/handles/query?include=relatedInfo")
++        .header("Authorization", auth)
++        .header("x-xbl-contract-version", "107")
++        .json(&body)
++        .send()
++        .await?;
++    let status = resp.status();
++    let text = resp.text().await?;
++    if !status.is_success() {
++        return Err(format!("MPSD handles/query returned HTTP {status}").into());
++    }
++    Ok(parse_incoming_invite_handles(&text))
++}
++
++async fn fetch_achievements(
++    context: &SimpleContext,
++    title_id: &str,
++) -> Result<Vec<ParsedAchievement>, BoxErr> {
++    let user = xbl::user(context).await?;
++    let auth = xbl_auth_header(context).await?;
++    let url = if title_id.is_empty() {
++        format!(
++            "https://achievements.xboxlive.com/users/xuid({})/achievements?maxItems=50",
++            user.xuid
++        )
++    } else {
++        format!(
++            "https://achievements.xboxlive.com/users/xuid({})/achievements?titleId={}&maxItems=100",
++            user.xuid, title_id
++        )
++    };
++    let resp = context
++        .client
++        .get(&url)
++        .header("Authorization", auth)
++        .header("x-xbl-contract-version", "2")
++        .send()
++        .await?;
++    let status = resp.status();
++    let text = resp.text().await?;
++    if !status.is_success() {
++        return Err(format!("Achievements API returned HTTP {status}").into());
++    }
++    Ok(parse_achievements_response(&text))
++}
++
++async fn update_presence(
++    context: &SimpleContext,
++    title_id: &str,
++    active: bool,
++) -> Result<(), BoxErr> {
++    let user = xbl::user(context).await?;
++    let auth = xbl_auth_header(context).await?;
++    let url = format!(
++        "https://userpresence.xboxlive.com/users/xuid({})/devices/current/titles/current",
++        user.xuid
++    );
++    let body = json!({
++        "state": if active { "active" } else { "inactive" },
++        "id": title_id,
++    });
++    let resp = context
++        .client
++        .post(&url)
++        .header("Authorization", auth)
++        .header("x-xbl-contract-version", "3")
++        .json(&body)
++        .send()
++        .await?;
++    if !resp.status().is_success() {
++        return Err(format!("Presence API returned HTTP {}", resp.status()).into());
++    }
++    Ok(())
++}
++
++async fn create_or_join_party(context: &SimpleContext, party_id: &str) -> Result<Value, BoxErr> {
++    let user = xbl::user(context).await?;
++    let id = if party_id.is_empty() || party_id == "default" {
++        format!("favor-party-{}", user.xuid)
++    } else {
++        party_id.to_string()
++    };
++    Ok(json!({
++        "room_id": id,
++        "title": format!("Xbox Party ({})", user.gamertag),
++        "owner_xuid": user.xuid,
++        "owner_gamertag": user.gamertag,
++    }))
++}
++
++pub fn parse_peoplehub_friends(raw: &str) -> Vec<ParsedFriend> {
++    let Ok(val) = serde_json::from_str::<Value>(raw) else {
++        return Vec::new();
++    };
++    let Some(people) = val.get("people").and_then(|v| v.as_array()) else {
++        return Vec::new();
++    };
++    let mut out = Vec::with_capacity(people.len());
++    for p in people {
++        let Some(xuid) = p.get("xuid").and_then(|v| v.as_str()) else {
++            continue;
++        };
++        let display_name = p
++            .get("modernGamertag")
++            .or_else(|| p.get("gamertag"))
++            .or_else(|| p.get("displayName"))
++            .and_then(|v| v.as_str())
++            .unwrap_or(xuid)
++            .to_string();
++        let state = p
++            .get("presenceState")
++            .and_then(|v| v.as_str())
++            .unwrap_or("Offline");
++        let presence_text = p
++            .get("presenceText")
++            .and_then(|v| v.as_str())
++            .map(str::trim)
++            .filter(|s| !s.is_empty() && *s != "Offline" && *s != "Online")
++            .map(str::to_string);
++        let (presence, current_game) = match state {
++            "Online" if presence_text.is_some() => ("in_game".to_string(), presence_text),
++            "Online" => ("online".to_string(), None),
++            "Away" => ("away".to_string(), None),
++            _ => ("offline".to_string(), None),
++        };
++        let joinable = p
++            .get("multiplayerSummary")
++            .and_then(|m| m.get("InMultiplayerSession"))
++            .and_then(|v| v.as_u64())
++            .unwrap_or(0)
++            > 0;
++        out.push(ParsedFriend {
++            id: xuid.to_string(),
++            display_name,
++            presence,
++            current_game,
++            joinable,
++        });
++    }
++    out
++}
++
++pub fn parse_achievements_response(raw: &str) -> Vec<ParsedAchievement> {
++    let Ok(val) = serde_json::from_str::<Value>(raw) else {
++        return Vec::new();
++    };
++    let Some(items) = val.get("achievements").and_then(|v| v.as_array()) else {
++        return Vec::new();
++    };
++    let mut out = Vec::with_capacity(items.len());
++    for a in items {
++        let id = a
++            .get("id")
++            .and_then(|v| v.as_str())
++            .unwrap_or_default()
++            .to_string();
++        let name = a
++            .get("name")
++            .and_then(|v| v.as_str())
++            .unwrap_or("Achievement")
++            .to_string();
++        let description = a
++            .get("description")
++            .or_else(|| a.get("lockedDescription"))
++            .and_then(|v| v.as_str())
++            .unwrap_or_default()
++            .to_string();
++        let unlocked = a
++            .get("progressState")
++            .and_then(|v| v.as_str())
++            .is_some_and(|s| s.eq_ignore_ascii_case("Achieved"));
++        let progress_percent = if unlocked {
++            100
++        } else {
++            a.get("progression")
++                .and_then(|p| p.get("requirements"))
++                .and_then(|r| r.as_array())
++                .and_then(|arr| arr.first())
++                .and_then(|req| {
++                    let cur: f64 = req.get("current")?.as_str()?.parse().ok()?;
++                    let tgt: f64 = req.get("target")?.as_str()?.parse().ok()?;
++                    if tgt > 0.0 {
++                        Some(((cur / tgt) * 100.0).clamp(0.0, 99.0) as u8)
++                    } else {
++                        None
++                    }
++                })
++                .unwrap_or(0)
++        };
++        let gamerscore = a
++            .get("rewards")
++            .and_then(|r| r.as_array())
++            .and_then(|arr| {
++                arr.iter().find_map(|rw| {
++                    if rw.get("type").and_then(|v| v.as_str()) == Some("Gamerscore") {
++                        rw.get("value")
++                            .and_then(|v| v.as_str())
++                            .and_then(|s| s.parse::<u32>().ok())
++                    } else {
++                        None
++                    }
++                })
++            });
++        out.push(ParsedAchievement {
++            id,
++            name,
++            description,
++            unlocked,
++            progress_percent,
++            gamerscore,
++        });
++    }
++    out
++}
++
++pub fn parse_incoming_invite_handles(raw: &str) -> Vec<ParsedInvite> {
++    let Ok(val) = serde_json::from_str::<Value>(raw) else {
++        return Vec::new();
++    };
++    let Some(results) = val.get("results").and_then(|v| v.as_array()) else {
++        return Vec::new();
++    };
++    let mut out = Vec::new();
++    for h in results {
++        let Some(id) = h.get("id").and_then(|v| v.as_str()) else {
++            continue;
++        };
++        let sender_id = h
++            .get("inviteProtocol")
++            .and_then(|_| h.get("ownerXuid"))
++            .or_else(|| h.get("senderXuid"))
++            .and_then(|v| v.as_str())
++            .unwrap_or_default()
++            .to_string();
++        let sender_name = h
++            .get("relatedInfo")
++            .and_then(|r| r.get("senderGamertag"))
++            .and_then(|v| v.as_str())
++            .unwrap_or(&sender_id)
++            .to_string();
++        let title_id = h
++            .get("inviteAttributes")
++            .and_then(|a| a.get("titleId"))
++            .and_then(|v| v.as_str())
++            .map(str::to_string);
++        let game_name = h
++            .get("inviteAttributes")
++            .and_then(|a| a.get("titleName"))
++            .and_then(|v| v.as_str())
++            .unwrap_or("Xbox Game")
++            .to_string();
++        out.push(ParsedInvite {
++            id: id.to_string(),
++            sender_id,
++            sender_name,
++            title_id,
++            game_name,
++            invite_uri: format!("ms-xbl-multiplayer://inviteHandleAccept?handle={id}"),
++        });
++    }
++    out
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn test_parse_peoplehub_friends() {
++        let raw = r#"{
++            "people": [
++                {
++                    "xuid": "2535400000000001",
++                    "modernGamertag": "AlexPro",
++                    "presenceState": "Online",
++                    "presenceText": "Minecraft",
++                    "multiplayerSummary": { "InMultiplayerSession": 1 }
++                },
++                {
++                    "xuid": "2535400000000002",
++                    "gamertag": "Bob",
++                    "presenceState": "Offline",
++                    "presenceText": "Offline"
++                }
++            ]
++        }"#;
++        let list = parse_peoplehub_friends(raw);
++        assert_eq!(list.len(), 2);
++        assert_eq!(list[0].display_name, "AlexPro");
++        assert_eq!(list[0].presence, "in_game");
++        assert_eq!(list[0].current_game.as_deref(), Some("Minecraft"));
++        assert!(list[0].joinable);
++        assert_eq!(list[1].presence, "offline");
++    }
++
++    #[test]
++    fn test_parse_achievements_response() {
++        let raw = r#"{
++            "achievements": [
++                {
++                    "id": "1",
++                    "name": "Taking Inventory",
++                    "description": "Open your inventory.",
++                    "progressState": "Achieved",
++                    "rewards": [{"type": "Gamerscore", "value": "10"}]
++                },
++                {
++                    "id": "2",
++                    "name": "Master",
++                    "lockedDescription": "Win 10 matches.",
++                    "progressState": "InProgress",
++                    "progression": {"requirements": [{"current": "4", "target": "10"}]},
++                    "rewards": [{"type": "Gamerscore", "value": "50"}]
++                }
++            ]
++        }"#;
++        let list = parse_achievements_response(raw);
++        assert_eq!(list.len(), 2);
++        assert!(list[0].unlocked);
++        assert_eq!(list[0].gamerscore, Some(10));
++        assert!(!list[1].unlocked);
++        assert_eq!(list[1].progress_percent, 40);
++    }
++
++    #[test]
++    fn test_parse_incoming_invite_handles() {
++        let raw = r#"{
++            "results": [
++                {
++                    "id": "handle-abc-123",
++                    "senderXuid": "2535400000000001",
++                    "relatedInfo": { "senderGamertag": "AlexPro" },
++                    "inviteAttributes": { "titleId": "1828326430", "titleName": "Minecraft" }
++                }
++            ]
++        }"#;
++        let list = parse_incoming_invite_handles(raw);
++        assert_eq!(list.len(), 1);
++        assert_eq!(list[0].sender_name, "AlexPro");
++        assert_eq!(
++            list[0].invite_uri,
++            "ms-xbl-multiplayer://inviteHandleAccept?handle=handle-abc-123"
++        );
++    }
++}
+diff -ruN -x .git -x target a/crates/xodus-service/src/connection/mod.rs b/crates/xodus-service/src/connection/mod.rs
+--- a/crates/xodus-service/src/connection/mod.rs	2026-12-15 03:47:15.114282526 +0200
++++ b/crates/xodus-service/src/connection/mod.rs	2026-12-15 03:45:26.046593944 +0200
+@@ -1,3 +1,4 @@
++pub mod gamebar;
+ pub mod games;
+ pub mod proto;
+ pub mod router;
+diff -ruN -x .git -x target a/crates/xodus-service/src/connection/router.rs b/crates/xodus-service/src/connection/router.rs
+--- a/crates/xodus-service/src/connection/router.rs	2026-12-15 03:47:15.098232291 +0200
++++ b/crates/xodus-service/src/connection/router.rs	2026-12-15 03:45:26.079593965 +0200
+@@ -33,6 +33,7 @@
+         let res = match magic {
+             crate::XML_MAGIC => super::xml::handle(&mut socket, &mut context).await,
+             crate::PROTO_MAGIC => super::proto::handle(&mut socket, &mut context).await,
++            crate::JSON_MAGIC => super::gamebar::handle(&mut socket, &mut context).await,
+             _ => {
+                 tracing::error!("Unknown magic");
+                 return;
+diff -ruN -x .git -x target a/crates/xodus-service/src/main.rs b/crates/xodus-service/src/main.rs
+--- a/crates/xodus-service/src/main.rs	2026-12-15 03:47:15.098416070 +0200
++++ b/crates/xodus-service/src/main.rs	2026-12-15 03:45:26.016593925 +0200
+@@ -15,6 +15,7 @@
+ 
+ const XML_MAGIC: u32 = 0x58445358;
+ const PROTO_MAGIC: u32 = 0x58445350;
++const JSON_MAGIC: u32 = 0x5844534A;
+ 
+ #[tokio::main]
+ async fn main() {

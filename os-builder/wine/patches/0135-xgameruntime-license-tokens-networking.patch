@@ -1,0 +1,459 @@
+xgameruntime: license tokens from the store service, a real reply to
+initialisation and shutdown by the API, the local UDP port, package and
+protocol queries.
+
+diff -urN -x '*.orig' -x '*.rej' a/dlls/xgameruntime/main.c b/dlls/xgameruntime/main.c
+--- a/dlls/xgameruntime/main.c
++++ b/dlls/xgameruntime/main.c
+@@ -52,9 +52,15 @@
+     const char *gameConfig;
+ };
+ 
++static CO_MTA_USAGE_COOKIE mta_cookie;
++static LONG mta_started;
++
+ HRESULT WINAPI InitializeApiImplEx2( ULONG gdkVer, ULONG gsVer, char mode, const struct initialize_options *options )
+ {
+     TRACE( "gdkVer %ld, gsVer %ld, mode %d, options %p.\n", gdkVer, gsVer, mode, options );
++    /* The runtime keeps a multithreaded apartment: games use Windows Runtime classes from threads
++     * that never initialized COM themselves. */
++    if (!InterlockedExchange( &mta_started, 1 )) CoIncrementMTAUsage( &mta_cookie );
+     return S_OK;
+ }
+ 
+@@ -68,6 +74,13 @@
+     return InitializeApiImplEx2( gdkVer, gsVer, 0, NULL );
+ }
+ 
++/* XGameRuntimeUninitialize. The runtime lives as long as the process: calls still running keep it. */
++HRESULT WINAPI UninitializeApiImpl(void)
++{
++    TRACE( "\n" );
++    return S_OK;
++}
++
+ HRESULT WINAPI QueryApiImpl( REFCLSID clsid, REFIID iid, void **out )
+ {
+     TRACE( "clsid %s, iid %s, out %p.\n", debugstr_guid( clsid ), debugstr_guid( iid ), out );
+diff -urN -x '*.orig' -x '*.rej' a/dlls/xgameruntime/unixlib.h b/dlls/xgameruntime/unixlib.h
+--- a/dlls/xgameruntime/unixlib.h
++++ b/dlls/xgameruntime/unixlib.h
+@@ -28,6 +28,7 @@
+ #define XODUS_XBL_USER_REQUEST            5
+ #define XODUS_XBL_TOKEN_REQUEST           7
+ #define XODUS_STORE_PRODUCT_QUERY_REQUEST 25
++#define XODUS_LICENSE_TOKEN_REQUEST       31
+ 
+ /* One request/response round trip over $XDG_RUNTIME_DIR/xodus.sock (XML framing). */
+ struct xodus_call_params
+diff -urN -x '*.orig' -x '*.rej' a/dlls/xgameruntime/xgameprotocol.c b/dlls/xgameruntime/xgameprotocol.c
+--- a/dlls/xgameruntime/xgameprotocol.c
++++ b/dlls/xgameruntime/xgameprotocol.c
+@@ -70,8 +70,11 @@
+ 
+ static HRESULT WINAPI x_game_protocol_XGameProtocolRegisterForActivation( IXGameProtocolImpl *iface, XTaskQueueHandle queue, void *context, XGameProtocolActivationCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, queue %p, context %p, callback %p, token %p stub!\n", iface, queue, context, callback, token );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
++    /* A link opens the game through its command line; a running game gets none. */
++    if (!callback || !token) return E_INVALIDARG;
++    token->token = 1;
++    return S_OK;
+ }
+ 
+ static BOOLEAN WINAPI x_game_protocol_XGameProtocolUnregisterForActivation( IXGameProtocolImpl *iface, XTaskQueueRegistrationToken token, BOOLEAN wait )
+diff -urN -x '*.orig' -x '*.rej' a/dlls/xgameruntime/xgameruntime.spec b/dlls/xgameruntime/xgameruntime.spec
+--- a/dlls/xgameruntime/xgameruntime.spec
++++ b/dlls/xgameruntime/xgameruntime.spec
+@@ -3,5 +3,5 @@
+ @ stdcall -private InitializeApiImplEx(long long long)
+ @ stdcall -private InitializeApiImplEx2(long long long ptr)
+ @ stdcall -private QueryApiImpl(ptr ptr ptr)
+-@ stub -private UninitializeApiImpl()
++@ stdcall -private UninitializeApiImpl()
+ @ stub -private XErrorReport(long str)
+diff -urN -x '*.orig' -x '*.rej' a/dlls/xgameruntime/xnetworking.c b/dlls/xgameruntime/xnetworking.c
+--- a/dlls/xgameruntime/xnetworking.c
++++ b/dlls/xgameruntime/xnetworking.c
+@@ -69,34 +69,61 @@
+     return ref;
+ }
+ 
++/* Xbox Live's own port, the one Windows prefers for game traffic. */
++#define MULTIPLAYER_PORT 3074
++
++static HRESULT WINAPI port_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        x_async_complete( data->async, S_OK, sizeof(UINT16) );
++        return S_OK;
++    case XAsyncOp_GetResult:
++        *(UINT16 *)data->buffer = MULTIPLAYER_PORT;
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
+ static HRESULT WINAPI x_networking_XNetworkingQueryPreferredLocalUdpMultiplayerPort( IXNetworkingImpl2 *iface, UINT16 *preferredLocalUdpMultiplayerPort )
+ {
+-    FIXME( "iface %p, preferredLocalUdpMultiplayerPort %p stub!\n", iface, preferredLocalUdpMultiplayerPort );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, preferredLocalUdpMultiplayerPort %p.\n", iface, preferredLocalUdpMultiplayerPort );
++    if (!preferredLocalUdpMultiplayerPort) return E_INVALIDARG;
++    *preferredLocalUdpMultiplayerPort = MULTIPLAYER_PORT;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingQueryPreferredLocalUdpMultiplayerPortAsync( IXNetworkingImpl2 *iface, XAsyncBlock *asyncBlock )
+ {
+-    FIXME( "iface %p, asyncBlock %p stub!\n", iface, asyncBlock );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, asyncBlock %p.\n", iface, asyncBlock );
++    if (!asyncBlock) return E_INVALIDARG;
++    return x_async_begin( asyncBlock, NULL, (const void *)x_networking_XNetworkingQueryPreferredLocalUdpMultiplayerPortAsync, "XNetworkingQueryPreferredLocalUdpMultiplayerPortAsync", port_provider );
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingQueryPreferredLocalUdpMultiplayerPortAsyncResult( IXNetworkingImpl2 *iface, XAsyncBlock *asyncBlock, UINT16 *preferredLocalUdpMultiplayerPort )
+ {
+-    FIXME( "iface %p, asyncBlock %p, preferredLocalUdpMultiplayerPort %p stub!\n", iface, asyncBlock, preferredLocalUdpMultiplayerPort );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, asyncBlock %p, preferredLocalUdpMultiplayerPort %p.\n", iface, asyncBlock, preferredLocalUdpMultiplayerPort );
++    if (!preferredLocalUdpMultiplayerPort) return E_INVALIDARG;
++    return x_async_get_result( asyncBlock, (const void *)x_networking_XNetworkingQueryPreferredLocalUdpMultiplayerPortAsync, sizeof(UINT16), preferredLocalUdpMultiplayerPort, NULL );
+ }
+ 
+ static HRESULT WINAPI x_networking_XNetworkingRegisterPreferredLocalUdpMultiplayerPortChanged( IXNetworkingImpl2 *iface, XTaskQueueHandle queue, void *context, XNetworkingPreferredLocalUdpMultiplayerPortChangedCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, queue %p, context %p, callback %p, token %p stub!\n", iface, queue, context, callback, token );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
++    /* The port is the same for the whole session. */
++    if (!callback || !token) return E_INVALIDARG;
++    token->token = 1;
++    return S_OK;
+ }
+ 
+ static BOOLEAN WINAPI x_networking_XNetworkingUnregisterPreferredLocalUdpMultiplayerPortChanged( IXNetworkingImpl2 *iface, XTaskQueueRegistrationToken token, BOOLEAN wait )
+ {
+-    FIXME( "iface %p, token %p, wait %d stub!\n", iface, &token, wait );
+-    return FALSE;
++    TRACE( "iface %p, wait %d.\n", iface, wait );
++    return TRUE;
+ }
+ 
+ /* Microsoft's service answers with the TLS versions and certificate pins for a URL. FavorOS
+diff -urN -x '*.orig' -x '*.rej' a/dlls/xgameruntime/xodus.c b/dlls/xgameruntime/xodus.c
+--- a/dlls/xgameruntime/xodus.c
++++ b/dlls/xgameruntime/xodus.c
+@@ -172,21 +172,26 @@
+ static INIT_ONCE config_once = INIT_ONCE_STATIC_INIT;
+ static char *game_config;
+ 
+-/* MicrosoftGame.config next to the game executable, read once. */
++/* MicrosoftGame.config, read once. It is in the root of the game; the executable is there or in a
++ * folder below (Phoenix\\Binaries\\WinGDK). */
+ static BOOL WINAPI load_game_config( INIT_ONCE *once, void *param, void **context )
+ {
+-    WCHAR path[MAX_PATH], *slash;
++    WCHAR dir[MAX_PATH], path[MAX_PATH + 32], *slash;
++    HANDLE file = INVALID_HANDLE_VALUE;
+     LARGE_INTEGER size;
+-    HANDLE file;
+     DWORD read;
++    int level;
+ 
+-    if (!GetModuleFileNameW( NULL, path, ARRAY_SIZE(path) )) return TRUE;
+-    if (!(slash = wcsrchr( path, '\\' ))) return TRUE;
+-    lstrcpyW( slash + 1, L"MicrosoftGame.config" );
+-    file = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL );
++    if (!GetModuleFileNameW( NULL, dir, ARRAY_SIZE(dir) )) return TRUE;
++    for (level = 0; level < 6 && file == INVALID_HANDLE_VALUE && (slash = wcsrchr( dir, '\\' )); level++)
++    {
++        *slash = 0;
++        swprintf( path, ARRAY_SIZE(path), L"%ls\\MicrosoftGame.config", dir );
++        file = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL );
++    }
+     if (file == INVALID_HANDLE_VALUE)
+     {
+-        WARN( "no %s.\n", debugstr_w( path ) );
++        WARN( "no MicrosoftGame.config.\n" );
+         return TRUE;
+     }
+     if (GetFileSizeEx( file, &size ) && size.QuadPart < 4 * 1024 * 1024 && (game_config = calloc( 1, size.QuadPart + 1 )))
+diff -urN -x '*.orig' -x '*.rej' a/dlls/xgameruntime/xpackage.c b/dlls/xgameruntime/xpackage.c
+--- a/dlls/xgameruntime/xpackage.c
++++ b/dlls/xgameruntime/xpackage.c
+@@ -386,37 +386,82 @@
+     return package_count && packages[0].kind == XPackageKind_Game;
+ }
+ 
++/* A game starts here only when all of it is on the disk, so every chunk is ready and a monitor
++ * reports a finished installation. */
++struct XPackageInstallationMonitor
++{
++    LONG64 next_token;
++};
++
++static HRESULT create_monitor( const char *id, XPackageInstallationMonitorHandle *monitor )
++{
++    if (!monitor) return E_INVALIDARG;
++    *monitor = NULL;
++    init_packages();
++    if (id && id[0] && !find_package( id )) return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
++    if (!(*monitor = calloc( 1, sizeof(**monitor) ))) return E_OUTOFMEMORY;
++    return S_OK;
++}
++
++static HRESULT WINAPI install_chunks_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    XPackageInstallationMonitorHandle *monitor = data->context;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        x_async_complete( data->async, S_OK, sizeof(*monitor) );
++        return S_OK;
++    case XAsyncOp_GetResult:
++        memcpy( data->buffer, monitor, sizeof(*monitor) );
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( monitor );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
+ static HRESULT WINAPI x_package_XPackageCreateInstallationMonitor( IXPackageImpl3 *iface, const char *packageIdentifier, UINT32 selectorCount, XPackageChunkSelector *selectors, UINT32 minimumUpdateIntervalMs, XTaskQueueHandle queue, XPackageInstallationMonitorHandle *installationMonitor )
+ {
+-    FIXME( "iface %p, packageIdentifier %s, selectorCount %u, selectors %p, minimumUpdateIntervalMs %u, queue %p, installationMonitor %p stub!\n", iface, debugstr_a( packageIdentifier ), selectorCount, selectors, minimumUpdateIntervalMs, queue, installationMonitor );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, packageIdentifier %s, selectorCount %u, minimumUpdateIntervalMs %u, queue %p, installationMonitor %p.\n", iface, debugstr_a( packageIdentifier ), selectorCount, minimumUpdateIntervalMs, queue, installationMonitor );
++    return create_monitor( packageIdentifier, installationMonitor );
+ }
+ 
+ static void WINAPI x_package_XPackageCloseInstallationMonitorHandle( IXPackageImpl3 *iface, XPackageInstallationMonitorHandle installationMonitor )
+ {
+-    FIXME( "iface %p, installationMonitor %p stub!\n", iface, installationMonitor );
++    TRACE( "iface %p, installationMonitor %p.\n", iface, installationMonitor );
++    free( installationMonitor );
+ }
+ 
+ static void WINAPI x_package_XPackageGetInstallationProgress( IXPackageImpl3 *iface, XPackageInstallationMonitorHandle installationMonitor, XPackageInstallationProgress *progress )
+ {
+-    FIXME( "iface %p, installationMonitor %p, progress %p stub!\n", iface, installationMonitor, progress );
++    TRACE( "iface %p, installationMonitor %p, progress %p.\n", iface, installationMonitor, progress );
++    if (!progress) return;
++    progress->totalBytes = progress->installedBytes = progress->launchBytes = 1024 * 1024;
++    progress->launchable = progress->completed = TRUE;
+ }
+ 
+ static BOOLEAN WINAPI x_package_XPackageUpdateInstallationMonitor( IXPackageImpl3 *iface, XPackageInstallationMonitorHandle installationMonitor )
+ {
+-    FIXME( "iface %p, installationMonitor %p stub!\n", iface, installationMonitor );
+-    return TRUE;
++    TRACE( "iface %p, installationMonitor %p.\n", iface, installationMonitor );
++    return FALSE; /* nothing changed since the last look */
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageRegisterInstallationProgressChanged( IXPackageImpl3 *iface, XPackageInstallationMonitorHandle installationMonitor, void *context, XPackageInstallationProgressCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, installationMonitor %p, context %p, callback %p, token %p stub!\n", iface, installationMonitor, context, callback, token );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, installationMonitor %p, context %p, callback %p, token %p.\n", iface, installationMonitor, context, callback, token );
++    if (!installationMonitor || !callback || !token) return E_INVALIDARG;
++    token->token = InterlockedIncrement64( &installationMonitor->next_token );
++    return S_OK;
+ }
+ 
+ static BOOLEAN WINAPI x_package_XPackageUnregisterInstallationProgressChanged( IXPackageImpl3 *iface, XPackageInstallationMonitorHandle installationMonitor, XTaskQueueRegistrationToken token, BOOLEAN wait )
+ {
+-    FIXME( "iface %p, installationMonitor %p, token %p, wait %d stub!\n", iface, installationMonitor, &token, wait );
++    TRACE( "iface %p, installationMonitor %p, wait %d.\n", iface, installationMonitor, wait );
+     return TRUE;
+ }
+ 
+@@ -434,8 +479,12 @@
+ 
+ static HRESULT WINAPI x_package_XPackageFindChunkAvailability( IXPackageImpl3 *iface, const char *packageIdentifier, UINT32 selectorCount, XPackageChunkSelector *selectors, XPackageChunkAvailability *availability )
+ {
+-    FIXME( "iface %p, packageIdentifier %s, selectorCount %u, selectors %p, availability %p stub!\n", iface, packageIdentifier, selectorCount, selectors, availability );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, packageIdentifier %s, selectorCount %u, selectors %p, availability %p.\n", iface, debugstr_a( packageIdentifier ), selectorCount, selectors, availability );
++    if (!availability) return E_INVALIDARG;
++    init_packages();
++    if (packageIdentifier && packageIdentifier[0] && !find_package( packageIdentifier )) return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
++    *availability = XPackageChunkAvailability_Ready;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageEnumerateChunkAvailability( IXPackageImpl3 *iface, const char *packageIdentifier, XPackageChunkSelectorType type, void *context, XPackageChunkAvailabilityCallback *callback )
+@@ -446,32 +495,46 @@
+ 
+ static HRESULT WINAPI x_package_XPackageChangeChunkInstallOrder( IXPackageImpl3 *iface, const char *packageIdentifier, UINT32 selectorCount, XPackageChunkSelector *selectors )
+ {
+-    FIXME( "iface %p, packageIdentifier %s, selectorCount %u, selectors %p stub!\n", iface, debugstr_a( packageIdentifier ), selectorCount, selectors );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, packageIdentifier %s, selectorCount %u, selectors %p.\n", iface, debugstr_a( packageIdentifier ), selectorCount, selectors );
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageInstallChunks( IXPackageImpl3 *iface, const char *packageIdentifier, UINT32 selectorCount, XPackageChunkSelector *selectors, UINT32 minimumUpdateIntervalMs, BOOLEAN suppressUserConfirmation, XTaskQueueHandle queue, XPackageInstallationMonitorHandle *installationMonitor )
+ {
+-    FIXME( "iface %p, packageIdentifier %s, selectorCount %u, selectors %p, minimumUpdateIntervalMs %u, suppressUserConfirmation %d, queue %p, installationMonitor %p stub!\n", iface, debugstr_a( packageIdentifier ), selectorCount, selectors, minimumUpdateIntervalMs, suppressUserConfirmation, queue, installationMonitor );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, packageIdentifier %s, selectorCount %u, installationMonitor %p.\n", iface, debugstr_a( packageIdentifier ), selectorCount, installationMonitor );
++    return create_monitor( packageIdentifier, installationMonitor );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageInstallChunksAsync( IXPackageImpl3 *iface, const char *packageIdentifier, UINT32 selectorCount, XPackageChunkSelector *selectors, UINT32 minimumUpdateIntervalMs, BOOLEAN suppressUserConfirmation, XAsyncBlock *asyncBlock )
+ {
+-    FIXME( "iface %p, packageIdentifier %s, selectorCount %u, selectors %p, minimumUpdateIntervalMs %u, suppressUserConfirmation %d, asyncBlock %p stub!\n", iface, packageIdentifier, selectorCount, selectors, minimumUpdateIntervalMs, suppressUserConfirmation, asyncBlock );
+-    return E_NOTIMPL;
++    XPackageInstallationMonitorHandle *monitor;
++    HRESULT hr;
++
++    TRACE( "iface %p, packageIdentifier %s, selectorCount %u, asyncBlock %p.\n", iface, debugstr_a( packageIdentifier ), selectorCount, asyncBlock );
++    if (!asyncBlock) return E_INVALIDARG;
++    if (!(monitor = calloc( 1, sizeof(*monitor) ))) return E_OUTOFMEMORY;
++    if (FAILED(hr = create_monitor( packageIdentifier, monitor )))
++    {
++        free( monitor );
++        return hr;
++    }
++    return x_async_begin( asyncBlock, monitor, (const void *)x_package_XPackageInstallChunksAsync, "XPackageInstallChunksAsync", install_chunks_provider );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageInstallChunksResult( IXPackageImpl3 *iface, XAsyncBlock *asyncBlock, XPackageInstallationMonitorHandle *installationMonitor )
+ {
+-    FIXME( "iface %p, asyncBlock %p, installationMonitor %p stub!\n", iface, asyncBlock, installationMonitor );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, asyncBlock %p, installationMonitor %p.\n", iface, asyncBlock, installationMonitor );
++    if (!installationMonitor) return E_INVALIDARG;
++    return x_async_get_result( asyncBlock, (const void *)x_package_XPackageInstallChunksAsync, sizeof(*installationMonitor), installationMonitor, NULL );
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageEstimateDownloadSize( IXPackageImpl3 *iface, const char *packageIdentifier, UINT32 selectorCount, XPackageChunkSelector *selectors, UINT64 *downloadSize, BOOLEAN *shouldPresentUserConfirmation )
+ {
+-    FIXME( "iface %p, packageIdentifier %s, selectorCount %u, selectors %p, downloadSize %p, shouldPresentUserConfirmation %p stub!\n", iface, packageIdentifier, selectorCount, selectors, downloadSize, shouldPresentUserConfirmation );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, packageIdentifier %s, selectorCount %u, downloadSize %p.\n", iface, debugstr_a( packageIdentifier ), selectorCount, downloadSize );
++    if (!downloadSize) return E_INVALIDARG;
++    *downloadSize = 0;
++    if (shouldPresentUserConfirmation) *shouldPresentUserConfirmation = FALSE;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_package_XPackageUninstallChunks( IXPackageImpl3 *iface, const char *packageIdentifier, UINT32 selectorCount, XPackageChunkSelector *selectors )
+diff -urN -x '*.orig' -x '*.rej' a/dlls/xgameruntime/xstore.c b/dlls/xgameruntime/xstore.c
+--- a/dlls/xgameruntime/xstore.c
++++ b/dlls/xgameruntime/xstore.c
+@@ -725,22 +725,94 @@
+     return E_NOTIMPL;
+ }
+ 
++struct license_token_work
++{
++    char *request;
++    char *token;
++};
++
++/* The token is signed by Microsoft for the signed-in account; without one the call fails. */
++static HRESULT WINAPI license_token_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct license_token_work *work = data->context;
++    char *resp;
++    HRESULT hr;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        if (SUCCEEDED(hr = xodus_request( XODUS_LICENSE_TOKEN_REQUEST, work->request, &resp )))
++        {
++            work->token = xml_tag( resp, "Token" );
++            free( resp );
++            if (!work->token || !work->token[0]) hr = E_GAMESTORE_LICENSE_ACTION_NOT_APPLICABLE_TO_PRODUCT;
++        }
++        if (FAILED(hr)) WARN( "no license token, hr %#lx\n", hr );
++        x_async_complete( data->async, hr, SUCCEEDED(hr) ? strlen( work->token ) + 1 : 0 );
++        return hr;
++    case XAsyncOp_GetResult:
++        memcpy( data->buffer, work->token, strlen( work->token ) + 1 );
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( work->request );
++        free( work->token );
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
+ static HRESULT WINAPI x_store_XStoreQueryLicenseTokenAsync( IXStoreImpl6 *iface, const XStoreContextHandle storeContextHandle, const char **productIds, SIZE_T productIdsCount, const char *customDeveloperString, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, storeContextHandle %p, productIdsCount %p, idsCount %Iu, custom %s, async %p stub!\n", iface, storeContextHandle, productIds, productIdsCount, debugstr_a( customDeveloperString ), async );
+-    return E_NOTIMPL;
++    char *store_id, *custom = NULL, *products = NULL;
++    struct license_token_work *work;
++    SIZE_T i, size = 1;
++    HRESULT hr = E_OUTOFMEMORY;
++
++    TRACE( "iface %p, storeContextHandle %p, productIds %p, productIdsCount %Iu, custom %s, async %p.\n", iface, storeContextHandle, productIds, productIdsCount, debugstr_a( customDeveloperString ), async );
++    if (!storeContextHandle || !async || (productIdsCount && !productIds)) return E_INVALIDARG;
++
++    if (!(store_id = game_config_value( "StoreId" ))) return E_GAMESTORE_LICENSE_ACTION_NOT_APPLICABLE_TO_PRODUCT;
++    for (i = 0; i < productIdsCount; i++) size += strlen( productIds[i] ) + 1;
++    if ((work = calloc( 1, sizeof(*work) )) && (products = calloc( 1, size )) &&
++        (custom = xml_escape( customDeveloperString ? customDeveloperString : "" )))
++    {
++        for (i = 0; i < productIdsCount; i++)
++        {
++            if (i) strcat( products, "," );
++            strcat( products, productIds[i] );
++        }
++        size += strlen( store_id ) + strlen( custom ) + 256;
++        if ((work->request = malloc( size )))
++        {
++            snprintf( work->request, size, "<LicenseTokenRequest><StoreId>%s</StoreId><Products>%s</Products>"
++                      "<CustomDeveloperString>%s</CustomDeveloperString></LicenseTokenRequest>", store_id, products, custom );
++            hr = x_async_begin( async, work, (const void *)x_store_XStoreQueryLicenseTokenAsync, "XStoreQueryLicenseTokenAsync", license_token_provider );
++            work = NULL;
++        }
++    }
++    free( work );
++    free( custom );
++    free( products );
++    free( store_id );
++    return hr;
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreQueryLicenseTokenResultSize( IXStoreImpl6 *iface, XAsyncBlock *async, SIZE_T *size )
+ {
+-    FIXME( "iface %p, async %p, size %p stub!\n", iface, async, size );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p, size %p.\n", iface, async, size );
++    if (!size) return E_INVALIDARG;
++    return x_async_get_result_size( async, size );
+ }
+ 
+ static HRESULT WINAPI x_store_XStoreQueryLicenseTokenResult( IXStoreImpl6 *iface, XAsyncBlock *async, SIZE_T size, char *result )
+ {
+-    FIXME( "iface %p, async %p, size %Iu, result %p stub!\n", iface, async, size, result );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p, size %Iu, result %p.\n", iface, async, size, result );
++    if (!result) return E_INVALIDARG;
++    return x_async_get_result( async, (const void *)x_store_XStoreQueryLicenseTokenAsync, size, result, NULL );
+ }
+ 
+ static HRESULT WINAPI __PADDING__( IXStoreImpl6 *iface )

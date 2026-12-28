@@ -1,0 +1,10 @@
+# What the recovery and the first stage may write on this tablet, and nothing else.
+name = "Xiaomi Pad 8 Pro"
+compatible = "xiaomi,piano"
+system = "userdata"
+boot = "boot"
+# From memory the boot loader takes one image with everything inside, from the disk only a set: the kernel in
+# boot, an empty ramdisk in init_boot, the first stage with the recovery and the device tree in vendor_boot.
+with = "init_boot vendor_boot"
+# No `recovery`: the boot loader starts nothing with a kernel of its own from that partition. It asks for
+# pvmfw at every start and does not load it on that way. The recovery lives in vendor_boot.

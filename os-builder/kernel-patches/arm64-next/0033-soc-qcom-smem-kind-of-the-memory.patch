@@ -1,0 +1,117 @@
+soc: qcom: smem: type, maker and highest clock of the memory
+
+The boot loader leaves them in the shared memory. dram_type,
+dram_manufacturer_id and dram_max_frequency of the qcom-smem device show them;
+the type and the maker also for revisions of the structure not known here.
+
+--- a/drivers/soc/qcom/smem_dramc.c
++++ b/drivers/soc/qcom/smem_dramc.c
+@@ -45,6 +45,8 @@
+ 	unsigned long frequencies[MAX_DDR_FREQ_NUM_V5];
+ 	u32 num_frequencies;
+ 	u8 hbb;
++	u8 manufacturer_id;
++	u8 device_type;
+ };
+ 
+ enum ddr_type {
+@@ -371,6 +373,69 @@
+ }
+ DEFINE_SHOW_ATTRIBUTE(smem_hbb);
+ 
++static const char * const ddr_type_names[] = {
++	[DDR_TYPE_LPDDR1] = "LPDDR",
++	[DDR_TYPE_LPDDR2] = "LPDDR2",
++	[DDR_TYPE_PCDDR2] = "DDR2",
++	[DDR_TYPE_PCDDR3] = "DDR3",
++	[DDR_TYPE_LPDDR3] = "LPDDR3",
++	[DDR_TYPE_LPDDR4] = "LPDDR4",
++	[DDR_TYPE_LPDDR4X] = "LPDDR4X",
++	[DDR_TYPE_LPDDR5] = "LPDDR5",
++	[DDR_TYPE_LPDDR5X] = "LPDDR5X",
++};
++
++static ssize_t dram_type_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%s\n", ddr_type_names[__dram->device_type]);
++}
++static DEVICE_ATTR_RO(dram_type);
++
++/* As in the mode register 5 of the memory (JEDEC JESD209) */
++static ssize_t dram_manufacturer_id_show(struct device *dev, struct device_attribute *attr,
++					 char *buf)
++{
++	return sysfs_emit(buf, "0x%02x\n", __dram->manufacturer_id);
++}
++static DEVICE_ATTR_RO(dram_manufacturer_id);
++
++/* The highest clock the boot loader left on, Hz; two transfers each */
++static ssize_t dram_max_frequency_show(struct device *dev, struct device_attribute *attr,
++				       char *buf)
++{
++	unsigned long max = 0;
++
++	for (int i = 0; i < __dram->num_frequencies; i++)
++		max = max(max, __dram->frequencies[i]);
++
++	return sysfs_emit(buf, "%lu\n", max);
++}
++static DEVICE_ATTR_RO(dram_max_frequency);
++
++static struct attribute *smem_dram_attrs[] = {
++	&dev_attr_dram_type.attr,
++	&dev_attr_dram_manufacturer_id.attr,
++	&dev_attr_dram_max_frequency.attr,
++	NULL
++};
++
++static umode_t smem_dram_attr_visible(struct kobject *kobj, struct attribute *attr, int n)
++{
++	if (attr == &dev_attr_dram_max_frequency.attr && !__dram->num_frequencies)
++		return 0;
++	if (attr == &dev_attr_dram_type.attr &&
++	    (__dram->device_type >= ARRAY_SIZE(ddr_type_names) ||
++	     !ddr_type_names[__dram->device_type]))
++		return 0;
++
++	return attr->mode;
++}
++
++static const struct attribute_group smem_dram_group = {
++	.attrs = smem_dram_attrs,
++	.is_visible = smem_dram_attr_visible,
++};
++
+ struct dentry *smem_dram_parse(struct qcom_smem *smem, struct device *dev)
+ {
+ 	struct dentry *debugfs_dir;
+@@ -392,14 +457,19 @@
+ 		/* In other cases, we may not have added support for a newer struct revision */
+ 		dev_err(dev, "Found an unknown type of DRAM info struct (size = %zu)\n",
+ 			actual_size);
+-		return ERR_PTR(-EINVAL);
+ 	}
+ 
+ 	dram = devm_kzalloc(dev, sizeof(*dram), GFP_KERNEL);
+ 	if (!dram)
+ 		return ERR_PTR(-ENOMEM);
+ 
++	/* The first two bytes are the same in all versions, unknown ones too */
++	dram->manufacturer_id = ((u8 *)data)[0];
++	dram->device_type = ((u8 *)data)[1];
++
+ 	switch (ver) {
++	case INFO_UNKNOWN:
++		break;
+ 	case INFO_V3:
+ 		smem_dram_parse_v3_data(dram, data);
+ 		break;
+@@ -429,5 +499,8 @@
+ 
+ 	__dram = dram;
+ 
++	if (devm_device_add_group(dev, &smem_dram_group))
++		dev_warn(dev, "Couldn't show the kind of the memory\n");
++
+ 	return debugfs_dir;
+ }

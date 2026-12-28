@@ -1,0 +1,317 @@
+diff -ruN a/dlls/dwmapi/dwmapi_main.c b/dlls/dwmapi/dwmapi_main.c
+--- a/dlls/dwmapi/dwmapi_main.c	2026-12-11 23:17:30.713075142 +0200
++++ b/dlls/dwmapi/dwmapi_main.c	2026-12-13 14:58:01.352413680 +0200
+@@ -95,14 +95,99 @@
+     return E_NOTIMPL;
+ }
+ 
++/* FavorOS: Windows 11 DWM attributes stored per-HWND and mirrored by winex11.drv. */
++#define FAVOR_DWMWA_DARK_MODE_OLD   19
++#define FAVOR_DWMWA_MICA_EFFECT     1029
++
++static const WCHAR prop_dwm_dark[]     = L"__favor_dwm_dark";
++static const WCHAR prop_dwm_corners[]  = L"__favor_dwm_corners";
++static const WCHAR prop_dwm_backdrop[] = L"__favor_dwm_backdrop";
++static const WCHAR prop_dwm_caption[]  = L"__favor_dwm_caption";
++static const WCHAR prop_dwm_border[]   = L"__favor_dwm_border";
++static const WCHAR prop_dwm_text[]     = L"__favor_dwm_text";
++static const WCHAR prop_dwm_ncrp[]     = L"__favor_dwm_ncrp";
++
++static void favor_dwm_set_prop(HWND hwnd, const WCHAR *name, DWORD val)
++{
++    SetPropW(hwnd, name, (HANDLE)(UINT_PTR)(val + 1));
++}
++
++static BOOL favor_dwm_get_prop(HWND hwnd, const WCHAR *name, DWORD *val)
++{
++    HANDLE h = GetPropW(hwnd, name);
++    if (!h) return FALSE;
++    *val = (DWORD)((UINT_PTR)h - 1);
++    return TRUE;
++}
++
+ /**********************************************************************
+  *           DwmSetWindowAttribute         (DWMAPI.@)
+  */
+ HRESULT WINAPI DwmSetWindowAttribute(HWND hwnd, DWORD attributenum, LPCVOID attribute, DWORD size)
+ {
+-    static BOOL once;
++    DWORD val;
++    BOOL notify_wm = FALSE;
++
++    TRACE("(%p, %lx, %p, %lx)\n", hwnd, attributenum, attribute, size);
++
++    if (!IsWindow(hwnd)) return E_HANDLE;
++    if (!attribute) return E_INVALIDARG;
++
++    switch (attributenum)
++    {
++    case FAVOR_DWMWA_DARK_MODE_OLD:
++    case DWMWA_USE_IMMERSIVE_DARK_MODE:
++        if (size < sizeof(BOOL)) return E_INVALIDARG;
++        val = (*(const BOOL *)attribute) ? 1 : 0;
++        favor_dwm_set_prop(hwnd, prop_dwm_dark, val);
++        notify_wm = TRUE;
++        break;
++    case DWMWA_WINDOW_CORNER_PREFERENCE:
++        if (size < sizeof(DWORD)) return E_INVALIDARG;
++        val = *(const DWORD *)attribute;
++        if (val > 3) return E_INVALIDARG;
++        favor_dwm_set_prop(hwnd, prop_dwm_corners, val);
++        notify_wm = TRUE;
++        break;
++    case DWMWA_BORDER_COLOR:
++        if (size < sizeof(COLORREF)) return E_INVALIDARG;
++        favor_dwm_set_prop(hwnd, prop_dwm_border, *(const DWORD *)attribute);
++        notify_wm = TRUE;
++        break;
++    case DWMWA_CAPTION_COLOR:
++        if (size < sizeof(COLORREF)) return E_INVALIDARG;
++        favor_dwm_set_prop(hwnd, prop_dwm_caption, *(const DWORD *)attribute);
++        notify_wm = TRUE;
++        break;
++    case DWMWA_TEXT_COLOR:
++        if (size < sizeof(COLORREF)) return E_INVALIDARG;
++        favor_dwm_set_prop(hwnd, prop_dwm_text, *(const DWORD *)attribute);
++        notify_wm = TRUE;
++        break;
++    case DWMWA_SYSTEMBACKDROP_TYPE:
++        if (size < sizeof(DWORD)) return E_INVALIDARG;
++        val = *(const DWORD *)attribute;
++        if (val > 4) return E_INVALIDARG;
++        favor_dwm_set_prop(hwnd, prop_dwm_backdrop, val);
++        notify_wm = TRUE;
++        break;
++    case FAVOR_DWMWA_MICA_EFFECT:
++        if (size < sizeof(BOOL)) return E_INVALIDARG;
++        favor_dwm_set_prop(hwnd, prop_dwm_backdrop, (*(const BOOL *)attribute) ? 2 : 1);
++        notify_wm = TRUE;
++        break;
++    case DWMWA_NCRENDERING_POLICY:
++        if (size < sizeof(DWORD)) return E_INVALIDARG;
++        favor_dwm_set_prop(hwnd, prop_dwm_ncrp, *(const DWORD *)attribute);
++        break;
++    default:
++        TRACE("attribute %ld stored as no-op\n", attributenum);
++        break;
++    }
+ 
+-    if (!once++) FIXME("(%p, %lx, %p, %lx) stub\n", hwnd, attributenum, attribute, size);
++    if (notify_wm && !(GetWindowLongW(hwnd, GWL_STYLE) & WS_CHILD))
++        SetWindowPos(hwnd, 0, 0, 0, 0, 0,
++                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+ 
+     return S_OK;
+ }
+@@ -162,9 +247,18 @@
+  */
+ HRESULT WINAPI DwmEnableBlurBehindWindow(HWND hWnd, const DWM_BLURBEHIND *pBlurBuf)
+ {
+-    FIXME("%p %p\n", hWnd, pBlurBuf);
++    TRACE("%p %p\n", hWnd, pBlurBuf);
+ 
+-    return E_NOTIMPL;
++    if (!IsWindow(hWnd)) return E_HANDLE;
++    if (!pBlurBuf) return E_INVALIDARG;
++    if (pBlurBuf->dwFlags & DWM_BB_ENABLE)
++    {
++        favor_dwm_set_prop(hWnd, prop_dwm_backdrop, pBlurBuf->fEnable ? 3 : 1);
++        if (!(GetWindowLongW(hWnd, GWL_STYLE) & WS_CHILD))
++            SetWindowPos(hWnd, 0, 0, 0, 0, 0,
++                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
++    }
++    return S_OK;
+ }
+ 
+ /**********************************************************************
+@@ -217,6 +311,89 @@
+         SetThreadDpiAwarenessContext(context);
+         break;
+     }
++    case DWMWA_NCRENDERING_ENABLED:
++    {
++        DWORD ncrp = DWMNCRP_ENABLED;
++        if (!pv_attribute || size < sizeof(BOOL)) return E_INVALIDARG;
++        favor_dwm_get_prop(hwnd, prop_dwm_ncrp, &ncrp);
++        *(BOOL *)pv_attribute = (ncrp != DWMNCRP_DISABLED);
++        hr = S_OK;
++        break;
++    }
++    case DWMWA_CLOAKED:
++        if (!pv_attribute || size < sizeof(DWORD)) return E_INVALIDARG;
++        *(DWORD *)pv_attribute = 0;
++        hr = S_OK;
++        break;
++    case FAVOR_DWMWA_DARK_MODE_OLD:
++    case DWMWA_USE_IMMERSIVE_DARK_MODE:
++    {
++        DWORD v = 0;
++        if (!pv_attribute || size < sizeof(BOOL)) return E_INVALIDARG;
++        favor_dwm_get_prop(hwnd, prop_dwm_dark, &v);
++        *(BOOL *)pv_attribute = (v != 0);
++        hr = S_OK;
++        break;
++    }
++    case DWMWA_WINDOW_CORNER_PREFERENCE:
++    {
++        DWORD v = 0;
++        if (!pv_attribute || size < sizeof(DWORD)) return E_INVALIDARG;
++        favor_dwm_get_prop(hwnd, prop_dwm_corners, &v);
++        *(DWORD *)pv_attribute = v;
++        hr = S_OK;
++        break;
++    }
++    case DWMWA_BORDER_COLOR:
++    {
++        DWORD v = 0xFFFFFFFFu;
++        if (!pv_attribute || size < sizeof(COLORREF)) return E_INVALIDARG;
++        favor_dwm_get_prop(hwnd, prop_dwm_border, &v);
++        *(COLORREF *)pv_attribute = v;
++        hr = S_OK;
++        break;
++    }
++    case DWMWA_CAPTION_COLOR:
++    {
++        DWORD v = 0xFFFFFFFFu;
++        if (!pv_attribute || size < sizeof(COLORREF)) return E_INVALIDARG;
++        favor_dwm_get_prop(hwnd, prop_dwm_caption, &v);
++        *(COLORREF *)pv_attribute = v;
++        hr = S_OK;
++        break;
++    }
++    case DWMWA_TEXT_COLOR:
++    {
++        DWORD v = 0xFFFFFFFFu;
++        if (!pv_attribute || size < sizeof(COLORREF)) return E_INVALIDARG;
++        favor_dwm_get_prop(hwnd, prop_dwm_text, &v);
++        *(COLORREF *)pv_attribute = v;
++        hr = S_OK;
++        break;
++    }
++    case DWMWA_VISIBLE_FRAME_BORDER_THICKNESS:
++        if (!pv_attribute || size < sizeof(UINT)) return E_INVALIDARG;
++        *(UINT *)pv_attribute = 1;
++        hr = S_OK;
++        break;
++    case DWMWA_SYSTEMBACKDROP_TYPE:
++    {
++        DWORD v = 0;
++        if (!pv_attribute || size < sizeof(DWORD)) return E_INVALIDARG;
++        favor_dwm_get_prop(hwnd, prop_dwm_backdrop, &v);
++        *(DWORD *)pv_attribute = v;
++        hr = S_OK;
++        break;
++    }
++    case FAVOR_DWMWA_MICA_EFFECT:
++    {
++        DWORD v = 0;
++        if (!pv_attribute || size < sizeof(BOOL)) return E_INVALIDARG;
++        favor_dwm_get_prop(hwnd, prop_dwm_backdrop, &v);
++        *(BOOL *)pv_attribute = (v == 2);
++        hr = S_OK;
++        break;
++    }
+     default:
+         FIXME("attribute %ld not implemented.\n", attribute);
+         hr = E_NOTIMPL;
+diff -ruN a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+--- a/dlls/winex11.drv/window.c	2026-12-11 23:17:31.000781857 +0200
++++ b/dlls/winex11.drv/window.c	2026-12-13 14:58:01.352680466 +0200
+@@ -104,6 +104,11 @@
+     {'_','_','w','i','n','e','_','x','1','1','_','c','l','i','p','_','w','i','n','d','o','w',0};
+ static const WCHAR focus_time_prop[] =
+     {'_','_','w','i','n','e','_','x','1','1','_','f','o','c','u','s','_','t','i','m','e',0};
++static const WCHAR favor_dwm_dark_prop[]     = {'_','_','f','a','v','o','r','_','d','w','m','_','d','a','r','k',0};
++static const WCHAR favor_dwm_corners_prop[]  = {'_','_','f','a','v','o','r','_','d','w','m','_','c','o','r','n','e','r','s',0};
++static const WCHAR favor_dwm_backdrop_prop[] = {'_','_','f','a','v','o','r','_','d','w','m','_','b','a','c','k','d','r','o','p',0};
++static const WCHAR favor_dwm_caption_prop[]  = {'_','_','f','a','v','o','r','_','d','w','m','_','c','a','p','t','i','o','n',0};
++static const WCHAR favor_dwm_border_prop[]   = {'_','_','f','a','v','o','r','_','d','w','m','_','b','o','r','d','e','r',0};
+ 
+ static const char *debugstr_mwm_hints( const MwmHints *hints )
+ {
+@@ -1227,6 +1232,49 @@
+     set_size_hints( data, style );
+     set_mwm_hints( data, style, ex_style );
+     set_style_hints( data, style, ex_style );
++
++    /* FavorOS: mirror Windows 11 DWM attributes to X11 properties and /tmp/favor-dwm-<wid>.attr. */
++    if (data->whole_window && data->hwnd != NtUserGetDesktopWindow())
++    {
++        HANDLE h_dark     = NtUserGetProp( data->hwnd, favor_dwm_dark_prop );
++        HANDLE h_corners  = NtUserGetProp( data->hwnd, favor_dwm_corners_prop );
++        HANDLE h_backdrop = NtUserGetProp( data->hwnd, favor_dwm_backdrop_prop );
++        HANDLE h_caption  = NtUserGetProp( data->hwnd, favor_dwm_caption_prop );
++        HANDLE h_border   = NtUserGetProp( data->hwnd, favor_dwm_border_prop );
++        if (h_dark || h_corners || h_backdrop || h_caption || h_border)
++        {
++            long dark     = h_dark     ? (long)((UINT_PTR)h_dark - 1)     : -1;
++            long corners  = h_corners  ? (long)((UINT_PTR)h_corners - 1)  : -1;
++            long backdrop = h_backdrop ? (long)((UINT_PTR)h_backdrop - 1) : -1;
++            long caption  = h_caption  ? (long)((UINT_PTR)h_caption - 1)  : -1;
++            long border   = h_border   ? (long)((UINT_PTR)h_border - 1)   : -1;
++            unsigned long card[5] = {
++                (unsigned long)dark, (unsigned long)corners, (unsigned long)backdrop,
++                (unsigned long)caption, (unsigned long)border
++            };
++            char path[64], tmp_path[80];
++            FILE *fp;
++
++            XChangeProperty( data->display, data->whole_window, x11drv_atom(_FAVOR_DWM_ATTRS),
++                             XA_CARDINAL, 32, PropModeReplace, (unsigned char *)card, 5 );
++            if (dark >= 0)
++            {
++                const char *variant = dark ? "dark" : "light";
++                XChangeProperty( data->display, data->whole_window, x11drv_atom(_GTK_THEME_VARIANT),
++                                 x11drv_atom(UTF8_STRING), 8, PropModeReplace,
++                                 (const unsigned char *)variant, strlen(variant) );
++            }
++            snprintf( path, sizeof(path), "/tmp/favor-dwm-%lu.attr", (unsigned long)data->whole_window );
++            snprintf( tmp_path, sizeof(tmp_path), "/tmp/.favor-dwm-%lu.tmp", (unsigned long)data->whole_window );
++            fp = fopen( tmp_path, "wb" );
++            if (fp)
++            {
++                fprintf( fp, "%ld %ld %ld %ld %ld\n", dark, corners, backdrop, caption, border );
++                fclose( fp );
++                rename( tmp_path, path );
++            }
++        }
++    }
+ }
+ 
+ 
+@@ -2525,6 +2573,11 @@
+         if (!already_destroyed) detach_client_window( data, data->client_window );
+         else if (data->client_window) client_window_events_disable( data, data->client_window );
+         XDeleteContext( data->display, data->whole_window, winContext );
++        {
++            char dwm_path[64];
++            snprintf( dwm_path, sizeof(dwm_path), "/tmp/favor-dwm-%lu.attr", (unsigned long)data->whole_window );
++            unlink( dwm_path );
++        }
+         if (!already_destroyed)
+         {
+             XSync( gdi_display, False ); /* make sure XReparentWindow requests have completed before destroying whole_window */
+diff -ruN a/dlls/winex11.drv/x11drv.h b/dlls/winex11.drv/x11drv.h
+--- a/dlls/winex11.drv/x11drv.h	2026-12-11 23:17:31.001781858 +0200
++++ b/dlls/winex11.drv/x11drv.h	2026-12-13 14:58:01.352466568 +0200
+@@ -556,6 +556,8 @@
+     XATOM__NET_WM_WINDOW_TYPE_UTILITY,
+     XATOM__NET_WORKAREA,
+     XATOM__GTK_WORKAREAS_D0,
++    XATOM__GTK_THEME_VARIANT,
++    XATOM__FAVOR_DWM_ATTRS,
+     XATOM__XEMBED,
+     XATOM__XEMBED_INFO,
+     XATOM_XdndAware,
+diff -ruN a/dlls/winex11.drv/x11drv_main.c b/dlls/winex11.drv/x11drv_main.c
+--- a/dlls/winex11.drv/x11drv_main.c	2026-12-11 23:17:31.001781858 +0200
++++ b/dlls/winex11.drv/x11drv_main.c	2026-12-13 14:58:01.352493352 +0200
+@@ -158,6 +158,8 @@
+     "_NET_WM_WINDOW_TYPE_UTILITY",
+     "_NET_WORKAREA",
+     "_GTK_WORKAREAS_D0",
++    "_GTK_THEME_VARIANT",
++    "_FAVOR_DWM_ATTRS",
+     "_XEMBED",
+     "_XEMBED_INFO",
+     "XdndAware",

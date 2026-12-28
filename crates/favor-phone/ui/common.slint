@@ -1,0 +1,217 @@
+// Parts of both windows: Phone and Messages.
+import { Theme, Icons, SearchField, ScrollBar, Button, ButtonKind } from "@favor";
+
+export component Avatar inherits Rectangle {
+    in property <string> letters;
+    // 0 to 7: whose colour it is.
+    in property <int> tone;
+    in property <length> size: 42px;
+    property <color> base: [#38BDF8, #818CF8, #C084FC, #F472B6, #FB923C, #FACC15, #4ADE80, #2DD4BF][mod(root.tone, 8)];
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: @linear-gradient(160deg, root.base.mix(#FFFFFF, 0.86) 0%, root.base.mix(#0F172A, 0.72) 100%);
+    if root.letters != "": Text { text: root.letters; font-size: root.size * 0.38; font-weight: 700; color: #FFFFFF; }
+    if root.letters == "": Image { width: root.size * 0.5; height: self.width; source: Icons.user; colorize: #FFFFFF; }
+}
+
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> password;
+    in property <bool> takes-keys;
+    in-out property <string> text;
+    callback edited();
+    spacing: 5px;
+    Text { text: root.label; font-size: Theme.font-s; color: Theme.text-dim; }
+    SearchField { placeholder: root.placeholder; password: root.password; takes-keys: root.takes-keys; text <=> root.text; edited => { root.edited(); } }
+}
+
+export component Scrolled inherits Rectangle {
+    // The widest its column gets.
+    in property <length> column: 640px;
+    clip: true;
+    public function to-top() { list.content-y = 0; }
+    list := Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-width: self.width;
+        content-height: max(self.height, inner.preferred-height);
+        mouse-drag-pan-enabled: Theme.touch;
+        inner := HorizontalLayout {
+            width: parent.width;
+            padding-left: max(14px, (root.width - root.column) / 2);
+            padding-right: self.padding-left;
+            padding-top: 6px;
+            padding-bottom: 24px;
+            @children
+        }
+    }
+    ScrollBar { x: parent.width - self.width; height: parent.height; viewport-y <=> list.content-y; content-height: list.content-height; visible-height: list.height; }
+}
+
+// A place with nothing in it yet.
+export component Nothing inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> line;
+    alignment: center;
+    padding: 28px;
+    spacing: 10px;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 84px;
+            height: 84px;
+            border-radius: 42px;
+            background: Theme.surface-2;
+            Image { width: 36px; height: 36px; source: root.icon; colorize: Theme.text-faint; }
+        }
+    }
+    Text { text: root.title; font-size: Theme.font-l; font-weight: 650; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+    if root.line != "": Text { text: root.line; font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+// A person or a number in a list.
+export component Line inherits Rectangle {
+    in property <string> letters;
+    in property <int> tone;
+    in property <string> title;
+    in property <string> line;
+    in property <image> mark;
+    in property <bool> bad;
+    in property <bool> strong;
+    in property <string> side;
+    in property <int> count;
+    callback open();
+    height: Theme.tall(58px, 68px);
+    border-radius: 14px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.title + ", " + root.line;
+    accessible-action-default => { root.open(); }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.open(); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Avatar { letters: root.letters; tone: root.tone; size: Theme.sized(38px, 44px); } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.title; font-size: Theme.font-m; font-weight: root.strong ? 700 : 600; color: root.bad ? Theme.danger : Theme.text; overflow: elide; }
+            HorizontalLayout {
+                spacing: 5px;
+                if root.mark.width > 0: VerticalLayout { alignment: center; Image { width: Theme.icon-xs; height: Theme.icon-xs; source: root.mark; colorize: root.bad ? Theme.danger : Theme.text-faint; } }
+                Text { horizontal-stretch: 1; text: root.line; font-size: Theme.font-s; font-weight: root.strong ? 600 : 400; color: root.strong ? Theme.text : Theme.text-dim; overflow: elide; }
+            }
+        }
+        if root.side != "" || root.count > 0: VerticalLayout {
+            alignment: center;
+            spacing: 5px;
+            Text { text: root.side; font-size: Theme.font-s; color: Theme.text-faint; horizontal-alignment: right; }
+            if root.count > 0: HorizontalLayout {
+                alignment: end;
+                Rectangle {
+                    width: max(20px, n.preferred-width + 12px);
+                    height: 20px;
+                    border-radius: 10px;
+                    background: Theme.accent;
+                    n := Text { text: root.count; font-size: Theme.font-xs; font-weight: 700; color: Theme.text-on-accent; }
+                }
+            }
+        }
+        @children
+    }
+}
+
+export component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <length> size: 56px;
+    in property <color> tone: Theme.surface-2;
+    in property <color> ink: Theme.text;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        width: ta.pressed ? root.size * 0.92 : root.size;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: ta.pressed ? root.tone.darker(0.12) : ta.has-hover ? root.tone.brighter(0.08) : root.tone;
+        animate width, background { duration: Theme.fast; easing: ease-out; }
+        Image { width: root.size * 0.42; height: self.width; source: root.icon; colorize: root.ink; }
+    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.clicked(); } }
+}
+
+// What keeps the card from working, over everything else.
+export component Banner inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> action;
+    callback act();
+    property <bool> shown: root.text != "";
+    height: root.shown ? max(48px, words.preferred-height + 20px) : 0px;
+    animate height { duration: Theme.normal; easing: ease-out; }
+    clip: true;
+    background: Theme.warn.with-alpha(Theme.dark ? 0.14 : 0.16);
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Image { width: Theme.icon-l; height: Theme.icon-l; source: root.icon; colorize: Theme.warn; } }
+        words := Text { horizontal-stretch: 1; text: root.text; font-size: Theme.font-m; color: Theme.text; wrap: word-wrap; vertical-alignment: center; }
+        if root.action != "": VerticalLayout { alignment: center; Button { text: root.action; kind: ButtonKind.flat; clicked => { root.act(); } } }
+    }
+}
+
+// Words from below that go away by themselves.
+export component Note inherits Rectangle {
+    in-out property <string> text;
+    in property <bool> bad;
+    height: root.text == "" ? 0px : words.preferred-height + 20px;
+    animate height { duration: Theme.normal; easing: ease-out; }
+    background: root.bad ? Theme.danger.with-alpha(0.14) : Theme.accent-soft;
+    clip: true;
+    words := Text { x: 18px; width: parent.width - 36px; text: root.text; font-size: Theme.font-s; color: root.bad ? Theme.danger : Theme.text; wrap: word-wrap; vertical-alignment: center; }
+    Timer { interval: 6s; running: root.text != ""; triggered => { root.text = ""; } }
+}
+
+// From below on a phone, in the middle of a wide window.
+export component SheetBox inherits Rectangle {
+    in property <bool> open;
+    in property <length> tall;
+    // What the panel holds stays inside this.
+    out property <length> panel-width: panel.width;
+    callback outside();
+    visible: self.opacity > 0;
+    opacity: root.open ? 1 : 0;
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+    background: Theme.scrim;
+    TouchArea { enabled: root.open; clicked => { root.outside(); } }
+    panel := Rectangle {
+        width: Theme.narrow ? root.width : min(root.width, 420px);
+        height: min(root.height - 20px, root.tall);
+        x: (root.width - self.width) / 2;
+        y: !root.open ? root.height : Theme.narrow ? root.height - self.height : (root.height - self.height) / 2;
+        animate y { duration: Theme.slow; easing: cubic-bezier(0.2, 0.8, 0.2, 1.0); }
+        border-top-left-radius: 26px;
+        border-top-right-radius: 26px;
+        border-bottom-left-radius: Theme.narrow ? 0px : 26px;
+        border-bottom-right-radius: self.border-bottom-left-radius;
+        background: Theme.window-solid;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        clip: true;
+        TouchArea { }
+        @children
+    }
+}

@@ -1,0 +1,15 @@
+7767517
+13 14
+Input in 0 1 in
+Split s 1 2 in in0 in1
+Convolution head 1 1 in0 head 0=48 1=4 3=2 4=1 5=1 6=2304 9=1
+Convolution body0 1 1 head body0 0=48 1=3 3=1 4=1 5=1 6=20736 9=1
+Convolution body1 1 1 body0 body1 0=48 1=3 3=1 4=1 5=1 6=20736 9=1
+Convolution body2 1 1 body1 body2 0=48 1=3 3=1 4=1 5=1 6=20736 9=1
+Convolution body3 1 1 body2 body3 0=48 1=3 3=1 4=1 5=1 6=20736 9=1
+Convolution body4 1 1 body3 body4 0=48 1=3 3=1 4=1 5=1 6=20736 9=1
+Convolution body5 1 1 body4 body5 0=48 1=3 3=1 4=1 5=1 6=20736 9=1
+Convolution tail 1 1 body5 tail 0=48 1=3 3=1 4=1 5=1 6=20736
+PixelShuffle ps 1 1 tail ps 0=4
+Interp up 1 1 in1 up 0=2 1=2.0 2=2.0
+BinaryOp add 2 1 ps up out 0=0

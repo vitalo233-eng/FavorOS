@@ -1,0 +1,1759 @@
+WCN7860: Wi-Fi and Bluetooth
+
+Among them the changes of https://github.com/denialwm/linux-perpetua/pull/251.
+
+Source: https://github.com/joonhoekim/tb323fu-linux (kernel/patches), moved to 7.3.8.
+Authors there: Abel Vesa, Joonhoe Kim.
+
+---
+diff --git a/drivers/bluetooth/btqca.c b/drivers/bluetooth/btqca.c
+index 60735b70d89a..57207c106181 100644
+--- a/drivers/bluetooth/btqca.c
++++ b/drivers/bluetooth/btqca.c
+@@ -5,6 +5,7 @@
+  *  Copyright (c) 2015 The Linux Foundation. All rights reserved.
+  */
+ #include <linux/module.h>
++#include <linux/string.h>
+ #include <linux/firmware.h>
+ #include <linux/vmalloc.h>
+ 
+@@ -609,8 +610,18 @@ static int qca_download_firmware(struct hci_dev *hdev,
+ 
+ 		remain -= segsize;
+ 		/* The last segment is always acked regardless download mode */
+-		if (!remain || segsize < MAX_SIZE_PER_TLV_SEGMENT)
++		if (!remain || segsize < MAX_SIZE_PER_TLV_SEGMENT) {
++			/* The unacked segments bypass the cmd queue and sit in
++			 * the serdev buffer: let it drain before the acked last
++			 * segment, or the HCI command timeout expires first.
++			 */
++			if (config->type == ELF_TYPE_PATCH &&
++			    qca_rampatch_is_brahma(kbasename(config->fwname)))
++				msleep(config->user_baud_rate ==
++				       QCA_BAUDRATE_115200 ? 28000 : 1200);
++
+ 			config->dnld_mode = QCA_SKIP_EVT_NONE;
++		}
+ 
+ 		ret = qca_tlv_send_segment(hdev, segsize, segment,
+ 					   config->dnld_mode, soc_type);
+@@ -687,9 +698,6 @@ static int qca_check_bdaddr(struct hci_dev *hdev, const struct qca_fw_config *co
+ 	struct sk_buff *skb;
+ 	int err;
+ 
+-	if (bacmp(&hdev->public_addr, BDADDR_ANY))
+-		return 0;
+-
+ 	skb = __hci_cmd_sync(hdev, HCI_OP_READ_BD_ADDR, 0, NULL,
+ 			     HCI_INIT_TIMEOUT);
+ 	if (IS_ERR(skb)) {
+@@ -776,13 +784,19 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+ 	else
+ 		rom_ver = ((soc_ver & 0x00000f00) >> 0x04) | (soc_ver & 0x0000000f);
+ 
+-	if (soc_type == QCA_WCN6750)
++	/* BRAHMA needs WCN6750's patch-config prelude */
++	if (soc_type == QCA_WCN6750 || qca_rampatch_is_brahma(rampatch_name))
+ 		qca_send_patch_config_cmd(hdev);
+ 
+ 	/* Download rampatch file */
+ 	config.type = TLV_TYPE_PATCH;
+ 	if (rampatch_name) {
++		size_t rlen = strlen(rampatch_name);
++
+ 		snprintf(config.fwname, sizeof(config.fwname), "qca/%s", rampatch_name);
++		/* a DT-supplied .mbn rampatch is an ELF patch */
++		if (rlen > 4 && !strcmp(rampatch_name + rlen - 4, ".mbn"))
++			config.type = ELF_TYPE_PATCH;
+ 	} else {
+ 		switch (soc_type) {
+ 		case QCA_QCA2066:
+@@ -827,6 +841,11 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+ 			snprintf(config.fwname, sizeof(config.fwname),
+ 				 "qca/hmtbtfw%02x.tlv", rom_ver);
+ 			break;
++		case QCA_WCN7860:
++			config.type = ELF_TYPE_PATCH;
++			snprintf(config.fwname, sizeof(config.fwname),
++				 "qca/gngbtfw%02x.mbn", rom_ver);
++			break;
+ 		default:
+ 			snprintf(config.fwname, sizeof(config.fwname),
+ 				 "qca/rampatch_%08x.bin", soc_ver);
+@@ -860,7 +879,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+ 	/* Give the controller some time to get ready to receive the NVM */
+ 	msleep(10);
+ 
+-	if (soc_type == QCA_QCA2066 || soc_type == QCA_WCN7850)
++	if (soc_type == QCA_QCA2066 || soc_type == QCA_WCN7850 || soc_type == QCA_WCN7860)
+ 		qca_read_fw_board_id(hdev, &boardid);
+ 
+ 	/* Download NVM configuration */
+@@ -921,6 +940,10 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+ 			qca_get_nvm_name_by_board(config.fwname, sizeof(config.fwname),
+ 				 "hmtnv", soc_type, ver, rom_ver, boardid);
+ 			break;
++		case QCA_WCN7860:
++			qca_get_nvm_name_by_board(config.fwname, sizeof(config.fwname),
++				 "gngbtnv", soc_type, ver, rom_ver, boardid);
++			break;
+ 		default:
+ 			snprintf(config.fwname, sizeof(config.fwname),
+ 				 "qca/nvm_%08x.bin", soc_ver);
+@@ -948,6 +971,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		err = qca_disable_soc_logging(hdev);
+ 		if (err < 0)
+ 			return err;
+@@ -985,6 +1009,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		/* get fw build info */
+ 		err = qca_read_fw_build_info(hdev);
+ 		if (err < 0)
+diff --git a/drivers/bluetooth/btqca.h b/drivers/bluetooth/btqca.h
+index 8f3c1b1c77b3..60c692591244 100644
+--- a/drivers/bluetooth/btqca.h
++++ b/drivers/bluetooth/btqca.h
+@@ -158,8 +158,19 @@ enum qca_btsoc_type {
+ 	QCA_WCN6750,
+ 	QCA_WCN6855,
+ 	QCA_WCN7850,
++	QCA_WCN7860,
+ };
+ 
++/*
++ * Two chips answer to WCN7860 and differ in how their patch is loaded. The
++ * device tree of a board with BRAHMA names its patch, brhbtfw*.mbn; the other
++ * one (GANGES) is found by the driver itself.
++ */
++static inline bool qca_rampatch_is_brahma(const char *name)
++{
++	return name && !strncmp(name, "brhbt", 5);
++}
++
+ #if IS_ENABLED(CONFIG_BT_QCA)
+ 
+ int qca_set_bdaddr_rome(struct hci_dev *hdev, const bdaddr_t *bdaddr);
+diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
+index dfaf4861f498..a417a02ebca9 100644
+--- a/drivers/bluetooth/hci_qca.c
++++ b/drivers/bluetooth/hci_qca.c
+@@ -1389,6 +1389,7 @@ static int qca_set_baudrate(struct hci_dev *hdev, uint8_t baudrate)
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		usleep_range(1000, 10000);
+ 		break;
+ 
+@@ -1407,6 +1408,53 @@ static inline void host_set_baudrate(struct hci_uart *hu, unsigned int speed)
+ 		hci_uart_set_baudrate(hu, speed);
+ }
+ 
++/* On WCN7860 the shared UART's baud belongs to the peripheral subsystem:
++ * the BT baud VSC (0xfc48) is ignored. The vendor stack switches the rate
++ * with a peri-subsystem command:
++ *
++ *   0x31  HCI_PERI_COMMAND_PKT
++ *   0x00  BT host id
++ *   0xf1 0xff  vendor "general" opcode 0xfff1 (le16)
++ *   0x02  parameter length
++ *   0x02  HCI_PERI_SET_BAUDRATE
++ *   <n>   baud enum, the same table as the BT VSC (8 Mbps is 0x15)
++ *
++ * Fire-and-forget like the BT VSC.
++ */
++static int qca_peri_set_baudrate(struct hci_uart *hu, u8 baudrate, bool flush)
++{
++	struct qca_data *qca = hu->priv;
++	struct sk_buff *skb;
++	u8 cmd[] = { 0x31, 0x00, 0xF1, 0xFF, 0x02, 0x02, 0x00 };
++
++	cmd[6] = baudrate;
++
++	if (!hu->serdev)
++		return -ENODEV;
++
++	/* safe with host IBS unarmed: the controller ACKs WAKE_IND anyway */
++	if (send_hci_ibs_cmd(HCI_IBS_WAKE_IND, hu) < 0)
++		return -EBUSY;
++
++	msleep(10);
++
++	skb = bt_skb_alloc(sizeof(cmd), GFP_KERNEL);
++	if (!skb)
++		return -ENOMEM;
++
++	skb_put_data(skb, cmd, sizeof(cmd));
++	skb_queue_tail(&qca->txq, skb);
++	if (flush)
++		hci_uart_tx_wakeup(hu);
++
++	/* No completion event to wait on: give the queue and the peri
++	 * subsystem time to apply the switch before the host follows.
++	 */
++	msleep(100);
++
++	return 0;
++}
++
+ static int qca_send_power_pulse(struct hci_uart *hu, bool on)
+ {
+ 	int timeout = CMD_TRANS_TIMEOUT;
+@@ -1476,6 +1524,7 @@ static int qca_check_speeds(struct hci_uart *hu)
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		if (!qca_get_speed(hu, QCA_INIT_SPEED) &&
+ 		    !qca_get_speed(hu, QCA_OPER_SPEED))
+ 			return -EINVAL;
+@@ -1519,6 +1568,7 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
+ 		case QCA_WCN6750:
+ 		case QCA_WCN6855:
+ 		case QCA_WCN7850:
++		case QCA_WCN7860:
+ 			hci_uart_set_flow_control(hu, true);
+ 			break;
+ 
+@@ -1554,6 +1604,7 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
+ 		case QCA_WCN6750:
+ 		case QCA_WCN6855:
+ 		case QCA_WCN7850:
++		case QCA_WCN7860:
+ 			hci_uart_set_flow_control(hu, false);
+ 			break;
+ 
+@@ -1870,6 +1921,7 @@ static int qca_power_on(struct hci_dev *hdev)
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		ret = qca_regulator_init(hu);
+ 		break;
+ 
+@@ -1969,6 +2021,10 @@ static int qca_setup(struct hci_uart *hu)
+ 		soc_name = "wcn7850";
+ 		break;
+ 
++	case QCA_WCN7860:
++		soc_name = "wcn7860";
++		break;
++
+ 	default:
+ 		soc_name = "ROME/QCA6390";
+ 	}
+@@ -1992,6 +2048,7 @@ static int qca_setup(struct hci_uart *hu)
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		if (qcadev && qcadev->bdaddr_property_broken)
+ 			hci_set_quirk(hdev, HCI_QUIRK_BDADDR_PROPERTY_BROKEN);
+ 
+@@ -2006,6 +2063,19 @@ static int qca_setup(struct hci_uart *hu)
+ 		qca_set_speed(hu, QCA_INIT_SPEED);
+ 	}
+ 
++	/* This ROM ignores the BT baud VSC the user-speed switch below
++	 * sends: move the UART with the peri command first.
++	 */
++	if (soc_type == QCA_WCN7860) {
++		speed = qca_get_speed(hu, QCA_OPER_SPEED);
++		if (speed) {
++			ret = qca_peri_set_baudrate(hu, qca_get_baudrate_value(speed),
++						    qca_rampatch_is_brahma(rampatch_name));
++			if (ret)
++				goto out;
++		}
++	}
++
+ 	/* Setup user speed if needed */
+ 	speed = qca_get_speed(hu, QCA_OPER_SPEED);
+ 	if (speed) {
+@@ -2025,6 +2095,7 @@ static int qca_setup(struct hci_uart *hu)
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		break;
+ 
+ 	default:
+@@ -2038,7 +2109,13 @@ static int qca_setup(struct hci_uart *hu)
+ 	ret = qca_uart_setup(hdev, qca_baudrate, soc_type, ver,
+ 			firmware_name, rampatch_name);
+ 	if (!ret) {
+-		clear_bit(QCA_IBS_DISABLED, &qca->flags);
++		/* At init speed this ROM stops answering after an IBS
++		 * sleep/wake cycle: arm IBS only once the peri command has
++		 * moved the UART to the operating rate.
++		 */
++		if (soc_type != QCA_WCN7860 ||
++		    qca_baudrate != QCA_BAUDRATE_115200)
++			clear_bit(QCA_IBS_DISABLED, &qca->flags);
+ 		qca_debugfs_init(hdev);
+ 		hu->hdev->hw_error = qca_hw_error;
+ 		hu->hdev->reset = qca_reset;
+@@ -2225,6 +2302,21 @@ static const struct qca_device_data qca_soc_data_wcn7850 __maybe_unused = {
+ 			QCA_CAP_HFP_HW_OFFLOAD,
+ };
+ 
++static const struct qca_device_data qca_soc_data_wcn7860 __maybe_unused = {
++	.soc_type = QCA_WCN7860,
++	.vregs = (struct qca_vreg []) {
++		{ "vddio", 5000 },
++		{ "vddaon", 26000 },
++		{ "vdddig", 126000 },
++		{ "vddrfa0p8", 102000 },
++		{ "vddrfa1p2", 257000 },
++		{ "vddrfa1p9", 302000 },
++	},
++	.num_vregs = 6,
++	.capabilities = QCA_CAP_WIDEBAND_SPEECH | QCA_CAP_VALID_LE_STATES |
++			QCA_CAP_HFP_HW_OFFLOAD,
++};
++
+ static void qca_power_off(struct hci_uart *hu)
+ {
+ 	struct qca_serdev *qcadev;
+@@ -2240,7 +2332,21 @@ static void qca_power_off(struct hci_uart *hu)
+ 	 */
+ 	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
+ 	set_bit(QCA_IBS_DISABLED, &qca->flags);
++	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
++
++	/* The controller loses the IBS state with its power and comes back
++	 * with both sides asleep, as qca_open() assumes. Stop the IBS work and
++	 * timers, drop what they queued and start over from there.
++	 */
++	cancel_work_sync(&qca->ws_awake_device);
++	cancel_work_sync(&qca->ws_awake_rx);
++	timer_delete_sync(&qca->wake_retrans_timer);
++	timer_delete_sync(&qca->tx_idle_timer);
++
++	spin_lock_irqsave(&qca->hci_ibs_lock, flags);
+ 	qca_flush(hu);
++	qca->tx_ibs_state = HCI_IBS_TX_ASLEEP;
++	qca->rx_ibs_state = HCI_IBS_RX_ASLEEP;
+ 	spin_unlock_irqrestore(&qca->hci_ibs_lock, flags);
+ 
+ 	/* Non-serdev device usually is powered by external power
+@@ -2441,6 +2547,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		qcadev->bt_power = devm_kzalloc(&serdev->dev,
+ 						sizeof(struct qca_power),
+ 						GFP_KERNEL);
+@@ -2460,6 +2567,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		if (!device_property_present(&serdev->dev, "enable-gpios")) {
+ 			/*
+ 			 * Backward compatibility with old DT sources. If the
+@@ -2476,6 +2584,9 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+ 			 * through the power sequence. In such cases, fall through
+ 			 * to follow the legacy flow.
+ 			 */
++			if (PTR_ERR_OR_ZERO(qcadev->bt_power->pwrseq) == -EPROBE_DEFER)
++				return -EPROBE_DEFER;
++
+ 			if (IS_ERR(qcadev->bt_power->pwrseq))
+ 				qcadev->bt_power->pwrseq = NULL;
+ 			else
+@@ -2510,7 +2621,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+ 		if (IS_ERR(qcadev->sw_ctrl) &&
+ 		    (data->soc_type == QCA_WCN6750 ||
+ 		     data->soc_type == QCA_WCN6855 ||
+-		     data->soc_type == QCA_WCN7850)) {
++		     data->soc_type == QCA_WCN7850 ||
++		     data->soc_type == QCA_WCN7860)) {
+ 			dev_err(&serdev->dev, "failed to acquire SW_CTRL gpio\n");
+ 			return PTR_ERR(qcadev->sw_ctrl);
+ 		}
+@@ -2595,6 +2707,7 @@ static void qca_serdev_remove(struct serdev_device *serdev)
+ 	case QCA_WCN6750:
+ 	case QCA_WCN6855:
+ 	case QCA_WCN7850:
++	case QCA_WCN7860:
+ 		if (power->vregs_on)
+ 			qca_power_off(&qcadev->serdev_hu);
+ 		break;
+@@ -2797,6 +2910,7 @@ static const struct of_device_id qca_bluetooth_of_match[] = {
+ 	{ .compatible = "qcom,wcn6750-bt", .data = &qca_soc_data_wcn6750},
+ 	{ .compatible = "qcom,wcn6855-bt", .data = &qca_soc_data_wcn6855},
+ 	{ .compatible = "qcom,wcn7850-bt", .data = &qca_soc_data_wcn7850},
++	{ .compatible = "qcom,wcn7860-bt", .data = &qca_soc_data_wcn7860},
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, qca_bluetooth_of_match);
+diff --git a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
+index 99d71dab7c04..c5eefb6bc28c 100644
+--- a/drivers/net/wireless/ath/ath12k/core.h
++++ b/drivers/net/wireless/ath/ath12k/core.h
+@@ -158,6 +158,7 @@ enum ath12k_hw_rev {
+ 	ATH12K_HW_IPQ5332_HW10,
+ 	ATH12K_HW_QCC2072_HW10,
+ 	ATH12K_HW_IPQ5424_HW10,
++	ATH12K_HW_WCN7860_HW20,
+ };
+ 
+ #define ATH12K_IRQ_NUM_MAX 57
+diff --git a/drivers/net/wireless/ath/ath12k/debugfs.c b/drivers/net/wireless/ath/ath12k/debugfs.c
+index d54995b7adb2..12603f05f6cc 100644
+--- a/drivers/net/wireless/ath/ath12k/debugfs.c
++++ b/drivers/net/wireless/ath/ath12k/debugfs.c
+@@ -1032,7 +1032,11 @@ static ssize_t ath12k_debugfs_dump_device_dp_stats(struct file *file,
+ 	int len = 0, i, j, ret;
+ 	struct ath12k *ar;
+ 	u32 center_freq;
+-	const int size = 4096;
++	const int size = 8192;
++	struct dp_rxdma_ring *rx_ring = &dp->rx_refill_buf_ring;
++	struct hal_srng *srng;
++	size_t free_descs;
++	int num_free;
+ 	static const char *rxdma_err[HAL_REO_ENTR_RING_RXDMA_ECODE_MAX] = {
+ 		[HAL_REO_ENTR_RING_RXDMA_ECODE_OVERFLOW_ERR] = "Overflow",
+ 		[HAL_REO_ENTR_RING_RXDMA_ECODE_MPDU_LEN_ERR] = "MPDU len",
+@@ -1210,6 +1214,31 @@ static ssize_t ath12k_debugfs_dump_device_dp_stats(struct file *file,
+ 		len += scnprintf(buf + len, size - len, "\n");
+ 	}
+ 
++	srng = &dp->hal->srng_list[rx_ring->refill_buf_ring.ring_id];
++	spin_lock_bh(&srng->lock);
++	num_free = ath12k_hal_srng_src_num_free(ab, srng, true);
++	spin_unlock_bh(&srng->lock);
++	spin_lock_bh(&dp->rx_desc_lock);
++	free_descs = list_count_nodes(&dp->rx_desc_free_list);
++	spin_unlock_bh(&dp->rx_desc_lock);
++
++	len += scnprintf(buf + len, size - len,
++			 "\nRX refill ring: %d of %d free, free descriptors %zu\n",
++			 num_free, rx_ring->bufs_max, free_descs);
++	len += scnprintf(buf + len, size - len,
++			 "replenish alloc fail: %u map fail: %u no desc: %u\n",
++			 device_stats->rx_replenish_alloc_fail,
++			 device_stats->rx_replenish_map_fail,
++			 device_stats->rx_replenish_no_desc);
++	len += scnprintf(buf + len, size - len,
++			 "reap without msdu: %u top-up bufs: %u watchdog runs: %u bufs: %u stalls: %u%s\n",
++			 device_stats->rx_reap_no_msdu,
++			 device_stats->rx_refill_topup_bufs,
++			 device_stats->rx_refill_wd_runs,
++			 device_stats->rx_refill_wd_bufs,
++			 device_stats->rx_refill_wd_stalls,
++			 dp->rx_refill_filling ? " (initial fill)" : "");
++
+ 	ret = simple_read_from_buffer(user_buf, count, ppos, buf, len);
+ 
+ 	return ret;
+diff --git a/drivers/net/wireless/ath/ath12k/dp.c b/drivers/net/wireless/ath/ath12k/dp.c
+index eee9ab792115..929bd026947a 100644
+--- a/drivers/net/wireless/ath/ath12k/dp.c
++++ b/drivers/net/wireless/ath/ath12k/dp.c
+@@ -1127,6 +1127,9 @@ static void ath12k_dp_cleanup(struct ath12k_base *ab)
+ 	if (!dp->ab)
+ 		return;
+ 
++	/* before the rx descriptors go away in ath12k_dp_cc_cleanup() */
++	ath12k_dp_rx_refill_wd_stop(dp);
++
+ 	ath12k_dp_link_desc_cleanup(ab, dp->link_desc_banks,
+ 				    HAL_WBM_IDLE_LINK, &dp->wbm_idle_ring);
+ 
+diff --git a/drivers/net/wireless/ath/ath12k/dp.h b/drivers/net/wireless/ath/ath12k/dp.h
+index 842d8cdbaeb5..21d62a4dc20a 100644
+--- a/drivers/net/wireless/ath/ath12k/dp.h
++++ b/drivers/net/wireless/ath/ath12k/dp.h
+@@ -430,6 +430,15 @@ struct ath12k_device_dp_stats {
+ 	u32 tx_enqueued[DP_TCL_NUM_RING_MAX];
+ 	u32 tx_completed[DP_TCL_NUM_RING_MAX];
+ 	u32 reo_excep_msdu_buf_type;
++	/* RX refill ring accounting */
++	u32 rx_replenish_alloc_fail;
++	u32 rx_replenish_map_fail;
++	u32 rx_replenish_no_desc;
++	u32 rx_reap_no_msdu;
++	u32 rx_refill_topup_bufs;
++	u32 rx_refill_wd_runs;
++	u32 rx_refill_wd_bufs;
++	u32 rx_refill_wd_stalls;
+ };
+ 
+ struct ath12k_dp {
+@@ -487,6 +496,20 @@ struct ath12k_dp {
+ 	spinlock_t tx_desc_lock[ATH12K_HW_MAX_QUEUES];
+ 
+ 	struct dp_rxdma_ring rx_refill_buf_ring;
++	/* completes the initial fill of rx_refill_buf_ring and tops it up
++	 * when nothing is reaped any more
++	 */
++	struct timer_list rx_refill_wd;
++	struct ratelimit_state rx_refill_wd_rs;
++	/* buffers posted to rx_refill_buf_ring, under its srng lock */
++	u32 rx_refill_posted;
++	/* rx_refill_posted as of the last watchdog run */
++	u32 rx_refill_wd_posted;
++	/* rx_refill_posted at which the initial fill ends */
++	u32 rx_refill_fill_end;
++	bool rx_refill_wd_init;
++	/* the initial fill is still going on */
++	bool rx_refill_filling;
+ 	struct dp_srng rx_mac_buf_ring[MAX_RXDMA_PER_PDEV];
+ 	struct dp_srng rxdma_err_dst_ring[MAX_RXDMA_PER_PDEV];
+ 	struct dp_rxdma_mon_ring rxdma_mon_buf_ring;
+diff --git a/drivers/net/wireless/ath/ath12k/dp_rx.c b/drivers/net/wireless/ath/ath12k/dp_rx.c
+index 3628344f3593..fc70f30d9f71 100644
+--- a/drivers/net/wireless/ath/ath12k/dp_rx.c
++++ b/drivers/net/wireless/ath/ath12k/dp_rx.c
+@@ -7,6 +7,7 @@
+ #include <linux/fips.h>
+ #include <linux/ieee80211.h>
+ #include <linux/kernel.h>
++#include <linux/ratelimit.h>
+ #include <linux/skbuff.h>
+ #include "core.h"
+ #include "debug.h"
+@@ -111,13 +112,30 @@ int ath12k_dp_rx_bufs_replenish(struct ath12k_dp *dp,
+ 						       num_remain);
+ 		spin_unlock_bh(&dp->rx_desc_lock);
+ 		num_remain = req_entries;
++	} else if (num_free - req_entries > rx_ring->bufs_max / 8) {
++		/* Also make up for buffers that were never posted back
++		 * (allocation or mapping failure, a dropped descriptor).
++		 */
++		LIST_HEAD(extra);
++		size_t n;
++
++		spin_lock_bh(&dp->rx_desc_lock);
++		n = ath12k_dp_list_cut_nodes(&extra, &dp->rx_desc_free_list,
++					     num_free - req_entries);
++		spin_unlock_bh(&dp->rx_desc_lock);
++		list_splice_tail(&extra, used_list);
++		req_entries += n;
++		num_remain = req_entries;
++		dp->device_stats.rx_refill_topup_bufs += n;
+ 	}
+ 
+ 	while (num_remain > 0) {
+ 		skb = dev_alloc_skb(DP_RX_BUFFER_SIZE +
+ 				    DP_RX_BUFFER_ALIGN_SIZE);
+-		if (!skb)
++		if (!skb) {
++			dp->device_stats.rx_replenish_alloc_fail++;
+ 			break;
++		}
+ 
+ 		if (!IS_ALIGNED((unsigned long)skb->data,
+ 				DP_RX_BUFFER_ALIGN_SIZE)) {
+@@ -129,14 +147,18 @@ int ath12k_dp_rx_bufs_replenish(struct ath12k_dp *dp,
+ 		paddr = dma_map_single(dp->dev, skb->data,
+ 				       skb->len + skb_tailroom(skb),
+ 				       DMA_FROM_DEVICE);
+-		if (dma_mapping_error(dp->dev, paddr))
++		if (dma_mapping_error(dp->dev, paddr)) {
++			dp->device_stats.rx_replenish_map_fail++;
+ 			goto fail_free_skb;
++		}
+ 
+ 		rx_desc = list_first_entry_or_null(used_list,
+ 						   struct ath12k_rx_desc_info,
+ 						   list);
+-		if (!rx_desc)
++		if (!rx_desc) {
++			dp->device_stats.rx_replenish_no_desc++;
+ 			goto fail_dma_unmap;
++		}
+ 
+ 		rx_desc->skb = skb;
+ 		cookie = rx_desc->cookie;
+@@ -163,6 +185,7 @@ int ath12k_dp_rx_bufs_replenish(struct ath12k_dp *dp,
+ 	dev_kfree_skb_any(skb);
+ out:
+ 	ath12k_hal_srng_access_end(ab, srng);
++	dp->rx_refill_posted += req_entries - num_remain;
+ 
+ 	if (!list_empty(used_list))
+ 		ath12k_dp_rx_enqueue_free(dp, used_list);
+@@ -173,6 +196,83 @@ int ath12k_dp_rx_bufs_replenish(struct ath12k_dp *dp,
+ }
+ EXPORT_SYMBOL(ath12k_dp_rx_bufs_replenish);
+ 
++#define ATH12K_DP_RX_REFILL_WD_MS	1000
++
++/* The refill ring is only replenished from the reap paths, and WCN7850 has
++ * no host2rxdma low-threshold interrupt: once the ring runs dry nothing is
++ * reaped any more. Top it up from a timer, which also completes the initial
++ * fill from the descriptor pool.
++ */
++static void ath12k_dp_rx_refill_wd(struct timer_list *t)
++{
++	struct ath12k_dp *dp = timer_container_of(dp, t, rx_refill_wd);
++	struct dp_rxdma_ring *rx_ring = &dp->rx_refill_buf_ring;
++	struct ath12k_device_dp_stats *stats = &dp->device_stats;
++	struct ath12k_base *ab = dp->ab;
++	struct hal_srng *srng;
++	LIST_HEAD(list);
++	int num_free, n;
++	bool reaped;
++	u32 posted;
++
++	if (!test_bit(ATH12K_FLAG_EXT_IRQ_ENABLED, &ab->dev_flags) ||
++	    test_bit(ATH12K_FLAG_CRASH_FLUSH, &ab->dev_flags) ||
++	    test_bit(ATH12K_FLAG_RECOVERY, &ab->dev_flags))
++		goto rearm;
++
++	srng = &dp->hal->srng_list[rx_ring->refill_buf_ring.ring_id];
++	spin_lock_bh(&srng->lock);
++	num_free = ath12k_hal_srng_src_num_free(ab, srng, true);
++	posted = dp->rx_refill_posted;
++	spin_unlock_bh(&srng->lock);
++
++	/* whatever was posted since the last run came from a reap path */
++	reaped = posted != dp->rx_refill_wd_posted;
++	dp->rx_refill_wd_posted = posted;
++
++	if (dp->rx_refill_filling &&
++	    (s32)(posted - dp->rx_refill_fill_end) >= 0)
++		dp->rx_refill_filling = false;
++
++	if (num_free <= rx_ring->bufs_max / (dp->rx_refill_filling ? 8 : 2))
++		goto rearm;
++
++	n = ath12k_dp_rx_bufs_replenish(dp, rx_ring, &list, num_free);
++	dp->rx_refill_wd_posted += n;
++	stats->rx_refill_wd_runs++;
++	stats->rx_refill_wd_bufs += n;
++
++	/* Quiet during the initial fill. After it, a ring that runs low while
++	 * buffers are still reaped is only busy, and one that cannot be
++	 * refilled holds the whole pool already.
++	 */
++	if (dp->rx_refill_filling || reaped || !n)
++		goto rearm;
++
++	stats->rx_refill_wd_stalls++;
++	if (__ratelimit(&dp->rx_refill_wd_rs))
++		ath12k_warn(ab, "rx refill ring ran low with nothing reaped for %u ms: %d of %d free, posted %d (alloc fail %u, map fail %u, no desc %u, stalls %u)\n",
++			    ATH12K_DP_RX_REFILL_WD_MS, num_free,
++			    rx_ring->bufs_max, n,
++			    stats->rx_replenish_alloc_fail,
++			    stats->rx_replenish_map_fail,
++			    stats->rx_replenish_no_desc,
++			    stats->rx_refill_wd_stalls);
++
++rearm:
++	mod_timer(&dp->rx_refill_wd,
++		  jiffies + msecs_to_jiffies(ATH12K_DP_RX_REFILL_WD_MS));
++}
++
++void ath12k_dp_rx_refill_wd_stop(struct ath12k_dp *dp)
++{
++	if (!dp->rx_refill_wd_init)
++		return;
++
++	timer_shutdown_sync(&dp->rx_refill_wd);
++	dp->rx_refill_wd_init = false;
++}
++
+ static int ath12k_dp_rxdma_mon_buf_ring_free(struct ath12k_base *ab,
+ 					     struct dp_rxdma_mon_ring *rx_ring)
+ {
+@@ -1596,6 +1696,7 @@ void ath12k_dp_rx_free(struct ath12k_base *ab)
+ 	struct dp_srng *srng;
+ 	int i;
+ 
++	ath12k_dp_rx_refill_wd_stop(dp);
+ 	ath12k_dp_srng_cleanup(ab, &dp->rx_refill_buf_ring.refill_buf_ring);
+ 
+ 	for (i = 0; i < ab->hw_params->num_rxdma_per_pdev; i++) {
+@@ -1766,12 +1867,21 @@ int ath12k_dp_rx_alloc(struct ath12k_base *ab)
+ 		}
+ 	}
+ 
++	dp->rx_refill_fill_end = dp->rx_refill_posted + ath12k_dp_rx_desc_count(dp_params);
+ 	ret = ath12k_dp_rxdma_buf_setup(ab);
+ 	if (ret) {
+ 		ath12k_warn(ab, "failed to setup rxdma ring\n");
+ 		return ret;
+ 	}
+ 
++	ratelimit_state_init(&dp->rx_refill_wd_rs, 60 * HZ, 1);
++	dp->rx_refill_wd_posted = dp->rx_refill_posted;
++	dp->rx_refill_filling = true;
++	timer_setup(&dp->rx_refill_wd, ath12k_dp_rx_refill_wd, TIMER_DEFERRABLE);
++	dp->rx_refill_wd_init = true;
++	mod_timer(&dp->rx_refill_wd,
++		  jiffies + msecs_to_jiffies(ATH12K_DP_RX_REFILL_WD_MS));
++
+ 	return 0;
+ }
+ 
+diff --git a/drivers/net/wireless/ath/ath12k/dp_rx.h b/drivers/net/wireless/ath/ath12k/dp_rx.h
+index 0660db070e92..aac28d4c5db6 100644
+--- a/drivers/net/wireless/ath/ath12k/dp_rx.h
++++ b/drivers/net/wireless/ath/ath12k/dp_rx.h
+@@ -225,6 +225,7 @@ void ath12k_dp_rx_pdev_reo_cleanup(struct ath12k_base *ab);
+ int ath12k_dp_rx_htt_setup(struct ath12k_base *ab);
+ int ath12k_dp_rx_alloc(struct ath12k_base *ab);
+ void ath12k_dp_rx_free(struct ath12k_base *ab);
++void ath12k_dp_rx_refill_wd_stop(struct ath12k_dp *dp);
+ int ath12k_dp_rx_pdev_alloc(struct ath12k_base *ab, int pdev_idx);
+ void ath12k_dp_rx_pdev_free(struct ath12k_base *ab, int pdev_idx);
+ void ath12k_dp_rx_reo_cmd_list_cleanup(struct ath12k_base *ab);
+diff --git a/drivers/net/wireless/ath/ath12k/hw.h b/drivers/net/wireless/ath/ath12k/hw.h
+index 011bb22e21c7..35a92415f3f4 100644
+--- a/drivers/net/wireless/ath/ath12k/hw.h
++++ b/drivers/net/wireless/ath/ath12k/hw.h
+@@ -96,6 +96,7 @@ struct ieee80211_rx_status;
+ #define ATH12K_DEFAULT_CAL_FILE		"caldata.bin"
+ #define ATH12K_AMSS_FILE		"amss.bin"
+ #define ATH12K_M3_FILE			"m3.bin"
++#define ATH12K_QDSS_FILE		"qdss.cfg"
+ #define ATH12K_AUX_UC_FILE		"aux_ucode.bin"
+ #define ATH12K_REGDB_FILE_NAME		"regdb.bin"
+ 
+diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
+index beccf11eb8aa..ed9bf0d393f2 100644
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -7,6 +7,7 @@
+ #include <net/mac80211.h>
+ #include <net/cfg80211.h>
+ #include <linux/etherdevice.h>
++#include <linux/hex.h>
+ 
+ #include "mac.h"
+ #include "core.h"
+@@ -14814,6 +14815,10 @@ static int ath12k_mac_setup_register(struct ath12k *ar,
+ 	return 0;
+ }
+ 
++static char *ath12k_mac_addr_param;
++module_param_named(macaddr, ath12k_mac_addr_param, charp, 0444);
++MODULE_PARM_DESC(macaddr, "Permanent MAC address when the firmware node has none");
++
+ static int ath12k_mac_hw_register(struct ath12k_hw *ah)
+ {
+ 	struct ieee80211_hw *hw = ah->hw;
+@@ -14837,15 +14842,26 @@ static int ath12k_mac_hw_register(struct ath12k_hw *ah)
+ 	u32 ht_cap = U32_MAX, antennas_rx = 0, antennas_tx = 0;
+ 	bool is_6ghz = false, is_raw_mode = false, is_monitor_disable = false;
+ 	u8 *mac_addr = NULL;
++	u8 mac_fwnode[ETH_ALEN] __aligned(2);
++	bool have_mac_fwnode;
+ 	u8 mbssid_max_interfaces = 0;
+ 
+ 	wiphy->max_ap_assoc_sta = 0;
+ 
++	have_mac_fwnode = !device_get_mac_address(ab->dev, mac_fwnode);
++	if (!have_mac_fwnode && ath12k_mac_addr_param &&
++	    mac_pton(ath12k_mac_addr_param, mac_fwnode) &&
++	    is_valid_ether_addr(mac_fwnode))
++		have_mac_fwnode = true;
++
+ 	for_each_ar(ah, ar, i) {
+ 		u32 ht_cap_info = 0;
+ 
+ 		pdev = ar->pdev;
+-		if (ar->ab->pdevs_macaddr_valid) {
++		if (have_mac_fwnode) {
++			ether_addr_copy(ar->mac_addr, mac_fwnode);
++			ar->mac_addr[4] += ar->pdev_idx;
++		} else if (ar->ab->pdevs_macaddr_valid) {
+ 			ether_addr_copy(ar->mac_addr, pdev->mac_addr);
+ 		} else {
+ 			ether_addr_copy(ar->mac_addr, ar->ab->mac_addr);
+@@ -14891,6 +14907,9 @@ static int ath12k_mac_hw_register(struct ath12k_hw *ah)
+ 	wiphy->available_antennas_rx = antennas_rx;
+ 	wiphy->available_antennas_tx = antennas_tx;
+ 
++	if (have_mac_fwnode)
++		mac_addr = mac_fwnode;
++
+ 	SET_IEEE80211_PERM_ADDR(hw, mac_addr);
+ 	SET_IEEE80211_DEV(hw, ab->dev);
+ 
+diff --git a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath12k/qmi.c
+index 280e50a1f31d..cf006082e605 100644
+--- a/drivers/net/wireless/ath/ath12k/qmi.c
++++ b/drivers/net/wireless/ath/ath12k/qmi.c
+@@ -864,6 +864,184 @@ static const struct qmi_elem_info qmi_wlanfw_ind_register_req_msg_v01_ei[] = {
+ 		.offset		= offsetof(struct qmi_wlanfw_ind_register_req_msg_v01,
+ 					   cal_done_enable),
+ 	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x1D,
++		.offset		= offsetof(struct qmi_wlanfw_ind_register_req_msg_v01,
++					   qdss_trace_save_enable_valid),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_1_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x1D,
++		.offset		= offsetof(struct qmi_wlanfw_ind_register_req_msg_v01,
++					   qdss_trace_save_enable),
++	},
++	{
++		.data_type	= QMI_EOTI,
++		.array_type	= NO_ARRAY,
++		.tlv_type	= QMI_COMMON_TLV_TYPE,
++	},
++};
++
++static const struct qmi_elem_info qmi_wlanfw_qdss_trace_save_ind_msg_v01_ei[] = {
++	{
++		.data_type	= QMI_UNSIGNED_4_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u32),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x01,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_save_ind_msg_v01,
++					   source),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_4_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u32),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x02,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_save_ind_msg_v01,
++					   total_size),
++	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x11,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_save_ind_msg_v01,
++					   file_name_valid),
++	},
++	{
++		.data_type	= QMI_STRING,
++		.elem_len	= QMI_WLANFW_MAX_STR_LEN_V01 + 1,
++		.elem_size	= sizeof(char),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x11,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_save_ind_msg_v01,
++					   file_name),
++	},
++	{
++		.data_type	= QMI_EOTI,
++		.array_type	= NO_ARRAY,
++		.tlv_type	= QMI_COMMON_TLV_TYPE,
++	},
++};
++
++static const struct qmi_elem_info qmi_wlanfw_qdss_trace_data_req_msg_v01_ei[] = {
++	{
++		.data_type	= QMI_UNSIGNED_4_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u32),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x01,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_req_msg_v01,
++					   seg_id),
++	},
++	{
++		.data_type	= QMI_EOTI,
++		.array_type	= NO_ARRAY,
++		.tlv_type	= QMI_COMMON_TLV_TYPE,
++	},
++};
++
++static const struct qmi_elem_info qmi_wlanfw_qdss_trace_data_resp_msg_v01_ei[] = {
++	{
++		.data_type	= QMI_STRUCT,
++		.elem_len	= 1,
++		.elem_size	= sizeof(struct qmi_response_type_v01),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x02,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   resp),
++		.ei_array	= qmi_response_type_v01_ei,
++	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x10,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   total_size_valid),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_4_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u32),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x10,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   total_size),
++	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x11,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   seg_id_valid),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_4_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u32),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x11,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   seg_id),
++	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x12,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   data_valid),
++	},
++	{
++		.data_type	= QMI_DATA_LEN,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u16),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x12,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   data_len),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_1_BYTE,
++		.elem_len	= QMI_WLANFW_MAX_DATA_SIZE_V01,
++		.elem_size	= sizeof(u8),
++		.array_type	= VAR_LEN_ARRAY,
++		.tlv_type	= 0x12,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   data),
++	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x13,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   end_valid),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_1_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x13,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_trace_data_resp_msg_v01,
++					   end),
++	},
+ 	{
+ 		.data_type	= QMI_EOTI,
+ 		.array_type	= NO_ARRAY,
+@@ -1619,6 +1797,113 @@ static const struct qmi_elem_info qmi_wlanfw_bdf_download_resp_msg_v01_ei[] = {
+ 	},
+ };
+ 
++static const struct qmi_elem_info qmi_wlanfw_qdss_download_req_msg_v01_ei[] = {
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x10,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   total_size_valid),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_4_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u32),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x10,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   total_size),
++	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x11,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   seg_id_valid),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_4_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u32),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x11,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   seg_id),
++	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x12,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   data_valid),
++	},
++	{
++		.data_type	= QMI_DATA_LEN,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u16),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x12,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   data_len),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_1_BYTE,
++		.elem_len	= QMI_WLANFW_MAX_DATA_SIZE_V01,
++		.elem_size	= sizeof(u8),
++		.array_type	= VAR_LEN_ARRAY,
++		.tlv_type	= 0x12,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   data),
++	},
++	{
++		.data_type	= QMI_OPT_FLAG,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x13,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   end_valid),
++	},
++	{
++		.data_type	= QMI_UNSIGNED_1_BYTE,
++		.elem_len	= 1,
++		.elem_size	= sizeof(u8),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x13,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_req_msg_v01,
++					   end),
++	},
++	{
++		.data_type	= QMI_EOTI,
++		.array_type	= NO_ARRAY,
++		.tlv_type	= QMI_COMMON_TLV_TYPE,
++	},
++};
++
++static const struct qmi_elem_info qmi_wlanfw_qdss_download_resp_msg_v01_ei[] = {
++	{
++		.data_type	= QMI_STRUCT,
++		.elem_len	= 1,
++		.elem_size	= sizeof(struct qmi_response_type_v01),
++		.array_type	= NO_ARRAY,
++		.tlv_type	= 0x02,
++		.offset		= offsetof(struct qmi_wlanfw_qdss_download_resp_msg_v01,
++					   resp),
++		.ei_array	= qmi_response_type_v01_ei,
++	},
++	{
++		.data_type	= QMI_EOTI,
++		.array_type	= NO_ARRAY,
++		.tlv_type	= QMI_COMMON_TLV_TYPE,
++	},
++};
++
+ static const struct qmi_elem_info qmi_wlanfw_m3_info_req_msg_v01_ei[] = {
+ 	{
+ 		.data_type	= QMI_UNSIGNED_8_BYTE,
+@@ -2418,6 +2703,8 @@ static int ath12k_qmi_fw_ind_register_send(struct ath12k_base *ab)
+ 	req->cal_done_enable = 1;
+ 	req->fw_init_done_enable_valid = 1;
+ 	req->fw_init_done_enable = 1;
++	req->qdss_trace_save_enable_valid = 1;
++	req->qdss_trace_save_enable = 1;
+ 
+ 	req->pin_connect_result_enable_valid = 0;
+ 	req->pin_connect_result_enable = 0;
+@@ -3430,6 +3717,94 @@ int ath12k_qmi_wlanfw_aux_uc_info_send(struct ath12k_base *ab)
+ 	return ret;
+ }
+ 
++/* clang stack usage explodes if this is inlined */
++static noinline_for_stack
++int ath12k_qmi_wlanfw_qdss_dnld_send(struct ath12k_base *ab)
++{
++	struct qmi_wlanfw_qdss_download_req_msg_v01 *req;
++	struct qmi_wlanfw_qdss_download_resp_msg_v01 resp = {};
++	struct qmi_txn txn;
++	int ret = 0;
++	const struct firmware *fw = NULL;
++	const u8 *tmp;
++	u32 remaining;
++	char path[100];
++
++	fw = ath12k_core_firmware_request(ab, ATH12K_QDSS_FILE);
++	if (IS_ERR(fw)) {
++		ret = PTR_ERR(fw);
++		ath12k_core_create_firmware_path(ab, ATH12K_QDSS_FILE,
++							path, sizeof(path));
++		ath12k_err(ab, "qmi failed to load qdss %s: %d\n", path, ret);
++		return ret;
++	}
++	
++	tmp = fw->data;
++	remaining = fw->size;
++
++	req = kzalloc(sizeof(*req), GFP_KERNEL);
++	if (!req) {
++		ret = -ENOMEM;
++		goto req_out;
++	}
++
++	while (remaining) {
++		req->total_size_valid = 1;
++		req->total_size = remaining;
++		req->seg_id_valid = 1;
++		req->data_valid = 1;
++		req->end_valid = 1;
++
++		if (remaining > QMI_WLANFW_MAX_DATA_SIZE_V01) {
++			req->data_len = QMI_WLANFW_MAX_DATA_SIZE_V01;
++		} else {
++			req->data_len = remaining;
++			req->end = 1;
++		}
++
++		memcpy(req->data, tmp, req->data_len);
++
++		ret = qmi_txn_init(&ab->qmi.handle, &txn,
++			   qmi_wlanfw_qdss_download_resp_msg_v01_ei, &resp);
++		if (ret < 0)
++			goto out;
++
++		ret = qmi_send_request
++		      (&ab->qmi.handle, NULL, &txn,
++		       QMI_WLANFW_QDSS_DOWNLOAD_REQ_V01,
++		       QMI_WLANFW_QDSS_DOWNLOAD_REQ_MSG_V01_MAX_LEN,
++		       qmi_wlanfw_qdss_download_req_msg_v01_ei, req);
++		if (ret < 0) {
++			qmi_txn_cancel(&txn);
++			ath12k_warn(ab, "failed to send QDSS download request, err: %d\n", ret);
++			goto out;
++		}
++
++		ret = qmi_txn_wait(&txn, msecs_to_jiffies(ATH12K_QMI_WLANFW_TIMEOUT_MS));
++		if (ret < 0) {
++			ath12k_warn(ab, "qmi failed QDSS download request %d\n", ret);
++			goto out;
++		}
++
++		if (resp.resp.result != QMI_RESULT_SUCCESS_V01) {
++			ath12k_warn(ab, "qmi QDSS download request failed, result: %d, err: %d\n",
++				     resp.resp.result, resp.resp.error);
++			ret = -EINVAL;
++			goto out;
++		}
++
++		remaining -= req->data_len;
++		tmp += req->data_len;
++		req->seg_id++;
++	}
++
++out:
++	kfree(req);
++req_out:
++	release_firmware(fw);
++	return ret;
++}
++
+ static int ath12k_qmi_wlanfw_mode_send(struct ath12k_base *ab,
+ 				       enum ath12k_qmi_firmware_mode mode)
+ {
+@@ -3835,6 +4210,14 @@ int ath12k_qmi_event_load_bdf(struct ath12k_qmi *qmi)
+ 		}
+ 	}
+ 
++	if (!(hw_params->qmi_cnss_feature_bitmap & BIT(CNSS_QDSS_CFG_MISS_V01))) {
++		ret = ath12k_qmi_wlanfw_qdss_dnld_send(ab);
++		if (ret < 0) {
++			ath12k_warn(ab, "qmi failed to send qdss info req: %d\n", ret);
++			return ret;
++		}		
++	}
++
+ 	return ret;
+ }
+ 
+@@ -3895,6 +4278,117 @@ static void ath12k_qmi_msg_mem_ready_cb(struct qmi_handle *qmi_hdl,
+ 	ath12k_qmi_driver_event_post(qmi, ATH12K_QMI_EVENT_FW_MEM_READY, NULL);
+ }
+ 
++static void ath12k_qmi_event_qdss_trace_save(struct ath12k_qmi *qmi,
++					     struct ath12k_qmi_qdss_trace_save *save)
++{
++	struct qmi_wlanfw_qdss_trace_data_resp_msg_v01 *resp;
++	struct qmi_wlanfw_qdss_trace_data_req_msg_v01 req = {};
++	struct ath12k_base *ab = qmi->ab;
++	u32 remaining = save->total_size;
++	struct qmi_txn txn;
++	int ret = 0;
++
++	resp = kzalloc_obj(*resp);
++	if (!resp)
++		return;
++
++	while (remaining) {
++		if (test_bit(ATH12K_FLAG_UNREGISTERING, &ab->dev_flags) ||
++		    test_bit(ATH12K_FLAG_CRASH_FLUSH, &ab->dev_flags)) {
++			ret = -ESHUTDOWN;
++			break;
++		}
++
++		memset(resp, 0, sizeof(*resp));
++		ret = qmi_txn_init(&qmi->handle, &txn,
++				   qmi_wlanfw_qdss_trace_data_resp_msg_v01_ei, resp);
++		if (ret < 0)
++			break;
++
++		ret = qmi_send_request(&qmi->handle, NULL, &txn,
++				       QMI_WLANFW_QDSS_TRACE_DATA_REQ_V01,
++				       QMI_WLANFW_QDSS_TRACE_DATA_REQ_MSG_V01_MAX_LEN,
++				       qmi_wlanfw_qdss_trace_data_req_msg_v01_ei, &req);
++		if (ret < 0) {
++			qmi_txn_cancel(&txn);
++			break;
++		}
++
++		ret = qmi_txn_wait(&txn, msecs_to_jiffies(ATH12K_QMI_WLANFW_TIMEOUT_MS));
++		if (ret < 0)
++			break;
++		ret = 0;
++
++		if (resp->resp.result != QMI_RESULT_SUCCESS_V01 ||
++		    !resp->total_size_valid || resp->total_size != save->total_size ||
++		    !resp->seg_id_valid || resp->seg_id != req.seg_id ||
++		    !resp->data_valid || resp->data_len > remaining ||
++		    (!resp->data_len && !(resp->end_valid && resp->end))) {
++			ath12k_warn(ab, "qdss trace data seg %u: result %u error %u\n",
++				    req.seg_id, resp->resp.result, resp->resp.error);
++			ret = -EINVAL;
++			break;
++		}
++
++		remaining -= resp->data_len;
++		req.seg_id++;
++
++		if (resp->end_valid && resp->end)
++			break;
++	}
++
++	/* The firmware only lets go of a file that was read to the end. */
++	if (!ret && (remaining || !resp->end_valid || !resp->end))
++		ret = -EPROTO;
++
++	if (ret)
++		ath12k_warn(ab, "failed to read qdss trace file %s: %d\n",
++			    save->file_name, ret);
++	else
++		ath12k_dbg(ab, ATH12K_DBG_QMI,
++			   "qmi qdss trace file %s size %u read in %u segments\n",
++			   save->file_name, save->total_size, req.seg_id);
++
++	kfree(resp);
++}
++
++static void ath12k_qmi_msg_qdss_trace_save_cb(struct qmi_handle *qmi_hdl,
++					      struct sockaddr_qrtr *sq,
++					      struct qmi_txn *txn,
++					      const void *data)
++{
++	struct ath12k_qmi *qmi = container_of(qmi_hdl, struct ath12k_qmi, handle);
++	const struct qmi_wlanfw_qdss_trace_save_ind_msg_v01 *ind = data;
++	struct ath12k_qmi_qdss_trace_save *save;
++	struct ath12k_base *ab = qmi->ab;
++
++	ath12k_dbg(ab, ATH12K_DBG_QMI,
++		   "qmi qdss trace save source %u size %u file %s\n",
++		   ind->source, ind->total_size,
++		   ind->file_name_valid ? ind->file_name : "");
++
++	/* Source 1 is a file the firmware keeps until the host reads it. */
++	if (ind->source != 1)
++		return;
++
++	if (!ind->total_size) {
++		ath12k_warn(ab, "empty qdss trace file offered\n");
++		return;
++	}
++
++	save = kzalloc_obj(*save);
++	if (!save)
++		return;
++
++	save->total_size = ind->total_size;
++	if (ind->file_name_valid)
++		strscpy(save->file_name, ind->file_name);
++
++	if (ath12k_qmi_driver_event_post(qmi, ATH12K_QMI_EVENT_QDSS_TRACE_SAVE,
++					 save))
++		kfree(save);
++}
++
+ static void ath12k_qmi_msg_fw_ready_cb(struct qmi_handle *qmi_hdl,
+ 				       struct sockaddr_qrtr *sq,
+ 				       struct qmi_txn *txn,
+@@ -3929,6 +4423,14 @@ static const struct qmi_msg_handler ath12k_qmi_msg_handlers[] = {
+ 		.decoded_size = sizeof(struct qmi_wlanfw_fw_ready_ind_msg_v01),
+ 		.fn = ath12k_qmi_msg_fw_ready_cb,
+ 	},
++	{
++		.type = QMI_INDICATION,
++		.msg_id = QMI_WLFW_QDSS_TRACE_SAVE_IND_V01,
++		.ei = qmi_wlanfw_qdss_trace_save_ind_msg_v01_ei,
++		.decoded_size =
++			sizeof(struct qmi_wlanfw_qdss_trace_save_ind_msg_v01),
++		.fn = ath12k_qmi_msg_qdss_trace_save_cb,
++	},
+ 
+ 	/* end of list */
+ 	{},
+@@ -4050,12 +4552,16 @@ static void ath12k_qmi_driver_event_work(struct work_struct *work)
+ 			if (ret < 0)
+ 				set_bit(ATH12K_FLAG_QMI_FAIL, &ab->dev_flags);
+ 			break;
++		case ATH12K_QMI_EVENT_QDSS_TRACE_SAVE:
++			ath12k_qmi_event_qdss_trace_save(qmi, event->data);
++			break;
+ 		default:
+ 			ath12k_warn(ab, "invalid event type: %d\n", event->type);
+ 			break;
+ 		}
+ 
+ skip:
++		kfree(event->data);
+ 		kfree(event);
+ 		spin_lock(&qmi->event_lock);
+ 	}
+@@ -4102,12 +4608,20 @@ int ath12k_qmi_init_service(struct ath12k_base *ab)
+ 
+ void ath12k_qmi_deinit_service(struct ath12k_base *ab)
+ {
++	struct ath12k_qmi_driver_event *event, *tmp;
++
+ 	if (!ab->qmi.ab)
+ 		return;
+ 
+ 	qmi_handle_release(&ab->qmi.handle);
+ 	cancel_work_sync(&ab->qmi.event_work);
+ 	destroy_workqueue(ab->qmi.event_wq);
++
++	list_for_each_entry_safe(event, tmp, &ab->qmi.event_list, list) {
++		list_del(&event->list);
++		kfree(event->data);
++		kfree(event);
++	}
+ 	ath12k_qmi_aux_uc_free(ab);
+ 	ath12k_qmi_m3_free(ab);
+ 	ath12k_qmi_free_target_mem_chunk(ab);
+diff --git a/drivers/net/wireless/ath/ath12k/qmi.h b/drivers/net/wireless/ath/ath12k/qmi.h
+index 6da10f3cb597..819c84089c87 100644
+--- a/drivers/net/wireless/ath/ath12k/qmi.h
++++ b/drivers/net/wireless/ath/ath12k/qmi.h
+@@ -30,6 +30,7 @@
+ #define QMI_WLFW_REQUEST_MEM_IND_V01		0x0035
+ #define QMI_WLFW_FW_MEM_READY_IND_V01		0x0037
+ #define QMI_WLFW_FW_READY_IND_V01		0x0038
++#define QMI_WLFW_QDSS_TRACE_SAVE_IND_V01	0x0041
+ 
+ #define QMI_WLANFW_MAX_DATA_SIZE_V01		6144
+ 
+@@ -65,6 +66,7 @@ enum ath12k_qmi_event_type {
+ 	ATH12K_QMI_EVENT_POWER_UP,
+ 	ATH12K_QMI_EVENT_POWER_DOWN,
+ 	ATH12K_QMI_EVENT_HOST_CAP,
++	ATH12K_QMI_EVENT_QDSS_TRACE_SAVE,
+ 	ATH12K_QMI_EVENT_MAX,
+ };
+ 
+@@ -279,7 +281,7 @@ struct qmi_wlanfw_phy_cap_resp_msg_v01 {
+ 	u8 dynamic_ddr_support;
+ };
+ 
+-#define QMI_WLANFW_IND_REGISTER_REQ_MSG_V01_MAX_LEN		54
++#define QMI_WLANFW_IND_REGISTER_REQ_MSG_V01_MAX_LEN		58
+ #define QMI_WLANFW_IND_REGISTER_REQ_V01				0x0020
+ #define QMI_WLANFW_CLIENT_ID					0x4b4e454c
+ 
+@@ -308,6 +310,8 @@ struct qmi_wlanfw_ind_register_req_msg_v01 {
+ 	u8 xo_cal_enable;
+ 	u8 cal_done_enable_valid;
+ 	u8 cal_done_enable;
++	u8 qdss_trace_save_enable_valid;
++	u8 qdss_trace_save_enable;
+ };
+ 
+ struct qmi_wlanfw_ind_register_resp_msg_v01 {
+@@ -321,6 +325,37 @@ struct qmi_wlanfw_ind_register_resp_msg_v01 {
+ #define QMI_WLANFW_MAX_NUM_MEM_CFG_V01			2
+ #define QMI_WLANFW_MAX_STR_LEN_V01                      16
+ 
++#define QMI_WLANFW_QDSS_TRACE_DATA_REQ_V01		0x0042
++#define QMI_WLANFW_QDSS_TRACE_DATA_REQ_MSG_V01_MAX_LEN	7
++struct qmi_wlanfw_qdss_trace_save_ind_msg_v01 {
++	u32 source;
++	u32 total_size;
++	u8 file_name_valid;
++	char file_name[QMI_WLANFW_MAX_STR_LEN_V01 + 1];
++};
++
++struct qmi_wlanfw_qdss_trace_data_req_msg_v01 {
++	u32 seg_id;
++};
++
++struct qmi_wlanfw_qdss_trace_data_resp_msg_v01 {
++	struct qmi_response_type_v01 resp;
++	u8 total_size_valid;
++	u32 total_size;
++	u8 seg_id_valid;
++	u32 seg_id;
++	u8 data_valid;
++	u32 data_len;
++	u8 data[QMI_WLANFW_MAX_DATA_SIZE_V01];
++	u8 end_valid;
++	u8 end;
++};
++
++struct ath12k_qmi_qdss_trace_save {
++	u32 total_size;
++	char file_name[QMI_WLANFW_MAX_STR_LEN_V01 + 1];
++};
++
+ struct qmi_wlanfw_mem_cfg_s_v01 {
+ 	u64 offset;
+ 	u32 size;
+@@ -514,6 +549,27 @@ struct qmi_wlanfw_bdf_download_resp_msg_v01 {
+ 	struct qmi_response_type_v01 resp;
+ };
+ 
++#define QMI_WLANFW_QDSS_DOWNLOAD_REQ_MSG_V01_MAX_LEN	6167
++#define QMI_WLANFW_QDSS_DOWNLOAD_RESP_MSG_V01_MAX_LEN	7
++#define QMI_WLANFW_QDSS_DOWNLOAD_RESP_V01		0x0044
++#define QMI_WLANFW_QDSS_DOWNLOAD_REQ_V01			0x0044
++
++struct qmi_wlanfw_qdss_download_req_msg_v01 {
++	u8 total_size_valid;
++	u32 total_size;
++	u8 seg_id_valid;
++	u32 seg_id;
++	u8 data_valid;
++	u32 data_len;
++	u8 data[QMI_WLANFW_MAX_DATA_SIZE_V01];
++	u8 end_valid;
++	u8 end;
++};
++
++struct qmi_wlanfw_qdss_download_resp_msg_v01 {
++	struct qmi_response_type_v01 resp;
++};
++
+ #define QMI_WLANFW_M3_INFO_REQ_MSG_V01_MAX_MSG_LEN	18
+ #define QMI_WLANFW_M3_INFO_REQ_V01		0x003C
+ 
+diff --git a/drivers/net/wireless/ath/ath12k/wifi7/dp_rx.c b/drivers/net/wireless/ath/ath12k/wifi7/dp_rx.c
+index 95d87dd67872..92663531963f 100644
+--- a/drivers/net/wireless/ath/ath12k/wifi7/dp_rx.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/dp_rx.c
+@@ -789,9 +789,9 @@ int ath12k_wifi7_dp_rx_process(struct ath12k_dp *dp, int ring_id,
+ 
+ 	spin_unlock_bh(&srng->lock);
+ 
+-	if (!total_msdu_reaped)
+-		goto exit;
+-
++	/* Post the reaped buffers back even if no complete MSDU was reaped,
++	 * or they are lost.
++	 */
+ 	for (device_id = 0; device_id < ATH12K_MAX_DEVICES; device_id++) {
+ 		if (!num_buffs_reaped[device_id])
+ 			continue;
+@@ -802,6 +802,14 @@ int ath12k_wifi7_dp_rx_process(struct ath12k_dp *dp, int ring_id,
+ 		ath12k_dp_rx_bufs_replenish(partner_dp, rx_ring,
+ 					    &rx_desc_used_list[device_id],
+ 					    num_buffs_reaped[device_id]);
++
++		if (!total_msdu_reaped)
++			dp->device_stats.rx_reap_no_msdu++;
++	}
++
++	if (!total_msdu_reaped) {
++		__skb_queue_purge(&msdu_list);
++		goto exit;
+ 	}
+ 
+ 	ath12k_wifi7_dp_rx_process_received_packets(dp, napi, &msdu_list,
+diff --git a/drivers/net/wireless/ath/ath12k/wifi7/hal.c b/drivers/net/wireless/ath/ath12k/wifi7/hal.c
+index a0a1902fb491..744ac7b06b62 100644
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hal.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hal.c
+@@ -43,6 +43,13 @@ static const struct ath12k_hw_version_map ath12k_wifi7_hw_ver_map[] = {
+ 		.hal_params = &ath12k_hw_hal_params_ipq5332,
+ 		.hw_regs = &ipq5332_regs,
+ 	},
++	[ATH12K_HW_WCN7860_HW20] = {
++		.hal_ops = &hal_qcc2072_ops,
++		.hal_desc_sz = sizeof(struct hal_rx_desc_qcc2072),
++		.tcl_to_wbm_rbm_map = ath12k_hal_tcl_to_wbm_rbm_map_wcn7850,
++		.hal_params = &ath12k_hw_hal_params_wcn7850,
++		.hw_regs = &qcc2072_regs,
++	},
+ 	[ATH12K_HW_QCC2072_HW10] = {
+ 		.hal_ops = &hal_qcc2072_ops,
+ 		.hal_desc_sz = sizeof(struct hal_rx_desc_qcc2072),
+diff --git a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+index 7b86f324b2e6..ad85dd85f51d 100644
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+@@ -713,6 +713,93 @@ static const struct ath12k_hw_params ath12k_wifi7_hw_params[] = {
+ 
+ 		.host_alloc_ml_id = true,
+ 	},
++	{
++		.name = "wcn7860 hw2.0",
++		.hw_rev = ATH12K_HW_WCN7860_HW20,
++
++		.fw = {
++			.dir = "WCN7860/hw2.0",
++			.board_size = 256 * 1024,
++			.cal_offset = 256 * 1024,
++			.m3_loader = ath12k_m3_fw_loader_driver,
++			.download_aux_ucode = true,
++		},
++
++		.max_radios = 2,
++		.single_pdev_only = true,
++		.qmi_service_ins_id = ATH12K_QMI_WLFW_SERVICE_INS_ID_V01_WCN7850,
++		.internal_sleep_clock = true,
++
++		.hw_ops = &qcc2072_ops,
++		.ring_mask = &ath12k_wifi7_hw_ring_mask_wcn7850,
++
++		.host_ce_config = ath12k_wifi7_host_ce_config_wcn7850,
++		.ce_count = 9,
++		.target_ce_config = ath12k_wifi7_target_ce_config_wlan_wcn7850,
++		.target_ce_count = 9,
++		.svc_to_ce_map =
++			ath12k_wifi7_target_service_to_ce_map_wlan_wcn7850,
++		.svc_to_ce_map_len = 14,
++
++		.rxdma1_enable = false,
++		.num_rxdma_per_pdev = 2,
++		.num_rxdma_dst_ring = 1,
++		.rx_mac_buf_ring = true,
++		.vdev_start_delay = true,
++
++		.interface_modes = BIT(NL80211_IFTYPE_STATION) |
++				   BIT(NL80211_IFTYPE_AP) |
++				   BIT(NL80211_IFTYPE_P2P_DEVICE) |
++				   BIT(NL80211_IFTYPE_P2P_CLIENT) |
++				   BIT(NL80211_IFTYPE_P2P_GO),
++		.supports_monitor = true,
++
++		.idle_ps = true,
++		.download_calib = false,
++		.supports_suspend = true,
++		.tcl_ring_retry = false,
++		.reoq_lut_support = false,
++		.supports_shadow_regs = true,
++
++		.num_tcl_banks = 7,
++		.max_tx_ring = 3,
++
++		.mhi_config = &ath12k_wifi7_mhi_config_wcn7850,
++
++		.wmi_init = ath12k_wifi7_wmi_init_wcn7850,
++
++		.qmi_cnss_feature_bitmap = BIT(CNSS_PCIE_PERST_NO_PULL_V01) |
++					   BIT(CNSS_AUX_UC_SUPPORT_V01),
++
++		.rfkill_pin = 0,
++		.rfkill_cfg = 0,
++		.rfkill_on_level = 0,
++
++		.rddm_size = 0x780000,
++
++		.def_num_link = 2,
++		.max_mlo_peer = 32,
++
++		.otp_board_id_register = 0,
++
++		.supports_sta_ps = true,
++
++		.acpi_guid = &wcn7850_uuid,
++
++		.supports_dynamic_smps_6ghz = false,
++
++		.iova_mask = 0,
++
++		.supports_aspm = true,
++
++		.ce_ie_addr = NULL,
++		.ce_remap = NULL,
++		.bdf_addr_offset = 0,
++
++		.current_cc_support = true,
++
++		.dp_primary_link_only = false,
++	},
+ 	{
+ 		.name = "qcc2072 hw1.0",
+ 		.hw_rev = ATH12K_HW_QCC2072_HW10,
+diff --git a/drivers/net/wireless/ath/ath12k/wifi7/pci.c b/drivers/net/wireless/ath/ath12k/wifi7/pci.c
+index 6c96b52dec13..2c2ba8184217 100644
+--- a/drivers/net/wireless/ath/ath12k/wifi7/pci.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/pci.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+  */
+ 
++#include <linux/panic.h>
+ #include <linux/pci.h>
+ 
+ #include "../pci.h"
+@@ -19,6 +20,7 @@
+ 
+ #define QCN9274_DEVICE_ID		0x1109
+ #define WCN7850_DEVICE_ID		0x1107
++#define WCN7860_DEVICE_ID		0x110e
+ #define QCC2072_DEVICE_ID		0x1112
+ 
+ #define ATH12K_PCI_W7_SOC_HW_VERSION_1	1
+@@ -34,6 +36,7 @@
+ static const struct pci_device_id ath12k_wifi7_pci_id_table[] = {
+ 	{ PCI_VDEVICE(QCOM, QCN9274_DEVICE_ID) },
+ 	{ PCI_VDEVICE(QCOM, WCN7850_DEVICE_ID) },
++	{ PCI_VDEVICE(QCOM, WCN7860_DEVICE_ID) },
+ 	{ PCI_VDEVICE(QCOM, QCC2072_DEVICE_ID) },
+ 	{}
+ };
+@@ -62,6 +65,14 @@ static int ath12k_wifi7_pci_bus_wake_up(struct ath12k_base *ab)
+ {
+ 	struct ath12k_pci *ab_pci = ath12k_pci_priv(ab);
+ 
++	/*
++	 * Panic context: the other CPUs are stopped and IRQs are off, so the M0
++	 * wake mhi_device_get_sync() waits for may never be seen. A non-zero
++	 * return also skips the matching release.
++	 */
++	if (panic_in_progress())
++		return -EBUSY;
++
+ 	return mhi_device_get_sync(ab_pci->mhi_ctrl->mhi_dev);
+ }
+ 
+@@ -155,6 +166,26 @@ static int ath12k_wifi7_pci_probe(struct pci_dev *pdev,
+ 			return -EOPNOTSUPP;
+ 		}
+ 		break;
++	case WCN7860_DEVICE_ID:
++		ab->id.bdf_search = ATH12K_BDF_SEARCH_BUS_AND_BOARD;
++		ab_pci->msi_config = &ath12k_wifi7_msi_config[0];
++		ab->static_window_map = false;
++		ab_pci->pci_ops = &ath12k_wifi7_pci_ops_wcn7850;
++		ab_pci->window_reg_addr = WINDOW_REG_ADDRESS_QCC2072;
++		ath12k_wifi7_pci_read_hw_version(ab, &soc_hw_version_major,
++						 &soc_hw_version_minor);
++		ab->target_mem_mode = ATH12K_QMI_MEMORY_MODE_DEFAULT;
++		switch (soc_hw_version_major) {
++		case ATH12K_PCI_W7_SOC_HW_VERSION_2:
++			ab->hw_rev = ATH12K_HW_WCN7860_HW20;
++			break;
++		default:
++			dev_err(&pdev->dev,
++				"Unknown hardware version found for WCN7860: 0x%x\n",
++				soc_hw_version_major);
++			return -EOPNOTSUPP;
++		}
++		break;
+ 	case QCC2072_DEVICE_ID:
+ 		ab->id.bdf_search = ATH12K_BDF_SEARCH_BUS_AND_BOARD;
+ 		ab_pci->msi_config = &ath12k_wifi7_msi_config[0];
+diff --git a/drivers/net/wireless/ath/ath12k/wow.c b/drivers/net/wireless/ath/ath12k/wow.c
+index d8789104d886..8236d1cebd77 100644
+--- a/drivers/net/wireless/ath/ath12k/wow.c
++++ b/drivers/net/wireless/ath/ath12k/wow.c
+@@ -36,6 +36,30 @@ static inline bool ath12k_wow_is_p2p_vdev(struct ath12k_vif *ahvif)
+ 		ahvif->vdev_subtype == WMI_VDEV_SUBTYPE_P2P_GO);
+ }
+ 
++/*
++ * The firmware refuses WoW entry close to the next TBTT of the station it
++ * serves. A retry a whole number of beacon intervals later lands at the same
++ * beacon phase and is refused again, so wait one and a half intervals.
++ */
++static unsigned int ath12k_wow_retry_wait_ms(struct ath12k *ar)
++{
++	struct ath12k_link_vif *arvif;
++
++	lockdep_assert_wiphy(ath12k_ar_to_hw(ar)->wiphy);
++
++	list_for_each_entry(arvif, &ar->arvifs, list) {
++		if (arvif->ahvif->vdev_type != WMI_VDEV_TYPE_STA ||
++		    !arvif->is_up || !arvif->beacon_interval)
++			continue;
++
++		return clamp_t(u32,
++			       ieee80211_tu_to_usec(arvif->beacon_interval) * 3 / 2 /
++			       USEC_PER_MSEC, 50, 500);
++	}
++
++	return ATH12K_WOW_RETRY_WAIT_MS;
++}
++
+ int ath12k_wow_enable(struct ath12k *ar)
+ {
+ 	struct ath12k_base *ab = ar->ab;
+@@ -70,7 +94,7 @@ int ath12k_wow_enable(struct ath12k *ar)
+ 
+ 		ath12k_warn(ab, "htc suspend not complete, retrying (try %d)\n",
+ 			    i);
+-		msleep(ATH12K_WOW_RETRY_WAIT_MS);
++		msleep(ath12k_wow_retry_wait_ms(ar));
+ 	}
+ 
+ 	ath12k_warn(ab, "htc suspend not complete, failing after %d tries\n", i);
+diff --git a/drivers/net/wireless/ath/ath12k/wow.h b/drivers/net/wireless/ath/ath12k/wow.h
+index 273705956815..5bca7d702bd5 100644
+--- a/drivers/net/wireless/ath/ath12k/wow.h
++++ b/drivers/net/wireless/ath/ath12k/wow.h
+@@ -8,7 +8,7 @@
+ #define ATH12K_WOW_H
+ 
+ #define ATH12K_WOW_RETRY_NUM		10
+-#define ATH12K_WOW_RETRY_WAIT_MS	200
++#define ATH12K_WOW_RETRY_WAIT_MS	150
+ #define ATH12K_WOW_PATTERNS		22
+ 
+ struct ath12k_wow {

@@ -1,0 +1,277 @@
+xgameruntime: terminating a task queue leaves the others on its ports alone.
+
+A composite queue shares the ports of another one. Terminating it stopped the ports for good, so
+the queue the Xbox services library makes for its last cleanup steps ran nothing, and Resident
+Evil 2 stayed in memory after its window was closed. Termination, pending callbacks and the wait
+for them belong to the queue now. A queue still in use can be duplicated after its last handle
+was closed.
+
+diff -u a/dlls/xgameruntime/xasync.c b/dlls/xgameruntime/xasync.c
+--- a/dlls/xgameruntime/xasync.c
++++ b/dlls/xgameruntime/xasync.c
+@@ -30,6 +30,8 @@
+  * A queue is two ports (work, completion). A port owns the dispatch mode and,
+  * for Manual and SerializedThreadPool, a list of pending callbacks. Composite
+  * queues share ports with other queues, so ports are reference counted.
++ * Termination belongs to one queue: the others that share its ports go on, and
++ * a new composite queue can be made from the port of a terminated one.
+  */
+ 
+ struct tq_item
+@@ -50,9 +52,6 @@
+     struct list monitors;  /* tq_monitor entries bound to this port, protected by monitor_cs */
+     HANDLE ready;          /* manual-reset, set while items is non-empty (Manual mode) */
+     BOOL draining;         /* SerializedThreadPool worker is running */
+-    LONG inflight;         /* submitted, not yet finished callbacks */
+-    HANDLE idle;           /* manual-reset, set while inflight == 0 */
+-    BOOL terminated;
+ };
+ 
+ struct tq_monitor
+@@ -89,6 +88,9 @@
+     struct list monitors;
+     struct list waiters;
+     UINT64 next_token;
++    LONG inflight;  /* submitted, not yet finished callbacks, protected by cs */
++    HANDLE idle;    /* manual-reset, set while inflight == 0 */
++    HANDLE stopped; /* manual-reset, set when terminated */
+     BOOL terminated;
+ };
+ 
+@@ -125,7 +127,6 @@
+     list_init( &port->items );
+     list_init( &port->monitors );
+     port->ready = CreateEventW( NULL, TRUE, FALSE, NULL );
+-    port->idle = CreateEventW( NULL, TRUE, TRUE, NULL );
+     return port;
+ }
+ 
+@@ -140,7 +141,6 @@
+     port->cs.DebugInfo->Spare[0] = 0;
+     DeleteCriticalSection( &port->cs );
+     CloseHandle( port->ready );
+-    CloseHandle( port->idle );
+     free( port );
+ }
+ 
+@@ -230,6 +230,8 @@
+     port_release( queue->ports[1] );
+     queue->cs.DebugInfo->Spare[0] = 0;
+     DeleteCriticalSection( &queue->cs );
++    CloseHandle( queue->idle );
++    CloseHandle( queue->stopped );
+     retire_queue( queue );
+ }
+ 
+@@ -249,6 +251,8 @@
+     list_init( &queue->monitors );
+     list_init( &queue->waiters );
+     queue->next_token = 1;
++    queue->idle = CreateEventW( NULL, TRUE, TRUE, NULL );
++    queue->stopped = CreateEventW( NULL, TRUE, FALSE, NULL );
+     return queue;
+ }
+ 
+@@ -287,9 +291,12 @@
+ static void item_finish( struct tq_item *item )
+ {
+     struct XTaskQueuePortObject *port = item->port;
++    XTaskQueueHandle queue = item->queue;
+ 
+-    if (!InterlockedDecrement( &port->inflight )) SetEvent( port->idle );
+-    queue_release( item->queue );
++    EnterCriticalSection( &queue->cs );
++    if (!--queue->inflight) SetEvent( queue->idle );
++    LeaveCriticalSection( &queue->cs );
++    queue_release( queue );
+     port_release( port );
+     free( item );
+ }
+@@ -304,12 +311,13 @@
+ static void CALLBACK threadpool_item_cb( TP_CALLBACK_INSTANCE *instance, void *context )
+ {
+     struct tq_item *item = context;
+-    item_run( item, item->port->terminated );
++    item_run( item, item->queue->terminated );
+ }
+ 
+ static void CALLBACK serialized_drain_cb( TP_CALLBACK_INSTANCE *instance, void *context )
+ {
+     struct XTaskQueuePortObject *port = context;
++    struct tq_item *item;
+     struct list *entry;
+ 
+     for (;;)
+@@ -323,7 +331,8 @@
+         }
+         list_remove( entry );
+         LeaveCriticalSection( &port->cs );
+-        item_run( LIST_ENTRY( entry, struct tq_item, entry ), port->terminated );
++        item = LIST_ENTRY( entry, struct tq_item, entry );
++        item_run( item, item->queue->terminated );
+     }
+     port_release( port );
+ }
+@@ -397,7 +406,7 @@
+ 
+     if (which > XTaskQueuePort_Completion || !callback) return E_INVALIDARG;
+     port = queue->ports[which];
+-    if (queue->terminated || port->terminated) return E_ABORT;
++    if (queue->terminated) return E_ABORT;
+ 
+     if (port->mode == XTaskQueueDispatchMode_Immediate)
+     {
+@@ -412,7 +421,9 @@
+     item->context = context;
+     port_addref( port );
+     queue_addref( queue );
+-    if (InterlockedIncrement( &port->inflight ) == 1) ResetEvent( port->idle );
++    EnterCriticalSection( &queue->cs );
++    if (!queue->inflight++) ResetEvent( queue->idle );
++    LeaveCriticalSection( &queue->cs );
+ 
+     switch (port->mode)
+     {
+@@ -442,6 +453,12 @@
+ 
+     default: /* Manual */
+         EnterCriticalSection( &port->cs );
++        if (queue->terminated) /* meanwhile: its pending callbacks may be canceled already */
++        {
++            LeaveCriticalSection( &port->cs );
++            item_finish( item );
++            return E_ABORT;
++        }
+         list_add_tail( &port->items, &item->entry );
+         SetEvent( port->ready );
+         LeaveCriticalSection( &port->cs );
+@@ -549,13 +566,11 @@
+ 
+ HRESULT x_task_queue_duplicate( XTaskQueueHandle queue, XTaskQueueHandle *duplicated )
+ {
+-    if (!queue || !duplicated || !queue_is_open( queue )) return E_INVALIDARG;
+-    if (InterlockedIncrement( &queue->handles ) <= 1)
+-    {
+-        InterlockedDecrement( &queue->handles );
+-        WARN( "queue %p has no open handles\n", queue );
+-        return E_INVALIDARG;
+-    }
++    if (!queue || !duplicated || !(queue = queue_resolve( queue ))) return E_INVALIDARG;
++    /* The first open handle keeps the reference queue_resolve took, later ones share it. A queue
++     * whose handles are all closed lives on while an operation uses it: the Xbox services library
++     * closes the queue of its cleanup operation and then duplicates it for the next step. */
++    if (InterlockedIncrement( &queue->handles ) > 1) queue_release( queue );
+     *duplicated = queue;
+     return S_OK;
+ }
+@@ -588,7 +603,8 @@
+     struct tq_item *item = NULL;
+     struct list *entry;
+     ULONGLONG deadline = timeout_ms == INFINITE ? 0 : GetTickCount64() + timeout_ms;
+-    BOOL terminated;
++    BOOL terminated = FALSE;
++    HANDLE events[2];
+ 
+     if (which > XTaskQueuePort_Completion) return FALSE;
+     if (!(queue = queue_resolve( queue ))) return FALSE;
+@@ -598,6 +614,8 @@
+         queue_release( queue );
+         return FALSE;
+     }
++    events[0] = queue->stopped;
++    events[1] = port->ready;
+ 
+     for (;;)
+     {
+@@ -607,24 +625,24 @@
+             list_remove( entry );
+             item = LIST_ENTRY( entry, struct tq_item, entry );
+         }
+-        /* a terminated port gets no more work: nobody may keep waiting for it */
+-        terminated = port->terminated;
+-        if (list_empty( &port->items ) && !terminated) ResetEvent( port->ready );
++        /* a terminated queue gets no more work: nobody may keep waiting for it */
++        terminated = queue->terminated;
++        if (list_empty( &port->items )) ResetEvent( port->ready );
+         LeaveCriticalSection( &port->cs );
+         if (item || terminated || !timeout_ms) break;
+         if (timeout_ms == INFINITE)
+-            WaitForSingleObject( port->ready, INFINITE );
++            WaitForMultipleObjects( 2, events, FALSE, INFINITE );
+         else
+         {
+             ULONGLONG now = GetTickCount64();
+             if (now >= deadline) break;
+-            if (WaitForSingleObject( port->ready, deadline - now ) == WAIT_TIMEOUT) break;
++            if (WaitForMultipleObjects( 2, events, FALSE, deadline - now ) == WAIT_TIMEOUT) break;
+         }
+     }
+ 
+     queue_release( queue );
+     if (!item) return FALSE;
+-    item_run( item, port->terminated );
++    item_run( item, item->queue->terminated );
+     return TRUE;
+ }
+ 
+@@ -752,27 +770,28 @@
+     void *context;
+ };
+ 
+-static void port_cancel_pending( struct XTaskQueuePortObject *port )
++/* Runs the callbacks of one queue that nobody has dispatched yet, as canceled. */
++static void port_cancel_pending( struct XTaskQueuePortObject *port, XTaskQueueHandle queue )
+ {
+-    struct list *entry;
++    struct tq_item *item, *next;
++    struct list canceled;
+ 
+-    port->terminated = TRUE;
+     if (port->mode != XTaskQueueDispatchMode_Manual) return;
+-    for (;;)
+-    {
+-        EnterCriticalSection( &port->cs );
+-        if ((entry = list_head( &port->items ))) list_remove( entry );
+-        else SetEvent( port->ready ); /* wakes the threads in XTaskQueueDispatch */
+-        LeaveCriticalSection( &port->cs );
+-        if (!entry) break;
+-        item_run( LIST_ENTRY( entry, struct tq_item, entry ), TRUE );
++    list_init( &canceled );
++    EnterCriticalSection( &port->cs );
++    LIST_FOR_EACH_ENTRY_SAFE( item, next, &port->items, struct tq_item, entry )
++    {
++        if (item->queue != queue) continue;
++        list_remove( &item->entry );
++        list_add_tail( &canceled, &item->entry );
+     }
++    LeaveCriticalSection( &port->cs );
++    LIST_FOR_EACH_ENTRY_SAFE( item, next, &canceled, struct tq_item, entry ) item_run( item, TRUE );
+ }
+ 
+ static void terminate_finish( struct tq_terminate *term )
+ {
+-    WaitForSingleObject( term->queue->ports[0]->idle, INFINITE );
+-    WaitForSingleObject( term->queue->ports[1]->idle, INFINITE );
++    WaitForSingleObject( term->queue->idle, INFINITE );
+     if (term->callback) term->callback( term->context );
+     queue_release( term->queue );
+     free( term );
+@@ -800,6 +819,7 @@
+     term->context = context;
+ 
+     queue->terminated = TRUE;
++    SetEvent( queue->stopped );
+     EnterCriticalSection( &queue->cs );
+     list_init( &waiters );
+     list_move_tail( &waiters, &queue->waiters );
+@@ -811,8 +831,8 @@
+         free( waiter );
+     }
+ 
+-    port_cancel_pending( queue->ports[XTaskQueuePort_Work] );
+-    port_cancel_pending( queue->ports[XTaskQueuePort_Completion] );
++    port_cancel_pending( queue->ports[XTaskQueuePort_Work], queue );
++    port_cancel_pending( queue->ports[XTaskQueuePort_Completion], queue );
+ 
+     if (wait) terminate_finish( term );
+     else if (!TrySubmitThreadpoolCallback( terminate_cb, term, NULL )) terminate_finish( term );

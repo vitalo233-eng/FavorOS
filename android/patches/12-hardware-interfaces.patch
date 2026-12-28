@@ -1,0 +1,47 @@
+# Target AOSP sub-repo: hardware/interfaces
+diff --git a/audio/aidl/default/Android.bp b/audio/aidl/default/Android.bp
+index da1e0b07..feff7fdc 100644
+--- a/audio/aidl/default/Android.bp
++++ b/audio/aidl/default/Android.bp
+@@ -480,7 +480,6 @@ cc_binary {
+         "EffectFactory.cpp",
+         "EffectMain.cpp",
+     ],
+-    installable: false, //installed in apex com.android.hardware.audio
+ }
+ 
+ cc_library_headers {
+diff --git a/audio/aidl/default/EffectMain.cpp b/audio/aidl/default/EffectMain.cpp
+index 7a6141a3..35577771 100644
+--- a/audio/aidl/default/EffectMain.cpp
++++ b/audio/aidl/default/EffectMain.cpp
+@@ -29,6 +29,7 @@
+ static const char* kDefaultConfigName = "audio_effects_config.xml";
+ 
+ static inline std::string config_file_path() {
++#ifdef __ANDROID_APEX__  // FavorOS: also built into /vendor
+     if constexpr (__ANDROID_VENDOR_API__ >= 202404) {
+         AApexInfo *apexInfo;
+         if (AApexInfo_create(&apexInfo) == AAPEXINFO_OK) {
+@@ -44,6 +45,7 @@ static inline std::string config_file_path() {
+     } else {
+         LOG(DEBUG) << __func__ << " libapexsupport is not supported";
+     }
++#endif
+     LOG(DEBUG) << __func__ << ": Unable to resolve config file path in APEX";
+     return android::audio_find_readable_configuration_file(kDefaultConfigName);
+ }
+diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/default/ExternalCameraDevice.cpp
+index 57950d27..52a5b3c9 100644
+--- a/camera/device/default/ExternalCameraDevice.cpp
++++ b/camera/device/default/ExternalCameraDevice.cpp
+@@ -432,7 +432,8 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
+     const uint8_t opticalStabilizationMode = ANDROID_LENS_OPTICAL_STABILIZATION_MODE_OFF;
+     UPDATE(ANDROID_LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION, &opticalStabilizationMode, 1);
+ 
+-    const uint8_t facing = ANDROID_LENS_FACING_EXTERNAL;
++    // FavorOS: the camera of a PC looks at its user, and many programs know only front and back ones.
++    const uint8_t facing = ANDROID_LENS_FACING_FRONT;
+     UPDATE(ANDROID_LENS_FACING, &facing, 1);
+ 
+     // android.noiseReduction

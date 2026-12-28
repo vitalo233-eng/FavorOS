@@ -1,0 +1,957 @@
+// Settings → Fans: turning wheels that show each fan as it is, profiles for the whole computer and
+// a curve whose points are moved by hand.
+import { Theme, Icons, PreferencesGroup, Row, SwitchRow, SliderRow, ComboRow, Segmented, Button, ButtonKind, IconButton, Toggle } from "@favor";
+import { PageHeader } from "header.slint";
+
+export struct FanCard {
+    id: string,
+    name: string,
+    // Turns per minute; below zero the fan does not tell.
+    rpm: int,
+    // 0..1 of its fastest.
+    share: float,
+    // Percent, or below zero.
+    duty: int,
+    // What it follows, in words.
+    follows: string,
+    // 0 cool .. 1 hot, below zero unknown.
+    heat: float,
+    trouble: string,
+}
+export struct FanProfile { id: string, name: string, kind: int, own: bool }
+export struct FanPoint { t: float, duty: float }
+export struct FanSensor { id: string, name: string, temp: string, share: float, heat: float, picked: bool }
+export struct FanMix { id: string, name: string, text: string, temp: string }
+
+export global FansUi {
+    in-out property <bool> present;
+    in-out property <bool> service: true;
+    in-out property <string> message;
+    in-out property <[FanCard]> fans;
+    in-out property <int> selected;
+    in-out property <[FanProfile]> profiles;
+    in-out property <string> active: "auto";
+    in-out property <bool> hot;
+    in-out property <string> cpu;
+    in-out property <string> gpu;
+    in-out property <float> cpu-heat;
+    in-out property <float> gpu-heat;
+    in-out property <bool> gpu-fan;
+
+    // The chosen fan. 0 none, 1 any speed, 2 the firmware picks the sensor, 3 automatic or full.
+    in-out property <int> ability: 1;
+    in-out property <string> name;
+    in-out property <int> role;
+    // 0 the board, 1 one speed, 2 by temperature.
+    in-out property <int> mode;
+    in-out property <float> fixed: 50;
+    in-out property <[FanPoint]> points;
+    in-out property <int> point: -1;
+    in-out property <[string]> sensors;
+    in-out property <int> sensor;
+    in-out property <float> hysteresis;
+    in-out property <float> smooth;
+    in-out property <float> now-t: -1;
+    in-out property <float> now-duty: -1;
+    in-out property <float> limit: 90;
+    in-out property <float> floor: 20;
+    in-out property <bool> changed;
+    // A point is held: the page does not scroll and nothing is taken from outside.
+    in-out property <bool> holding;
+
+    in-out property <bool> modes;
+    in-out property <bool> follow;
+    in-out property <[string]> profile-names;
+    in-out property <int> saver;
+    in-out property <int> balanced;
+    in-out property <int> performance;
+
+    in-out property <[FanSensor]> temperatures;
+    in-out property <[FanMix]> mixes;
+
+    // The window over the page: 1 a new profile, 2 another name for one, 3 a combined sensor,
+    // 4 delete the profile.
+    in-out property <int> asking;
+    in-out property <string> text;
+    in-out property <string> mix-id;
+    in-out property <int> mix-average;
+    in-out property <[FanSensor]> mix-sensors;
+    in-out property <bool> mix-ready;
+
+    callback pick(int);
+    callback use(string);
+    callback find();
+    callback rename(string);
+    callback set-role(int);
+    callback set-mode(int);
+    callback set-fixed(float);
+    callback move-point(int, float, float);
+    callback add-point(float, float);
+    callback remove-point(int);
+    callback let-go();
+    callback set-sensor(int);
+    callback set-hysteresis(float);
+    callback set-smooth(float);
+    callback as-ready();
+    callback set-follow(bool);
+    callback set-by-power(int, int);
+    callback ask-new-mix();
+    callback ask-mix(string);
+    callback toggle-sensor(int);
+    callback remove-mix();
+    callback answer();
+    callback remove-profile();
+
+    pure public function warmth(heat: float) -> color {
+        return heat < 0 ? Theme.accent : heat < 0.5 ? Theme.accent.mix(Theme.ok, 1 - 2 * heat)
+            : heat < 0.78 ? Theme.warn.mix(Theme.ok, (heat - 0.5) / 0.28) : Theme.danger.mix(Theme.warn, min((heat - 0.78) / 0.2, 1));
+    }
+}
+
+// A fan as it turns: the ring is its speed, the colour the heat it answers to.
+component Wheel inherits Rectangle {
+    in property <int> rpm;
+    in property <float> share;
+    in property <color> tint: Theme.accent;
+    property <color> ink: root.tint;
+    in property <bool> trouble;
+    property <bool> moves: root.rpm > 0 && Theme.animations && root.visible;
+    // Slower than the real one, or the eye would see it stand; faster fans still look faster.
+    property <float> pace: root.rpm > 0 ? 90 + min(root.rpm, 6000) * 0.22 : 0;
+    property <float> turned;
+    property <float> pace-was;
+    property <duration> since;
+    // Thirty pictures a second are enough for what is blurred anyway.
+    property <duration> tick: root.moves ? floor(animation-tick() / 33ms) * 33ms : 0ms;
+    property <float> angle: root.moves ? mod(root.turned + root.pace-was * (root.tick - root.since) / 1000ms, 360) : 18;
+    // A new speed goes on from where the wheel is.
+    changed pace => {
+        if root.moves {
+            let at = animation-tick();
+            root.turned = mod(root.turned + root.pace-was * (at - root.since) / 1000ms, 360);
+            root.since = at;
+        }
+        root.pace-was = root.pace;
+    }
+    changed moves => { root.since = animation-tick(); root.pace-was = root.pace; }
+    init => { root.since = animation-tick(); root.pace-was = root.pace; }
+    property <float> level: clamp(root.share, 0, 1);
+    animate level { duration: Theme.slow; easing: ease-out; }
+    property <length> s: self.width;
+    animate ink { duration: Theme.slow; }
+    height: self.width;
+
+    // Glow, stronger when fast.
+    Rectangle {
+        width: root.s * 0.74;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.ink.with-alpha(Theme.dark ? 0.10 + 0.10 * root.level : 0.08 + 0.08 * root.level);
+        drop-shadow-blur: root.s * (0.10 + 0.16 * root.level);
+        drop-shadow-color: root.ink.with-alpha(root.rpm > 0 ? (Theme.dark ? 0.55 : 0.32) : 0);
+    }
+    // The gauge: three quarters of a ring, open below.
+    for part in [{ to: 1.0, live: false }, { to: root.level, live: true }]: Path {
+        visible: !part.live || part.to > 0.01;
+        width: root.s;
+        height: root.s;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        stroke: part.live ? root.ink : (Theme.dark ? #FFFFFF1C : #0F172A18);
+        stroke-width: root.s * 0.045;
+        stroke-line-cap: round;
+        MoveTo { x: 100 + 94 * sin(-135deg); y: 100 - 94 * cos(-135deg); }
+        ArcTo {
+            radius-x: 94;
+            radius-y: 94;
+            sweep: true;
+            large-arc: part.to > 0.667;
+            x: 100 + 94 * sin(-135deg + 270deg * part.to);
+            y: 100 - 94 * cos(-135deg + 270deg * part.to);
+        }
+    }
+    Rectangle {
+        width: root.s * 0.80;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.dark ? @radial-gradient(circle, #1B2540, #070B16) : @radial-gradient(circle, #FFFFFF, #DDE5F3);
+        border-width: 1px;
+        border-color: Theme.border-strong;
+    }
+    blades := Path {
+        width: root.s * 0.78;
+        height: self.width;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        fill: root.rpm > 0 ? root.ink.with-alpha(Theme.dark ? 0.82 : 0.78) : Theme.text-faint.with-alpha(0.5);
+        stroke-width: 0px;
+        // The software renderer turns nothing, so the seven blades are drawn where they are.
+        MoveTo { x: 100 + 24 * sin(root.angle * 1deg + 0.0deg); y: 100 - 24 * cos(root.angle * 1deg + 0.0deg); }
+        CubicTo { control-1-x: 100 + 48 * sin(root.angle * 1deg + -6.0deg); control-1-y: 100 - 48 * cos(root.angle * 1deg + -6.0deg); control-2-x: 100 + 70 * sin(root.angle * 1deg + 4.0deg); control-2-y: 100 - 70 * cos(root.angle * 1deg + 4.0deg); x: 100 + 84 * sin(root.angle * 1deg + 24.0deg); y: 100 - 84 * cos(root.angle * 1deg + 24.0deg); }
+        ArcTo { radius-x: 84; radius-y: 84; sweep: true; x: 100 + 84 * sin(root.angle * 1deg + 52.0deg); y: 100 - 84 * cos(root.angle * 1deg + 52.0deg); }
+        CubicTo { control-1-x: 100 + 66 * sin(root.angle * 1deg + 44.0deg); control-1-y: 100 - 66 * cos(root.angle * 1deg + 44.0deg); control-2-x: 100 + 46 * sin(root.angle * 1deg + 38.0deg); control-2-y: 100 - 46 * cos(root.angle * 1deg + 38.0deg); x: 100 + 24 * sin(root.angle * 1deg + 38.0deg); y: 100 - 24 * cos(root.angle * 1deg + 38.0deg); }
+        Close { }
+        MoveTo { x: 100 + 24 * sin(root.angle * 1deg + 51.4deg); y: 100 - 24 * cos(root.angle * 1deg + 51.4deg); }
+        CubicTo { control-1-x: 100 + 48 * sin(root.angle * 1deg + 45.4deg); control-1-y: 100 - 48 * cos(root.angle * 1deg + 45.4deg); control-2-x: 100 + 70 * sin(root.angle * 1deg + 55.4deg); control-2-y: 100 - 70 * cos(root.angle * 1deg + 55.4deg); x: 100 + 84 * sin(root.angle * 1deg + 75.4deg); y: 100 - 84 * cos(root.angle * 1deg + 75.4deg); }
+        ArcTo { radius-x: 84; radius-y: 84; sweep: true; x: 100 + 84 * sin(root.angle * 1deg + 103.4deg); y: 100 - 84 * cos(root.angle * 1deg + 103.4deg); }
+        CubicTo { control-1-x: 100 + 66 * sin(root.angle * 1deg + 95.4deg); control-1-y: 100 - 66 * cos(root.angle * 1deg + 95.4deg); control-2-x: 100 + 46 * sin(root.angle * 1deg + 89.4deg); control-2-y: 100 - 46 * cos(root.angle * 1deg + 89.4deg); x: 100 + 24 * sin(root.angle * 1deg + 89.4deg); y: 100 - 24 * cos(root.angle * 1deg + 89.4deg); }
+        Close { }
+        MoveTo { x: 100 + 24 * sin(root.angle * 1deg + 102.9deg); y: 100 - 24 * cos(root.angle * 1deg + 102.9deg); }
+        CubicTo { control-1-x: 100 + 48 * sin(root.angle * 1deg + 96.9deg); control-1-y: 100 - 48 * cos(root.angle * 1deg + 96.9deg); control-2-x: 100 + 70 * sin(root.angle * 1deg + 106.9deg); control-2-y: 100 - 70 * cos(root.angle * 1deg + 106.9deg); x: 100 + 84 * sin(root.angle * 1deg + 126.9deg); y: 100 - 84 * cos(root.angle * 1deg + 126.9deg); }
+        ArcTo { radius-x: 84; radius-y: 84; sweep: true; x: 100 + 84 * sin(root.angle * 1deg + 154.9deg); y: 100 - 84 * cos(root.angle * 1deg + 154.9deg); }
+        CubicTo { control-1-x: 100 + 66 * sin(root.angle * 1deg + 146.9deg); control-1-y: 100 - 66 * cos(root.angle * 1deg + 146.9deg); control-2-x: 100 + 46 * sin(root.angle * 1deg + 140.9deg); control-2-y: 100 - 46 * cos(root.angle * 1deg + 140.9deg); x: 100 + 24 * sin(root.angle * 1deg + 140.9deg); y: 100 - 24 * cos(root.angle * 1deg + 140.9deg); }
+        Close { }
+        MoveTo { x: 100 + 24 * sin(root.angle * 1deg + 154.3deg); y: 100 - 24 * cos(root.angle * 1deg + 154.3deg); }
+        CubicTo { control-1-x: 100 + 48 * sin(root.angle * 1deg + 148.3deg); control-1-y: 100 - 48 * cos(root.angle * 1deg + 148.3deg); control-2-x: 100 + 70 * sin(root.angle * 1deg + 158.3deg); control-2-y: 100 - 70 * cos(root.angle * 1deg + 158.3deg); x: 100 + 84 * sin(root.angle * 1deg + 178.3deg); y: 100 - 84 * cos(root.angle * 1deg + 178.3deg); }
+        ArcTo { radius-x: 84; radius-y: 84; sweep: true; x: 100 + 84 * sin(root.angle * 1deg + 206.3deg); y: 100 - 84 * cos(root.angle * 1deg + 206.3deg); }
+        CubicTo { control-1-x: 100 + 66 * sin(root.angle * 1deg + 198.3deg); control-1-y: 100 - 66 * cos(root.angle * 1deg + 198.3deg); control-2-x: 100 + 46 * sin(root.angle * 1deg + 192.3deg); control-2-y: 100 - 46 * cos(root.angle * 1deg + 192.3deg); x: 100 + 24 * sin(root.angle * 1deg + 192.3deg); y: 100 - 24 * cos(root.angle * 1deg + 192.3deg); }
+        Close { }
+        MoveTo { x: 100 + 24 * sin(root.angle * 1deg + 205.7deg); y: 100 - 24 * cos(root.angle * 1deg + 205.7deg); }
+        CubicTo { control-1-x: 100 + 48 * sin(root.angle * 1deg + 199.7deg); control-1-y: 100 - 48 * cos(root.angle * 1deg + 199.7deg); control-2-x: 100 + 70 * sin(root.angle * 1deg + 209.7deg); control-2-y: 100 - 70 * cos(root.angle * 1deg + 209.7deg); x: 100 + 84 * sin(root.angle * 1deg + 229.7deg); y: 100 - 84 * cos(root.angle * 1deg + 229.7deg); }
+        ArcTo { radius-x: 84; radius-y: 84; sweep: true; x: 100 + 84 * sin(root.angle * 1deg + 257.7deg); y: 100 - 84 * cos(root.angle * 1deg + 257.7deg); }
+        CubicTo { control-1-x: 100 + 66 * sin(root.angle * 1deg + 249.7deg); control-1-y: 100 - 66 * cos(root.angle * 1deg + 249.7deg); control-2-x: 100 + 46 * sin(root.angle * 1deg + 243.7deg); control-2-y: 100 - 46 * cos(root.angle * 1deg + 243.7deg); x: 100 + 24 * sin(root.angle * 1deg + 243.7deg); y: 100 - 24 * cos(root.angle * 1deg + 243.7deg); }
+        Close { }
+        MoveTo { x: 100 + 24 * sin(root.angle * 1deg + 257.1deg); y: 100 - 24 * cos(root.angle * 1deg + 257.1deg); }
+        CubicTo { control-1-x: 100 + 48 * sin(root.angle * 1deg + 251.1deg); control-1-y: 100 - 48 * cos(root.angle * 1deg + 251.1deg); control-2-x: 100 + 70 * sin(root.angle * 1deg + 261.1deg); control-2-y: 100 - 70 * cos(root.angle * 1deg + 261.1deg); x: 100 + 84 * sin(root.angle * 1deg + 281.1deg); y: 100 - 84 * cos(root.angle * 1deg + 281.1deg); }
+        ArcTo { radius-x: 84; radius-y: 84; sweep: true; x: 100 + 84 * sin(root.angle * 1deg + 309.1deg); y: 100 - 84 * cos(root.angle * 1deg + 309.1deg); }
+        CubicTo { control-1-x: 100 + 66 * sin(root.angle * 1deg + 301.1deg); control-1-y: 100 - 66 * cos(root.angle * 1deg + 301.1deg); control-2-x: 100 + 46 * sin(root.angle * 1deg + 295.1deg); control-2-y: 100 - 46 * cos(root.angle * 1deg + 295.1deg); x: 100 + 24 * sin(root.angle * 1deg + 295.1deg); y: 100 - 24 * cos(root.angle * 1deg + 295.1deg); }
+        Close { }
+        MoveTo { x: 100 + 24 * sin(root.angle * 1deg + 308.6deg); y: 100 - 24 * cos(root.angle * 1deg + 308.6deg); }
+        CubicTo { control-1-x: 100 + 48 * sin(root.angle * 1deg + 302.6deg); control-1-y: 100 - 48 * cos(root.angle * 1deg + 302.6deg); control-2-x: 100 + 70 * sin(root.angle * 1deg + 312.6deg); control-2-y: 100 - 70 * cos(root.angle * 1deg + 312.6deg); x: 100 + 84 * sin(root.angle * 1deg + 332.6deg); y: 100 - 84 * cos(root.angle * 1deg + 332.6deg); }
+        ArcTo { radius-x: 84; radius-y: 84; sweep: true; x: 100 + 84 * sin(root.angle * 1deg + 360.6deg); y: 100 - 84 * cos(root.angle * 1deg + 360.6deg); }
+        CubicTo { control-1-x: 100 + 66 * sin(root.angle * 1deg + 352.6deg); control-1-y: 100 - 66 * cos(root.angle * 1deg + 352.6deg); control-2-x: 100 + 46 * sin(root.angle * 1deg + 346.6deg); control-2-y: 100 - 46 * cos(root.angle * 1deg + 346.6deg); x: 100 + 24 * sin(root.angle * 1deg + 346.6deg); y: 100 - 24 * cos(root.angle * 1deg + 346.6deg); }
+        Close { }
+    }
+    // What the eye keeps of fast blades.
+    Rectangle {
+        width: root.s * 0.66;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.ink.with-alpha(root.rpm > 0 ? 0.06 + 0.22 * root.level : 0);
+    }
+    Rectangle {
+        width: root.s * 0.20;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.dark ? @linear-gradient(160deg, #33415E, #121A2D) : @linear-gradient(160deg, #FFFFFF, #C7D2E6);
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000060;
+    }
+    if root.trouble: Rectangle {
+        x: root.s * 0.70;
+        y: root.s * 0.02;
+        width: root.s * 0.27;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.danger;
+        Text { text: "!"; color: #FFFFFF; font-weight: 800; font-size: root.s * 0.17; }
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <bool> chosen;
+    in property <int> at;
+    in property <bool> pressable: true;
+    callback clicked();
+    out property <bool> hover: ta.has-hover;
+    border-radius: Theme.radius-l;
+    background: root.chosen ? Theme.accent-soft : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen ? Theme.accent : Theme.border;
+    drop-shadow-blur: root.chosen ? 22px : ta.has-hover ? 16px : 8px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: root.chosen ? Theme.accent.with-alpha(0.32) : Theme.dark ? #00000038 : #0F172A12;
+    animate background, border-color, drop-shadow-blur { duration: Theme.normal; }
+    animate x, y, width { duration: Theme.slow; easing: ease-out; }
+    // They come in one after another.
+    property <bool> here;
+    init => { self.here = true; }
+    opacity: self.here ? 1 : 0;
+    animate opacity { duration: Theme.slow; delay: Theme.animations ? min(root.at, 8) * 45ms : 0ms; easing: ease-out; }
+    ta := TouchArea {
+        enabled: root.pressable;
+        mouse-cursor: pointer;
+        clicked => { Theme.feel("tap"); root.clicked(); }
+    }
+    @children
+}
+
+component HeatChip inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <float> heat;
+    property <color> ink: FansUi.warmth(root.heat);
+    animate ink { duration: Theme.slow; }
+    height: Theme.tall(34px, 40px);
+    border-radius: self.height / 2;
+    background: root.ink.with-alpha(Theme.dark ? 0.18 : 0.13);
+    border-width: 1px;
+    border-color: root.ink.with-alpha(0.45);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 7px;
+        VerticalLayout { alignment: center; Image { source: root.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: root.ink; } }
+        Text { text: root.text; color: Theme.text; font-weight: 700; font-size: Theme.font-m; vertical-alignment: center; }
+    }
+}
+
+component FanTile inherits Tile {
+    in property <FanCard> fan;
+    height: Theme.tall(118px, 128px);
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 15px;
+        VerticalLayout {
+            alignment: center;
+            Wheel {
+                width: 88px;
+                rpm: root.fan.rpm;
+                share: root.fan.share;
+                tint: root.fan.trouble != "" ? Theme.danger : FansUi.warmth(root.fan.heat);
+                trouble: root.fan.trouble != "";
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text { text: root.fan.name; font-size: Theme.font-s; font-weight: 600; color: Theme.text-dim; overflow: elide; }
+            if root.fan.rpm >= 0: HorizontalLayout {
+                alignment: start;
+                spacing: 5px;
+                Text { text: root.fan.rpm; font-size: Theme.font-xl; font-weight: 750; color: Theme.text; }
+                VerticalLayout { alignment: end; padding-bottom: 4px; Text { text: @tr("rpm"); font-size: Theme.font-s; color: Theme.text-faint; } }
+            }
+            Text {
+                text: root.fan.trouble != "" ? root.fan.trouble : root.fan.follows;
+                font-size: Theme.font-xs;
+                color: root.fan.trouble != "" ? Theme.danger : Theme.text-faint;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 3 * Theme.font-xs * 1.3;
+            }
+        }
+        if root.fan.duty >= 0: Text { text: root.fan.duty + "%"; font-size: Theme.font-s; font-weight: 700; color: Theme.text-dim; }
+    }
+}
+
+component ProfileTile inherits Tile {
+    in property <FanProfile> profile;
+    height: Theme.tall(78px, 92px);
+    VerticalLayout {
+        alignment: center;
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.profile.kind == 0 ? Icons.cpu : root.profile.kind == 1 ? Icons.moon : root.profile.kind == 2 ? Icons.fan : root.profile.kind == 3 ? Icons.weather-storm : Icons.modes;
+                width: Theme.icon-xl;
+                height: Theme.icon-xl;
+                colorize: root.chosen ? Theme.accent : Theme.text-dim;
+                animate colorize { duration: Theme.normal; }
+            }
+        }
+        Text { text: root.profile.name; color: Theme.text; font-size: Theme.font-s; font-weight: root.chosen ? 700 : 550; horizontal-alignment: center; overflow: elide; }
+    }
+}
+
+// The curve. 20 to 100 degrees across, standing still to full speed up.
+component CurveGraph inherits Rectangle {
+    in property <[FanPoint]> points: FansUi.points;
+    property <int> n: root.points.length;
+    property <length> plot-x: 46px;
+    property <length> plot-y: 18px;
+    property <length> plot-w: self.width - 64px;
+    property <length> plot-h: self.height - 52px;
+    property <int> dragging: -1;
+    property <int> hovered: -1;
+    property <bool> moved-far;
+    property <length> grab-x;
+    property <length> grab-y;
+    property <color> ink: FansUi.warmth(FansUi.now-t < 0 ? 0.3 : (FansUi.now-t - 30) / 65);
+    animate ink { duration: Theme.slow; }
+    pure function px(t: float) -> length { return root.plot-x + root.plot-w * clamp((t - 20) / 80, 0, 1); }
+    pure function py(duty: float) -> length { return root.plot-y + root.plot-h * (1 - clamp(duty / 100, 0, 1)); }
+    pure function t-at(x: length) -> float { return clamp(round(20 + 80 * (x - root.plot-x) / root.plot-w), 20, 100); }
+    pure function duty-at(y: length) -> float { return clamp(round(100 * (1 - (y - root.plot-y) / root.plot-h)), 0, 100); }
+    pure function far(x: length, y: length, i: int) -> float {
+        if i >= root.n { return 1000000000; }
+        let dx = (x - root.px(root.points[i].t)) / 1px;
+        let dy = (y - root.py(root.points[i].duty)) / 1px;
+        return dx * dx + dy * dy;
+    }
+    pure function near(x: length, y: length) -> int {
+        let n1 = root.far(x, y, 1) < root.far(x, y, 0) ? 1 : 0;
+        let n2 = root.far(x, y, 2) < root.far(x, y, n1) ? 2 : n1;
+        let n3 = root.far(x, y, 3) < root.far(x, y, n2) ? 3 : n2;
+        let n4 = root.far(x, y, 4) < root.far(x, y, n3) ? 4 : n3;
+        let n5 = root.far(x, y, 5) < root.far(x, y, n4) ? 5 : n4;
+        let n6 = root.far(x, y, 6) < root.far(x, y, n5) ? 6 : n5;
+        let n7 = root.far(x, y, 7) < root.far(x, y, n6) ? 7 : n6;
+        let n8 = root.far(x, y, 8) < root.far(x, y, n7) ? 8 : n7;
+        let n9 = root.far(x, y, 9) < root.far(x, y, n8) ? 9 : n8;
+        return root.far(x, y, n9) < (Theme.touch ? 1600 : 700) ? n9 : -1;
+    }
+    height: Theme.narrow ? 250px : 290px;
+    border-radius: 22px;
+    background: Theme.dark ? @linear-gradient(180deg, #0B1022E6.mix(Theme.accent, 0.92), #060914F0) : @linear-gradient(180deg, #FFFFFFE6, #EEF2FAE6.mix(Theme.accent, 0.94));
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+
+    for d in [0, 25, 50, 75, 100]: Rectangle {
+        x: root.plot-x;
+        width: root.plot-w;
+        y: root.py(d);
+        height: 1px;
+        background: Theme.border;
+        Text { x: -44px; width: 36px; text: d + "%"; color: Theme.text-faint; font-size: Theme.font-xs; horizontal-alignment: right; }
+    }
+    for t in [20, 40, 60, 80, 100]: Rectangle {
+        x: root.px(t);
+        y: root.plot-y;
+        width: 1px;
+        height: root.plot-h;
+        background: Theme.border.transparentize(0.4);
+        Text { x: -20px; width: 40px; y: root.plot-h + 9px; text: t + "°"; color: Theme.text-faint; font-size: Theme.font-xs; horizontal-alignment: center; }
+    }
+    // Too hot: full speed whatever the curve says.
+    Rectangle {
+        x: root.px(FansUi.limit);
+        width: max(0px, root.plot-x + root.plot-w - self.x);
+        y: root.plot-y;
+        height: root.plot-h;
+        background: @linear-gradient(90deg, Theme.danger.with-alpha(0.10), Theme.danger.with-alpha(0.30));
+        animate x { duration: Theme.slow; easing: ease-out; }
+    }
+    // Slower the fan does not go.
+    if FansUi.floor > 0: Rectangle {
+        x: root.plot-x;
+        width: root.plot-w;
+        y: root.py(FansUi.floor);
+        height: root.plot-y + root.plot-h - self.y;
+        background: Theme.text-faint.with-alpha(0.10);
+        Rectangle { y: 0px; height: 1px; background: Theme.text-faint.with-alpha(0.45); }
+    }
+
+    // From each point to the next; before the first and after the last the line goes on.
+    for i in root.n + 1: Rectangle {
+        property <float> t0: i == 0 ? 20 : root.points[i - 1].t;
+        property <float> d0: i == 0 ? root.points[0].duty : root.points[i - 1].duty;
+        property <float> t1: i == root.n ? max(FansUi.limit, root.points[root.n - 1].t) : root.points[i].t;
+        property <float> d1: i == root.n ? 100 : root.points[i].duty;
+        property <float> x0: round(root.px(self.t0) / 1px);
+        property <float> x1: round(root.px(self.t1) / 1px);
+        property <float> y0: root.py(max(self.d0, FansUi.floor)) / 1px;
+        property <float> y1: root.py(max(self.d1, FansUi.floor)) / 1px;
+        property <float> base: (root.plot-y + root.plot-h) / 1px;
+        property <duration> time: root.dragging >= 0 ? 0ms : Theme.slow;
+        animate x0, x1, y0, y1 { duration: self.time; easing: ease-out; }
+        width: 100%;
+        height: 100%;
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: root.width / 1px;
+            viewbox-height: root.height / 1px;
+            fill: @linear-gradient(180deg, root.ink.with-alpha(i == root.n ? 0.16 : 0.40), root.ink.with-alpha(0.10));
+            stroke-width: 0px;
+            MoveTo { x: x0; y: base; }
+            LineTo { x: x0; y: y0; }
+            LineTo { x: x1; y: y1; }
+            LineTo { x: x1; y: base; }
+            Close { }
+        }
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: root.width / 1px;
+            viewbox-height: root.height / 1px;
+            stroke: root.ink.with-alpha(i == root.n ? 0.45 : 1);
+            stroke-width: i == root.n ? 2px : 3px;
+            stroke-line-cap: round;
+            MoveTo { x: x0; y: y0; }
+            LineTo { x: x1; y: y1; }
+        }
+    }
+
+    // Where it is now.
+    if FansUi.now-t >= 0: Rectangle {
+        property <float> t: FansUi.now-t;
+        animate t { duration: Theme.animations ? 900ms : 0ms; easing: ease-out; }
+        x: root.px(self.t) - 1px;
+        width: 2px;
+        y: root.plot-y;
+        height: root.plot-h;
+        background: @linear-gradient(180deg, root.ink.with-alpha(0), root.ink.with-alpha(0.9));
+        if FansUi.now-duty >= 0: Rectangle {
+            property <float> duty: FansUi.now-duty;
+            animate duty { duration: Theme.animations ? 900ms : 0ms; easing: ease-out; }
+            x: -6px;
+            y: root.py(self.duty) - root.plot-y - 7px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: #FFFFFF;
+            border-width: 4px;
+            border-color: root.ink;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: root.ink;
+        }
+        Rectangle {
+            x: clamp(-self.width / 2, root.plot-x - parent.x, root.plot-x + root.plot-w - parent.x - self.width);
+            y: root.plot-h - 25px;
+            width: now-text.preferred-width + 14px;
+            height: 21px;
+            border-radius: 8px;
+            background: root.ink.mix(Theme.window-solid, 0.35);
+            now-text := Text { text: round(FansUi.now-t) + "°"; color: Theme.text; font-weight: 700; font-size: Theme.font-xs; }
+        }
+    }
+
+    for p[i] in root.points: Rectangle {
+        property <length> size: root.dragging == i ? 26px : root.hovered == i || FansUi.point == i ? 22px : 16px;
+        property <length> cx: root.px(p.t);
+        property <length> cy: root.py(p.duty);
+        animate cx, cy { duration: root.dragging >= 0 ? 0ms : Theme.slow; easing: ease-out-back; }
+        x: self.cx - self.size / 2;
+        y: self.cy - self.size / 2;
+        width: self.size;
+        height: self.size;
+        border-radius: self.size / 2;
+        background: FansUi.point == i || root.dragging == i ? root.ink : Theme.window-solid;
+        border-width: 3px;
+        border-color: FansUi.point == i || root.dragging == i ? #FFFFFF : root.ink;
+        drop-shadow-blur: root.dragging == i ? 24px : 10px;
+        drop-shadow-color: root.ink.with-alpha(0.6);
+        animate size, drop-shadow-blur { duration: Theme.fast; }
+    }
+    graph-touch := TouchArea {
+        property <length> at-x: self.mouse-x + self.x;
+        property <length> at-y: self.mouse-y + self.y;
+        x: root.plot-x - 16px;
+        y: 4px;
+        width: root.plot-w + 32px;
+        height: root.plot-h + 28px;
+        mouse-cursor: root.dragging >= 0 ? MouseCursor.grabbing : root.hovered >= 0 ? MouseCursor.grab : MouseCursor.default;
+        changed has-hover => { if !self.has-hover && root.dragging < 0 { root.hovered = -1; } }
+        moved => {
+            if self.pressed && root.dragging >= 0 {
+                if abs((self.mouse-x - self.pressed-x) / 1px) + abs((self.mouse-y - self.pressed-y) / 1px) > 3 { root.moved-far = true; }
+                if root.moved-far { FansUi.move-point(root.dragging, root.t-at(self.at-x - root.grab-x), root.duty-at(self.at-y - root.grab-y)); }
+            } else {
+                root.hovered = root.near(self.at-x, self.at-y);
+            }
+        }
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.move && !self.pressed { root.hovered = root.near(self.at-x, self.at-y); }
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                let i = root.near(self.at-x, self.at-y);
+                FansUi.point = i;
+                if i >= 0 {
+                    root.moved-far = false;
+                    root.grab-x = self.at-x - root.px(root.points[i].t);
+                    root.grab-y = self.at-y - root.py(root.points[i].duty);
+                    root.dragging = i;
+                    root.hovered = i;
+                    FansUi.holding = true;
+                    Theme.feel("tap");
+                }
+            }
+            if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) && root.dragging >= 0 {
+                root.dragging = -1;
+                FansUi.holding = false;
+                if root.moved-far { FansUi.let-go(); }
+            }
+        }
+        double-clicked => {
+            let i = root.near(self.at-x, self.at-y);
+            if i >= 0 { FansUi.remove-point(i); } else { FansUi.add-point(root.t-at(self.at-x), root.duty-at(self.at-y)); }
+        }
+    }
+    // What the point says.
+    for p[i] in root.points: Rectangle {
+        visible: root.dragging == i || (root.dragging < 0 && (root.hovered == i || (root.hovered < 0 && FansUi.point == i)));
+        width: val.preferred-width + 20px;
+        height: 26px;
+        x: clamp(root.px(p.t) - self.width / 2, 4px, root.width - self.width - 4px);
+        y: root.py(p.duty) < 58px ? root.py(p.duty) + 18px : root.py(p.duty) - 44px;
+        border-radius: 9px;
+        background: Theme.accent;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000055;
+        val := Text { text: p.t + "°   " + p.duty + "%"; color: Theme.text-on-accent; font-weight: 700; font-size: Theme.font-s; }
+    }
+}
+
+component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    callback done(string);
+    public function start() { input.focus(); input.select-all(); }
+    height: Theme.tall(38px, 48px);
+    min-width: 120px;
+    border-radius: Theme.radius-m;
+    background: Theme.surface-2;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border;
+    animate border-color { duration: Theme.fast; }
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        single-line: true;
+        vertical-alignment: center;
+        font-size: Theme.font-m;
+        color: Theme.text;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.text-on-accent;
+        accepted => { root.done(self.text); self.clear-focus(); }
+        changed has-focus => { if !self.has-focus { root.done(self.text); } }
+    }
+}
+
+component FanEditor inherits PreferencesGroup {
+    title: FansUi.fans.length > FansUi.selected ? FansUi.fans[FansUi.selected].name : "";
+    description: FansUi.ability == 0 ? @tr("The computer tells the speed of this fan but does not let it be changed.")
+        : FansUi.active == "auto" ? @tr("The computer runs its fans itself. Choose a profile to set the speeds yourself.")
+        : FansUi.ability == 2 ? @tr("The firmware follows the curve with its own sensor.") : "";
+    action-text: FansUi.changed && FansUi.active != "auto" ? @tr("Reset") : "";
+    action-clicked => { FansUi.as-ready(); }
+
+    if FansUi.active != "auto" && FansUi.ability > 0: VerticalLayout {
+        padding: Theme.narrow ? 12px : 16px;
+        spacing: 14px;
+        Segmented {
+            items: FansUi.ability == 3 ? [@tr("Automatic"), @tr("Full speed")] : [@tr("Automatic"), @tr("Constant speed"), @tr("By temperature")];
+            current <=> FansUi.mode;
+            selected(i) => { FansUi.set-mode(i); }
+        }
+        if FansUi.mode == 2 && FansUi.ability != 3: CurveGraph { }
+        if FansUi.mode == 2 && FansUi.ability != 3: HorizontalLayout {
+            spacing: 8px;
+            Text { horizontal-stretch: 1; text: @tr("Drag the points. A double click adds a point or removes one."); color: Theme.text-faint; font-size: Theme.font-xs; wrap: word-wrap; vertical-alignment: center; }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.minus; visible: FansUi.point >= 0 && FansUi.points.length > 2; clicked => { FansUi.remove-point(FansUi.point); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.plus; visible: FansUi.points.length < 10; clicked => { FansUi.add-point(-1, -1); } } }
+        }
+    }
+    if FansUi.active != "auto" && FansUi.mode == 1 && (FansUi.ability == 1 || FansUi.ability == 2): SliderRow {
+        icon: Icons.fan;
+        title: @tr("Speed");
+        value-label: round(FansUi.fixed) + "%";
+        minimum: FansUi.floor;
+        maximum: 100;
+        value <=> FansUi.fixed;
+        changed(v) => { FansUi.set-fixed(v); }
+    }
+    if FansUi.active != "auto" && FansUi.mode == 2 && FansUi.ability == 1: ComboRow {
+        icon: Icons.cpu;
+        title: @tr("Temperature sensor");
+        items: FansUi.sensors;
+        current <=> FansUi.sensor;
+        popup-width: 340px;
+        selected(i) => { FansUi.set-sensor(i); }
+    }
+    if FansUi.active != "auto" && FansUi.mode == 2 && FansUi.ability == 1: SliderRow {
+        title: @tr("Hysteresis");
+        subtitle: @tr("The fan slows down only after it got this much cooler");
+        value-label: round(FansUi.hysteresis) + "°";
+        minimum: 0;
+        maximum: 15;
+        value <=> FansUi.hysteresis;
+        changed(v) => { FansUi.set-hysteresis(v); }
+    }
+    if FansUi.active != "auto" && FansUi.mode == 2 && FansUi.ability == 1: SliderRow {
+        title: @tr("Smoothness");
+        subtitle: @tr("How long it takes from standing still to full speed");
+        value-label: @tr("{} s", round(FansUi.smooth));
+        minimum: 0;
+        maximum: 60;
+        value <=> FansUi.smooth;
+        changed(v) => { FansUi.set-smooth(v); }
+    }
+    Row {
+        icon: Icons.edit;
+        title: @tr("Name");
+        VerticalLayout {
+            alignment: center;
+            Field {
+                width: Theme.narrow ? 170px : 220px;
+                property <string> kept: FansUi.name;
+                init => { self.text = FansUi.name; }
+                changed kept => { self.text = self.kept; }
+                done(t) => { if t != FansUi.name { FansUi.rename(t); } }
+            }
+        }
+    }
+    if FansUi.ability == 1: ComboRow {
+        title: @tr("What it cools");
+        subtitle: FansUi.floor > 0 ? @tr("For safety never slower than {}%", FansUi.floor) : @tr("It may stand still while it is cool");
+        items: [@tr("Unknown"), @tr("Processor"), @tr("Liquid cooling pump"), @tr("Computer case")];
+        current <=> FansUi.role;
+        selected(i) => { FansUi.set-role(i); }
+    }
+    if FansUi.ability > 0: Row {
+        icon: Icons.search;
+        title: @tr("Find this fan");
+        subtitle: @tr("It turns at full speed for five seconds");
+        divider: false;
+        VerticalLayout { alignment: center; Button { text: @tr("Find"); clicked => { FansUi.find(); } } }
+    }
+}
+
+component Warning inherits Rectangle {
+    in property <string> text;
+    border-radius: Theme.radius-m;
+    background: Theme.danger.with-alpha(0.14);
+    border-width: 1px;
+    border-color: Theme.danger.with-alpha(0.5);
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Image { source: Icons.warning; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.danger; } }
+        Text { horizontal-stretch: 1; text: root.text; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; }
+    }
+}
+
+export component FansPage inherits VerticalLayout {
+    callback open-graphics();
+    spacing: Theme.gap-l;
+    alignment: start;
+    property <length> gap: 12px;
+
+    HorizontalLayout {
+        spacing: 10px;
+        PageHeader { horizontal-stretch: 1; title: @tr("Fans"); subtitle: @tr("How fast they turn and which temperature they follow"); }
+        if !Theme.narrow && FansUi.cpu != "": VerticalLayout { alignment: center; HeatChip { icon: Icons.cpu; text: FansUi.cpu; heat: FansUi.cpu-heat; } }
+        if !Theme.narrow && FansUi.gpu != "": VerticalLayout { alignment: center; HeatChip { icon: Icons.gpu; text: FansUi.gpu; heat: FansUi.gpu-heat; } }
+    }
+    if Theme.narrow && (FansUi.cpu != "" || FansUi.gpu != ""): HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        if FansUi.cpu != "": HeatChip { icon: Icons.cpu; text: FansUi.cpu; heat: FansUi.cpu-heat; }
+        if FansUi.gpu != "": HeatChip { icon: Icons.gpu; text: FansUi.gpu; heat: FansUi.gpu-heat; }
+    }
+
+    if FansUi.message != "": Warning { text: FansUi.message; }
+    if FansUi.hot: Warning { text: @tr("Too hot: every fan runs at full speed until it cools down."); }
+
+    wheels := Rectangle {
+        property <int> cols: Theme.narrow || FansUi.fans.length == 1 ? 1 : 2;
+        property <length> w: (self.width - (self.cols - 1) * root.gap) / self.cols;
+        property <length> h: Theme.tall(118px, 128px);
+        height: ceil(FansUi.fans.length / self.cols) * (self.h + root.gap) - root.gap;
+        for f[i] in FansUi.fans: FanTile {
+            at: i;
+            x: mod(i, wheels.cols) * (wheels.w + root.gap);
+            y: floor(i / wheels.cols) * (wheels.h + root.gap);
+            width: wheels.w;
+            fan: f;
+            chosen: FansUi.selected == i;
+            clicked => { FansUi.pick(i); }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            padding-left: 4px;
+            spacing: 4px;
+            Text { horizontal-stretch: 1; text: @tr("Profile"); font-size: Theme.font-m; font-weight: 650; color: Theme.text; vertical-alignment: center; }
+            for p in FansUi.profiles: HorizontalLayout {
+                if p.own && p.id == FansUi.active: IconButton { icon: Icons.edit; clicked => { FansUi.text = p.name; FansUi.asking = 2; } }
+                if p.own && p.id == FansUi.active: IconButton { icon: Icons.trash; clicked => { FansUi.text = p.name; FansUi.asking = 4; } }
+            }
+        }
+        tiles := Rectangle {
+            property <int> cols: Theme.narrow ? 3 : 5;
+            property <length> w: (self.width - (self.cols - 1) * root.gap) / self.cols;
+            property <length> h: Theme.tall(78px, 92px);
+            height: ceil((FansUi.profiles.length + 1) / self.cols) * (self.h + root.gap) - root.gap;
+            for p[i] in FansUi.profiles: ProfileTile {
+                at: i;
+                x: mod(i, tiles.cols) * (tiles.w + root.gap);
+                y: floor(i / tiles.cols) * (tiles.h + root.gap);
+                width: tiles.w;
+                profile: p;
+                chosen: FansUi.active == p.id;
+                clicked => { FansUi.use(p.id); }
+            }
+            property <int> last: FansUi.profiles.length;
+            Tile {
+                at: tiles.last;
+                x: mod(tiles.last, tiles.cols) * (tiles.w + root.gap);
+                y: floor(tiles.last / tiles.cols) * (tiles.h + root.gap);
+                width: tiles.w;
+                height: tiles.h;
+                clicked => { FansUi.text = ""; FansUi.asking = 1; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    HorizontalLayout { alignment: center; Image { source: Icons.plus; width: Theme.icon-xl; height: Theme.icon-xl; colorize: Theme.text-dim; } }
+                    Text { text: @tr("New profile"); color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; overflow: elide; }
+                }
+            }
+        }
+    }
+
+    if FansUi.fans.length > 0: FanEditor { }
+
+    if FansUi.modes: PreferencesGroup {
+        SwitchRow {
+            icon: Icons.power;
+            title: @tr("Change with the power mode");
+            subtitle: @tr("Each power mode turns on a fan profile of its own");
+            checked <=> FansUi.follow;
+            divider: FansUi.follow;
+            toggled(on) => { FansUi.set-follow(on); }
+        }
+        if FansUi.follow: ComboRow { title: @tr("Power saver"); items: FansUi.profile-names; current <=> FansUi.saver; selected(i) => { FansUi.set-by-power(0, i); } }
+        if FansUi.follow: ComboRow { title: @tr("Balanced"); items: FansUi.profile-names; current <=> FansUi.balanced; selected(i) => { FansUi.set-by-power(1, i); } }
+        if FansUi.follow: ComboRow { title: @tr("Performance"); items: FansUi.profile-names; current <=> FansUi.performance; divider: false; selected(i) => { FansUi.set-by-power(2, i); } }
+    }
+
+    PreferencesGroup {
+        title: @tr("Temperatures");
+        description: @tr("Several sensors can be combined into one, and a fan can follow it.");
+        action-text: @tr("Combine");
+        action-clicked => { FansUi.ask-new-mix(); }
+        for m in FansUi.mixes: Row {
+            icon: Icons.layers;
+            title: m.name;
+            subtitle: m.text;
+            value: m.temp;
+            clickable: true;
+            show-chevron: true;
+            clicked => { FansUi.ask-mix(m.id); }
+        }
+        for t[i] in FansUi.temperatures: Rectangle {
+            height: Theme.tall(40px, 50px);
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 14px;
+                Text { horizontal-stretch: 1; text: t.name; color: Theme.text; font-size: Theme.font-m; vertical-alignment: center; overflow: elide; }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: Theme.narrow ? 90px : 220px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.surface-press;
+                        Rectangle {
+                            x: 0px;
+                            width: parent.width * clamp(t.share, 0, 1);
+                            border-radius: 3px;
+                            background: FansUi.warmth(t.heat);
+                            animate width { duration: Theme.slow; easing: ease-out; }
+                            animate background { duration: Theme.slow; }
+                        }
+                    }
+                }
+                Text { min-width: 44px; text: t.temp; color: Theme.text; font-weight: 650; font-size: Theme.font-m; horizontal-alignment: right; vertical-alignment: center; }
+            }
+        }
+    }
+
+    if FansUi.gpu-fan: PreferencesGroup {
+        Row {
+            icon: Icons.gpu;
+            title: @tr("Graphics card fan");
+            subtitle: @tr("It is set up on the Graphics page");
+            clickable: true;
+            show-chevron: true;
+            divider: false;
+            clicked => { root.open-graphics(); }
+        }
+    }
+}
+
+export component FansDialog inherits Rectangle {
+    if FansUi.asking > 0: Rectangle {
+        background: Theme.scrim;
+        property <bool> here;
+        init => { self.here = true; }
+        opacity: self.here ? 1 : 0;
+        animate opacity { duration: Theme.normal; }
+        TouchArea { clicked => { FansUi.asking = 0; } }
+        Rectangle {
+            width: min(440px, parent.width - 32px);
+            height: min(box.preferred-height, parent.height - 32px);
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            TouchArea { }
+            box := VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                Text {
+                    text: FansUi.asking == 1 ? @tr("New profile") : FansUi.asking == 2 ? @tr("Rename") : FansUi.asking == 3 ? @tr("Combined sensor") : @tr("Delete the profile “{}”?", FansUi.text);
+                    font-size: Theme.font-l;
+                    font-weight: 650;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if FansUi.asking < 4: Field {
+                    text <=> FansUi.text;
+                    init => { self.start(); }
+                    done(t) => { }
+                }
+                if FansUi.asking == 3: Segmented {
+                    items: [@tr("The hottest"), @tr("The average")];
+                    current <=> FansUi.mix-average;
+                }
+                if FansUi.asking == 3: Flickable {
+                    height: min(300px, FansUi.mix-sensors.length * Theme.tall(42px, 50px));
+                    content-height: FansUi.mix-sensors.length * Theme.tall(42px, 50px);
+                    mouse-drag-pan-enabled: Theme.touch;
+                    for m[i] in FansUi.mix-sensors: Rectangle {
+                        y: i * self.height;
+                        height: Theme.tall(42px, 50px);
+                        border-radius: Theme.radius-s;
+                        background: mta.has-hover ? Theme.surface-hover : transparent;
+                        mta := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("toggle"); FansUi.toggle-sensor(i); } }
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 10px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 20px;
+                                    height: 20px;
+                                    border-radius: 6px;
+                                    background: m.picked ? Theme.accent : transparent;
+                                    border-width: 1.5px;
+                                    border-color: m.picked ? Theme.accent : Theme.border-strong;
+                                    animate background { duration: Theme.fast; }
+                                    if m.picked: Image { source: Icons.check; width: 14px; height: 14px; colorize: Theme.text-on-accent; }
+                                }
+                            }
+                            Text { horizontal-stretch: 1; text: m.name; color: Theme.text; font-size: Theme.font-m; vertical-alignment: center; overflow: elide; }
+                            Text { text: m.temp; color: Theme.text-dim; font-size: Theme.font-m; vertical-alignment: center; }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-top: 6px;
+                    if FansUi.asking == 3 && FansUi.mix-id != "": Button { text: @tr("Delete"); kind: ButtonKind.flat; clicked => { FansUi.asking = 0; FansUi.remove-mix(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: @tr("Cancel"); clicked => { FansUi.asking = 0; } }
+                    if FansUi.asking < 4: Button {
+                        text: FansUi.asking == 1 ? @tr("Create") : @tr("Save");
+                        kind: ButtonKind.primary;
+                        enabled: FansUi.text != "" && (FansUi.asking != 3 || FansUi.mix-ready);
+                        clicked => { FansUi.answer(); FansUi.asking = 0; }
+                    }
+                    if FansUi.asking == 4: Button { text: @tr("Delete"); kind: ButtonKind.danger; clicked => { FansUi.asking = 0; FansUi.remove-profile(); } }
+                }
+            }
+        }
+    }
+}

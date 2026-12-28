@@ -1,0 +1,93 @@
+From: FavorOS
+Subject: ntdll: open the decrypted copy of files handed over in WINE_DLL_FILE_MAP
+
+Executables of MSIXVC games are stored encrypted on disk; xodus-cli passes
+their decrypted contents as memfds and the loader maps the main image from
+them (0101). Reading the executable as a file still returned the encrypted
+bytes, so anti-tamper checks that hash their own executable (Resident Evil 2)
+reported "Program integrity check failed" and quit. On Windows the package
+file system decrypts on read.
+
+Open the decrypted file for read-only opens of a mapped path.
+
+--- a/dlls/ntdll/unix/file.c	2026-12-14 19:11:06.308007006 +0200
++++ b/dlls/ntdll/unix/file.c	2026-12-14 19:11:06.310007007 +0200
+@@ -4315,6 +4315,68 @@
+ 
+ 
+ /******************************************************************************
++ *              open_mapped_file
++ *
++ * Files handed over in WINE_DLL_FILE_MAP (<fd>:<nt path>|...) are stored encrypted
++ * on disk; the launcher passes their decrypted contents as open files (memfds).
++ * Opening such a path for reading returns the decrypted file, as the package
++ * file system does on Windows, so programs that read their own executable see
++ * the same bytes that were loaded.
++ */
++static NTSTATUS open_mapped_file( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
++                                  IO_STATUS_BLOCK *io, ULONG disposition )
++{
++    static const ACCESS_MASK write_access = FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA |
++                                            FILE_WRITE_ATTRIBUTES | DELETE | WRITE_DAC | WRITE_OWNER |
++                                            GENERIC_WRITE | GENERIC_ALL | MAXIMUM_ALLOWED;
++    const char *value = getenv( "WINE_DLL_FILE_MAP" ), *entry, *sep, *end, *p;
++    const WCHAR *name;
++    unsigned int len, i;
++    char path[32];
++    int fd, ufd;
++    NTSTATUS status;
++
++    if (!value || !*value || attr->RootDirectory) return STATUS_NOT_FOUND;
++    if (disposition != FILE_OPEN && disposition != FILE_OPEN_IF) return STATUS_NOT_FOUND;
++    if (access & write_access) return STATUS_NOT_FOUND;
++    name = attr->ObjectName->Buffer;
++    len = attr->ObjectName->Length / sizeof(WCHAR);
++
++    for (entry = value; *entry; entry = *end ? end + 1 : end)
++    {
++        if (!(end = strchr( entry, '|' ))) end = entry + strlen( entry );
++        if (!(sep = strchr( entry, ':' )) || sep >= end || sep == entry) continue;
++        for (fd = 0, p = entry; p < sep && fd >= 0; p++)
++            fd = (*p >= '0' && *p <= '9') ? fd * 10 + (*p - '0') : -1;
++        if (fd < 0 || (unsigned int)(end - sep - 1) != len) continue;
++        for (i = 0; i < len; i++)
++        {
++            WCHAR a = name[i], b = (unsigned char)sep[1 + i];
++            if (b >= 0x80) break;
++            if (a >= 'A' && a <= 'Z') a += 'a' - 'A';
++            if (b >= 'A' && b <= 'Z') b += 'a' - 'A';
++            if (a == '/') a = '\\';
++            if (a != b) break;
++        }
++        if (i != len) continue;
++
++        /* a new open file description, so handles do not share the file position */
++        snprintf( path, sizeof(path), "/proc/self/fd/%d", fd );
++        if ((ufd = open( path, O_RDONLY | O_CLOEXEC )) == -1) return STATUS_NOT_FOUND;
++        status = wine_server_fd_to_handle( ufd, access | SYNCHRONIZE | FILE_READ_ATTRIBUTES,
++                                           attr->Attributes & OBJ_INHERIT, handle );
++        close( ufd );
++        if (status) return status;
++        TRACE( "%s -> decrypted file from fd %d\n", debugstr_us(attr->ObjectName), fd );
++        io->Status = STATUS_SUCCESS;
++        io->Information = FILE_OPENED;
++        return STATUS_SUCCESS;
++    }
++    return STATUS_NOT_FOUND;
++}
++
++
++/******************************************************************************
+  *              NtCreateFile   (NTDLL.@)
+  */
+ NTSTATUS WINAPI NtCreateFile( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+@@ -4343,6 +4405,9 @@
+ 
+     if (alloc_size) FIXME( "alloc_size not supported\n" );
+ 
++    if ((status = open_mapped_file( handle, access, attr, io, disposition )) != STATUS_NOT_FOUND)
++        return status;
++
+     new_attr = *attr;
+     if (options & FILE_OPEN_BY_FILE_ID)
+     {

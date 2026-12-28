@@ -1,0 +1,11 @@
+[package]
+name = "favor-authenticode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Signatures of Windows programs (.exe, .msi): who signed the file, is it unchanged, is the certificate revoked"
+
+[dependencies]
+ring = "0.17"
+rustls-pki-types = { version = "1", features = ["std"] }
+webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["ring", "std"] }

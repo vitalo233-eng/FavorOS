@@ -1,0 +1,29 @@
+[package]
+name = "favor-calendar"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Calendar: repeating events, time zones, reminders, .ics import and export"
+
+[lib]
+name = "favor_calendar"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-calendar"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+libc.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { workspace = true }
+toml = { workspace = true }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

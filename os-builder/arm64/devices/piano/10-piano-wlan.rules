@@ -1,0 +1,3 @@
+# Tablets sold outside China have board data of their own for the Wi-Fi card. PROGRAM runs at once,
+# before the driver is loaded for this device (80-drivers.rules).
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x17cb", ATTR{device}=="0x110e", TEST=="/sys/bus/spi/devices/spi1.0/panel_vendor", PROGRAM="/usr/libexec/piano/wlan-region"

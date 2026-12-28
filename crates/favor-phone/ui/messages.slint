@@ -1,0 +1,335 @@
+// Messages: talks with people, and one of them open.
+import { Theme, Icons, Button, ButtonKind, IconButton, GlassBackdrop, SearchField, ScrollBar } from "@favor";
+import { Avatar, Scrolled, Nothing, Line, RoundButton, Banner, Note, SheetBox } from "common.slint";
+
+export struct Talk {
+    number: string,
+    letters: string,
+    tone: int,
+    name: string,
+    line: string,
+    time: string,
+    unread: int,
+}
+
+export struct Bubble {
+    id: string,
+    text: string,
+    time: string,
+    own: bool,
+    // "sending", "sent", "failed", ""
+    fate: string,
+    // The day, over the first one of it.
+    head: string,
+    // The next one is from the same side: no tail.
+    more: bool,
+}
+
+export struct Guess { letters: string, tone: int, name: string, number: string }
+
+component BubbleRow inherits Rectangle {
+    in property <Bubble> b;
+    callback again();
+    callback copy();
+    property <length> widest: self.width * 0.8;
+    property <length> head: root.b.head == "" ? 0px : 34px;
+    height: root.head + box.height + (root.b.more ? 3px : 9px);
+    if root.b.head != "": Text { y: 0; height: root.head; text: root.b.head; font-size: Theme.font-s; font-weight: 600; color: Theme.text-faint; vertical-alignment: center; }
+    box := Rectangle {
+        y: root.head;
+        width: min(root.widest, max(words.preferred-width, foot.preferred-width) + 28px);
+        height: words.preferred-height + foot.preferred-height + 19px;
+        x: root.b.own ? root.width - self.width : 0px;
+        border-radius: 18px;
+        border-bottom-right-radius: root.b.own && !root.b.more ? 5px : 18px;
+        border-bottom-left-radius: !root.b.own && !root.b.more ? 5px : 18px;
+        background: root.b.fate == "failed" ? Theme.danger.with-alpha(0.2) : root.b.own ? Theme.accent : Theme.surface-2;
+        words := Text {
+            x: 14px;
+            y: 9px;
+            width: parent.width - 28px;
+            text: root.b.text;
+            font-size: Theme.font-m;
+            color: root.b.own && root.b.fate != "failed" ? Theme.text-on-accent : Theme.text;
+            wrap: word-wrap;
+        }
+        foot := Text {
+            x: 14px;
+            y: parent.height - self.height - 7px;
+            width: parent.width - 28px;
+            text: root.b.fate == "failed" ? @tr("Not sent. Tap to try again") : root.b.fate == "sending" ? @tr("Sending…") : root.b.time;
+            font-size: Theme.font-xs;
+            color: root.b.fate == "failed" ? Theme.danger : root.b.own ? Theme.text-on-accent.with-alpha(0.7) : Theme.text-faint;
+            horizontal-alignment: root.b.own ? right : left;
+        }
+        TouchArea { clicked => { if root.b.fate == "failed" { root.again(); } } double-clicked => { root.copy(); } }
+    }
+}
+
+component TalkList inherits VerticalLayout {
+    in property <[Talk]> talks;
+    in property <string> open-one;
+    callback open(string);
+    callback fresh();
+    HorizontalLayout {
+        padding: 18px;
+        padding-right: 12px;
+        padding-bottom: 8px;
+        Text { horizontal-stretch: 1; text: @tr("Messages"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; overflow: elide; vertical-alignment: center; }
+        IconButton { icon: Icons.edit; clicked => { root.fresh(); } }
+    }
+    if root.talks.length > 0: Scrolled {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: 2px;
+            for t in root.talks: Rectangle {
+                height: Theme.tall(58px, 68px);
+                border-radius: 14px;
+                background: t.number == root.open-one ? Theme.accent-soft : transparent;
+                Line { letters: t.letters; tone: t.tone; title: t.name; line: t.line; side: t.time; count: t.unread; strong: t.unread > 0; open => { root.open(t.number); } }
+            }
+        }
+    }
+    if root.talks.length == 0: Nothing { vertical-stretch: 1; icon: Icons.message; title: @tr("No messages yet"); line: @tr("SMS will come here. They are kept on this device only."); }
+}
+
+component TalkView inherits VerticalLayout {
+    in property <bool> fresh;
+    in property <bool> alone;
+    in property <Talk> talk;
+    in property <[Bubble]> bubbles;
+    in property <[Guess]> guesses;
+    in property <bool> can-call;
+    in property <bool> can-send;
+    in property <string> parts;
+    // Grows when the newest message has to be seen.
+    in property <int> turn;
+    in-out property <string> to;
+    in-out property <string> text;
+    callback back();
+    callback call();
+    callback card();
+    callback forget();
+    callback to-edited();
+    callback pick(string, string);
+    callback edited();
+    callback send();
+    callback again(string);
+    callback copy(string);
+    public function to-end() { list.content-y = min(0px, list.height - list.content-height); }
+
+    Rectangle {
+        height: Theme.tall(58px, 66px);
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            if root.alone: VerticalLayout { alignment: center; IconButton { icon: Icons.back; clicked => { root.back(); } } }
+            if !root.fresh: VerticalLayout { alignment: center; Avatar { size: 40px; letters: root.talk.letters; tone: root.talk.tone; } }
+            if !root.fresh: VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 1px;
+                Text { text: root.talk.name; font-size: Theme.font-l; font-weight: 650; color: Theme.text; overflow: elide; }
+                if root.talk.line != "": Text { text: root.talk.line; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+            }
+            if root.fresh: Text { horizontal-stretch: 1; text: @tr("New message"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; vertical-alignment: center; }
+            if !root.fresh && root.can-call: VerticalLayout { alignment: center; IconButton { icon: Icons.call; clicked => { root.call(); } } }
+            if !root.fresh: VerticalLayout { alignment: center; IconButton { icon: Icons.trash; clicked => { root.forget(); } } }
+        }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+    }
+    if root.fresh: VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        SearchField { placeholder: @tr("Name or number"); takes-keys: true; text <=> root.to; edited => { root.to-edited(); } }
+        for g in root.guesses: Line { height: 56px; letters: g.letters; tone: g.tone; title: g.name; line: g.number; open => { root.pick(g.number, g.name); } }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        clip: true;
+        list := Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-width: self.width;
+            content-height: max(self.height, column.preferred-height);
+            mouse-drag-pan-enabled: Theme.touch;
+            column := VerticalLayout {
+                y: max(0px, list.height - self.preferred-height);
+                width: parent.width;
+                padding: 14px;
+                for b in root.bubbles: BubbleRow { b: b; again => { root.again(b.id); } copy => { root.copy(b.text); } }
+            }
+        }
+        ScrollBar { x: parent.width - self.width; height: parent.height; viewport-y <=> list.content-y; content-height: list.content-height; visible-height: list.height; }
+    }
+    // The layout has to be done first.
+    property <int> seen;
+    Timer { interval: 16ms; running: root.seen != root.turn; triggered => { root.seen = root.turn; root.to-end(); } }
+    HorizontalLayout {
+        padding: 10px;
+        padding-top: 6px;
+        spacing: 8px;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: min(150px, max(Theme.sized(42px, 50px), ti.preferred-height + 24px));
+            border-radius: 22px;
+            background: Theme.surface-2;
+            border-width: ti.has-focus ? 2px : 1px;
+            border-color: ti.has-focus ? Theme.accent : Theme.border;
+            animate border-color { duration: Theme.fast; }
+            clip: true;
+            TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+            ti := TextInput {
+                x: 16px;
+                y: parent.height >= 150px ? parent.height - 12px - self.preferred-height : (parent.height - self.preferred-height) / 2;
+                width: parent.width - 32px - (n.visible ? n.preferred-width + 8px : 0px);
+                height: self.preferred-height;
+                text <=> root.text;
+                wrap: word-wrap;
+                single-line: false;
+                color: Theme.text;
+                font-size: Theme.font-m;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.text-on-accent;
+                edited => { root.edited(); }
+                key-pressed(e) => {
+                    // A keyboard on the table sends with Enter, a finger's keyboard makes a new line.
+                    if e.text == Key.Return && !e.modifiers.shift && !Theme.touch { root.send(); return accept; }
+                    reject
+                }
+            }
+            if root.text == "": Text { x: 16px; text: @tr("SMS"); font-size: Theme.font-m; color: Theme.text-faint; }
+            n := Text { visible: self.text != ""; x: parent.width - self.width - 14px; y: parent.height - self.height - 10px; text: root.parts; font-size: Theme.font-xs; color: Theme.text-faint; }
+        }
+        VerticalLayout { alignment: end; RoundButton { size: Theme.sized(42px, 50px); icon: Icons.send; label: @tr("Send"); tone: Theme.accent; ink: Theme.text-on-accent; enabled: root.can-send; clicked => { root.send(); } } }
+    }
+}
+
+export component MessagesWindow inherits Window {
+    in property <[Talk]> talks;
+    in property <Talk> talk;
+    in property <[Bubble]> bubbles;
+    in property <[Guess]> guesses;
+    in property <bool> can-call;
+    in property <bool> can-send;
+    in property <string> parts;
+    in property <int> turn;
+    in-out property <bool> fresh;
+    in-out property <bool> opened;
+    in-out property <string> to;
+    in-out property <string> text;
+    in-out property <bool> asks-forget;
+    in property <string> trouble;
+    in property <string> trouble-action;
+    in-out property <string> note;
+    in-out property <bool> note-bad;
+
+    callback open(string);
+    callback start-new();
+    callback back();
+    callback call();
+    callback forget();
+    callback to-edited();
+    callback pick(string, string);
+    callback edited();
+    callback send();
+    callback again(string);
+    callback copy(string);
+    callback trouble-act();
+    callback leave();
+
+    title: @tr("Messages");
+    icon: @image-url("../../favor-ui/ui/apps/messages.svg");
+    background: Theme.window-bg;
+    preferred-width: 860px;
+    preferred-height: 680px;
+    min-width: 320px;
+    min-height: 420px;
+
+    GlassBackdrop { width: parent.width; height: parent.height; }
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back {
+                if root.asks-forget { root.asks-forget = false; } else if root.opened { root.back(); } else { root.leave(); }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        width: root.width;
+        height: root.height;
+        Banner { icon: Icons.sim; text: root.trouble; action: root.trouble-action; act => { root.trouble-act(); } }
+        room := Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            property <bool> wide: !Theme.narrow;
+            property <length> left: self.wide ? min(340px, self.width * 0.4) : self.width;
+            TalkList {
+                x: room.wide || !root.opened ? 0px : -parent.width * 0.3;
+                animate x { duration: Theme.normal; easing: ease-out; }
+                width: room.left;
+                height: parent.height;
+                talks: root.talks;
+                open-one: room.wide && root.opened && !root.fresh ? root.talk.number : "";
+                open(n) => { root.open(n); }
+                fresh => { root.start-new(); }
+            }
+            if room.wide: Rectangle { x: room.left; width: 1px; background: Theme.border; }
+            // On a phone it slides over the list.
+            Rectangle {
+                x: room.wide ? room.left + 1px : root.opened ? 0px : parent.width + 20px;
+                animate x { duration: room.wide ? 0ms : Theme.normal; easing: cubic-bezier(0.2, 0.8, 0.2, 1.0); }
+                width: room.wide ? parent.width - room.left - 1px : parent.width;
+                height: parent.height;
+                background: room.wide ? transparent : Theme.window-solid;
+                TouchArea { }
+                if root.opened: TalkView {
+                    fresh: root.fresh;
+                    alone: !room.wide;
+                    talk: root.talk;
+                    bubbles: root.bubbles;
+                    guesses: root.guesses;
+                    can-call: root.can-call;
+                    can-send: root.can-send;
+                    parts: root.parts;
+                    turn: root.turn;
+                    to <=> root.to;
+                    text <=> root.text;
+                    back => { root.back(); }
+                    call => { root.call(); }
+                    forget => { root.asks-forget = true; }
+                    to-edited => { root.to-edited(); }
+                    pick(a, b) => { root.pick(a, b); }
+                    edited => { root.edited(); }
+                    send => { root.send(); }
+                    again(i) => { root.again(i); }
+                    copy(t) => { root.copy(t); }
+                }
+                if !root.opened: Nothing { icon: Icons.message; title: @tr("Pick a conversation"); }
+            }
+        }
+        Note { text <=> root.note; bad: root.note-bad; }
+    }
+
+    SheetBox {
+        width: root.width;
+        height: root.height;
+        open: root.asks-forget;
+        tall: ask.preferred-height;
+        outside => { root.asks-forget = false; }
+        ask := VerticalLayout {
+            y: 0;
+            width: parent.width;
+            padding: 22px;
+            spacing: 14px;
+            Text { text: @tr("Delete this conversation?"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+            Text { text: @tr("All its messages will be gone from this device."); font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+            HorizontalLayout { alignment: end; spacing: 10px; Button { text: @tr("Cancel"); clicked => { root.asks-forget = false; } } Button { text: @tr("Delete"); kind: ButtonKind.danger; clicked => { root.asks-forget = false; root.forget(); } } }
+        }
+    }
+}

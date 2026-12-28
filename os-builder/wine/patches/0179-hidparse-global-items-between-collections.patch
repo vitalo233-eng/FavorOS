@@ -1,0 +1,194 @@
+--- a/dlls/hidparse.sys/main.c
++++ b/dlls/hidparse.sys/main.c
+@@ -492,7 +492,10 @@
+     return data;
+ }
+ 
+-struct hid_preparsed_data *parse_descriptor( BYTE *descriptor, unsigned int length, POOL_TYPE pool_type )
++/* Global items (usage page, logical range, report size, count and id) stay in effect until they are
++ * changed, also from one top-level collection to the next: globals holds them between the calls. */
++static struct hid_preparsed_data *parse_descriptor( BYTE *descriptor, unsigned int length, POOL_TYPE pool_type,
++                                                    struct hid_value_caps *globals )
+ {
+     struct hid_preparsed_data *data = NULL;
+     struct hid_parser_state *state;
+@@ -513,6 +516,7 @@
+     }
+ 
+     if (!(state = calloc( 1, sizeof(*state) ))) return NULL;
++    copy_global_items( &state->items, globals );
+ 
+     for (ptr = descriptor, end = descriptor + length; ptr != end; ptr += size + 1)
+     {
+@@ -636,6 +640,7 @@
+ #undef SHORT_ITEM
+     }
+ 
++    copy_global_items( globals, &state->items );
+     if ((data = build_preparsed_data( state, pool_type ))) debug_print_preparsed( data );
+ 
+ done:
+@@ -693,6 +698,7 @@
+     ULONG i, len, tlc_count, report_count = 0, input_len[256] = {0}, output_len[256] = {0}, feature_len[256] = {0}, collection[256] = {0};
+     struct hid_value_caps *caps, *caps_end;
+     struct hid_preparsed_data *preparsed;
++    struct hid_value_caps globals = {0};
+     BYTE **tlcs;
+ 
+     TRACE( "report_desc %p, report_desc_len %lu, pool_type %u, device_desc %p.\n",
+@@ -709,7 +715,7 @@
+     {
+         TRACE( "parsing TLC %lu, start %p, end %p\n", i, tlcs[i], tlcs[i + 1] );
+ 
+-        if (!(preparsed = parse_descriptor( tlcs[i], tlcs[i + 1] - tlcs[i], pool_type ))) goto failed;
++        if (!(preparsed = parse_descriptor( tlcs[i], tlcs[i + 1] - tlcs[i], pool_type, &globals ))) goto failed;
+ 
+         len = preparsed->caps_size + FIELD_OFFSET(struct hid_preparsed_data, value_caps[0]) +
+               preparsed->number_link_collection_nodes * sizeof(struct hid_collection_node);
+--- a/dlls/dinput/tests/hid.c
++++ b/dlls/dinput/tests/hid.c
+@@ -4219,6 +4219,136 @@
+     hid_device_stop( &desc, 1 );
+ }
+ 
++static void test_hid_global_items(void)
++{
++#include "psh_hid_macros.h"
++    /* the report size and logical range set in one top-level collection stay in effect in the next:
++     * many gaming mice describe their configuration reports this way */
++    const unsigned char report_desc[] =
++    {
++        USAGE_PAGE(1, 0x0a),
++        USAGE(1, 0),
++        COLLECTION(1, Application),
++            REPORT_ID(1, 3),
++            USAGE_MINIMUM(1, 0),
++            USAGE_MAXIMUM(1, 0),
++            LOGICAL_MINIMUM(1, 0),
++            LOGICAL_MAXIMUM(1, 0),
++            REPORT_SIZE(1, 8),
++            REPORT_COUNT(1, 4),
++            INPUT(1, Cnst|Ary|Abs),
++        END_COLLECTION,
++
++        USAGE_PAGE(1, 0x0b),
++        USAGE(1, 0),
++        COLLECTION(1, Application),
++            REPORT_ID(1, 4),
++            REPORT_COUNT(1, 55),
++            FEATURE(1, Cnst|Ary|Abs),
++            REPORT_ID(1, 6),
++            REPORT_COUNT(1, 8),
++            FEATURE(1, Cnst|Ary|Abs),
++            REPORT_ID(1, 0x22),
++            REPORT_COUNT(1, 100),
++            FEATURE(1, Cnst|Ary|Abs),
++        END_COLLECTION,
++
++        USAGE(1, 1),
++        COLLECTION(1, Application),
++            REPORT_ID(1, 7),
++            OUTPUT(1, Cnst|Ary|Abs),
++        END_COLLECTION,
++    };
++    C_ASSERT(sizeof(report_desc) < MAX_HID_DESCRIPTOR_LEN);
++#include "pop_hid_macros.h"
++
++    struct hid_device_desc desc =
++    {
++        .tlc_count = 3,
++        .use_report_id = 1,
++        .caps = { .InputReportByteLength = 5, .FeatureReportByteLength = 101 },
++        .attributes = default_attributes,
++    };
++    struct hid_expect set_feature =
++    {
++        .code = IOCTL_HID_SET_FEATURE,
++        .report_id = 4,
++        .report_len = 56,
++        .report_buf = {4,0x38,0x01,0x5a},
++        .ret_length = 56,
++        .ret_status = STATUS_SUCCESS,
++    };
++    struct hid_expect get_feature =
++    {
++        .code = IOCTL_HID_GET_FEATURE,
++        .report_id = 4,
++        .report_len = 101,
++        .report_buf = {4,0x38,0x01,0xa5},
++        .ret_length = 56,
++        .ret_status = STATUS_SUCCESS,
++    };
++    static const USHORT expect_len[3][3] = {{5, 0, 0}, {0, 0, 101}, {0, 101, 0}};
++    PHIDP_PREPARSED_DATA preparsed;
++    WCHAR device_path[MAX_PATH];
++    BYTE report[101];
++    NTSTATUS status;
++    HIDP_CAPS caps;
++    HANDLE file;
++    BOOL ret;
++    UINT i;
++
++    desc.report_descriptor_len = sizeof(report_desc);
++    memcpy( desc.report_descriptor_buf, report_desc, sizeof(report_desc) );
++
++    if (!hid_device_start( &desc, 1 )) goto done;
++
++    for (i = 0; i < ARRAY_SIZE(expect_len); ++i)
++    {
++        winetest_push_context( "collection %u", i + 1 );
++        swprintf( device_path, MAX_PATH, L"\\\\?\\hid#vid_%04x&pid_%04x&col%02x", desc.attributes.VendorID,
++                  desc.attributes.ProductID, i + 1 );
++        ret = find_hid_device_path( device_path );
++        ok( ret, "Failed to find HID device matching %s\n", debugstr_w( device_path ) );
++
++        file = CreateFileW( device_path, FILE_READ_ACCESS | FILE_WRITE_ACCESS,
++                            FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL );
++        ok( file != INVALID_HANDLE_VALUE, "got error %lu\n", GetLastError() );
++
++        ret = HidD_GetPreparsedData( file, &preparsed );
++        ok( ret, "HidD_GetPreparsedData failed, error %lu\n", GetLastError() );
++        status = HidP_GetCaps( preparsed, &caps );
++        ok( status == HIDP_STATUS_SUCCESS, "HidP_GetCaps returned %#lx\n", status );
++        ok( caps.UsagePage == (i ? 0x0b : 0x0a), "got usage page %#x\n", caps.UsagePage );
++        ok( caps.InputReportByteLength == expect_len[i][0], "got input length %u\n", caps.InputReportByteLength );
++        ok( caps.OutputReportByteLength == expect_len[i][1], "got output length %u\n", caps.OutputReportByteLength );
++        ok( caps.FeatureReportByteLength == expect_len[i][2], "got feature length %u\n", caps.FeatureReportByteLength );
++        HidD_FreePreparsedData( preparsed );
++
++        if (i == 1)
++        {
++            set_hid_expect( file, &set_feature, sizeof(set_feature) );
++            memset( report, 0, sizeof(report) );
++            memcpy( report, set_feature.report_buf, 4 );
++            ret = HidD_SetFeature( file, report, sizeof(report) );
++            ok( ret, "HidD_SetFeature failed, error %lu\n", GetLastError() );
++
++            set_hid_expect( file, &get_feature, sizeof(get_feature) );
++            memset( report, 0, sizeof(report) );
++            report[0] = 4;
++            ret = HidD_GetFeature( file, report, sizeof(report) );
++            ok( ret, "HidD_GetFeature failed, error %lu\n", GetLastError() );
++            ok( !memcmp( report, get_feature.report_buf, 4 ), "unexpected report data\n" );
++            set_hid_expect( file, NULL, 0 );
++        }
++
++        CloseHandle( file );
++        winetest_pop_context();
++    }
++
++done:
++    hid_device_stop( &desc, 1 );
++}
++
+ START_TEST( hid )
+ {
+     dinput_test_init();
+@@ -4232,6 +4362,7 @@
+     test_hid_driver( 0, TRUE );
+     test_hid_driver( 1, TRUE );
+     test_hid_multiple_tlc();
++    test_hid_global_items();
+ 
+ done:
+     bus_device_stop();

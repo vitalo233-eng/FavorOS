@@ -1,0 +1,321 @@
+windows.applicationmodel: Microsoft.GamePlatform.Services.Customization, the settings of a game in
+the Xbox app (priority of updates, launch parameters).
+
+diff -urN a/dlls/combase/roapi.c b/dlls/combase/roapi.c
+--- a/dlls/combase/roapi.c	2026-12-16 17:31:30.402578044 +0200
++++ b/dlls/combase/roapi.c	2026-12-16 17:31:47.310581392 +0200
+@@ -288,6 +288,7 @@
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.GameFolder") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.Package") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.PackageUpdate") ||
++        !wcscmp(classid, L"Microsoft.GamePlatform.Services.Customization") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.PackageRequest") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.PackagePreview") ||
+         !wcscmp(classid, L"Microsoft.GamePlatform.Services.Store") ||
+diff -urN a/dlls/windows.applicationmodel/main.c b/dlls/windows.applicationmodel/main.c
+--- a/dlls/windows.applicationmodel/main.c	2026-12-16 17:31:30.400578044 +0200
++++ b/dlls/windows.applicationmodel/main.c	2026-12-16 17:31:47.309581392 +0200
+@@ -5422,6 +5422,294 @@
+ static HRESULT WINAPI gpspkg_CreateSrc(void *i, HSTRING src, INT32 st, void **out) { return gps_lookup_package(src, out); }
+ static HRESULT WINAPI gpspkg_CreateStore(void *i, HSTRING sid, HSTRING sku, HSTRING avail, void **out) { return gps_lookup_package(sid, out); }
+ 
++/* ==================== Microsoft.GamePlatform.Services.Customization ==================== */
++
++/* Priority of updates and launch parameters of a game; xodus-service keeps and applies them. */
++
++DEFINE_GUID( IID_ICustomizationStatics_gps,     0xc7d59bd6, 0x702f, 0x5bed, 0xbd, 0xdf, 0xb4, 0xd0, 0x9b, 0x62, 0x37, 0x83 );
++DEFINE_GUID( IID_ICustomizationGameProps_gps,   0xfee91193, 0x2e09, 0x5fb9, 0x8f, 0x59, 0x03, 0x5d, 0x0c, 0x45, 0xf3, 0xe1 );
++DEFINE_GUID( IID_ICustomizationGlobalProps_gps, 0xc2f4f8e3, 0xa535, 0x53ef, 0x81, 0x71, 0xec, 0xab, 0x8c, 0x86, 0x2c, 0x56 );
++DEFINE_GUID( IID_ICustomizationUserProps_gps,   0x0b1c3b1d, 0xbbf6, 0x5674, 0x9a, 0x88, 0x31, 0xc3, 0x32, 0xb2, 0x4c, 0x88 );
++
++enum gps_cust_kind { GPS_CUST_GAME, GPS_CUST_USER, GPS_CUST_GLOBAL };
++
++struct gps_cust_obj
++{
++    const void *vtbl;
++    LONG ref;
++    enum gps_cust_kind kind;
++    INT32 priority, resolution_cap;
++    HSTRING args;
++    boolean automatic, during_game, uninstall_stale, power_off, throttle, window;
++    UINT32 bandwidth;
++    UINT16 window_start, window_end;
++};
++
++#define GPS_INSPECTABLE_SLOTS \
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **); \
++    ULONG (WINAPI *AddRef)(void *); \
++    ULONG (WINAPI *Release)(void *); \
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **); \
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *); \
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++
++typedef struct gps_cust_game_vtbl
++{
++    GPS_INSPECTABLE_SLOTS
++    HRESULT (WINAPI *get_UpdatePriority)(void *, INT32 *);
++    HRESULT (WINAPI *put_UpdatePriority)(void *, INT32);
++    HRESULT (WINAPI *get_CommandLineArgs)(void *, HSTRING *);
++    HRESULT (WINAPI *put_CommandLineArgs)(void *, HSTRING);
++    HRESULT (WINAPI *get_ResolutionCap)(void *, INT32 *);
++    HRESULT (WINAPI *put_ResolutionCap)(void *, INT32);
++} gps_cust_game_vtbl;
++
++typedef struct gps_cust_user_vtbl
++{
++    GPS_INSPECTABLE_SLOTS
++    HRESULT (WINAPI *get_CommandLineArgs)(void *, HSTRING *);
++    HRESULT (WINAPI *put_CommandLineArgs)(void *, HSTRING);
++} gps_cust_user_vtbl;
++
++typedef struct gps_cust_global_vtbl
++{
++    GPS_INSPECTABLE_SLOTS
++    HRESULT (WINAPI *get_AutomaticUpdates)(void *, boolean *);
++    HRESULT (WINAPI *put_AutomaticUpdates)(void *, boolean);
++    HRESULT (WINAPI *get_UpdatesDuringGameplay)(void *, boolean *);
++    HRESULT (WINAPI *put_UpdatesDuringGameplay)(void *, boolean);
++    HRESULT (WINAPI *get_UninstallStaleGPGames)(void *, boolean *);
++    HRESULT (WINAPI *put_UninstallStaleGPGames)(void *, boolean);
++    HRESULT (WINAPI *get_PowerOffAfterUpdates)(void *, boolean *);
++    HRESULT (WINAPI *put_PowerOffAfterUpdates)(void *, boolean);
++    HRESULT (WINAPI *get_NetworkThrottling)(void *, boolean *);
++    HRESULT (WINAPI *put_NetworkThrottling)(void *, boolean);
++    HRESULT (WINAPI *get_MaxNetworkBandwidthMbps)(void *, UINT32 *);
++    HRESULT (WINAPI *put_MaxNetworkBandwidthMbps)(void *, UINT32);
++    HRESULT (WINAPI *get_UpdateTimeWindow)(void *, boolean *);
++    HRESULT (WINAPI *put_UpdateTimeWindow)(void *, boolean);
++    HRESULT (WINAPI *get_UpdateWindowStartTimeMins)(void *, UINT16 *);
++    HRESULT (WINAPI *put_UpdateWindowStartTimeMins)(void *, UINT16);
++    HRESULT (WINAPI *get_UpdateWindowEndTimeMins)(void *, UINT16 *);
++    HRESULT (WINAPI *put_UpdateWindowEndTimeMins)(void *, UINT16);
++    HRESULT (WINAPI *get_ResolutionCap)(void *, INT32 *);
++    HRESULT (WINAPI *put_ResolutionCap)(void *, INT32);
++} gps_cust_global_vtbl;
++
++typedef struct gps_cust_statics_vtbl
++{
++    GPS_INSPECTABLE_SLOTS
++    HRESULT (WINAPI *QueryGlobalProps)(void *, void **);
++    HRESULT (WINAPI *SetGlobalProps)(void *, void *);
++    HRESULT (WINAPI *QueryGameProps)(void *, HSTRING, void **);
++    HRESULT (WINAPI *SetGameProps)(void *, HSTRING, void *);
++    HRESULT (WINAPI *QueryUserProps)(void *, HSTRING, void **);
++    HRESULT (WINAPI *SetUserProps)(void *, HSTRING, void *);
++    HRESULT (WINAPI *QueryGameResolutionCap)(void *, HSTRING, INT32 *);
++    HRESULT (WINAPI *SetGameResolutionCap)(void *, HSTRING, INT32);
++} gps_cust_statics_vtbl;
++
++static HRESULT WINAPI gps_cust_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_cust_obj *o = i;
++    const GUID *own = o->kind == GPS_CUST_GAME ? &IID_ICustomizationGameProps_gps :
++                      o->kind == GPS_CUST_USER ? &IID_ICustomizationUserProps_gps : &IID_ICustomizationGlobalProps_gps;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, own))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_cust_AddRef(void *i) { return InterlockedIncrement(&((struct gps_cust_obj *)i)->ref); }
++static ULONG WINAPI gps_cust_Release(void *i)
++{
++    struct gps_cust_obj *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { WindowsDeleteString(o->args); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_cust_GetName(void *i, HSTRING *n)
++{
++    static const WCHAR *const names[] =
++    {
++        L"Microsoft.GamePlatform.Services.CustomizationGameProps",
++        L"Microsoft.GamePlatform.Services.CustomizationUserProps",
++        L"Microsoft.GamePlatform.Services.CustomizationGlobalProps",
++    };
++    const WCHAR *name = names[((struct gps_cust_obj *)i)->kind];
++    return WindowsCreateString(name, wcslen(name), n);
++}
++#define GPS_CUST_PROP(type, field) \
++static HRESULT WINAPI gps_cust_get_##field(void *i, type *v) { *v = ((struct gps_cust_obj *)i)->field; return S_OK; } \
++static HRESULT WINAPI gps_cust_put_##field(void *i, type v) { ((struct gps_cust_obj *)i)->field = v; return S_OK; }
++GPS_CUST_PROP(INT32, priority)
++GPS_CUST_PROP(INT32, resolution_cap)
++GPS_CUST_PROP(boolean, automatic)
++GPS_CUST_PROP(boolean, during_game)
++GPS_CUST_PROP(boolean, uninstall_stale)
++GPS_CUST_PROP(boolean, power_off)
++GPS_CUST_PROP(boolean, throttle)
++GPS_CUST_PROP(boolean, window)
++GPS_CUST_PROP(UINT32, bandwidth)
++GPS_CUST_PROP(UINT16, window_start)
++GPS_CUST_PROP(UINT16, window_end)
++static HRESULT WINAPI gps_cust_get_args(void *i, HSTRING *v) { return WindowsDuplicateString(((struct gps_cust_obj *)i)->args, v); }
++static HRESULT WINAPI gps_cust_put_args(void *i, HSTRING v)
++{
++    struct gps_cust_obj *o = i;
++    HSTRING copy;
++    HRESULT hr = WindowsDuplicateString(v, &copy);
++    if (FAILED(hr)) return hr;
++    WindowsDeleteString(o->args);
++    o->args = copy;
++    return S_OK;
++}
++static const gps_cust_game_vtbl gps_cust_game_v =
++{
++    gps_cust_QI, gps_cust_AddRef, gps_cust_Release, gpsi_GetIids, gps_cust_GetName, gpsi_GetTrust,
++    gps_cust_get_priority, gps_cust_put_priority, gps_cust_get_args, gps_cust_put_args,
++    gps_cust_get_resolution_cap, gps_cust_put_resolution_cap
++};
++static const gps_cust_user_vtbl gps_cust_user_v =
++{
++    gps_cust_QI, gps_cust_AddRef, gps_cust_Release, gpsi_GetIids, gps_cust_GetName, gpsi_GetTrust,
++    gps_cust_get_args, gps_cust_put_args
++};
++static const gps_cust_global_vtbl gps_cust_global_v =
++{
++    gps_cust_QI, gps_cust_AddRef, gps_cust_Release, gpsi_GetIids, gps_cust_GetName, gpsi_GetTrust,
++    gps_cust_get_automatic, gps_cust_put_automatic, gps_cust_get_during_game, gps_cust_put_during_game,
++    gps_cust_get_uninstall_stale, gps_cust_put_uninstall_stale, gps_cust_get_power_off, gps_cust_put_power_off,
++    gps_cust_get_throttle, gps_cust_put_throttle, gps_cust_get_bandwidth, gps_cust_put_bandwidth,
++    gps_cust_get_window, gps_cust_put_window, gps_cust_get_window_start, gps_cust_put_window_start,
++    gps_cust_get_window_end, gps_cust_put_window_end, gps_cust_get_resolution_cap, gps_cust_put_resolution_cap
++};
++
++/* fields: what to change, as XML; NULL only reads. */
++static HRESULT gps_cust_request(HSTRING id, const char *fields, char **resp)
++{
++    char *u = appm_hstring_to_utf8(id), *esc = appm_xml_escape(u), *xml, *s;
++    size_t len = strlen(esc) + (fields ? strlen(fields) : 0) + 96;
++    HRESULT hr = E_OUTOFMEMORY;
++
++    *resp = NULL;
++    if ((xml = malloc(len)))
++    {
++        snprintf(xml, len, "<GameSettingsRequest><Id>%s</Id>%s</GameSettingsRequest>", esc, fields ? fields : "");
++        hr = appm_xodus_request(29, xml, resp);
++        if (SUCCEEDED(hr))
++        {
++            s = appm_xml_tag(*resp, "Ok");
++            if (!s || strcmp(s, "true")) hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++            free(s);
++        }
++        free(xml);
++    }
++    if (FAILED(hr)) { free(*resp); *resp = NULL; }
++    TRACE("%s %s -> %#lx\n", debugstr_hstring(id), fields ? "set" : "get", hr);
++    free(esc); free(u);
++    return hr;
++}
++
++static HRESULT gps_cust_query(enum gps_cust_kind kind, HSTRING id, void **out)
++{
++    struct gps_cust_obj *o;
++    char *resp, *s;
++    HRESULT hr;
++
++    if (!out) return E_POINTER;
++    *out = NULL;
++    if (FAILED(hr = gps_cust_request(id, NULL, &resp))) return hr;
++    if (!(o = calloc(1, sizeof(*o)))) { free(resp); return E_OUTOFMEMORY; }
++    o->ref = 1;
++    o->kind = kind;
++    o->vtbl = kind == GPS_CUST_GAME ? (const void *)&gps_cust_game_v :
++              kind == GPS_CUST_USER ? (const void *)&gps_cust_user_v : (const void *)&gps_cust_global_v;
++    if ((s = appm_xml_tag(resp, "Priority"))) { o->priority = atoi(s); free(s); }
++    if ((s = appm_xml_tag(resp, "AutomaticUpdates"))) { o->automatic = !strcmp(s, "true"); free(s); }
++    if (kind != GPS_CUST_GLOBAL)
++        appm_xml_tag_to_hstring(resp, kind == GPS_CUST_USER ? "UserArgs" : "GameArgs", &o->args);
++    free(resp);
++    *out = o;
++    return S_OK;
++}
++
++static HRESULT gps_cust_store(HSTRING id, const char *fields)
++{
++    char *resp;
++    HRESULT hr = gps_cust_request(id, fields, &resp);
++    free(resp);
++    return hr;
++}
++
++static HRESULT gps_cust_store_args(void *props, HSTRING id, const char *tag, const GUID *iid, BOOL priority)
++{
++    struct gps_cust_obj *o;
++    char *u, *esc, *xml, prio[48] = "";
++    size_t len;
++    HRESULT hr;
++
++    if (!props) return E_POINTER;
++    if (FAILED(hr = IUnknown_QueryInterface((IUnknown *)props, iid, (void **)&o))) return hr;
++    if (priority) snprintf(prio, sizeof(prio), "<Priority>%d</Priority>", (int)o->priority);
++    u = appm_hstring_to_utf8(o->args);
++    esc = appm_xml_escape(u);
++    len = strlen(esc) + sizeof(prio) + 64;
++    hr = E_OUTOFMEMORY;
++    if ((xml = malloc(len)))
++    {
++        snprintf(xml, len, "%s<%s>%s</%s>", prio, tag, esc, tag);
++        hr = gps_cust_store(id, xml);
++        free(xml);
++    }
++    free(esc); free(u);
++    gps_cust_Release(o);
++    return hr;
++}
++
++struct gps_cust_factory_obj { IActivationFactory af; const gps_cust_statics_vtbl *stat; };
++static HRESULT WINAPI gpscust_af_QI(IActivationFactory *i, REFIID iid, void **out);
++static HRESULT WINAPI gpscust_s_QI(void *i, REFIID iid, void **out);
++static HRESULT WINAPI gpscust_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.Customization", 45, n); }
++static HRESULT WINAPI gpscust_QueryGlobal(void *i, void **out) { return gps_cust_query(GPS_CUST_GLOBAL, NULL, out); }
++static HRESULT WINAPI gpscust_SetGlobal(void *i, void *props)
++{
++    struct gps_cust_obj *o;
++    HRESULT hr;
++    if (!props) return E_POINTER;
++    if (FAILED(hr = IUnknown_QueryInterface((IUnknown *)props, &IID_ICustomizationGlobalProps_gps, (void **)&o))) return hr;
++    hr = gps_cust_store(NULL, o->automatic ? "<AutomaticUpdates>true</AutomaticUpdates>" : "<AutomaticUpdates>false</AutomaticUpdates>");
++    gps_cust_Release(o);
++    return hr;
++}
++static HRESULT WINAPI gpscust_QueryGame(void *i, HSTRING id, void **out) { return gps_cust_query(GPS_CUST_GAME, id, out); }
++static HRESULT WINAPI gpscust_SetGame(void *i, HSTRING id, void *props)
++{ return gps_cust_store_args(props, id, "GameArgs", &IID_ICustomizationGameProps_gps, TRUE); }
++static HRESULT WINAPI gpscust_QueryUser(void *i, HSTRING id, void **out) { return gps_cust_query(GPS_CUST_USER, id, out); }
++static HRESULT WINAPI gpscust_SetUser(void *i, HSTRING id, void *props)
++{ return gps_cust_store_args(props, id, "UserArgs", &IID_ICustomizationUserProps_gps, FALSE); }
++/* The cap is meant for handhelds: the desktop has none. */
++static HRESULT WINAPI gpscust_QueryCap(void *i, HSTRING id, INT32 *v) { if (!v) return E_POINTER; *v = 0; return S_OK; }
++static HRESULT WINAPI gpscust_SetCap(void *i, HSTRING id, INT32 v) { return v ? E_NOTIMPL : S_OK; }
++static const IActivationFactoryVtbl gpscust_af_vtbl =
++{ gpscust_af_QI, pstat_af_AddRef, pstat_af_Release, pstat_af_GetIids, (void *)gpscust_GetName, pstat_af_GetTrust, pstat_af_Activate };
++static const gps_cust_statics_vtbl gpscust_s_vtbl =
++{
++    gpscust_s_QI, (void *)pstat_af_AddRef, (void *)pstat_af_Release, gpsi_GetIids, gpscust_GetName, gpsi_GetTrust,
++    gpscust_QueryGlobal, gpscust_SetGlobal, gpscust_QueryGame, gpscust_SetGame,
++    gpscust_QueryUser, gpscust_SetUser, gpscust_QueryCap, gpscust_SetCap
++};
++static struct gps_cust_factory_obj gps_cust_factory = { { &gpscust_af_vtbl }, &gpscust_s_vtbl };
++static HRESULT WINAPI gpscust_af_QI(IActivationFactory *i, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
++    { *out = &gps_cust_factory.af; return S_OK; }
++    if (IsEqualGUID(iid, &IID_ICustomizationStatics_gps))
++    { *out = &gps_cust_factory.stat; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static HRESULT WINAPI gpscust_s_QI(void *i, REFIID iid, void **out) { return gpscust_af_QI(&gps_cust_factory.af, iid, out); }
++
+ /* ==================== Microsoft.GamePlatform.Services.Identity ==================== */
+ 
+ DEFINE_GUID( IID_IAsyncInfo_xauth,                   0x00000036, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
+@@ -8332,6 +8620,8 @@
+         IActivationFactory_QueryInterface( &gps_pkg_factory.af, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.PackageUpdate" ))
+         IActivationFactory_QueryInterface( &gps_pu_factory.af, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.Customization" ))
++        IActivationFactory_QueryInterface( &gps_cust_factory.af, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.PackageRequest" ))
+         IActivationFactory_QueryInterface( &gps_preq_factory.af, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Microsoft.GamePlatform.Services.PackagePreview" ))

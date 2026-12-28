@@ -1,0 +1,147 @@
+net: qrtr: let a call or an SMS end the sleep
+
+A message of the modem reached the kernel in s2idle but did not end it. The link of a processor of
+the chip can now wake the system; off by default, power/wakeup of its IPCRTR device turns it on.
+Only what the services of calls and messages say counts: a modem in a network reports the strength
+of the signal and the like every few seconds.
+
+--- a/net/qrtr/af_qrtr.c	2026-12-26 06:49:23.935168790 +0200
++++ b/net/qrtr/af_qrtr.c	2026-12-26 06:49:23.969614614 +0200
+@@ -444,6 +444,28 @@
+ }
+ 
+ /**
++ * qrtr_packet_wakes() - whether an incoming packet is worth ending the sleep
++ * @data: packet with its header
++ * @len: size of @data
++ */
++bool qrtr_packet_wakes(const void *data, size_t len)
++{
++	const struct qrtr_hdr_v1 *v1 = data;
++	const struct qrtr_hdr_v2 *v2 = data;
++
++	if (len >= sizeof(*v1) && *(u8 *)data == QRTR_PROTO_VER_1)
++		return le32_to_cpu(v1->type) == QRTR_TYPE_DATA &&
++		       qrtr_ns_wakes(le32_to_cpu(v1->src_node_id),
++				     le32_to_cpu(v1->src_port_id));
++	if (len >= sizeof(*v2) && *(u8 *)data == QRTR_PROTO_VER_2)
++		return v2->type == QRTR_TYPE_DATA &&
++		       qrtr_ns_wakes(le16_to_cpu(v2->src_node_id),
++				     le16_to_cpu(v2->src_port_id));
++	return false;
++}
++EXPORT_SYMBOL_GPL(qrtr_packet_wakes);
++
++/**
+  * qrtr_endpoint_post() - post incoming data
+  * @ep: endpoint handle
+  * @data: data pointer
+--- a/net/qrtr/ns.c	2026-12-26 06:49:23.934583489 +0200
++++ b/net/qrtr/ns.c	2026-12-26 06:49:23.969728782 +0200
+@@ -82,6 +82,38 @@
+ 
+ static u16 node_count;
+ 
++/* Voice and wireless messages: only a call or an SMS is worth ending the sleep. */
++static const u32 wake_services[] = { 9, 5 };
++/* Where they are: the node in the high half, the port in the low one. */
++static atomic64_t wake_from[ARRAY_SIZE(wake_services)];
++
++static void wake_update(const struct qrtr_server *srv, bool there)
++{
++	s64 at = (s64)srv->node << 32 | srv->port;
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(wake_services); i++) {
++		if (srv->service != wake_services[i])
++			continue;
++		if (there)
++			atomic64_set(&wake_from[i], at);
++		else
++			atomic64_cmpxchg(&wake_from[i], at, 0);
++	}
++}
++
++/* Asked from the interrupt of the link: takes no lock. */
++bool qrtr_ns_wakes(u32 node, u32 port)
++{
++	s64 at = (s64)node << 32 | port;
++	int i;
++
++	for (i = 0; port && i < ARRAY_SIZE(wake_services); i++)
++		if (atomic64_read(&wake_from[i]) == at)
++			return true;
++	return false;
++}
++
+ static struct qrtr_node *node_get(unsigned int node_id)
+ {
+ 	struct qrtr_node *node;
+@@ -284,6 +316,7 @@
+ 		node->server_count++;
+ 	}
+ 
++	wake_update(srv, true);
+ 	trace_qrtr_ns_server_add(srv->service, srv->instance,
+ 				 srv->node, srv->port);
+ 
+@@ -321,6 +354,7 @@
+ 		lookup_notify(&lookup->sq, srv, false);
+ 	}
+ 
++	wake_update(srv, false);
+ 	kfree(srv);
+ 	node->server_count--;
+ 
+--- a/net/qrtr/qrtr.h	2026-12-26 06:49:23.935029761 +0200
++++ b/net/qrtr/qrtr.h	2026-12-26 06:49:23.969473553 +0200
+@@ -31,8 +31,12 @@
+ 
+ int qrtr_endpoint_post(struct qrtr_endpoint *ep, const void *data, size_t len);
+ 
++bool qrtr_packet_wakes(const void *data, size_t len);
++
+ int qrtr_ns_init(void);
+ 
+ void qrtr_ns_remove(void);
+ 
++bool qrtr_ns_wakes(u32 node, u32 port);
++
+ #endif
+--- a/net/qrtr/smd.c	2026-12-26 06:49:23.935359281 +0200
++++ b/net/qrtr/smd.c	2026-12-26 06:49:23.969416267 +0200
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <linux/module.h>
++#include <linux/device.h>
+ #include <linux/skbuff.h>
+ #include <linux/rpmsg.h>
+ 
+@@ -26,6 +27,10 @@
+ 	if (!qdev)
+ 		return -EAGAIN;
+ 
++	/* Nothing unless power/wakeup is enabled. */
++	if (qrtr_packet_wakes(data, len))
++		pm_wakeup_dev_event(&rpdev->dev, 500, true);
++
+ 	rc = qrtr_endpoint_post(&qdev->ep, data, len);
+ 	if (rc == -EINVAL) {
+ 		dev_err(qdev->dev, "invalid ipcrouter packet\n");
+@@ -74,6 +79,7 @@
+ 		return rc;
+ 
+ 	dev_set_drvdata(&rpdev->dev, qdev);
++	device_set_wakeup_capable(&rpdev->dev, true);
+ 
+ 	dev_dbg(&rpdev->dev, "Qualcomm SMD QRTR driver probed\n");
+ 
+@@ -85,6 +91,7 @@
+ 	struct qrtr_smd_dev *qdev = dev_get_drvdata(&rpdev->dev);
+ 
+ 	qrtr_endpoint_unregister(&qdev->ep);
++	device_init_wakeup(&rpdev->dev, false);
+ 
+ 	dev_set_drvdata(&rpdev->dev, NULL);
+ }

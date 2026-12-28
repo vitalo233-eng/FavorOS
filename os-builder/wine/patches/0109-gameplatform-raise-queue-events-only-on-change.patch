@@ -1,0 +1,123 @@
+From: FavorOS
+Subject: windows.applicationmodel: raise package queue events only on change
+
+xodus-service keeps finished downloads in its queue. The queue poller raised
+InstallationChanged and ItemRemoved for every one of them every 1.5 seconds,
+so the Xbox app kept rebuilding its downloads page and game page. The poller
+also only started when the app submitted an install, so after restarting the
+app a running download showed no progress.
+
+Remember the last state of each queue item and raise events only when it
+changes; start the poller when the app subscribes to queue events.
+
+--- a/dlls/windows.applicationmodel/main.c	2026-12-14 18:23:39.160640139 +0200
++++ b/dlls/windows.applicationmodel/main.c	2026-12-14 18:23:39.162640140 +0200
+@@ -3430,6 +3430,44 @@
+     return o;
+ }
+ 
++/* Last seen state of every queue item; xodus-service keeps finished items in
++ * its queue, so events are only raised when an item actually changes. */
++struct gps_queue_seen { char id[64]; INT32 state; UINT64 streamed; };
++static struct gps_queue_seen gps_queue_seen[64];
++static UINT32 gps_queue_seen_count;
++
++static BOOL gps_queue_item_changed(const struct gps_inst_info *info, BOOL *finished)
++{
++    char *id = appm_hstring_to_utf8(info->instance_id);
++    struct gps_queue_seen *e = NULL;
++    BOOL active = info->state == 1 || info->state == 2 || info->state == 6, changed;
++    UINT32 k;
++
++    *finished = FALSE;
++    for (k = 0; k < gps_queue_seen_count; k++)
++        if (!strcmp(gps_queue_seen[k].id, id)) { e = &gps_queue_seen[k]; break; }
++    if (!e)
++    {
++        changed = active; /* finished items from before need no event */
++        if (gps_queue_seen_count < ARRAY_SIZE(gps_queue_seen))
++        {
++            e = &gps_queue_seen[gps_queue_seen_count++];
++            lstrcpynA(e->id, id, sizeof(e->id));
++            e->state = info->state;
++            e->streamed = info->streamed;
++        }
++        free(id);
++        return changed;
++    }
++    free(id);
++    changed = e->state != info->state || e->streamed != info->streamed;
++    *finished = e->state != info->state && !active &&
++                (e->state == 1 || e->state == 2 || e->state == 6);
++    e->state = info->state;
++    e->streamed = info->streamed;
++    return changed;
++}
++
+ static DWORD WINAPI gps_queue_poller_thread(void *arg)
+ {
+     for (;;)
+@@ -3438,6 +3476,7 @@
+         const char *p;
+         BOOL any_active = FALSE;
+         BOOL any_completed = FALSE;
++        BOOL any_changed = FALSE;
+ 
+         Sleep(1500);
+         if (FAILED(appm_xodus_request(17, "<GameQueueStatusRequest/>", &resp)) || !resp)
+@@ -3463,16 +3502,19 @@
+                 free(blk);
+                 if (info)
+                 {
+-                    struct gps_ic_args *ica = calloc(1, sizeof(*ica));
++                    BOOL finished;
++                    struct gps_ic_args *ica;
+                     if (info->state == 1 || info->state == 2 || info->state == 6) any_active = TRUE;
+-                    if (info->state == 3) any_completed = TRUE;
+-                    if (ica)
++                    if (!gps_queue_item_changed(info, &finished)) { gps_ii_Release(info); p = end + 7; continue; }
++                    any_changed = TRUE;
++                    if (finished && info->state == 3) any_completed = TRUE;
++                    if ((ica = calloc(1, sizeof(*ica))))
+                     {
+                         ica->vtbl = &gps_ica_vtbl; ica->ref = 1; ica->info = info; gps_ii_AddRef(info);
+                         gps_ev_fire(&gps_ev_inst_changed, ica);
+                         gps_ica_Release(ica);
+                     }
+-                    if (info->state == 3 || info->state == 4 || info->state == 5)
++                    if (finished)
+                     {
+                         struct gps_pqi_args *rem = calloc(1, sizeof(*rem));
+                         if (rem)
+@@ -3489,7 +3531,7 @@
+             p = end + 7;
+         }
+         free(resp);
+-        gps_ev_fire(&gps_ev_queue_changed, NULL);
++        if (any_changed) gps_ev_fire(&gps_ev_queue_changed, NULL);
+         if (any_completed) gps_fire_storage_changed();
+         if (!any_active) break;
+     }
+@@ -4195,9 +4237,20 @@
+ }
+ static HRESULT WINAPI gpspq_QuerySummary(void *i, GUID g, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+ static HRESULT WINAPI gpspq_QueryCtx(void *i, HSTRING s, void **res) { if (res) *res = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+-static HRESULT WINAPI gpspq_add_InstChanged(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_inst_changed, h, tok); }
++static HRESULT WINAPI gpspq_add_InstChanged(void *i, IUnknown *h, EventRegistrationToken *tok)
++{
++    HRESULT hr = gps_ev_add(&gps_ev_inst_changed, h, tok);
++    /* downloads may already be running in xodus-service (app restarted) */
++    if (SUCCEEDED(hr)) gps_ensure_poller();
++    return hr;
++}
+ static HRESULT WINAPI gpspq_rem_InstChanged(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_inst_changed, tok); }
+-static HRESULT WINAPI gpspq_add_QueueChanged(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_queue_changed, h, tok); }
++static HRESULT WINAPI gpspq_add_QueueChanged(void *i, IUnknown *h, EventRegistrationToken *tok)
++{
++    HRESULT hr = gps_ev_add(&gps_ev_queue_changed, h, tok);
++    if (SUCCEEDED(hr)) gps_ensure_poller();
++    return hr;
++}
+ static HRESULT WINAPI gpspq_rem_QueueChanged(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_queue_changed, tok); }
+ static HRESULT WINAPI gpspq_add_ItemAdded(void *i, IUnknown *h, EventRegistrationToken *tok) { return gps_ev_add(&gps_ev_item_added, h, tok); }
+ static HRESULT WINAPI gpspq_rem_ItemAdded(void *i, EventRegistrationToken tok) { return gps_ev_remove(&gps_ev_item_added, tok); }

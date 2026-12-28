@@ -1,0 +1,2994 @@
+usb: Type-C of SM8750: orientation, DisplayPort, wake
+
+Source: https://github.com/yzddmr6/xiaomipad-8pro-mainline (kernel branch), moved to 7.3.8.
+Authors there: Abel Vesa, Ch1rpy, Codex, GEEKiDoS, Hangxiang Ma, Joonhoe Kim, Stephan Gerhold, Uttkarsh Aggarwal, Vladyslav Tymoshchuk, slwyts, yading, yzddmr6.
+What came with it from Linux 7.4-rc2, by: Abel Vesa, Arnd Bergmann, Bartosz Golaszewski, Bjorn Andersson, Bryan O'Donoghue, Dmitry Baryshkov, Esteban Urrutia, Fan Wu, Fenglin Wu, Greg Kroah-Hartman, Gris Ge, Huang Wei, Jacob Riff, Jameson Thies, Kathiravan Thirumoorthy, Kees Cook, Konrad Dybcio, Krishna Chaitanya Chundru, Krishna Kurapati, Krzysztof Kozlowski, Madhu M, Marco Crivellari, Matthew Leung, Nihal Kumar Gupta, Prashanth K, Qiang Yu, Ronak Raheja, Rosen Penev, Subasri S, Sudeepgoud Patil, Sushrut Shree Trivedi, Varadarajan Narayanan, Vinod Koul, Vishnu Santhosh.
+Licence: GPL-2.0, as the files say.
+
+---
+diff --git a/Documentation/devicetree/bindings/phy/qcom,dsi-phy-7nm.yaml b/Documentation/devicetree/bindings/phy/qcom,dsi-phy-7nm.yaml
+index f397ba3fa84acfc0571a07d0c508ffb0a9121cb8..9653f0a140f33f7a24644f11089073150b2262e3 100644
+--- a/Documentation/devicetree/bindings/phy/qcom,dsi-phy-7nm.yaml
++++ b/Documentation/devicetree/bindings/phy/qcom,dsi-phy-7nm.yaml
+@@ -61,6 +61,16 @@ properties:
+     enum: [ 10, 11 ]
+     default: 10
+ 
++  qcom,phy-timings:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 14
++    maxItems: 14
++    description: Board D-PHY TIMING_CTRL_0 through TIMING_CTRL_13 values.
++
++  qcom,phy-hstx-strength:
++    $ref: /schemas/types.yaml#/definitions/uint8
++    description: Board D-PHY GLBL_HSTX_STR_CTRL_0 value.
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/phy/qcom,x1e80100-csi2-phy.yaml b/Documentation/devicetree/bindings/phy/qcom,x1e80100-csi2-phy.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..87e2f5f890d5b14aa365796484c1871063fdffff
+--- /dev/null
++++ b/Documentation/devicetree/bindings/phy/qcom,x1e80100-csi2-phy.yaml
+@@ -0,0 +1,238 @@
++# SPDX-License-Identifier: (GPL-2.0 OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/phy/qcom,x1e80100-csi2-phy.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Qualcomm X1E80100 SoC CSI2 PHY
++
++maintainers:
++  - Bryan O'Donoghue <bod@kernel.org>
++
++description:
++  Qualcomm MIPI CSI2 C-PHY/D-PHY combination PHY. Connects MIPI CSI2 sensors
++  to Qualcomm's Camera CSI Decoder. The PHY supports both C-PHY and D-PHY
++  modes.
++
++properties:
++  compatible:
++    oneOf:
++      - enum:
++          - qcom,kaanapali-csi2-phy
++          - qcom,sm8750-csi2-phy
++          - qcom,x1e80100-csi2-phy
++      - items:
++          - const: qcom,glymur-csi2-phy
++          - const: qcom,x1e80100-csi2-phy
++
++  reg:
++    maxItems: 1
++
++  clocks:
++    maxItems: 3
++
++  clock-names:
++    items:
++      - const: core
++      - const: timer
++      - const: ahb
++
++  interrupts:
++    maxItems: 1
++
++  operating-points-v2: true
++
++  opp-table:
++    type: object
++
++  power-domains:
++    minItems: 3
++    items:
++      - description: Titan Top GDSC - Titan ISP Block, Global Distributed Switch Controller.
++      - description: MMCX voltage rail
++      - description: MX voltage rail on SM8750, MXC or MXA on other SoCs
++      - description: MXC voltage rail on SM8750
++
++  power-domain-names:
++    minItems: 3
++    items:
++      - const: top
++      - const: mmcx
++      - const: mx
++      - const: mxc
++
++  vdda-0p9-supply:
++    description: Phandle to a 0.9V regulator supply to a PHY.
++
++  vdda-1p2-supply:
++    description: Phandle to 1.2V regulator supply to a PHY.
++
++  ports:
++    $ref: /schemas/graph.yaml#/properties/ports
++
++    properties:
++      port@0:
++        $ref: /schemas/graph.yaml#/$defs/port-base
++        description:
++          Sensor input. Always present. A single sensor is described by a
++          single endpoint with one to four data lanes, numbered 1-4. The
++          clock lane is position 0.
++
++          DPHY split mode, where two independent sensors share the PHY, is
++          described by two endpoints. endpoint@0 uses data lanes 1 or 1-2,
++          clock lane position 0; endpoint@1 uses data lane 3, clock lane
++          position 4.
++
++        unevaluatedProperties: false
++
++        patternProperties:
++          "^endpoint(@[01])?$":
++            $ref: /schemas/media/video-interfaces.yaml#
++            unevaluatedProperties: false
++            properties:
++              bus-type:
++                enum:
++                  - 1 # MEDIA_BUS_TYPE_CSI2_CPHY
++                  - 4 # MEDIA_BUS_TYPE_CSI2_DPHY
++                default: 4
++
++              data-lanes:
++                minItems: 1
++                maxItems: 4
++                items:
++                  minimum: 1
++                  maximum: 4
++                description:
++                  Data lane positions following this endpoint's clock
++                  lane. Positions are a per-port logical numbering, not
++                  package pad or ball positions.
++
++            required:
++              - data-lanes
++              - remote-endpoint
++
++        allOf:
++          - if:
++              required:
++                - endpoint@1
++            then:
++              properties:
++                endpoint@0:
++                  properties:
++                    data-lanes:
++                      maxItems: 2
++                      items:
++                        maximum: 2
++                endpoint@1:
++                  properties:
++                    data-lanes:
++                      items:
++                        - const: 3
++              required:
++                - endpoint@0
++
++      port@1:
++        $ref: /schemas/graph.yaml#/properties/port
++        description: Output to the CAMSS CSID controller.
++
++    required:
++      - port@0
++      - port@1
++
++allOf:
++  - if:
++      properties:
++        compatible:
++          const: qcom,sm8750-csi2-phy
++    then:
++      properties:
++        power-domains:
++          minItems: 4
++        power-domain-names:
++          minItems: 4
++    else:
++      properties:
++        power-domains:
++          maxItems: 3
++        power-domain-names:
++          maxItems: 3
++
++required:
++  - compatible
++  - reg
++  - clocks
++  - clock-names
++  - interrupts
++  - operating-points-v2
++  - power-domains
++  - power-domain-names
++  - vdda-0p9-supply
++  - vdda-1p2-supply
++  - ports
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/clock/qcom,x1e80100-camcc.h>
++    #include <dt-bindings/clock/qcom,x1e80100-gcc.h>
++    #include <dt-bindings/interrupt-controller/arm-gic.h>
++    #include <dt-bindings/media/video-interfaces.h>
++    #include <dt-bindings/power/qcom,rpmhpd.h>
++
++    phy@ace4000 {
++        compatible = "qcom,x1e80100-csi2-phy";
++        reg = <0x0ace4000 0x2000>;
++
++        clocks = <&camcc CAM_CC_CSIPHY0_CLK>,
++                 <&camcc CAM_CC_CSI0PHYTIMER_CLK>,
++                 <&camcc CAM_CC_CORE_AHB_CLK>;
++        clock-names = "core",
++                      "timer",
++                      "ahb";
++
++        interrupts = <GIC_SPI 477 IRQ_TYPE_EDGE_RISING>;
++
++        operating-points-v2 = <&csiphy_opp_table>;
++
++        power-domains = <&camcc CAM_CC_TITAN_TOP_GDSC>,
++                        <&rpmhpd RPMHPD_MMCX>,
++                        <&rpmhpd RPMHPD_MX>;
++        power-domain-names = "top",
++                             "mmcx",
++                             "mx";
++
++        vdda-0p9-supply = <&vreg_l2c_0p9>;
++        vdda-1p2-supply = <&vreg_l1c_1p2>;
++
++        ports {
++            #address-cells = <1>;
++            #size-cells = <0>;
++
++            port@0 {
++                reg = <0>;
++                csiphy0_in: endpoint {
++                    bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
++                    data-lanes = <1 2 3 4>;
++                    remote-endpoint = <&sensor_out>;
++                };
++            };
++
++            port@1 {
++                reg = <1>;
++                csiphy0_out: endpoint {
++                    remote-endpoint = <&csid_in>;
++                };
++            };
++        };
++
++        csiphy_opp_table: opp-table {
++            compatible = "operating-points-v2";
++
++            opp-300000000 {
++                opp-hz = /bits/ 64 <300000000>;
++                required-opps = <&rpmhpd_opp_low_svs_d1>,
++                                <&rpmhpd_opp_low_svs_d1>;
++            };
++        };
++    };
+diff --git a/Documentation/devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml b/Documentation/devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml
+index 16ad4f5698fc3db0ed8650804ccfcff1ee29cfcc..207bf666ed947f9950206598311a9483539bc9cf 100644
+--- a/Documentation/devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml
++++ b/Documentation/devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml
+@@ -52,6 +52,63 @@ properties:
+               - qcom,x1e80100-pmic-glink
+           - const: qcom,sm8550-pmic-glink
+           - const: qcom,pmic-glink
++      - description:
++          Boards whose charger firmware implements the Xiaomi MCA property
++          protocol instead of the battery manager service
++        items:
++          - enum:
++              - xiaomi,piano-pmic-glink
++          - const: qcom,sm8750-pmic-glink
++          - const: qcom,sm8550-pmic-glink
++          - const: qcom,pmic-glink
++
++      - description:
++          Devices whose battery manager firmware speaks the SoC protocol but
++          reports the battery current with the opposite sign (positive while
++          discharging), fills the battery power slot with a value that does
++          not follow the battery power, and assigns the charge control
++          request and threshold properties to vendor commands.
++        items:
++          - enum:
++              - oneplus,pad2pro-pmic-glink
++          - const: qcom,sm8750-pmic-glink
++          - const: qcom,sm8550-pmic-glink
++          - const: qcom,pmic-glink
++  xiaomi,charge-pump:
++    description: Charge pump cooperating with the Xiaomi MCA firmware for OTG.
++    $ref: /schemas/types.yaml#/definitions/phandle
++
++  xiaomi,connector-cutoff-gpios:
++    description: Active-high wired connector protection MOS control on Piano.
++    maxItems: 1
++
++  io-channels:
++    items:
++      - description: First wired connector thermistor
++      - description: Second wired connector thermistor
++      - description: Quiet area board thermistor
++      - description: Charger board thermistor
++      - description: Wi-Fi area board thermistor
++      - description: CPU area board thermistor
++
++  io-channel-names:
++    items:
++      - const: connector
++      - const: connector2
++      - const: quiet
++      - const: charger
++      - const: wifi
++      - const: cpu
++
++  charge-pumps:
++    $ref: /schemas/types.yaml#/definitions/phandle-array
++    minItems: 2
++    maxItems: 2
++    items:
++      maxItems: 1
++    description:
++      Primary and secondary charge pumps, in that order, controlled by the AP
++      for PPS charging on the OnePlus Pad 2 Pro.
+ 
+   '#address-cells':
+     const: 1
+@@ -59,6 +116,20 @@ properties:
+   '#size-cells':
+     const: 0
+ 
++  regulators:
++    type: object
++    additionalProperties: false
++    description: Xiaomi MCA firmware-controlled pen transmitter supply.
++    properties:
++      pen-boost:
++        $ref: /schemas/regulator/regulator.yaml#
++        unevaluatedProperties: false
++        properties:
++          regulator-min-microvolt:
++            const: 6500000
++          regulator-max-microvolt:
++            const: 6500000
++
+   orientation-gpios:
+     description: Array of input gpios for the Type-C connector orientation indication.
+       The GPIO indication is used to detect the orientation of the Type-C connector.
+@@ -88,6 +159,33 @@ patternProperties:
+ required:
+   - compatible
+ 
++allOf:
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: xiaomi,piano-pmic-glink
++    then:
++      required:
++        - xiaomi,connector-cutoff-gpios
++        - io-channels
++        - io-channel-names
++    else:
++      properties:
++        xiaomi,connector-cutoff-gpios: false
++        io-channels: false
++        io-channel-names: false
++
++  - if:
++      not:
++        properties:
++          compatible:
++            contains:
++              const: oneplus,pad2pro-pmic-glink
++    then:
++      properties:
++        charge-pumps: false
++
+ additionalProperties: false
+ 
+ examples:
+diff --git a/Documentation/devicetree/bindings/usb/fcs,fsa4480.yaml b/Documentation/devicetree/bindings/usb/fcs,fsa4480.yaml
+index 89b1fb90aeebc0ccfc50ea52b67015034294e1a8..f27275ca7502214bc56667d363cc296dd436252b 100644
+--- a/Documentation/devicetree/bindings/usb/fcs,fsa4480.yaml
++++ b/Documentation/devicetree/bindings/usb/fcs,fsa4480.yaml
+@@ -4,7 +4,7 @@
+ $id: http://devicetree.org/schemas/usb/fcs,fsa4480.yaml#
+ $schema: http://devicetree.org/meta-schemas/core.yaml#
+ 
+-title: ON Semiconductor Analog Audio Switch
++title: FSA4480 and DIO4485 analog audio and SBU switches
+ 
+ maintainers:
+   - Bjorn Andersson <bjorn.andersson@linaro.org>
+@@ -12,7 +12,9 @@ maintainers:
+ properties:
+   compatible:
+     oneOf:
+-      - const: fcs,fsa4480
++      - enum:
++          - fcs,fsa4480
++          - dioo,dio4485
+       - items:
+           - enum:
+               - ocs,ocp96011
+diff --git a/Documentation/devicetree/bindings/usb/qcom,snps-dwc3.yaml b/Documentation/devicetree/bindings/usb/qcom,snps-dwc3.yaml
+index ea60f7220afe3b5a9859e2c64850ed002b37c26b..f16b1260817552e1f38c30d02f35a3af48d40da9 100644
+--- a/Documentation/devicetree/bindings/usb/qcom,snps-dwc3.yaml
++++ b/Documentation/devicetree/bindings/usb/qcom,snps-dwc3.yaml
+@@ -167,6 +167,7 @@ required:
+ 
+ allOf:
+   - $ref: snps,dwc3-common.yaml#
++  - $ref: /schemas/usb/usb-switch.yaml#
+   - if:
+       properties:
+         compatible:
+diff --git a/drivers/leds/rgb/leds-qcom-lpg.c b/drivers/leds/rgb/leds-qcom-lpg.c
+index d7d6518de30f2b3e32945829f7fbc5e798a3203b..6eeaceb9ebe62a88891cfecd1cea19b4eabc1608 100644
+--- a/drivers/leds/rgb/leds-qcom-lpg.c
++++ b/drivers/leds/rgb/leds-qcom-lpg.c
+@@ -544,13 +544,14 @@ static void lpg_calc_duty(struct lpg_channel *chan, uint64_t duty)
+ 	chan->pwm_value = min(val, max);
+ }
+ 
+-static void lpg_apply_freq(struct lpg_channel *chan)
++static int lpg_apply_freq(struct lpg_channel *chan)
+ {
+ 	unsigned long val;
+ 	struct lpg *lpg = chan->lpg;
++	int ret;
+ 
+ 	if (!chan->enabled)
+-		return;
++		return 0;
+ 
+ 	val = chan->clk_sel;
+ 
+@@ -571,41 +572,62 @@ static void lpg_apply_freq(struct lpg_channel *chan)
+ 		break;
+ 	}
+ 
+-	regmap_write(lpg->map, chan->base + LPG_SIZE_CLK_REG, val);
++	ret = regmap_write(lpg->map, chan->base + LPG_SIZE_CLK_REG, val);
++	if (ret < 0)
++		return ret;
+ 
+ 	val = FIELD_PREP(PWM_FREQ_PRE_DIV_MASK, chan->pre_div_sel) |
+ 	      FIELD_PREP(PWM_FREQ_EXP_MASK, chan->pre_div_exp);
+-	regmap_write(lpg->map, chan->base + LPG_PREDIV_CLK_REG, val);
++	ret = regmap_write(lpg->map, chan->base + LPG_PREDIV_CLK_REG, val);
++	if (ret < 0)
++		return ret;
++
++	return 0;
+ }
+ 
+ #define LPG_ENABLE_GLITCH_REMOVAL	BIT(5)
+ 
+-static void lpg_enable_glitch(struct lpg_channel *chan)
++static int lpg_enable_glitch(struct lpg_channel *chan)
+ {
+ 	struct lpg *lpg = chan->lpg;
++	int ret;
+ 
+-	regmap_update_bits(lpg->map, chan->base + PWM_TYPE_CONFIG_REG,
++	ret = regmap_update_bits(lpg->map, chan->base + PWM_TYPE_CONFIG_REG,
+ 			   LPG_ENABLE_GLITCH_REMOVAL, 0);
++	if (ret < 0)
++		return ret;
++
++	return 0;
+ }
+ 
+-static void lpg_disable_glitch(struct lpg_channel *chan)
++static int lpg_disable_glitch(struct lpg_channel *chan)
+ {
+ 	struct lpg *lpg = chan->lpg;
++	int ret;
+ 
+-	regmap_update_bits(lpg->map, chan->base + PWM_TYPE_CONFIG_REG,
++	ret = regmap_update_bits(lpg->map, chan->base + PWM_TYPE_CONFIG_REG,
+ 			   LPG_ENABLE_GLITCH_REMOVAL,
+ 			   LPG_ENABLE_GLITCH_REMOVAL);
++	if (ret < 0)
++		return ret;
++
++	return 0;
+ }
+ 
+-static void lpg_apply_pwm_value(struct lpg_channel *chan)
++static int lpg_apply_pwm_value(struct lpg_channel *chan)
+ {
+ 	struct lpg *lpg = chan->lpg;
+ 	u16 val = chan->pwm_value;
++	int ret;
+ 
+ 	if (!chan->enabled)
+-		return;
++		return 0;
++
++	ret = regmap_bulk_write(lpg->map, chan->base + PWM_VALUE_REG, &val, sizeof(val));
++	if (ret < 0)
++		return ret;
+ 
+-	regmap_bulk_write(lpg->map, chan->base + PWM_VALUE_REG, &val, sizeof(val));
++	return 0;
+ }
+ 
+ #define LPG_PATTERN_CONFIG_LO_TO_HI	BIT(4)
+@@ -614,7 +636,7 @@ static void lpg_apply_pwm_value(struct lpg_channel *chan)
+ #define LPG_PATTERN_CONFIG_PAUSE_HI	BIT(1)
+ #define LPG_PATTERN_CONFIG_PAUSE_LO	BIT(0)
+ 
+-static void lpg_sdam_apply_lut_control(struct lpg_channel *chan)
++static int lpg_sdam_apply_lut_control(struct lpg_channel *chan)
+ {
+ 	struct nvmem_device *lpg_chan_sdam = chan->lpg->lpg_chan_sdam;
+ 	unsigned int lo_idx = chan->pattern_lo_idx;
+@@ -622,9 +644,10 @@ static void lpg_sdam_apply_lut_control(struct lpg_channel *chan)
+ 	u8 val = 0, conf = 0, lut_offset = 0;
+ 	unsigned int hi_pause, lo_pause;
+ 	struct lpg *lpg = chan->lpg;
++	int ret;
+ 
+ 	if (!chan->ramp_enabled || chan->pattern_lo_idx == chan->pattern_hi_idx)
+-		return;
++		return 0;
+ 
+ 	hi_pause = DIV_ROUND_UP(chan->ramp_hi_pause_ms, chan->ramp_tick_ms);
+ 	lo_pause = DIV_ROUND_UP(chan->ramp_lo_pause_ms, chan->ramp_tick_ms);
+@@ -642,22 +665,38 @@ static void lpg_sdam_apply_lut_control(struct lpg_channel *chan)
+ 		lo_idx += lut_offset;
+ 	}
+ 
+-	nvmem_device_write(lpg_chan_sdam, SDAM_PBS_SCRATCH_LUT_COUNTER_OFFSET + chan->sdam_offset, 1, &val);
+-	nvmem_device_write(lpg_chan_sdam, SDAM_PATTERN_CONFIG_OFFSET + chan->sdam_offset, 1, &conf);
+-	nvmem_device_write(lpg_chan_sdam, SDAM_END_INDEX_OFFSET + chan->sdam_offset, 1, &hi_idx);
+-	nvmem_device_write(lpg_chan_sdam, SDAM_START_INDEX_OFFSET + chan->sdam_offset, 1, &lo_idx);
++	ret = nvmem_device_write(lpg_chan_sdam, SDAM_PBS_SCRATCH_LUT_COUNTER_OFFSET + chan->sdam_offset, 1, &val);
++	if (ret < 0)
++		return ret;
++	ret = nvmem_device_write(lpg_chan_sdam, SDAM_PATTERN_CONFIG_OFFSET + chan->sdam_offset, 1, &conf);
++	if (ret < 0)
++		return ret;
++	ret = nvmem_device_write(lpg_chan_sdam, SDAM_END_INDEX_OFFSET + chan->sdam_offset, 1, &hi_idx);
++	if (ret < 0)
++		return ret;
++	ret = nvmem_device_write(lpg_chan_sdam, SDAM_START_INDEX_OFFSET + chan->sdam_offset, 1, &lo_idx);
++	if (ret < 0)
++		return ret;
+ 
+ 	val = RAMP_STEP_DURATION(chan->ramp_tick_ms);
+-	nvmem_device_write(lpg_chan_sdam, SDAM_REG_RAMP_STEP_DURATION, 1, &val);
++	ret = nvmem_device_write(lpg_chan_sdam, SDAM_REG_RAMP_STEP_DURATION, 1, &val);
++	if (ret < 0)
++		return ret;
+ 
+ 	if (lpg->lut_sdam) {
+-		nvmem_device_write(lpg_chan_sdam, SDAM_PAUSE_HI_MULTIPLIER_OFFSET + chan->sdam_offset, 1, &hi_pause);
+-		nvmem_device_write(lpg_chan_sdam, SDAM_PAUSE_LO_MULTIPLIER_OFFSET + chan->sdam_offset, 1, &lo_pause);
++		ret = nvmem_device_write(lpg_chan_sdam, SDAM_PAUSE_HI_MULTIPLIER_OFFSET + chan->sdam_offset, 1, &hi_pause);
++		if (ret < 0)
++			return ret;
++		ret = nvmem_device_write(lpg_chan_sdam, SDAM_PAUSE_LO_MULTIPLIER_OFFSET + chan->sdam_offset, 1, &lo_pause);
++		if (ret < 0)
++			return ret;
+ 	}
+ 
++
++	return 0;
+ }
+ 
+-static void lpg_apply_lut_control(struct lpg_channel *chan)
++static int lpg_apply_lut_control(struct lpg_channel *chan)
+ {
+ 	struct lpg *lpg = chan->lpg;
+ 	unsigned int hi_pause;
+@@ -666,9 +705,10 @@ static void lpg_apply_lut_control(struct lpg_channel *chan)
+ 	unsigned int lo_idx = chan->pattern_lo_idx;
+ 	unsigned int hi_idx = chan->pattern_hi_idx;
+ 	u16 step = chan->ramp_tick_ms;
++	int ret;
+ 
+ 	if (!chan->ramp_enabled || chan->pattern_lo_idx == chan->pattern_hi_idx)
+-		return;
++		return 0;
+ 
+ 	hi_pause = DIV_ROUND_UP(chan->ramp_hi_pause_ms, step);
+ 	lo_pause = DIV_ROUND_UP(chan->ramp_lo_pause_ms, step);
+@@ -684,13 +724,27 @@ static void lpg_apply_lut_control(struct lpg_channel *chan)
+ 	if (chan->ramp_lo_pause_ms)
+ 		conf |= LPG_PATTERN_CONFIG_PAUSE_LO;
+ 
+-	regmap_write(lpg->map, chan->base + LPG_PATTERN_CONFIG_REG, conf);
+-	regmap_write(lpg->map, chan->base + LPG_HI_IDX_REG, hi_idx);
+-	regmap_write(lpg->map, chan->base + LPG_LO_IDX_REG, lo_idx);
++	ret = regmap_write(lpg->map, chan->base + LPG_PATTERN_CONFIG_REG, conf);
++	if (ret < 0)
++		return ret;
++	ret = regmap_write(lpg->map, chan->base + LPG_HI_IDX_REG, hi_idx);
++	if (ret < 0)
++		return ret;
++	ret = regmap_write(lpg->map, chan->base + LPG_LO_IDX_REG, lo_idx);
++	if (ret < 0)
++		return ret;
+ 
+-	regmap_bulk_write(lpg->map, chan->base + LPG_RAMP_DURATION_REG, &step, sizeof(step));
+-	regmap_write(lpg->map, chan->base + LPG_HI_PAUSE_REG, hi_pause);
+-	regmap_write(lpg->map, chan->base + LPG_LO_PAUSE_REG, lo_pause);
++	ret = regmap_bulk_write(lpg->map, chan->base + LPG_RAMP_DURATION_REG, &step, sizeof(step));
++	if (ret < 0)
++		return ret;
++	ret = regmap_write(lpg->map, chan->base + LPG_HI_PAUSE_REG, hi_pause);
++	if (ret < 0)
++		return ret;
++	ret = regmap_write(lpg->map, chan->base + LPG_LO_PAUSE_REG, lo_pause);
++	if (ret < 0)
++		return ret;
++
++	return 0;
+ }
+ 
+ #define LPG_ENABLE_CONTROL_OUTPUT		BIT(7)
+@@ -698,10 +752,11 @@ static void lpg_apply_lut_control(struct lpg_channel *chan)
+ #define LPG_ENABLE_CONTROL_SRC_PWM		BIT(2)
+ #define LPG_ENABLE_CONTROL_RAMP_GEN		BIT(1)
+ 
+-static void lpg_apply_control(struct lpg_channel *chan)
++static int lpg_apply_control(struct lpg_channel *chan)
+ {
+ 	unsigned int ctrl;
+ 	struct lpg *lpg = chan->lpg;
++	int ret;
+ 
+ 	ctrl = LPG_ENABLE_CONTROL_BUFFER_TRISTATE;
+ 
+@@ -713,23 +768,32 @@ static void lpg_apply_control(struct lpg_channel *chan)
+ 	else
+ 		ctrl |= LPG_ENABLE_CONTROL_SRC_PWM;
+ 
+-	regmap_write(lpg->map, chan->base + PWM_ENABLE_CONTROL_REG, ctrl);
++	ret = regmap_write(lpg->map, chan->base + PWM_ENABLE_CONTROL_REG, ctrl);
++	if (ret < 0)
++		return ret;
+ 
+ 	/*
+ 	 * Due to LPG hardware bug, in the PWM mode, having enabled PWM,
+ 	 * We have to write PWM values one more time.
+ 	 */
+ 	if (chan->enabled)
+-		lpg_apply_pwm_value(chan);
++		return lpg_apply_pwm_value(chan);
++
++	return 0;
+ }
+ 
+ #define LPG_SYNC_PWM	BIT(0)
+ 
+-static void lpg_apply_sync(struct lpg_channel *chan)
++static int lpg_apply_sync(struct lpg_channel *chan)
+ {
+ 	struct lpg *lpg = chan->lpg;
++	int ret;
+ 
+-	regmap_write(lpg->map, chan->base + PWM_SYNC_REG, LPG_SYNC_PWM);
++	ret = regmap_write(lpg->map, chan->base + PWM_SYNC_REG, LPG_SYNC_PWM);
++	if (ret < 0)
++		return ret;
++
++	return 0;
+ }
+ 
+ static int lpg_parse_dtest(struct lpg *lpg)
+@@ -784,21 +848,35 @@ static void lpg_apply_dtest(struct lpg_channel *chan)
+ 		     chan->dtest_value);
+ }
+ 
+-static void lpg_apply(struct lpg_channel *chan)
++static int lpg_apply(struct lpg_channel *chan)
+ {
+-	lpg_disable_glitch(chan);
+-	lpg_apply_freq(chan);
+-	lpg_apply_pwm_value(chan);
+-	lpg_apply_control(chan);
+-	lpg_apply_sync(chan);
++	int ret;
++
++	ret = lpg_disable_glitch(chan);
++	if (ret)
++		return ret;
++	ret = lpg_apply_freq(chan);
++	if (ret)
++		return ret;
++	ret = lpg_apply_pwm_value(chan);
++	if (ret)
++		return ret;
++	ret = lpg_apply_control(chan);
++	if (ret)
++		return ret;
++	ret = lpg_apply_sync(chan);
++	if (ret)
++		return ret;
+ 	if (chan->lpg->lpg_chan_sdam)
+-		lpg_sdam_apply_lut_control(chan);
++		ret = lpg_sdam_apply_lut_control(chan);
+ 	else
+-		lpg_apply_lut_control(chan);
+-	lpg_enable_glitch(chan);
++		ret = lpg_apply_lut_control(chan);
++	if (ret)
++		return ret;
++	return lpg_enable_glitch(chan);
+ }
+ 
+-static void lpg_brightness_set(struct lpg_led *led, struct led_classdev *cdev,
++static int lpg_brightness_set(struct lpg_led *led, struct led_classdev *cdev,
+ 			       struct mc_subled *subleds)
+ {
+ 	enum led_brightness brightness;
+@@ -808,7 +886,7 @@ static void lpg_brightness_set(struct lpg_led *led, struct led_classdev *cdev,
+ 	unsigned int lut_mask = 0;
+ 	unsigned int duty;
+ 	struct lpg *lpg = led->lpg;
+-	int i;
++	int i, ret;
+ 
+ 	for (i = 0; i < led->num_channels; i++) {
+ 		chan = led->channels[i];
+@@ -818,8 +896,12 @@ static void lpg_brightness_set(struct lpg_led *led, struct led_classdev *cdev,
+ 			chan->enabled = false;
+ 			chan->ramp_enabled = false;
+ 		} else if (chan->pattern_lo_idx != chan->pattern_hi_idx) {
+-			lpg_calc_freq(chan, NSEC_PER_MSEC);
+-			lpg_sdam_configure_triggers(chan, 1);
++			ret = lpg_calc_freq(chan, NSEC_PER_MSEC);
++			if (ret)
++				return ret;
++			ret = lpg_sdam_configure_triggers(chan, 1);
++			if (ret < 0)
++				return ret;
+ 
+ 			chan->enabled = true;
+ 			chan->ramp_enabled = true;
+@@ -827,7 +909,9 @@ static void lpg_brightness_set(struct lpg_led *led, struct led_classdev *cdev,
+ 			lut_mask |= chan->lut_mask;
+ 			triled_enabled |= chan->triled_mask;
+ 		} else {
+-			lpg_calc_freq(chan, NSEC_PER_MSEC);
++			ret = lpg_calc_freq(chan, NSEC_PER_MSEC);
++			if (ret)
++				return ret;
+ 
+ 			duty = div_u64(brightness * chan->period, cdev->max_brightness);
+ 			lpg_calc_duty(chan, duty);
+@@ -839,18 +923,27 @@ static void lpg_brightness_set(struct lpg_led *led, struct led_classdev *cdev,
+ 
+ 		triled_mask |= chan->triled_mask;
+ 
+-		lpg_apply(chan);
++		ret = lpg_apply(chan);
++		if (ret)
++			return ret;
+ 	}
+ 
+ 	/* Toggle triled lines */
+-	if (triled_mask)
+-		triled_set(lpg, triled_mask, triled_enabled);
++	if (triled_mask) {
++		ret = triled_set(lpg, triled_mask, triled_enabled);
++		if (ret)
++			return ret;
++	}
+ 
+ 	/* Trigger start of ramp generator(s) */
+ 	if (lut_mask) {
+-		lpg_lut_sync(lpg, lut_mask);
+-		lpg_set_pbs_trigger(lpg, lut_mask);
++		ret = lpg_lut_sync(lpg, lut_mask);
++		if (ret)
++			return ret;
++		return lpg_set_pbs_trigger(lpg, lut_mask);
+ 	}
++
++	return 0;
+ }
+ 
+ static int lpg_brightness_single_set(struct led_classdev *cdev,
+@@ -858,15 +951,16 @@ static int lpg_brightness_single_set(struct led_classdev *cdev,
+ {
+ 	struct lpg_led *led = container_of(cdev, struct lpg_led, cdev);
+ 	struct mc_subled info;
++	int ret;
+ 
+ 	mutex_lock(&led->lpg->lock);
+ 
+ 	info.brightness = value;
+-	lpg_brightness_set(led, cdev, &info);
++	ret = lpg_brightness_set(led, cdev, &info);
+ 
+ 	mutex_unlock(&led->lpg->lock);
+ 
+-	return 0;
++	return ret;
+ }
+ 
+ static int lpg_brightness_mc_set(struct led_classdev *cdev,
+@@ -874,15 +968,16 @@ static int lpg_brightness_mc_set(struct led_classdev *cdev,
+ {
+ 	struct led_classdev_mc *mc = lcdev_to_mccdev(cdev);
+ 	struct lpg_led *led = container_of(mc, struct lpg_led, mcdev);
++	int ret;
+ 
+ 	mutex_lock(&led->lpg->lock);
+ 
+ 	led_mc_calc_color_components(mc, value);
+-	lpg_brightness_set(led, cdev, mc->subled_info);
++	ret = lpg_brightness_set(led, cdev, mc->subled_info);
+ 
+ 	mutex_unlock(&led->lpg->lock);
+ 
+-	return 0;
++	return ret;
+ }
+ 
+ static int lpg_blink_set(struct lpg_led *led,
+@@ -1246,7 +1341,7 @@ static int lpg_pwm_apply(struct pwm_chip *chip, struct pwm_device *pwm,
+ 	}
+ 	chan->enabled = state->enabled;
+ 
+-	lpg_apply(chan);
++	ret = lpg_apply(chan);
+ 
+ out_unlock:
+ 	mutex_unlock(&lpg->lock);
+diff --git a/drivers/phy/qualcomm/Makefile b/drivers/phy/qualcomm/Makefile
+index 4b5e6640a6faa05715b96cc8e9512208340fb595..c15f8cdb650ec432138cc842468a022ab3bcabba 100644
+--- a/drivers/phy/qualcomm/Makefile
++++ b/drivers/phy/qualcomm/Makefile
+@@ -31,3 +31,4 @@ obj-$(CONFIG_PHY_QCOM_USB_SS)		+= phy-qcom-usb-ss.o
+ obj-$(CONFIG_PHY_QCOM_USB_SNPS_FEMTO_V2)+= phy-qcom-snps-femto-v2.o
+ obj-$(CONFIG_PHY_QCOM_IPQ806X_USB)	+= phy-qcom-ipq806x-usb.o
+ obj-$(CONFIG_PHY_QCOM_SGMII_ETH)	+= phy-qcom-sgmii-eth.o
++
+diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+index 17c53ae62fac7994f323ae503ec5c934d48f0ff5..ea1c9bd8a6ff48c9d588b901a9a772168357cc7c 100644
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+@@ -17,6 +17,7 @@
+ #include <linux/phy/pcie.h>
+ #include <linux/phy/phy.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_wakeup.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/reset.h>
+@@ -6288,6 +6289,7 @@ static int qmp_pcie_probe(struct platform_device *pdev)
+ 		return -ENOMEM;
+ 
+ 	qmp->dev = dev;
++	dev_set_drvdata(dev, qmp);
+ 
+ 	qmp->cfg = of_device_get_match_data(dev);
+ 	if (!qmp->cfg)
+@@ -6498,11 +6500,27 @@ static const struct of_device_id qmp_pcie_of_match_table[] = {
+ };
+ MODULE_DEVICE_TABLE(of, qmp_pcie_of_match_table);
+ 
++static int qmp_pcie_suspend_noirq(struct device *dev)
++{
++	struct qmp_pcie *qmp = dev_get_drvdata(dev);
++
++	/* A retained link still needs its PHY power domain. */
++	if (qmp->phy->power_count)
++		device_set_awake_path(dev);
++
++	return 0;
++}
++
++static const struct dev_pm_ops qmp_pcie_pm_ops = {
++	.suspend_noirq = qmp_pcie_suspend_noirq,
++};
++
+ static struct platform_driver qmp_pcie_driver = {
+ 	.probe		= qmp_pcie_probe,
+ 	.driver = {
+ 		.name	= "qcom-qmp-pcie-phy",
+ 		.of_match_table = qmp_pcie_of_match_table,
++		.pm = pm_ptr(&qmp_pcie_pm_ops),
+ 	},
+ };
+ 
+diff --git a/drivers/rpmsg/qcom_glink_native.c b/drivers/rpmsg/qcom_glink_native.c
+index 55793fc18293b25ab40655f9c3cfa794df0128df..e4ca8d9ff946ec0a897e17f815cc1d559b712867 100644
+--- a/drivers/rpmsg/qcom_glink_native.c
++++ b/drivers/rpmsg/qcom_glink_native.c
+@@ -153,6 +153,7 @@ enum {
+  * @buf:	receive buffer, for gathering fragments
+  * @buf_offset:	write offset in @buf
+  * @buf_size:	size of current @buf
++ * @pending_rx:	received messages held until the endpoint can take them
+  * @open_ack:	completed once remote has acked the open-request
+  * @open_req:	completed once open-request has been received
+  * @intent_req_lock: Synchronises multiple intent requests
+@@ -184,6 +185,8 @@ struct glink_channel {
+ 	int buf_offset;
+ 	int buf_size;
+ 
++	struct list_head pending_rx;
++
+ 	struct completion open_ack;
+ 	struct completion open_req;
+ 
+@@ -248,6 +251,7 @@ static struct glink_channel *qcom_glink_alloc_channel(struct qcom_glink *glink,
+ 	init_waitqueue_head(&channel->intent_req_wq);
+ 
+ 	INIT_LIST_HEAD(&channel->done_intents);
++	INIT_LIST_HEAD(&channel->pending_rx);
+ 	INIT_WORK(&channel->intent_work, qcom_glink_rx_done_work);
+ 
+ 	idr_init(&channel->liids);
+@@ -269,6 +273,15 @@ static void qcom_glink_channel_release(struct kref *ref)
+ 	/* cancel pending rx_done work */
+ 	cancel_work_sync(&channel->intent_work);
+ 
++	/* Held messages of intentless channels own their buffer */
++	if (channel->glink->intentless) {
++		list_for_each_entry_safe(intent, tmp, &channel->pending_rx, node) {
++			list_del(&intent->node);
++			kfree(intent->data);
++			kfree(intent);
++		}
++	}
++
+ 	spin_lock_irqsave(&channel->intent_lock, flags);
+ 	/* Free all non-reuse intents pending rx_done work */
+ 	list_for_each_entry_safe(intent, tmp, &channel->done_intents, node) {
+@@ -895,6 +908,37 @@ static int qcom_glink_rx_defer(struct qcom_glink *glink, size_t extra)
+ 	return 0;
+ }
+ 
++/*
++ * Deliver the messages held on @channel in arrival order. A message is held
++ * when it arrives before the endpoint has a callback, or when the callback
++ * returns -EAGAIN because its driver has not finished probing: the remote may
++ * send as soon as it has been granted an intent, which can be before
++ * qcom_glink_create_ept() sets the callback and before the rpmsg driver's
++ * probe returns. The intent is only returned to the remote once the message
++ * has been delivered. Called with channel->recv_lock held.
++ */
++static void qcom_glink_deliver_pending(struct qcom_glink *glink,
++				       struct glink_channel *channel)
++{
++	struct glink_core_rx_intent *intent, *tmp;
++	int ret;
++
++	list_for_each_entry_safe(intent, tmp, &channel->pending_rx, node) {
++		if (!channel->ept.cb)
++			return;
++
++		ret = channel->ept.cb(channel->ept.rpdev, intent->data,
++				      intent->offset, channel->ept.priv,
++				      RPMSG_ADDR_ANY);
++		if (ret == -EAGAIN)
++			return;
++
++		list_del(&intent->node);
++		intent->offset = 0;
++		qcom_glink_rx_done(glink, channel, intent);
++	}
++}
++
+ static int qcom_glink_rx_data(struct qcom_glink *glink, size_t avail)
+ {
+ 	struct glink_core_rx_intent *intent;
+@@ -991,20 +1035,12 @@ static int qcom_glink_rx_data(struct qcom_glink *glink, size_t avail)
+ 
+ 	/* Handle message when no fragments remain to be received */
+ 	if (!left_size) {
+-		spin_lock(&channel->recv_lock);
+-		if (channel->ept.cb) {
+-			channel->ept.cb(channel->ept.rpdev,
+-					intent->data,
+-					intent->offset,
+-					channel->ept.priv,
+-					RPMSG_ADDR_ANY);
+-		}
+-		spin_unlock(&channel->recv_lock);
+-
+-		intent->offset = 0;
+ 		channel->buf = NULL;
+ 
+-		qcom_glink_rx_done(glink, channel, intent);
++		spin_lock(&channel->recv_lock);
++		list_add_tail(&intent->node, &channel->pending_rx);
++		qcom_glink_deliver_pending(glink, channel);
++		spin_unlock(&channel->recv_lock);
+ 	}
+ 
+ advance_rx:
+@@ -1350,10 +1386,14 @@ static struct rpmsg_endpoint *qcom_glink_create_ept(struct rpmsg_device *rpdev,
+ 
+ 	ept = &channel->ept;
+ 	ept->rpdev = rpdev;
+-	ept->cb = cb;
+ 	ept->priv = priv;
+ 	ept->ops = &glink_endpoint_ops;
+ 
++	spin_lock_irqsave(&channel->recv_lock, flags);
++	ept->cb = cb;
++	qcom_glink_deliver_pending(glink, channel);
++	spin_unlock_irqrestore(&channel->recv_lock, flags);
++
+ 	return ept;
+ }
+ 
+@@ -1368,8 +1408,14 @@ static int qcom_glink_announce_create(struct rpmsg_device *rpdev)
+ 	int num_intents;
+ 	int num_groups = 1;
+ 	__be32 *val = defaults;
++	unsigned long flags;
+ 	int size;
+ 
++	/* The driver has probed; deliver what it could not take before */
++	spin_lock_irqsave(&channel->recv_lock, flags);
++	qcom_glink_deliver_pending(glink, channel);
++	spin_unlock_irqrestore(&channel->recv_lock, flags);
++
+ 	if (glink->intentless || !completion_done(&channel->open_ack))
+ 		return 0;
+ 
+@@ -1412,10 +1458,16 @@ static void qcom_glink_destroy_ept(struct rpmsg_endpoint *ept)
+ {
+ 	struct glink_channel *channel = to_glink_channel(ept);
+ 	struct qcom_glink *glink = channel->glink;
++	struct glink_core_rx_intent *intent, *tmp;
+ 	unsigned long flags;
+ 
+ 	spin_lock_irqsave(&channel->recv_lock, flags);
+ 	channel->ept.cb = NULL;
++	list_for_each_entry_safe(intent, tmp, &channel->pending_rx, node) {
++		list_del(&intent->node);
++		intent->offset = 0;
++		qcom_glink_rx_done(glink, channel, intent);
++	}
+ 	spin_unlock_irqrestore(&channel->recv_lock, flags);
+ 
+ 	qcom_glink_send_close_req(glink, channel);
+diff --git a/drivers/soc/qcom/pmic_glink.c b/drivers/soc/qcom/pmic_glink.c
+index 84fd0c82c0c4dbad468acbdd6713086334d5f49c..e4554edab8df79897cea71e8e3775f1d1663962d 100644
+--- a/drivers/soc/qcom/pmic_glink.c
++++ b/drivers/soc/qcom/pmic_glink.c
+@@ -3,24 +3,34 @@
+  * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
+  * Copyright (c) 2022, Linaro Ltd
+  */
++#if IS_ENABLED(CONFIG_QCOM_PMIC_GLINK_ALTMODE_KUNIT_TEST)
++#include <kunit/static_stub.h>
++#endif
++
+ #include <linux/auxiliary_bus.h>
+ #include <linux/cleanup.h>
+ #include <linux/delay.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_wakeup.h>
+ #include <linux/rpmsg.h>
+ #include <linux/slab.h>
+ #include <linux/soc/qcom/pdr.h>
+ #include <linux/soc/qcom/pmic_glink.h>
+ #include <linux/spinlock.h>
++#include <linux/string.h>
++#include <linux/suspend.h>
++#include <linux/workqueue.h>
+ 
+ #define PMIC_GLINK_SEND_TIMEOUT (5 * HZ)
++#define PMIC_GLINK_MAX_NOTIFICATIONS 64
+ 
+ enum {
+ 	PMIC_GLINK_CLIENT_BATT = 0,
+ 	PMIC_GLINK_CLIENT_ALTMODE,
+ 	PMIC_GLINK_CLIENT_UCSI,
++	PMIC_GLINK_CLIENT_XIAOMI_MCA,
+ };
+ 
+ struct pmic_glink_data {
+@@ -40,16 +50,29 @@ struct pmic_glink {
+ 	struct auxiliary_device altmode_aux;
+ 	struct auxiliary_device ps_aux;
+ 	struct auxiliary_device ucsi_aux;
++	struct auxiliary_device xiaomi_mca_aux;
+ 
+-	/* serializing client_state and pdr_state updates */
++	/* serializing client_state, service_state and pdr_state updates */
+ 	struct mutex state_lock;
+-	unsigned int client_state;
++	unsigned int client_state;	/* last state passed on to the clients */
++	unsigned int service_state;	/* last state queued for the clients */
+ 	unsigned int pdr_state;
+ 	bool pdr_available;
+ 
+ 	/* serializing clients list updates */
+ 	spinlock_t client_lock;
+ 	struct list_head clients;
++
++	/* serializing the queue of events for the clients */
++	spinlock_t event_lock;
++	struct list_head events;
++	unsigned int num_notifications;
++	unsigned int num_dropped;
++	struct work_struct deliver_work;
++
++	struct wakeup_source *ws;
++
++	struct pmic_glink_orientation orientation[PMIC_GLINK_MAX_PORTS];
+ };
+ 
+ static struct pmic_glink *__pmic_glink;
+@@ -59,13 +82,37 @@ struct pmic_glink_client {
+ 	struct list_head node;
+ 
+ 	struct pmic_glink *pg;
++	struct device *dev;
+ 	unsigned int id;
+ 
+ 	void (*cb)(const void *data, size_t len, void *priv);
+ 	void (*pdr_notify)(void *priv, int state);
++	bool (*wakeup_filter)(const void *data, size_t len, void *priv);
+ 	void *priv;
+ };
+ 
++/* A notification, or a change of the service state if @len is 0 */
++struct pmic_glink_event {
++	struct list_head node;
++	unsigned int state;
++	size_t len;
++	u8 data[] __counted_by(len);
++};
++
++struct pmic_glink_orientation *
++pmic_glink_get_orientation(struct pmic_glink_client *client, unsigned int port)
++{
++#if IS_ENABLED(CONFIG_QCOM_PMIC_GLINK_ALTMODE_KUNIT_TEST)
++	KUNIT_STATIC_STUB_REDIRECT(pmic_glink_get_orientation, client, port);
++#endif
++
++	if (port >= ARRAY_SIZE(client->pg->orientation))
++		return NULL;
++
++	return &client->pg->orientation[port];
++}
++EXPORT_SYMBOL_GPL(pmic_glink_get_orientation);
++
+ static void _devm_pmic_glink_release_client(struct device *dev, void *res)
+ {
+ 	struct pmic_glink_client *client = (struct pmic_glink_client *)res;
+@@ -77,6 +124,22 @@ static void _devm_pmic_glink_release_client(struct device *dev, void *res)
+ 	spin_unlock_irqrestore(&pg->client_lock, flags);
+ }
+ 
++/**
++ * devm_pmic_glink_client_alloc() - allocate a client of the PMIC GLINK service
++ * @dev:	client device, a child of the pmic_glink device
++ * @id:		owner of the messages for the client
++ * @cb:		called, in atomic context, with the messages for the client
++ * @pdr:	called, in atomic context, with the state of the remote service
++ * @priv:	passed to @cb, @pdr and the wakeup filter
++ *
++ * A notification for a client whose @dev may wake up the system, see
++ * device_may_wakeup(), is a wakeup event, unless the wakeup filter of the
++ * client rejects it. Notifications that arrive during system sleep reach @cb
++ * once the system has resumed, in order and without merging identical ones.
++ *
++ * Return: the client, to be registered with pmic_glink_client_register(), or
++ * an ERR_PTR() on failure.
++ */
+ struct pmic_glink_client *devm_pmic_glink_client_alloc(struct device *dev,
+ 						       unsigned int id,
+ 						       void (*cb)(const void *, size_t, void *),
+@@ -91,6 +154,7 @@ struct pmic_glink_client *devm_pmic_glink_client_alloc(struct device *dev,
+ 		return ERR_PTR(-ENOMEM);
+ 
+ 	client->pg = pg;
++	client->dev = dev;
+ 	client->id = id;
+ 	client->cb = cb;
+ 	client->pdr_notify = pdr;
+@@ -103,6 +167,53 @@ struct pmic_glink_client *devm_pmic_glink_client_alloc(struct device *dev,
+ }
+ EXPORT_SYMBOL_GPL(devm_pmic_glink_client_alloc);
+ 
++static void pmic_glink_noop_cb(const void *data, size_t len, void *priv) {}
++static void pmic_glink_noop_pdr(void *priv, int state) {}
++
++/* Park a client's callbacks on no-ops: pmic_glink has no unregister API,
++ * so a client whose owner module is about to unload must stop pointing
++ * into soon-to-be-freed module text.  The client stays registered. */
++void pmic_glink_client_neuter(struct pmic_glink_client *client)
++{
++	struct pmic_glink *pg = client->pg;
++	unsigned long flags;
++
++	/* client->pg comes from the parent device's drvdata, which is only a
++	 * pmic_glink when the client really was allocated through
++	 * devm_pmic_glink_client_alloc().  A caller that reached us any other
++	 * way would hand us garbage here; stay harmless instead of writing
++	 * through it. */
++	if (!pg)
++		return;
++
++	/* The dispatch path reads these three fields under pg->client_lock,
++	 * so the teardown has to take the same lock or the two race. */
++	spin_lock_irqsave(&pg->client_lock, flags);
++	client->dev = NULL;
++	client->wakeup_filter = NULL;
++	client->cb = pmic_glink_noop_cb;
++	client->pdr_notify = pmic_glink_noop_pdr;
++	client->priv = NULL;
++	spin_unlock_irqrestore(&pg->client_lock, flags);
++}
++EXPORT_SYMBOL_GPL(pmic_glink_client_neuter);
++
++/**
++ * pmic_glink_client_set_wakeup_filter() - select the wakeup notifications
++ * @client:	client from devm_pmic_glink_client_alloc(), not registered yet
++ * @filter:	called, in atomic context, with each notification for the client
++ *		while its device may wake up the system; returns true to wake
++ *		the system up
++ *
++ * Without a filter, every notification for the client is a wakeup event.
++ */
++void pmic_glink_client_set_wakeup_filter(struct pmic_glink_client *client,
++					 bool (*filter)(const void *, size_t, void *))
++{
++	client->wakeup_filter = filter;
++}
++EXPORT_SYMBOL_GPL(pmic_glink_client_set_wakeup_filter);
++
+ void pmic_glink_client_register(struct pmic_glink_client *client)
+ {
+ 	struct pmic_glink *pg = client->pg;
+@@ -149,13 +260,82 @@ int pmic_glink_send(struct pmic_glink_client *client, void *data, size_t len)
+ }
+ EXPORT_SYMBOL_GPL(pmic_glink_send);
+ 
++static bool pmic_glink_is_wakeup_event(struct pmic_glink *pg, const void *data, size_t len)
++{
++	const struct pmic_glink_hdr *hdr = data;
++	struct pmic_glink_client *client;
++
++	guard(spinlock_irqsave)(&pg->client_lock);
++
++	list_for_each_entry(client, &pg->clients, node) {
++		if (client->id != le32_to_cpu(hdr->owner) || !client->dev ||
++		    !device_may_wakeup(client->dev))
++			continue;
++
++		if (!client->wakeup_filter || client->wakeup_filter(data, len, client->priv))
++			return true;
++	}
++
++	return false;
++}
++
++static void pmic_glink_dispatch(struct pmic_glink *pg, const void *data, size_t len)
++{
++	const struct pmic_glink_hdr *hdr = data;
++	struct pmic_glink_client *client;
++	unsigned long flags;
++
++	spin_lock_irqsave(&pg->client_lock, flags);
++	list_for_each_entry(client, &pg->clients, node) {
++		if (client->id == le32_to_cpu(hdr->owner))
++			client->cb(data, len, client->priv);
++	}
++	spin_unlock_irqrestore(&pg->client_lock, flags);
++}
++
++static void pmic_glink_add_notification(struct pmic_glink *pg, const void *data, size_t len)
++{
++	struct pmic_glink_event *event;
++
++	lockdep_assert_held(&pg->event_lock);
++
++	/*
++	 * Vendor charger notifications (Xiaomi MCA, OPLUS) can be ordered
++	 * commands, identical ones included, so keep every one in order.
++	 */
++	if (pg->num_notifications == PMIC_GLINK_MAX_NOTIFICATIONS) {
++		list_for_each_entry(event, &pg->events, node) {
++			if (event->len)
++				break;
++		}
++		list_del(&event->node);
++		kfree(event);
++		pg->num_notifications--;
++		pg->num_dropped++;
++	}
++
++	event = kmalloc_flex(*event, data, len, GFP_ATOMIC);
++	if (!event) {
++		pg->num_dropped++;
++		return;
++	}
++
++	event->len = len;
++	memcpy(event->data, data, len);
++	list_add_tail(&event->node, &pg->events);
++	pg->num_notifications++;
++}
++
+ static int pmic_glink_rpmsg_callback(struct rpmsg_device *rpdev, void *data,
+ 				     int len, void *priv, u32 addr)
+ {
+-	struct pmic_glink_client *client;
+ 	struct pmic_glink_hdr *hdr;
+ 	struct pmic_glink *pg = dev_get_drvdata(&rpdev->dev);
+-	unsigned long flags;
++	bool wakeup;
++
++	/* Before the end of probe: the channel keeps the message. */
++	if (!pg)
++		return -EAGAIN;
+ 
+ 	if (len < sizeof(*hdr)) {
+ 		dev_warn(pg->dev, "ignoring truncated message\n");
+@@ -164,12 +344,29 @@ static int pmic_glink_rpmsg_callback(struct rpmsg_device *rpdev, void *data,
+ 
+ 	hdr = data;
+ 
+-	spin_lock_irqsave(&pg->client_lock, flags);
+-	list_for_each_entry(client, &pg->clients, node) {
+-		if (client->id == le32_to_cpu(hdr->owner))
+-			client->cb(data, len, client->priv);
++	/*
++	 * The sender of a request is waiting for the response. Queue only
++	 * notifications: vendor firmware answers some requests with other
++	 * message types, and a client may wait for those from its own system
++	 * sleep callbacks, while the queue is frozen.
++	 */
++	if (le32_to_cpu(hdr->type) != PMIC_GLINK_NOTIFY) {
++		pmic_glink_dispatch(pg, data, len);
++		return 0;
+ 	}
+-	spin_unlock_irqrestore(&pg->client_lock, flags);
++
++	wakeup = pmic_glink_is_wakeup_event(pg, data, len);
++
++	guard(spinlock_irqsave)(&pg->event_lock);
++
++	/* Keep the system awake until the notification has been passed on */
++	if (wakeup) {
++		__pm_stay_awake(pg->ws);
++		pm_system_wakeup();
++	}
++
++	pmic_glink_add_notification(pg, data, len);
++	queue_work(system_freezable_wq, &pg->deliver_work);
+ 
+ 	return 0;
+ }
+@@ -210,13 +407,14 @@ static void pmic_glink_del_aux_device(struct pmic_glink *pg,
+ 	auxiliary_device_uninit(aux);
+ }
+ 
+-static void pmic_glink_state_notify_clients(struct pmic_glink *pg)
++static void pmic_glink_update_state(struct pmic_glink *pg)
+ {
+-	struct pmic_glink_client *client;
+-	unsigned int new_state = pg->client_state;
+-	unsigned long flags;
++	unsigned int new_state = pg->service_state;
++	struct pmic_glink_event *event;
+ 
+-	if (pg->client_state != SERVREG_SERVICE_STATE_UP) {
++	lockdep_assert_held(&pg->state_lock);
++
++	if (pg->service_state != SERVREG_SERVICE_STATE_UP) {
+ 		if (pg->pdr_state == SERVREG_SERVICE_STATE_UP && pg->ept)
+ 			new_state = SERVREG_SERVICE_STATE_UP;
+ 	} else {
+@@ -224,13 +422,90 @@ static void pmic_glink_state_notify_clients(struct pmic_glink *pg)
+ 			new_state = SERVREG_SERVICE_STATE_DOWN;
+ 	}
+ 
+-	if (new_state != pg->client_state) {
+-		spin_lock_irqsave(&pg->client_lock, flags);
+-		list_for_each_entry(client, &pg->clients, node)
+-			client->pdr_notify(client->priv, new_state);
+-		spin_unlock_irqrestore(&pg->client_lock, flags);
+-		pg->client_state = new_state;
++	if (new_state == pg->service_state)
++		return;
++
++	event = kzalloc_obj(*event);
++	if (!event)
++		return;
++
++	event->state = new_state;
++	pg->service_state = new_state;
++
++	guard(spinlock_irqsave)(&pg->event_lock);
++
++	list_add_tail(&event->node, &pg->events);
++	queue_work(system_freezable_wq, &pg->deliver_work);
++}
++
++static void pmic_glink_notify_state(struct pmic_glink *pg, unsigned int state)
++{
++	struct pmic_glink_client *client;
++	unsigned long flags;
++
++	guard(mutex)(&pg->state_lock);
++
++	/*
++	 * Altmode notifications queued before DOWN came from the remote that
++	 * went away; their orientation must not win over the restarted one.
++	 */
++	if (state == SERVREG_SERVICE_STATE_DOWN) {
++		unsigned int i;
++
++		for (i = 0; i < ARRAY_SIZE(pg->orientation); i++)
++			atomic_inc(&pg->orientation[i].epoch);
+ 	}
++
++	spin_lock_irqsave(&pg->client_lock, flags);
++	list_for_each_entry(client, &pg->clients, node)
++		client->pdr_notify(client->priv, state);
++	spin_unlock_irqrestore(&pg->client_lock, flags);
++	pg->client_state = state;
++}
++
++static void pmic_glink_deliver_work(struct work_struct *work)
++{
++	struct pmic_glink *pg = container_of(work, struct pmic_glink, deliver_work);
++	struct pmic_glink_event *event;
++	unsigned int dropped;
++	unsigned long flags;
++
++	for (;;) {
++		spin_lock_irqsave(&pg->event_lock, flags);
++		event = list_first_entry_or_null(&pg->events, struct pmic_glink_event, node);
++		if (!event) {
++			dropped = pg->num_dropped;
++			pg->num_dropped = 0;
++			__pm_relax(pg->ws);
++			spin_unlock_irqrestore(&pg->event_lock, flags);
++			break;
++		}
++
++		list_del(&event->node);
++		if (event->len)
++			pg->num_notifications--;
++		spin_unlock_irqrestore(&pg->event_lock, flags);
++
++		if (event->len)
++			pmic_glink_dispatch(pg, event->data, event->len);
++		else
++			pmic_glink_notify_state(pg, event->state);
++		kfree(event);
++	}
++
++	if (dropped)
++		dev_warn(pg->dev, "%u notifications lost\n", dropped);
++}
++
++static void pmic_glink_release_events(void *data)
++{
++	struct pmic_glink *pg = data;
++	struct pmic_glink_event *event, *tmp;
++
++	disable_work_sync(&pg->deliver_work);
++
++	list_for_each_entry_safe(event, tmp, &pg->events, node)
++		kfree(event);
+ }
+ 
+ static void pmic_glink_pdr_callback(int state, char *svc_path, void *priv)
+@@ -240,7 +515,7 @@ static void pmic_glink_pdr_callback(int state, char *svc_path, void *priv)
+ 	guard(mutex)(&pg->state_lock);
+ 	pg->pdr_state = state;
+ 
+-	pmic_glink_state_notify_clients(pg);
++	pmic_glink_update_state(pg);
+ }
+ 
+ static int pmic_glink_rpmsg_probe(struct rpmsg_device *rpdev)
+@@ -260,7 +535,7 @@ static int pmic_glink_rpmsg_probe(struct rpmsg_device *rpdev)
+ 	pg->ept = rpdev->ept;
+ 	if (!pg->pdr_available)
+ 		pg->pdr_state = SERVREG_SERVICE_STATE_UP;
+-	pmic_glink_state_notify_clients(pg);
++	pmic_glink_update_state(pg);
+ 
+ 	return 0;
+ }
+@@ -278,7 +553,7 @@ static void pmic_glink_rpmsg_remove(struct rpmsg_device *rpdev)
+ 	pg->ept = NULL;
+ 	if (!pg->pdr_available)
+ 		pg->pdr_state = SERVREG_SERVICE_STATE_DOWN;
+-	pmic_glink_state_notify_clients(pg);
++	pmic_glink_update_state(pg);
+ }
+ 
+ static const struct rpmsg_device_id pmic_glink_rpmsg_id_match[] = {
+@@ -297,10 +572,16 @@ static struct rpmsg_driver pmic_glink_rpmsg_driver = {
+ 	},
+ };
+ 
++static void pmic_glink_unregister_wakeup_source(void *ws)
++{
++	wakeup_source_unregister(ws);
++}
++
+ static int pmic_glink_probe(struct platform_device *pdev)
+ {
+ 	struct pdr_service *service;
+ 	struct pmic_glink *pg;
++	unsigned int i;
+ 	int ret;
+ 
+ 	pg = devm_kzalloc(&pdev->dev, sizeof(*pg), GFP_KERNEL);
+@@ -314,6 +595,24 @@ static int pmic_glink_probe(struct platform_device *pdev)
+ 	INIT_LIST_HEAD(&pg->clients);
+ 	spin_lock_init(&pg->client_lock);
+ 	mutex_init(&pg->state_lock);
++	for (i = 0; i < ARRAY_SIZE(pg->orientation); i++)
++		mutex_init(&pg->orientation[i].lock);
++
++	pg->ws = wakeup_source_register(&pdev->dev, dev_name(&pdev->dev));
++	if (!pg->ws && IS_ENABLED(CONFIG_PM_SLEEP))
++		return -ENOMEM;
++
++	ret = devm_add_action_or_reset(&pdev->dev, pmic_glink_unregister_wakeup_source, pg->ws);
++	if (ret)
++		return ret;
++
++	INIT_LIST_HEAD(&pg->events);
++	spin_lock_init(&pg->event_lock);
++	INIT_WORK(&pg->deliver_work, pmic_glink_deliver_work);
++
++	ret = devm_add_action_or_reset(&pdev->dev, pmic_glink_release_events, pg);
++	if (ret)
++		return ret;
+ 
+ 	pg->data = of_device_get_match_data(&pdev->dev);
+ 	if (!pg->data)
+@@ -341,6 +640,11 @@ static int pmic_glink_probe(struct platform_device *pdev)
+ 		if (ret)
+ 			goto out_release_altmode_aux;
+ 	}
++	if (pg->data->client_mask & BIT(PMIC_GLINK_CLIENT_XIAOMI_MCA)) {
++		ret = pmic_glink_add_aux_device(pg, &pg->xiaomi_mca_aux, "xiaomi-mca");
++		if (ret)
++			goto out_release_ps_aux;
++	}
+ 
+ 	if (pg->data->charger_pdr_service_name && pg->data->charger_pdr_service_path) {
+ 		service = pdr_add_lookup(pg->pdr, pg->data->charger_pdr_service_name,
+@@ -356,9 +660,22 @@ static int pmic_glink_probe(struct platform_device *pdev)
+ 	__pmic_glink = pg;
+ 	mutex_unlock(&__pmic_glink_lock);
+ 
++	ret = register_rpmsg_driver(&pmic_glink_rpmsg_driver);
++	if (ret) {
++		ret = dev_err_probe(&pdev->dev, ret, "failed to register rpmsg driver\n");
++		goto out_release_pmic_glink;
++	}
++
+ 	return 0;
+ 
++out_release_pmic_glink:
++	mutex_lock(&__pmic_glink_lock);
++	__pmic_glink = NULL;
++	mutex_unlock(&__pmic_glink_lock);
+ out_release_aux_devices:
++	if (pg->data->client_mask & BIT(PMIC_GLINK_CLIENT_XIAOMI_MCA))
++		pmic_glink_del_aux_device(pg, &pg->xiaomi_mca_aux);
++out_release_ps_aux:
+ 	if (pg->data->client_mask & BIT(PMIC_GLINK_CLIENT_BATT))
+ 		pmic_glink_del_aux_device(pg, &pg->ps_aux);
+ out_release_altmode_aux:
+@@ -379,6 +696,8 @@ static void pmic_glink_remove(struct platform_device *pdev)
+ 
+ 	pdr_handle_release(pg->pdr);
+ 
++	if (pg->data->client_mask & BIT(PMIC_GLINK_CLIENT_XIAOMI_MCA))
++		pmic_glink_del_aux_device(pg, &pg->xiaomi_mca_aux);
+ 	if (pg->data->client_mask & BIT(PMIC_GLINK_CLIENT_BATT))
+ 		pmic_glink_del_aux_device(pg, &pg->ps_aux);
+ 	if (pg->data->client_mask & BIT(PMIC_GLINK_CLIENT_ALTMODE))
+@@ -386,6 +705,8 @@ static void pmic_glink_remove(struct platform_device *pdev)
+ 	if (pg->data->client_mask & BIT(PMIC_GLINK_CLIENT_UCSI))
+ 		pmic_glink_del_aux_device(pg, &pg->ucsi_aux);
+ 
++	unregister_rpmsg_driver(&pmic_glink_rpmsg_driver);
++
+ 	guard(mutex)(&__pmic_glink_lock);
+ 	__pmic_glink = NULL;
+ }
+@@ -404,10 +725,23 @@ static const struct pmic_glink_data pmic_glink_soccp_data = {
+ 		       BIT(PMIC_GLINK_CLIENT_UCSI),
+ };
+ 
++/*
++ * Xiaomi's charger firmware answers the battery manager owner with its own
++ * MCA property protocol instead of the battery manager service.
++ */
++static const struct pmic_glink_data pmic_glink_xiaomi_mca_data = {
++	.client_mask = BIT(PMIC_GLINK_CLIENT_ALTMODE) |
++		       BIT(PMIC_GLINK_CLIENT_UCSI) |
++		       BIT(PMIC_GLINK_CLIENT_XIAOMI_MCA),
++	.charger_pdr_service_name = "tms/servreg",
++	.charger_pdr_service_path = "msm/adsp/charger_pd",
++};
++
+ static const struct of_device_id pmic_glink_of_match[] = {
+ 	{ .compatible = "qcom,glymur-pmic-glink", .data = &pmic_glink_soccp_data },
+ 	{ .compatible = "qcom,kaanapali-pmic-glink", .data = &pmic_glink_soccp_data },
+ 	{ .compatible = "qcom,pmic-glink", .data = &pmic_glink_adsp_data },
++	{ .compatible = "xiaomi,piano-pmic-glink", .data = &pmic_glink_xiaomi_mca_data },
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, pmic_glink_of_match);
+@@ -421,30 +755,7 @@ static struct platform_driver pmic_glink_driver = {
+ 	},
+ };
+ 
+-static int pmic_glink_init(void)
+-{
+-	int ret;
+-
+-	ret = platform_driver_register(&pmic_glink_driver);
+-	if (ret < 0)
+-		return ret;
+-
+-	ret = register_rpmsg_driver(&pmic_glink_rpmsg_driver);
+-	if (ret < 0) {
+-		platform_driver_unregister(&pmic_glink_driver);
+-		return ret;
+-	}
+-
+-	return 0;
+-}
+-module_init(pmic_glink_init);
+-
+-static void pmic_glink_exit(void)
+-{
+-	unregister_rpmsg_driver(&pmic_glink_rpmsg_driver);
+-	platform_driver_unregister(&pmic_glink_driver);
+-}
+-module_exit(pmic_glink_exit);
++module_platform_driver(pmic_glink_driver);
+ 
+ MODULE_DESCRIPTION("Qualcomm PMIC GLINK driver");
+ MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/qcom/pmic_glink_altmode.c b/drivers/soc/qcom/pmic_glink_altmode.c
+index 4db4440304f08ade6a1101cde7135886ba3b5c00..db6fc710d167637b11a8429ace9686ce68c8fb4d 100644
+--- a/drivers/soc/qcom/pmic_glink_altmode.c
++++ b/drivers/soc/qcom/pmic_glink_altmode.c
+@@ -23,7 +23,10 @@
+ 
+ #include <linux/soc/qcom/pmic_glink.h>
+ 
+-#define PMIC_GLINK_MAX_PORTS	3
++#if IS_ENABLED(CONFIG_QCOM_PMIC_GLINK_ALTMODE_KUNIT_TEST)
++#include <kunit/static_stub.h>
++#endif
++
+ 
+ #define USBC_SC8180X_NOTIFY_IND	0x13
+ #define USBC_CMD_WRITE_REQ      0x15
+@@ -112,6 +115,8 @@ struct pmic_glink_altmode_port {
+ 	struct work_struct work;
+ 
+ 	struct auxiliary_device *bridge;
++	bool ack_only;
++	bool ack_pending;
+ 
+ 	enum typec_orientation orientation;
+ 	u16 svid;
+@@ -122,6 +127,7 @@ struct pmic_glink_altmode_port {
+ 	u8 hpd_irq;
+ 	u8 mux_ctrl;
+ 	bool hpd_connected;
++	unsigned int orientation_epoch;
+ 
+ 	/* Last DP state successfully programmed into the retimer. */
+ 	bool retimer_dp_valid;
+@@ -132,6 +138,14 @@ struct pmic_glink_altmode_port {
+ 
+ #define work_to_altmode(w) container_of((w), struct pmic_glink_altmode, enable_work)
+ 
++/*
++ * Port-notification ACK policy from blu-sharky/linux-piano eae63ac2f462,
++ * bluseliu50, GPL-2.0-only. Keep the existing PAN client as the sole owner.
++ * Only piano ports without a connector use this opt-in ACK-only path.
++ */
++static bool pan_ack;
++MODULE_PARM_DESC(pan_ack, "Acknowledge unmodeled piano ports (default off)");
++
+ struct pmic_glink_altmode {
+ 	struct device *dev;
+ 
+@@ -144,16 +158,63 @@ struct pmic_glink_altmode {
+ 	struct pmic_glink_client *client;
+ 
+ 	struct work_struct enable_work;
++	spinlock_t work_lock;
+ 
+ 	struct pmic_glink_altmode_port ports[PMIC_GLINK_MAX_PORTS];
+ };
+ 
++static void pmic_glink_altmode_queue(struct pmic_glink_altmode *altmode,
++				     struct work_struct *work)
++{
++	queue_work(system_freezable_wq, work);
++}
++
++static struct auxiliary_driver pmic_glink_altmode_driver;
++
++static int pmic_glink_altmode_queue_pending(struct device *dev, void *unused)
++{
++	struct pmic_glink_altmode *altmode;
++	unsigned int port;
++
++	guard(device)(dev);
++	if (dev->driver != &pmic_glink_altmode_driver.driver)
++		return 0;
++	altmode = dev_get_drvdata(dev);
++	if (!altmode)
++		return 0;
++	for (port = 0; port < ARRAY_SIZE(altmode->ports); port++)
++		if (altmode->ports[port].ack_only)
++			pmic_glink_altmode_queue(altmode, &altmode->ports[port].work);
++	return 0;
++}
++
++static int pmic_glink_altmode_pan_ack_set(const char *value, const struct kernel_param *kp)
++{
++	int ret = param_set_bool(value, kp);
++
++	/* Before module init, the value is simply used by the first probe. */
++	if (!ret && pan_ack && pmic_glink_altmode_driver.driver.p)
++		ret = driver_for_each_device(&pmic_glink_altmode_driver.driver, NULL, NULL,
++					    pmic_glink_altmode_queue_pending);
++	return ret;
++}
++
++static const struct kernel_param_ops pmic_glink_altmode_pan_ack_ops = {
++	.set = pmic_glink_altmode_pan_ack_set,
++	.get = param_get_bool,
++};
++module_param_cb(pan_ack, &pmic_glink_altmode_pan_ack_ops, &pan_ack, 0644);
++
+ static int pmic_glink_altmode_request(struct pmic_glink_altmode *altmode, u32 cmd, u32 arg)
+ {
+ 	struct usbc_write_req req = {};
+ 	unsigned long left;
+ 	int ret;
+ 
++#if IS_ENABLED(CONFIG_QCOM_PMIC_GLINK_ALTMODE_KUNIT_TEST)
++	KUNIT_STATIC_STUB_REDIRECT(pmic_glink_altmode_request, altmode, cmd, arg);
++#endif
++
+ 	/*
+ 	 * The USBC_CMD_WRITE_REQ ack doesn't identify the request, so wait for
+ 	 * one ack at a time.
+@@ -181,29 +242,35 @@ static int pmic_glink_altmode_request(struct pmic_glink_altmode *altmode, u32 cm
+ 	return 0;
+ }
+ 
+-static void pmic_glink_altmode_enable_dp(struct pmic_glink_altmode *altmode,
+-					 struct pmic_glink_altmode_port *port,
+-					 u8 mode, bool hpd_state,
+-					 bool hpd_irq)
++static int pmic_glink_altmode_enable_dp(struct pmic_glink_altmode *altmode,
++				      struct pmic_glink_altmode_port *port,
++				      u8 mode, bool hpd_state, bool hpd_irq)
+ {
+ 	struct typec_displayport_data dp_data = {};
+ 	bool retimer_state_unchanged;
+ 	int ret;
+ 
++	if (mode > DP_PIN_ASSIGN_F) {
++		dev_err(altmode->dev, "invalid DP pin assignment index: %u\n", mode);
++		return -EINVAL;
++	}
++
+ 	dp_data.status = DP_STATUS_ENABLED;
+ 	if (hpd_state)
+ 		dp_data.status |= DP_STATUS_HPD_STATE;
+ 	if (hpd_irq)
+ 		dp_data.status |= DP_STATUS_IRQ_HPD;
+-	dp_data.conf = DP_CONF_SET_PIN_ASSIGN(mode);
++	dp_data.conf = DP_CONF_SET_PIN_ASSIGN(BIT(mode));
+ 
+ 	port->state.alt = &port->dp_alt;
+ 	port->state.data = &dp_data;
+ 	port->state.mode = TYPEC_MODAL_STATE(mode);
+ 
+ 	ret = typec_mux_set(port->typec_mux, &port->state);
+-	if (ret)
++	if (ret) {
+ 		dev_err(altmode->dev, "failed to switch mux to DP: %d\n", ret);
++		return ret;
++	}
+ 
+ 	port->retimer_state.alt = &port->dp_alt;
+ 	port->retimer_state.data = &dp_data;
+@@ -220,7 +287,7 @@ static void pmic_glink_altmode_enable_dp(struct pmic_glink_altmode *altmode,
+ 	 * is deliberately still delivered.
+ 	 */
+ 	if (hpd_irq && retimer_state_unchanged)
+-		return;
++		return 0;
+ 
+ 	ret = typec_retimer_set(port->typec_retimer, &port->retimer_state);
+ 	if (ret) {
+@@ -233,6 +300,8 @@ static void pmic_glink_altmode_enable_dp(struct pmic_glink_altmode *altmode,
+ 		port->retimer_dp_hpd_state = hpd_state;
+ 		port->retimer_dp_orientation = port->orientation;
+ 	}
++
++	return ret;
+ }
+ 
+ static void pmic_glink_altmode_enable_tbt(struct pmic_glink_altmode *altmode,
+@@ -383,13 +452,52 @@ static void pmic_glink_altmode_safe(struct pmic_glink_altmode *altmode,
+ 		dev_err(altmode->dev, "failed to setup retimer to USB: %d\n", ret);
+ }
+ 
++static int pmic_glink_altmode_set_orientation(struct pmic_glink_altmode_port *port)
++{
++	struct pmic_glink_altmode *altmode = port->altmode;
++	struct pmic_glink_orientation *shared;
++
++	shared = pmic_glink_get_orientation(altmode->client, port->index);
++	if (!shared)
++		return -EINVAL;
++
++	guard(mutex)(&shared->lock);
++	if (!pmic_glink_orientation_sync(shared, port->orientation_epoch))
++		return -ENOTCONN;
++	pmic_glink_orientation_update(shared, port->orientation, true);
++	if (shared->gpio != TYPEC_ORIENTATION_NONE &&
++	    shared->gpio != port->orientation && !shared->warned) {
++		dev_warn(altmode->dev,
++			 "port %u: GPIO orientation %u differs from altmode %u; using altmode\n",
++			 port->index, shared->gpio, port->orientation);
++		shared->warned = true;
++	}
++
++	return typec_switch_set(port->typec_switch, port->orientation);
++}
++
+ static void pmic_glink_altmode_worker(struct work_struct *work)
+ {
+ 	struct pmic_glink_altmode_port *alt_port = work_to_altmode_port(work);
+ 	struct pmic_glink_altmode *altmode = alt_port->altmode;
+ 	enum drm_connector_status conn_status;
++	int ret;
+ 
+-	typec_switch_set(alt_port->typec_switch, alt_port->orientation);
++	if (alt_port->ack_only) {
++		scoped_guard(spinlock_irqsave, &altmode->work_lock) {
++			if (!READ_ONCE(pan_ack) || !alt_port->ack_pending)
++				return;
++			alt_port->ack_pending = false;
++		}
++		goto out_ack;
++	}
++
++	ret = pmic_glink_altmode_set_orientation(alt_port);
++	/* The entire notification belongs to the old service generation. */
++	if (ret == -ENOTCONN)
++		goto out_ack;
++	if (ret)
++		dev_err(altmode->dev, "failed to set orientation: %d\n", ret);
+ 
+ 	/*
+ 	 * MUX_CTRL_STATE_DP4LN/USB3_DP may only be set if SVID=DP, but we need
+@@ -399,13 +507,17 @@ static void pmic_glink_altmode_worker(struct work_struct *work)
+ 	if (alt_port->svid == USB_TYPEC_DP_SID) {
+ 		if (alt_port->mux_ctrl == MUX_CTRL_STATE_NO_CONN) {
+ 			pmic_glink_altmode_safe(altmode, alt_port);
+-		} else {
+-			pmic_glink_altmode_enable_dp(altmode, alt_port,
+-						     alt_port->mode,
+-						     alt_port->hpd_state,
+-						     alt_port->hpd_irq);
++		} else if (!ret) {
++			ret = pmic_glink_altmode_enable_dp(altmode, alt_port,
++							 alt_port->mode,
++							 alt_port->hpd_state,
++							 alt_port->hpd_irq);
+ 		}
+ 
++		/* Preserve disconnect notification even if routing cleanup failed. */
++		if (ret && alt_port->hpd_state)
++			goto out_ack;
++
+ 		if (alt_port->hpd_state)
+ 			conn_status = connector_status_connected;
+ 		else
+@@ -417,6 +529,8 @@ static void pmic_glink_altmode_worker(struct work_struct *work)
+ 						DRM_CONNECTOR_DP_IRQ_HPD :
+ 						DRM_CONNECTOR_NO_EXTRA_STATUS);
+ 		alt_port->hpd_connected = conn_status == connector_status_connected;
++	} else if (ret) {
++		/* Still report HPD low below: the port has left DisplayPort */
+ 	} else if (alt_port->mux_ctrl == MUX_CTRL_STATE_TUNNELING) {
+ 		if (alt_port->svid == USB_TYPEC_TBT_SID)
+ 			pmic_glink_altmode_enable_tbt(altmode, alt_port);
+@@ -438,6 +552,7 @@ static void pmic_glink_altmode_worker(struct work_struct *work)
+ 		alt_port->hpd_connected = false;
+ 	}
+ 
++out_ack:
+ 	pmic_glink_altmode_request(altmode, ALTMODE_PAN_ACK, alt_port->index);
+ }
+ 
+@@ -494,12 +609,16 @@ static void pmic_glink_altmode_sc8180xp_notify(struct pmic_glink_altmode *altmod
+ 	}
+ 
+ 	alt_port = &altmode->ports[port];
++	alt_port->orientation_epoch =
++		atomic_read(&pmic_glink_get_orientation(altmode->client, port)->epoch);
+ 	alt_port->orientation = pmic_glink_altmode_orientation(orientation);
+ 	alt_port->svid = svid;
+ 	alt_port->mode = mode;
+ 	alt_port->hpd_state = hpd_state;
+ 	alt_port->hpd_irq = hpd_irq;
+-	queue_work(system_freezable_wq, &alt_port->work);
++	scoped_guard(spinlock_irqsave, &altmode->work_lock)
++		alt_port->ack_pending = true;
++	pmic_glink_altmode_queue(altmode, &alt_port->work);
+ }
+ 
+ #define SC8280XP_DPAM_MASK	0x3f
+@@ -533,6 +652,8 @@ static void pmic_glink_altmode_sc8280xp_notify(struct pmic_glink_altmode *altmod
+ 	}
+ 
+ 	alt_port = &altmode->ports[port];
++	alt_port->orientation_epoch =
++		atomic_read(&pmic_glink_get_orientation(altmode->client, port)->epoch);
+ 	alt_port->orientation = pmic_glink_altmode_orientation(orientation);
+ 	alt_port->svid = svid;
+ 	alt_port->mux_ctrl = notify->mux_ctrl;
+@@ -550,7 +671,9 @@ static void pmic_glink_altmode_sc8280xp_notify(struct pmic_glink_altmode *altmod
+ 		alt_port->tbt_data = *tbt;
+ 	}
+ 
+-	queue_work(system_freezable_wq, &alt_port->work);
++	scoped_guard(spinlock_irqsave, &altmode->work_lock)
++		alt_port->ack_pending = true;
++	pmic_glink_altmode_queue(altmode, &alt_port->work);
+ }
+ 
+ static void pmic_glink_altmode_callback(const void *data, size_t len, void *priv)
+@@ -591,6 +714,23 @@ static void pmic_glink_altmode_put_switch(void *data)
+ 	typec_switch_put(data);
+ }
+ 
++static void pmic_glink_altmode_disable_work(void *data)
++{
++	struct pmic_glink_altmode *altmode = data;
++	struct pmic_glink_altmode_port *alt_port;
++	unsigned int port;
++
++	disable_work_sync(&altmode->enable_work);
++
++	for (port = 0; port < ARRAY_SIZE(altmode->ports); port++) {
++		alt_port = &altmode->ports[port];
++		if (!alt_port->altmode)
++			continue;
++
++		disable_work_sync(&alt_port->work);
++	}
++}
++
+ static void pmic_glink_altmode_enable_worker(struct work_struct *work)
+ {
+ 	struct pmic_glink_altmode *altmode = work_to_altmode(work);
+@@ -606,7 +746,7 @@ static void pmic_glink_altmode_pdr_notify(void *priv, int state)
+ 	struct pmic_glink_altmode *altmode = priv;
+ 
+ 	if (state == SERVREG_SERVICE_STATE_UP)
+-		schedule_work(&altmode->enable_work);
++		pmic_glink_altmode_queue(altmode, &altmode->enable_work);
+ }
+ 
+ static const struct of_device_id pmic_glink_altmode_of_quirks[] = {
+@@ -640,11 +780,12 @@ static int pmic_glink_altmode_probe(struct auxiliary_device *adev,
+ 	INIT_WORK(&altmode->enable_work, pmic_glink_altmode_enable_worker);
+ 	init_completion(&altmode->pan_ack);
+ 	mutex_init(&altmode->lock);
++	spin_lock_init(&altmode->work_lock);
+ 
+-	device_for_each_child_node(dev, fwnode) {
++	device_for_each_named_child_node(dev, fwnode, "connector") {
+ 		ret = fwnode_property_read_u32(fwnode, "reg", &port);
+ 		if (ret < 0) {
+-			dev_err(dev, "missing reg property of %pOFn\n", fwnode);
++			dev_err(dev, "missing reg property of %pfwP\n", fwnode);
+ 			fwnode_handle_put(fwnode);
+ 			return ret;
+ 		}
+@@ -727,8 +868,16 @@ static int pmic_glink_altmode_probe(struct auxiliary_device *adev,
+ 
+ 	for (port = 0; port < ARRAY_SIZE(altmode->ports); port++) {
+ 		alt_port = &altmode->ports[port];
+-		if (!alt_port->bridge)
++		if (!alt_port->bridge) {
++			if (of_device_is_compatible(dev->parent->of_node,
++							 "xiaomi,piano-pmic-glink")) {
++				alt_port->altmode = altmode;
++				alt_port->index = port;
++				alt_port->ack_only = true;
++				INIT_WORK(&alt_port->work, pmic_glink_altmode_worker);
++			}
+ 			continue;
++		}
+ 
+ 		ret = devm_drm_dp_hpd_bridge_add(dev, alt_port->bridge);
+ 		if (ret)
+@@ -743,6 +892,19 @@ static int pmic_glink_altmode_probe(struct auxiliary_device *adev,
+ 	if (IS_ERR(altmode->client))
+ 		return PTR_ERR(altmode->client);
+ 
++	/*
++	 * Registered after the client, so that on unbind the workers are
++	 * disabled, and any in-flight instance is waited for, before the
++	 * client, the typec handles and the altmode context go away. The
++	 * client callbacks may still fire until the client is released, so
++	 * disable rather than cancel the works to keep them from being
++	 * requeued.
++	 */
++	ret = devm_add_action_or_reset(dev, pmic_glink_altmode_disable_work, altmode);
++	if (ret)
++		return ret;
++
++	dev_set_drvdata(dev, altmode);
+ 	pmic_glink_client_register(altmode->client);
+ 
+ 	return 0;
+@@ -764,3 +926,7 @@ module_auxiliary_driver(pmic_glink_altmode_driver);
+ 
+ MODULE_DESCRIPTION("Qualcomm PMIC GLINK Altmode driver");
+ MODULE_LICENSE("GPL");
++
++#if IS_ENABLED(CONFIG_QCOM_PMIC_GLINK_ALTMODE_KUNIT_TEST)
++#include "pmic_glink_altmode_test.c"
++#endif
+diff --git a/drivers/usb/typec/mux/fsa4480.c b/drivers/usb/typec/mux/fsa4480.c
+index e05ab3c10c8110a148fecb9efd8ed17eb7aba1a2..5bc2e733468b34a3470b719610b7bbba61c1e62e 100644
+--- a/drivers/usb/typec/mux/fsa4480.c
++++ b/drivers/usb/typec/mux/fsa4480.c
+@@ -49,8 +49,21 @@
+ 
+ #define FSA4480_ENABLE_AUTO_JACK_DETECT	BIT(0)
+ 
++#define DIO4485_DEVICE_ID			0xf6
++#define DIO4485_DELAY_L			0x21
++#define DIO4485_ENABLE_SLOW_TURN_ON	BIT(3)
++
++struct fsa4480_chip_data {
++	const struct reg_sequence *init_regs;
++	const struct regmap_config *regmap_config;
++	unsigned int num_init_regs;
++	u8 device_id;
++	u8 function_enable;
++};
++
+ struct fsa4480 {
+ 	struct i2c_client *client;
++	const struct fsa4480_chip_data *data;
+ 
+ 	/* used to serialize concurrent change requests */
+ 	struct mutex lock;
+@@ -76,23 +89,31 @@ static const struct regmap_config fsa4480_regmap_config = {
+ 	.disable_locking = true,
+ };
+ 
+-static int fsa4480_set(struct fsa4480 *fsa)
++static const struct regmap_config dio4485_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = DIO4485_DELAY_L,
++	.disable_locking = true,
++};
++
++static int fsa4480_set(struct fsa4480 *fsa, enum typec_orientation orientation,
++		       unsigned long mode, unsigned int svid)
+ {
+-	bool reverse = (fsa->orientation == TYPEC_ORIENTATION_REVERSE);
++	bool reverse = (orientation == TYPEC_ORIENTATION_REVERSE);
+ 	u8 enable = FSA4480_ENABLE_DEVICE;
+ 	u8 sel = 0;
++	int ret;
+ 
+ 	if (fsa->swap_sbu_lanes)
+ 		reverse = !reverse;
+ 
+ 	/* USB Mode */
+-	if (fsa->mode < TYPEC_STATE_MODAL ||
+-	    (!fsa->svid && (fsa->mode == TYPEC_MODE_USB2 ||
+-			    fsa->mode == TYPEC_MODE_USB3))) {
++	if (mode < TYPEC_STATE_MODAL ||
++	    (!svid && (mode == TYPEC_MODE_USB2 || mode == TYPEC_MODE_USB3))) {
+ 		enable |= FSA4480_ENABLE_USB;
+ 		sel = FSA4480_SEL_USB;
+-	} else if (fsa->svid) {
+-		switch (fsa->mode) {
++	} else if (svid) {
++		switch (mode) {
+ 		case TYPEC_DP_STATE_C:
+ 		case TYPEC_DP_STATE_D:
+ 		case TYPEC_DP_STATE_E:
+@@ -106,7 +127,7 @@ static int fsa4480_set(struct fsa4480 *fsa)
+ 		default:
+ 			return -EOPNOTSUPP;
+ 		}
+-	} else if (fsa->mode == TYPEC_MODE_AUDIO) {
++	} else if (mode == TYPEC_MODE_AUDIO) {
+ 		/* Audio Accessory Mode, setup to auto Jack Detection */
+ 		enable |= FSA4480_ENABLE_USB | FSA4480_ENABLE_AGND;
+ 	} else
+@@ -114,20 +135,30 @@ static int fsa4480_set(struct fsa4480 *fsa)
+ 
+ 	if (fsa->cur_enable & FSA4480_ENABLE_SBU) {
+ 		/* Disable SBU output while re-configuring the switch */
+-		regmap_write(fsa->regmap, FSA4480_SWITCH_ENABLE,
+-			     fsa->cur_enable & ~FSA4480_ENABLE_SBU);
++		ret = regmap_write(fsa->regmap, FSA4480_SWITCH_ENABLE,
++				   fsa->cur_enable & ~FSA4480_ENABLE_SBU);
++		if (ret)
++			return ret;
+ 
+ 		/* 35us to allow the SBU switch to turn off */
+ 		usleep_range(35, 1000);
+ 	}
+ 
+-	regmap_write(fsa->regmap, FSA4480_SWITCH_SELECT, sel);
+-	regmap_write(fsa->regmap, FSA4480_SWITCH_ENABLE, enable);
++	ret = regmap_write(fsa->regmap, FSA4480_SWITCH_SELECT, sel);
++	if (ret)
++		return ret;
++	ret = regmap_write(fsa->regmap, FSA4480_SWITCH_ENABLE, enable);
++	if (ret)
++		return ret;
+ 
+ 	/* Start AUDIO JACK DETECTION to setup MIC, AGND & Sense muxes */
+-	if (enable & FSA4480_ENABLE_AGND)
+-		regmap_write(fsa->regmap, FSA4480_FUNCTION_ENABLE,
+-			     FSA4480_ENABLE_AUTO_JACK_DETECT);
++	if (enable & FSA4480_ENABLE_AGND) {
++		ret = regmap_write(fsa->regmap, FSA4480_FUNCTION_ENABLE,
++				   fsa->data->function_enable |
++				   FSA4480_ENABLE_AUTO_JACK_DETECT);
++		if (ret)
++			return ret;
++	}
+ 
+ 	if (enable & FSA4480_ENABLE_SBU) {
+ 		/* 15us to allow the SBU switch to turn on again */
+@@ -148,9 +179,9 @@ static int fsa4480_switch_set(struct typec_switch_dev *sw,
+ 	mutex_lock(&fsa->lock);
+ 
+ 	if (fsa->orientation != orientation) {
+-		fsa->orientation = orientation;
+-
+-		ret = fsa4480_set(fsa);
++		ret = fsa4480_set(fsa, orientation, fsa->mode, fsa->svid);
++		if (!ret)
++			fsa->orientation = orientation;
+ 	}
+ 
+ 	mutex_unlock(&fsa->lock);
+@@ -161,19 +192,17 @@ static int fsa4480_switch_set(struct typec_switch_dev *sw,
+ static int fsa4480_mux_set(struct typec_mux_dev *mux, struct typec_mux_state *state)
+ {
+ 	struct fsa4480 *fsa = typec_mux_get_drvdata(mux);
++	unsigned int svid = state->alt ? state->alt->svid : 0;
+ 	int ret = 0;
+ 
+ 	mutex_lock(&fsa->lock);
+ 
+-	if (fsa->mode != state->mode) {
+-		fsa->mode = state->mode;
+-
+-		if (state->alt)
+-			fsa->svid = state->alt->svid;
+-		else
+-			fsa->svid = 0; // No SVID
+-
+-		ret = fsa4480_set(fsa);
++	if (fsa->mode != state->mode || fsa->svid != svid) {
++		ret = fsa4480_set(fsa, fsa->orientation, state->mode, svid);
++		if (!ret) {
++			fsa->mode = state->mode;
++			fsa->svid = svid;
++		}
+ 	}
+ 
+ 	mutex_unlock(&fsa->lock);
+@@ -243,27 +272,76 @@ static int fsa4480_parse_data_lanes_mapping(struct fsa4480 *fsa)
+ 	return ret;
+ }
+ 
++static const struct reg_sequence fsa4480_init_regs[] = {
++	{ FSA4480_SLOW_L, 0x00 },
++	{ FSA4480_SLOW_R, 0x00 },
++	{ FSA4480_SLOW_MIC, 0x00 },
++	{ FSA4480_SLOW_SENSE, 0x00 },
++	{ FSA4480_SLOW_GND, 0x00 },
++	{ FSA4480_DELAY_L_R, 0x00 },
++	{ FSA4480_DELAY_L_MIC, 0x00 },
++	{ FSA4480_DELAY_L_SENSE, 0x00 },
++	{ FSA4480_DELAY_L_AGND, 0x09 },
++	{ FSA4480_SWITCH_SELECT, FSA4480_SEL_USB },
++	{ FSA4480_SWITCH_ENABLE, FSA4480_ENABLE_DEVICE | FSA4480_ENABLE_USB },
++};
++
++static const struct fsa4480_chip_data fsa4480_data = {
++	.init_regs = fsa4480_init_regs,
++	.regmap_config = &fsa4480_regmap_config,
++	.num_init_regs = ARRAY_SIZE(fsa4480_init_regs),
++};
++
++/*
++ * DIO4485 initialization adapted from the vendor driver:
++ * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
++ * It has independent L/R delays and an explicit slow-turn-on enable.
++ */
++static const struct reg_sequence dio4485_init_regs[] = {
++	{ FSA4480_DELAY_L_SENSE, 0x00 },
++	{ FSA4480_DELAY_L_AGND, 0x00 },
++	{ FSA4480_DELAY_L_MIC, 0x0b },
++	{ FSA4480_DELAY_L_R, 0x0f },
++	{ DIO4485_DELAY_L, 0x0f },
++	{ FSA4480_FUNCTION_ENABLE, DIO4485_ENABLE_SLOW_TURN_ON },
++	{ FSA4480_SWITCH_SELECT, FSA4480_SEL_USB },
++	{ FSA4480_SWITCH_ENABLE, FSA4480_ENABLE_DEVICE | FSA4480_ENABLE_USB },
++};
++
++static const struct fsa4480_chip_data dio4485_data = {
++	.init_regs = dio4485_init_regs,
++	.regmap_config = &dio4485_regmap_config,
++	.num_init_regs = ARRAY_SIZE(dio4485_init_regs),
++	.device_id = DIO4485_DEVICE_ID,
++	.function_enable = DIO4485_ENABLE_SLOW_TURN_ON,
++};
++
+ static int fsa4480_probe(struct i2c_client *client)
+ {
+ 	struct device *dev = &client->dev;
++	const struct fsa4480_chip_data *data = i2c_get_match_data(client);
+ 	struct typec_switch_desc sw_desc = { };
+ 	struct typec_mux_desc mux_desc = { };
+ 	struct fsa4480 *fsa;
+ 	int val = 0;
+ 	int ret;
+ 
+-	fsa = devm_kzalloc(dev, sizeof(*fsa), GFP_KERNEL);
++	if (!data)
++		return -ENODEV;
++
++	fsa = devm_kzalloc_obj(dev, *fsa);
+ 	if (!fsa)
+ 		return -ENOMEM;
+ 
+ 	fsa->client = client;
++	fsa->data = data;
+ 	mutex_init(&fsa->lock);
+ 
+ 	ret = fsa4480_parse_data_lanes_mapping(fsa);
+ 	if (ret)
+ 		return ret;
+ 
+-	fsa->regmap = devm_regmap_init_i2c(client, &fsa4480_regmap_config);
++	fsa->regmap = devm_regmap_init_i2c(client, data->regmap_config);
+ 	if (IS_ERR(fsa->regmap))
+ 		return dev_err_probe(dev, PTR_ERR(fsa->regmap), "failed to initialize regmap\n");
+ 
+@@ -273,9 +351,11 @@ static int fsa4480_probe(struct i2c_client *client)
+ 
+ 	ret = regmap_read(fsa->regmap, FSA4480_DEVICE_ID, &val);
+ 	if (ret)
+-		return dev_err_probe(dev, -ENODEV, "FSA4480 not found\n");
++		return dev_err_probe(dev, ret, "failed to read device ID\n");
++	if (data->device_id && val != data->device_id)
++		return dev_err_probe(dev, -ENODEV, "unexpected device ID %#x\n", val);
+ 
+-	dev_dbg(dev, "Found FSA4480 v%lu.%lu (Vendor ID = %lu)\n",
++	dev_dbg(dev, "Found analog switch v%lu.%lu (Vendor ID = %lu)\n",
+ 		FIELD_GET(FSA4480_DEVICE_ID_VERSION_ID, val),
+ 		FIELD_GET(FSA4480_DEVICE_ID_REV_ID, val),
+ 		FIELD_GET(FSA4480_DEVICE_ID_VENDOR_ID, val));
+@@ -285,18 +365,9 @@ static int fsa4480_probe(struct i2c_client *client)
+ 	fsa->mode = TYPEC_STATE_SAFE;
+ 	fsa->orientation = TYPEC_ORIENTATION_NONE;
+ 
+-	/* set default settings */
+-	regmap_write(fsa->regmap, FSA4480_SLOW_L, 0x00);
+-	regmap_write(fsa->regmap, FSA4480_SLOW_R, 0x00);
+-	regmap_write(fsa->regmap, FSA4480_SLOW_MIC, 0x00);
+-	regmap_write(fsa->regmap, FSA4480_SLOW_SENSE, 0x00);
+-	regmap_write(fsa->regmap, FSA4480_SLOW_GND, 0x00);
+-	regmap_write(fsa->regmap, FSA4480_DELAY_L_R, 0x00);
+-	regmap_write(fsa->regmap, FSA4480_DELAY_L_MIC, 0x00);
+-	regmap_write(fsa->regmap, FSA4480_DELAY_L_SENSE, 0x00);
+-	regmap_write(fsa->regmap, FSA4480_DELAY_L_AGND, 0x09);
+-	regmap_write(fsa->regmap, FSA4480_SWITCH_SELECT, FSA4480_SEL_USB);
+-	regmap_write(fsa->regmap, FSA4480_SWITCH_ENABLE, fsa->cur_enable);
++	ret = regmap_multi_reg_write(fsa->regmap, data->init_regs, data->num_init_regs);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to initialize switch\n");
+ 
+ 	sw_desc.drvdata = fsa;
+ 	sw_desc.fwnode = dev_fwnode(dev);
+@@ -329,13 +400,15 @@ static void fsa4480_remove(struct i2c_client *client)
+ }
+ 
+ static const struct i2c_device_id fsa4480_table[] = {
+-	{ .name = "fsa4480" },
++	{ "fsa4480", (kernel_ulong_t)&fsa4480_data },
++	{ "dio4485", (kernel_ulong_t)&dio4485_data },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(i2c, fsa4480_table);
+ 
+ static const struct of_device_id fsa4480_of_table[] = {
+-	{ .compatible = "fcs,fsa4480" },
++	{ .compatible = "fcs,fsa4480", .data = &fsa4480_data },
++	{ .compatible = "dioo,dio4485", .data = &dio4485_data },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, fsa4480_of_table);
+@@ -351,5 +424,5 @@ static struct i2c_driver fsa4480_driver = {
+ };
+ module_i2c_driver(fsa4480_driver);
+ 
+-MODULE_DESCRIPTION("ON Semiconductor FSA4480 driver");
++MODULE_DESCRIPTION("FSA4480 and DIO4485 analog switch driver");
+ MODULE_LICENSE("GPL v2");
+diff --git a/drivers/usb/typec/ucsi/ucsi.c b/drivers/usb/typec/ucsi/ucsi.c
+index 221113f43f8a6dc019f1ecf465e9e383d93e1d5c..19c21e2ae07721b7a2bd11a09c0a1149b8ea6ac0 100644
+--- a/drivers/usb/typec/ucsi/ucsi.c
++++ b/drivers/usb/typec/ucsi/ucsi.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include <linux/completion.h>
++#include <linux/of.h>
+ #include <linux/property.h>
+ #include <linux/device.h>
+ #include <linux/module.h>
+@@ -853,6 +854,8 @@ static int ucsi_get_connector_status(struct ucsi_connector *con, bool conn_ack)
+ 
+ 	ret = ucsi_send_command_common(con->ucsi, command, &con->status, size,
+ 				       NULL, 0, conn_ack);
++	if (ret >= 0 && con->ucsi->ops->connector_status)
++		con->ucsi->ops->connector_status(con);
+ 
+ 	return ret < 0 ? ret : 0;
+ }
+@@ -1308,12 +1311,29 @@ static int ucsi_register_partner(struct ucsi_connector *con)
+ 	return 0;
+ }
+ 
++static void ucsi_set_mode(struct ucsi_connector *con, int mode)
++{
++	bool accessory = mode == TYPEC_MODE_AUDIO || mode == TYPEC_MODE_DEBUG;
++
++	/*
++	 * The external owner also controls AUX routing during disconnect. It
++	 * does not know about accessories though: an analog headset is only
++	 * reported here, so set that mode and take it back afterwards.
++	 */
++	if ((con->ucsi->quirks & UCSI_EXTERNAL_MUX_MODE) &&
++	    !accessory && !con->accessory_mode)
++		return;
++
++	con->accessory_mode = accessory;
++	typec_set_mode(con->port, mode);
++}
++
+ static void ucsi_unregister_partner(struct ucsi_connector *con)
+ {
+ 	if (!con->partner)
+ 		return;
+ 
+-	typec_set_mode(con->port, TYPEC_STATE_SAFE);
++	ucsi_set_mode(con, TYPEC_STATE_SAFE);
+ 	if (con->ucsi->ops->remove_partner_altmodes)
+ 		con->ucsi->ops->remove_partner_altmodes(con);
+ 
+@@ -1350,15 +1370,15 @@ static void ucsi_partner_change(struct ucsi_connector *con)
+ 	if (UCSI_CONSTAT(con, CONNECTED)) {
+ 		switch (UCSI_CONSTAT(con, PARTNER_TYPE)) {
+ 		case UCSI_CONSTAT_PARTNER_TYPE_DEBUG:
+-			typec_set_mode(con->port, TYPEC_MODE_DEBUG);
++			ucsi_set_mode(con, TYPEC_MODE_DEBUG);
+ 			break;
+ 		case UCSI_CONSTAT_PARTNER_TYPE_AUDIO:
+-			typec_set_mode(con->port, TYPEC_MODE_AUDIO);
++			ucsi_set_mode(con, TYPEC_MODE_AUDIO);
+ 			break;
+ 		default:
+ 			if (UCSI_CONSTAT(con, PARTNER_FLAG_USB) &&
+ 			    !UCSI_CONSTAT(con, PARTNER_FLAG_ALT_MODE))
+-				typec_set_mode(con->port, TYPEC_STATE_USB);
++				ucsi_set_mode(con, TYPEC_STATE_USB);
+ 		}
+ 
+ 		if (((con->ucsi->version >= UCSI_VERSION_3_0 &&
+@@ -1472,9 +1492,6 @@ static void ucsi_handle_connector_change(struct work_struct *work)
+ 
+ 	trace_ucsi_connector_change(con->num, con);
+ 
+-	if (ucsi->ops->connector_status)
+-		ucsi->ops->connector_status(con);
+-
+ 	change = UCSI_CONSTAT(con, CHANGE);
+ 	role = UCSI_CONSTAT(con, PWR_DIR);
+ 
+@@ -1807,6 +1824,14 @@ static struct fwnode_handle *ucsi_find_fwnode(struct ucsi_connector *con)
+ 	u32 port;
+ 
+ 	device_for_each_child_node(con->ucsi->dev, fwnode) {
++		/*
++		 * A device tree node may describe more than its connectors.
++		 * Only the usb-c-connector children are UCSI connectors.
++		 */
++		if (is_of_node(fwnode) &&
++		    !fwnode_device_is_compatible(fwnode, "usb-c-connector"))
++			continue;
++
+ 		ret = fwnode_property_read_u32(fwnode, "reg", &port);
+ 		if (ret < 0) {
+ 			if (i == con->num)
+@@ -1932,9 +1957,6 @@ static int ucsi_register_port(struct ucsi *ucsi, struct ucsi_connector *con)
+ 		goto out;
+ 	}
+ 
+-	if (ucsi->ops->connector_status)
+-		ucsi->ops->connector_status(con);
+-
+ 	switch (UCSI_CONSTAT(con, PARTNER_TYPE)) {
+ 	case UCSI_CONSTAT_PARTNER_TYPE_UFP:
+ 	case UCSI_CONSTAT_PARTNER_TYPE_CABLE_AND_UFP:
+@@ -2179,7 +2201,7 @@ static int ucsi_init(struct ucsi *ucsi)
+ 
+ static void ucsi_resume_work(struct work_struct *work)
+ {
+-	struct ucsi *ucsi = container_of(work, struct ucsi, resume_work);
++	struct ucsi *ucsi = container_of(to_delayed_work(work), struct ucsi, resume_work);
+ 	struct ucsi_connector *con;
+ 	u64 command;
+ 	int ret;
+@@ -2188,6 +2210,11 @@ static void ucsi_resume_work(struct work_struct *work)
+ 	command = UCSI_SET_NOTIFICATION_ENABLE | ucsi->ntfy;
+ 	ret = ucsi_send_command(ucsi, command, NULL, 0);
+ 	if (ret < 0) {
++		if (++ucsi->resume_retries < 5) {
++			queue_delayed_work(system_dfl_long_wq, &ucsi->resume_work,
++					   msecs_to_jiffies(500));
++			return;
++		}
+ 		dev_err(ucsi->dev, "failed to re-enable notifications (%d)\n", ret);
+ 		return;
+ 	}
+@@ -2208,6 +2235,7 @@ int ucsi_suspend(struct ucsi *ucsi)
+ 	 * EC is stopped for suspend; state is re-read on resume.
+ 	 */
+ 	cancel_delayed_work_sync(&ucsi->work);
++	cancel_delayed_work_sync(&ucsi->resume_work);
+ 
+ 	if (!ucsi->connector)
+ 		return 0;
+@@ -2221,8 +2249,10 @@ EXPORT_SYMBOL_GPL(ucsi_suspend);
+ 
+ int ucsi_resume(struct ucsi *ucsi)
+ {
+-	if (ucsi->connector)
+-		queue_work(system_long_wq, &ucsi->resume_work);
++	if (ucsi->connector) {
++		ucsi->resume_retries = 0;
++		queue_delayed_work(system_dfl_long_wq, &ucsi->resume_work, 0);
++	}
+ 	return 0;
+ }
+ EXPORT_SYMBOL_GPL(ucsi_resume);
+@@ -2233,18 +2263,36 @@ static void ucsi_init_work(struct work_struct *work)
+ 	int ret;
+ 
+ 	ret = ucsi_init(ucsi);
+-	if (ret)
+-		dev_err_probe(ucsi->dev, ret, "PPM init failed\n");
++	if (!ret) {
++		if (ucsi->work_count)
++			dev_info(ucsi->dev,
++				 "PPM init succeeded after %u attempts\n",
++				 ucsi->work_count + 1);
++		return;
++	}
+ 
+-	if (ret == -EPROBE_DEFER) {
+-		if (ucsi->work_count++ > UCSI_ROLE_SWITCH_WAIT_COUNT) {
+-			dev_err(ucsi->dev, "PPM init failed, stop trying\n");
++	/*
++	 * On some platforms the PPM is not ready to answer commands
++	 * correctly for a short window during boot: standard commands are
++	 * rejected or GET_CAPABILITY reports zero connectors, seen as
++	 * -EINVAL or -ENODEV from ucsi_init(), and a retry moments later
++	 * succeeds (observed on Lenovo ThinkPad X1 Carbon Gen 14, where
++	 * this affects roughly half of all boots). Retry those like the
++	 * USB role switch wait instead of giving up on the first attempt.
++	 */
++	if (ret == -EPROBE_DEFER || ret == -ENODEV || ret == -EINVAL) {
++		if (ucsi->work_count++ < UCSI_ROLE_SWITCH_WAIT_COUNT) {
++			dev_dbg(ucsi->dev, "PPM init failed (%pe), retrying\n",
++				ERR_PTR(ret));
++			queue_delayed_work(system_dfl_long_wq, &ucsi->work,
++					   UCSI_ROLE_SWITCH_INTERVAL);
+ 			return;
+ 		}
+-
+-		queue_delayed_work(system_dfl_long_wq, &ucsi->work,
+-				   UCSI_ROLE_SWITCH_INTERVAL);
++		dev_err(ucsi->dev, "PPM init failed, stop trying\n");
++		return;
+ 	}
++
++	dev_err_probe(ucsi->dev, ret, "PPM init failed\n");
+ }
+ 
+ /**
+@@ -2320,7 +2368,7 @@ struct ucsi *ucsi_create(struct device *dev, const struct ucsi_operations *ops)
+ 	if (!ucsi)
+ 		return ERR_PTR(-ENOMEM);
+ 
+-	INIT_WORK(&ucsi->resume_work, ucsi_resume_work);
++	INIT_DELAYED_WORK(&ucsi->resume_work, ucsi_resume_work);
+ 	INIT_DELAYED_WORK(&ucsi->work, ucsi_init_work);
+ 	mutex_init(&ucsi->ppm_lock);
+ 	init_completion(&ucsi->complete);
+@@ -2386,23 +2434,33 @@ void ucsi_unregister(struct ucsi *ucsi)
+ 
+ 	/* Make sure that we are not in the middle of driver initialization */
+ 	cancel_delayed_work_sync(&ucsi->work);
+-	cancel_work_sync(&ucsi->resume_work);
++	cancel_delayed_work_sync(&ucsi->resume_work);
+ 
+ 	ucsi_debugfs_unregister(ucsi);
+ 
+ 	/* Disable notifications */
+ 	ucsi->ops->async_control(ucsi, cmd);
+ 
+-	if (!ucsi->connector)
+-		return;
++	/*
++	 * The transport may register this instance again, after a restart of
++	 * the PPM for one. Until ucsi_init() has allocated the connectors anew,
++	 * a connector change must be treated as early, not indexed into them.
++	 */
++	ucsi->ntfy = 0;
+ 
+-	for (i = 0; i < ucsi->cap.num_connectors; i++) {
+-		cancel_work_sync(&ucsi->connector[i].work);
+-		ucsi_unregister_port(&ucsi->connector[i]);
+-		lockdep_unregister_key(&ucsi->connector[i].lock_key);
++	if (ucsi->connector) {
++		for (i = 0; i < ucsi->cap.num_connectors; i++) {
++			cancel_work_sync(&ucsi->connector[i].work);
++			ucsi_unregister_port(&ucsi->connector[i]);
++			lockdep_unregister_key(&ucsi->connector[i].lock_key);
++		}
++
++		kfree(ucsi->connector);
++		ucsi->connector = NULL;
+ 	}
+ 
+-	kfree(ucsi->connector);
++	/* An event whose work was cancelled above was never acknowledged */
++	clear_bit(EVENT_PENDING, &ucsi->flags);
+ }
+ EXPORT_SYMBOL_GPL(ucsi_unregister);
+ 
+@@ -2422,3 +2480,7 @@ module_exit(ucsi_module_exit);
+ MODULE_AUTHOR("Heikki Krogerus <heikki.krogerus@linux.intel.com>");
+ MODULE_LICENSE("GPL v2");
+ MODULE_DESCRIPTION("USB Type-C Connector System Software Interface driver");
++
++#if IS_ENABLED(CONFIG_UCSI_KUNIT_TEST)
++#include "ucsi_test.c"
++#endif
+diff --git a/drivers/usb/typec/ucsi/ucsi.h b/drivers/usb/typec/ucsi/ucsi.h
+index dc594388dcd081176daa41b331c681092ad889e5..cce9e319877b80592d503f6d8f5ef6cc9f46ec9e 100644
+--- a/drivers/usb/typec/ucsi/ucsi.h
++++ b/drivers/usb/typec/ucsi/ucsi.h
+@@ -484,7 +484,8 @@ struct ucsi {
+ 	struct ucsi_connector *connector;
+ 	struct ucsi_debugfs_entry *debugfs;
+ 
+-	struct work_struct resume_work;
++	struct delayed_work resume_work;
++	int resume_retries;
+ 	struct delayed_work work;
+ 	int work_count;
+ #define UCSI_ROLE_SWITCH_RETRY_PER_HZ	10
+@@ -510,6 +511,13 @@ struct ucsi {
+ 
+ /* USB4 connection can imply that USB communcation is supported */
+ #define UCSI_USB4_IMPLIES_USB	BIT(2)
++
++/*
++ * Another driver sets the mode of the Type-C mux of the connectors, from
++ * information the PPM does not report here, such as the DisplayPort pin
++ * assignment. The USB, safe, audio and debug states UCSI sets would undo it.
++ */
++#define UCSI_EXTERNAL_MUX_MODE	BIT(3)
+ };
+ 
+ #define UCSI_MAX_DATA_LENGTH(u) (((u)->version < UCSI_VERSION_2_0) ? 0x10 : 0xff)
+@@ -554,6 +562,9 @@ struct ucsi_connector {
+ 	struct power_supply *psy;
+ 	struct power_supply_desc psy_desc;
+ 	u32 rdo;
++
++	/* The mux was set for an accessory, see ucsi_set_mode() */
++	bool accessory_mode;
+ 	u32 src_pdos[PDO_MAX_OBJECTS];
+ 	int num_pdos;
+ 
+diff --git a/drivers/usb/typec/ucsi/ucsi_glink.c b/drivers/usb/typec/ucsi/ucsi_glink.c
+index 1db0c88d817e6d7876bd8d89b8ddf26cfc010048..2ac2516f4c71795cfcb46407c88fc723032c9281 100644
+--- a/drivers/usb/typec/ucsi/ucsi_glink.c
++++ b/drivers/usb/typec/ucsi/ucsi_glink.c
+@@ -7,6 +7,7 @@
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/of_device.h>
++#include <linux/pm_wakeup.h>
+ #include <linux/property.h>
+ #include <linux/soc/qcom/pdr.h>
+ #include <linux/usb/typec_mux.h>
+@@ -14,7 +15,6 @@
+ #include <linux/soc/qcom/pmic_glink.h>
+ #include "ucsi.h"
+ 
+-#define PMIC_GLINK_MAX_PORTS		3
+ 
+ #define UCSI_BUF_V1_SIZE		(UCSI_MESSAGE_OUT + (UCSI_MESSAGE_OUT - UCSI_MESSAGE_IN))
+ #define UCSI_BUF_V2_SIZE		(UCSIv2_MESSAGE_OUT + (UCSIv2_MESSAGE_OUT - UCSI_MESSAGE_IN))
+@@ -64,6 +64,7 @@ struct pmic_glink_ucsi {
+ 	struct device *dev;
+ 
+ 	struct gpio_desc *port_orientation[PMIC_GLINK_MAX_PORTS];
++	bool port_connected[PMIC_GLINK_MAX_PORTS];
+ 
+ 	struct pmic_glink_client *client;
+ 
+@@ -77,6 +78,7 @@ struct pmic_glink_ucsi {
+ 	spinlock_t state_lock;
+ 	bool ucsi_registered;
+ 	bool pd_running;
++	bool pd_restarted;
+ 
+ 	u8 read_buf[UCSI_BUF_V2_SIZE];
+ };
+@@ -201,29 +203,71 @@ static void pmic_glink_ucsi_update_connector(struct ucsi_connector *con)
+ 	    !ucsi->port_orientation[con->num - 1])
+ 		return;
+ 
++	ucsi->port_connected[con->num - 1] = false;
+ 	con->typec_cap.orientation_aware = true;
+ }
+ 
++static bool pmic_glink_ucsi_new_connection(bool *connected, bool present, u16 change,
++					   struct pmic_glink_orientation *shared)
++{
++	bool attach = present && (!*connected || (change & UCSI_CONSTAT_CONNECT_CHANGE));
++
++	if (!present || (*connected && (change & UCSI_CONSTAT_CONNECT_CHANGE)))
++		pmic_glink_orientation_disconnect(shared);
++	*connected = present;
++	return attach;
++}
++
+ static void pmic_glink_ucsi_connector_status(struct ucsi_connector *con)
+ {
+ 	struct pmic_glink_ucsi *ucsi = ucsi_get_drvdata(con->ucsi);
++	unsigned int port = con->num - 1;
++	struct pmic_glink_orientation *shared;
++	enum typec_orientation effective;
++	bool attach;
+ 	int orientation;
+ 
++	if (port >= PMIC_GLINK_MAX_PORTS)
++		return;
++
++	shared = pmic_glink_get_orientation(ucsi->client, port);
++	if (!shared)
++		return;
++
++	guard(mutex)(&shared->lock);
++	if (!pmic_glink_orientation_sync(shared, atomic_read(&shared->epoch)))
++		return;
++
++	/* CONNECT_CHANGE also covers a disconnect/reconnect coalesced by the PPM. */
++	attach = pmic_glink_ucsi_new_connection(&ucsi->port_connected[port],
++						UCSI_CONSTAT(con, CONNECTED),
++						UCSI_CONSTAT(con, CHANGE), shared);
++
+ 	if (!UCSI_CONSTAT(con, CONNECTED)) {
++		pmic_glink_orientation_update(shared, TYPEC_ORIENTATION_NONE, false);
+ 		typec_set_orientation(con->port, TYPEC_ORIENTATION_NONE);
+ 		return;
+ 	}
+ 
+-	if (con->num > PMIC_GLINK_MAX_PORTS ||
+-	    !ucsi->port_orientation[con->num - 1])
++	/* The altmode service owns orientation once it has configured DP. */
++	if (!attach)
++		return;
++
++	if (!ucsi->port_orientation[port])
+ 		return;
+ 
+-	orientation = gpiod_get_value(ucsi->port_orientation[con->num - 1]);
++	orientation = gpiod_get_value_cansleep(ucsi->port_orientation[port]);
+ 	if (orientation >= 0) {
+-		typec_set_orientation(con->port,
+-				      orientation ?
+-				      TYPEC_ORIENTATION_REVERSE :
+-				      TYPEC_ORIENTATION_NORMAL);
++		effective = orientation ? TYPEC_ORIENTATION_REVERSE : TYPEC_ORIENTATION_NORMAL;
++		effective = pmic_glink_orientation_update(shared, effective, false);
++		if (shared->altmode != TYPEC_ORIENTATION_NONE &&
++		    shared->altmode != shared->gpio && !shared->warned) {
++			dev_warn(ucsi->dev,
++				 "port %u: GPIO orientation %u differs from altmode %u; using altmode\n",
++				 port, shared->gpio, shared->altmode);
++			shared->warned = true;
++		}
++		typec_set_orientation(con->port, effective);
+ 	}
+ }
+ 
+@@ -314,19 +358,28 @@ static void pmic_glink_ucsi_register(struct work_struct *work)
+ {
+ 	struct pmic_glink_ucsi *ucsi = container_of(work, struct pmic_glink_ucsi, register_work);
+ 	unsigned long flags;
+-	bool pd_running;
++	bool pd_running, pd_restarted;
++	int ret;
+ 
+ 	spin_lock_irqsave(&ucsi->state_lock, flags);
+ 	pd_running = ucsi->pd_running;
++	pd_restarted = ucsi->pd_restarted;
++	ucsi->pd_restarted = false;
+ 	spin_unlock_irqrestore(&ucsi->state_lock, flags);
+ 
+-	if (!ucsi->ucsi_registered && pd_running) {
+-		ucsi_register(ucsi->ucsi);
+-		ucsi->ucsi_registered = true;
+-	} else if (ucsi->ucsi_registered && !pd_running) {
++	if (ucsi->ucsi_registered && (pd_restarted || !pd_running)) {
+ 		ucsi_unregister(ucsi->ucsi);
+ 		ucsi->ucsi_registered = false;
+ 	}
++
++	if (!ucsi->ucsi_registered && pd_running) {
++		ret = ucsi_register(ucsi->ucsi);
++		if (ret) {
++			dev_err(ucsi->dev, "UCSI registration failed: %d\n", ret);
++			return;
++		}
++		ucsi->ucsi_registered = true;
++	}
+ }
+ 
+ static void pmic_glink_ucsi_callback(const void *data, size_t len, void *priv)
+@@ -354,6 +407,8 @@ static void pmic_glink_ucsi_pdr_notify(void *priv, int state)
+ 
+ 	spin_lock_irqsave(&ucsi->state_lock, flags);
+ 	ucsi->pd_running = (state == SERVREG_SERVICE_STATE_UP);
++	if (!ucsi->pd_running)
++		ucsi->pd_restarted = true;
+ 	spin_unlock_irqrestore(&ucsi->state_lock, flags);
+ 	schedule_work(&ucsi->register_work);
+ }
+@@ -425,15 +480,24 @@ static int pmic_glink_ucsi_probe(struct auxiliary_device *adev,
+ 	if (match)
+ 		ucsi->ucsi->quirks = *(unsigned long *)match->data;
+ 
++	/*
++	 * pmic_glink_altmode sets the mux of the same connectors from the
++	 * altmode notifications of the firmware, which carry the DisplayPort
++	 * pin assignment. The PPM does not report that here, so a USB state
++	 * set by UCSI would take the SBU and SuperSpeed lanes away from an
++	 * active DisplayPort link.
++	 */
++	ucsi->ucsi->quirks |= UCSI_EXTERNAL_MUX_MODE;
++
+ 	ucsi_set_drvdata(ucsi->ucsi, ucsi);
+ 
+-	device_for_each_child_node_scoped(dev, fwnode) {
++	device_for_each_named_child_node_scoped(dev, fwnode, "connector") {
+ 		struct gpio_desc *desc;
+ 		u32 port;
+ 
+ 		ret = fwnode_property_read_u32(fwnode, "reg", &port);
+ 		if (ret < 0) {
+-			dev_err(dev, "missing reg property of %pOFn\n", fwnode);
++			dev_err(dev, "missing reg property of %pfwP\n", fwnode);
+ 			return ret;
+ 		}
+ 
+@@ -455,6 +519,13 @@ static int pmic_glink_ucsi_probe(struct auxiliary_device *adev,
+ 		ucsi->port_orientation[port] = desc;
+ 	}
+ 
++	/* pmic_glink reports the notifications as wakeup events, on boards that ask for it */
++	if (device_property_read_bool(dev, "wakeup-source")) {
++		ret = devm_device_init_wakeup(dev);
++		if (ret)
++			return ret;
++	}
++
+ 	ucsi->client = devm_pmic_glink_client_alloc(dev, PMIC_GLINK_OWNER_USBC,
+ 						    pmic_glink_ucsi_callback,
+ 						    pmic_glink_ucsi_pdr_notify,
+@@ -499,3 +570,7 @@ module_auxiliary_driver(pmic_glink_ucsi_driver);
+ 
+ MODULE_DESCRIPTION("Qualcomm PMIC GLINK UCSI driver");
+ MODULE_LICENSE("GPL");
++
++#if IS_ENABLED(CONFIG_UCSI_PMIC_GLINK_KUNIT_TEST)
++#include "ucsi_glink_test.c"
++#endif
+diff --git a/include/dt-bindings/phy/phy-qcom-qmp.h b/include/dt-bindings/phy/phy-qcom-qmp.h
+index 6b43ea9e005185f9047fbba3a73cdf8aa79798bc..1c3ce0c02b0cd36f0d5aed7ceb357b0e8d05da78 100644
+--- a/include/dt-bindings/phy/phy-qcom-qmp.h
++++ b/include/dt-bindings/phy/phy-qcom-qmp.h
+@@ -16,6 +16,7 @@
+ /* QMP USB4-USB3-DP PHYs */
+ #define QMP_USB43DP_USB3_PHY		0
+ #define QMP_USB43DP_DP_PHY		1
++#define QMP_USB43DP_USB4_PHY		2
+ 
+ /* QMP PCIE PHYs */
+ #define QMP_PCIE_PIPE_CLK		0
+diff --git a/include/linux/phy/phy-thunderbolt.h b/include/linux/phy/phy-thunderbolt.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f48059814e199a4b6257467a869e646da764d1b
+--- /dev/null
++++ b/include/linux/phy/phy-thunderbolt.h
+@@ -0,0 +1,14 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
++ */
++
++#ifndef __PHY_TBT_H_
++#define __PHY_TBT_H_
++
++enum tbt_phy_submode {
++	PHY_SUBMODE_TBT3,
++	PHY_SUBMODE_USB4,
++};
++
++#endif
+diff --git a/include/linux/phy/phy.h b/include/linux/phy/phy.h
+index 0ea948dbaea27b3e80d4097e8d3e1b6d63ca05bb..8de60875a481a282da02e6ea535bbf75027dab8d 100644
+--- a/include/linux/phy/phy.h
++++ b/include/linux/phy/phy.h
+@@ -20,6 +20,7 @@
+ #include <linux/phy/phy-hdmi.h>
+ #include <linux/phy/phy-lvds.h>
+ #include <linux/phy/phy-mipi-dphy.h>
++#include <linux/phy/phy-thunderbolt.h>
+ 
+ #include <dt-bindings/phy/phy.h>
+ 
+@@ -47,6 +48,7 @@ enum phy_mode {
+ 	PHY_MODE_LVDS,
+ 	PHY_MODE_DP,
+ 	PHY_MODE_HDMI,
++	PHY_MODE_TBT,
+ };
+ 
+ enum phy_media {
+diff --git a/include/linux/soc/qcom/pmic_glink.h b/include/linux/soc/qcom/pmic_glink.h
+index 7cddf10277528ef219ebd4f9f1abed4c3da97c25..4723613d3f5d9e70cd3d002da20a93f9ff7e0b47 100644
+--- a/include/linux/soc/qcom/pmic_glink.h
++++ b/include/linux/soc/qcom/pmic_glink.h
+@@ -5,9 +5,68 @@
+ #ifndef __SOC_QCOM_PMIC_GLINK_H__
+ #define __SOC_QCOM_PMIC_GLINK_H__
+ 
++#include <linux/atomic.h>
++#include <linux/mutex.h>
++#include <linux/usb/typec.h>
++
++#define PMIC_GLINK_MAX_PORTS 3
++
+ struct pmic_glink;
+ struct pmic_glink_client;
+ 
++/* Shared by UCSI (attach-time GPIO) and the authoritative altmode service. */
++struct pmic_glink_orientation {
++	struct mutex lock; /* serializes both sources and switch programming */
++	enum typec_orientation gpio;
++	enum typec_orientation altmode;
++	bool warned;
++	atomic_t epoch;
++	unsigned int observed_epoch;
++};
++
++/* Caller holds lock. Leave PDR epochs alone so disconnect HPD is still delivered. */
++static inline void pmic_glink_orientation_disconnect(struct pmic_glink_orientation *state)
++{
++	state->gpio = TYPEC_ORIENTATION_NONE;
++	state->altmode = TYPEC_ORIENTATION_NONE;
++	state->warned = false;
++}
++
++/* Caller holds lock; a queued notification from before PDR must not win. */
++static inline bool
++pmic_glink_orientation_sync(struct pmic_glink_orientation *state, unsigned int epoch)
++{
++	if (epoch != atomic_read(&state->epoch))
++		return false;
++	if (state->observed_epoch != epoch) {
++		state->gpio = TYPEC_ORIENTATION_NONE;
++		state->altmode = TYPEC_ORIENTATION_NONE;
++		state->warned = false;
++		state->observed_epoch = epoch;
++	}
++	return true;
++}
++
++static inline enum typec_orientation
++pmic_glink_orientation_update(struct pmic_glink_orientation *state,
++			      enum typec_orientation orientation, bool altmode)
++{
++	if (orientation == TYPEC_ORIENTATION_NONE) {
++		state->gpio = TYPEC_ORIENTATION_NONE;
++		state->altmode = TYPEC_ORIENTATION_NONE;
++		state->warned = false;
++	} else if (altmode) {
++		state->altmode = orientation;
++	} else {
++		state->gpio = orientation;
++	}
++
++	return state->altmode != TYPEC_ORIENTATION_NONE ? state->altmode : state->gpio;
++}
++
++struct pmic_glink_orientation *
++pmic_glink_get_orientation(struct pmic_glink_client *client, unsigned int port);
++
+ #define PMIC_GLINK_OWNER_BATTMGR	32778
+ #define PMIC_GLINK_OWNER_USBC		32779
+ #define PMIC_GLINK_OWNER_USBC_PAN	32780
+@@ -28,6 +87,9 @@ struct pmic_glink_client *devm_pmic_glink_client_alloc(struct device *dev,
+ 						       void (*cb)(const void *, size_t, void *),
+ 						       void (*pdr)(void *, int),
+ 						       void *priv);
++void pmic_glink_client_neuter(struct pmic_glink_client *client);
++void pmic_glink_client_set_wakeup_filter(struct pmic_glink_client *client,
++					 bool (*filter)(const void *, size_t, void *));
+ void pmic_glink_client_register(struct pmic_glink_client *client);
+ 
+ #endif

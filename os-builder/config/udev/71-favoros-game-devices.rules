@@ -1,0 +1,7 @@
+# Game controllers: raw HID access for the session user (group input), as on Windows where any
+# program may talk to a controller. Wine and SDL need it for DualSense/DualShock (gyro, touchpad,
+# adaptive triggers, LEDs), Switch controllers, wheels (force feedback, settings) and flight sticks.
+# Only HID devices that also registered a joystick (jsN) node: keyboards and mice stay closed.
+ACTION!="remove", SUBSYSTEM=="hidraw", PROGRAM=="/bin/sh -c 'ls /sys/class/hidraw/%k/device/input/*/js* >/dev/null 2>&1'", GROUP="input", MODE="0660"
+# Virtual controllers and button remapping (uinput) for the session user.
+ACTION!="remove", KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

@@ -1,0 +1,8 @@
+// The fingerprint reader belongs to the lock screen, "Run as administrator" and Settings, which
+// run as root and ask for the password where one is due. A program of the person could otherwise
+// add a finger of its own, or keep the reader from the lock screen.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("net.reactivated.fprint.") === 0) {
+        return subject.user === "root" ? polkit.Result.YES : polkit.Result.NO;
+    }
+});

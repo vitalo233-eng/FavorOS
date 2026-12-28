@@ -1,0 +1,615 @@
+windows.applicationmodel: PackageUpdate asks xodus-service which games are outdated and starts their
+updates ("Update now" in the Xbox app). Queries run in a thread.
+
+diff -urN a/dlls/windows.applicationmodel/main.c b/dlls/windows.applicationmodel/main.c
+--- a/dlls/windows.applicationmodel/main.c	2026-12-16 19:41:52.246596221 +0200
++++ b/dlls/windows.applicationmodel/main.c	2026-12-16 19:41:52.250596223 +0200
+@@ -1630,7 +1630,8 @@
+     HRESULT (WINAPI *GetMany)(void *, UINT32, void **, UINT32 *);
+ } gps_empty_iter_vtbl;
+ 
+-struct gps_empty_iter { const gps_empty_iter_vtbl *vtbl; LONG ref; GUID iter_iid; };
++struct gps_empty_iter { const gps_empty_iter_vtbl *vtbl; LONG ref; GUID iter_iid; void *view; UINT32 pos; };
++static HRESULT gpsvv_get(void *view, UINT32 idx, void **v);
+ static HRESULT WINAPI gpsi_QI(void *i, REFIID iid, void **out)
+ {
+     struct gps_empty_iter *o = i;
+@@ -1644,16 +1645,28 @@
+ {
+     struct gps_empty_iter *o = i;
+     ULONG r = InterlockedDecrement(&o->ref);
+-    if (!r) free(o);
++    if (!r) { if (o->view) IUnknown_Release((IUnknown *)o->view); free(o); }
+     return r;
+ }
+ static HRESULT WINAPI gpsi_GetIids(void *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
+ static HRESULT WINAPI gpsi_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.Collections.IIterator", 40, n); }
+ static HRESULT WINAPI gpsi_GetTrust(void *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
+-static HRESULT WINAPI gpsi_Current(void *i, void **v) { if (v) *v = NULL; return E_BOUNDS; }
+-static HRESULT WINAPI gpsi_HasCurrent(void *i, boolean *v) { if (v) *v = FALSE; return S_OK; }
+-static HRESULT WINAPI gpsi_MoveNext(void *i, boolean *v) { if (v) *v = FALSE; return S_OK; }
+-static HRESULT WINAPI gpsi_GetMany(void *i, UINT32 cap, void **items, UINT32 *actual) { if (actual) *actual = 0; return S_OK; }
++static HRESULT WINAPI gpsi_Current(void *i, void **v) { struct gps_empty_iter *o = i; return gpsvv_get(o->view, o->pos, v); }
++static HRESULT WINAPI gpsi_HasCurrent(void *i, boolean *v) { struct gps_empty_iter *o = i; if (v) *v = SUCCEEDED(gpsvv_get(o->view, o->pos, NULL)); return S_OK; }
++static HRESULT WINAPI gpsi_MoveNext(void *i, boolean *v)
++{
++    struct gps_empty_iter *o = i;
++    if (SUCCEEDED(gpsvv_get(o->view, o->pos, NULL))) o->pos++;
++    return gpsi_HasCurrent(i, v);
++}
++static HRESULT WINAPI gpsi_GetMany(void *i, UINT32 cap, void **items, UINT32 *actual)
++{
++    struct gps_empty_iter *o = i;
++    UINT32 n = 0;
++    while (n < cap && SUCCEEDED(gpsvv_get(o->view, o->pos, &items[n]))) { n++; o->pos++; }
++    if (actual) *actual = n;
++    return S_OK;
++}
+ static const gps_empty_iter_vtbl gps_iter_vtbl_inst =
+ { gpsi_QI, gpsi_AddRef, gpsi_Release, gpsi_GetIids, gpsi_GetName, gpsi_GetTrust, gpsi_Current, gpsi_HasCurrent, gpsi_MoveNext, gpsi_GetMany };
+ 
+@@ -1689,6 +1702,8 @@
+     const gps_empty_iterable_vtbl *it_vtbl;
+     LONG ref;
+     GUID vv_iid, it_iid, iter_iid;
++    UINT32 count;
++    IUnknown **items;
+ };
+ static inline struct gps_empty_vv *gpsvv_from_it(void *i) { return CONTAINING_RECORD(i, struct gps_empty_vv, it_vtbl); }
+ static HRESULT WINAPI gpsvv_QI(void *i, REFIID iid, void **out)
+@@ -1706,13 +1721,32 @@
+ {
+     struct gps_empty_vv *o = i;
+     ULONG r = InterlockedDecrement(&o->ref);
+-    if (!r) free(o);
++    if (!r)
++    {
++        for (UINT32 k = 0; k < o->count; k++) IUnknown_Release(o->items[k]);
++        free(o->items);
++        free(o);
++    }
+     return r;
+ }
+-static HRESULT WINAPI gpsvv_GetAt(void *i, UINT32 idx, void **v) { if (v) *v = NULL; return E_BOUNDS; }
+-static HRESULT WINAPI gpsvv_Size(void *i, UINT32 *v) { if (v) *v = 0; return S_OK; }
++static HRESULT gpsvv_get(void *view, UINT32 idx, void **v)
++{
++    struct gps_empty_vv *o = view;
++    if (v) *v = NULL;
++    if (!o || idx >= o->count) return E_BOUNDS;
++    if (v) { *v = o->items[idx]; IUnknown_AddRef(o->items[idx]); }
++    return S_OK;
++}
++static HRESULT WINAPI gpsvv_GetAt(void *i, UINT32 idx, void **v) { return gpsvv_get(i, idx, v); }
++static HRESULT WINAPI gpsvv_Size(void *i, UINT32 *v) { if (v) *v = ((struct gps_empty_vv *)i)->count; return S_OK; }
+ static HRESULT WINAPI gpsvv_IndexOf(void *i, void *val, UINT32 *idx, boolean *found) { if (idx) *idx = 0; if (found) *found = FALSE; return S_OK; }
+-static HRESULT WINAPI gpsvv_GetMany(void *i, UINT32 start, UINT32 cap, void **items, UINT32 *actual) { if (actual) *actual = 0; return S_OK; }
++static HRESULT WINAPI gpsvv_GetMany(void *i, UINT32 start, UINT32 cap, void **items, UINT32 *actual)
++{
++    UINT32 n = 0;
++    while (n < cap && SUCCEEDED(gpsvv_get(i, start + n, &items[n]))) n++;
++    if (actual) *actual = n;
++    return S_OK;
++}
+ static const gps_empty_vv_vtbl gps_vv_vtbl_inst =
+ { gpsvv_QI, gpsvv_AddRef, gpsvv_Release, gpsi_GetIids, gpsi_GetName, gpsi_GetTrust, gpsvv_GetAt, gpsvv_Size, gpsvv_IndexOf, gpsvv_GetMany };
+ 
+@@ -1727,6 +1761,8 @@
+     it->vtbl = &gps_iter_vtbl_inst;
+     it->ref = 1;
+     it->iter_iid = v->iter_iid;
++    it->view = v;
++    gpsvv_AddRef(v);
+     *out = it;
+     return S_OK;
+ }
+@@ -1883,15 +1919,38 @@
+     if (!r) { if (o->result) IUnknown_Release(o->result); if (o->handler) IUnknown_Release(o->handler); free(o); }
+     return r;
+ }
++/* Guards the handler and the status of the operations that a thread ends. */
++static SRWLOCK gps_async_lock = SRWLOCK_INIT;
+ static HRESULT WINAPI gpsao_put_Completed(void *i, IUnknown *h)
+ {
+     struct gps_async_op *o = i;
+     typedef HRESULT (WINAPI *invoke_fn)(void *, void *, AsyncStatus);
+-    if (o->handler) IUnknown_Release(o->handler);
++    AsyncStatus status;
++    IUnknown *old;
++    if (h) IUnknown_AddRef(h);
++    AcquireSRWLockExclusive(&gps_async_lock);
++    old = o->handler;
+     o->handler = h;
+-    if (h) { IUnknown_AddRef(h); ((invoke_fn)((void ***)h)[0][3])(h, &o->op_vtbl, o->status); }
++    status = o->status;
++    ReleaseSRWLockExclusive(&gps_async_lock);
++    if (old) IUnknown_Release(old);
++    if (h && status != Started) ((invoke_fn)((void ***)h)[0][3])(h, &o->op_vtbl, status);
+     return S_OK;
+ }
++static void gps_async_op_end(struct gps_async_op *o, IUnknown *res, HRESULT hr)
++{
++    typedef HRESULT (WINAPI *invoke_fn)(void *, void *, AsyncStatus);
++    AsyncStatus status = SUCCEEDED(hr) ? Completed : Error;
++    IUnknown *h;
++    if (res) IUnknown_AddRef(res);
++    AcquireSRWLockExclusive(&gps_async_lock);
++    o->result = res;
++    o->error_code = hr;
++    o->status = status;
++    if ((h = o->handler)) IUnknown_AddRef(h);
++    ReleaseSRWLockExclusive(&gps_async_lock);
++    if (h) { ((invoke_fn)((void ***)h)[0][3])(h, &o->op_vtbl, status); IUnknown_Release(h); }
++}
+ static HRESULT WINAPI gpsao_get_Completed(void *i, IUnknown **h)
+ {
+     struct gps_async_op *o = i;
+@@ -1902,6 +1961,7 @@
+ static HRESULT WINAPI gpsao_GetResults(void *i, IUnknown **res)
+ {
+     struct gps_async_op *o = i;
++    if (o->status == Started) return E_ILLEGAL_METHOD_CALL;
+     if (FAILED(o->error_code)) return o->error_code;
+     if (res) { *res = o->result; if (o->result) IUnknown_AddRef(o->result); }
+     return S_OK;
+@@ -2730,21 +2790,12 @@
+ static HRESULT WINAPI gpspu_af_QI(IActivationFactory *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpspu_s_QI(void *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpspu_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageUpdate", 45, n); }
+-static HRESULT WINAPI gpspu_Query(void *i, HSTRING s, INT32 t, boolean rel, void **out) { if (out) *out = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+-static HRESULT WINAPI gpspu_QueryAsync(void *i, HSTRING s, INT32 t, boolean rel, void **op)
+-{ return gps_create_async_op(&IID_IAsyncOp_PkgUpd_gps, NULL, HRESULT_FROM_WIN32(ERROR_NOT_FOUND), op); }
+-static HRESULT WINAPI gpspu_QueryPeer(void *i, HSTRING s, INT32 t, HSTRING a, void **out) { if (out) *out = NULL; return HRESULT_FROM_WIN32(ERROR_NOT_FOUND); }
+-static HRESULT WINAPI gpspu_QueryPeerAsync(void *i, HSTRING s, INT32 t, HSTRING a, void **op)
+-{ return gps_create_async_op(&IID_IAsyncOp_PkgUpd_gps, NULL, HRESULT_FROM_WIN32(ERROR_NOT_FOUND), op); }
+-static HRESULT WINAPI gpspu_QueryAllAsync(void *i, void **op)
+-{
+-    void *vv = NULL;
+-    HRESULT hr = gps_create_empty_vv(&IID_IVectorView_PkgUpd_gps, &IID_IIterable_PkgUpd_gps, &IID_IIterator_PkgUpd_gps, &vv);
+-    if (FAILED(hr)) return hr;
+-    hr = gps_create_async_op(&IID_IAsyncOp_VV_PkgUpd_gps, (IUnknown *)vv, S_OK, op);
+-    IUnknown_Release((IUnknown *)vv);
+-    return hr;
+-}
++/* Defined below, after the package queue. */
++static HRESULT WINAPI gpspu_Query(void *i, HSTRING s, INT32 t, boolean rel, void **out);
++static HRESULT WINAPI gpspu_QueryAsync(void *i, HSTRING s, INT32 t, boolean rel, void **op);
++static HRESULT WINAPI gpspu_QueryPeer(void *i, HSTRING s, INT32 t, HSTRING a, void **out) { return gpspu_Query(i, s, t, FALSE, out); }
++static HRESULT WINAPI gpspu_QueryPeerAsync(void *i, HSTRING s, INT32 t, HSTRING a, void **op) { return gpspu_QueryAsync(i, s, t, FALSE, op); }
++static HRESULT WINAPI gpspu_QueryAllAsync(void *i, void **op);
+ static HRESULT WINAPI gpspu_QueryAllFiltAsync(void *i, INT32 f, void **op) { return gpspu_QueryAllAsync(i, op); }
+ static const IActivationFactoryVtbl gpspu_af_vtbl =
+ { gpspu_af_QI, pstat_af_AddRef, pstat_af_Release, pstat_af_GetIids, (void *)gpspu_GetName, pstat_af_GetTrust, pstat_af_Activate };
+@@ -3095,6 +3146,7 @@
+     LONG ref;
+     GUID value;
+     HRESULT hr;
++    BOOL started; /* a thread ends it */
+     IUnknown *handler;
+ };
+ static inline struct gps_async_guid_op *gpsag_from_info(void *p) { return CONTAINING_RECORD(p, struct gps_async_guid_op, info_vtbl); }
+@@ -3120,17 +3172,35 @@
+ static HRESULT WINAPI gpsag_put_Completed(void *i, IUnknown *h)
+ {
+     struct gps_async_guid_op *o = i;
+-    if (o->handler) IUnknown_Release(o->handler);
++    IUnknown *old;
++    BOOL started;
++    if (h) IUnknown_AddRef(h);
++    AcquireSRWLockExclusive(&gps_async_lock);
++    old = o->handler;
+     o->handler = h;
+-    if (h)
++    started = o->started;
++    ReleaseSRWLockExclusive(&gps_async_lock);
++    if (old) IUnknown_Release(old);
++    if (h && !started)
+     {
+         typedef HRESULT (WINAPI *invoke_fn)(void *, void *, INT32);
+         invoke_fn *vtbl = *(invoke_fn **)h;
+-        IUnknown_AddRef(h);
+         vtbl[3](h, &o->op_vtbl, SUCCEEDED(o->hr) ? 1 : 3);
+     }
+     return S_OK;
+ }
++static void gps_async_guid_end(struct gps_async_guid_op *o, GUID val, HRESULT hr)
++{
++    typedef HRESULT (WINAPI *invoke_fn)(void *, void *, INT32);
++    IUnknown *h;
++    AcquireSRWLockExclusive(&gps_async_lock);
++    o->value = val;
++    o->hr = hr;
++    o->started = FALSE;
++    if ((h = o->handler)) IUnknown_AddRef(h);
++    ReleaseSRWLockExclusive(&gps_async_lock);
++    if (h) { (*(invoke_fn **)h)[3](h, &o->op_vtbl, SUCCEEDED(hr) ? 1 : 3); IUnknown_Release(h); }
++}
+ static HRESULT WINAPI gpsag_get_Completed(void *i, IUnknown **h)
+ {
+     struct gps_async_guid_op *o = i;
+@@ -3143,6 +3213,7 @@
+ {
+     struct gps_async_guid_op *o = i;
+     if (!v) return E_POINTER;
++    if (o->started) return E_ILLEGAL_METHOD_CALL;
+     *v = o->value;
+     return o->hr;
+ }
+@@ -3153,7 +3224,12 @@
+ static ULONG WINAPI gpsag_info_AddRef(void *i) { return gpsag_AddRef(gpsag_from_info(i)); }
+ static ULONG WINAPI gpsag_info_Release(void *i) { return gpsag_Release(gpsag_from_info(i)); }
+ static HRESULT WINAPI gpsag_info_get_Id(void *i, UINT32 *v) { *v = 1; return S_OK; }
+-static HRESULT WINAPI gpsag_info_get_Status(void *i, AsyncStatus *v) { *v = SUCCEEDED(gpsag_from_info(i)->hr) ? Completed : Error; return S_OK; }
++static HRESULT WINAPI gpsag_info_get_Status(void *i, AsyncStatus *v) 
++{
++    struct gps_async_guid_op *o = gpsag_from_info(i);
++    *v = o->started ? Started : SUCCEEDED(o->hr) ? Completed : Error;
++    return S_OK;
++}
+ static HRESULT WINAPI gpsag_info_get_ErrorCode(void *i, HRESULT *v) { *v = gpsag_from_info(i)->hr; return S_OK; }
+ static HRESULT WINAPI gpsag_info_Cancel(void *i) { return S_OK; }
+ static HRESULT WINAPI gpsag_info_Close(void *i) { return S_OK; }
+@@ -3904,7 +3980,7 @@
+     HRESULT (WINAPI *get_DownloadSize)(void *, UINT64 *);
+     HRESULT (WINAPI *get_FreeSpaceRequired)(void *, UINT64 *);
+ } gps_prs_vtbl;
+-struct gps_prs_obj { const gps_prs_vtbl *vtbl; LONG ref; UINT64 total; };
++struct gps_prs_obj { const gps_prs_vtbl *vtbl; LONG ref; UINT64 total; boolean upgrade; };
+ static HRESULT WINAPI gps_prs_QI(void *i, REFIID iid, void **out)
+ {
+     struct gps_prs_obj *o = i;
+@@ -3916,7 +3992,7 @@
+ static ULONG WINAPI gps_prs_AddRef(void *i) { return InterlockedIncrement(&((struct gps_prs_obj *)i)->ref); }
+ static ULONG WINAPI gps_prs_Release(void *i) { struct gps_prs_obj *o = i; ULONG r = InterlockedDecrement(&o->ref); if (!r) free(o); return r; }
+ static HRESULT WINAPI gps_prs_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageRequestSize", 50, n); }
+-static HRESULT WINAPI gps_prs_Upg(void *i, boolean *v) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI gps_prs_Upg(void *i, boolean *v) { *v = ((struct gps_prs_obj *)i)->upgrade; return S_OK; }
+ static HRESULT WINAPI gps_prs_Total(void *i, UINT64 *v) { *v = ((struct gps_prs_obj *)i)->total; return S_OK; }
+ static HRESULT WINAPI gps_prs_Dl(void *i, UINT64 *v) { *v = ((struct gps_prs_obj *)i)->total; return S_OK; }
+ static HRESULT WINAPI gps_prs_Free(void *i, UINT64 *v) { *v = ((struct gps_prs_obj *)i)->total; return S_OK; }
+@@ -4451,6 +4527,250 @@
+     }
+     return *res ? S_OK : HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+ }
++/* --- PackageUpdate: xodus-service asks the store and downloads the new version --- */
++DEFINE_GUID( IID_IPackageUpdate_gps, 0x6afcfc17, 0xa4a4, 0x5293, 0xae, 0x0d, 0x32, 0x38, 0x0d, 0x47, 0x8e, 0x60 );
++
++enum gps_update_status { GPS_UPDATE_OPTIONAL, GPS_UPDATE_MANDATORY, GPS_UPDATE_NONE };
++
++typedef struct gps_upd_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Status)(void *, INT32 *);
++    HRESULT (WINAPI *get_InstanceId)(void *, HSTRING *);
++    HRESULT (WINAPI *get_AvailableDate)(void *, INT64 *);
++    HRESULT (WINAPI *QuerySize)(void *, void **);
++    HRESULT (WINAPI *StartUpdateAsync)(void *, INT32, HSTRING, void **);
++} gps_upd_vtbl;
++
++struct gps_upd_obj { const gps_upd_vtbl *vtbl; LONG ref; INT32 status; char *inst; UINT64 size; INT64 date; };
++
++static HRESULT WINAPI gps_upd_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_upd_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageUpdate_gps))
++    { *out = o; InterlockedIncrement(&o->ref); return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_upd_AddRef(void *i) { return InterlockedIncrement(&((struct gps_upd_obj *)i)->ref); }
++static ULONG WINAPI gps_upd_Release(void *i)
++{
++    struct gps_upd_obj *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { free(o->inst); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_upd_Status(void *i, INT32 *v) 
++{
++    if (!v) return E_POINTER;
++    *v = ((struct gps_upd_obj *)i)->status;
++    TRACE("%s: %d\n", debugstr_a(((struct gps_upd_obj *)i)->inst), (int)*v);
++    return S_OK;
++}
++static HRESULT WINAPI gps_upd_Inst(void *i, HSTRING *v) 
++{
++    if (!v) return E_POINTER;
++    *v = NULL;
++    TRACE("%s\n", debugstr_a(((struct gps_upd_obj *)i)->inst));
++    return appm_utf8_to_hstring(((struct gps_upd_obj *)i)->inst, v);
++}
++static HRESULT WINAPI gps_upd_Date(void *i, INT64 *v) { if (!v) return E_POINTER; *v = ((struct gps_upd_obj *)i)->date; return S_OK; }
++static HRESULT WINAPI gps_upd_Size(void *i, void **out)
++{
++    struct gps_prs_obj *sz;
++    if (!out) return E_POINTER;
++    *out = NULL;
++    if (!(sz = calloc(1, sizeof(*sz)))) return E_OUTOFMEMORY;
++    sz->vtbl = &gps_prs_v; sz->ref = 1; sz->total = ((struct gps_upd_obj *)i)->size; sz->upgrade = TRUE;
++    *out = sz;
++    return S_OK;
++}
++
++struct gps_upd_start { struct gps_async_guid_op *op; char *inst; };
++static DWORD WINAPI gps_upd_start_thread(void *arg)
++{
++    struct gps_upd_start *c = arg;
++    char *esc = appm_xml_escape(c->inst), *resp = NULL, *s, xml[512];
++    struct gps_pqi_args *added;
++    HRESULT hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    boolean ok = FALSE;
++    GUID id = {0};
++
++    gpspq_control("update", c->inst, NULL, FALSE, &ok);
++    if (ok)
++    {
++        hr = S_OK;
++        snprintf(xml, sizeof(xml), "<GameQueueStatusRequest><InstanceId>%s</InstanceId></GameQueueStatusRequest>", esc);
++        if (SUCCEEDED(appm_xodus_request(17, xml, &resp)) && resp && (s = appm_xml_tag(resp, "InstallationId")))
++        { gps_parse_guid(s, &id); free(s); }
++        free(resp);
++        if ((added = calloc(1, sizeof(*added))))
++        {
++            added->vtbl = &gps_pqia_vtbl; added->ref = 1;
++            appm_utf8_to_hstring(c->inst, &added->inst);
++            gps_ev_fire(&gps_ev_item_added, added);
++            gps_pqia_Release(added);
++        }
++        gps_ev_fire(&gps_ev_queue_changed, NULL);
++        gps_ensure_poller();
++    }
++    TRACE("update of %s: %#lx\n", debugstr_a(c->inst), hr);
++    gps_async_guid_end(c->op, id, hr);
++    gpsag_Release(c->op);
++    free(esc); free(c->inst); free(c);
++    return 0;
++}
++static HRESULT WINAPI gps_upd_Start(void *i, INT32 prio, HSTRING cv, void **op)
++{
++    struct gps_upd_start *c;
++    HANDLE th;
++    HRESULT hr;
++    if (!op) return E_POINTER;
++    if (FAILED(hr = gps_create_async_guid_op(gps_no_guid, S_OK, op))) return hr;
++    if (!(c = calloc(1, sizeof(*c)))) { gpsag_Release(*op); *op = NULL; return E_OUTOFMEMORY; }
++    c->op = *op;
++    c->op->started = TRUE;
++    gpsag_AddRef(c->op);
++    c->inst = strdup(((struct gps_upd_obj *)i)->inst);
++    if ((th = CreateThread(NULL, 0, gps_upd_start_thread, c, 0, NULL))) CloseHandle(th);
++    else gps_upd_start_thread(c);
++    return S_OK;
++}
++static HRESULT WINAPI gps_upd_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.PackageUpdate", 45, n); }
++static const gps_upd_vtbl gps_upd_v =
++{
++    gps_upd_QI, gps_upd_AddRef, gps_upd_Release, gpsi_GetIids, gps_upd_GetName, gpsi_GetTrust,
++    gps_upd_Status, gps_upd_Inst, gps_upd_Date, gps_upd_Size, gps_upd_Start
++};
++static struct gps_upd_obj *gps_upd_create(const char *inst, size_t len, UINT64 size, INT32 status)
++{
++    struct gps_upd_obj *o = calloc(1, sizeof(*o));
++    if (!o) return NULL;
++    if (!(o->inst = malloc(len + 1))) { free(o); return NULL; }
++    memcpy(o->inst, inst, len); o->inst[len] = 0;
++    o->vtbl = &gps_upd_v; o->ref = 1; o->status = status; o->size = size;
++    GetSystemTimeAsFileTime((FILETIME *)&o->date);
++    return o;
++}
++
++/* id: one game, or "" for all of them. The answer lists "<instance id>:<size>" of the outdated ones. */
++static HRESULT gps_upd_check(const char *id, char **list)
++{
++    char *esc = appm_xml_escape(id), *resp = NULL, *s, *xml;
++    size_t len = strlen(esc) + 160;
++    HRESULT hr = E_OUTOFMEMORY;
++    *list = NULL;
++    if ((xml = malloc(len)))
++    {
++        snprintf(xml, len, "<GameQueueControlRequest><Action>check-update</Action><InstanceId>%s</InstanceId></GameQueueControlRequest>", esc);
++        if (SUCCEEDED(hr = appm_xodus_request(19, xml, &resp)))
++        {
++            s = resp ? appm_xml_tag(resp, "Ok") : NULL;
++            if (!s || strcmp(s, "true")) hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++            else if (!(*list = appm_xml_tag(resp, "Updates"))) *list = strdup("");
++            free(s);
++        }
++        free(resp);
++        free(xml);
++    }
++    TRACE("%s: %#lx %s\n", debugstr_a(id), hr, debugstr_a(*list));
++    free(esc);
++    return hr;
++}
++static HRESULT gps_upd_one(const char *id, IUnknown **out)
++{
++    char *list, *colon;
++    HRESULT hr = gps_upd_check(id, &list);
++    *out = NULL;
++    if (FAILED(hr)) return hr;
++    if ((colon = strchr(list, ':')))
++        *out = (IUnknown *)gps_upd_create(list, colon - list, strtoull(colon + 1, NULL, 10), GPS_UPDATE_OPTIONAL);
++    else
++        *out = (IUnknown *)gps_upd_create(id, strlen(id), 0, GPS_UPDATE_NONE);
++    free(list);
++    return *out ? S_OK : E_OUTOFMEMORY;
++}
++static HRESULT gps_upd_all(IUnknown **out)
++{
++    struct gps_empty_vv *vv;
++    struct gps_upd_obj *u;
++    char *list, *p, *colon, *end;
++    HRESULT hr;
++    *out = NULL;
++    if (FAILED(hr = gps_create_empty_vv(&IID_IVectorView_PkgUpd_gps, &IID_IIterable_PkgUpd_gps, &IID_IIterator_PkgUpd_gps, (void **)&vv))) return hr;
++    if (SUCCEEDED(gps_upd_check("", &list)))
++    {
++        if ((vv->items = calloc(strlen(list) / 2 + 1, sizeof(*vv->items))))
++            for (p = list; (colon = strchr(p, ':')); )
++            {
++                UINT64 size = strtoull(colon + 1, &end, 10);
++                if ((u = gps_upd_create(p, colon - p, size, GPS_UPDATE_OPTIONAL)))
++                    vv->items[vv->count++] = (IUnknown *)u;
++                p = end;
++                while (*p == ' ') p++;
++            }
++        free(list);
++    }
++    *out = (IUnknown *)vv;
++    return S_OK;
++}
++
++struct gps_upd_query { struct gps_async_op *op; char *id; };
++static DWORD WINAPI gps_upd_query_thread(void *arg)
++{
++    struct gps_upd_query *c = arg;
++    IUnknown *res = NULL;
++    HRESULT hr = c->id ? gps_upd_one(c->id, &res) : gps_upd_all(&res);
++    gps_async_op_end(c->op, res, hr);
++    if (res) IUnknown_Release(res);
++    gpsao_Release(c->op);
++    free(c->id); free(c);
++    return 0;
++}
++static HRESULT gps_upd_query_start(const GUID *iid, char *id, void **op)
++{
++    struct gps_upd_query *c;
++    HANDLE th;
++    HRESULT hr;
++    if (FAILED(hr = gps_create_async_op(iid, NULL, S_OK, op))) { free(id); return hr; }
++    if (!(c = calloc(1, sizeof(*c)))) { gpsao_Release(*op); *op = NULL; free(id); return E_OUTOFMEMORY; }
++    c->op = *op;
++    c->op->status = Started;
++    gpsao_AddRef(c->op);
++    c->id = id;
++    if ((th = CreateThread(NULL, 0, gps_upd_query_thread, c, 0, NULL))) CloseHandle(th);
++    else gps_upd_query_thread(c);
++    return S_OK;
++}
++static HRESULT WINAPI gpspu_Query(void *i, HSTRING s, INT32 t, boolean rel, void **out)
++{
++    HRESULT hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++    char *id;
++    if (!out) return E_POINTER;
++    *out = NULL;
++    id = appm_hstring_to_utf8(s);
++    if (id && *id) hr = gps_upd_one(id, (IUnknown **)out);
++    free(id);
++    return hr;
++}
++static HRESULT WINAPI gpspu_QueryAsync(void *i, HSTRING s, INT32 t, boolean rel, void **op)
++{
++    char *id;
++    if (!op) return E_POINTER;
++    id = appm_hstring_to_utf8(s);
++    if (!id || !*id) { free(id); return gps_create_async_op(&IID_IAsyncOp_PkgUpd_gps, NULL, HRESULT_FROM_WIN32(ERROR_NOT_FOUND), op); }
++    return gps_upd_query_start(&IID_IAsyncOp_PkgUpd_gps, id, op);
++}
++static HRESULT WINAPI gpspu_QueryAllAsync(void *i, void **op)
++{
++    return op ? gps_upd_query_start(&IID_IAsyncOp_VV_PkgUpd_gps, NULL, op) : E_POINTER;
++}
++
+ /* --- PackageInstallationSummary & PackageQueueView --- */
+ DEFINE_GUID( IID_IPackageInstallationSummary_gps, 0xdff0ab9f, 0x5b87, 0x5d0e, 0x94, 0xa4, 0x57, 0xe2, 0x68, 0x86, 0xa6, 0xd9 );
+ DEFINE_GUID( IID_IPackageQueueView_gps,           0x7c061aed, 0x9cdf, 0x54b0, 0xbf, 0xef, 0x43, 0x3f, 0xed, 0x4c, 0x89, 0x2c );
+@@ -4931,7 +5251,7 @@
+     HRESULT (WINAPI *get_Version)(void *, gps_pkg_version *);
+     HRESULT (WINAPI *get_ContentType)(void *, INT32 *);
+ } gps_phdr_vtbl;
+-struct gps_phdr_obj { const gps_phdr_vtbl *vtbl; LONG ref; GUID cid; UINT64 size; };
++struct gps_phdr_obj { const gps_phdr_vtbl *vtbl; LONG ref; GUID cid; UINT64 size; UINT16 version[4]; };
+ static HRESULT WINAPI gps_phdr_QI(void *i, REFIID iid, void **out)
+ {
+     struct gps_phdr_obj *o = i;
+@@ -4947,7 +5267,21 @@
+ static HRESULT WINAPI gps_phdr_Pid(void *i, GUID *v) { *v = ((struct gps_phdr_obj *)i)->cid; return S_OK; }
+ static HRESULT WINAPI gps_phdr_Bid(void *i, GUID *v) { memset(v, 0, sizeof(*v)); return S_OK; }
+ static HRESULT WINAPI gps_phdr_Sz(void *i, UINT64 *v) { *v = ((struct gps_phdr_obj *)i)->size; return S_OK; }
+-static HRESULT WINAPI gps_phdr_Ver(void *i, gps_pkg_version *v) { memset(v, 0, sizeof(*v)); v->Major = 1; v->Value = (1ULL << 48); return S_OK; }
++static HRESULT WINAPI gps_phdr_Ver(void *i, gps_pkg_version *v) 
++{
++    const UINT16 *n = ((struct gps_phdr_obj *)i)->version;
++    v->Major = n[0]; v->Minor = n[1]; v->Build = n[2]; v->Revision = n[3];
++    v->Value = (UINT64)n[0] << 48 | (UINT64)n[1] << 32 | (UINT64)n[2] << 16 | n[3];
++    return S_OK;
++}
++/* "Name_1.2.3.4_x64__publisher" */
++static void gps_version_of(HSTRING full_name, UINT16 *v)
++{
++    const WCHAR *p = wcschr(WindowsGetStringRawBuffer(full_name, NULL), '_');
++    unsigned int n[4] = {1, 0, 0, 0}, k;
++    if (p) swscanf(p + 1, L"%u.%u.%u.%u", &n[0], &n[1], &n[2], &n[3]);
++    for (k = 0; k < 4; k++) v[k] = n[k];
++}
+ static HRESULT WINAPI gps_phdr_Type(void *i, INT32 *v) { *v = 1; return S_OK; } /* Title */
+ static const gps_phdr_vtbl gps_phdr_v =
+ { gps_phdr_QI, gps_phdr_AddRef, gps_phdr_Release, gpsi_GetIids, gps_phdr_GetName, gpsi_GetTrust, gps_phdr_Cid, gps_phdr_Pid, gps_phdr_Bid, gps_phdr_Sz, gps_phdr_Ver, gps_phdr_Type };
+@@ -4983,6 +5317,7 @@
+     const gps_pdet_vtbl *vtbl;
+     LONG ref;
+     HSTRING instance_id, full_name, display_name, logo44, logo150, splash;
++    INT64 installed, updated;
+     UINT32 title_id;
+ };
+ static HRESULT WINAPI gps_pdet_QI(void *i, REFIID iid, void **out)
+@@ -5020,13 +5355,36 @@
+ static HRESULT WINAPI gps_pdet_NotFull(void *i, boolean *v) { *v = FALSE; return S_OK; }
+ static HRESULT WINAPI gps_pdet_IsUwp(void *i, boolean *v) { *v = FALSE; return S_OK; }
+ static HRESULT WINAPI gps_pdet_False(void *i, boolean *v) { *v = FALSE; return S_OK; }
+-static HRESULT WINAPI gps_pdet_Date(void *i, INT64 *v) { *v = 133800000000000000LL; return S_OK; }
++static HRESULT WINAPI gps_pdet_Installed(void *i, INT64 *v) { *v = ((struct gps_pdet_obj *)i)->installed; return S_OK; }
++static HRESULT WINAPI gps_pdet_Updated(void *i, INT64 *v) { *v = ((struct gps_pdet_obj *)i)->updated; return S_OK; }
++/* xodus-cli puts the package files in place last; the older of them is the first install. */
++static void gps_package_dates(HSTRING path, INT64 *installed, INT64 *updated)
++{
++    static const WCHAR *const files[] = { L"\\.xodus-streaming.msixvc", L"\\.xodus-eappx.json", L"\\AppxManifest.xml", L"" };
++    const WCHAR *dir = WindowsGetStringRawBuffer(path, NULL);
++    WIN32_FILE_ATTRIBUTE_DATA data;
++    WCHAR name[MAX_PATH];
++    unsigned int k;
++
++    GetSystemTimeAsFileTime((FILETIME *)updated);
++    for (k = 0; k < ARRAY_SIZE(files); k++)
++    {
++        if (swprintf(name, ARRAY_SIZE(name), L"%s%s", dir, files[k]) < 0) continue;
++        if (!GetFileAttributesExW(name, GetFileExInfoStandard, &data)) continue;
++        memcpy(updated, &data.ftLastWriteTime, sizeof(*updated));
++        break;
++    }
++    *installed = *updated;
++    if (*dir && GetFileAttributesExW(dir, GetFileExInfoStandard, &data))
++        memcpy(installed, &data.ftCreationTime, sizeof(*installed));
++    if (*installed > *updated) *installed = *updated;
++}
+ static const gps_pdet_vtbl gps_pdet_v =
+ {
+     gps_pdet_QI, gps_pdet_AddRef, gps_pdet_Release, gpsi_GetIids, gps_pdet_GetName, gpsi_GetTrust,
+     gps_pdet_Inst, gps_pdet_Full, gps_pdet_Disp, gps_pdet_L44, gps_pdet_L150, gps_pdet_Spl,
+     gps_pdet_Tid, gps_pdet_Reg, gps_pdet_Regable, gps_pdet_NotFull, gps_pdet_IsUwp,
+-    gps_pdet_False, gps_pdet_False, gps_pdet_False, gps_pdet_Date, gps_pdet_Date, gps_pdet_Date
++    gps_pdet_False, gps_pdet_False, gps_pdet_False, gps_pdet_Installed, gps_pdet_Updated, gps_pdet_Updated
+ };
+ 
+ typedef struct gps_pkg_vtbl
+@@ -5178,6 +5536,7 @@
+     struct gps_phdr_obj *h = calloc(1, sizeof(*h));
+     if (!h) return E_OUTOFMEMORY;
+     h->vtbl = &gps_phdr_v; h->ref = 1; h->cid = o->content_id; h->size = o->total_size;
++    gps_version_of(o->full_name, h->version);
+     *out = h;
+     return S_OK;
+ }
+@@ -5190,6 +5549,7 @@
+     d = calloc(1, sizeof(*d));
+     if (!d) return E_OUTOFMEMORY;
+     d->vtbl = &gps_pdet_v; d->ref = 1; d->title_id = o->title_id;
++    gps_package_dates(o->install_path, &d->installed, &d->updated);
+     WindowsDuplicateString(o->instance_id, &d->instance_id);
+     WindowsDuplicateString(o->full_name, &d->full_name);
+     WindowsDuplicateString(o->display_name, &d->display_name);

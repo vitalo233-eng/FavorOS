@@ -1,0 +1,12 @@
+[Unit]
+Description=Bluetooth address (Xiaomi Pad 8 Pro)
+ConditionPathExists=/sys/firmware/devicetree/base/soc@0
+ConditionPathExists=/sys/class/bluetooth/hci0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/favor-device bt-address /var/lib/favoros/device/bluetooth-address
+
+[Install]
+WantedBy=favor-device.target

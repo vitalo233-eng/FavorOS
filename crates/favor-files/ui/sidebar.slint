@@ -1,0 +1,836 @@
+// Finder-style collapsible, resizable sidebar: Favorites (+ bookmarks), Drives (with usage bar & Eject),
+// 7 colored Finder Tags, and Trash (with item badge).
+import { Theme, Icons } from "@favor";
+import { Place, DriveInfo, NetPlaceInfo, TagInfo, JobUi } from "types.slint";
+
+component SectionHeader inherits Text {
+    color: Theme.text-faint;
+    font-size: Theme.font-xs;
+    font-weight: 700;
+    height: 22px;
+    vertical-alignment: bottom;
+}
+
+component SideRow inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> selected;
+    in property <bool> drop-highlight;
+    in property <bool> drag-active;
+    in property <int> badge;
+    in property <bool> has-dot;
+    in property <color> dot-color;
+    callback clicked();
+    callback middle-clicked();
+    callback right-clicked(length, length);
+    callback drag-hover(bool);
+    callback drag-drop();
+
+    height: Theme.tall(29px, 48px);
+    border-radius: Theme.radius-s;
+    background: drop-highlight ? Theme.accent-soft
+        : selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: drop-highlight ? 1.5px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: Theme.fast; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 9px;
+        if root.has-dot: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 11px;
+                height: 11px;
+                border-radius: 6px;
+                background: root.dot-color;
+                border-width: root.selected ? 2px : 0px;
+                border-color: Theme.text;
+            }
+        }
+        if !root.has-dot && root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                source: root.icon;
+                width: Theme.icon-m;
+                height: Theme.icon-m;
+                colorize: root.selected ? Theme.accent : Theme.text-dim;
+            }
+        }
+        Text {
+            text: root.label;
+            color: root.selected ? Theme.text : Theme.text;
+            font-size: Theme.font-m;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.badge > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                min-width: 20px;
+                height: 18px;
+                border-radius: 9px;
+                background: root.selected ? Theme.accent : Theme.surface-press;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: root.badge;
+                        font-size: Theme.font-xs;
+                        font-weight: 600;
+                        color: root.selected ? Theme.text-on-accent : Theme.text-dim;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if root.drag-active {
+                root.drag-hover(self.has-hover);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if root.drag-active {
+                    root.drag-drop();
+                } else {
+                    root.clicked();
+                }
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                root.middle-clicked();
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+component DriveRow inherits Rectangle {
+    in property <DriveInfo> drive;
+    in property <bool> selected;
+    in property <bool> drop-highlight;
+    in property <bool> drag-active;
+    callback clicked();
+    callback middle-clicked();
+    callback right-clicked(length, length);
+    callback eject();
+    callback drag-hover(bool);
+    callback drag-drop();
+
+    height: 48px * max(1, Theme.text-scale);
+    border-radius: Theme.radius-s;
+    background: drop-highlight ? Theme.accent-soft
+        : selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: drop-highlight ? 1.5px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if root.drag-active && root.drive.mounted {
+                root.drag-hover(self.has-hover);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if root.drag-active && root.drive.mounted {
+                    root.drag-drop();
+                } else {
+                    root.clicked();
+                }
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                root.middle-clicked();
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 9px;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                source: root.drive.fs-type == "mtp" ? Icons.phone : root.drive.removable ? Icons.usb : Icons.drive;
+                width: Theme.icon-m;
+                height: Theme.icon-m;
+                opacity: root.drive.mounted ? 1.0 : 0.55;
+                colorize: root.selected ? Theme.accent : Theme.text-dim;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 4px;
+                Text {
+                    text: root.drive.title;
+                    color: root.drive.mounted ? Theme.text : Theme.text-dim;
+                    font-size: Theme.font-m;
+                    font-weight: root.selected ? 600 : 400;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if !root.drive.mounted: Text {
+                    text: @tr("Mount");
+                    color: Theme.accent;
+                    font-size: Theme.font-xs;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            if root.drive.mounted: Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.surface-press;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(root.drive.usage, 0, 1);
+                    border-radius: 2px;
+                    background: root.drive.usage > 0.9 ? Theme.danger : Theme.accent;
+                }
+            }
+            Text {
+                text: root.drive.detail;
+                color: Theme.text-faint;
+                font-size: Theme.font-xs;
+                overflow: elide;
+            }
+        }
+
+        if root.drive.removable && root.drive.mounted: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: Theme.sized(24px, 40px);
+                height: Theme.sized(24px, 40px);
+                border-radius: 6px;
+                background: eject-ta.has-hover ? Theme.surface-press : transparent;
+                Image {
+                    source: Icons.eject;
+                    width: Theme.icon-xs;
+                    height: Theme.icon-xs;
+                    colorize: eject-ta.has-hover ? Theme.text : Theme.text-dim;
+                }
+                eject-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.eject(); }
+                }
+            }
+        }
+    }
+}
+
+component NetPlaceRow inherits Rectangle {
+    in property <NetPlaceInfo> place;
+    in property <bool> selected;
+    in property <bool> drop-highlight;
+    in property <bool> drag-active;
+    callback clicked();
+    callback middle-clicked();
+    callback disconnect();
+    callback drag-hover(bool);
+    callback drag-drop();
+
+    height: Theme.tall(36px, 52px);
+    border-radius: Theme.radius-s;
+    background: drop-highlight ? Theme.accent-soft
+        : selected ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : transparent;
+    border-width: drop-highlight ? 1.5px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if root.drag-active {
+                root.drag-hover(self.has-hover);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if root.drag-active {
+                    root.drag-drop();
+                } else {
+                    root.clicked();
+                }
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
+                root.middle-clicked();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 9px;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Image {
+                source: Icons.network-drive;
+                width: Theme.icon-m;
+                height: Theme.icon-m;
+                colorize: root.selected ? Theme.accent : Theme.text-dim;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: root.place.title;
+                color: Theme.text;
+                font-size: Theme.font-m;
+                font-weight: root.selected ? 600 : 400;
+                overflow: elide;
+            }
+            Text {
+                text: root.place.badge;
+                color: Theme.text-faint;
+                font-size: Theme.font-xs;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: Theme.sized(24px, 40px);
+                height: Theme.sized(24px, 40px);
+                border-radius: 6px;
+                background: disc-ta.has-hover ? Theme.surface-press : transparent;
+                animate background { duration: Theme.fast; }
+                Image {
+                    source: Icons.eject;
+                    width: Theme.icon-xs;
+                    height: Theme.icon-xs;
+                    colorize: disc-ta.has-hover ? Theme.text : Theme.text-dim;
+                }
+                disc-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.disconnect(); }
+                }
+            }
+        }
+    }
+}
+
+// One running file operation at the bottom of the sidebar (Nautilus 49): a progress ring with
+// what it does inside, the title and how far it is; pause and stop on hover.
+component SidebarJob inherits Rectangle {
+    in property <JobUi> job;
+    callback toggle-pause();
+    callback cancel();
+    callback open();
+
+    private property <bool> live: !job.done && !job.failed;
+    private property <color> tone: job.failed ? Theme.danger : job.done ? Theme.ok : job.paused ? Theme.warn : Theme.accent;
+    private property <float> shown-progress: job.done ? 1.0 : job.progress;
+    animate shown-progress { duration: 280ms; easing: ease-out; }
+    // Spinner phase while nothing is measured yet, and a slow breathing glow while running.
+    private property <float> phase: live ? mod(animation-tick() / 1100ms, 1.0) : 0.0;
+    private property <float> breath: live && !job.paused ? (1 - cos(mod(animation-tick() / 1800ms, 1.0) * 360deg)) / 2 : 0.0;
+
+    private property <bool> revealed: false;
+    init => { self.revealed = true; }
+    opacity: revealed ? 1 : 0;
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+
+    height: 58px;
+    border-radius: 12px;
+    background: ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+    border-width: 1px;
+    border-color: root.tone.transparentize(job.done || job.failed ? 0.45 : 0.75 - 0.25 * root.breath);
+    animate background, border-color { duration: Theme.fast; }
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 8px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                // Soft glow behind the ring.
+                Rectangle {
+                    width: 36px; height: 36px; border-radius: 18px;
+                    background: root.tone.transparentize(0.86 - 0.08 * root.breath);
+                }
+                Path {
+                    width: 36px; height: 36px;
+                    viewbox-x: -18; viewbox-y: -18; viewbox-width: 36; viewbox-height: 36;
+                    stroke: Theme.surface-press;
+                    stroke-width: 3px;
+                    fill: transparent;
+                    MoveTo { x: 0; y: -15; }
+                    ArcTo { radius-x: 15; radius-y: 15; x: 0; y: 15; sweep: true; }
+                    ArcTo { radius-x: 15; radius-y: 15; x: 0; y: -15; sweep: true; }
+                }
+                // Measured progress.
+                if !job.indeterminate: Path {
+                    private property <float> p: clamp(root.shown-progress, 0.015, 0.9995);
+                    private property <angle> end: p * 360deg - 90deg;
+                    width: 36px; height: 36px;
+                    viewbox-x: -18; viewbox-y: -18; viewbox-width: 36; viewbox-height: 36;
+                    stroke: root.tone;
+                    stroke-width: 3.2px;
+                    stroke-line-cap: round;
+                    fill: transparent;
+                    MoveTo { x: 0; y: -15; }
+                    ArcTo { radius-x: 15; radius-y: 15; x: 15 * cos(end); y: 15 * sin(end); sweep: true; large-arc: p > 0.5; }
+                }
+                // Not measured yet: a turning arc.
+                if job.indeterminate: Path {
+                    private property <angle> a0: root.phase * 360deg - 90deg;
+                    private property <angle> a1: a0 + 100deg;
+                    width: 36px; height: 36px;
+                    viewbox-x: -18; viewbox-y: -18; viewbox-width: 36; viewbox-height: 36;
+                    stroke: root.tone;
+                    stroke-width: 3.2px;
+                    stroke-line-cap: round;
+                    fill: transparent;
+                    MoveTo { x: 15 * cos(a0); y: 15 * sin(a0); }
+                    ArcTo { radius-x: 15; radius-y: 15; x: 15 * cos(a1); y: 15 * sin(a1); sweep: true; }
+                }
+                Image {
+                    width: Theme.icon-s; height: Theme.icon-s;
+                    source: job.done ? Icons.check : job.failed ? Icons.error
+                        : job.kind == 1 ? Icons.cut : job.kind == 2 ? Icons.folder-open
+                        : job.kind == 3 ? Icons.file-archive : job.kind == 4 ? Icons.trash : Icons.copy;
+                    colorize: root.tone;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: job.title;
+                    font-size: Theme.font-s;
+                    font-weight: 600;
+                    color: Theme.text;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if root.live && !job.indeterminate && !ta.has-hover: Text {
+                    text: round(job.progress * 100) + "%";
+                    font-size: Theme.font-xs;
+                    font-weight: 700;
+                    color: root.tone;
+                }
+            }
+            if job.detail != "": Text {
+                text: job.detail;
+                font-size: Theme.font-xs;
+                color: Theme.text-dim;
+                overflow: elide;
+            }
+            Text {
+                text: job.failed ? job.error
+                    : job.done ? @tr("Done")
+                    : job.paused ? @tr("Paused")
+                    : job.indeterminate ? @tr("Preparing…")
+                    : job.size-progress + (job.eta != "" ? " · " + job.eta : "");
+                font-size: Theme.font-xs;
+                color: job.failed ? Theme.danger : job.done ? Theme.ok : Theme.text-faint;
+                overflow: elide;
+            }
+        }
+
+        if root.live && ta.has-hover: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: Theme.sized(24px, 40px); height: Theme.sized(24px, 40px); border-radius: self.height / 2;
+                    background: pa.has-hover ? Theme.surface-press : Theme.surface;
+                    if !job.paused: HorizontalLayout {
+                        alignment: center;
+                        spacing: 3px;
+                        padding-top: 7px; padding-bottom: 7px;
+                        Rectangle { width: 3px; border-radius: 1px; background: Theme.text; }
+                        Rectangle { width: 3px; border-radius: 1px; background: Theme.text; }
+                    }
+                    if job.paused: Path {
+                        width: 10px; height: 10px;
+                        viewbox-width: 10; viewbox-height: 10;
+                        fill: Theme.text;
+                        MoveTo { x: 2; y: 0; }
+                        LineTo { x: 10; y: 5; }
+                        LineTo { x: 2; y: 10; }
+                        Close { }
+                    }
+                    pa := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-pause(); } }
+                }
+                Rectangle {
+                    width: Theme.sized(24px, 40px); height: Theme.sized(24px, 40px); border-radius: self.height / 2;
+                    background: ca.has-hover ? Theme.danger.transparentize(0.78) : Theme.surface;
+                    Image { source: Icons.close; width: Theme.icon-xs; height: Theme.icon-xs; colorize: ca.has-hover ? Theme.danger : Theme.text-dim; }
+                    ca := TouchArea { mouse-cursor: pointer; clicked => { root.cancel(); } }
+                }
+            }
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <[Place]> favorites;
+    in property <[Place]> bookmarks;
+    in property <[DriveInfo]> drives;
+    in property <[NetPlaceInfo]> net-places;
+    in property <[TagInfo]> tags;
+    in property <string> current-place;
+    in property <int> trash-count;
+    in property <bool> drag-bookmark-active;
+    in property <bool> drag-active;
+    in property <string> drag-hover-target;
+    in property <bool> collapsed;
+    in property <[JobUi]> jobs;
+    in property <int> jobs-more;
+    callback job-toggle-pause(int);
+    callback job-cancel(int);
+    callback open-jobs();
+    in-out property <length> panel-width: 224px;
+
+    callback go-place(string);
+    callback open-in-new-tab(string);
+    callback bookmark-menu(string, string, length, length);
+    callback drive-clicked(string); // drive id (mounts if unmounted, navigates if mounted)
+    callback drive-menu(string, length, length);
+    callback trash-menu(length, length);
+    callback eject-drive(string);
+    callback disconnect-net-place(string);
+    callback drop-bookmark();
+    callback drag-hover-target-changed(string, string); // target_path, target_label
+    callback drag-drop-on-place(string);
+    callback width-committed(length);
+
+    private property <string> spring-path;
+    side-spring := Timer {
+        interval: 650ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.drag-active && root.spring-path != "" {
+                root.go-place(root.spring-path);
+            }
+        }
+    }
+
+    // Over the files of a narrow window, not beside them.
+    in property <bool> over;
+    width: collapsed ? 0px : over ? 290px : panel-width;
+    clip: true;
+    background: over ? (Theme.dark ? #131C33 : #F7F9FE) : Theme.surface;
+    animate width { duration: Theme.normal; easing: ease-out; }
+
+    if !collapsed: HorizontalLayout {
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Flickable {
+                mouse-drag-pan-enabled: Theme.touch;
+                vertical-stretch: 1;
+                content-width: self.width;
+                content-height: content.preferred-height + 12px;
+                content := VerticalLayout {
+                    width: parent.width;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 6px;
+                    padding-bottom: 8px;
+                    spacing: 1px;
+                    alignment: start;
+
+                    // Favorites section
+                    SectionHeader { text: @tr("Favorites"); }
+                    for p in root.favorites: SideRow {
+                        label: p.title;
+                        icon: p.icon;
+                        selected: p.path == root.current-place;
+                        drag-active: root.drag-active && p.path != "recent://";
+                        drop-highlight: root.drag-active && root.drag-hover-target == p.path;
+                        badge: p.badge;
+                        clicked => { root.go-place(p.path); }
+                        middle-clicked => { root.open-in-new-tab(p.path); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed(p.path, p.title);
+                                root.spring-path = p.path;
+                                side-spring.restart();
+                            } else if root.spring-path == p.path {
+                                side-spring.stop();
+                                root.spring-path = "";
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { side-spring.stop(); root.drag-drop-on-place(p.path); }
+                    }
+
+                    // User bookmarks
+                    if root.bookmarks.length > 0: Rectangle { height: 4px; }
+                    for b in root.bookmarks: SideRow {
+                        label: b.title;
+                        icon: Icons.bookmark;
+                        selected: b.path == root.current-place;
+                        drag-active: root.drag-active;
+                        drop-highlight: root.drag-active && root.drag-hover-target == b.path;
+                        clicked => { root.go-place(b.path); }
+                        middle-clicked => { root.open-in-new-tab(b.path); }
+                        right-clicked(x, y) => { root.bookmark-menu(b.path, b.title, x, y); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed(b.path, b.title);
+                                root.spring-path = b.path;
+                                side-spring.restart();
+                            } else if root.spring-path == b.path {
+                                side-spring.stop();
+                                root.spring-path = "";
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { side-spring.stop(); root.drag-drop-on-place(b.path); }
+                    }
+
+                    if root.drag-bookmark-active: Rectangle {
+                        height: Theme.tall(30px, 48px);
+                        border-radius: Theme.radius-s;
+                        background: bm-drop-ta.has-hover ? Theme.accent.transparentize(0.75) : Theme.accent-soft;
+                        border-width: 1.5px;
+                        border-color: Theme.accent;
+                        Text {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            overflow: elide;
+                            text: @tr("Drop here to bookmark");
+                            color: Theme.accent;
+                            font-size: min(Theme.font-s, (parent.width - 12px) / (0.58 * self.text.character-count));
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        bm-drop-ta := TouchArea {
+                            changed has-hover => {
+                                if root.drag-active { root.drag-hover-target-changed(self.has-hover ? "bookmark://" : "", ""); }
+                            }
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                    root.drop-bookmark();
+                                }
+                            }
+                        }
+                    }
+
+                    // Drives section
+                    Rectangle { height: 4px; }
+                    SectionHeader { text: @tr("Drives"); }
+                    for d in root.drives: DriveRow {
+                        drive: d;
+                        selected: d.mounted && d.path == root.current-place;
+                        drag-active: root.drag-active && d.mounted;
+                        drop-highlight: root.drag-active && d.mounted && root.drag-hover-target == d.path;
+                        clicked => { root.drive-clicked(d.id); }
+                        middle-clicked => { if d.mounted { root.open-in-new-tab(d.path); } }
+                        right-clicked(x, y) => { root.drive-menu(d.id, x, y); }
+                        eject => { root.eject-drive(d.id); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed(d.path, d.title);
+                                root.spring-path = d.path;
+                                side-spring.restart();
+                            } else if root.spring-path == d.path {
+                                side-spring.stop();
+                                root.spring-path = "";
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { side-spring.stop(); root.drag-drop-on-place(d.path); }
+                    }
+
+                    // Network section
+                    Rectangle { height: 4px; }
+                    SectionHeader { text: @tr("Network"); }
+                    for n in root.net-places: NetPlaceRow {
+                        place: n;
+                        selected: n.mount-point == root.current-place;
+                        drag-active: root.drag-active;
+                        drop-highlight: root.drag-active && root.drag-hover-target == n.mount-point;
+                        clicked => { root.go-place(n.mount-point); }
+                        middle-clicked => { root.open-in-new-tab(n.mount-point); }
+                        disconnect => { root.disconnect-net-place(n.mount-point); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed(n.mount-point, n.title);
+                                root.spring-path = n.mount-point;
+                                side-spring.restart();
+                            } else if root.spring-path == n.mount-point {
+                                side-spring.stop();
+                                root.spring-path = "";
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { side-spring.stop(); root.drag-drop-on-place(n.mount-point); }
+                    }
+                    SideRow {
+                        label: @tr("Other Locations");
+                        icon: Icons.globe;
+                        selected: root.current-place == "network://other";
+                        drag-active: false;
+                        clicked => { root.go-place("network://other"); }
+                        middle-clicked => { root.open-in-new-tab("network://other"); }
+                    }
+
+                    // Finder Tags section (7 colors)
+                    Rectangle { height: 4px; }
+                    SectionHeader { text: @tr("Tags"); }
+                    for t in root.tags: SideRow {
+                        label: t.label;
+                        has-dot: true;
+                        dot-color: t.dot-color;
+                        selected: t.active;
+                        drag-active: root.drag-active;
+                        drop-highlight: root.drag-active && root.drag-hover-target == ("tag://" + t.id);
+                        badge: t.count;
+                        clicked => { root.go-place("tag://" + t.id); }
+                        middle-clicked => { root.open-in-new-tab("tag://" + t.id); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed("tag://" + t.id, t.label);
+                            } else if root.drag-hover-target == ("tag://" + t.id) {
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { root.drag-drop-on-place("tag://" + t.id); }
+                    }
+                }
+            }
+
+            // Running file operations (Nautilus: at the bottom of the sidebar).
+            if root.jobs.length > 0: VerticalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 6px;
+                padding-bottom: 8px;
+                spacing: 6px;
+                for job in root.jobs: SidebarJob {
+                    job: job;
+                    toggle-pause => { root.job-toggle-pause(job.id); }
+                    cancel => { root.job-cancel(job.id); }
+                    open => { root.open-jobs(); }
+                }
+                if root.jobs-more > 0: Rectangle {
+                    height: Theme.tall(24px, 40px);
+                    border-radius: 8px;
+                    background: more-ta.has-hover ? Theme.surface-hover : transparent;
+                    Text {
+                        text: @tr("More operations: {}", root.jobs-more);
+                        font-size: Theme.font-xs;
+                        color: Theme.accent;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    more-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-jobs(); } }
+                }
+            }
+
+            // Pinned Trash footer (always visible with item count badge)
+            Rectangle {
+                height: 44px;
+                background: Theme.surface;
+                Rectangle { y: 0; height: 1px; background: Theme.border; }
+                VerticalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    alignment: center;
+                    SideRow {
+                        label: @tr("Trash");
+                        icon: Icons.trash;
+                        selected: root.current-place == "trash://";
+                        drag-active: root.drag-active;
+                        drop-highlight: root.drag-active && root.drag-hover-target == "trash://";
+                        badge: root.trash-count;
+                        clicked => { root.go-place("trash://"); }
+                        middle-clicked => { root.open-in-new-tab("trash://"); }
+                        right-clicked(x, y) => { root.trash-menu(x, y); }
+                        drag-hover(h) => {
+                            if h {
+                                root.drag-hover-target-changed("trash://", @tr("Trash"));
+                            } else if root.drag-hover-target == "trash://" {
+                                root.drag-hover-target-changed("", "");
+                            }
+                        }
+                        drag-drop => { root.drag-drop-on-place("trash://"); }
+                    }
+                }
+            }
+        }
+
+        // Right divider + draggable splitter handle
+        Rectangle {
+            width: 5px;
+            background: transparent;
+            Rectangle {
+                x: 4px;
+                width: 1px;
+                background: split-ta.pressed || split-ta.has-hover ? Theme.accent : Theme.border;
+            }
+            split-ta := TouchArea {
+                mouse-cursor: col-resize;
+                private property <length> drag-start-x;
+                private property <length> drag-start-w;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        self.drag-start-x = self.absolute-position.x + self.mouse-x;
+                        self.drag-start-w = root.panel-width;
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                        root.width-committed(root.panel-width);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.panel-width = clamp(
+                            self.drag-start-w + (self.absolute-position.x + self.mouse-x - self.drag-start-x),
+                            170px,
+                            360px
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

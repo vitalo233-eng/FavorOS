@@ -1,0 +1,6 @@
+MODULE  = windows.security.credentials.dll
+IMPORTS = combase advapi32 uuid
+
+SOURCES = \
+	classes.idl \
+	main.c

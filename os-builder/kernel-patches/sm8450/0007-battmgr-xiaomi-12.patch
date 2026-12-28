@@ -1,0 +1,234 @@
+power: supply: qcom_battmgr: battery properties of the Xiaomi 12
+
+For the Xiaomi 12 (cupid). Source: https://github.com/PerQ4/cupid-linux, made of:
+
+== 0010-battmgr-stop-requesting-properties-the-firmware-never-answers.patch
+
+
+== 0020-battmgr-translate-xiaomi-battery-property-ids.patch
+power: supply: qcom_battmgr: Xiaomi battery property ids and current sign.
+
+Xiaomi's SM8450 battery firmware (downstream qti_battery_charger.h) has an
+extra BATT_CONSTANT_CURRENT at index 12, so BATT_TEMP and everything after it
+are shifted by one against upstream. On cupid the battery "temperature" read
+2,000,000 (the 2 A constant current) and was reported as 20000 C to upower
+and the thermal zone, "technology" was 114, the charge counter 3, and the
+model_name/time_to_full_avg requests got replies of the wrong type that were
+dropped without completing the request (1 s timeouts).
+
+On xiaomi,cupid shift requests for ids >= BATT_TEMP up by one and replies
+back down, ignoring the extra id.
+
+The same firmware reports the battery current with Android's sign,
+negative while charging (-1.98 A on a 9 V PD charger, +0.2 A on battery).
+upower 1.91 forces the state to "discharging" whenever current_now is
+negative, so phosh showed the phone as not charging on every charger.
+Negate it on xiaomi,cupid.
+
+FavorOS: the charge counter comes in mAh and is told in uAh.
+
+FavorOS: a restarted firmware is asked again for the properties it did not answer.
+FavorOS: input_current_limit of the USB supply can be set.
+The USB controller tells what the port allows a configured device.
+
+---
+--- a/drivers/power/supply/qcom_battmgr.c
++++ b/drivers/power/supply/qcom_battmgr.c
+@@ -9,6 +9,7 @@
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/nvmem-consumer.h>
++#include <linux/of.h>
+ #include <linux/of_device.h>
+ #include <linux/power_supply.h>
+ #include <linux/property.h>
+@@ -335,6 +336,25 @@
+ 	struct work_struct enable_work;
+ 
+ 	/*
++	 * Consecutive request timeouts per battery property. Some firmware
++	 * (Xiaomi 12 / SM8450) never answers BATT_MODEL_NAME and BATT_TTF_AVG;
++	 * every read then blocks for a second and logs an error, and upower
++	 * polls them continuously. After BATTMGR_MAX_TIMEOUTS in a row the
++	 * property is reported as unavailable without asking the firmware.
++	 */
++	u8 bat_timeouts[32];
++
++	/*
++	 * Xiaomi's SM8450 battery firmware inserts BATT_CONSTANT_CURRENT at
++	 * index 12 of the battery property list (downstream
++	 * qti_battery_charger.h), shifting BATT_TEMP and everything after it by
++	 * one. Without translating, "temperature" returned the 2 A constant
++	 * charge current (20000 C), "technology" the temperature, and the
++	 * string reply for model_name arrived where an int was expected.
++	 */
++	bool xiaomi_bat_props;
++
++	/*
+ 	 * @lock is used to prevent concurrent power supply requests to the
+ 	 * firmware, as it then stops responding.
+ 	 */
+@@ -452,6 +472,8 @@
+ 	[POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD] = BATT_CHG_CTRL_END_THR,
+ };
+ 
++#define BATTMGR_MAX_TIMEOUTS	3
++
+ static int qcom_battmgr_bat_sm8350_update(struct qcom_battmgr *battmgr,
+ 					  enum power_supply_property psp)
+ {
+@@ -462,9 +484,25 @@
+ 		return -EINVAL;
+ 
+ 	prop = sm8350_bat_prop_map[psp];
++	if (battmgr->xiaomi_bat_props && prop >= BATT_TEMP)
++		prop++;
++
++	if (prop < ARRAY_SIZE(battmgr->bat_timeouts) &&
++	    battmgr->bat_timeouts[prop] >= BATTMGR_MAX_TIMEOUTS)
++		return -ENODATA;
+ 
+ 	mutex_lock(&battmgr->lock);
+ 	ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_GET, prop, 0);
++	if (prop < ARRAY_SIZE(battmgr->bat_timeouts)) {
++		if (ret == -ETIMEDOUT) {
++			if (++battmgr->bat_timeouts[prop] == BATTMGR_MAX_TIMEOUTS)
++				dev_info(battmgr->dev,
++					 "battery property %u never answered, no longer requested\n",
++					 prop);
++		} else {
++			battmgr->bat_timeouts[prop] = 0;
++		}
++	}
+ 	mutex_unlock(&battmgr->lock);
+ 
+ 	return ret;
+@@ -1044,6 +1082,41 @@
+ 	return 0;
+ }
+ 
++/*
++ * At the port of a computer the firmware takes 100 mA until it is told that
++ * the USB device is configured. The USB controller does that (usb-psy-name).
++ */
++#define USB_INPUT_LIMIT_MIN_UA	500000
++#define USB_INPUT_LIMIT_MAX_UA	3000000
++
++static int qcom_battmgr_usb_is_writeable(struct power_supply *psy,
++					 enum power_supply_property psp)
++{
++	return psp == POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT;
++}
++
++static int qcom_battmgr_usb_set_property(struct power_supply *psy,
++					 enum power_supply_property psp,
++					 const union power_supply_propval *val)
++{
++	struct qcom_battmgr *battmgr = power_supply_get_drvdata(psy);
++	int ret;
++
++	if (!qcom_battmgr_usb_is_writeable(psy, psp))
++		return -EINVAL;
++	if (val->intval < USB_INPUT_LIMIT_MIN_UA || val->intval > USB_INPUT_LIMIT_MAX_UA)
++		return -EINVAL;
++	if (!battmgr->service_up)
++		return -EAGAIN;
++
++	mutex_lock(&battmgr->lock);
++	ret = qcom_battmgr_request_property(battmgr, BATTMGR_USB_PROPERTY_SET,
++					    USB_INPUT_CURR_LIMIT, val->intval);
++	mutex_unlock(&battmgr->lock);
++
++	return ret;
++}
++
+ static const enum power_supply_property sc8280xp_usb_props[] = {
+ 	POWER_SUPPLY_PROP_ONLINE,
+ };
+@@ -1082,6 +1155,8 @@
+ 	.properties = sm8350_usb_props,
+ 	.num_properties = ARRAY_SIZE(sm8350_usb_props),
+ 	.get_property = qcom_battmgr_usb_get_property,
++	.set_property = qcom_battmgr_usb_set_property,
++	.property_is_writeable = qcom_battmgr_usb_is_writeable,
+ 	.usb_types = BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN) |
+ 		     BIT(POWER_SUPPLY_USB_TYPE_SDP)     |
+ 		     BIT(POWER_SUPPLY_USB_TYPE_DCP)     |
+@@ -1409,6 +1484,14 @@
+ 	switch (opcode) {
+ 	case BATTMGR_BAT_PROPERTY_GET:
+ 		property = le32_to_cpu(resp->intval.property);
++		if (battmgr->xiaomi_bat_props && property >= BATT_TEMP) {
++			/* never requested: Xiaomi's BATT_CONSTANT_CURRENT */
++			if (property == BATT_TEMP) {
++				battmgr->error = -ENODATA;
++				goto out_complete;
++			}
++			property--;
++		}
+ 		if (property == BATT_MODEL_NAME) {
+ 			if (payload_len != sizeof(resp->strval)) {
+ 				dev_warn(battmgr->dev,
+@@ -1461,6 +1544,13 @@
+ 			break;
+ 		case BATT_CURR_NOW:
+ 			battmgr->status.current_now = le32_to_cpu(resp->intval.value);
++			/*
++			 * Xiaomi's firmware reports the battery current the
++			 * Android way round, negative while charging; the
++			 * power supply ABI (and upower) want positive.
++			 */
++			if (battmgr->xiaomi_bat_props)
++				battmgr->status.current_now = -battmgr->status.current_now;
+ 			break;
+ 		case BATT_TEMP:
+ 			val = le32_to_cpu(resp->intval.value);
+@@ -1471,6 +1561,9 @@
+ 			break;
+ 		case BATT_CHG_COUNTER:
+ 			battmgr->info.charge_count = le32_to_cpu(resp->intval.value);
++			/* Xiaomi's firmware counts it in mAh, the ABI in uAh */
++			if (battmgr->xiaomi_bat_props)
++				battmgr->info.charge_count *= 1000;
+ 			break;
+ 		case BATT_CYCLE_COUNT:
+ 			battmgr->info.cycle_count = le32_to_cpu(resp->intval.value);
+@@ -1583,6 +1676,17 @@
+ 			break;
+ 		}
+ 		break;
++	case BATTMGR_USB_PROPERTY_SET:
++		if (payload_len != sizeof(resp->intval)) {
++			dev_warn(battmgr->dev,
++				 "invalid payload length for %#x response: %zd\n",
++				 opcode, payload_len);
++			battmgr->error = -ENODATA;
++			break;
++		}
++		/* A nonzero code: the firmware refused the value */
++		battmgr->error = resp->intval.result ? -EREMOTEIO : 0;
++		break;
+ 	case BATTMGR_REQUEST_NOTIFICATION:
+ 	case BATTMGR_CHG_CTRL_LIMIT_EN:
+ 		battmgr->error = 0;
+@@ -1621,7 +1725,11 @@
+ 	};
+ 	int ret;
+ 
++	mutex_lock(&battmgr->lock);
++	/* A restarted firmware is asked for everything again */
++	memset(battmgr->bat_timeouts, 0, sizeof(battmgr->bat_timeouts));
+ 	ret = qcom_battmgr_request(battmgr, &req, sizeof(req));
++	mutex_unlock(&battmgr->lock);
+ 	if (ret)
+ 		dev_err(battmgr->dev, "failed to request power notifications\n");
+ }
+@@ -1679,6 +1787,8 @@
+ 	mutex_init(&battmgr->lock);
+ 	init_completion(&battmgr->ack);
+ 
++	battmgr->xiaomi_bat_props = of_machine_is_compatible("xiaomi,cupid");
++
+ 	match = of_match_device(qcom_battmgr_of_variants, dev->parent);
+ 	if (match)
+ 		battmgr->variant = (unsigned long)match->data;

@@ -1,0 +1,497 @@
+import { Theme, Icons, GlassBackdrop, PreferencesGroup, Row, SwitchRow, ComboRow, Button, ButtonKind, Spinner, FilePicker, PickerPlace, PickerEntry } from "@favor";
+import { Field } from "@parts";
+export { Theme, Icons, PickerPlace, PickerEntry }
+
+export struct PartRow {
+    // As `find::Part`.
+    kind: int,
+    detail: string,
+    on: bool,
+}
+
+component Tile inherits Rectangle {
+    in property <image> icon;
+    in property <color> ink: Theme.accent;
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    background: root.ink.with-alpha(Theme.dark ? 0.2 : 0.16);
+    Image { source: root.icon; width: 28px; height: 28px; colorize: root.ink; }
+}
+
+component Head inherits HorizontalLayout {
+    in property <image> icon;
+    in property <color> ink: Theme.accent;
+    in property <string> title;
+    in property <string> text;
+    spacing: 18px;
+    padding: 4px;
+    VerticalLayout {
+        alignment: center;
+        Tile { icon: root.icon; ink: root.ink; }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        horizontal-stretch: 1;
+        Text { text: root.title; color: Theme.text; font-size: Theme.font-xl; font-weight: 680; wrap: word-wrap; }
+        if root.text != "": Text { text: root.text; color: Theme.text-dim; font-size: Theme.font-m; wrap: word-wrap; }
+    }
+}
+
+component Note inherits Rectangle {
+    in property <string> text;
+    border-radius: Theme.radius-m;
+    background: Theme.warn.with-alpha(Theme.dark ? 0.14 : 0.12);
+    border-width: 1px;
+    border-color: Theme.warn.with-alpha(0.4);
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: Icons.warning; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.warn; }
+        }
+        Text { text: root.text; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+    }
+}
+
+component Question inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <string> yes;
+    in property <string> other;
+    in property <string> no;
+    callback yes-clicked();
+    callback other-clicked();
+    callback no-clicked();
+    callback escaped();
+    property <bool> shown: false;
+    init => { self.shown = true; keys.focus(); }
+    background: Theme.scrim;
+    opacity: self.shown ? 1 : 0;
+    animate opacity { duration: Theme.fast; easing: ease-out; }
+
+    TouchArea { }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Back) { root.escaped(); return accept; }
+            if (e.text == Key.Return) { root.yes-clicked(); return accept; }
+            reject
+        }
+    }
+    Rectangle {
+        width: min(root.width - 40px, 460px);
+        height: content.preferred-height;
+        border-radius: Theme.radius-l;
+        background: Theme.window-solid;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 32px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000066;
+        content := VerticalLayout {
+            padding: 22px;
+            spacing: 12px;
+            Text { text: root.title; color: Theme.text; font-size: Theme.font-l; font-weight: 650; wrap: word-wrap; }
+            Text { text: root.text; color: Theme.text-dim; font-size: Theme.font-m; wrap: word-wrap; }
+            Rectangle { height: 4px; }
+            Button { text: root.yes; kind: ButtonKind.primary; clicked => { root.yes-clicked(); } }
+            if root.other != "": Button { text: root.other; clicked => { root.other-clicked(); } }
+            Button { text: root.no; kind: ButtonKind.flat; clicked => { root.no-clicked(); } }
+        }
+    }
+}
+
+export component MigrateWindow inherits Window {
+    // 0 looking, 1 nobody found, 2 choose, 3 copying, 4 done.
+    in property <int> stage: 0;
+
+    // 0 nothing known, 1 a disk that did not open, 2 locked by BitLocker, 3 by FileVault, 4 by a Linux.
+    in property <int> hint;
+    // The FileVault question over the choice of a person from another disk.
+    in-out property <bool> at-lock;
+    in-out property <string> password;
+    in property <string> password-error;
+    in property <bool> unlocking;
+
+    in-out property <bool> picking;
+    in property <[PickerPlace]> pick-places;
+    in property <[PickerEntry]> pick-entries;
+    in property <string> pick-current;
+    in property <bool> pick-can-up;
+    in-out property <int> pick-selected: -1;
+
+    in property <[string]> people;
+    in-out property <int> person;
+    in property <string> disk;
+    // The system of that person, as it is called: "Windows", "macOS", "Ubuntu".
+    in property <string> system: "Windows";
+    // The one of the disk that is locked or did not open.
+    in property <string> lock-system: "Windows";
+    in property <[PartRow]> parts;
+    in property <bool> counting: true;
+    in property <string> bookmarks;
+    in-out property <bool> with-bookmarks: true;
+    in property <bool> browser-open;
+    in property <string> programs;
+    in property <string> chosen-size;
+    in property <string> free-size;
+    in property <bool> fits: true;
+    in property <bool> can-start;
+    in property <string> message;
+
+    in property <float> progress;
+    in property <string> now-name;
+    in property <string> left;
+    in property <bool> stopping;
+
+    in property <bool> done-well;
+    in property <string> done-title;
+    in property <[string]> done-lines;
+    in property <[string]> failed;
+    in property <int> failed-more;
+
+    in-out property <bool> ask-existing;
+    in property <string> existing-text;
+    in-out property <bool> ask-stop;
+
+    callback person-chosen(int);
+    callback part-toggled(int, bool);
+    callback start();
+    callback stop();
+    // 0 cancel, 1 keep both, 2 leave mine.
+    callback existing-answer(int);
+    callback open-disks();
+    callback unlock(string);
+    callback choose-folder();
+    callback pick-go(string);
+    callback pick-up();
+    callback pick-open(int);
+    callback pick-accept();
+    callback open-store();
+    callback open-home();
+    callback again();
+    callback leave();
+
+    pure function part-name(kind: int) -> string {
+        kind == 0 ? @tr("Documents") : kind == 1 ? @tr("Pictures") : kind == 2 ? @tr("Photos") : kind == 3 ? @tr("Music") : kind == 4 ? @tr("Videos")
+            : kind == 5 ? @tr("Downloads") : kind == 6 ? @tr("Desktop") : kind == 7 ? @tr("Other folders") : kind == 8 ? @tr("Other files from OneDrive")
+            : kind == 9 ? "iCloud Drive" : kind == 10 ? @tr("Saved games") : kind == 11 ? @tr("Fonts you added") : @tr("Fonts of Windows")
+    }
+    pure function part-icon(kind: int) -> image {
+        kind == 0 ? Icons.documents : kind == 1 || kind == 2 ? Icons.pictures : kind == 3 ? Icons.music : kind == 4 ? Icons.videos
+            : kind == 5 ? Icons.downloads : kind == 6 ? Icons.desktop-folder : kind <= 9 ? Icons.folder : kind == 10 ? Icons.gamepad : Icons.file-font
+    }
+    property <bool> locked: root.hint == 3 && (root.stage == 1 || (root.stage == 2 && root.at-lock));
+    property <int> shown: root.locked ? 1 : root.stage;
+
+    title: @tr("Move from another computer");
+    background: Theme.window-bg;
+    preferred-width: 640px;
+    preferred-height: 760px;
+    min-width: 320px;
+    min-height: 440px;
+
+    GlassBackdrop { }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return && root.shown == 2 && root.can-start) { root.start(); return accept; }
+            if ((e.text == Key.Escape || e.text == Key.Back) && root.stage == 3) { root.ask-stop = true; return accept; }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        Flickable {
+            mouse-drag-pan-enabled: Theme.touch;
+            content-width: self.width;
+            content-height: max(self.height, page.preferred-height);
+            vertical-stretch: 1;
+
+            page := VerticalLayout {
+                width: min(parent.width, 760px);
+                x: (parent.width - self.width) / 2;
+                alignment: root.shown == 2 || root.shown == 4 ? LayoutAlignment.start : LayoutAlignment.center;
+                padding: Theme.narrow ? 14px : 22px;
+                spacing: 18px;
+
+                if root.stage == 0: VerticalLayout {
+                    spacing: 14px;
+                    alignment: center;
+                    HorizontalLayout { alignment: center; Spinner { width: 34px; height: 34px; } }
+                    Text { text: @tr("Scanning…"); color: Theme.text-dim; font-size: Theme.font-m; horizontal-alignment: center; }
+                }
+
+                if root.shown == 1: VerticalLayout {
+                    spacing: 18px;
+                    Head {
+                        icon: root.hint >= 2 ? Icons.lock : Icons.storage;
+                        title: root.hint >= 2 ? @tr("The {} disk is locked", root.lock-system) : root.hint == 1 ? @tr("The {} disk is not open", root.lock-system) : @tr("No {} disk was found", "Windows, macOS, Linux");
+                        text: root.hint == 4 ? @tr("It is encrypted, and FavorOS cannot open such disks yet.")
+                            : root.hint == 3 ? @tr("FileVault encrypts it. Enter the password of that Mac.")
+                            : root.hint == 2 ? @tr("BitLocker encrypts it. Start Windows and turn BitLocker off for this disk, then come back.")
+                            : root.hint == 1 ? (root.lock-system == "Windows" ? @tr("Windows was probably not shut down completely. Start Windows, choose Restart, and come here again.") : "")
+                            : @tr("Connect the disk with {}, inside or by USB. It appears here by itself.", "Windows, macOS, Linux");
+                    }
+                    if root.locked: Field {
+                        init => { self.focus-input(); }
+                        label: @tr("Password");
+                        text <=> root.password;
+                        secret: true;
+                        accepted => { if (root.password != "" && !root.unlocking) { root.unlock(root.password); } }
+                    }
+                    if root.locked && root.password-error != "": Note { text: root.password-error; }
+                    FlexboxLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        if root.locked && root.stage == 2: Button { text: @tr("Back"); kind: ButtonKind.flat; clicked => { root.at-lock = false; root.password = ""; } }
+                        if root.locked: Button {
+                            text: @tr("Unlock");
+                            kind: ButtonKind.primary;
+                            enabled: root.password != "" && !root.unlocking;
+                            clicked => { root.unlock(root.password); }
+                        }
+                        if !root.locked && root.hint < 2: Button { text: @tr("Disks in Settings"); icon: Icons.storage; clicked => { root.open-disks(); } }
+                        if root.stage == 1: Button { text: @tr("Choose a folder"); icon: Icons.folder-open; clicked => { root.choose-folder(); } }
+                    }
+                    if root.stage == 1: Text {
+                        text: @tr("A copy of the home folder from the old computer");
+                        color: Theme.text-dim;
+                        font-size: Theme.font-s;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                if root.shown == 2: VerticalLayout {
+                    spacing: 18px;
+                    Head {
+                        icon: Icons.folder-open;
+                        title: @tr("Take your files with you");
+                        text: @tr("They are copied to this system. The {} disk is only read: nothing on it changes.", root.system);
+                    }
+                    if root.message != "": Note { text: root.message; }
+                    PreferencesGroup {
+                        if root.people.length > 1: ComboRow {
+                            title: @tr("User");
+                            subtitle: root.disk;
+                            icon: Icons.user;
+                            items: root.people;
+                            current <=> root.person;
+                            selected(i) => { root.person-chosen(i); }
+                        }
+                        if root.people.length == 1: Row {
+                            title: root.people[0];
+                            subtitle: root.disk;
+                            icon: Icons.user;
+                        }
+                        if root.hint == 3: Row {
+                            title: @tr("The {} disk is locked", root.lock-system);
+                            icon: Icons.lock;
+                            clickable: true;
+                            show-chevron: true;
+                            clicked => { root.at-lock = true; }
+                        }
+                        Row {
+                            title: @tr("Choose a folder");
+                            subtitle: @tr("A copy of the home folder from the old computer");
+                            icon: Icons.folder-open;
+                            clickable: true;
+                            show-chevron: true;
+                            divider: false;
+                            clicked => { root.choose-folder(); }
+                        }
+                    }
+                    PreferencesGroup {
+                        title: @tr("What to bring");
+                        busy: root.counting;
+                        for p[i] in root.parts: SwitchRow {
+                            title: root.part-name(p.kind);
+                            subtitle: p.detail;
+                            icon: root.part-icon(p.kind);
+                            checked: p.on;
+                            divider: i < root.parts.length - 1 || root.bookmarks != "";
+                            toggled(on) => { root.part-toggled(i, on); }
+                        }
+                        if root.bookmarks != "": SwitchRow {
+                            title: @tr("Bookmarks for Favor Browser");
+                            subtitle: root.browser-open && root.with-bookmarks ? @tr("Favor Browser is open. Close it, and bookmarks can be added.") : root.bookmarks;
+                            icon: Icons.bookmark;
+                            checked <=> root.with-bookmarks;
+                            divider: false;
+                            toggled(on) => { root.part-toggled(-1, on); }
+                        }
+                        if root.parts.length == 0 && root.bookmarks == "" && !root.counting: Rectangle {
+                            height: 56px;
+                            Text { text: @tr("This person has no files there"); color: Theme.text-dim; font-size: Theme.font-m; }
+                        }
+                    }
+                    if root.programs != "": PreferencesGroup {
+                        title: @tr("Your programs are here too");
+                        description: @tr("They were in {}, and the App Store has them", root.system);
+                        action-text: @tr("App Store");
+                        action-clicked => { root.open-store(); }
+                        HorizontalLayout {
+                            padding: 16px;
+                            Text { text: root.programs; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; }
+                        }
+                    }
+                    Text {
+                        text: @tr("Saved passwords do not move: {} keeps them encrypted. Export them in the old browser and import the file in Favor Browser.", root.system);
+                        color: Theme.text-dim;
+                        font-size: Theme.font-s;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if root.stage == 3: VerticalLayout {
+                    spacing: 20px;
+                    Head {
+                        icon: Icons.copy;
+                        title: root.stopping ? @tr("Stopping…") : @tr("Copying your files");
+                        text: root.left;
+                    }
+                    Rectangle {
+                        height: 10px;
+                        border-radius: 5px;
+                        background: Theme.surface-press;
+                        Rectangle {
+                            x: 0;
+                            width: max(self.height, parent.width * clamp(root.progress, 0, 1));
+                            height: 100%;
+                            border-radius: 5px;
+                            background: @linear-gradient(90deg, Theme.accent.brighter(0.15) 0%, Theme.accent 100%);
+                            animate width { duration: Theme.normal; easing: ease-out; }
+                        }
+                    }
+                    Text { text: root.now-name; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+                    HorizontalLayout {
+                        alignment: center;
+                        Button { text: @tr("Stop"); enabled: !root.stopping; clicked => { root.ask-stop = true; } }
+                    }
+                }
+
+                if root.stage == 4: VerticalLayout {
+                    spacing: 18px;
+                    Head {
+                        icon: root.done-well ? Icons.check : Icons.warning;
+                        ink: root.done-well ? Theme.ok : Theme.warn;
+                        title: root.done-title;
+                    }
+                    if root.done-lines.length > 0: PreferencesGroup {
+                        for l[i] in root.done-lines: Rectangle {
+                            HorizontalLayout {
+                                padding: 14px;
+                                Text { text: l; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; }
+                            }
+                            if i < root.done-lines.length - 1: Rectangle { x: 16px; y: parent.height - 1px; width: parent.width - 32px; height: 1px; background: Theme.border; }
+                        }
+                    }
+                    if Theme.narrow: Button { text: @tr("Open my files"); icon: Icons.folder-open; clicked => { root.open-home(); } }
+                    if root.failed.length > 0: PreferencesGroup {
+                        title: @tr("Not copied");
+                        for l[i] in root.failed: Rectangle {
+                            HorizontalLayout {
+                                padding: 12px;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                Text { text: l; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+                            }
+                        }
+                        if root.failed-more > 0: Rectangle {
+                            height: 40px;
+                            Text { text: @tr("and {} more", root.failed-more); color: Theme.text-dim; font-size: Theme.font-s; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.shown == 2 || root.shown == 4: Rectangle {
+            background: Theme.surface;
+            vertical-stretch: 0;
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: Theme.narrow ? 14px : 22px;
+                padding-right: Theme.narrow ? 14px : 22px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    if root.stage == 2: Text {
+                        text: root.chosen-size;
+                        color: Theme.text;
+                        font-size: Theme.font-m;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    if root.stage == 2: Text {
+                        text: root.fits ? root.free-size : @tr("Not enough space here. Turn something off.");
+                        color: root.fits ? Theme.text-dim : Theme.danger;
+                        font-size: Theme.font-s;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    if root.stage == 2: Button { text: @tr("Copy"); kind: ButtonKind.primary; enabled: root.can-start; clicked => { root.start(); } }
+                    if root.stage == 4: HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: @tr("Back"); kind: ButtonKind.flat; clicked => { root.again(); } }
+                        if !Theme.narrow: Button { text: @tr("Open my files"); clicked => { root.open-home(); } }
+                        Button { text: @tr("Done"); kind: ButtonKind.primary; clicked => { root.leave(); } }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.ask-existing: Question {
+        width: root.width;
+        height: root.height;
+        title: @tr("Some files are here already");
+        text: root.existing-text;
+        yes: @tr("Keep both");
+        other: @tr("Leave only mine");
+        no: @tr("Cancel");
+        yes-clicked => { root.ask-existing = false; keys.focus(); root.existing-answer(1); }
+        other-clicked => { root.ask-existing = false; keys.focus(); root.existing-answer(2); }
+        no-clicked => { root.ask-existing = false; keys.focus(); root.existing-answer(0); }
+        escaped => { self.no-clicked(); }
+    }
+    if root.ask-stop && root.stage == 3: Question {
+        width: root.width;
+        height: root.height;
+        title: @tr("Stop copying?");
+        text: @tr("What is copied already stays. You can go on later: files that are here are not copied again.");
+        yes: @tr("Go on copying");
+        no: @tr("Stop");
+        yes-clicked => { root.ask-stop = false; keys.focus(); }
+        // Esc must not stop it.
+        escaped => { self.yes-clicked(); }
+        no-clicked => { root.ask-stop = false; keys.focus(); root.stop(); }
+    }
+    if root.picking: FilePicker {
+        width: root.width;
+        height: root.height;
+        title: @tr("Choose a folder");
+        folder-mode: true;
+        ok-text: @tr("Choose");
+        cancel-text: @tr("Cancel");
+        places: root.pick-places;
+        entries: root.pick-entries;
+        current: root.pick-current;
+        location: root.pick-current;
+        can-up: root.pick-can-up;
+        selected <=> root.pick-selected;
+        go(p) => { root.pick-go(p); }
+        up => { root.pick-up(); }
+        open-entry(i) => { root.pick-open(i); }
+        accept => { root.pick-accept(); }
+        cancel => { root.picking = false; keys.focus(); }
+    }
+}

@@ -1,0 +1,217 @@
+misc: fastrpc: time that calls of programs spend on the DSP
+
+busy_time_us of /sys/class/misc/fastrpc-*: how long at least one call of a
+program was on the DSP, in the manner of npu_busy_time_us of intel_vpu. The
+same time of one program is in the fdinfo of its open file. Calls to the
+static handles do not count: the listener of a program waits in one of them
+all the time.
+
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -18,6 +18,7 @@
+ #include <linux/of_platform.h>
+ #include <linux/rpmsg.h>
+ #include <linux/scatterlist.h>
++#include <linux/seq_file.h>
+ #include <linux/slab.h>
+ #include <linux/firmware/qcom/qcom_scm.h>
+ #include <uapi/misc/fastrpc.h>
+@@ -254,6 +255,13 @@
+ 	struct kref refcount;
+ };
+ 
++/* Time during which at least one call of a user's program is on the DSP */
++struct fastrpc_busy {
++	unsigned int calls;
++	ktime_t since;
++	ktime_t total;
++};
++
+ struct fastrpc_invoke_ctx {
+ 	int nscalars;
+ 	int nbufs;
+@@ -271,6 +279,8 @@
+ 	bool is_work_done;
+ 	/* process updates poll memory instead of glink response */
+ 	bool is_polled;
++	/* counted in the busy time, protected by busy_lock of the channel */
++	bool is_busy;
+ 	struct kref refcount;
+ 	struct list_head node; /* list of ctxs */
+ 	struct completion work;
+@@ -328,6 +338,9 @@
+ 	atomic_t ctx_seq;
+ 	u64 dma_mask;
+ 	const struct fastrpc_soc_data *soc_data;
++	/* Protects the busy time of the channel and of its users */
++	spinlock_t busy_lock;
++	struct fastrpc_busy busy;
+ };
+ 
+ struct fastrpc_device {
+@@ -357,6 +370,7 @@
+ 	struct mutex mutex;
+ 	/* Reference count */
+ 	struct kref refcount;
++	struct fastrpc_busy busy;
+ };
+ 
+ /* Extract SMMU PA from consolidated IOVA */
+@@ -1352,6 +1366,59 @@
+ 	return fastrpc_wait_for_response(ctx, kernel);
+ }
+ 
++static void fastrpc_busy_get(struct fastrpc_busy *busy, ktime_t now)
++{
++	if (!busy->calls++)
++		busy->since = now;
++}
++
++static void fastrpc_busy_put(struct fastrpc_busy *busy, ktime_t now)
++{
++	if (!--busy->calls)
++		busy->total = ktime_add(busy->total, ktime_sub(now, busy->since));
++}
++
++/*
++ * Calls to the static handles are left out: a program's listener waits in one
++ * of them for as long as the program runs.
++ */
++static void fastrpc_busy_start(struct fastrpc_invoke_ctx *ctx, u32 kernel, u32 handle)
++{
++	struct fastrpc_channel_ctx *cctx = ctx->cctx;
++	ktime_t now = ktime_get();
++
++	if (kernel || handle <= FASTRPC_MAX_STATIC_HANDLE)
++		return;
++
++	guard(spinlock_irqsave)(&cctx->busy_lock);
++	ctx->is_busy = true;
++	fastrpc_busy_get(&cctx->busy, now);
++	fastrpc_busy_get(&ctx->fl->busy, now);
++}
++
++static void fastrpc_busy_end(struct fastrpc_invoke_ctx *ctx)
++{
++	struct fastrpc_channel_ctx *cctx = ctx->cctx;
++	ktime_t now = ktime_get();
++
++	guard(spinlock_irqsave)(&cctx->busy_lock);
++	if (!ctx->is_busy)
++		return;
++
++	ctx->is_busy = false;
++	fastrpc_busy_put(&cctx->busy, now);
++	fastrpc_busy_put(&ctx->fl->busy, now);
++}
++
++static ktime_t fastrpc_busy_time(struct fastrpc_channel_ctx *cctx, struct fastrpc_busy *busy)
++{
++	guard(spinlock_irqsave)(&cctx->busy_lock);
++	if (!busy->calls)
++		return busy->total;
++
++	return ktime_add(busy->total, ktime_sub(ktime_get(), busy->since));
++}
++
+ static int fastrpc_internal_invoke(struct fastrpc_user *fl,  u32 kernel,
+ 				   u32 handle, u32 sc,
+ 				   struct fastrpc_invoke_args *args)
+@@ -1382,6 +1449,7 @@
+ 
+ 	/* make sure that all CPU memory writes are seen by DSP */
+ 	dma_wmb();
++	fastrpc_busy_start(ctx, kernel, handle);
+ 	/* Send invoke buffer to remote dsp */
+ 	err = fastrpc_invoke_send(fl->sctx, ctx, kernel, handle);
+ 	if (err)
+@@ -1411,6 +1479,10 @@
+ 		goto bail;
+ 
+ bail:
++	/* An interrupted call goes on: its end is told by the DSP */
++	if (err != -ERESTARTSYS)
++		fastrpc_busy_end(ctx);
++
+ 	if (err != -ERESTARTSYS && err != -ETIMEDOUT) {
+ 		/* We are done with this compute context */
+ 		spin_lock(&fl->lock);
+@@ -1727,10 +1799,17 @@
+ {
+ 	struct fastrpc_user *fl = (struct fastrpc_user *)file->private_data;
+ 	struct fastrpc_channel_ctx *cctx = fl->cctx;
++	struct fastrpc_invoke_ctx *ctx;
+ 	unsigned long flags;
+ 
+ 	fastrpc_release_current_dsp_process(fl);
+ 
++	/* Calls that ended with the program are not answered */
++	spin_lock(&fl->lock);
++	list_for_each_entry(ctx, &fl->pending, node)
++		fastrpc_busy_end(ctx);
++	spin_unlock(&fl->lock);
++
+ 	spin_lock_irqsave(&cctx->lock, flags);
+ 	list_del(&fl->user);
+ 	spin_unlock_irqrestore(&cctx->lock, flags);
+@@ -2328,11 +2407,36 @@
+ 	return err;
+ }
+ 
++static void fastrpc_show_fdinfo(struct seq_file *m, struct file *file)
++{
++	struct fastrpc_user *fl = file->private_data;
++
++	seq_printf(m, "fastrpc-busy:\t%lld ns\n",
++		   ktime_to_ns(fastrpc_busy_time(fl->cctx, &fl->busy)));
++}
++
++/* Time that calls of programs spent on the DSP, as npu_busy_time_us of intel_vpu */
++static ssize_t busy_time_us_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct fastrpc_device *fdevice = miscdev_to_fdevice(dev_get_drvdata(dev));
++	struct fastrpc_channel_ctx *cctx = fdevice->cctx;
++
++	return sysfs_emit(buf, "%lld\n", ktime_to_us(fastrpc_busy_time(cctx, &cctx->busy)));
++}
++static DEVICE_ATTR_RO(busy_time_us);
++
++static struct attribute *fastrpc_attrs[] = {
++	&dev_attr_busy_time_us.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(fastrpc);
++
+ static const struct file_operations fastrpc_fops = {
+ 	.open = fastrpc_device_open,
+ 	.release = fastrpc_device_release,
+ 	.unlocked_ioctl = fastrpc_device_ioctl,
+ 	.compat_ioctl = fastrpc_device_ioctl,
++	.show_fdinfo = fastrpc_show_fdinfo,
+ };
+ 
+ static int fastrpc_cb_probe(struct platform_device *pdev)
+@@ -2437,6 +2541,7 @@
+ 	fdev->cctx = cctx;
+ 	fdev->miscdev.minor = MISC_DYNAMIC_MINOR;
+ 	fdev->miscdev.fops = &fastrpc_fops;
++	fdev->miscdev.groups = fastrpc_groups;
+ 	fdev->miscdev.name = devm_kasprintf(dev, GFP_KERNEL, "fastrpc-%s%s",
+ 					    domain, is_secured ? "-secure" : "");
+ 	if (!fdev->miscdev.name)
+@@ -2597,6 +2702,7 @@
+ 
+ 	secure_dsp = !(of_property_read_bool(rdev->of_node, "qcom,non-secure-domain"));
+ 	data->secure = secure_dsp;
++	spin_lock_init(&data->busy_lock);
+ 	data->soc_data = soc_data;
+ 	data->poll_mode_supported = soc_data->poll_mode_supported ||
+ 		of_machine_get_match(fastrpc_poll_supported_machines);
+@@ -2769,6 +2875,7 @@
+ 		return 0;
+ 	}
+ 
++	fastrpc_busy_end(ctx);
+ 	ctx->retval = rsp->retval;
+ 	ctx->is_work_done = true;
+ 	complete(&ctx->work);

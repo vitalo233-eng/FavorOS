@@ -1,0 +1,321 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 01:10:47 +0200
+Subject: [PATCH] Notifications about finished downloads
+
+
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 49ae288c45..7f4447eb69 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -2146,10 +2146,13 @@ are declared in tools/grit/grit_args.gni.
+                  desc="The title of a download notification: the current download status is failed.">
+                  <ph name="FILE_NAME">$1<ex>somedocument.pdf</ex></ph> download unsuccessful
+         </message>
+-        <message name="IDS_DOWNLOAD_STATUS_COMPLETE_TITLE"
++      </if>
++      <!-- FavorOS shows notifications of finished downloads. -->
++      <message name="IDS_DOWNLOAD_STATUS_COMPLETE_TITLE"
+                  desc="The title of a download notification: the current download status is finished successufully.">
+                  Download complete
+-        </message>
++      </message>
++      <if expr="is_chromeos">
+         <message name="IDS_DOWNLOAD_STATUS_SCAN_TITLE"
+                  desc="The title of a download notification: the current download is being scanned.">
+                  Scanning <ph name="FILE_NAME">$1<ex>somedocument.pdf</ex></ph>
+diff --git a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
+index 8f85296462..293a627e1e 100644
+--- a/chrome/browser/download/BUILD.gn
++++ b/chrome/browser/download/BUILD.gn
+@@ -183,6 +183,7 @@ source_set("impl") {
+   public_deps = [ ":download" ]
+ 
+   deps = [
++    "//favor/browser:download_notice",
+     ":status_text_builder_utils",
+     "//chrome/browser:browser_process",
+     "//chrome/browser:primitives",
+diff --git a/chrome/browser/download/download_core_service_impl.cc b/chrome/browser/download/download_core_service_impl.cc
+index a3c565167c..0e73ae8373 100644
+--- a/chrome/browser/download/download_core_service_impl.cc
++++ b/chrome/browser/download/download_core_service_impl.cc
+@@ -27,6 +27,7 @@
+ #include "components/history/core/browser/history_service.h"
+ #include "content/public/browser/download_manager.h"
+ #include "extensions/buildflags/buildflags.h"
++#include "favor/browser/download_notice.h"
+ 
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+ #include "chrome/browser/extensions/api/downloads/downloads_api.h"
+@@ -84,6 +85,10 @@ DownloadCoreServiceImpl::GetDownloadManagerDelegate() {
+   // default delegate does all the notifications we need.
+   download_ui_ = std::make_unique<DownloadUIController>(
+       manager, std::unique_ptr<DownloadUIController::Delegate>());
++  if (!profile_->IsOffTheRecord()) {
++    download_notice_ =
++        std::make_unique<favor::DownloadNotice>(profile_, manager);
++  }
+ 
+   // Include this download manager in the set monitored by the
+   // global status updater.
+diff --git a/chrome/browser/download/download_core_service_impl.h b/chrome/browser/download/download_core_service_impl.h
+index c5c09908f1..66998c4d65 100644
+--- a/chrome/browser/download/download_core_service_impl.h
++++ b/chrome/browser/download/download_core_service_impl.h
+@@ -19,6 +19,10 @@ class DownloadHistory;
+ class DownloadUIController;
+ class Profile;
+ 
++namespace favor {
++class DownloadNotice;
++}  // namespace favor
++
+ namespace extensions {
+ class ExtensionDownloadsEventRouter;
+ }
+@@ -77,6 +81,9 @@ class DownloadCoreServiceImpl : public DownloadCoreService {
+   // should be destroyed before the latter.
+   std::unique_ptr<DownloadUIController> download_ui_;
+ 
++  // Notifications about finished downloads.
++  std::unique_ptr<favor::DownloadNotice> download_notice_;
++
+ // On Android, GET downloads are not handled by the DownloadManager.
+ // Once we have extensions on android, we probably need the EventRouter
+ // in ContentViewDownloadDelegate which knows about both GET and POST
+diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
+index c4b8e6153a..251a511f34 100644
+--- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
++++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
+@@ -311,22 +311,41 @@ bool ShouldMarkPersistentNotificationsAsCritical(
+   return server_name != "Plasma" && server_name != "wf-panel-pi";
+ }
+ 
+-void ForwardNotificationOperation(NotificationOperation operation,
+-                                  NotificationHandler::Type notification_type,
+-                                  const GURL& origin,
+-                                  const std::string& notification_id,
+-                                  const std::optional<int>& action_index,
+-                                  const std::optional<bool>& by_user,
+-                                  const std::optional<std::u16string>& reply,
+-                                  const std::string& profile_id,
+-                                  bool is_incognito) {
++void ForwardNotificationOperation(
++    scoped_refptr<message_center::NotificationDelegate> delegate,
++    NotificationOperation operation,
++    NotificationHandler::Type notification_type,
++    const GURL& origin,
++    const std::string& notification_id,
++    const std::optional<int>& action_index,
++    const std::optional<bool>& by_user,
++    const std::optional<std::u16string>& reply,
++    const std::string& profile_id,
++    bool is_incognito) {
+   CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M161);
+ 
+-  // Profile ID can be empty for system notifications, which are not bound to a
+-  // profile, but system notifications are transient and thus not handled by
+-  // this NotificationPlatformBridge.
+-  // When transient notifications are supported, this should route the
+-  // notification response to the system NotificationDisplayService.
++  // Transient notifications live no longer than the browser and answer to their
++  // own delegate. They may have no profile.
++  if (notification_type == NotificationHandler::Type::TRANSIENT) {
++    if (!delegate) {
++      return;
++    }
++    switch (operation) {
++      case NotificationOperation::kClick:
++        delegate->Click(action_index, reply);
++        break;
++      case NotificationOperation::kClose:
++        delegate->Close(by_user.value_or(false));
++        break;
++      case NotificationOperation::kSettings:
++        delegate->SettingsClick();
++        break;
++      default:
++        break;
++    }
++    return;
++  }
++
+   CHECK(!profile_id.empty(), base::NotFatalUntil::M161);
+ 
+   g_browser_process->profile_manager()->LoadProfile(
+@@ -398,7 +417,8 @@ NotificationPlatformBridge::Create() {
+ // static
+ bool NotificationPlatformBridge::CanHandleType(
+     NotificationHandler::Type notification_type) {
+-  return notification_type != NotificationHandler::Type::TRANSIENT;
++  // The notification service of the system shows all of them.
++  return true;
+ }
+ 
+ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -446,7 +466,7 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+       return;
+     }
+     std::string profile_id = GetProfileId(profile);
+-    bool is_incognito = profile->IsOffTheRecord();
++    bool is_incognito = profile && profile->IsOffTheRecord();
+     auto copy_notification =
+         std::make_unique<message_center::Notification>(notification);
+     NotificationData* data =
+@@ -461,6 +481,7 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+                                   copy_notification->origin_url());
+       notifications_.emplace(data, base::WrapUnique(data));
+     }
++    data->delegate = copy_notification->delegate();
+ 
+     // Prepare resource files.
+     gfx::Image icon(copy_notification->icon().Rasterize(nullptr));
+@@ -506,7 +527,7 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     for (const auto& pair : notifications_) {
+       NotificationData* data = pair.first;
+       if (data->profile_id == GetProfileId(profile) &&
+-          data->is_incognito == profile->IsOffTheRecord()) {
++          data->is_incognito == (profile && profile->IsOffTheRecord())) {
+         displayed.insert(data->notification_id);
+       }
+     }
+@@ -522,7 +543,7 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     for (const auto& pair : notifications_) {
+       NotificationData* data = pair.first;
+       if (data->profile_id == GetProfileId(profile) &&
+-          data->is_incognito == profile->IsOffTheRecord() &&
++          data->is_incognito == (profile && profile->IsOffTheRecord()) &&
+           url::IsSameOriginWith(data->origin_url, origin)) {
+         displayed.insert(data->notification_id);
+       }
+@@ -604,6 +625,9 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     // NotificationDisplayService.
+     const GURL origin_url;
+ 
++    // Answers for a transient notification.
++    scoped_refptr<message_center::NotificationDelegate> delegate;
++
+     // Used to keep track of the IDs of the buttons currently displayed
+     // on this notification. The valid range of action IDs for the FDO path
+     // is [fdo_action_start, fdo_action_end).
+@@ -1410,27 +1434,29 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     // notifications_ until closed or overwritten.
+     if (action == kDefaultButtonId) {
+       ForwardNotificationOperation(
+-          NotificationOperation::kClick, data->notification_type,
+-          data->origin_url, data->notification_id,
++          data->delegate, NotificationOperation::kClick,
++          data->notification_type, data->origin_url, data->notification_id,
+           /*action_index=*/std::nullopt, /*by_user=*/std::nullopt,
+           /*reply=*/std::nullopt, data->profile_id, data->is_incognito);
+     } else if (action == kSettingsButtonId) {
+       ForwardNotificationOperation(
+-          NotificationOperation::kSettings, data->notification_type,
+-          data->origin_url, data->notification_id,
++          data->delegate, NotificationOperation::kSettings,
++          data->notification_type, data->origin_url, data->notification_id,
+           /*action_index=*/std::nullopt, /*by_user=*/std::nullopt,
+           /*reply=*/std::nullopt, data->profile_id, data->is_incognito);
+     } else if (action == kCloseButtonId) {
+       NotificationHandler::Type notification_type = data->notification_type;
+       GURL origin_url = data->origin_url;
++      auto delegate = data->delegate;
+       std::string notification_id = data->notification_id;
+       std::string profile_id = data->profile_id;
+       bool is_incognito = data->is_incognito;
+ 
+       CloseImpl(profile_id, notification_id);
+       ForwardNotificationOperation(
+-          NotificationOperation::kClose, notification_type, origin_url,
+-          notification_id, /*action_index=*/std::nullopt, /*by_user=*/true,
++          delegate, NotificationOperation::kClose, notification_type,
++          origin_url, notification_id, /*action_index=*/std::nullopt,
++          /*by_user=*/true,
+           /*reply=*/std::nullopt, profile_id, is_incognito);
+     } else {
+       size_t button_index;
+@@ -1444,7 +1470,8 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+       if (data->portal_inline_reply_button_index == button_index) {
+         reply_for_action = std::move(reply_text);
+       }
+-      ForwardNotificationOperation(NotificationOperation::kClick,
++      ForwardNotificationOperation(data->delegate,
++                                   NotificationOperation::kClick,
+                                    data->notification_type, data->origin_url,
+                                    data->notification_id, button_index,
+                                    /*by_user=*/std::nullopt, reply_for_action,
+@@ -1477,27 +1504,29 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     const std::string& action = dbus_action;
+     if (action == kDefaultButtonId) {
+       ForwardNotificationOperation(
+-          NotificationOperation::kClick, data->notification_type,
+-          data->origin_url, data->notification_id,
++          data->delegate, NotificationOperation::kClick,
++          data->notification_type, data->origin_url, data->notification_id,
+           /*action_index=*/std::nullopt, /*by_user=*/std::nullopt,
+           /*reply=*/std::nullopt, data->profile_id, data->is_incognito);
+     } else if (action == kSettingsButtonId) {
+       ForwardNotificationOperation(
+-          NotificationOperation::kSettings, data->notification_type,
+-          data->origin_url, data->notification_id,
++          data->delegate, NotificationOperation::kSettings,
++          data->notification_type, data->origin_url, data->notification_id,
+           /*action_index=*/std::nullopt, /*by_user=*/std::nullopt,
+           /*reply=*/std::nullopt, data->profile_id, data->is_incognito);
+     } else if (action == kCloseButtonId) {
+       NotificationHandler::Type notification_type = data->notification_type;
+       GURL origin_url = data->origin_url;
++      auto delegate = data->delegate;
+       std::string notification_id = data->notification_id;
+       std::string profile_id = data->profile_id;
+       bool is_incognito = data->is_incognito;
+ 
+       CloseImpl(profile_id, notification_id);
+       ForwardNotificationOperation(
+-          NotificationOperation::kClose, notification_type, origin_url,
+-          notification_id, /*action_index=*/std::nullopt, /*by_user=*/true,
++          delegate, NotificationOperation::kClose, notification_type,
++          origin_url, notification_id, /*action_index=*/std::nullopt,
++          /*by_user=*/true,
+           /*reply=*/std::nullopt, profile_id, is_incognito);
+     } else {
+       size_t id;
+@@ -1510,8 +1539,9 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+         return;
+       }
+       ForwardNotificationOperation(
+-          NotificationOperation::kClick, data->notification_type,
+-          data->origin_url, data->notification_id, id_zero_based,
++          data->delegate, NotificationOperation::kClick,
++          data->notification_type, data->origin_url, data->notification_id,
++          id_zero_based,
+           /*by_user=*/std::nullopt,
+           /*reply=*/std::nullopt, data->profile_id, data->is_incognito);
+     }
+@@ -1531,7 +1561,7 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     }
+ 
+     ForwardNotificationOperation(
+-        NotificationOperation::kClick, data->notification_type,
++        data->delegate, NotificationOperation::kClick, data->notification_type,
+         data->origin_url, data->notification_id, /*action_index=*/std::nullopt,
+         /*by_user=*/std::nullopt, base::UTF8ToUTF16(reply), data->profile_id,
+         data->is_incognito);
+@@ -1551,6 +1581,7 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+ 
+     NotificationHandler::Type notification_type = data->notification_type;
+     GURL origin_url = data->origin_url;
++    auto delegate = data->delegate;
+     std::string notification_id = data->notification_id;
+     std::string profile_id = data->profile_id;
+     bool is_incognito = data->is_incognito;
+@@ -1558,7 +1589,7 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     notifications_.erase(data);
+ 
+     // TODO(peter): Can we support `by_user` appropriately here?
+-    ForwardNotificationOperation(NotificationOperation::kClose,
++    ForwardNotificationOperation(delegate, NotificationOperation::kClose,
+                                  notification_type, origin_url, notification_id,
+                                  std::nullopt, true, std::nullopt, profile_id,
+                                  is_incognito);

@@ -1,0 +1,721 @@
+From: FavorOS
+Subject: windows.networking, windows.ui, windows.applicationmodel: let Cuphead start
+
+Cuphead (UWP, Unity + Xbox Live SDK) closed about ten seconds after launch,
+then stopped at an empty screen before its menu:
+
+- NetworkInformation.GetHostNames returned E_NOTIMPL and the Xbox Live SDK
+  fail-fasted. Return the computer name and the IPv4 addresses of connected
+  adapters; implement HostName.Type, DisplayName and CanonicalName.
+- Windows.Devices.Input.TouchCapabilities was not registered (the SDK fail-
+  fasted again). Add TouchCapabilities, KeyboardCapabilities and
+  MouseCapabilities to windows.ui, answering from GetSystemMetrics.
+- Package.Dependencies returned E_NOTIMPL, so the DLC check in the start
+  scene threw and the title screen never loaded. Return an empty list: no
+  framework or optional packages are registered.
+
+diff -ruN a/dlls/combase/roapi.c b/dlls/combase/roapi.c
+--- a/dlls/combase/roapi.c	2026-12-14 23:16:53.810546796 +0200
++++ b/dlls/combase/roapi.c	2026-12-14 23:16:53.812546797 +0200
+@@ -250,6 +250,9 @@
+         !wcscmp(classid, L"Windows.UI.Core.SystemNavigationManager") ||
+         !wcscmp(classid, L"Windows.UI.Input.PointerVisualizationSettings") ||
+         !wcscmp(classid, L"Windows.Devices.Input.MouseDevice") ||
++        !wcscmp(classid, L"Windows.Devices.Input.TouchCapabilities") ||
++        !wcscmp(classid, L"Windows.Devices.Input.KeyboardCapabilities") ||
++        !wcscmp(classid, L"Windows.Devices.Input.MouseCapabilities") ||
+         !wcscmp(classid, L"Windows.Devices.Sensors.SimpleOrientationSensor") ||
+         !wcscmp(classid, L"Windows.Devices.Sensors.Accelerometer"))
+         return wcsdup(L"windows.ui.dll");
+diff -ruN a/dlls/windows.applicationmodel/package.c b/dlls/windows.applicationmodel/package.c
+--- a/dlls/windows.applicationmodel/package.c	2026-12-14 23:16:53.799546790 +0200
++++ b/dlls/windows.applicationmodel/package.c	2026-12-14 23:16:53.801546791 +0200
+@@ -680,10 +680,117 @@
+     return S_OK;
+ }
+ 
++/* Empty IVectorView<Package> / IIterable<Package> / IIterator<Package>: games read the
++ * dependency list to look for their DLC; FavorOS installs no framework or optional
++ * packages into the package graph, so the list is empty. */
++struct empty_pkg_vector
++{
++    IVectorView_Package IVectorView_Package_iface;
++    IIterable_Package IIterable_Package_iface;
++    IIterator_Package IIterator_Package_iface;
++    LONG ref;
++};
++
++static struct empty_pkg_vector *epv_from_view( IVectorView_Package *iface ) { return CONTAINING_RECORD( iface, struct empty_pkg_vector, IVectorView_Package_iface ); }
++static struct empty_pkg_vector *epv_from_iterable( IIterable_Package *iface ) { return CONTAINING_RECORD( iface, struct empty_pkg_vector, IIterable_Package_iface ); }
++static struct empty_pkg_vector *epv_from_iterator( IIterator_Package *iface ) { return CONTAINING_RECORD( iface, struct empty_pkg_vector, IIterator_Package_iface ); }
++
++static HRESULT epv_qi( struct empty_pkg_vector *impl, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IVectorView_Package ))
++        *out = &impl->IVectorView_Package_iface;
++    else if (IsEqualGUID( iid, &IID_IIterable_Package ))
++        *out = &impl->IIterable_Package_iface;
++    else if (IsEqualGUID( iid, &IID_IIterator_Package ))
++        *out = &impl->IIterator_Package_iface;
++    else
++    {
++        *out = NULL;
++        return E_NOINTERFACE;
++    }
++    InterlockedIncrement( &impl->ref );
++    return S_OK;
++}
++
++static ULONG epv_release( struct empty_pkg_vector *impl )
++{
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref) free( impl );
++    return ref;
++}
++
++static HRESULT WINAPI epv_view_QueryInterface( IVectorView_Package *iface, REFIID iid, void **out ) { return epv_qi( epv_from_view( iface ), iid, out ); }
++static ULONG WINAPI epv_view_AddRef( IVectorView_Package *iface ) { return InterlockedIncrement( &epv_from_view( iface )->ref ); }
++static ULONG WINAPI epv_view_Release( IVectorView_Package *iface ) { return epv_release( epv_from_view( iface ) ); }
++static HRESULT WINAPI epv_view_GetIids( IVectorView_Package *iface, ULONG *count, IID **iids ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_view_GetRuntimeClassName( IVectorView_Package *iface, HSTRING *name ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_view_GetTrustLevel( IVectorView_Package *iface, TrustLevel *level ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_view_GetAt( IVectorView_Package *iface, UINT32 index, IPackage **value ) { *value = NULL; return E_BOUNDS; }
++static HRESULT WINAPI epv_view_get_Size( IVectorView_Package *iface, UINT32 *value ) { *value = 0; return S_OK; }
++static HRESULT WINAPI epv_view_IndexOf( IVectorView_Package *iface, IPackage *element, UINT32 *index, BOOLEAN *found ) { *index = 0; *found = FALSE; return S_OK; }
++static HRESULT WINAPI epv_view_GetMany( IVectorView_Package *iface, UINT32 start, UINT32 count, IPackage **items, UINT32 *written ) { *written = 0; return S_OK; }
++
++static const struct IVectorView_PackageVtbl epv_view_vtbl =
++{
++    epv_view_QueryInterface, epv_view_AddRef, epv_view_Release,
++    epv_view_GetIids, epv_view_GetRuntimeClassName, epv_view_GetTrustLevel,
++    epv_view_GetAt, epv_view_get_Size, epv_view_IndexOf, epv_view_GetMany,
++};
++
++static HRESULT WINAPI epv_iterable_QueryInterface( IIterable_Package *iface, REFIID iid, void **out ) { return epv_qi( epv_from_iterable( iface ), iid, out ); }
++static ULONG WINAPI epv_iterable_AddRef( IIterable_Package *iface ) { return InterlockedIncrement( &epv_from_iterable( iface )->ref ); }
++static ULONG WINAPI epv_iterable_Release( IIterable_Package *iface ) { return epv_release( epv_from_iterable( iface ) ); }
++static HRESULT WINAPI epv_iterable_GetIids( IIterable_Package *iface, ULONG *count, IID **iids ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_iterable_GetRuntimeClassName( IIterable_Package *iface, HSTRING *name ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_iterable_GetTrustLevel( IIterable_Package *iface, TrustLevel *level ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_iterable_First( IIterable_Package *iface, IIterator_Package **value )
++{
++    struct empty_pkg_vector *impl = epv_from_iterable( iface );
++    InterlockedIncrement( &impl->ref );
++    *value = &impl->IIterator_Package_iface;
++    return S_OK;
++}
++
++static const struct IIterable_PackageVtbl epv_iterable_vtbl =
++{
++    epv_iterable_QueryInterface, epv_iterable_AddRef, epv_iterable_Release,
++    epv_iterable_GetIids, epv_iterable_GetRuntimeClassName, epv_iterable_GetTrustLevel,
++    epv_iterable_First,
++};
++
++static HRESULT WINAPI epv_iterator_QueryInterface( IIterator_Package *iface, REFIID iid, void **out ) { return epv_qi( epv_from_iterator( iface ), iid, out ); }
++static ULONG WINAPI epv_iterator_AddRef( IIterator_Package *iface ) { return InterlockedIncrement( &epv_from_iterator( iface )->ref ); }
++static ULONG WINAPI epv_iterator_Release( IIterator_Package *iface ) { return epv_release( epv_from_iterator( iface ) ); }
++static HRESULT WINAPI epv_iterator_GetIids( IIterator_Package *iface, ULONG *count, IID **iids ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_iterator_GetRuntimeClassName( IIterator_Package *iface, HSTRING *name ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_iterator_GetTrustLevel( IIterator_Package *iface, TrustLevel *level ) { return E_NOTIMPL; }
++static HRESULT WINAPI epv_iterator_get_Current( IIterator_Package *iface, IPackage **value ) { *value = NULL; return E_BOUNDS; }
++static HRESULT WINAPI epv_iterator_get_HasCurrent( IIterator_Package *iface, boolean *value ) { *value = FALSE; return S_OK; }
++static HRESULT WINAPI epv_iterator_MoveNext( IIterator_Package *iface, boolean *value ) { *value = FALSE; return S_OK; }
++static HRESULT WINAPI epv_iterator_GetMany( IIterator_Package *iface, UINT32 count, IPackage **items, UINT32 *written ) { *written = 0; return S_OK; }
++
++static const struct IIterator_PackageVtbl epv_iterator_vtbl =
++{
++    epv_iterator_QueryInterface, epv_iterator_AddRef, epv_iterator_Release,
++    epv_iterator_GetIids, epv_iterator_GetRuntimeClassName, epv_iterator_GetTrustLevel,
++    epv_iterator_get_Current, epv_iterator_get_HasCurrent, epv_iterator_MoveNext, epv_iterator_GetMany,
++};
++
+ static HRESULT WINAPI package_get_Dependencies( IPackage *iface, IVectorView_Package **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    struct empty_pkg_vector *impl;
++
++    TRACE( "iface %p, value %p\n", iface, value );
++
++    if (!value) return E_POINTER;
++    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
++    impl->IVectorView_Package_iface.lpVtbl = &epv_view_vtbl;
++    impl->IIterable_Package_iface.lpVtbl = &epv_iterable_vtbl;
++    impl->IIterator_Package_iface.lpVtbl = &epv_iterator_vtbl;
++    impl->ref = 1;
++    *value = &impl->IVectorView_Package_iface;
++    return S_OK;
+ }
+ 
+ static const struct IPackageVtbl package_vtbl =
+diff -ruN a/dlls/windows.networking.connectivity/Makefile.in b/dlls/windows.networking.connectivity/Makefile.in
+--- a/dlls/windows.networking.connectivity/Makefile.in	2026-12-14 23:16:53.865546824 +0200
++++ b/dlls/windows.networking.connectivity/Makefile.in	2026-12-14 23:16:53.867546826 +0200
+@@ -1,5 +1,5 @@
+ MODULE        = windows.networking.connectivity.dll
+-IMPORTS       = combase
++IMPORTS       = combase iphlpapi
+ EXTRAIDLFLAGS = -DDO_NO_IMPORTS
+ 
+ SOURCES = \
+diff -ruN a/dlls/windows.networking.connectivity/network_information.c b/dlls/windows.networking.connectivity/network_information.c
+--- a/dlls/windows.networking.connectivity/network_information.c	2026-12-14 23:16:53.875546830 +0200
++++ b/dlls/windows.networking.connectivity/network_information.c	2026-12-14 23:16:53.877546831 +0200
+@@ -17,7 +17,11 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include "winsock2.h"
++#include "ws2ipdef.h"
++#include "iphlpapi.h"
+ #include "private.h"
++#include "roapi.h"
+ #include "initguid.h"
+ #include "netlistmgr.h"
+ 
+@@ -465,12 +469,349 @@
+     return E_NOTIMPL;
+ }
+ 
+-static HRESULT WINAPI network_information_statics_GetHostNames( INetworkInformationStatics *iface, IVectorView_HostName **value )
++struct hostname_vector
++{
++    IVectorView_HostName IVectorView_HostName_iface;
++    IIterable_HostName IIterable_HostName_iface;
++    LONG ref;
++    UINT32 size;
++    IHostName *names[64];
++};
++
++static inline struct hostname_vector *impl_from_IVectorView_HostName( IVectorView_HostName *iface )
++{
++    return CONTAINING_RECORD( iface, struct hostname_vector, IVectorView_HostName_iface );
++}
++
++static HRESULT WINAPI hostname_vector_QueryInterface( IVectorView_HostName *iface, REFIID iid, void **out )
++{
++    struct hostname_vector *impl = impl_from_IVectorView_HostName( iface );
++
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IVectorView_HostName ))
++    {
++        IInspectable_AddRef( (*out = &impl->IVectorView_HostName_iface) );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IIterable_HostName ))
++    {
++        IInspectable_AddRef( (*out = &impl->IIterable_HostName_iface) );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI hostname_vector_AddRef( IVectorView_HostName *iface )
++{
++    return InterlockedIncrement( &impl_from_IVectorView_HostName( iface )->ref );
++}
++
++static ULONG WINAPI hostname_vector_Release( IVectorView_HostName *iface )
++{
++    struct hostname_vector *impl = impl_from_IVectorView_HostName( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref ), i;
++
++    if (!ref)
++    {
++        for (i = 0; i < impl->size; i++) IHostName_Release( impl->names[i] );
++        free( impl );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI hostname_vector_GetIids( IVectorView_HostName *iface, ULONG *iid_count, IID **iids )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI hostname_vector_GetRuntimeClassName( IVectorView_HostName *iface, HSTRING *class_name )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI hostname_vector_GetTrustLevel( IVectorView_HostName *iface, TrustLevel *trust_level )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI hostname_vector_GetAt( IVectorView_HostName *iface, UINT32 index, IHostName **value )
++{
++    struct hostname_vector *impl = impl_from_IVectorView_HostName( iface );
++
++    *value = NULL;
++    if (index >= impl->size) return E_BOUNDS;
++    IHostName_AddRef( (*value = impl->names[index]) );
++    return S_OK;
++}
++
++static HRESULT WINAPI hostname_vector_get_Size( IVectorView_HostName *iface, UINT32 *value )
++{
++    *value = impl_from_IVectorView_HostName( iface )->size;
++    return S_OK;
++}
++
++static HRESULT WINAPI hostname_vector_IndexOf( IVectorView_HostName *iface, IHostName *element, UINT32 *index, BOOLEAN *found )
++{
++    struct hostname_vector *impl = impl_from_IVectorView_HostName( iface );
++
++    for (*index = 0; *index < impl->size; (*index)++)
++        if (impl->names[*index] == element) return (*found = TRUE), S_OK;
++    *index = 0;
++    *found = FALSE;
++    return S_OK;
++}
++
++static HRESULT WINAPI hostname_vector_GetMany( IVectorView_HostName *iface, UINT32 start, UINT32 count, IHostName **items, UINT32 *written )
++{
++    struct hostname_vector *impl = impl_from_IVectorView_HostName( iface );
++
++    for (*written = 0; start + *written < impl->size && *written < count; (*written)++)
++        IHostName_AddRef( (items[*written] = impl->names[start + *written]) );
++    return S_OK;
++}
++
++static const struct IVectorView_HostNameVtbl hostname_vector_vtbl =
++{
++    hostname_vector_QueryInterface,
++    hostname_vector_AddRef,
++    hostname_vector_Release,
++    hostname_vector_GetIids,
++    hostname_vector_GetRuntimeClassName,
++    hostname_vector_GetTrustLevel,
++    hostname_vector_GetAt,
++    hostname_vector_get_Size,
++    hostname_vector_IndexOf,
++    hostname_vector_GetMany,
++};
++
++struct hostname_iterator
++{
++    IIterator_HostName IIterator_HostName_iface;
++    LONG ref;
++    struct hostname_vector *vector;
++    UINT32 index;
++};
++
++static inline struct hostname_iterator *impl_from_IIterator_HostName( IIterator_HostName *iface )
++{
++    return CONTAINING_RECORD( iface, struct hostname_iterator, IIterator_HostName_iface );
++}
++
++static HRESULT WINAPI hostname_iterator_QueryInterface( IIterator_HostName *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IIterator_HostName ))
++    {
++        IInspectable_AddRef( (*out = iface) );
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI hostname_iterator_AddRef( IIterator_HostName *iface )
++{
++    return InterlockedIncrement( &impl_from_IIterator_HostName( iface )->ref );
++}
++
++static ULONG WINAPI hostname_iterator_Release( IIterator_HostName *iface )
++{
++    struct hostname_iterator *impl = impl_from_IIterator_HostName( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++
++    if (!ref)
++    {
++        IVectorView_HostName_Release( &impl->vector->IVectorView_HostName_iface );
++        free( impl );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI hostname_iterator_GetIids( IIterator_HostName *iface, ULONG *iid_count, IID **iids )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI hostname_iterator_GetRuntimeClassName( IIterator_HostName *iface, HSTRING *class_name )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI hostname_iterator_GetTrustLevel( IIterator_HostName *iface, TrustLevel *trust_level )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI hostname_iterator_get_Current( IIterator_HostName *iface, IHostName **value )
++{
++    struct hostname_iterator *impl = impl_from_IIterator_HostName( iface );
++    return IVectorView_HostName_GetAt( &impl->vector->IVectorView_HostName_iface, impl->index, value );
++}
++
++static HRESULT WINAPI hostname_iterator_get_HasCurrent( IIterator_HostName *iface, boolean *value )
++{
++    struct hostname_iterator *impl = impl_from_IIterator_HostName( iface );
++    *value = impl->index < impl->vector->size;
++    return S_OK;
++}
++
++static HRESULT WINAPI hostname_iterator_MoveNext( IIterator_HostName *iface, boolean *value )
++{
++    struct hostname_iterator *impl = impl_from_IIterator_HostName( iface );
++    if (impl->index < impl->vector->size) impl->index++;
++    return IIterator_HostName_get_HasCurrent( iface, value );
++}
++
++static HRESULT WINAPI hostname_iterator_GetMany( IIterator_HostName *iface, UINT32 count, IHostName **items, UINT32 *written )
++{
++    struct hostname_iterator *impl = impl_from_IIterator_HostName( iface );
++    return IVectorView_HostName_GetMany( &impl->vector->IVectorView_HostName_iface, impl->index, count, items, written );
++}
++
++static const struct IIterator_HostNameVtbl hostname_iterator_vtbl =
++{
++    hostname_iterator_QueryInterface,
++    hostname_iterator_AddRef,
++    hostname_iterator_Release,
++    hostname_iterator_GetIids,
++    hostname_iterator_GetRuntimeClassName,
++    hostname_iterator_GetTrustLevel,
++    hostname_iterator_get_Current,
++    hostname_iterator_get_HasCurrent,
++    hostname_iterator_MoveNext,
++    hostname_iterator_GetMany,
++};
++
++static inline struct hostname_vector *impl_from_IIterable_HostName( IIterable_HostName *iface )
++{
++    return CONTAINING_RECORD( iface, struct hostname_vector, IIterable_HostName_iface );
++}
++
++static HRESULT WINAPI hostname_iterable_QueryInterface( IIterable_HostName *iface, REFIID iid, void **out )
++{
++    return hostname_vector_QueryInterface( &impl_from_IIterable_HostName( iface )->IVectorView_HostName_iface, iid, out );
++}
++
++static ULONG WINAPI hostname_iterable_AddRef( IIterable_HostName *iface )
++{
++    return hostname_vector_AddRef( &impl_from_IIterable_HostName( iface )->IVectorView_HostName_iface );
++}
++
++static ULONG WINAPI hostname_iterable_Release( IIterable_HostName *iface )
++{
++    return hostname_vector_Release( &impl_from_IIterable_HostName( iface )->IVectorView_HostName_iface );
++}
++
++static HRESULT WINAPI hostname_iterable_GetIids( IIterable_HostName *iface, ULONG *iid_count, IID **iids )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI hostname_iterable_GetRuntimeClassName( IIterable_HostName *iface, HSTRING *class_name )
++{
++    return E_NOTIMPL;
++}
++
++static HRESULT WINAPI hostname_iterable_GetTrustLevel( IIterable_HostName *iface, TrustLevel *trust_level )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+     return E_NOTIMPL;
+ }
+ 
++static HRESULT WINAPI hostname_iterable_First( IIterable_HostName *iface, IIterator_HostName **value )
++{
++    struct hostname_vector *vector = impl_from_IIterable_HostName( iface );
++    struct hostname_iterator *impl;
++
++    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
++    impl->IIterator_HostName_iface.lpVtbl = &hostname_iterator_vtbl;
++    impl->ref = 1;
++    impl->vector = vector;
++    IVectorView_HostName_AddRef( &vector->IVectorView_HostName_iface );
++    *value = &impl->IIterator_HostName_iface;
++    return S_OK;
++}
++
++static const struct IIterable_HostNameVtbl hostname_iterable_vtbl =
++{
++    hostname_iterable_QueryInterface,
++    hostname_iterable_AddRef,
++    hostname_iterable_Release,
++    hostname_iterable_GetIids,
++    hostname_iterable_GetRuntimeClassName,
++    hostname_iterable_GetTrustLevel,
++    hostname_iterable_First,
++};
++
++static void hostname_vector_add( struct hostname_vector *impl, IHostNameFactory *factory, const WCHAR *name )
++{
++    HSTRING str;
++
++    if (impl->size >= ARRAY_SIZE(impl->names)) return;
++    if (FAILED(WindowsCreateString( name, wcslen( name ), &str ))) return;
++    if (SUCCEEDED(IHostNameFactory_CreateHostName( factory, str, &impl->names[impl->size] ))) impl->size++;
++    WindowsDeleteString( str );
++}
++
++static HRESULT WINAPI network_information_statics_GetHostNames( INetworkInformationStatics *iface, IVectorView_HostName **value )
++{
++    static const WCHAR class_name[] = L"Windows.Networking.HostName";
++    IP_ADAPTER_ADDRESSES *addrs = NULL, *adapter;
++    IP_ADAPTER_UNICAST_ADDRESS *unicast;
++    struct hostname_vector *impl;
++    IHostNameFactory *factory;
++    WCHAR name[256];
++    HSTRING str;
++    ULONG size = 0;
++    DWORD len;
++    HRESULT hr;
++
++    TRACE( "iface %p, value %p\n", iface, value );
++
++    if (!value) return E_POINTER;
++    if (FAILED(hr = WindowsCreateString( class_name, wcslen( class_name ), &str ))) return hr;
++    hr = RoGetActivationFactory( str, &IID_IHostNameFactory, (void **)&factory );
++    WindowsDeleteString( str );
++    if (FAILED(hr)) return hr;
++
++    if (!(impl = calloc( 1, sizeof(*impl) )))
++    {
++        IHostNameFactory_Release( factory );
++        return E_OUTOFMEMORY;
++    }
++    impl->IVectorView_HostName_iface.lpVtbl = &hostname_vector_vtbl;
++    impl->IIterable_HostName_iface.lpVtbl = &hostname_iterable_vtbl;
++    impl->ref = 1;
++
++    /* the computer name, then the IPv4 addresses of the connected adapters, as on Windows */
++    len = ARRAY_SIZE(name);
++    if (GetComputerNameExW( ComputerNameDnsHostname, name, &len )) hostname_vector_add( impl, factory, name );
++
++    if (GetAdaptersAddresses( AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
++                              NULL, NULL, &size ) == ERROR_BUFFER_OVERFLOW && (addrs = malloc( size )) &&
++        !GetAdaptersAddresses( AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
++                               NULL, addrs, &size ))
++    {
++        for (adapter = addrs; adapter; adapter = adapter->Next)
++        {
++            if (adapter->OperStatus != IfOperStatusUp || adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
++            for (unicast = adapter->FirstUnicastAddress; unicast; unicast = unicast->Next)
++            {
++                const BYTE *b;
++                if (unicast->Address.lpSockaddr->sa_family != AF_INET) continue;
++                b = (const BYTE *)&((SOCKADDR_IN *)unicast->Address.lpSockaddr)->sin_addr;
++                swprintf( name, ARRAY_SIZE(name), L"%u.%u.%u.%u", b[0], b[1], b[2], b[3] );
++                hostname_vector_add( impl, factory, name );
++            }
++        }
++    }
++    free( addrs );
++    IHostNameFactory_Release( factory );
++
++    *value = &impl->IVectorView_HostName_iface;
++    return S_OK;
++}
++
+ static HRESULT WINAPI network_information_statics_GetProxyConfigurationAsync( INetworkInformationStatics *iface, IUriRuntimeClass *uri, IAsyncOperation_ProxyConfiguration **value )
+ {
+     FIXME( "iface %p, uri %p, value %p stub!\n", iface, uri, value );
+diff -ruN a/dlls/windows.networking.hostname/hostname.c b/dlls/windows.networking.hostname/hostname.c
+--- a/dlls/windows.networking.hostname/hostname.c	2026-12-14 23:16:53.854546819 +0200
++++ b/dlls/windows.networking.hostname/hostname.c	2026-12-14 23:16:53.856546820 +0200
+@@ -193,8 +193,10 @@
+ 
+ static HRESULT WINAPI hostname_get_IPInformation( IHostName *iface, IIPInformation **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    FIXME( "iface %p, value %p semi-stub!\n", iface, value );
++    if (!value) return E_POINTER;
++    *value = NULL;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI hostname_get_RawName( IHostName *iface, HSTRING *value )
+@@ -209,20 +211,36 @@
+ 
+ static HRESULT WINAPI hostname_get_DisplayName( IHostName *iface, HSTRING *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, value %p.\n", iface, value );
++    return hostname_get_RawName( iface, value );
+ }
+ 
+ static HRESULT WINAPI hostname_get_CanonicalName( IHostName *iface, HSTRING *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, value %p.\n", iface, value );
++    return hostname_get_RawName( iface, value );
+ }
+ 
+ static HRESULT WINAPI hostname_get_Type( IHostName *iface, HostNameType *value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    struct hostname *impl = impl_from_IHostName( iface );
++    const WCHAR *str = WindowsGetStringRawBuffer( impl->raw_name, NULL );
++    UINT dots = 0;
++
++    TRACE( "iface %p, value %p.\n", iface, value );
++
++    if (!value) return E_INVALIDARG;
++    if (wcschr( str, ':' )) *value = HostNameType_Ipv6;
++    else
++    {
++        for (; *str; str++)
++        {
++            if (*str == '.') dots++;
++            else if (*str < '0' || *str > '9') break;
++        }
++        *value = (!*str && dots == 3) ? HostNameType_Ipv4 : HostNameType_DomainName;
++    }
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI hostname_IsEqual( IHostName *iface, IHostName *name, boolean *equal )
+diff -ruN a/dlls/windows.ui/corewindow.c b/dlls/windows.ui/corewindow.c
+--- a/dlls/windows.ui/corewindow.c	2026-12-14 23:16:53.843546813 +0200
++++ b/dlls/windows.ui/corewindow.c	2026-12-14 23:16:53.845546814 +0200
+@@ -1567,6 +1567,99 @@
+ 
+ IActivationFactory *mousedevice_factory = &g_mdf.af;
+ 
++/* ==================== Windows.Devices.Input.{Touch,Keyboard,Mouse}Capabilities ==================== */
++
++static const GUID IID_ITouchCapabilities_local    = {0x20dd55f9, 0x13f1, 0x46c8, {0x92, 0x85, 0x2c, 0x05, 0xfa, 0x3e, 0xda, 0x6f}};
++static const GUID IID_IKeyboardCapabilities_local = {0x3a3f9b56, 0x6798, 0x4bbc, {0x83, 0x3e, 0x0f, 0x34, 0xb1, 0x7c, 0x65, 0xff}};
++static const GUID IID_IMouseCapabilities_local    = {0xbca5e023, 0x7dd9, 0x4b6b, {0x9a, 0x92, 0x55, 0xd4, 0x3c, 0xb3, 0x8f, 0x73}};
++
++/* every capability property is a 32-bit getter; the object answers from a fixed table */
++typedef struct icaps_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get[5])(void *, UINT32 *);
++} icaps_vtbl;
++
++struct caps_obj { const icaps_vtbl *vtbl; LONG ref; const GUID *iid; const WCHAR *name; UINT32 values[5]; };
++
++static HRESULT WINAPI caps_QI( void *i, REFIID iid, void **out )
++{
++    struct caps_obj *o = i;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, o->iid ))
++    { InterlockedIncrement( &o->ref ); *out = o; return S_OK; }
++    FIXME( "%s: unhandled iid %s\n", debugstr_w( o->name ), debugstr_guid( iid ) );
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI caps_AddRef( void *i ) { return InterlockedIncrement( &((struct caps_obj *)i)->ref ); }
++static ULONG WINAPI caps_Release( void *i ) { struct caps_obj *o = i; ULONG r = InterlockedDecrement( &o->ref ); if (!r) free( o ); return r; }
++static HRESULT WINAPI caps_GetName( void *i, HSTRING *n ) { struct caps_obj *o = i; return WindowsCreateString( o->name, wcslen( o->name ), n ); }
++static HRESULT WINAPI caps_get0( void *i, UINT32 *v ) { *v = ((struct caps_obj *)i)->values[0]; return S_OK; }
++static HRESULT WINAPI caps_get1( void *i, UINT32 *v ) { *v = ((struct caps_obj *)i)->values[1]; return S_OK; }
++static HRESULT WINAPI caps_get2( void *i, UINT32 *v ) { *v = ((struct caps_obj *)i)->values[2]; return S_OK; }
++static HRESULT WINAPI caps_get3( void *i, UINT32 *v ) { *v = ((struct caps_obj *)i)->values[3]; return S_OK; }
++static HRESULT WINAPI caps_get4( void *i, UINT32 *v ) { *v = ((struct caps_obj *)i)->values[4]; return S_OK; }
++static const icaps_vtbl caps_vtbl =
++{ caps_QI, caps_AddRef, caps_Release, pv_GetIids, caps_GetName, pv_GetTrust, { caps_get0, caps_get1, caps_get2, caps_get3, caps_get4 } };
++
++struct capsf_obj { IActivationFactory af; const GUID *iid; const WCHAR *name; };
++
++static HRESULT WINAPI capsf_QI( IActivationFactory *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
++    { *out = i; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static HRESULT WINAPI capsf_GetName( IActivationFactory *i, HSTRING *n )
++{
++    struct capsf_obj *f = CONTAINING_RECORD( i, struct capsf_obj, af );
++    return WindowsCreateString( f->name, wcslen( f->name ), n );
++}
++static HRESULT WINAPI capsf_Activate( IActivationFactory *i, IInspectable **out )
++{
++    struct capsf_obj *f = CONTAINING_RECORD( i, struct capsf_obj, af );
++    struct caps_obj *o;
++
++    if (!(o = calloc( 1, sizeof(*o) ))) return E_OUTOFMEMORY;
++    o->vtbl = &caps_vtbl;
++    o->ref = 1;
++    o->iid = f->iid;
++    o->name = f->name;
++    if (f->iid == &IID_ITouchCapabilities_local)
++    {
++        o->values[0] = GetSystemMetrics( SM_MAXIMUMTOUCHES ) > 0;        /* TouchPresent */
++        o->values[1] = GetSystemMetrics( SM_MAXIMUMTOUCHES );            /* Contacts */
++    }
++    else if (f->iid == &IID_IKeyboardCapabilities_local)
++        o->values[0] = 1;                                                /* KeyboardPresent */
++    else
++    {
++        o->values[0] = GetSystemMetrics( SM_MOUSEPRESENT ) ? 1 : 0;      /* MousePresent */
++        o->values[1] = GetSystemMetrics( SM_MOUSEWHEELPRESENT ) ? 1 : 0; /* VerticalWheelPresent */
++        o->values[2] = GetSystemMetrics( SM_MOUSEHORIZONTALWHEELPRESENT ) ? 1 : 0;
++        o->values[3] = GetSystemMetrics( SM_SWAPBUTTON ) ? 1 : 0;        /* SwapButtons */
++        o->values[4] = GetSystemMetrics( SM_CMOUSEBUTTONS );             /* NumberOfButtons */
++    }
++    *out = (IInspectable *)o;
++    return S_OK;
++}
++static const IActivationFactoryVtbl capsf_vtbl =
++{ capsf_QI, (void *)pvf_AddRef, (void *)pvf_Release, (void *)pv_GetIids, capsf_GetName, (void *)pv_GetTrust, capsf_Activate };
++
++static struct capsf_obj g_touchcaps = { { &capsf_vtbl }, &IID_ITouchCapabilities_local, L"Windows.Devices.Input.TouchCapabilities" };
++static struct capsf_obj g_keyboardcaps = { { &capsf_vtbl }, &IID_IKeyboardCapabilities_local, L"Windows.Devices.Input.KeyboardCapabilities" };
++static struct capsf_obj g_mousecaps = { { &capsf_vtbl }, &IID_IMouseCapabilities_local, L"Windows.Devices.Input.MouseCapabilities" };
++
++IActivationFactory *touchcaps_factory = &g_touchcaps.af;
++IActivationFactory *keyboardcaps_factory = &g_keyboardcaps.af;
++IActivationFactory *mousecaps_factory = &g_mousecaps.af;
++
+ /* ==================== Windows.UI.Core.SystemNavigationManager ==================== */
+ 
+ static const GUID IID_ISysNavStatics_local = {0xdc52b5ce, 0xbee0, 0x4305, {0x8c, 0x54, 0x68, 0x22, 0x8e, 0xd6, 0x83, 0xb5}};
+diff -ruN a/dlls/windows.ui/main.c b/dlls/windows.ui/main.c
+--- a/dlls/windows.ui/main.c	2026-12-14 23:16:53.832546807 +0200
++++ b/dlls/windows.ui/main.c	2026-12-14 23:16:53.834546808 +0200
+@@ -62,6 +62,13 @@
+     if (!wcscmp( buffer, L"Windows.Devices.Input.MouseDevice" ))
+         IActivationFactory_QueryInterface( mousedevice_factory, &IID_IActivationFactory, (void **)factory );
+ 
++    if (!wcscmp( buffer, L"Windows.Devices.Input.TouchCapabilities" ))
++        IActivationFactory_QueryInterface( touchcaps_factory, &IID_IActivationFactory, (void **)factory );
++    if (!wcscmp( buffer, L"Windows.Devices.Input.KeyboardCapabilities" ))
++        IActivationFactory_QueryInterface( keyboardcaps_factory, &IID_IActivationFactory, (void **)factory );
++    if (!wcscmp( buffer, L"Windows.Devices.Input.MouseCapabilities" ))
++        IActivationFactory_QueryInterface( mousecaps_factory, &IID_IActivationFactory, (void **)factory );
++
+     if (!wcscmp( buffer, L"Windows.UI.Core.SystemNavigationManager" ))
+         IActivationFactory_QueryInterface( sysnav_factory, &IID_IActivationFactory, (void **)factory );
+ 
+diff -ruN a/dlls/windows.ui/private.h b/dlls/windows.ui/private.h
+--- a/dlls/windows.ui/private.h	2026-12-14 23:16:53.821546801 +0200
++++ b/dlls/windows.ui/private.h	2026-12-14 23:16:53.823546803 +0200
+@@ -46,6 +46,9 @@
+ extern IActivationFactory *corecursor_factory;
+ extern IActivationFactory *pointervis_factory;
+ extern IActivationFactory *mousedevice_factory;
++extern IActivationFactory *touchcaps_factory;
++extern IActivationFactory *keyboardcaps_factory;
++extern IActivationFactory *mousecaps_factory;
+ extern IActivationFactory *sysnav_factory;
+ extern IActivationFactory *sensor_null_factory;
+ 

@@ -1,0 +1,10 @@
+[package]
+name = "favor-sensors"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "Rotation, light and proximity of Snapdragon phones and tablets, as net.hadess.SensorProxy"
+
+[dependencies]
+libc.workspace = true
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }

@@ -1,0 +1,173 @@
+// File chooser dialog shared by FavorOS apps. Strings come from the app (it owns translations).
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Button, ButtonKind, SearchField, IconButton } from "controls.slint";
+
+export struct PickerPlace {
+    title: string,
+    path: string,
+    icon: image,
+}
+
+export struct PickerEntry {
+    name: string,
+    is-dir: bool,
+    detail: string,
+}
+
+export component FilePicker inherits Rectangle {
+    in property <string> title;
+    in property <string> ok-text;
+    in property <string> cancel-text;
+    in property <string> name-label;
+    in property <bool> save-mode;
+    // Choosing a folder: with nothing selected the button takes the folder shown (as Nautilus).
+    in property <bool> folder-mode;
+    // The picker is a window of its own (the portal): it fills it, without a second frame,
+    // dimmed backdrop or title (the window has them).
+    in property <bool> windowed;
+    in-out property <string> file-name;
+    in property <[PickerPlace]> places;
+    in property <[PickerEntry]> entries;
+    in property <string> current;     // path of the folder shown
+    in property <string> location;    // display form (C:\…)
+    in property <bool> can-up;
+    in-out property <int> selected: -1;
+    callback go(string);
+    callback up();
+    callback open-entry(int);
+    callback accept();
+    callback cancel();
+
+    function press(i: int) {
+        // A finger opens a folder with one tap, a mouse with two clicks.
+        if Theme.touch && root.entries[i].is-dir { root.selected = -1; root.open-entry(i); return; }
+        root.selected = i;
+        if !root.entries[i].is-dir && root.save-mode { root.file-name = root.entries[i].name; }
+    }
+
+    background: root.windowed ? transparent : Theme.scrim;
+    TouchArea { clicked => { if !root.windowed { root.cancel(); } } }
+    Rectangle {
+        width: root.windowed ? parent.width : min(860px, parent.width - (Theme.narrow ? 16px : 40px));
+        height: root.windowed ? parent.height : min(Theme.narrow ? 760px : 600px, parent.height - (Theme.narrow ? 16px : 40px));
+        border-radius: root.windowed ? 0 : Theme.radius-l;
+        background: root.windowed ? transparent : Theme.window-bg;
+        border-width: root.windowed ? 0 : 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: root.windowed ? 0 : 40px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        TouchArea { }
+        HorizontalLayout {
+            if !Theme.narrow: Rectangle {
+                width: 200px;
+                background: Theme.surface;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 2px;
+                    alignment: start;
+                    for p in root.places: Rectangle {
+                        height: Theme.tall(34px, 48px);
+                        border-radius: Theme.radius-m;
+                        background: p.path == root.current ? Theme.accent-soft : pta.has-hover ? Theme.surface-hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            spacing: 10px;
+                            Image { y: (parent.height - self.height) / 2; source: p.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: p.path == root.current ? Theme.accent : Theme.text-dim; }
+                            Text { text: p.title; color: Theme.text; vertical-alignment: center; font-size: Theme.font-m; overflow: elide; }
+                        }
+                        pta := TouchArea { clicked => { root.selected = -1; root.go(p.path); } }
+                    }
+                }
+            }
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                if !root.windowed: HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.title; color: Theme.text; font-size: Theme.font-l; font-weight: 700; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    IconButton { icon: Icons.close; clicked => { root.cancel(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    IconButton { icon: Icons.up; opacity: root.can-up ? 1 : 0.35; clicked => { if root.can-up { root.selected = -1; root.up(); } } }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 32px;
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface-2;
+                        Text { x: 12px; width: parent.width - 24px; text: root.location; color: Theme.text-dim; font-size: Theme.font-m; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+                // The places in one line that slides sideways.
+                if Theme.narrow: Flickable {
+                    height: Theme.tall(34px, 48px);
+                    mouse-drag-pan-enabled: Theme.touch;
+                    content-width: chips.preferred-width;
+                    content-height: self.height;
+                    chips := HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for p in root.places: Rectangle {
+                            border-radius: self.height / 2;
+                            background: p.path == root.current ? Theme.accent-soft : Theme.surface-2;
+                            animate background { duration: Theme.fast; }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 14px;
+                                spacing: 8px;
+                                Image { y: (parent.height - self.height) / 2; source: p.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: p.path == root.current ? Theme.accent : Theme.text-dim; }
+                                Text { text: p.title; color: Theme.text; vertical-alignment: center; font-size: Theme.font-m; }
+                            }
+                            TouchArea { clicked => { root.selected = -1; root.go(p.path); } }
+                        }
+                    }
+                }
+                Flickable {
+                    mouse-drag-pan-enabled: Theme.touch;
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: lst.preferred-height;
+                    lst := VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        spacing: 1px;
+                        for e[i] in root.entries: Rectangle {
+                            height: Theme.tall(34px, 50px);
+                            border-radius: 8px;
+                            background: root.selected == i ? Theme.accent-soft : eta.has-hover ? Theme.surface-hover : transparent;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 10px;
+                                Image { y: (parent.height - self.height) / 2; source: e.is-dir ? Icons.folder : Icons.file; width: Theme.icon-m; height: Theme.icon-m; colorize: e.is-dir ? Theme.accent : Theme.text-dim; }
+                                Text { text: e.name; color: Theme.text; vertical-alignment: center; font-size: Theme.font-m; overflow: elide; horizontal-stretch: 1; }
+                                Text { text: e.detail; color: Theme.text-faint; vertical-alignment: center; font-size: Theme.font-s; }
+                            }
+                            eta := TouchArea {
+                                clicked => { root.press(i); }
+                                double-clicked => { if !(Theme.touch && e.is-dir) { root.open-entry(i); } }
+                            }
+                        }
+                    }
+                }
+                if root.save-mode && Theme.narrow: SearchField { takes-keys: true; placeholder: root.name-label; text <=> root.file-name; accepted => { root.accept(); } }
+                HorizontalLayout {
+                    spacing: 8px;
+                    if root.save-mode && !Theme.narrow: Text { text: root.name-label; color: Theme.text-dim; vertical-alignment: center; font-size: Theme.font-m; }
+                    if root.save-mode && !Theme.narrow: SearchField { takes-keys: true; horizontal-stretch: 1; text <=> root.file-name; accepted => { root.accept(); } }
+                    if !root.save-mode || Theme.narrow: Rectangle { horizontal-stretch: 1; }
+                    Button { text: root.cancel-text; clicked => { root.cancel(); } }
+                    Button {
+                        text: root.ok-text;
+                        kind: ButtonKind.primary;
+                        enabled: root.save-mode ? root.file-name != "" : root.folder-mode || root.selected >= 0;
+                        clicked => { root.accept(); }
+                    }
+                }
+            }
+        }
+    }
+}

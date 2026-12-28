@@ -1,0 +1,470 @@
+// Top panel: workspaces + active app, date/time, status indicators.
+import { Theme, Icons } from "@favor";
+import { ShellState, PanelButton, TrayIcon, ShellBox, BatteryShape, EvenDigits } from "common.slint";
+import { PlayerPart } from "status.slint";
+
+component WorkspaceDots inherits HorizontalLayout {
+    callback switch(int);
+    // The current workspace's dash belongs to the overview button: clicking it opens the overview.
+    callback current-clicked();
+    spacing: 5px;
+    alignment: start;
+    for i in ShellState.workspaces: Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: i == ShellState.workspace ? 22px : 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: i == ShellState.workspace ? Theme.accent : Theme.text.transparentize(0.55);
+        animate width, background { duration: Theme.normal; easing: ease-out; }
+        TouchArea {
+            clicked => {
+                if i == ShellState.workspace {
+                    root.current-clicked();
+                } else {
+                    root.switch(i);
+                }
+            }
+        }
+    }
+}
+
+// A small sign in the row on the right.
+component PanelSign inherits Rectangle {
+    in property <bool> shown;
+    in property <length> inner-width;
+    callback clicked();
+    width: root.shown ? root.inner-width + 4px : 0px;
+    opacity: root.shown ? 1 : 0;
+    clip: true;
+    animate width, opacity { duration: Theme.normal; easing: ease-out; }
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: max(0px, root.width - 4px);
+        height: 24px;
+        border-radius: 12px;
+        clip: true;
+        background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+        animate background { duration: Theme.fast; }
+        ta := TouchArea {
+            enabled: root.shown;
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+        @children
+    }
+}
+
+component SensorIcon inherits Rectangle {
+    in property <bool> shown;
+    in property <image> icon;
+    in property <color> tint;
+    width: root.shown ? 22px : 0px;
+    opacity: root.shown ? 1 : 0;
+    clip: true;
+    animate width, opacity { duration: Theme.normal; easing: ease-out; }
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: Theme.icon-s;
+        height: Theme.icon-s;
+        source: root.icon;
+        colorize: root.tint;
+    }
+}
+
+export component Panel inherits Rectangle {
+    in property <bool> calendar-open;
+    in property <bool> control-open;
+    in property <bool> power-open;
+    callback overview();
+    callback workspace(int);
+    callback toggle-calendar();
+    callback toggle-control();
+    callback power-menu();
+    callback stop-recording();
+    callback end-help();
+    callback open-game-bar();
+    callback open-spotlight();
+    callback open-privacy();
+    callback open-focus();
+    callback toggle-captions();
+    // The layout label: a click switches to the next keyboard layout (as on Windows).
+    callback switch-layout();
+    // A click on the bar itself, beside every button: an open panel closes.
+    callback empty-clicked();
+    in property <[TrayIcon]> tray;
+    // button: 0 left, 1 right, 2 middle; x: centre of the icon in panel coordinates.
+    callback tray-click(string, int, length);
+    callback tray-scroll(string, int);
+    out property <length> clock-btn-x: cal-btn.x;
+    out property <length> clock-btn-w: cal-btn.width;
+    out property <length> control-btn-x: right-box.x + ctrl-btn.x;
+    out property <length> control-btn-w: ctrl-btn.width;
+    out property <length> power-btn-x: right-box.x + pwr-btn.x;
+    out property <length> power-btn-w: pwr-btn.width;
+    // Clock and right-hand groups: hidden while copies of them fly in from the dock.
+    in property <float> items-reveal: 1;
+    // Tray and badges, indicators, clock, power (as the dock's status area has them).
+    out property <[ShellBox]> status-boxes: [
+        { x: right-box.x, y: 4px, w: max(0px, ctrl-btn.x - 4px), h: 26px },
+        { x: right-box.x + ctrl-btn.x, y: 4px, w: ctrl-btn.width, h: 26px },
+        { x: cal-btn.x, y: 4px, w: cal-btn.width, h: 26px },
+        { x: right-box.x + pwr-btn.x, y: 4px, w: pwr-btn.width, h: 26px },
+    ];
+    height: 34px;
+    // A phone: the time on the left, signs on the right, nothing in the middle, where the camera
+    // is; the rest is one swipe away. The corners of such screens are round.
+    property <bool> narrow: root.width < 600px;
+    // Room for the words of remote help between the clock and the signs at the end.
+    property <length> help-room: min(400px, root.width / 2 - 360px * Theme.text-scale);
+    // Follows Settings → Window transparency, over the compositor's blurred-wallpaper frost.
+    property <int> glass-level: Theme.high-contrast ? 0 : Theme.window-transparency;
+    // Drawn without its glass (a capture of the groups alone, which then fly to the dock).
+    in property <bool> items-only;
+    background: root.items-only ? transparent : Theme.dark
+        ? (glass-level <= 0 ? #070C18A8 : glass-level == 1 ? #070C1880 : #070C1852)
+        : (glass-level <= 0 ? #F4F7FDB8 : glass-level == 1 ? #F4F7FD94 : #F4F7FD5C);
+    // Under every button.
+    TouchArea { clicked => { root.empty-clicked(); } }
+    Rectangle {
+        visible: !root.items-only;
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.dark ? #FFFFFF10 : #0F172A12;
+    }
+
+    // Left: overview button with workspace dots, then the focused app.
+    HorizontalLayout {
+        x: 8px;
+        y: 4px;
+        height: parent.height - 8px;
+        width: max(0px, cal-btn.x - 16px);
+        visible: !root.narrow;
+        alignment: start;
+        spacing: 6px;
+        PanelButton {
+            width: ws-dots.preferred-width;
+            clicked => { root.overview(); }
+            ws-dots := WorkspaceDots {
+                padding-left: 12px;
+                padding-right: 12px;
+                switch(i) => { root.workspace(i); }
+                current-clicked => { root.overview(); }
+            }
+        }
+        PanelButton {
+            width: 26px;
+            clicked => { root.open-spotlight(); }
+            Image { source: Icons.search; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-dim; }
+        }
+        Text {
+            text: ShellState.active-app;
+            color: Theme.text;
+            font-size: Theme.font-m;
+            font-weight: 650;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 280px;
+        }
+    }
+
+    // Centre: date and time (always truly centred on the panel; opens calendar + notifications).
+    cal-btn := PanelButton {
+        opacity: root.items-reveal;
+        x: root.narrow ? 12px : (parent.width - self.width) / 2;
+        y: 4px;
+        width: cal-row.preferred-width;
+        height: parent.height - 8px;
+        active: root.calendar-open;
+        clicked => { root.toggle-calendar(); }
+        cal-row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+            // With large text the time alone leaves the indicators their room.
+            if !root.narrow && root.width > 620px * Theme.text-scale * Theme.elements: Text { text: ShellState.date-short; color: Theme.text; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; }
+            EvenDigits { y: (parent.height - self.height) / 2; glyphs: ShellState.clock-glyphs; }
+            if ShellState.unread > 0 && !ShellState.dnd: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: Theme.accent;
+            }
+            if ShellState.dnd: Image { source: Icons.moon; width: Theme.icon-s; height: Theme.icon-s; y: (parent.height - self.height) / 2; colorize: Theme.text-dim; }
+        }
+    }
+
+    // Right: recording badge (when active), layout label, status indicators (control centre), and power button.
+    Rectangle {
+    opacity: root.items-reveal;
+    right-box := HorizontalLayout {
+        x: parent.width - self.preferred-width - (root.narrow ? 12px : 8px);
+        y: 4px;
+        width: self.preferred-width;
+        height: parent.height - 8px;
+        spacing: 4px;
+        PanelSign {
+            shown: ShellState.game;
+            inner-width: 38px;
+            clicked => { root.open-game-bar(); }
+            Rectangle {
+                width: 38px;
+                border-radius: 12px;
+                background: @linear-gradient(120deg, Theme.accent 0%, #8B5CF6 100%);
+                Image { source: Icons.gamepad; width: Theme.icon-m; height: Theme.icon-m; colorize: #FFFFFF; }
+            }
+        }
+        // Remote help goes on: always in sight, a click ends it.
+        if ShellState.helper != "": Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: help-row.preferred-width;
+            height: 24px;
+            border-radius: 12px;
+            background: hta.pressed ? #B91C1C : hta.has-hover ? #EF4444 : #DC2626;
+            animate background { duration: Theme.fast; }
+            help-row := HorizontalLayout {
+                padding-left: 9px;
+                padding-right: root.narrow ? 9px : 10px;
+                spacing: 6px;
+                Image { source: Icons.remote; width: Theme.icon-s; height: Theme.icon-s; y: (parent.height - self.height) / 2; colorize: #FFFFFF; }
+                // On a phone only the sign fits beside the clock.
+                if !root.narrow && root.help-room > 120px: Text {
+                    text: @tr("{} is connected · End", ShellState.helper);
+                    max-width: root.help-room;
+                    overflow: elide;
+                    color: #FFFFFF;
+                    font-size: Theme.font-s;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            hta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.end-help(); }
+            }
+        }
+        if ShellState.recording: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: rec-row.preferred-width;
+            height: 24px;
+            border-radius: 12px;
+            background: rta.pressed ? #DC2626 : rta.has-hover ? #EF4444 : #EF4444E6;
+            animate background { duration: Theme.fast; }
+            rec-row := HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 10px;
+                spacing: 6px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: #FFFFFF;
+                }
+                EvenDigits { y: (parent.height - self.height) / 2; glyphs: ShellState.recording-glyphs; ink: #FFFFFF; font-size: Theme.font-s; }
+            }
+            rta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.stop-recording(); }
+            }
+        }
+        // Who listens, watches or shares the screen now; the profile in force; live captions.
+        // They grow into the row and leave it smoothly.
+        HorizontalLayout {
+            spacing: 0px;
+            PanelSign {
+                shown: ShellState.privacy-cam-active || ShellState.privacy-mic-active || ShellState.privacy-screen-active;
+                inner-width: priv-row.preferred-width;
+                clicked => { root.open-privacy(); }
+                priv-row := HorizontalLayout {
+                    width: self.preferred-width;
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    SensorIcon { shown: ShellState.privacy-cam-active; icon: Icons.camera; tint: Theme.dark ? #4ADE80 : #15803D; }
+                    SensorIcon { shown: ShellState.privacy-mic-active; icon: Icons.microphone; tint: Theme.dark ? #FBBF24 : #B45309; }
+                    SensorIcon { shown: ShellState.privacy-screen-active; icon: Icons.monitor; tint: Theme.accent; }
+                }
+            }
+            PanelSign {
+                shown: ShellState.focus-profile != "";
+                inner-width: focus-lbl.preferred-width + 18px;
+                clicked => { root.open-focus(); }
+                focus-lbl := Text {
+                    x: 9px;
+                    text: ShellState.focus-profile;
+                    color: Theme.accent;
+                    font-size: Theme.font-xs;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            PanelSign {
+                shown: ShellState.captions-active;
+                inner-width: 32px;
+                clicked => { root.toggle-captions(); }
+                Text {
+                    width: 32px;
+                    text: "CC";
+                    color: Theme.accent;
+                    font-size: Theme.font-xs;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        // What plays now. It opens and closes smoothly; the names have the room the other signs leave.
+        playing := Rectangle {
+            property <bool> shown: ShellState.at-player >= 0 && ShellState.player != "" && root.width > 900px * Theme.text-scale;
+            property <float> open: self.shown ? 1 : 0;
+            animate open { duration: Theme.normal; easing: ease-in-out; }
+            width: self.open * song.width;
+            opacity: self.open;
+            clip: true;
+            song := PlayerPart {
+                x: 0px;
+                bar: true;
+                longest: max(60px, min(240px, root.width / 2 - 560px * Theme.text-scale));
+                thickness: parent.height;
+                visible: playing.open > 0.01;
+            }
+        }
+        // Tray: icons of running programs (Telegram, Discord, Steam …).
+        if root.tray.length > 0 && !root.narrow: tray-row := HorizontalLayout {
+            spacing: 2px;
+            padding-right: 4px;
+            for t in root.tray: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 26px;
+                height: 26px;
+                border-radius: 8px;
+                background: tta.pressed ? Theme.surface-press.transparentize(0.3) : tta.has-hover ? Theme.surface-hover.transparentize(0.35) : transparent;
+                animate background { duration: Theme.fast; }
+                Image {
+                    width: 18px;
+                    height: 18px;
+                    source: t.icon;
+                    image-fit: contain;
+                }
+                // Attention dot (new message …).
+                if t.attention: Rectangle {
+                    x: parent.width - 9px;
+                    y: 3px;
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: #F43F5E;
+                    border-width: 1px;
+                    border-color: Theme.dark ? #070C18 : #FFFFFF;
+                }
+                tta := TouchArea {
+                    mouse-cursor: pointer;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.up {
+                            root.tray-click(t.key,
+                                e.button == PointerEventButton.right ? 1 : e.button == PointerEventButton.middle ? 2 : 0,
+                                right-box.x + tray-row.x + parent.x + parent.width / 2);
+                        }
+                    }
+                    scroll-event(e) => {
+                        root.tray-scroll(t.key, e.delta-y > 0 ? 1 : -1);
+                        accept
+                    }
+                }
+            }
+        }
+        // Large text on a tablet held upright: the clock needs the room.
+        if ShellState.layout != "" && !root.narrow && root.width > 480px * Theme.text-scale * Theme.elements: PanelButton {
+            width: layout-text.preferred-width + 14px;
+            clicked => { root.switch-layout(); }
+            layout-text := Text {
+                x: 7px;
+                height: parent.height;
+                text: ShellState.layout;
+                color: Theme.text-dim;
+                font-size: Theme.font-s;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+        ctrl-btn := PanelButton {
+            width: ctrl-row.preferred-width;
+            active: root.control-open;
+            clicked => { root.toggle-control(); }
+            ctrl-row := HorizontalLayout {
+                padding-left: 11px;
+                padding-right: 11px;
+                spacing: 10px;
+                if ShellState.airplane: Image { source: Icons.airplane; width: Theme.icon-m; height: Theme.icon-m; y: (parent.height - self.height) / 2; colorize: Theme.text; }
+                if !ShellState.airplane && ShellState.mobile-state >= 3: HorizontalLayout {
+                    spacing: 3px;
+                    if ShellState.mobile-state == 4 && ShellState.mobile-generation != "": Text { text: ShellState.mobile-roaming ? "R " + ShellState.mobile-generation : ShellState.mobile-generation; font-size: Theme.font-xs; font-weight: 700; color: ShellState.mobile-data ? Theme.text : Theme.text-faint; vertical-alignment: center; }
+                    Rectangle {
+                        width: 15px;
+                        for i in 4: Rectangle {
+                            x: i * 4px;
+                            width: 3px;
+                            height: 4px + i * 2.6px;
+                            y: (parent.height + 12px) / 2 - self.height;
+                            border-radius: 1px;
+                            background: ShellState.mobile-state == 4 && i < ShellState.mobile-bars ? Theme.text : Theme.text-faint.with-alpha(0.45);
+                            animate background { duration: Theme.normal; }
+                        }
+                    }
+                }
+                if !ShellState.airplane && ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "": Image {
+                    source: ShellState.wifi-signal <= 1 ? Icons.wifi-1 : ShellState.wifi-signal == 2 ? Icons.wifi-2 : Icons.wifi;
+                    width: Theme.icon-m;
+                    height: Theme.icon-m;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.text;
+                }
+                if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && ShellState.ethernet-connected: Image {
+                    source: Icons.globe;
+                    width: Theme.icon-m;
+                    height: Theme.icon-m;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.text;
+                }
+                if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && !ShellState.ethernet-connected: Image {
+                    source: Icons.wifi-off;
+                    width: Theme.icon-m;
+                    height: Theme.icon-m;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.text-faint;
+                }
+                if ShellState.hotspot-state == 2: Image { source: Icons.hotspot; width: Theme.icon-m; height: Theme.icon-m; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
+                if ShellState.vpn-state == 2: Image { source: Icons.lock; width: Theme.icon-s; height: Theme.icon-s; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
+                if ShellState.bt-on && ShellState.bt-device != "": Image { source: Icons.bluetooth; width: Theme.icon-m; height: Theme.icon-m; y: (parent.height - self.height) / 2; colorize: Theme.text; }
+                Image {
+                    source: ShellState.muted || ShellState.volume < 1 ? Icons.volume-mute : ShellState.volume < 45 ? Icons.volume-low : Icons.volume;
+                    width: Theme.icon-m;
+                    height: Theme.icon-m;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.text;
+                }
+                if ShellState.battery >= 0: HorizontalLayout {
+                    spacing: 4px;
+                    if ShellState.show-battery-percent: Text {
+                        text: ShellState.battery + "%";
+                        color: Theme.text;
+                        font-size: Theme.font-s;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    BatteryShape { y: (parent.height - self.height) / 2; }
+                }
+            }
+        }
+        pwr-btn := PanelButton {
+            width: root.narrow ? 0px : 26px;
+            visible: !root.narrow;
+            active: root.power-open;
+            clicked => { root.power-menu(); }
+            Image { source: Icons.power; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text; }
+        }
+    }
+    }
+}

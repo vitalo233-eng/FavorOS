@@ -1,0 +1,21 @@
+android_app {
+    name: "FavorHomeStub",
+    srcs: ["src/**/*.java"],
+    platform_apis: true,
+    certificate: "platform",
+    privileged: true,
+    overrides: [
+        "Launcher3",
+        "Launcher3QuickStep",
+        "SystemUI",
+        "QuickSearchBox",
+        "Dialer",
+        "Telecom",
+        "TeleService",
+        "Messaging",
+        "Calendar",
+        "DeskClock",
+        "WallpaperPicker",
+        "LiveWallpapersPicker",
+    ],
+}

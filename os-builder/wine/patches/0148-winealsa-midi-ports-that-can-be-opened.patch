@@ -1,0 +1,37 @@
+winealsa: MIDI devices are only ports that can be opened, a failed open leaves the device free.
+
+PipeWire's own sequencer clients and the ports of other Wine processes were listed as MIDI devices.
+Opening them failed, and the failed open kept the device marked as open: FL Studio then reported
+"The MIDI input device is already allocated" at every start.
+
+diff -u a/dlls/winealsa.drv/alsamidi.c b/dlls/winealsa.drv/alsamidi.c
+--- a/dlls/winealsa.drv/alsamidi.c
++++ b/dlls/winealsa.drv/alsamidi.c
+@@ -289,6 +289,13 @@
+     struct midi_dest *dest;
+     struct midi_src *src;
+ 
++    /* Ports of other Wine processes are no devices, and a port nobody may subscribe to
++     * (the sequencer clients of PipeWire itself) cannot be opened: Windows shows neither. */
++    if (!strcmp(snd_seq_client_info_get_name(cinfo), "WINE midi driver")) return;
++    if (cap & SND_SEQ_PORT_CAP_NO_EXPORT) return;
++    if (!(cap & SND_SEQ_PORT_CAP_SUBS_WRITE)) cap &= ~SND_SEQ_PORT_CAP_WRITE;
++    if (!(cap & SND_SEQ_PORT_CAP_SUBS_READ)) cap &= ~SND_SEQ_PORT_CAP_READ;
++
+     if (cap & SND_SEQ_PORT_CAP_WRITE) {
+         TRACE("OUT (%d:%s:%s:%d:%s:%x)\n",snd_seq_client_info_get_client(cinfo),
+               snd_seq_client_info_get_name(cinfo),
+@@ -1180,7 +1187,13 @@
+     ret = snd_seq_connect_from(midi_seq, port_in, src->addr.client, src->addr.port);
+     seq_unlock();
+     if (ret < 0)
++    {
++        /* the device stays free: a later open must not find it taken */
++        memset(&src->midiDesc, 0, sizeof(src->midiDesc));
++        src->seq = NULL;
++        seq_close();
+         return MMSYSERR_NOTENABLED;
++    }
+ 
+     TRACE("Input port :%d connected %d:%d\n", port_in, src->addr.client, src->addr.port);
+ 

@@ -1,0 +1,141 @@
+tee: qcomtee: memory objects larger than the page allocator gives
+
+A trusted application of the old kind (QSEECom) is loaded from one memory object.
+Applications of fingerprint sensors are 11 to 14 MB, the page allocator gives at
+most 4 MB in one piece. Take the memory of clients through the DMA API: it comes
+from CMA and stays below 4 GB, higher addresses are refused by such applications.
+Buffers of the driver itself are allocated as before.
+
+---
+--- a/drivers/tee/qcomtee/call.c
++++ b/drivers/tee/qcomtee/call.c
+@@ -5,6 +5,7 @@
+ 
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
++#include <linux/dma-mapping.h>
+ #include <linux/slab.h>
+ #include <linux/tee.h>
+ #include <linux/platform_device.h>
+@@ -705,11 +706,16 @@
+ 	struct qcomtee *qcomtee;
+ 	int err;
+ 
++	/* Trusted applications take addresses of 32 bits only. */
++	err = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(32));
++	if (err)
++		return err;
++
+ 	qcomtee = kzalloc_obj(*qcomtee);
+ 	if (!qcomtee)
+ 		return -ENOMEM;
+ 
+-	pool = qcomtee_shm_pool_alloc();
++	pool = qcomtee_shm_pool_alloc(&pdev->dev);
+ 	if (IS_ERR(pool)) {
+ 		err = PTR_ERR(pool);
+ 
+--- a/drivers/tee/qcomtee/qcomtee.h
++++ b/drivers/tee/qcomtee/qcomtee.h
+@@ -43,7 +43,7 @@
+ struct qcomtee_object *qcomtee_idx_erase(struct qcomtee_object_invoke_ctx *oic,
+ 					 u32 idx);
+ 
+-struct tee_shm_pool *qcomtee_shm_pool_alloc(void);
++struct tee_shm_pool *qcomtee_shm_pool_alloc(struct device *dev);
+ void qcomtee_msg_buffers_free(struct qcomtee_object_invoke_ctx *oic);
+ int qcomtee_msg_buffers_alloc(struct qcomtee_object_invoke_ctx *oic,
+ 			      struct qcomtee_arg *u);
+--- a/drivers/tee/qcomtee/shm.c
++++ b/drivers/tee/qcomtee/shm.c
+@@ -5,6 +5,7 @@
+ 
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
++#include <linux/dma-mapping.h>
+ #include <linux/firmware/qcom/qcom_tzmem.h>
+ #include <linux/mm.h>
+ 
+@@ -114,14 +115,65 @@
+ 	return 0;
+ }
+ 
++/*
++ * Memory a client asked for becomes a memory object. A trusted application is
++ * loaded from a single one and may be larger than the largest piece of the page
++ * allocator (4 MB), so take it from CMA. The DMA mask keeps it below 4 GB.
++ */
++static int pool_alloc_object(struct device *dev, struct tee_shm *shm,
++			     size_t size)
++{
++	struct page *page;
++	dma_addr_t dma;
++	int ret;
++
++	if (!size || size > SZ_1G)
++		return -EINVAL;
++
++	size = PAGE_ALIGN(size);
++	page = dma_alloc_pages(dev, size, &dma, DMA_BIDIRECTIONAL,
++			       GFP_KERNEL | __GFP_NOWARN);
++	if (!page)
++		return -ENOMEM;
++
++	shm->kaddr = page_address(page);
++	shm->paddr = page_to_phys(page);
++	shm->size = size;
++
++	ret = qcomtee_shm_register(shm->ctx, shm, NULL, 0, 0);
++	if (ret) {
++		dma_free_pages(dev, size, page, dma, DMA_BIDIRECTIONAL);
++		shm->kaddr = NULL;
++	}
++
++	return ret;
++}
++
++static void pool_free_object(struct device *dev, struct tee_shm *shm)
++{
++	qcomtee_shm_unregister(shm->ctx, shm);
++	/* QTEE takes physical addresses; there is nothing between it and RAM. */
++	dma_free_pages(dev, shm->size, virt_to_page(shm->kaddr), shm->paddr,
++		       DMA_BIDIRECTIONAL);
++	shm->kaddr = NULL;
++}
++
+ static int pool_op_alloc(struct tee_shm_pool *pool, struct tee_shm *shm,
+ 			 size_t size, size_t align)
+ {
++	if (!(shm->flags & TEE_SHM_PRIV))
++		return pool_alloc_object(pool->private_data, shm, size);
++
+ 	return tee_dyn_shm_alloc_helper(shm, size, align, qcomtee_shm_register);
+ }
+ 
+ static void pool_op_free(struct tee_shm_pool *pool, struct tee_shm *shm)
+ {
++	if (!(shm->flags & TEE_SHM_PRIV)) {
++		pool_free_object(pool->private_data, shm);
++		return;
++	}
++
+ 	tee_dyn_shm_free_helper(shm, qcomtee_shm_unregister);
+ }
+ 
+@@ -136,7 +188,7 @@
+ 	.destroy_pool = pool_op_destroy_pool,
+ };
+ 
+-struct tee_shm_pool *qcomtee_shm_pool_alloc(void)
++struct tee_shm_pool *qcomtee_shm_pool_alloc(struct device *dev)
+ {
+ 	struct tee_shm_pool *pool;
+ 
+@@ -145,6 +197,7 @@
+ 		return ERR_PTR(-ENOMEM);
+ 
+ 	pool->ops = &pool_ops;
++	pool->private_data = dev;
+ 
+ 	return pool;
+ }

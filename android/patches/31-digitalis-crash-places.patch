@@ -1,0 +1,108 @@
+# Target AOSP sub-repo: frameworks/libs/binary_translation
+diff --git a/guest_os_primitives/guest_signal_handling.cc b/guest_os_primitives/guest_signal_handling.cc
+index a6a923d..634cd0c 100644
+--- a/guest_os_primitives/guest_signal_handling.cc
++++ b/guest_os_primitives/guest_signal_handling.cc
+@@ -14,6 +14,9 @@
+  * limitations under the License.
+  */
+ 
++#include <sys/uio.h>
++#include <unistd.h>
++
+ #include <ucontext.h>
+ 
+ #include <atomic>
+@@ -58,6 +61,76 @@
+ 
+ namespace berberis {
+ 
++// region favor
++#if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
++namespace {
++
++// Reads own memory without faulting again.
++bool ReadSafely(GuestAddr addr, void* out, size_t size) {
++  struct iovec to = {out, size};
++  struct iovec from = {ToHostAddr<void>(addr), size};
++  return process_vm_readv(getpid(), &to, 1, &from, 1, 0) == static_cast<ssize_t>(size);
++}
++
++// A crash in a program is worth little without its place: the library and offset of the
++// instruction and of its callers, the instructions around it, and what the registers that hold a
++// function's objects (x19-x23) point to.
++void LogGuestPlaces(GuestAddr pc, const uint64_t (&x)[31]) {
++  const GuestAddr lr = x[30];
++  GuestAddr fp = x[29];
++  GuestAddr places[14] = {pc, lr};
++  int count = 2;
++  for (GuestAddr frame[2]; count < 14 && ReadSafely(fp, frame, sizeof(frame)) && frame[0] > fp;
++       fp = frame[0]) {
++    places[count++] = frame[1];
++  }
++  if (FILE* maps = fopen("/proc/self/maps", "re")) {
++    char names[14][160] = {};
++    char line[512];
++    unsigned long base = 0;
++    while (fgets(line, sizeof(line), maps)) {
++      unsigned long start, end, offset;
++      char path[400] = "";
++      if (sscanf(line, "%lx-%lx %*s %lx %*s %*s %399[^\n]", &start, &end, &offset, path) < 3) continue;
++      if (offset == 0) base = start;
++      for (int i = 0; i < count; i++) {
++        if (places[i] >= start && places[i] < end) {
++          const char* name = strrchr(path, '/');
++          snprintf(names[i], sizeof(names[i]), "%s+0x%lx (file offset 0x%lx)",
++                   name ? name + 1 : path, places[i] - base, places[i] - start + offset);
++        }
++      }
++    }
++    fclose(maps);
++    for (int i = 0; i < count; i++) {
++      __android_log_print(ANDROID_LOG_ERROR, "berberis", "  %s %016llx %s",
++                          i == 0 ? "pc" : i == 1 ? "lr" : "by", (unsigned long long)places[i], names[i]);
++    }
++  }
++  uint32_t code[32];
++  if (ReadSafely(pc - 96, code, sizeof(code))) {
++    for (int i = 0; i < 32; i += 8) {
++      __android_log_print(ANDROID_LOG_ERROR, "berberis",
++                          "  code pc%+d: %08x %08x %08x %08x %08x %08x %08x %08x", i * 4 - 96,
++                          code[i], code[i + 1], code[i + 2], code[i + 3], code[i + 4], code[i + 5],
++                          code[i + 6], code[i + 7]);
++    }
++  }
++  for (int reg = 19; reg <= 23; reg++) {
++    uint64_t data[48];
++    if (!ReadSafely(x[reg] - 64, data, sizeof(data))) continue;
++    for (int i = 0; i < 48; i += 4) {
++      __android_log_print(ANDROID_LOG_ERROR, "berberis", "  [x%d%+d]: %016llx %016llx %016llx %016llx",
++                          reg, i * 8 - 64, (unsigned long long)data[i], (unsigned long long)data[i + 1],
++                          (unsigned long long)data[i + 2], (unsigned long long)data[i + 3]);
++    }
++  }
++}
++
++}  // namespace
++#endif
++// endregion
++
+ namespace {
+ 
+ bool IsPotentiallyFatalSignal(int signal) {
+@@ -321,6 +394,7 @@ void HandleHostSignal(int sig, siginfo_t* info, void* context) {
+               (unsigned long)cpu.x[26], (unsigned long)cpu.x[27],
+               (unsigned long)cpu.x[28], (unsigned long)cpu.x[29],
+               (unsigned long)cpu.x[30], (unsigned long)cpu.sp);
++          LogGuestPlaces(cpu.insn_addr, cpu.x);
+         } else {
+           __android_log_print(ANDROID_LOG_ERROR, "berberis",
+               "FATAL host signal NO-RECOVERY (no guest thread): depth=%d "
+@@ -597,6 +671,7 @@ void GuestThread::ProcessPendingSignalsImpl() {
+         }
+         __android_log_print(ANDROID_LOG_ERROR, "berberis",
+             "  SP=%016llx", (unsigned long long)cpu.sp);
++        LogGuestPlaces(ToGuestAddr(ToHostAddr<void>(GetInsnAddr(cpu))), cpu.x);
+       }
+       auto* host_ucontext = pending_signals_.GetUcontext(signal_info);
+       CHECK(host_ucontext->has_value());

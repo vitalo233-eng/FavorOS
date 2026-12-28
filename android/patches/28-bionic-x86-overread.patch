@@ -1,0 +1,20 @@
+# Target AOSP sub-repo: bionic
+diff --git a/libc/bionic/libc_init_common.cpp b/libc/bionic/libc_init_common.cpp
+index b71460c..d8f0978 100644
+--- a/libc/bionic/libc_init_common.cpp
++++ b/libc/bionic/libc_init_common.cpp
+@@ -205,8 +205,14 @@ extern "C" void scudo_malloc_set_add_large_allocation_slack(int add_slack);
+ 
+ __BIONIC_WEAK_FOR_NATIVE_BRIDGE void __libc_set_target_sdk_version(int target_api_level __unused) {
+ #if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
++#if defined(__i386__) || defined(__x86_64__)
++  // FavorOS: x86 code of programs reads past the end of large blocks with SSE (Unity 2020), and
++  // few phones have such processors for anyone to notice.
++  scudo_malloc_set_add_large_allocation_slack(true);
++#else
+   scudo_malloc_set_add_large_allocation_slack(target_api_level < 31);
+ #endif
++#endif
+ }
+ 
+ __noreturn static void __early_abort(size_t line) {

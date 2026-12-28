@@ -1,0 +1,7 @@
+# Phones and players that share their files over MTP (Android): the session user opens them
+# (group input, like game controllers), so Files shows them without root.
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_MTP_DEVICE}=="1", GROUP="input", MODE="0660"
+# adb (ff:42:01) and fastboot (ff:42:03) of any phone or tablet: the programs work without root.
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:ff4201:*|*:ff4203:*", GROUP="input", MODE="0660"
+# Emergency download (EDL) of Qualcomm devices: LTBox and qdl write a boot partition back over it.
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="05c6", ATTR{idProduct}=="9008", GROUP="input", MODE="0660"

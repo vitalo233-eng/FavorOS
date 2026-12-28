@@ -1,0 +1,1206 @@
+// First start of a ready-made system: a greeting, the network, the account, the person, the ways to
+// sign in. One thing at a time, each on a page of its own; pages glide into one another over a sky
+// that moves along. Source strings are English.
+import { Theme, Icons, LiveAvatar, NarrowWatch, SearchComboRow, Segmented, Spinner, Card } from "@favor";
+
+export struct SetupLanguage {
+    native: string,
+    english: string,
+    index: int,
+}
+
+export struct SetupNetwork {
+    ssid: string,
+    signal: int,
+    secured: bool,
+    connected: bool,
+}
+
+/// One of the two pictures of a `Portrait`: the first ten are alive, then come the files.
+component PortraitSide inherits Rectangle {
+    in property <int> which: -1;
+    in property <[image]> pictures;
+    in property <bool> front;
+    property <float> size: root.front ? 1 : 1.12;
+    opacity: root.front ? 1 : 0;
+    animate opacity { duration: Theme.animations ? 420ms : 0ms; easing: ease-in-out; }
+    animate size { duration: Theme.animations ? 520ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1.0); }
+    if root.which >= 0 && root.which < 10: LiveAvatar {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: root.width * root.size;
+        height: root.height * root.size;
+        kind: root.which;
+    }
+    if root.which >= 10: Image {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: root.width * root.size;
+        height: root.height * root.size;
+        source: root.pictures[root.which - 10];
+        image-fit: cover;
+    }
+}
+
+/// The chosen picture; another one flows over it.
+component Portrait inherits Rectangle {
+    in property <int> chosen: -1;
+    in property <[image]> pictures;
+    property <int> first: -1;
+    property <int> second: -1;
+    property <bool> second-front;
+    init => { root.first = root.chosen; }
+    changed chosen => {
+        if root.second-front { root.first = root.chosen; } else { root.second = root.chosen; }
+        root.second-front = !root.second-front;
+    }
+    PortraitSide { width: root.width; height: root.height; pictures: root.pictures; which: root.first; front: !root.second-front; }
+    PortraitSide { width: root.width; height: root.height; pictures: root.pictures; which: root.second; front: root.second-front; }
+}
+
+export enum SetupPage { hello, thanks, wifi, account, name, picture, password, pin, bio, ready, family }
+
+// How far something that takes time has come.
+export enum SetupState { idle, busy, failed, done }
+
+// What stands on the way of a face or a finger being added.
+export enum SetupBio { offer, look, done, failed }
+
+// Where a finger is laid.
+export enum SetupReader { pad, button, screen }
+
+// A drop of light in the sky.
+component Glow inherits Rectangle {
+    in property <float> cx;
+    in property <float> cy;
+    in property <length> size;
+    in property <color> tone;
+    in property <float> power: 1;
+    property <float> at-x: root.cx;
+    property <float> at-y: root.cy;
+    property <color> ink: root.tone;
+    animate at-x, at-y { duration: Theme.animations ? 1400ms : 0ms; easing: cubic-bezier(0.3, 0.0, 0.15, 1.0); }
+    animate ink { duration: Theme.animations ? 1400ms : 0ms; easing: ease-in-out; }
+    Rectangle {
+        x: parent.width * root.at-x - root.size / 2;
+        y: parent.height * root.at-y - root.size / 2;
+        width: root.size;
+        height: root.size;
+        border-radius: root.size / 2;
+        background: @radial-gradient(circle, root.ink.with-alpha((Theme.dark ? 0.42 : 0.30) * root.power) 0%, root.ink.with-alpha((Theme.dark ? 0.14 : 0.10) * root.power) 42%, root.ink.with-alpha(0) 71%);
+    }
+}
+
+component Sky inherits Rectangle {
+    in property <int> at;
+    property <length> s: max(self.width, self.height * 0.62);
+    clip: true;
+    background: @linear-gradient(170deg, Theme.dark ? #070A18 : #F3F6FE 0%, Theme.dark ? #0B1030 : #E7ECFB 55%, Theme.dark ? #090B1C : #F6F2FD 100%);
+    Glow { cx: Math.mod(root.at, 3) == 0 ? 0.15 : Math.mod(root.at, 3) == 1 ? 0.75 : 0.42; cy: Math.mod(root.at, 2) == 0 ? 0.08 : 0.22; size: root.s * 0.95; tone: #38BDF8; }
+    Glow { cx: Math.mod(root.at, 3) == 0 ? 0.95 : Math.mod(root.at, 3) == 1 ? 0.12 : 0.80; cy: Math.mod(root.at, 2) == 0 ? 0.52 : 0.38; size: root.s * 0.85; tone: #8B5CF6; }
+    Glow { cx: Math.mod(root.at, 3) == 0 ? 0.30 : Math.mod(root.at, 3) == 1 ? 0.85 : 0.20; cy: Math.mod(root.at, 2) == 0 ? 0.98 : 0.86; size: root.s * 0.80; tone: Math.mod(root.at, 4) < 2 ? #EC4899 : #22D3EE; power: 0.75; }
+}
+
+// A page: comes in from the right, goes out to the left.
+component Stage inherits Rectangle {
+    in property <SetupPage> page;
+    in property <SetupPage> now;
+    // Pages come from the side the person goes to.
+    in property <bool> back;
+    property <bool> on: root.page == root.now;
+    out property <bool> there: root.opacity > 0.01;
+    opacity: root.on ? 1 : 0;
+    visible: root.there;
+    x: root.on ? 0px : (root.back ? -44px : 44px);
+    animate opacity { duration: Theme.animations ? (root.on ? 420ms : 180ms) : 0ms; delay: Theme.animations && root.on ? 140ms : 0ms; easing: ease-in-out; }
+    animate x { duration: Theme.animations ? 560ms : 0ms; delay: Theme.animations && root.on ? 100ms : 0ms; easing: cubic-bezier(0.16, 1.0, 0.3, 1.0); }
+}
+
+component Title inherits Text {
+    in property <float> k: 1;
+    color: Theme.text;
+    font-size: 29px * root.k;
+    font-weight: 750;
+    horizontal-alignment: center;
+    wrap: word-wrap;
+}
+
+component Words inherits Text {
+    in property <float> k: 1;
+    color: Theme.text-dim;
+    font-size: 15.5px * root.k;
+    horizontal-alignment: center;
+    wrap: word-wrap;
+}
+
+component Trouble inherits Rectangle {
+    in property <string> text;
+    property <length> want: root.text == "" ? 0px : t.preferred-height + 4px;
+    height: root.want;
+    opacity: root.text == "" ? 0 : 1;
+    clip: true;
+    animate height, opacity { duration: Theme.normal; easing: ease-out; }
+    t := Text { width: parent.width; text: root.text; color: Theme.danger; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+}
+
+// The one thing to press on a page.
+component Go inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> busy;
+    // 0..1: how much of the wait before it presses itself is over.
+    in property <float> wait;
+    callback clicked();
+    height: 56px;
+    min-width: 120px;
+    border-radius: 28px;
+    clip: true;
+    opacity: root.enabled || root.busy ? 1 : 0.42;
+    background: @linear-gradient(100deg, #38BDF8 0%, #6D7CF9 55%, #A855F7 100%);
+    animate opacity { duration: Theme.normal; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled && !root.busy { root.clicked(); } }
+    Rectangle { x: 0; width: parent.width * root.wait; background: #FFFFFF2E; }
+    Rectangle { background: #FFFFFF; opacity: ta.pressed ? 0.24 : ta.has-hover ? 0.10 : 0; animate opacity { duration: Theme.fast; } }
+    Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height * 0.5; border-radius: 27px; background: @linear-gradient(180deg, #FFFFFF38 0%, #FFFFFF00 100%); }
+    if !root.busy: Text { width: parent.width - 32px; text: root.text; color: #FFFFFF; font-size: 17px; font-weight: 650; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    if root.busy: Spinner { }
+    ta := TouchArea { enabled: root.enabled && !root.busy; mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.clicked(); } }
+}
+
+component Quiet inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 46px;
+    min-width: t.preferred-width + 28px;
+    border-radius: 23px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+    animate background, opacity { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    t := Text { text: root.text; width: min(self.preferred-width, parent.width); color: Theme.text-dim; font-size: 15.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A field with its name inside, which moves up once something is typed.
+component Entry inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in-out property <string> text;
+    in property <bool> password;
+    in property <bool> latin;
+    in property <bool> enabled: true;
+    in property <bool> takes-keys;
+    callback edited();
+    callback accepted();
+    property <bool> seen;
+    property <bool> up: input.has-focus || input.text != "";
+    height: 60px;
+    border-radius: 18px;
+    background: Theme.surface;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border-strong;
+    animate border-color { duration: Theme.fast; }
+    public function focus-input() { input.focus(); }
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    Image { x: 18px; width: 22px; height: 22px; source: root.icon; colorize: input.has-focus ? Theme.accent : Theme.text-faint; animate colorize { duration: Theme.fast; } }
+    Text {
+        x: 54px;
+        y: root.up ? 9px : (parent.height - self.height) / 2;
+        width: parent.width - 54px - (root.password ? 52px : 18px);
+        text: root.label;
+        color: Theme.text-faint;
+        font-size: root.up ? 12px : 16px;
+        overflow: elide;
+        animate y, font-size { duration: Theme.fast; easing: ease-out; }
+    }
+    input := TextInput {
+        x: 54px;
+        y: 25px;
+        width: parent.width - 54px - (root.password ? 52px : 18px);
+        height: 27px;
+        init => { if root.takes-keys { self.focus(); } }
+        text <=> root.text;
+        enabled: root.enabled;
+        input-type: root.password && !root.seen ? InputType.password : InputType.text;
+        color: Theme.text;
+        font-size: 17px;
+        vertical-alignment: center;
+        single-line: true;
+        edited => { root.edited(); }
+        accepted => { root.accepted(); }
+    }
+    if root.password: Rectangle {
+        x: parent.width - 52px;
+        width: 48px;
+        Image { width: 21px; height: 21px; source: root.seen ? Icons.eye-off : Icons.eye; colorize: Theme.text-faint; }
+        TouchArea { mouse-cursor: pointer; clicked => { root.seen = !root.seen; } }
+        accessible-role: button;
+        accessible-label: root.seen ? @tr("Hide the password") : @tr("Show the password");
+    }
+}
+
+// A round glass badge that stands for the page.
+component Badge inherits Rectangle {
+    in property <image> icon;
+    in property <float> k: 1;
+    in property <color> tone: Theme.accent;
+    in property <bool> pulse;
+    property <float> t: root.pulse && Theme.animations ? Math.mod(animation-tick() / 1ms, 2600) / 2600 : 0;
+    width: 84px * root.k;
+    height: self.width;
+    if root.pulse && Theme.animations: Rectangle {
+        width: root.width * (1 + 0.75 * root.t);
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.5px;
+        border-color: root.tone.with-alpha(0.5 * (1 - root.t));
+    }
+    Rectangle {
+        border-radius: self.width / 2;
+        background: @linear-gradient(145deg, root.tone.with-alpha(0.34) 0%, #8B5CF6.with-alpha(0.22) 100%);
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF2E : #FFFFFFB0;
+        Image { source: root.icon; width: parent.width * 0.46; height: self.width; colorize: Theme.text; }
+    }
+}
+
+component Promise inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    border-radius: 20px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 42px;
+                height: 42px;
+                border-radius: 14px;
+                background: Theme.accent-soft;
+                Image { source: root.icon; width: 22px; height: 22px; colorize: Theme.accent; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: Theme.text; font-size: 16px; font-weight: 650; wrap: word-wrap; }
+            Text { text: root.text; color: Theme.text-dim; font-size: 13.5px; wrap: word-wrap; }
+        }
+    }
+}
+
+component NetworkRow inherits Rectangle {
+    in property <SetupNetwork> it;
+    in property <bool> picked;
+    in property <bool> busy;
+    callback clicked();
+    height: 58px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover || root.picked ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Image { width: 22px; height: 22px; source: root.it.signal < 35 ? Icons.wifi-1 : root.it.signal < 65 ? Icons.wifi-2 : Icons.wifi; colorize: root.it.connected ? Theme.accent : Theme.text; } }
+        Text { text: root.it.ssid; color: Theme.text; font-size: 16px; font-weight: root.it.connected ? 650 : 500; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.busy: VerticalLayout { alignment: center; Spinner { } }
+        if !root.busy && root.it.connected: VerticalLayout { alignment: center; Image { width: 20px; height: 20px; source: Icons.check; colorize: Theme.ok; } }
+        if !root.busy && !root.it.connected && root.it.secured: VerticalLayout { alignment: center; Image { width: 17px; height: 17px; source: Icons.lock; colorize: Theme.text-faint; } }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Key inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    callback clicked();
+    border-radius: min(self.width, self.height) / 2;
+    background: ta.pressed ? Theme.accent-soft : Theme.surface;
+    border-width: 1px;
+    border-color: ta.pressed ? Theme.accent : Theme.border;
+    animate background, border-color { duration: ta.pressed ? 0ms : Theme.normal; }
+    if root.text != "": Text { text: root.text; color: Theme.text; font-size: 27px; font-weight: 500; }
+    if root.text == "": Image { source: root.icon; width: 25px; height: 25px; colorize: Theme.text-dim; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.clicked(); } }
+    accessible-role: button;
+    accessible-label: root.text;
+}
+
+component Arc inherits Path {
+    in property <angle> at;
+    in property <bool> on;
+    in property <color> ink;
+    property <float> r: 96;
+    viewbox-width: 216;
+    viewbox-height: 216;
+    stroke: root.on ? root.ink : Theme.text-faint.with-alpha(0.32);
+    stroke-width: 7px;
+    stroke-line-cap: round;
+    animate stroke { duration: Theme.slow; }
+    MoveTo { x: 108 + r * sin(at - 17deg); y: 108 - r * cos(at - 17deg); }
+    ArcTo { radius-x: r; radius-y: r; sweep: true; x: 108 + r * sin(at + 17deg); y: 108 - r * cos(at + 17deg); }
+}
+
+// The way of signing in that can be added: a card, or the ring while it is being added.
+component BioCard inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    in property <bool> added;
+    callback clicked();
+    height: 100px;
+    border-radius: 24px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: root.added ? 2px : 1px;
+    border-color: root.added ? Theme.ok : Theme.border-strong;
+    animate background, border-color { duration: Theme.normal; }
+    HorizontalLayout {
+        padding: 18px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 54px;
+                height: 54px;
+                border-radius: 27px;
+                background: root.added ? Theme.ok.with-alpha(0.2) : Theme.accent-soft;
+                Image { source: root.added ? Icons.check : root.icon; width: 28px; height: 28px; colorize: root.added ? Theme.ok : Theme.accent; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 650; overflow: elide; }
+            Text { text: root.added ? @tr("Added") : root.text; color: root.added ? Theme.ok : Theme.text-dim; font-size: 13.5px; wrap: word-wrap; }
+        }
+        if !root.added: VerticalLayout { alignment: center; Image { source: Icons.chevron-right; width: 18px; height: 18px; colorize: Theme.text-faint; } }
+    }
+    ta := TouchArea { enabled: !root.added; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Setup inherits Window {
+    title: @tr("Welcome to FavorOS");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 300px;
+    background: #070A18;
+    default-font-size: 15px;
+
+    in-out property <SetupPage> page: SetupPage.hello;
+    // Which page it is, for the sky and the line of steps.
+    property <int> at: root.page == SetupPage.hello ? 0 : root.page == SetupPage.thanks ? 1 : root.page == SetupPage.wifi ? 2 : root.page == SetupPage.account ? 3
+        : root.page == SetupPage.name ? 4 : root.page == SetupPage.picture ? 5 : root.page == SetupPage.password ? 6 : root.page == SetupPage.pin ? 7 : root.page == SetupPage.bio ? 8 : 9;
+    in property <bool> back;
+    callback next();
+    callback go-back();
+
+    // Greeting and language
+    in property <[string]> greetings;
+    in property <[SetupLanguage]> languages;
+    in property <int> language;
+    // The greeting stays in the language that was picked.
+    in property <bool> language-picked;
+    callback language-query(string);
+    callback pick-language(int);
+
+    // Network
+    in property <[SetupNetwork]> networks;
+    in property <SetupState> wifi-state;
+    in property <string> wifi-error;
+    in property <string> wifi-name;
+    in property <bool> online;
+    in-out property <string> wifi-asks;
+    in-out property <string> wifi-password;
+    callback join(string, bool);
+    callback look-again();
+
+    // Account
+    in-out property <int> account-mode; // 0 why, 1 sign in, 2 new
+    in property <SetupState> account-state;
+    in property <string> account-error;
+    in property <string> account-name;
+    in-out property <string> account-login;
+    in-out property <string> account-password;
+    callback sign-in(bool);
+    callback account-edited();
+
+    // Person
+    in-out property <string> user-name;
+    in-out property <string> device-name;
+    in property <string> timezone-label;
+    in property <[string]> timezone-items;
+    callback timezone-query(string);
+    callback timezone-picked(int);
+    in property <[image]> avatars;
+    in-out property <int> avatar-index: -1;
+    in-out property <int> live-index: 0;
+    in-out property <int> look: 0; // 0 dark, 1 light, 2 by the time of day
+    callback look-picked(int);
+
+    // Password and PIN
+    in-out property <string> password;
+    in-out property <string> password2;
+    in property <string> password-error;
+    callback password-edited();
+    callback skip-password();
+    in-out property <string> pin;
+    in property <bool> pin-again;
+    in property <string> pin-error;
+    in property <int> pin-shakes;
+    in property <SetupState> saving;
+    in property <string> save-error;
+    // A digit, or nothing: takes the last one back.
+    callback pin-key(string);
+    callback pin-ready();
+    callback skip-pin();
+
+    // Finger and face
+    in property <bool> has-finger;
+    in property <bool> has-face;
+    in property <bool> finger-added;
+    in property <SetupReader> reader;
+    // The middle of a reader under the screen, from the top.
+    in property <float> reader-y: 1;
+    // The first touch was read.
+    in property <bool> finger-read;
+    in property <bool> face-added;
+    in property <SetupBio> bio;
+    in property <bool> bio-is-face;
+    in property <[bool]> parts;
+    in property <bool> round;
+    in property <image> view;
+    in property <string> bio-hint;
+    in property <string> bio-error;
+    callback add-finger();
+    callback add-face();
+    callback stop-bio();
+
+    // The end
+    callback begin();
+    // The words of the last page are read, and the screen is black.
+    callback finished();
+
+    NarrowWatch { width: parent.width; height: parent.height; }
+    Sky { width: parent.width; height: parent.height; at: root.at; }
+
+    // The page: a column in the middle, all of a small screen.
+    property <length> top: root.height < 560px ? 14px : 44px;
+    property <length> bottom: root.height < 560px ? 10px : 26px;
+    property <length> w: min(root.width - 40px, 600px);
+    property <length> room: root.height - root.top - root.bottom;
+    property <length> h: min(root.room, 900px);
+    // Larger on a large screen, smaller when the keyboard takes half of it.
+    property <float> k: clamp(min(root.width / 420px, root.height / 860px), 0.72, 1.25);
+    property <bool> tight: root.height < 620px;
+
+    // Steps
+    if root.at >= 2 && root.at <= 8: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: area.y + 14px;
+        width: 7 * 22px + 6 * 6px;
+        height: 4px;
+        opacity: self.up ? 1 : 0;
+        property <bool> up;
+        init => { self.up = true; }
+        animate opacity { duration: Theme.slow; }
+        for i in 7: Rectangle {
+            x: i * 28px;
+            width: 22px;
+            height: 4px;
+            border-radius: 2px;
+            background: i + 2 <= root.at ? Theme.accent : Theme.text-faint.with-alpha(0.32);
+            animate background { duration: Theme.slow; }
+        }
+    }
+
+    area := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.top + (root.room - root.h) / 2;
+        width: root.w;
+        height: root.h;
+
+        // ——— Greeting and language
+        on-hello := Stage {
+            page: SetupPage.hello;
+            now: root.page;
+            back: root.back;
+            if on-hello.there: hello := VerticalLayout {
+                spacing: 16px;
+                property <int> turn;
+                property <int> a;
+                property <int> b: 1;
+                property <bool> front: true;
+                Timer {
+                    interval: 2400ms;
+                    running: root.page == SetupPage.hello && !root.language-picked && root.greetings.length > 1;
+                    triggered => {
+                        hello.turn = Math.mod(hello.turn + 1, root.greetings.length);
+                        if hello.front { hello.b = hello.turn; hello.front = false; } else { hello.a = hello.turn; hello.front = true; }
+                    }
+                }
+                Rectangle {
+                    height: root.tight ? 70px : clamp(root.h * 0.27, 130px, 230px);
+                    for w[i] in [hello.a, hello.b]: Text {
+                        property <bool> on: root.language-picked ? i == 0 : (i == 0) == hello.front;
+                        width: parent.width;
+                        height: parent.height;
+                        y: self.on ? 0px : (Theme.animations ? 16px : 0px);
+                        text: root.language-picked ? root.greetings[root.language] : root.greetings[w];
+                        color: Theme.text;
+                        font-size: 43px * root.k;
+                        font-weight: 300;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        opacity: self.on ? 1 : 0;
+                        animate opacity { duration: Theme.animations ? 800ms : 0ms; easing: ease-in-out; }
+                        animate y { duration: Theme.animations ? 900ms : 0ms; easing: cubic-bezier(0.16, 1.0, 0.3, 1.0); }
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 120px;
+                    border-radius: 26px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    clip: true;
+                    VerticalLayout {
+                        HorizontalLayout {
+                            height: 54px;
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            spacing: 12px;
+                            VerticalLayout { alignment: center; Image { width: 20px; height: 20px; source: Icons.search; colorize: Theme.text-faint; } }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                find := TextInput { width: parent.width; height: parent.height; color: Theme.text; font-size: 16px; vertical-alignment: center; single-line: true; edited => { root.language-query(self.text); } }
+                                if find.text == "": Text { x: 0; width: parent.width; text: @tr("Language"); color: Theme.text-faint; font-size: 16px; vertical-alignment: center; overflow: elide; }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Flickable {
+                            vertical-stretch: 1;
+                            content-width: self.width;
+                            content-height: root.languages.length * 58px;
+                            for it[i] in root.languages: Rectangle {
+                                y: i * 58px;
+                                width: parent.width;
+                                height: 58px;
+                                property <bool> on: it.index == root.language;
+                                background: lta.pressed ? Theme.surface-press : self.on ? Theme.accent-soft : lta.has-hover ? Theme.surface-hover : transparent;
+                                animate background { duration: Theme.fast; }
+                                HorizontalLayout {
+                                    padding-left: 20px;
+                                    padding-right: 20px;
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        Text { text: it.native; color: Theme.text; font-size: 17px; font-weight: 600; overflow: elide; }
+                                        if it.native != it.english: Text { text: it.english; color: Theme.text-dim; font-size: 12.5px; overflow: elide; }
+                                    }
+                                    if parent.on: VerticalLayout { alignment: center; Image { width: 20px; height: 20px; source: Icons.check; colorize: Theme.accent; } }
+                                }
+                                lta := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.pick-language(it.index); } }
+                            }
+                        }
+                    }
+                }
+                Go { text: @tr("Next"); clicked => { root.next(); } }
+            }
+        }
+
+        // ——— Thanks: goes on by itself
+        on-thanks := Stage {
+            page: SetupPage.thanks;
+            now: root.page;
+            back: root.back;
+            if on-thanks.there: thanks := Rectangle {
+                property <bool> up;
+                property <float> gone;
+                init => { self.up = true; }
+                states [ counting when self.up && root.page == SetupPage.thanks: { gone: 1; in { animate gone { duration: 7500ms; easing: linear; } } } ]
+                Timer { interval: 7500ms; running: root.page == SetupPage.thanks; triggered => { root.next(); } }
+                TouchArea { clicked => { root.next(); } }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 22px * root.k;
+                    padding-bottom: 60px;
+                    mark := Rectangle {
+                        height: 190px * root.k;
+                        property <float> t: Theme.animations ? Math.mod(animation-tick() / 1ms, 5200) / 5200 : 0.25;
+                        for i in 3: Rectangle {
+                            property <float> s: Math.mod(parent.t + i / 3, 1);
+                            width: 108px * root.k * (1 + 0.9 * self.s);
+                            height: self.width;
+                            border-radius: self.width * 0.30;
+                            border-width: 1.5px;
+                            border-color: (i == 1 ? #A855F7 : #38BDF8).with-alpha(0.55 * (1 - self.s) * min(1, self.s * 6));
+                        }
+                        Rectangle {
+                            width: thanks.up ? 108px * root.k : 60px * root.k;
+                            height: self.width;
+                            border-radius: self.width * 0.30;
+                            background: @linear-gradient(140deg, #38BDF8 0%, #6366F1 55%, #A855F7 100%);
+                            drop-shadow-blur: 40px;
+                            drop-shadow-color: #6366F1.with-alpha(0.7);
+                            animate width { duration: Theme.animations ? 900ms : 0ms; easing: cubic-bezier(0.2, 1.4, 0.4, 1.0); }
+                            Image { source: @image-url("../../../assets/brand/favoros-mark-mono.svg"); width: parent.width * 0.66; height: self.width; image-fit: contain; }
+                        }
+                    }
+                    Title {
+                        k: root.k * 1.06;
+                        text: @tr("Thank you for choosing FavorOS");
+                        opacity: thanks.up ? 1 : 0;
+                        animate opacity { duration: Theme.animations ? 900ms : 0ms; delay: Theme.animations ? 350ms : 0ms; easing: ease-out; }
+                    }
+                    Words {
+                        k: root.k * 1.12;
+                        text: @tr("A premium system that is free and works for you, not for corporations.");
+                        opacity: thanks.up ? 1 : 0;
+                        animate opacity { duration: Theme.animations ? 1100ms : 0ms; delay: Theme.animations ? 1100ms : 0ms; easing: ease-out; }
+                    }
+                }
+                Go { y: parent.height - self.height; width: parent.width; text: @tr("Next"); wait: thanks.gone; clicked => { root.next(); } }
+            }
+        }
+
+        // ——— Network
+        on-wifi := Stage {
+            page: SetupPage.wifi;
+            now: root.page;
+            back: root.back;
+            if on-wifi.there: VerticalLayout {
+                padding-top: root.tight ? 30px : 44px;
+                spacing: 12px;
+                if !root.tight: HorizontalLayout { alignment: center; Badge { k: root.k; icon: Icons.wifi; pulse: root.wifi-state == SetupState.busy; } }
+                Title { k: root.k; text: root.online ? @tr("You are online") : @tr("Connect to Wi-Fi"); }
+                if !root.tight: Words { k: root.k; text: root.online ? (root.wifi-name == "" ? @tr("The network is ready.") : @tr("The device is connected to “{}”.", root.wifi-name)) : @tr("Updates, the account and the right time need a network."); }
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 100px;
+                    border-radius: 26px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    clip: true;
+                    if root.networks.length == 0: VerticalLayout {
+                        alignment: center;
+                        spacing: 14px;
+                        if root.wifi-state == SetupState.busy: HorizontalLayout { alignment: center; Spinner { } }
+                        Words { text: root.wifi-state == SetupState.busy ? @tr("Looking for networks…") : @tr("No networks are in sight"); }
+                    }
+                    if root.networks.length > 0 && root.wifi-asks == "": Flickable {
+                        content-width: self.width;
+                        content-height: root.networks.length * 58px;
+                        for it[i] in root.networks: NetworkRow {
+                            y: i * 58px;
+                            width: parent.width;
+                            it: it;
+                            busy: root.wifi-state == SetupState.busy && root.wifi-name == it.ssid && !it.connected;
+                            clicked => { root.join(it.ssid, it.secured); }
+                        }
+                    }
+                    if root.wifi-asks != "": VerticalLayout {
+                        padding: 20px;
+                        spacing: 14px;
+                        alignment: center;
+                        Text { text: root.wifi-asks; color: Theme.text; font-size: 19px; font-weight: 650; horizontal-alignment: center; overflow: elide; }
+                        Entry { icon: Icons.lock; label: @tr("Password"); password: true; takes-keys: true; text <=> root.wifi-password; accepted => { root.join(root.wifi-asks, false); } }
+                        Trouble { text: root.wifi-error; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Quiet { horizontal-stretch: 1; text: @tr("Cancel"); clicked => { root.wifi-asks = ""; root.wifi-password = ""; } }
+                            Go { horizontal-stretch: 1; height: 46px; text: @tr("Connect"); busy: root.wifi-state == SetupState.busy; enabled: root.wifi-password != ""; clicked => { root.join(root.wifi-asks, false); } }
+                        }
+                    }
+                }
+                if root.wifi-asks == "": Trouble { text: root.wifi-error; }
+                if root.wifi-asks == "": HorizontalLayout {
+                    spacing: 10px;
+                    Quiet { height: 56px; text: @tr("Back"); clicked => { root.go-back(); } }
+                    if !root.online: Quiet { horizontal-stretch: 1; height: 56px; text: @tr("Skip"); clicked => { root.next(); } }
+                    if !root.online: Quiet { height: 56px; text: @tr("Refresh"); enabled: root.wifi-state != SetupState.busy; clicked => { root.look-again(); } }
+                    if root.online: Go { horizontal-stretch: 1; text: @tr("Next"); clicked => { root.next(); } }
+                }
+            }
+        }
+
+        // ——— Account
+        on-account := Stage {
+            page: SetupPage.account;
+            now: root.page;
+            back: root.back;
+            if on-account.there: VerticalLayout {
+                padding-top: root.tight ? 30px : 44px;
+                spacing: 12px;
+                Rectangle { vertical-stretch: 1; }
+                if !root.tight: HorizontalLayout { alignment: center; Badge { k: root.k * 1.2; icon: root.account-state == SetupState.done ? Icons.check : Icons.user; tone: root.account-state == SetupState.done ? Theme.ok : Theme.accent; } }
+                Title {
+                    k: root.k;
+                    text: root.account-state == SetupState.done ? @tr("Welcome, {}", root.account-name)
+                        : root.account-mode == 1 ? @tr("Sign in") : root.account-mode == 2 ? @tr("New FavorOS account") : @tr("FavorOS account");
+                }
+                if !root.tight: Words {
+                    k: root.k;
+                    text: root.account-state == SetupState.done ? @tr("You are signed in to all FavorOS services on this device.")
+                        : root.account-mode == 2 ? @tr("A login and a password are enough. No phone number and no mail are asked for.")
+                        : @tr("Sign in once, and all FavorOS services are yours.");
+                }
+                if root.account-mode == 0 && root.account-state != SetupState.done: VerticalLayout {
+                    padding-top: 8px;
+                    spacing: 10px;
+                    Promise { icon: Icons.phone; title: @tr("Your devices together"); text: @tr("Files, the clipboard and notifications pass between them, wherever they are."); }
+                    Promise { icon: Icons.settings; title: @tr("Your settings with you"); text: @tr("Move them to a new device from one you already have."); }
+                    Promise { icon: Icons.question; title: @tr("Help from people"); text: @tr("Ask the developers and get remote help right in the system."); }
+                }
+                if root.account-mode > 0 && root.account-state != SetupState.done: VerticalLayout {
+                    padding-top: 8px;
+                    spacing: 12px;
+                    login := Entry { icon: Icons.user; label: @tr("Login"); takes-keys: true; text <=> root.account-login; edited => { root.account-edited(); } accepted => { pass.focus-input(); } }
+                    pass := Entry { icon: Icons.lock; label: @tr("Password"); password: true; text <=> root.account-password; edited => { root.account-edited(); } accepted => { root.sign-in(root.account-mode == 2); } }
+                    Trouble { text: root.account-error; }
+                    if root.account-mode == 2 && root.account-error == "": Words { text: @tr("Login: 3 to 32 Latin letters, digits, dots, hyphens and underscores. Password: at least 8 characters."); font-size: 13px; }
+                }
+                Rectangle { vertical-stretch: 1; }
+                if root.account-state == SetupState.done: Go { text: @tr("Next"); clicked => { root.next(); } }
+                if root.account-state != SetupState.done && root.account-mode == 0: VerticalLayout {
+                    spacing: 8px;
+                    Go { text: @tr("Sign in"); clicked => { root.account-mode = 1; } }
+                    Rectangle {
+                        height: 54px;
+                        border-radius: 27px;
+                        background: nta.pressed ? Theme.surface-press : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border-strong;
+                        Text { width: parent.width - 32px; text: @tr("Create an account"); color: Theme.text; font-size: 16.5px; font-weight: 650; horizontal-alignment: center; overflow: elide; }
+                        nta := TouchArea { mouse-cursor: pointer; clicked => { root.account-mode = 2; } }
+                    }
+                    HorizontalLayout {
+                        Quiet { text: @tr("Back"); clicked => { root.go-back(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Quiet { text: @tr("Skip"); clicked => { root.next(); } }
+                    }
+                }
+                if root.account-state != SetupState.done && root.account-mode > 0: HorizontalLayout {
+                    spacing: 10px;
+                    Quiet { height: 56px; text: @tr("Back"); enabled: root.account-state != SetupState.busy; clicked => { root.account-mode = 0; root.account-edited(); } }
+                    Go {
+                        horizontal-stretch: 1;
+                        text: root.account-mode == 2 ? @tr("Create and sign in") : @tr("Sign in");
+                        busy: root.account-state == SetupState.busy;
+                        enabled: root.account-login != "" && root.account-password != "";
+                        clicked => { root.sign-in(root.account-mode == 2); }
+                    }
+                }
+            }
+        }
+
+        // ——— Name
+        on-name := Stage {
+            page: SetupPage.name;
+            now: root.page;
+            back: root.back;
+            if on-name.there: VerticalLayout {
+                padding-top: root.tight ? 30px : 44px;
+                spacing: 12px;
+                Rectangle { vertical-stretch: 1; }
+                if !root.tight: HorizontalLayout { alignment: center; Badge { k: root.k * 1.3; icon: Icons.user; } }
+                Title { k: root.k; text: @tr("What is your name?"); }
+                if !root.tight: Words { k: root.k; text: @tr("This is how the system will address you."); }
+                VerticalLayout {
+                    vertical-stretch: 0;
+                    alignment: start;
+                    padding-top: 14px;
+                    spacing: 12px;
+                    Entry { icon: Icons.user; label: @tr("Your name"); takes-keys: root.user-name == ""; text <=> root.user-name; accepted => { if root.user-name != "" { root.next(); } } }
+                    Entry { icon: root.width < 600px ? Icons.phone : Icons.monitor; label: @tr("Name of the device"); text <=> root.device-name; }
+                    Card {
+                        pad: 0px;
+                        SearchComboRow {
+                            icon: Icons.globe;
+                            title: @tr("Time zone");
+                            current-label: root.timezone-label;
+                            items: root.timezone-items;
+                            search-placeholder: @tr("City, country or UTC offset");
+                            empty-text: @tr("Nothing found");
+                            divider: false;
+                            query(q) => { root.timezone-query(q); }
+                            picked(i) => { root.timezone-picked(i); }
+                        }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Quiet { height: 56px; text: @tr("Back"); clicked => { root.go-back(); } }
+                    Go { horizontal-stretch: 1; text: @tr("Next"); enabled: root.user-name != ""; clicked => { root.next(); } }
+                }
+            }
+        }
+
+        // ——— Picture
+        on-picture := Stage {
+            page: SetupPage.picture;
+            now: root.page;
+            back: root.back;
+            if on-picture.there: VerticalLayout {
+                padding-top: 40px;
+                spacing: 12px;
+                Rectangle {
+                    height: 142px * root.k;
+                    Rectangle {
+                        width: parent.height + 60px;
+                        height: self.width;
+                        background: @radial-gradient(circle, Theme.accent.with-alpha(0.38) 0%, Theme.accent.with-alpha(0) 70%);
+                    }
+                    Rectangle {
+                        width: parent.height;
+                        height: parent.height;
+                        border-radius: self.width / 2;
+                        background: @linear-gradient(135deg, #38BDF8 0%, #8B5CF6 100%);
+                        Rectangle {
+                            width: parent.width - 8px;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            clip: true;
+                            background: Theme.window-solid;
+                            Portrait {
+                                width: parent.width;
+                                height: parent.height;
+                                pictures: root.avatars;
+                                chosen: root.live-index >= 0 ? root.live-index : root.avatar-index >= 0 ? root.avatar-index + 10 : -1;
+                            }
+                        }
+                    }
+                }
+                Title { k: root.k; text: @tr("Your reflection"); }
+                Words { k: root.k; text: @tr("The picture that meets you at every sign-in and speaks for you to others."); }
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 120px;
+                    border-radius: 26px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    clip: true;
+                    Flickable {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        property <int> cols: max(4, floor(self.width / 74px));
+                        property <length> cell: self.width / self.cols;
+                        content-width: self.width;
+                        content-height: ceil((10 + root.avatars.length) / self.cols) * self.cell + 20px;
+                        for i in 10 + root.avatars.length: Rectangle {
+                            property <bool> on: i < 10 ? root.live-index == i : root.live-index < 0 && root.avatar-index == i - 10;
+                            x: Math.mod(i, parent.cols) * parent.cell;
+                            y: 10px + floor(i / parent.cols) * parent.cell;
+                            width: parent.cell;
+                            height: parent.cell;
+                            Rectangle {
+                                width: parent.width - 8px;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                border-width: 3px;
+                                border-color: parent.on ? Theme.accent : Theme.accent.with-alpha(0);
+                                animate border-color { duration: Theme.normal; }
+                            }
+                            Rectangle {
+                                width: parent.width - (parent.on ? 18px : 14px);
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                clip: true;
+                                animate width { duration: Theme.normal; easing: cubic-bezier(0.2, 1.4, 0.4, 1.0); }
+                                if i < 10: LiveAvatar { width: parent.width; height: parent.height; kind: i; }
+                                if i >= 10: Image { width: parent.width; height: parent.height; source: root.avatars[i - 10]; image-fit: cover; }
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); if i < 10 { root.live-index = i; root.avatar-index = -1; } else { root.live-index = -1; root.avatar-index = i - 10; } } }
+                        }
+                    }
+                }
+                Segmented {
+                    items: [@tr("Dark"), @tr("Light"), @tr("Auto")];
+                    current: root.look;
+                    selected(i) => { root.look-picked(i); }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Quiet { height: 56px; text: @tr("Back"); clicked => { root.go-back(); } }
+                    Go { horizontal-stretch: 1; text: @tr("Next"); clicked => { root.next(); } }
+                }
+            }
+        }
+
+        // ——— Password
+        on-password := Stage {
+            page: SetupPage.password;
+            now: root.page;
+            back: root.back;
+            if on-password.there: VerticalLayout {
+                padding-top: root.tight ? 30px : 44px;
+                spacing: 12px;
+                Rectangle { vertical-stretch: 1; }
+                if !root.tight: HorizontalLayout { alignment: center; Badge { k: root.k * 1.3; icon: Icons.lock; } }
+                Title { k: root.k; text: @tr("Protect what is yours"); }
+                if !root.tight: Words { k: root.k; text: @tr("The password guards the lock screen, your files and the changes to the system."); }
+                VerticalLayout {
+                    padding-top: 10px;
+                    spacing: 12px;
+                    Entry { icon: Icons.lock; label: @tr("Password"); password: true; takes-keys: root.password == ""; text <=> root.password; edited => { root.password-edited(); } accepted => { again.focus-input(); } }
+                    again := Entry { icon: Icons.lock; label: @tr("Repeat the password"); password: true; text <=> root.password2; edited => { root.password-edited(); } accepted => { root.next(); } }
+                    Trouble { text: root.password-error != "" ? root.password-error : root.save-error; }
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Quiet { height: 56px; text: @tr("Back"); enabled: root.saving != SetupState.busy; clicked => { root.go-back(); } }
+                    if root.password == "" && root.password2 == "": Quiet { horizontal-stretch: 1; height: 56px; text: @tr("Without a password"); enabled: root.saving != SetupState.busy; clicked => { root.skip-password(); } }
+                    if root.password != "" || root.password2 != "": Go { horizontal-stretch: 1; text: @tr("Next"); busy: root.saving == SetupState.busy; clicked => { root.next(); } }
+                }
+            }
+        }
+
+        // ——— PIN
+        on-pin := Stage {
+            page: SetupPage.pin;
+            now: root.page;
+            back: root.back;
+            if on-pin.there: pinpad := VerticalLayout {
+                padding-top: 40px;
+                spacing: 10px;
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 10px;
+                    if !root.tight: HorizontalLayout { alignment: center; Badge { k: root.k * 0.9; icon: Icons.grid; } }
+                    Title { k: root.k; text: root.pin-again ? @tr("Once more") : @tr("A quick PIN code"); }
+                    Words { k: root.k; text: root.pin-again ? @tr("Repeat the same digits.") : @tr("4 to 8 digits instead of the password on the lock screen. You can do without it."); }
+                }
+                dots := Rectangle {
+                    height: 34px;
+                    // Runs after the count of wrong tries: what is left of the way shakes the dots.
+                    property <float> settled: root.pin-shakes;
+                    property <float> left: root.pin-shakes - self.settled;
+                    animate settled { duration: Theme.animations ? 520ms : 0ms; easing: ease-out; }
+                    HorizontalLayout {
+                        x: (parent.width - self.width) / 2 + 16px * dots.left * sin(dots.left * 1080deg);
+                        width: self.preferred-width;
+                        spacing: 14px;
+                        for i in max(4, root.pin.character-count): VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 15px;
+                                height: 15px;
+                                border-radius: 7.5px;
+                                background: i < root.pin.character-count ? Theme.accent : transparent;
+                                border-width: 1.5px;
+                                border-color: root.pin-error != "" ? Theme.danger : i < root.pin.character-count ? Theme.accent : Theme.text-faint;
+                                animate background, border-color { duration: Theme.fast; }
+                            }
+                        }
+                    }
+                }
+                Trouble { text: root.pin-error != "" ? root.pin-error : root.save-error; }
+                Rectangle {
+                    property <length> gap: 14px;
+                    property <length> cell: min(86px, (root.w - 2 * self.gap) / 3, (root.h * 0.46 - 3 * self.gap) / 4);
+                    height: 4 * self.cell + 3 * self.gap;
+                    for i in 12: Key {
+                        x: (parent.width - 3 * parent.cell - 2 * parent.gap) / 2 + Math.mod(i, 3) * (parent.cell + parent.gap);
+                        y: floor(i / 3) * (parent.cell + parent.gap);
+                        width: parent.cell;
+                        height: parent.cell;
+                        visible: i != 9;
+                        text: i < 9 ? i + 1 : i == 10 ? "0" : "";
+                        icon: Icons.key-backspace;
+                        clicked => { root.pin-key(self.text); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Quiet { height: 56px; text: @tr("Back"); enabled: root.saving != SetupState.busy; clicked => { root.go-back(); } }
+                    if root.pin == "" && !root.pin-again: Quiet { horizontal-stretch: 1; height: 56px; text: @tr("Skip"); enabled: root.saving != SetupState.busy; clicked => { root.skip-pin(); } }
+                    if root.pin != "" || root.pin-again: Go { horizontal-stretch: 1; text: @tr("Next"); busy: root.saving == SetupState.busy; enabled: root.pin.character-count >= 4; clicked => { root.pin-ready(); } }
+                }
+            }
+        }
+
+        // ——— Finger and face
+        on-bio := Stage {
+            page: SetupPage.bio;
+            now: root.page;
+            back: root.back;
+            if on-bio.there: VerticalLayout {
+                padding-top: 44px;
+                spacing: 14px;
+                Rectangle { vertical-stretch: root.bio == SetupBio.look || root.bio == SetupBio.done ? 0 : 1; }
+                if root.bio == SetupBio.offer || root.bio == SetupBio.failed: VerticalLayout {
+                    spacing: 14px;
+                    HorizontalLayout { alignment: center; Badge { k: root.k * 1.3; icon: root.has-finger ? Icons.fingerprint : Icons.face; pulse: true; } }
+                    Title { k: root.k; text: @tr("Let it recognise you"); }
+                    Words { k: root.k; text: @tr("The screen unlocks by itself, and only for you. Everything stays on this device."); }
+                    if root.bio == SetupBio.failed: Trouble { text: root.bio-error; }
+                    VerticalLayout {
+                        padding-top: 10px;
+                        spacing: 12px;
+                        if root.has-finger: BioCard { icon: Icons.fingerprint; title: @tr("Fingerprint"); text: @tr("One touch, and you are in"); added: root.finger-added; clicked => { root.add-finger(); } }
+                        if root.has-face: BioCard { icon: Icons.face; title: @tr("Face"); text: @tr("A look is enough, but a good photo may deceive it"); added: root.face-added; clicked => { root.add-face(); } }
+                    }
+                }
+                if root.bio == SetupBio.look || root.bio == SetupBio.done: VerticalLayout {
+                    alignment: center;
+                    spacing: 18px;
+                    vertical-stretch: 1;
+                    ring := Rectangle {
+                        property <length> size: min(300px, root.w, root.h * 0.42);
+                        property <bool> done: root.bio == SetupBio.done;
+                        property <float> over: self.done ? 1 : 0;
+                        property <bool> live: root.view.width > 0;
+                        height: self.size;
+                        animate over { duration: Theme.slow; easing: cubic-bezier(0.3, 1.6, 0.5, 1.0); }
+                        Rectangle {
+                            width: parent.size * 1.3;
+                            height: self.width;
+                            background: @radial-gradient(circle, (ring.done ? Theme.ok : Theme.accent).with-alpha(0.24) 0%, (ring.done ? Theme.ok : Theme.accent).with-alpha(0) 70%);
+                        }
+                        Rectangle {
+                            width: parent.size * 0.83;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: Theme.surface-2;
+                            Image { source: root.bio-is-face ? Icons.face : Icons.fingerprint; width: parent.width * 0.46; height: self.width; colorize: Theme.accent; opacity: ring.live || ring.done ? 0 : 0.8; animate opacity { duration: Theme.normal; } }
+                            if ring.live: Image { source: root.view; width: parent.width; height: parent.height; }
+                        }
+                        for part[i] in root.parts: Arc { width: ring.size; height: ring.size; at: i * 45deg; on: part || ring.done; ink: ring.done ? Theme.ok : Theme.accent; }
+                        if ring.over > 0.01: Image { width: ring.size * 0.38 * ring.over; height: self.width; source: Icons.check; colorize: Theme.ok; }
+                    }
+                    Title {
+                        k: root.k * 0.86;
+                        text: root.bio == SetupBio.done ? (root.bio-is-face ? @tr("The face is added") : @tr("The finger is added"))
+                            : !root.bio-is-face && root.reader == SetupReader.button ? @tr("Place a finger on the power button")
+                            : !root.bio-is-face && root.reader == SetupReader.screen ? @tr("Place a finger on the spot of light on the screen")
+                            : !root.bio-is-face ? @tr("Touch the reader and lift the finger, again and again")
+                            : root.round ? @tr("Slowly turn your head in a circle") : @tr("Look straight at the screen");
+                    }
+                    Text {
+                        min-height: 40px;
+                        text: root.bio-hint != "" || root.bio-is-face || root.bio == SetupBio.done || root.reader == SetupReader.pad ? root.bio-hint
+                            : root.reader == SetupReader.button && !root.finger-read ? @tr("Do not press the button: just hold the finger on it for a second, then lift it")
+                            : @tr("Lift it and place it again, a little differently each time");
+                        color: root.bio-hint != "" ? Theme.warn : Theme.text-dim;
+                        font-size: 15px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle { vertical-stretch: root.bio == SetupBio.look || root.bio == SetupBio.done ? 0 : 1; }
+                if root.bio == SetupBio.look: Quiet { height: 56px; text: @tr("Cancel"); clicked => { root.stop-bio(); } }
+                // The finger comes there, not onto the button.
+                if root.bio == SetupBio.look && !root.bio-is-face && root.reader == SetupReader.screen: Rectangle { height: root.h * (1 - root.reader-y) + min(root.w, root.h) * 0.13; }
+                if root.bio != SetupBio.look: HorizontalLayout {
+                    if !root.finger-added && !root.face-added: Quiet { horizontal-stretch: 1; height: 56px; text: @tr("Skip"); clicked => { root.next(); } }
+                    if root.finger-added || root.face-added: Go { horizontal-stretch: 1; text: @tr("Next"); clicked => { if root.bio == SetupBio.done { root.stop-bio(); } else { root.next(); } } }
+                }
+            }
+        }
+
+        // ——— Ready
+        on-ready := Stage {
+            page: SetupPage.ready;
+            now: root.page;
+            back: root.back;
+            if on-ready.there: ready := Rectangle {
+                property <bool> up;
+                init => { self.up = true; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 26px * root.k;
+                    padding-bottom: 70px;
+                    Rectangle {
+                        height: 170px * root.k;
+                        property <float> t: Theme.animations ? Math.mod(animation-tick() / 1ms, 4200) / 4200 : 0.3;
+                        for i in 3: Rectangle {
+                            property <float> s: Math.mod(parent.t + i / 3, 1);
+                            width: 96px * root.k * (1 + 1.1 * self.s);
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            border-width: 1.5px;
+                            border-color: #34D399.with-alpha(0.5 * (1 - self.s) * min(1, self.s * 6));
+                        }
+                        Rectangle {
+                            width: ready.up ? 96px * root.k : 40px * root.k;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: @linear-gradient(140deg, #34D399 0%, #38BDF8 100%);
+                            drop-shadow-blur: 40px;
+                            drop-shadow-color: #34D399.with-alpha(0.6);
+                            animate width { duration: Theme.animations ? 800ms : 0ms; easing: cubic-bezier(0.2, 1.5, 0.4, 1.0); }
+                            Image { source: Icons.check; width: parent.width * 0.5; height: self.width; colorize: #FFFFFF; }
+                        }
+                    }
+                    Title { k: root.k * 1.1; text: @tr("Your system is ready to serve only you"); }
+                }
+                Go { y: parent.height - self.height; width: parent.width; text: @tr("Start using it"); clicked => { root.begin(); } }
+            }
+        }
+    }
+
+    // ——— The last words, on black
+    family := Rectangle {
+        property <bool> on: root.page == SetupPage.family;
+        property <bool> words;
+        property <bool> over;
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #000000;
+        opacity: self.on ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: Theme.animations ? 1300ms : 0ms; easing: ease-in-out; }
+        TouchArea { mouse-cursor: none; }
+        Timer { interval: 1100ms; running: family.on && !family.words; triggered => { family.words = true; } }
+        Timer { interval: 3400ms; running: family.words && !family.over; triggered => { family.over = true; } }
+        Timer { interval: 900ms; running: family.over; triggered => { self.running = false; root.finished(); } }
+        Rectangle {
+            property <float> lit: family.words && !family.over ? 1 : 0;
+            animate lit { duration: Theme.animations ? 1100ms : 0ms; easing: ease-in-out; }
+            width: min(parent.width * 1.5, 900px);
+            height: self.width * 0.7;
+            border-radius: self.height / 2;
+            background: @radial-gradient(circle, #6366F1.with-alpha(0.34 * self.lit) 0%, #38BDF8.with-alpha(0.10 * self.lit) 45%, #38BDF800 70%);
+        }
+        Text {
+            width: min(parent.width - 48px, 900px);
+            text: @tr("Welcome to the family");
+            color: #FFFFFF;
+            font-size: (family.words ? 36px : 32px) * root.k;
+            font-weight: 300;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            opacity: family.words && !family.over ? 1 : 0;
+            animate opacity { duration: Theme.animations ? (family.over ? 700ms : 1200ms) : 0ms; easing: ease-in-out; }
+            animate font-size { duration: Theme.animations ? 3800ms : 0ms; easing: ease-out; }
+        }
+    }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back { root.go-back(); return accept; }
+            reject
+        }
+    }
+}

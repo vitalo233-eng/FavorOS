@@ -1,0 +1,34 @@
+[package]
+name = "favor-shelf"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS shelf: files put aside for a while, from any folders, to drag, copy, pack or send together"
+
+[lib]
+name = "favor_shelf"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-shelf"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-fileops.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+toml = { workspace = true }
+libc = { workspace = true }
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,6 @@
+// Rotation: anyone at the tablet may read the accelerometer.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("net.hadess.SensorProxy.") === 0) {
+        return polkit.Result.YES;
+    }
+});

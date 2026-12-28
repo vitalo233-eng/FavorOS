@@ -1,0 +1,104 @@
+/*
+ * FavorOS WinRT Windows.Services.Store IDL
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.system.idl";
+
+namespace Windows.Services.Store {
+    interface IStoreAppLicense;
+    interface IStoreContext;
+    interface IStoreContextStatics;
+
+    runtimeclass StoreAppLicense;
+    runtimeclass StoreContext;
+
+    declare {
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreAppLicense *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreAppLicense *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Services.Store.StoreContext *, IInspectable *>;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreAppLicense),
+        uuid(f389f9de-73c0-45ce-9bab-b2fe3e5eafd3)
+    ]
+    interface IStoreAppLicense : IInspectable
+    {
+        [propget] HRESULT SkuStoreId([out, retval] HSTRING *value);
+        [propget] HRESULT IsActive([out, retval] boolean *value);
+        [propget] HRESULT IsTrial([out, retval] boolean *value);
+        [propget] HRESULT ExpirationDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+        [propget] HRESULT AddOnLicenses([out, retval] IInspectable **value);
+        [propget] HRESULT TrialTimeRemaining([out, retval] Windows.Foundation.TimeSpan *value);
+        [propget] HRESULT IsTrialOwnedByThisUser([out, retval] boolean *value);
+        [propget] HRESULT TrialUniqueId([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreContext),
+        uuid(ac98b6be-f4fd-4912-babd-5035e5e8bcab)
+    ]
+    interface IStoreContext : IInspectable
+    {
+        [propget] HRESULT User([out, retval] Windows.System.User **value);
+        [eventadd] HRESULT OfflineLicensesChanged([in] Windows.Foundation.TypedEventHandler<Windows.Services.Store.StoreContext *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT OfflineLicensesChanged([in] EventRegistrationToken token);
+        HRESULT GetCustomerPurchaseIdAsync([in] HSTRING service_ticket, [in] HSTRING publisher_user_id, [out, retval] IInspectable **operation);
+        HRESULT GetCustomerCollectionsIdAsync([in] HSTRING service_ticket, [in] HSTRING publisher_user_id, [out, retval] IInspectable **operation);
+        HRESULT GetAppLicenseAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreAppLicense *> **operation);
+        HRESULT GetStoreProductForCurrentAppAsync([out, retval] IInspectable **operation);
+        HRESULT GetStoreProductsAsync([in] IInspectable *product_kinds, [in] IInspectable *store_ids, [out, retval] IInspectable **operation);
+        HRESULT GetAssociatedStoreProductsAsync([in] IInspectable *product_kinds, [out, retval] IInspectable **operation);
+        HRESULT GetAssociatedStoreProductsWithPagingAsync([in] IInspectable *product_kinds, [in] UINT32 max_items, [out, retval] IInspectable **operation);
+        HRESULT GetUserCollectionAsync([in] IInspectable *product_kinds, [out, retval] IInspectable **operation);
+        HRESULT GetUserCollectionWithPagingAsync([in] IInspectable *product_kinds, [in] UINT32 max_items, [out, retval] IInspectable **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreContext),
+        uuid(9c06ee5f-15c0-4e72-9330-d6191cebd19c)
+    ]
+    interface IStoreContextStatics : IInspectable
+    {
+        HRESULT GetDefault([out, retval] Windows.Services.Store.StoreContext **value);
+        HRESULT GetForUser([in] Windows.System.User *user, [out, retval] Windows.Services.Store.StoreContext **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass StoreAppLicense
+    {
+        [default] interface Windows.Services.Store.IStoreAppLicense;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        static(Windows.Services.Store.IStoreContextStatics, Windows.Foundation.UniversalApiContract, 3.0),
+        threading(both)
+    ]
+    runtimeclass StoreContext
+    {
+        [default] interface Windows.Services.Store.IStoreContext;
+    }
+}

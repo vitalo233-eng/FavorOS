@@ -1,0 +1,7 @@
+# What Favor Boot and the first stage may write on this tablet, and nothing else.
+name = "Lenovo Legion Y700 Gen 5"
+compatible = "lenovo,baldur"
+system = "userdata"
+# The kernel, the common first stage and Favor Boot, one image (favor-boot-image.py). No `recovery`:
+# a changed recovery partition makes the boot loader refuse the whole slot (tasks/89).
+boot = "boot"

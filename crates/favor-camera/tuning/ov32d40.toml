@@ -1,0 +1,9 @@
+# OmniVision OV32D40 (four pixels together), front camera of the Xiaomi Pad 8 Pro.
+black = 0.0625
+# Measured on the device at gains from 1 to 55: with the light, before the gain, after it.
+noise = [7.0e-5, 1.0e-7, 8.0e-7]
+
+# One matrix for all lights (debian-piano, bluseliu50, MIT).
+[[colour]]
+kelvin = 5000
+matrix = [1.6104, -0.3662, -0.2451, -0.2393, 1.4893, -0.2490, -0.1650, -0.3008, 1.4658]

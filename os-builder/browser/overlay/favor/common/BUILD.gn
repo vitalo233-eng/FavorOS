@@ -1,0 +1,20 @@
+# Copyright 2026 The FavorOS Authors
+
+source_set("common") {
+  sources = [
+    "phone_geometry.cc",
+    "phone_geometry.h",
+    "spring_curve.cc",
+    "spring_curve.h",
+    "text.cc",
+    "text.h",
+    "text_table.inc",
+    "window_mode.cc",
+    "window_mode.h",
+  ]
+  public_deps = [ "//ui/gfx/geometry" ]
+  deps = [
+    "//base",
+    "//base:i18n",
+  ]
+}

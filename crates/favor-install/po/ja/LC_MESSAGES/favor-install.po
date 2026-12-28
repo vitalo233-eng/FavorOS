@@ -1,0 +1,448 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+
+msgid "One disk"
+msgstr "単一ディスク"
+
+msgid "RAID 0 · speed"
+msgstr "RAID 0 · 高速"
+
+msgid "RAID 1 · mirror"
+msgstr "RAID 1 · ミラーリング"
+
+msgid "RAID 5 · balance"
+msgstr "RAID 5 · バランス"
+
+msgid "RAID 10 · speed and safety"
+msgstr "RAID 10 · 高速と安全性"
+
+msgid "The whole disk is used for FavorOS"
+msgstr "ディスク全体が FavorOS 用に使用されます"
+
+msgid "Disks work together, no protection from a disk failure"
+msgstr "複数ディスクを連携して高速化 (障害保護なし)"
+
+msgid "Every disk holds a full copy; survives a failed disk"
+msgstr "各ディスクに完全なコピーを保存 (1台の故障に耐える)"
+
+msgid "Three or more disks; survives one failed disk"
+msgstr "3台以上のディスク構成。1台の故障に耐える"
+
+msgid "Four or more disks; fast and survives a failed disk"
+msgstr "4台以上のディスク構成。高速で1台の故障に耐える"
+
+msgid "Boot (EFI)"
+msgstr "ブート (EFI)"
+
+msgid "Drive C:"
+msgstr "ドライブ C:"
+
+msgid "FavorOS installation"
+msgstr "FavorOS のインストール"
+
+msgid "Language"
+msgstr "言語"
+
+msgid "Disk"
+msgstr "ディスク"
+
+msgid "User"
+msgstr "ユーザー"
+
+msgid "Review"
+msgstr "確認"
+
+msgid "Update"
+msgstr "アップデート"
+
+msgid "Install"
+msgstr "インストール"
+
+msgid "Welcome to FavorOS"
+msgstr "FavorOS へようこそ"
+
+msgid "Update {}"
+msgstr "アップデート {}"
+
+msgid "Choose the language of the system. You can change it later in Settings."
+msgstr "システムの言語を選択してください。あとから「設定」で変更できます。"
+
+msgid "Search languages"
+msgstr "言語を検索"
+
+msgid "Nothing found"
+msgstr "何も見つかりませんでした"
+
+msgid "Appearance"
+msgstr "外観"
+
+msgid "Dark"
+msgstr "ダーク"
+
+msgid "Light"
+msgstr "ライト"
+
+msgid "Auto"
+msgstr "自動"
+
+msgid "Where to install"
+msgstr "インストール先"
+
+msgid "RAID array"
+msgstr "RAID アレイ"
+
+msgid "Manual partitioning"
+msgstr "手動パーティション設定"
+
+msgid "Tick two or more disks — they become one drive C:. Everything on them will be erased."
+msgstr "2台以上のディスクにチェックを入れると、1つのドライブ C: として統合されます。ディスク内のデータはすべて消去されます。"
+
+msgid "The whole disk is erased. Have several disks? Choose «RAID array» to combine them."
+msgstr "ディスク全体が消去されます。複数のディスクがある場合は「RAID アレイ」を選択して統合できます。"
+
+msgid "The whole disk is erased and used for FavorOS."
+msgstr "ディスク全体が消去され、FavorOS 用に使用されます。"
+
+msgid "Disks"
+msgstr "ディスク"
+
+msgid "Array type"
+msgstr "アレイの種類"
+
+msgid "Needs {} disks"
+msgstr "{} 台のディスクが必要"
+
+msgid "Choose a partition for drive C: and a boot (EFI) partition. Free space can be used for new ones."
+msgstr "ドライブ C: 用のパーティションとブート (EFI) パーティションを選択してください。空き領域に新しく作成することもできます。"
+
+msgid "Size, GB"
+msgstr "サイズ (GB)"
+
+msgid "all"
+msgstr "すべて"
+
+msgid "Keep partitions"
+msgstr "パーティションを維持"
+
+msgid "Erase disk"
+msgstr "ディスクを消去"
+
+msgid "Free space"
+msgstr "空き領域"
+
+msgid "New partition"
+msgstr "新しいパーティション"
+
+msgid "Will be deleted"
+msgstr "削除されます"
+
+msgid "Clear"
+msgstr "クリア"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Restore"
+msgstr "復元"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "+ Drive C:"
+msgstr "+ ドライブ C:"
+
+msgid "+ EFI"
+msgstr "+ EFI"
+
+msgid "About you"
+msgstr "ユーザー情報"
+
+msgid "Live pictures"
+msgstr "ライブ壁紙"
+
+msgid "Pictures"
+msgstr "ピクチャ"
+
+msgid "Your name"
+msgstr "名前"
+
+msgid "For example, Alex"
+msgstr "例：太郎"
+
+msgid "Computer name"
+msgstr "コンピューター名"
+
+msgid "Password"
+msgstr "パスワード"
+
+msgid "Repeat the password"
+msgstr "パスワードを再入力"
+
+msgid "The password protects the lock screen and remote sign-in (SSH). Leave it empty to sign in without a password."
+msgstr "パスワードはロック画面とリモートサインイン (SSH) を保護します。空のままにするとパスワードなしでサインインできます。"
+
+msgid "Sign in automatically"
+msgstr "自動的にサインイン"
+
+msgid "Skip the lock screen when the computer starts"
+msgstr "コンピューター起動時にロック画面をスキップします"
+
+msgid "Time zone"
+msgstr "タイムゾーン"
+
+msgid "City, country or UTC offset"
+msgstr "都市、国、または UTC オフセット"
+
+msgid "Enter your name."
+msgstr "名前を入力してください。"
+
+msgid "The password must have at least 4 characters."
+msgstr "パスワードは4文字以上入力してください。"
+
+msgid "The passwords do not match."
+msgstr "パスワードが一致しません。"
+
+msgid "Ready to install"
+msgstr "インストールの準備ができました"
+
+msgid "drive C: {}"
+msgstr "ドライブ C: {}"
+
+msgid "Preview mode: disks will not be changed."
+msgstr "プレビューモード：ディスクは変更されません。"
+
+msgid "All data on the selected disks or partitions marked for erasing will be lost."
+msgstr "選択したディスクや消去対象に指定されたパーティションのデータはすべて失われます。"
+
+msgid "Update failed"
+msgstr "アップデートに失敗しました"
+
+msgid "FavorOS is updated"
+msgstr "FavorOS をアップデートしました"
+
+msgid "Updating FavorOS…"
+msgstr "FavorOS をアップデート中…"
+
+msgid "Installation failed"
+msgstr "インストールに失敗しました"
+
+msgid "FavorOS is installed"
+msgstr "FavorOS がインストールされました"
+
+msgid "Installing FavorOS…"
+msgstr "FavorOS をインストール中…"
+
+msgid "Remove the installation media and restart the computer."
+msgstr "インストールメディアを取り外して、コンピューターを再起動してください。"
+
+msgid "Copying the new system…"
+msgstr "新しいシステムをコピー中…"
+
+msgid "Updating the kernel and boot loader…"
+msgstr "カーネルとブートローダーを更新中…"
+
+msgid "Preparing the disks…"
+msgstr "ディスクを準備中…"
+
+msgid "Creating drive C:…"
+msgstr "ドライブ C: を作成中…"
+
+msgid "Copying the system…"
+msgstr "システムをコピー中…"
+
+msgid "Finishing the setup…"
+msgstr "セットアップを完了中…"
+
+msgid "Restart now"
+msgstr "今すぐ再起動"
+
+msgid "Back"
+msgstr "戻る"
+
+msgid "Try FavorOS without installing"
+msgstr "インストールせずに FavorOS を試す"
+
+msgid "Install now"
+msgstr "今すぐインストール"
+
+msgid "Next"
+msgstr "次へ"
+
+msgid "Hide the password"
+msgstr "パスワードを隠す"
+
+msgid "Show the password"
+msgstr "パスワードを表示"
+
+msgid "Added"
+msgstr "追加しました"
+
+msgid "Thank you for choosing FavorOS"
+msgstr "FavorOS をお選びいただきありがとうございます"
+
+msgid "A premium system that is free and works for you, not for corporations."
+msgstr "無料でありながら上質。企業のためではなく、あなたのために働くシステムです。"
+
+msgid "You are online"
+msgstr "オンラインです"
+
+msgid "Connect to Wi-Fi"
+msgstr "Wi-Fi に接続"
+
+msgid "The network is ready."
+msgstr "ネットワークの準備ができました。"
+
+msgid "The device is connected to “{}”."
+msgstr "デバイスは「{}」に接続されています。"
+
+msgid "Updates, the account and the right time need a network."
+msgstr "更新、アカウント、正確な時刻にはネットワークが必要です。"
+
+msgid "Looking for networks…"
+msgstr "ネットワークを探しています…"
+
+msgid "No networks are in sight"
+msgstr "ネットワークが見つかりません"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Connect"
+msgstr "接続"
+
+msgid "Skip"
+msgstr "スキップ"
+
+msgid "Refresh"
+msgstr "更新"
+
+msgid "Welcome, {}"
+msgstr "ようこそ、{} さん"
+
+msgid "Sign in"
+msgstr "サインイン"
+
+msgid "New FavorOS account"
+msgstr "新しい FavorOS アカウント"
+
+msgid "FavorOS account"
+msgstr "FavorOS アカウント"
+
+msgid "You are signed in to all FavorOS services on this device."
+msgstr "このデバイスで FavorOS のすべてのサービスにログインしています。"
+
+msgid "A login and a password are enough. No phone number and no mail are asked for."
+msgstr "ログイン名とパスワードだけで十分です。電話番号もメールもお聞きしません。"
+
+msgid "Sign in once, and all FavorOS services are yours."
+msgstr "一度ログインすれば、FavorOS のすべてのサービスがあなたのものです。"
+
+msgid "Your devices together"
+msgstr "あなたのデバイスがひとつに"
+
+msgid "Files, the clipboard and notifications pass between them, wherever they are."
+msgstr "ファイル、クリップボード、通知が、どこにいてもデバイス間を行き来します。"
+
+msgid "Your settings with you"
+msgstr "設定はいつもあなたと共に"
+
+msgid "Move them to a new device from one you already have."
+msgstr "お持ちのデバイスから新しいデバイスへ移せます。"
+
+msgid "Help from people"
+msgstr "人による手助け"
+
+msgid "Ask the developers and get remote help right in the system."
+msgstr "システムの中から直接、開発者に質問し、遠隔サポートを受けられます。"
+
+msgid "Login"
+msgstr "ログイン名"
+
+msgid "Login: 3 to 32 Latin letters, digits, dots, hyphens and underscores. Password: at least 8 characters."
+msgstr "ログイン名: ラテン文字、数字、ピリオド、ハイフン、アンダースコアで 3～32 文字。パスワード: 8 文字以上。"
+
+msgid "Create an account"
+msgstr "アカウントを作成"
+
+msgid "Create and sign in"
+msgstr "作成してログイン"
+
+msgid "What is your name?"
+msgstr "お名前は？"
+
+msgid "This is how the system will address you."
+msgstr "システムはあなたをこう呼びます。"
+
+msgid "Name of the device"
+msgstr "デバイスの名前"
+
+msgid "Your reflection"
+msgstr "あなたの分身"
+
+msgid "The picture that meets you at every sign-in and speaks for you to others."
+msgstr "ログインのたびにあなたを迎え、ほかの人にあなたを伝える画像です。"
+
+msgid "Protect what is yours"
+msgstr "あなたのものを守りましょう"
+
+msgid "The password guards the lock screen, your files and the changes to the system."
+msgstr "パスワードは、ロック画面、ファイル、システムへの変更を守ります。"
+
+msgid "Without a password"
+msgstr "パスワードなし"
+
+msgid "Once more"
+msgstr "もう一度"
+
+msgid "A quick PIN code"
+msgstr "すばやい PIN コード"
+
+msgid "Repeat the same digits."
+msgstr "同じ数字をもう一度入力してください。"
+
+msgid "4 to 8 digits instead of the password on the lock screen. You can do without it."
+msgstr "ロック画面でパスワードの代わりに使う 4～8 桁の数字です。なくてもかまいません。"
+
+msgid "Let it recognise you"
+msgstr "あなたを見分けられるように"
+
+msgid "The screen unlocks by itself, and only for you. Everything stays on this device."
+msgstr "画面はひとりでに、あなたにだけ開きます。すべてこのデバイスに残ります。"
+
+msgid "Fingerprint"
+msgstr "フィンガープリント"
+
+msgid "One touch, and you are in"
+msgstr "ひと触れで、すぐ中へ"
+
+msgid "Face"
+msgstr "顔"
+
+msgid "A look is enough, but a good photo may deceive it"
+msgstr "見るだけで十分ですが、鮮明な写真にだまされることがあります"
+
+msgid "The face is added"
+msgstr "顔を追加しました"
+
+msgid "The finger is added"
+msgstr "指紋を追加しました"
+
+msgid "Touch the reader and lift the finger, again and again"
+msgstr "センサーに触れて指を離す動作を繰り返してください"
+
+msgid "Slowly turn your head in a circle"
+msgstr "頭をゆっくり円を描くように回してください"
+
+msgid "Look straight at the screen"
+msgstr "画面をまっすぐ見てください"
+
+msgid "Your system is ready to serve only you"
+msgstr "あなたのシステムは、あなただけに仕える準備ができました"
+
+msgid "Start using it"
+msgstr "使い始める"
+
+msgid "Welcome to the family"
+msgstr "ファミリーへようこそ"

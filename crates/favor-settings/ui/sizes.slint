@@ -1,0 +1,291 @@
+// Settings → Appearance and Accessibility: how large the text and all elements are. One pair of
+// sizes for the mouse and one for tablet mode.
+import { Theme, Icons, PreferencesGroup, Row, Segmented, Slider, Button, ButtonKind } from "@favor";
+
+export global SizesUi {
+    // Whose sizes are shown: 0 the mouse, 1 tablet mode; and which of them are in use now.
+    in-out property <int> mode;
+    in property <bool> tablet-now;
+    in-out property <float> elements: 100;
+    in-out property <float> text: 100;
+    // The size of the elements this window is drawn with, per cent.
+    in property <float> applied: 100;
+    callback chosen(int, float, float);
+    callback look(int);
+}
+
+// One slider with a small and a large sign at its ends, as on a phone.
+component SizeSlider inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> icon;
+    in property <float> least;
+    in property <float> most;
+    in-out property <float> value;
+    callback released();
+
+    min-height: all.preferred-height;
+    accessible-role: slider;
+    accessible-label: root.title;
+    accessible-value: round(root.value) + " %";
+    accessible-value-minimum: root.least;
+    accessible-value-maximum: root.most;
+    accessible-value-step: 5;
+    accessible-action-increment => { root.value = min(root.most, root.value + 5); root.released(); }
+    accessible-action-decrement => { root.value = max(root.least, root.value - 5); root.released(); }
+
+    all := VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: Theme.gap-m;
+        padding-bottom: Theme.gap-s;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: Theme.gap-m;
+            Text {
+                text: root.title;
+                font-size: Theme.font-m;
+                font-weight: 500;
+                color: Theme.text;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: round(root.value) + " %";
+                font-size: Theme.font-m;
+                font-weight: 600;
+                color: round(root.value) == 100 ? Theme.text-dim : Theme.accent;
+                horizontal-stretch: 0;
+            }
+        }
+        if root.subtitle != "": Text {
+            text: root.subtitle;
+            font-size: Theme.font-s;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: Theme.gap-m;
+            Rectangle {
+                width: 24px;
+                if root.icon.width > 0: Image {
+                    width: 15px;
+                    height: 15px;
+                    source: root.icon;
+                    colorize: Theme.text-dim;
+                }
+                if root.icon.width == 0: Text {
+                    text: "A";
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.text-dim;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: s.height;
+                s := Slider {
+                    width: parent.width;
+                    minimum: root.least;
+                    maximum: root.most;
+                    step: 5;
+                    value <=> root.value;
+                    released => { root.released(); }
+                }
+                // Where the usual size is.
+                Rectangle {
+                    x: (parent.width - 24px) * (100 - root.least) / (root.most - root.least) + 12px - self.width / 2;
+                    y: parent.height / 2 + Theme.sized(9px, 13px);
+                    width: 4px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.text-faint;
+                }
+            }
+            Rectangle {
+                width: 24px;
+                if root.icon.width > 0: Image {
+                    width: 24px;
+                    height: 24px;
+                    source: root.icon;
+                    colorize: Theme.text-dim;
+                }
+                if root.icon.width == 0: Text {
+                    text: "A";
+                    font-size: 23px;
+                    font-weight: 600;
+                    color: Theme.text-dim;
+                }
+            }
+        }
+    }
+}
+
+component SampleIcon inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> name;
+    in property <color> a;
+    in property <color> b;
+    in property <length> box;
+    in property <length> font;
+    spacing: root.box * 0.1;
+    alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: root.box;
+            height: root.box;
+            border-radius: root.box * 0.26;
+            background: @linear-gradient(160deg, root.a 0%, root.b 100%);
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: #00000040;
+            Image {
+                width: root.box * 0.54;
+                height: self.width;
+                source: root.icon;
+                colorize: #FFFFFF;
+            }
+        }
+    }
+    Text {
+        text: root.name;
+        font-size: root.font;
+        font-weight: 500;
+        color: #FFFFFF;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}
+
+// What a home screen and a row of a list come out as at the chosen sizes.
+component Sample inherits Rectangle {
+    private property <bool> tablet: SizesUi.mode == 1;
+    private property <float> k: SizesUi.elements / SizesUi.applied;
+    private property <float> t: root.k * SizesUi.text / 100;
+    animate k, t { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
+
+    height: 232px;
+    border-radius: Theme.radius-m;
+    clip: true;
+    background: @linear-gradient(150deg, #1E3A8A 0%, #4C1D95 55%, #9D174D 100%);
+
+    icons := HorizontalLayout {
+        y: 14px;
+        height: 118px;
+        padding-left: 14px;
+        padding-right: 14px;
+        for it in [
+            { icon: Icons.folder, name: @tr("Files"), a: #38BDF8, b: #2563EB },
+            { icon: Icons.pictures, name: @tr("Photos"), a: #34D399, b: #059669 },
+            { icon: Icons.music, name: @tr("Music"), a: #FB7185, b: #E11D48 },
+            { icon: Icons.settings, name: @tr("Settings"), a: #94A3B8, b: #475569 },
+        ]: SampleIcon {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            icon: it.icon;
+            name: it.name;
+            a: it.a;
+            b: it.b;
+            box: (root.tablet ? 60px : 54px) * root.k;
+            font: (root.tablet ? 14px : 12px) * root.t;
+        }
+    }
+
+    Rectangle {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 82px;
+        y: parent.height - self.height - 12px;
+        border-radius: Theme.radius-m;
+        background: Theme.dark ? #0F172AE6 : #FFFFFFEE;
+        clip: true;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 12px * root.k;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Rectangle {
+                    width: (root.tablet ? 40px : 34px) * root.k;
+                    height: self.width;
+                    border-radius: self.width * 0.3;
+                    background: Theme.accent-soft;
+                    Image {
+                        width: parent.width * 0.6;
+                        height: self.width;
+                        source: Icons.bell;
+                        colorize: Theme.accent;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: @tr("Messages");
+                    font-size: (root.tablet ? 16px : 14px) * root.t;
+                    font-weight: 500;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                Text {
+                    text: @tr("This is how text looks with your settings.");
+                    font-size: (root.tablet ? 14px : 12px) * root.t;
+                    color: Theme.text-dim;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+export component SizesGroup inherits PreferencesGroup {
+    title: @tr("Text and element size");
+    VerticalLayout {
+        padding: 16px;
+        padding-bottom: 4px;
+        spacing: 14px;
+        Segmented {
+            items: [@tr("With a mouse"), @tr("In tablet mode")];
+            current <=> SizesUi.mode;
+            selected(i) => { SizesUi.look(i); }
+        }
+        Sample { }
+    }
+    SizeSlider {
+        title: @tr("Text size");
+        least: 80;
+        most: 150;
+        value <=> SizesUi.text;
+        released => { SizesUi.chosen(SizesUi.mode, SizesUi.elements, SizesUi.text); }
+    }
+    SizeSlider {
+        title: @tr("Element size");
+        subtitle: @tr("Icons, buttons and rows together with their text");
+        icon: Icons.grid;
+        least: 80;
+        most: 130;
+        value <=> SizesUi.elements;
+        released => { SizesUi.chosen(SizesUi.mode, SizesUi.elements, SizesUi.text); }
+    }
+    Rectangle { height: 1px; background: Theme.border; }
+    HorizontalLayout {
+        padding: Theme.gap-s;
+        padding-right: 16px;
+        alignment: end;
+        Button {
+            text: @tr("Reset");
+            kind: ButtonKind.flat;
+            enabled: round(SizesUi.text) != 100 || round(SizesUi.elements) != 100;
+            clicked => {
+                SizesUi.text = 100;
+                SizesUi.elements = 100;
+                SizesUi.chosen(SizesUi.mode, 100, 100);
+            }
+        }
+    }
+}

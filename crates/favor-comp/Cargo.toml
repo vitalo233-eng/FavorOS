@@ -1,0 +1,76 @@
+[package]
+name = "favor-comp"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Wayland compositor with the built-in desktop shell (based on Smithay's anvil)"
+
+[[bin]]
+name = "favor-comp"
+path = "src/main.rs"
+
+[[bin]]
+name = "favor-ctl"
+path = "src/bin/favor-ctl.rs"
+
+[dependencies]
+wayland-scanner = "0.31"
+# Room for the events of a client that is late (state.rs, CLIENT_QUEUE).
+wayland-backend = { version = "0.3.17", features = ["server_system", "libwayland_server_1_23"] }
+x11rb = { version = "0.13", default-features = false, features = ["composite", "randr", "xinput"] }
+libc.workspace = true
+serde_json = "1"
+bitflags = "2.2.1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+tracing = { version = "0.1.37", features = ["max_level_trace", "release_max_level_info"] }
+tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
+thiserror = "1"
+xcursor = "0.3.3"
+xkbcommon = "0.8.0"
+profiling = "1.0"
+favor-config.workspace = true
+favor-sound = { path = "../favor-sound" }
+favor-ui.workspace = true
+favor-fileops.workspace = true
+favor-sysroot.workspace = true
+favor-input.workspace = true
+favor-wallpaper = { workspace = true, features = ["gpu"] }
+favor-sys.workspace = true
+favor-cell = { path = "../favor-cell" }
+favor-nfcore.workspace = true
+favor-hotspot.workspace = true
+favor-calendar = { path = "../favor-calendar" }
+favor-link-proto = { path = "../favor-link-proto" }
+favor-remote.workspace = true
+favor-record = { path = "../favor-record" }
+favor-shell = { path = "../favor-shell" }
+smithay-drm-extras = { git = "https://github.com/Smithay/smithay", tag = "v0.7.0", default-features = false }
+
+[dependencies.smithay]
+git = "https://github.com/Smithay/smithay"
+tag = "v0.7.0"
+default-features = false
+features = [
+  "desktop",
+  "wayland_frontend",
+  "use_system_lib",
+  "backend_egl",
+  "backend_winit",
+  "backend_drm",
+  "backend_gbm",
+  "backend_libinput",
+  "backend_udev",
+  "backend_session_libseat",
+  "renderer_gl",
+  "renderer_pixman",
+  "renderer_multi",
+  "xwayland",
+  "x11rb_event_source",
+]
+
+
+[dev-dependencies]
+tempfile.workspace = true
+favor-drop.workspace = true
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }

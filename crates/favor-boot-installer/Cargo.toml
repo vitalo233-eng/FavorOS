@@ -1,0 +1,35 @@
+[package]
+name = "favor-boot-installer"
+version = "1.0.0"
+edition = "2021"
+license.workspace = true
+description = "Puts Favor Boot on a phone or a tablet from a computer with Windows or Linux"
+
+# One file for people to download: nothing of the system but its own libraries, no fastboot and no driver
+# packages. So no other crate of the workspace here, they are made for FavorOS itself.
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ring = "0.17"
+flate2 = "1"
+serde = { workspace = true }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+# The fonts of the system are looked for when its library is there: without it the program starts too.
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Usb", "Win32_Foundation", "Win32_Globalization", "Win32_Security",
+    "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading",
+    "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build.workspace = true
+

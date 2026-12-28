@@ -1,0 +1,46 @@
+--- a/crates/xodus-service/src/connection/games.rs
++++ b/crates/xodus-service/src/connection/games.rs
+@@ -1125,6 +1125,43 @@
+             cmd.env("WINE_D3D_CONFIG", "renderer=vulkan");
+         }
+     }
++    // Proton-style gaming defaults: kernel NTSync, 4 GiB LAA for 32-bit titles, and unified
++    // persistent DXVK / VKD3D / Mesa / NVIDIA shader caches.
++    if std::env::var_os("WINENTSYNC").is_none() && Path::new("/dev/ntsync").exists() {
++        cmd.env("WINENTSYNC", "1");
++    }
++    if std::env::var_os("WINE_LARGE_ADDRESS_AWARE").is_none() {
++        cmd.env("WINE_LARGE_ADDRESS_AWARE", "1");
++    }
++    let shader_cache = Path::new(&prefix)
++        .parent()
++        .unwrap_or_else(|| Path::new("/var/lib/favoros"))
++        .join("cache/shaders");
++    let mesa_cache = shader_cache.join("mesa");
++    let nvidia_cache = shader_cache.join("nvidia");
++    let _ = std::fs::create_dir_all(&mesa_cache);
++    let _ = std::fs::create_dir_all(&nvidia_cache);
++    let set_if_unset = |cmd: &mut Command, key: &str, val: &str| {
++        if std::env::var_os(key).is_none() {
++            cmd.env(key, val);
++        }
++    };
++    let sc = shader_cache.to_string_lossy();
++    let mc = mesa_cache.to_string_lossy();
++    let nc = nvidia_cache.to_string_lossy();
++    set_if_unset(&mut cmd, "DXVK_STATE_CACHE", "1");
++    set_if_unset(&mut cmd, "DXVK_STATE_CACHE_PATH", &sc);
++    set_if_unset(&mut cmd, "DXVK_GPLASYNCCACHE", "1");
++    set_if_unset(&mut cmd, "VKD3D_SHADER_CACHE_PATH", &sc);
++    set_if_unset(&mut cmd, "MESA_SHADER_CACHE_DIR", &mc);
++    set_if_unset(&mut cmd, "MESA_SHADER_CACHE_MAX_SIZE", "4G");
++    set_if_unset(&mut cmd, "__GL_SHADER_DISK_CACHE", "1");
++    set_if_unset(&mut cmd, "__GL_SHADER_DISK_CACHE_PATH", &nc);
++    set_if_unset(&mut cmd, "__GL_SHADER_DISK_CACHE_SKIP_CLEANUP", "1");
++    if Path::new("/sys/module/nvidia").exists() {
++        set_if_unset(&mut cmd, "DXVK_ENABLE_NVAPI", "1");
++        set_if_unset(&mut cmd, "PROTON_ENABLE_NVAPI", "1");
++    }
+ 
+     match cmd.spawn() {
+         Ok(mut child) => {

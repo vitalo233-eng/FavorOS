@@ -1,0 +1,44 @@
+#version 450
+// Pixels of a frame (RGBA, 8 bits) as the three planes a network reads. Reads any part, scaled when needed; outside the edge is repeated.
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+layout (binding = 0) readonly buffer src_blob { uint src[]; };
+layout (binding = 1) writeonly buffer top_blob { sfp top[]; };
+layout (push_constant) uniform parameter { int sw; int sh; int w; int h; int cstep; float x0; float y0; float kx; float ky; int clampw; int clamph; } p;
+
+vec3 at(ivec2 q)
+{
+    q = clamp(q, ivec2(0), ivec2(p.sw - 1, p.sh - 1));
+    return unpackUnorm4x8(src[q.y * p.sw + q.x]).rgb;
+}
+vec3 smoothAt(vec2 c)
+{
+    c -= 0.5;
+    ivec2 i = ivec2(floor(c));
+    vec2 f = c - vec2(i);
+    return mix(mix(at(i), at(i + ivec2(1, 0)), f.x), mix(at(i + ivec2(0, 1)), at(i + ivec2(1, 1)), f.x), f.y);
+}
+void main()
+{
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (g.x >= p.w || g.y >= p.h) return;
+    vec2 q = vec2(min(g.x, p.clampw - 1), min(g.y, p.clamph - 1));
+    vec3 c = vec3(0);
+    if (p.kx == 1.0 && p.ky == 1.0) {
+        c = at(ivec2(q) + ivec2(p.x0, p.y0));
+    } else {
+        int nx = clamp(int(ceil(p.kx)), 1, 8), ny = clamp(int(ceil(p.ky)), 1, 8);
+        for (int y = 0; y < ny; ++y)
+            for (int x = 0; x < nx; ++x)
+                c += smoothAt(vec2(p.x0, p.y0) + (q + (vec2(x, y) + 0.5) / vec2(nx, ny)) * vec2(p.kx, p.ky));
+        c /= float(nx * ny);
+    }
+    int i = g.y * p.w + g.x;
+    buffer_st1(top, i, afp(c.r));
+    buffer_st1(top, p.cstep + i, afp(c.g));
+    buffer_st1(top, 2 * p.cstep + i, afp(c.b));
+}

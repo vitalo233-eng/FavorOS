@@ -1,0 +1,82 @@
+# FavorOS kernel options for arm64 (merged after favor-kernel.fragment, or after a board's own
+# fragments, e.g. TB323FU). Boards keep their display, DTB, command line and power choices.
+
+CONFIG_PREEMPT_DYNAMIC=y
+CONFIG_HZ_1000=y
+
+# Windows NT synchronization primitives (/dev/ntsync) & PE execution dispatch
+CONFIG_NTSYNC=y
+CONFIG_BINFMT_ELF=y
+CONFIG_BINFMT_SCRIPT=y
+CONFIG_BINFMT_MISC=y
+
+# Immutable SquashFS RootFS + OverlayFS + Casefold Drive C:\ (ext4 UNICODE)
+CONFIG_EXT4_FS=y
+CONFIG_EXT4_FS_POSIX_ACL=y
+CONFIG_EXT4_FS_SECURITY=y
+CONFIG_UNICODE=y
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_XZ=y
+CONFIG_SQUASHFS_ZSTD=y
+CONFIG_OVERLAY_FS=y
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_FUSE_FS=y
+CONFIG_CUSE=y
+
+# Native Android 17 (favor-droid) & Linux container (favor-box) kernel features
+# Android asks binder for the sender's security label. SELinux without a policy forbids nothing
+# but has one for everybody (same as the PC kernel); AppArmor fails, and every service dies.
+CONFIG_AUDIT=y
+CONFIG_SECURITY_SELINUX=y
+CONFIG_SECURITY_SELINUX_BOOTPARAM=y
+CONFIG_SECURITY_SELINUX_DEVELOP=y
+# CONFIG_SECURITY_APPARMOR is not set
+CONFIG_DEFAULT_SECURITY_SELINUX=y
+CONFIG_LSM="landlock,lockdown,yama,loadpin,safesetid,selinux,smack,tomoyo,apparmor,ipe,bpf"
+CONFIG_ANDROID_BINDER_IPC=y
+CONFIG_ANDROID_BINDERFS=y
+CONFIG_EROFS_FS=m
+CONFIG_EROFS_FS_ZIP=y
+CONFIG_EROFS_FS_ZIP_LZMA=y
+CONFIG_EROFS_FS_ZIP_ZSTD=y
+CONFIG_UDMABUF=y
+CONFIG_USER_NS=y
+CONFIG_USERFAULTFD=y
+CONFIG_PSI=y
+CONFIG_MEMCG=y
+CONFIG_BPF_SYSCALL=y
+CONFIG_BPF_JIT=y
+CONFIG_CGROUP_BPF=y
+
+# Swap compression (zram with ZSTD) & modern nftables firewall (favor-fwcore)
+CONFIG_ZRAM=y
+CONFIG_ZRAM_BACKEND_ZSTD=y
+CONFIG_NF_TABLES=y
+CONFIG_NF_TABLES_INET=y
+CONFIG_NF_TABLES_IPV4=y
+CONFIG_NF_TABLES_IPV6=y
+
+# Avoid warning-as-error failures across compiler versions
+# CONFIG_WERROR is not set
+
+# FavorOS kernel options that differ on arm64 (merged after favor-kernel.fragment).
+# The system image is xz with the ARM64 machine code filter.
+CONFIG_XZ_DEC=y
+CONFIG_XZ_DEC_ARM64=y
+# UEFI machines and the virtual machine the image is tested in.
+CONFIG_EFI=y
+CONFIG_EFI_STUB=y
+CONFIG_ACPI=y
+CONFIG_PCI_HOST_GENERIC=y
+CONFIG_VIRTIO_MMIO=y
+CONFIG_SERIAL_AMBA_PL011=y
+CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
+CONFIG_RTC_DRV_PL031=y
+CONFIG_RTC_DRV_EFI=y
+# 4 KiB pages: Windows programs (Wine) need them.
+CONFIG_ARM64_4K_PAGES=y
+# x86 programs under a translator: total store order on processors that have it.
+CONFIG_COMPAT=y
+
+# Supply switch of readers driven from user space (fingerprint reader of the Xiaomi Pad 8 Pro)
+CONFIG_REGULATOR_USERSPACE_CONSUMER=m

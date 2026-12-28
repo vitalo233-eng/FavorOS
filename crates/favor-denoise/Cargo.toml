@@ -1,0 +1,15 @@
+[package]
+name = "favor-denoise"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS: the strongest noise suppression of the microphone, DeepFilterNet (LADSPA plugin)"
+
+[lib]
+name = "favor_denoise"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+deep_filter = { path = "../../third_party/deep_filter" }
+libc.workspace = true
+ndarray = "0.15"

@@ -1,0 +1,137 @@
+# Target AOSP sub-repo: external/selinux
+diff --git a/libselinux/src/android/android_device.c b/libselinux/src/android/android_device.c
+index 9339e8a..c0232c3 100644
+--- a/libselinux/src/android/android_device.c
++++ b/libselinux/src/android/android_device.c
+@@ -74,6 +74,8 @@ out:
+ 
+ int selinux_android_setcon(const char *con)
+ {
++	if (is_selinux_enabled() <= 0)
++		return 0;
+ 	int ret = setcon(con);
+ 	if (ret)
+ 		return ret;
+diff --git a/libselinux/src/fgetfilecon.c b/libselinux/src/fgetfilecon.c
+index 9b362e6..9357c92 100644
+--- a/libselinux/src/fgetfilecon.c
++++ b/libselinux/src/fgetfilecon.c
+@@ -68,6 +68,12 @@ out:
+ 		errno = ENOTSUP;
+ 		ret = -1;
+ 	}
++	if (ret < 0 && (errno == ENODATA || errno == ENOTSUP) &&
++	    is_selinux_enabled() <= 0) {
++		/* FavorOS container: no policy, so files carry no labels. */
++		strcpy(buf, "u:object_r:unlabeled:s0");
++		ret = strlen(buf) + 1;
++	}
+ 	if (ret < 0)
+ 		free(buf);
+ 	else
+diff --git a/libselinux/src/fsetfilecon.c b/libselinux/src/fsetfilecon.c
+index e15b89c..3a58267 100644
+--- a/libselinux/src/fsetfilecon.c
++++ b/libselinux/src/fsetfilecon.c
+@@ -35,7 +35,13 @@ static int fsetxattr_wrapper(int fd, const char *name, const void *value,
+ 
+ int fsetfilecon_raw(int fd, const char *context)
+ {
+-	int rc = fsetxattr_wrapper(fd, XATTR_NAME_SELINUX, context,
++	int rc;
++
++	/* FavorOS container: no policy, labels mean nothing. */
++	if (is_selinux_enabled() <= 0)
++		return 0;
++
++	rc = fsetxattr_wrapper(fd, XATTR_NAME_SELINUX, context,
+ 				   strlen(context) + 1, 0);
+ 	if (rc < 0 && errno == ENOTSUP) {
+ 		char *ccontext = NULL;
+diff --git a/libselinux/src/getfilecon.c b/libselinux/src/getfilecon.c
+index 9f95076..36b79de 100644
+--- a/libselinux/src/getfilecon.c
++++ b/libselinux/src/getfilecon.c
+@@ -41,6 +41,12 @@ out:
+ 		errno = ENOTSUP;
+ 		ret = -1;
+ 	}
++	if (ret < 0 && (errno == ENODATA || errno == ENOTSUP) &&
++	    is_selinux_enabled() <= 0) {
++		/* FavorOS container: no policy, so files carry no labels. */
++		strcpy(buf, "u:object_r:unlabeled:s0");
++		ret = strlen(buf) + 1;
++	}
+ 	if (ret < 0)
+ 		free(buf);
+ 	else
+diff --git a/libselinux/src/lgetfilecon.c b/libselinux/src/lgetfilecon.c
+index 6b0fcfa..e2a4542 100644
+--- a/libselinux/src/lgetfilecon.c
++++ b/libselinux/src/lgetfilecon.c
+@@ -41,6 +41,12 @@ out:
+ 		errno = ENOTSUP;
+ 		ret = -1;
+ 	}
++	if (ret < 0 && (errno == ENODATA || errno == ENOTSUP) &&
++	    is_selinux_enabled() <= 0) {
++		/* FavorOS container: no policy, so files carry no labels. */
++		strcpy(buf, "u:object_r:unlabeled:s0");
++		ret = strlen(buf) + 1;
++	}
+ 	if (ret < 0)
+ 		free(buf);
+ 	else
+diff --git a/libselinux/src/lsetfilecon.c b/libselinux/src/lsetfilecon.c
+index bf2aa41..5dc2ec8 100644
+--- a/libselinux/src/lsetfilecon.c
++++ b/libselinux/src/lsetfilecon.c
+@@ -9,7 +9,13 @@
+ 
+ int lsetfilecon_raw(const char *path, const char *context)
+ {
+-	int rc = lsetxattr(path, XATTR_NAME_SELINUX, context,
++	int rc;
++
++	/* FavorOS container: no policy, labels mean nothing. */
++	if (is_selinux_enabled() <= 0)
++		return 0;
++
++	rc = lsetxattr(path, XATTR_NAME_SELINUX, context,
+ 			   strlen(context) + 1, 0);
+ 	if (rc < 0 && errno == ENOTSUP) {
+ 		char *ccontext = NULL;
+diff --git a/libselinux/src/procattr.c b/libselinux/src/procattr.c
+index e0f5c45..0da104f 100644
+--- a/libselinux/src/procattr.c
++++ b/libselinux/src/procattr.c
+@@ -205,6 +205,10 @@ static int setprocattrcon_raw(const char *context, const char *attr,
+ 	int errno_hold;
+ 	char *context2 = NULL;
+ 
++	/* FavorOS container: no policy, labels mean nothing. */
++	if (is_selinux_enabled() <= 0)
++		return 0;
++
+ 	__selinux_once(once, init_procattr);
+ 	init_thread_destructor();
+ 
+diff --git a/libselinux/src/setfilecon.c b/libselinux/src/setfilecon.c
+index a2a6908..422d6d1 100644
+--- a/libselinux/src/setfilecon.c
++++ b/libselinux/src/setfilecon.c
+@@ -9,7 +9,13 @@
+ 
+ int setfilecon_raw(const char *path, const char *context)
+ {
+-	int rc = setxattr(path, XATTR_NAME_SELINUX, context,
++	int rc;
++
++	/* FavorOS container: no policy, labels mean nothing. */
++	if (is_selinux_enabled() <= 0)
++		return 0;
++
++	rc = setxattr(path, XATTR_NAME_SELINUX, context,
+ 			  strlen(context) + 1, 0);
+ 	if (rc < 0 && errno == ENOTSUP) {
+ 		char *ccontext = NULL;

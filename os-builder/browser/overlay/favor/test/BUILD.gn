@@ -1,0 +1,51 @@
+# Copyright 2026 The FavorOS Authors
+
+import("//testing/test.gni")
+
+test("favor_unittests") {
+  sources = [ "common_unittest.cc" ]
+  deps = [
+    "//base",
+    "//base/test:run_all_unittests",
+    "//favor/common",
+    "//testing/gtest",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# The looks in a real browser window without a screen. With FAVOR_PICTURES=<dir>
+# it also leaves pictures there.
+test("favor_browser_tests") {
+  sources = [ "looks_browsertest.cc" ]
+  defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+  data = [ "data/" ]
+  deps = [
+    "//base",
+    "//chrome:packed_resources",
+    "//components/prefs",
+    "//chrome/app:command_ids",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/themes",
+    "//chrome/browser/ui:browser_commands",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/views/frame:browser_view_header",
+    "//chrome/browser/ui/views/frame:horizontal_tab_strip_region_view",
+    "//chrome/browser/ui/views/frame:multi_contents_view",
+    "//chrome/browser/ui/views/frame:top_container_view",
+    "//chrome/browser/ui/views/toolbar",
+    "//chrome/test:test_support",
+    "//chrome/test:test_support_ui",
+    "//chrome/test/base:browser_tests_runner",
+    "//content/test:test_support",
+    "//favor/browser",
+    "//favor/browser/ui",
+    "//favor/common",
+    "//net:test_support",
+    "//ui/base",
+    "//ui/compositor",
+    "//ui/snapshot",
+    "//ui/views",
+    "//ui/views:test_support",
+  ]
+}

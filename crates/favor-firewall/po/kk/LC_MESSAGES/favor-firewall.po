@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: kk\n"
+
+msgid "Allow"
+msgstr "Рұқсат ету"
+
+msgid "Block"
+msgstr "Бұғаттау"
+
+msgid "Reject"
+msgstr "Қабылдамау"
+
+msgid "Home network"
+msgstr "Үй желісі"
+
+msgid "Public network"
+msgstr "Қоғамдық желі"
+
+msgid "Strict"
+msgstr "Қатаң"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Кіріс қосылымдар жабық; жергілікті желіде ping және анықтау жұмыс істейді."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Желіде көрінбейді: ping жауаптары жоқ, сканерлеуден және SYN шабуылынан қорғаныс."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Максималды оқшаулау: жасырын режим және әрбір бұғатталған пакет журналға жазылады."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH сервері (қашықтағы терминал)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP сервері (қашықтағы жұмыс үстелі)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC сервері (экранмен бөлісу)"
+
+msgid "Device Link"
+msgstr "Құрылғылар байланысы"
+
+msgid "Firewall"
+msgstr "Брандмауэр"
+
+msgid "Overview"
+msgstr "Шолу"
+
+msgid "Rules"
+msgstr "Ережелер"
+
+msgid "Open ports"
+msgstr "Ашық порттар"
+
+msgid "Log"
+msgstr "Журнал"
+
+msgid "Your computer is protected"
+msgstr "Компьютеріңіз қорғалған"
+
+msgid "Protection is off"
+msgstr "Қорғаныс өшірулі"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Барлық кіріс қосылымдарға рұқсат етілген. Оларды бұғаттау үшін қорғанысты қосыңыз."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables мұнда қолжетімсіз; ережелер FavorOS жүйесінде сақталады және қолданылады."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Ережелер ядрода белсенді. Профиль: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Ережелер сақталды, бірақ әлі белсенді емес. «Қолдану» батырмасын басыңыз."
+
+msgid "Packets allowed"
+msgstr "Рұқсат етілген пакеттер"
+
+msgid "Packets blocked"
+msgstr "Бұғатталған пакеттер"
+
+msgid "Listening ports"
+msgstr "Тыңдау порттары"
+
+msgid "Network profile"
+msgstr "Желі профилі"
+
+msgid "Protection"
+msgstr "Қорғаныс"
+
+msgid "Answer ping"
+msgstr "Ping сұрауына жауап беру"
+
+msgid "Other computers can check that this one is online."
+msgstr "Басқа компьютерлер бұл компьютердің желіде екенін тексере алады."
+
+msgid "Local network discovery"
+msgstr "Жергілікті желіде анықтау"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "Үй желісіндегі mDNS, принтерлер және файлдарға ортақ қол жеткізу."
+
+msgid "Stealth mode"
+msgstr "Жасырын режим"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Қажетсіз пакеттерден бас тартпай, үнсіз тастау."
+
+msgid "SYN flood protection"
+msgstr "SYN шабуылынан қорғаныс"
+
+msgid "Limit the rate of new connections."
+msgstr "Жаңа қосылымдар жиілігін шектеу."
+
+msgid "Log blocked packets"
+msgstr "Бұғатталған пакеттерді журналға жазу"
+
+msgid "Shown on the Log page."
+msgstr "«Журнал» бетінде көрсетіледі."
+
+msgid "Block outgoing by default"
+msgstr "Шығыс қосылымдарды әдепкі бойынша бұғаттау"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Тек ережелер рұқсат еткен бағдарламалар ғана сыртқа қосыла алады. Тәжірибелі пайдаланушылар үшін."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Ережелер жоғарыдан төмен қарай тексеріледі; рұқсат етілмегеннің бәрі бұғатталады."
+
+msgid "Cancel"
+msgstr "Болдырмау"
+
+msgid "Add rule"
+msgstr "Ереже қосу"
+
+msgid "New rule"
+msgstr "Жаңа ереже"
+
+msgid "Name"
+msgstr "Атауы"
+
+msgid "For example, Game server"
+msgstr "Мысалы, Ойын сервері"
+
+msgid "Port or range"
+msgstr "Порт немесе диапазон"
+
+msgid "Source address"
+msgstr "Көз мекенжайы"
+
+msgid "any or 192.168.1.0/24"
+msgstr "кез келген немесе 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Кіріс"
+
+msgid "Outgoing"
+msgstr "Шығыс"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Порт 1–65535 аралығындағы сан, 6000-6010 сияқты диапазон немесе тізім болуы керек."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Көзі any, IP мекенжайы немесе 192.168.1.0/24 сияқты желі болуы керек."
+
+msgid "Enter a name for the rule."
+msgstr "Ереже атауын енгізіңіз."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP протоколында порттар жоқ; порт өрісін бос қалдырыңыз."
+
+msgid "Add"
+msgstr "Қосу"
+
+msgid "No rules yet."
+msgstr "Әзірге ережелер жоқ."
+
+msgid "port {}"
+msgstr "{} порты"
+
+msgid "from {}"
+msgstr "{} бастап"
+
+msgid "system"
+msgstr "жүйелік"
+
+msgid "Delete"
+msgstr "Жою"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Осы компьютерде желілік қосылымдарды күтіп тұрған бағдарламалар. Портқа сырттан тек ереже рұқсат етсе ғана қол жеткізуге болады."
+
+msgid "No programs are listening for connections."
+msgstr "Ешбір бағдарлама қосылымдарды күтіп тұрған жоқ."
+
+msgid "Unknown program"
+msgstr "Белгісіз бағдарлама"
+
+msgid "Allowed"
+msgstr "Рұқсат етілген"
+
+msgid "Recently blocked connections."
+msgstr "Жақында бұғатталған қосылымдар."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Бұғатталған пакеттерді журналға жазу өшірулі (Шолу → Қорғаныс)."
+
+msgid "Nothing was blocked recently."
+msgstr "Жақында ештеңе бұғатталған жоқ."
+
+msgid "There are unsaved changes."
+msgstr "Сақталмаған өзгерістер бар."
+
+msgid "Rules applied."
+msgstr "Ережелер қолданылды."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Ережелер сақталды. Олар FavorOS іске қосылғанда қолданылады (қазір өзгертуге рұқсат жоқ)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Ережелерді қолдану мүмкін болмады: {}"
+
+msgid "Firewall turned off."
+msgstr "Брандмауэр өшірілді."
+
+msgid "Revert"
+msgstr "Қайтару"
+
+msgid "Applying…"
+msgstr "Қолданылуда…"
+
+msgid "Apply"
+msgstr "Қолдану"

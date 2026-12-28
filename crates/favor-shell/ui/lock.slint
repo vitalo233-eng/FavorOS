@@ -1,0 +1,1129 @@
+// Lock screen, OSD (volume/brightness) and notification banners.
+import { Theme, Icons, LiveAvatar } from "@favor";
+import { LockBio, BioMark, BioState } from "lock_bio.slint";
+import { LockFace, FaceMark } from "lock_face.slint";
+import { LockCode, LockPad, LockWay } from "lock_code.slint";
+import { Glass, Notice, NoteButtons, NoticePicture, NoticeProgress, ShellState } from "common.slint";
+
+/// A clock glyph drawn as frosted glass: a soft shadow below for contrast on any wallpaper, a
+/// translucent white body and a brighter upper half, like light falling on glass.
+component GlassText inherits Rectangle {
+    in property <string> text;
+    in property <length> size;
+    property <length> lift: root.size * 0.025;
+    // Shadow: two offset copies make a soft edge without blur.
+    for d in [1.0, 2.0]: Text {
+        x: 0;
+        y: root.lift * d;
+        width: root.width;
+        height: root.height;
+        text: root.text;
+        color: Theme.dark ? #02061733 : #FFFFFF33;
+        font-family: "Inter Display";
+        font-size: root.size;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // Body: translucent, the wallpaper glows through.
+    Text {
+        width: root.width;
+        height: root.height;
+        text: root.text;
+        color: Theme.dark ? #FFFFFF9E : #0B1222A6;
+        font-family: "Inter Display";
+        font-size: root.size;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // Light falling from above: thin stacked layers make a smooth top-to-bottom gradient
+    // (text brushes are solid colours in the software renderer).
+    for i in 8: Rectangle {
+        y: 0;
+        height: root.height * (0.30 + i * 0.05);
+        clip: true;
+        Text {
+            y: 0;
+            width: root.width;
+            height: root.height;
+            text: root.text;
+            color: Theme.dark ? #FFFFFF12 : #FFFFFF0A;
+            font-family: "Inter Display";
+            font-size: root.size;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// One glyph of the lock-screen clock. A new value rolls in from below while the old one drifts
+/// up and fades (three slots take turns: centre, waiting below, leaving above).
+component RollGlyph inherits Rectangle {
+    in property <string> ch;
+    in property <length> size;
+    property <int> n: 0;
+    property <string> s0: root.ch;
+    property <string> s1;
+    property <string> s2;
+    property <bool> colon: root.ch == ":";
+    // Digits get equal cells so the clock does not wobble as they change.
+    width: root.colon ? root.size * 0.30 : root.size * 0.60;
+    height: root.size * 1.16;
+    clip: true;
+
+    changed ch => {
+        // The slot now waiting below takes the new glyph, then everything moves one step.
+        if Math.mod(0 + 2 * root.n, 3) == 1 { root.s0 = root.ch; }
+        else if Math.mod(1 + 2 * root.n, 3) == 1 { root.s1 = root.ch; }
+        else { root.s2 = root.ch; }
+        root.n += 1;
+    }
+
+    for k in 3: GlassText {
+        // 0 centre, 1 below, 2 above
+        property <int> role: Math.mod(k + 2 * root.n, 3);
+        x: 0;
+        width: root.width;
+        height: root.height;
+        size: root.size;
+        y: role == 0 ? 0px : role == 1 ? root.size * 0.55 : -root.size * 0.55;
+        opacity: role == 0 ? 1 : 0;
+        animate y { duration: role == 1 ? 0ms : Theme.slow * 1.6; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate opacity { duration: role == 1 ? 0ms : Theme.slow * 1.2; easing: ease-out; }
+        text: k == 0 ? root.s0 : k == 1 ? root.s1 : root.s2;
+    }
+}
+
+// One person on the sign-in screen's user list (bottom left).
+export struct LockUser {
+    name: string,
+    initial: string,
+    avatar: image,
+    live: int,
+    selected: bool,
+    signed: bool,
+}
+
+// A program whose notifications came while the screen is locked.
+export struct LockNote {
+    notice: Notice,
+    // More of them than the one shown.
+    more: int,
+}
+
+component LockNoteCard inherits Rectangle {
+    in property <LockNote> note;
+    in property <color> ink;
+    in property <length> rest-y;
+    property <bool> here;
+    init => { self.here = true; }
+    y: self.rest-y + (self.here ? 0px : 26px);
+    height: Theme.sized(54px, 64px);
+    border-radius: Theme.sized(18px, 24px);
+    opacity: self.here ? 1 : 0;
+    background: root.ink.with-alpha(0.13);
+    border-width: 1px;
+    border-color: root.ink.with-alpha(0.18);
+    animate y { duration: Theme.animations ? 360ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+    animate opacity { duration: Theme.slow; easing: ease-out; }
+    // Glass sheen, as on the other cards here.
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height * 0.5;
+        border-radius: 17px;
+        background: @linear-gradient(180deg, root.ink.with-alpha(0.09) 0%, root.ink.with-alpha(0.0) 100%);
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            NoticePicture { notice: root.note.notice; size: Theme.sized(34px, 40px); }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.note.notice.title; color: root.ink; font-size: Theme.font-m; font-weight: 650; overflow: elide; }
+            if root.note.notice.body != "": Text { text: root.note.notice.body; color: root.ink.with-alpha(0.75); font-size: Theme.font-s; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.note.notice.time; color: root.ink.with-alpha(0.6); font-size: Theme.font-xs; horizontal-alignment: right; }
+            if root.note.more > 0: HorizontalLayout {
+                alignment: end;
+                Rectangle {
+                    width: max(22px, mt.preferred-width + 12px);
+                    height: 17px;
+                    border-radius: 8.5px;
+                    background: Theme.accent;
+                    mt := Text { text: "+" + root.note.more; color: Theme.text-on-accent; font-size: Theme.font-xs; font-weight: 700; }
+                }
+            }
+        }
+    }
+}
+
+export component LockScreen inherits Rectangle {
+    in property <[LockNote]> notes;
+    // Programs that did not fit.
+    in property <int> notes-more;
+    in property <image> wallpaper;
+    in property <string> clock: "04:20";
+    // The clock as single glyphs ("1","4",":","0","5") for the rolling digits; AM/PM apart.
+    in property <[string]> clock-glyphs: ["0", "4", ":", "2", "0"];
+    in property <string> clock-suffix;
+    in property <string> long-date;
+    in property <string> user-name;
+    in property <image> avatar;
+    // Animated account picture (0..9), -1 = the still `avatar`.
+    in property <int> live-avatar: -1;
+    in property <bool> needs-password: true;
+    in property <bool> checking;
+    in property <bool> wrong;
+    in property <int> lockout-seconds: 0;
+    in property <length> shake-x: 0px;
+    in property <int> battery: -1;
+    in-out property <string> password <=> pw.text;
+    // 0 → 1 while the screen slides up to show the login box.
+    in-out property <float> unlock-stage: 0;
+    // A finger is what is used here: say so, and leave room for the keyboard on the screen.
+    in property <bool> finger;
+    in property <length> keyboard: 0px;
+    // The screen follows the finger up (or back down) and settles when it is let go.
+    property <bool> pulling;
+    property <length> pull: 0px;
+    property <float> stage: root.pulling ? clamp(root.unlock-stage + root.pull / 170px, 0, 1) : root.unlock-stage;
+    property <length> slide: !root.pulling ? 0px : root.pull > 0px ? 120px * (1 - 1 / (1 + root.pull / 200px)) : -60px * (1 - 1 / (1 - root.pull / 160px));
+    property <duration> settle: root.pulling ? 0ms : Theme.slow;
+    // The person alone at rest; the way in unfolds under them as this goes from 0 to 1.
+    property <float> rise: root.stage;
+    animate rise { duration: root.settle * (Theme.animations ? 1.35 : 0); easing: cubic-bezier(0.22, 0.95, 0.3, 1.04); }
+    property <float> opened: clamp(root.rise, 0, 1);
+    property <float> field: clamp((root.rise - 0.18) / 0.82, 0, 1.06);
+    // With a finger the keyboard comes: the marks stand at the sides of the field.
+    property <bool> sides: root.keyboard > 0px || (root.finger && root.needs-password && !root.coded);
+    property <length> beside: Theme.sized(236px, 280px) / 2 + 40px;
+    property <length> give: root.slide;
+    animate give { duration: root.settle; easing: cubic-bezier(0.2, 0.9, 0.25, 1.15); }
+    // The picture is larger while nothing is asked.
+    property <length> face-size: root.aside || root.low ? 92px : 124px - 32px * root.opened;
+    // How far above its old place the person comes, when there is room up to the clock.
+    property <length> lift: root.aside || root.coded ? 0px
+        : clamp((root.height * 0.88 - 300px - root.height * 0.07 - 30px - root.clock-size * 1.16) * 0.5, 0px, root.height * 0.13);
+    // The digits or the dots of a code, in place of the field for the password.
+    property <bool> coded: root.needs-password && LockCode.way != LockWay.password;
+    property <float> pad: root.coded && root.unlock-stage > 0.5 ? 1 : 0;
+    animate pad { duration: Theme.animations ? 340ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+    property <length> marks: LockBio.shown || LockFace.shown ? 88px : 0px;
+    property <length> foot-code: max(28px + root.marks, min(96px, root.height * 0.06));
+    property <length> foot-plain: max(96px + (LockBio.shown || LockFace.shown ? 22px * root.opened : 0px), root.height * 0.12);
+    property <length> above-keys: root.keyboard > 0px ? root.keyboard + 20px : 0px;
+    animate above-keys { duration: Theme.animations ? Theme.slow : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.0); }
+    property <length> foot: root.foot-plain + (root.foot-code - root.foot-plain) * root.pad;
+    // What the pad leaves of the picture and the name on a low screen.
+    property <length> pad-key: clamp((root.height - root.foot-code - 170px) / 4.6, 42px, 78px);
+    property <bool> low: root.coded && root.height - root.foot-code - 4 * root.pad-key < 330px;
+    property <float> person: root.low ? 1 - root.pad : 1;
+    // A phone on its side: the clock stands beside the person, not above.
+    property <bool> aside: root.height < 520px && root.width > root.height * 1.4;
+    // The middle of the half where the clock is.
+    property <length> clock-shift: root.aside ? -root.width * 0.23 : 0px;
+    // On a low screen the clock makes room for the field above the keyboard.
+    property <bool> crowded: (root.keyboard > 0px || (root.coded && root.unlock-stage > 0.5))
+        && !root.aside && root.height - max(root.foot, root.keyboard + 20px) - acct.preferred-height - 14px < root.height * 0.07 + 30px + root.clock-size * 1.16;
+    callback submit(string);
+    callback wake();
+    callback power-menu();
+    in property <[LockUser]> users;
+    callback pick-user(int);
+    // Remote sign-in screen: nobody is preselected, people are picked from large cards.
+    in property <bool> picker;
+    // A person was picked (set at start when there is only one).
+    in-out property <bool> chosen;
+    property <bool> cards-shown;
+    property <bool> show-account: !root.picker || root.chosen;
+    init => { root.cards-shown = true; }
+    public function focus-password() {
+        if root.needs-password && !root.coded && root.lockout-seconds <= 0 {
+            pw.focus();
+        }
+    }
+    public function clear-password() {
+        pw.text = "";
+    }
+    background: root.wallpaper.width > 0 ? black : transparent;
+    // Field look shared by the password capsule and the "unlock" button.
+    // Colours follow the theme: light text on a dark veil, or dark text on a light one, both
+    // tinted with the accent colour.
+    property <color> ink: Theme.dark ? #FFFFFF : #0B1222;
+    property <color> paper: Theme.dark ? #0B1222 : #FFFFFF;
+    property <color> veil: Theme.dark ? #02040A.mix(Theme.accent, 0.86) : #EEF2FA.mix(Theme.accent, 0.84);
+    // A light veil must be denser than a dark one to lift a dark wallpaper.
+    property <float> veil-k: Theme.dark ? 1.0 : 0.45;
+    property <color> danger-ink: Theme.dark ? #FCA5A5 : #DC2626;
+    property <color> ok-ink: Theme.dark ? #86EFAC : #15803D;
+    property <bool> blocked: root.checking || root.lockout-seconds > 0;
+    property <bool> bad: root.wrong || root.lockout-seconds > 0;
+    // Four digits and the colon take 2.7 of the size, AM or PM about 0.6 more.
+    // Where the first key or dot is.
+    out property <length> pad-side: LockCode.way == LockWay.pin ? root.pad-key : pad-box.board / 3;
+    out property <length> pad-x: acct.x + pad-box.x + pad-box.left;
+    out property <length> pad-y: acct.y + pad-box.y + (LockCode.way == LockWay.pin ? 40px : 0px);
+    out property <length> clock-y: when.y + time-row.y + time-row.height / 2;
+    out property <length> clock-size: min(clamp(root.height * 0.19, 88px, 196px), ((root.aside ? root.width * 0.46 : root.width) - 56px) / (root.clock-suffix != "" ? 3.4 : 2.72));
+
+    if root.wallpaper.width > 0: Image { width: parent.width; height: parent.height; source: root.wallpaper; image-fit: cover; }
+    // Legibility veil: light at rest, deeper while signing in (macOS-style frosted dim).
+    Rectangle {
+        background: @linear-gradient(180deg,
+            root.veil.transparentize((0.62 - 0.22 * root.opened) * root.veil-k) 0%,
+            root.veil.transparentize((0.90 - 0.40 * root.opened) * root.veil-k) 45%,
+            root.veil.transparentize((0.55 - 0.25 * root.opened) * root.veil-k) 100%);
+    }
+    function open-up() {
+        root.unlock-stage = 1;
+        root.wake();
+        if root.needs-password && !root.coded && root.lockout-seconds <= 0 {
+            pw.focus();
+        }
+    }
+    ground := TouchArea {
+        property <bool> far;
+        moved => {
+            if !self.pressed || !root.show-account { return; }
+            if !self.far && abs(self.mouse-y - self.pressed-y) > 10px { self.far = true; root.pulling = true; }
+            if root.pulling { root.pull = self.pressed-y - self.mouse-y; }
+        }
+        clicked => {
+            if root.show-account && !self.far { root.open-up(); }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.far = false; }
+            else if e.kind != PointerEventKind.move && root.pulling {
+                root.pulling = false;
+                if e.kind == PointerEventKind.up && root.pull > 48px { root.open-up(); }
+                else if e.kind == PointerEventKind.up && root.pull < -48px && root.unlock-stage > 0.5 { root.unlock-stage = 0; }
+                root.pull = 0px;
+            }
+        }
+    }
+
+    // macOS-style: the date small above a large, soft clock whose digits roll on change.
+    when := VerticalLayout {
+        x: root.clock-shift;
+        y: (root.aside ? max(24px, (root.height - self.preferred-height) / 2 - (root.notes.length > 0 ? 80px : 20px)) : root.height * 0.07) - root.stage * 12px - root.slide * 0.7 - (root.crowded ? 40px : 0px);
+        width: root.width;
+        height: self.preferred-height;
+        spacing: 0px;
+        opacity: root.crowded ? 0 : 1.0 - 0.18 * root.stage;
+        animate y, opacity { duration: root.settle; easing: ease-out; }
+        Text {
+            text: root.long-date;
+            color: root.ink.with-alpha(0.8);
+            font-size: clamp(root.clock-size * 0.15, 15px, 24px);
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        time-row := HorizontalLayout {
+            alignment: center;
+            spacing: 0px;
+            for g in root.clock-glyphs: RollGlyph { ch: g; size: root.clock-size; }
+            if root.clock-suffix != "": Text {
+                text: root.clock-suffix;
+                color: root.ink.with-alpha(0.8);
+                font-size: root.clock-size * 0.26;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // What came while the screen is locked, between the clock and the person.
+    if root.notes.length > 0: Rectangle {
+        property <length> top: root.aside ? when.y + when.height + 12px : root.height * 0.07 + 30px + root.clock-size * 1.16;
+        property <length> bottom: root.aside ? root.height - 24px : root.height - 196px - max(96px, root.height * 0.12);
+        property <length> list: root.notes.length * Theme.sized(62px, 72px) - 8px + (root.notes-more > 0 ? 26px : 0px);
+        x: (parent.width - self.width) / 2 + root.clock-shift;
+        y: self.top + max(0px, (self.bottom - self.top - self.list) * 0.42) + root.stage * 18px - root.slide * 0.5;
+        width: min(400px, (root.aside ? parent.width * 0.46 : parent.width) - 48px);
+        height: root.aside ? min(self.list, max(0px, self.bottom - self.top)) : self.list;
+        clip: root.aside;
+        opacity: root.show-account && root.keyboard <= 0px ? 1.0 - root.stage : 0.0;
+        animate y, opacity { duration: root.settle; easing: ease-out; }
+        for n[i] in root.notes: LockNoteCard {
+            note: n;
+            ink: root.ink;
+            rest-y: i * Theme.sized(62px, 72px);
+            width: parent.width;
+        }
+        if root.notes-more > 0: Text {
+            y: parent.height - 18px;
+            height: 18px;
+            width: parent.width;
+            text: @tr("More programs: {}", root.notes-more);
+            color: root.ink.with-alpha(0.7);
+            font-size: Theme.font-s;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+    }
+
+    // Account: avatar, name and the password capsule, low and centred.
+    acct := VerticalLayout {
+        x: (parent.width - self.width) / 2 - root.clock-shift;
+        y: (root.aside && root.keyboard <= 0px ? max(18px, min(parent.height - self.preferred-height - 2px, max(56px, (parent.height - self.preferred-height) / 2))) : parent.height - self.preferred-height - root.foot) - max(root.lift * root.rise, root.above-keys - root.foot) - root.give + self.under;
+        property <length> under: root.show-account ? 0px : 36px;
+        animate under { duration: Theme.slow; easing: ease-out; }
+        width: 300px;
+        height: self.preferred-height;
+        spacing: 12px;
+        opacity: root.show-account ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.slow; delay: root.show-account ? 160ms : 0ms; easing: ease-out; }
+        // Back to the people list (remote sign-in with several people).
+        if root.picker && root.users.length > 1: Rectangle {
+            height: 26px;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                width: back.preferred-width + 24px;
+                height: 26px;
+                border-radius: 13px;
+                background: bta.has-hover ? root.ink.with-alpha(0.2) : root.ink.with-alpha(0.08);
+                border-width: 1px;
+                border-color: root.ink.with-alpha(0.18);
+                animate background { duration: Theme.fast; }
+                back := Text {
+                    text: "‹  " + @tr("Other users");
+                    color: root.ink.with-alpha(0.85);
+                    font-size: Theme.font-s;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                bta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.chosen = false;
+                        pw.text = "";
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: root.face-size * root.person;
+            opacity: root.person;
+            clip: root.person < 1;
+            // Two rings of light leave the picture as it goes up.
+            for k in [0, 1]: Rectangle {
+                property <float> way: clamp(root.opened * 1.25 - k * 0.25, 0, 1);
+                width: root.face-size + (54px + k * 30px) * self.way;
+                height: self.width;
+                border-radius: self.width / 2;
+                border-width: 2.5px - 1.5px * self.way;
+                border-color: k == 0 ? Theme.accent : #8B7CFF;
+                opacity: root.person * 3.2 * self.way * (1 - self.way);
+                visible: self.opacity > 0.01;
+            }
+            // Soft halo behind the picture.
+            Rectangle {
+                width: root.face-size;
+                height: root.face-size;
+                border-radius: root.face-size / 2;
+                background: transparent;
+                drop-shadow-blur: 26px;
+                drop-shadow-color: #00000066;
+                drop-shadow-offset-y: 6px;
+            }
+            Rectangle {
+                width: root.face-size;
+                height: root.face-size;
+                border-radius: root.face-size / 2;
+                clip: true;
+                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                if root.live-avatar < 0 && root.avatar.width > 0: Image { width: parent.width; height: parent.height; source: root.avatar; image-fit: cover; }
+                if root.live-avatar < 0 && root.avatar.width == 0: Image { source: Icons.user; width: root.face-size * 0.46; height: self.width; colorize: #FFFFFF; }
+                if root.live-avatar >= 0: LiveAvatar { kind: root.live-avatar; width: parent.width; height: parent.height; }
+                // Glass rim with a top highlight.
+                Rectangle {
+                    border-radius: root.face-size / 2;
+                    border-width: 1.5px;
+                    border-color: root.ink.with-alpha(0.35);
+                    background: @linear-gradient(180deg, root.ink.with-alpha(0.14) 0%, root.ink.with-alpha(0.0) 45%);
+                }
+            }
+        }
+        Text { text: root.user-name; color: root.ink; font-size: Theme.font-l; font-weight: 650; horizontal-alignment: center; height: Theme.font-l * 1.25 * root.person; opacity: root.person; }
+
+        pad-box := LockPad {
+            visible: root.coded;
+            ink: root.ink;
+            bad-ink: root.danger-ink;
+            bad: root.bad;
+            enabled: !root.blocked;
+            key: root.pad-key;
+            stage: root.coded ? root.pad : 0;
+            shake: root.shake-x;
+        }
+
+        // Password capsule (or a single "unlock" capsule without a password).
+        field-row := Rectangle {
+            height: root.coded || !root.needs-password ? 0px : Theme.sized(38px, 48px) * min(root.field, 1);
+            visible: !root.coded && root.needs-password;
+            Rectangle {
+                x: (parent.width - self.width) / 2 + root.shake-x;
+                // From a drop of glass to the whole field; nothing to touch at rest.
+                width: Theme.sized(236px, 280px) * root.field;
+                clip: root.field < 0.98;
+                height: Theme.sized(38px, 48px);
+                border-radius: self.height / 2;
+                opacity: clamp(root.field * 1.6, 0, 1) * (root.lockout-seconds > 0 ? 0.55 : 1);
+                background: root.bad ? #EF444438 : (cap.has-hover || pw.has-focus ? root.ink.with-alpha(0.24) : root.ink.with-alpha(0.17));
+                border-width: 1px;
+                border-color: root.bad ? root.danger-ink.with-alpha(0.63) : (pw.has-focus ? root.ink.with-alpha(0.45) : root.ink.with-alpha(0.22));
+                animate background, border-color { duration: Theme.normal; easing: ease-out; }
+                // Inner top highlight: liquid-glass sheen.
+                Rectangle {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: parent.height * 0.5;
+                    border-radius: (parent.height - 2px) / 2;
+                    background: @linear-gradient(180deg, root.ink.with-alpha(0.12) 0%, root.ink.with-alpha(0.0) 100%);
+                }
+                cap := TouchArea {
+                    mouse-cursor: text;
+                    clicked => {
+                        root.open-up();
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 5px;
+                    spacing: 6px;
+                    Rectangle {
+                        if pw.text == "": Text {
+                            x: 0;
+                            text: root.checking ? @tr("Checking…") : @tr("Enter Password");
+                            color: root.ink.with-alpha(0.65);
+                            font-size: Theme.font-m;
+                            vertical-alignment: center;
+                        }
+                        pw := TextInput {
+                            enabled: !root.blocked;
+                            input-type: InputType.password;
+                            color: root.ink;
+                            vertical-alignment: center;
+                            font-size: Theme.font-m;
+                            accepted => {
+                                if !root.blocked {
+                                    root.submit(self.text);
+                                }
+                            }
+                        }
+                    }
+                    // Arrow button, appears once something is typed.
+                    Rectangle {
+                        y: 5px;
+                        width: Theme.sized(28px, 38px);
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        opacity: pw.text != "" || root.checking ? 1 : 0;
+                        background: root.blocked ? root.ink.with-alpha(0.15) : sta.has-hover ? root.ink.with-alpha(0.9) : root.ink.with-alpha(0.78);
+                        animate opacity, background { duration: Theme.fast; }
+                        Image { source: Icons.chevron-right; width: 16px; height: 16px; colorize: root.blocked ? root.ink.with-alpha(0.6) : root.paper; }
+                        sta := TouchArea {
+                            enabled: !root.blocked && pw.text != "";
+                            mouse-cursor: pointer;
+                            clicked => { root.submit(pw.text); }
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            // The invitation goes as soon as the finger does what it says.
+            property <bool> invites: root.needs-password && root.unlock-stage < 0.5 && !LockBio.bad && LockFace.line == "" && !root.bad;
+            opacity: self.invites ? clamp(1 - 3 * root.opened, 0, 1) : 1;
+            height: ((LockBio.long || LockFace.long) && !root.bad) || (root.wrong && root.lockout-seconds <= 0 && LockCode.kind != LockWay.password) ? Theme.font-s * 2.8 : Theme.font-s * 1.5;
+            text: root.lockout-seconds > 0 ? @tr("Too many attempts. Try again in {} s.", root.lockout-seconds)
+                : root.wrong ? (LockCode.used-up ? @tr("Too many wrong tries. Enter the password.")
+                    : LockCode.way == LockWay.pin ? @tr("Wrong PIN. Try again.")
+                    : LockCode.way == LockWay.pattern ? @tr("Wrong pattern. Try again.")
+                    : @tr("Wrong password. Try again."))
+                : LockCode.used-up && root.unlock-stage > 0.5 ? @tr("Too many wrong tries. Enter the password.")
+                : LockBio.line != "" && (root.unlock-stage > 0.5 || LockBio.bad) ? LockBio.line
+                : LockFace.line != "" ? LockFace.line
+                : !root.needs-password ? (root.finger ? @tr("Swipe up to unlock") : @tr("Click to unlock"))
+                : root.unlock-stage < 0.5 ? (root.finger ? @tr("Swipe up to sign in") : @tr("Click to sign in")) : "";
+            color: root.bad || ((LockBio.bad || LockFace.bad) && !root.wrong) ? root.danger-ink : root.ink.with-alpha(0.63);
+            font-size: Theme.font-s;
+            font-weight: 500;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        // The password instead of the code, and back.
+        if root.needs-password && LockCode.kind != LockWay.password && !LockCode.used-up: Rectangle {
+            property <float> here: root.opened;
+            height: Theme.sized(32px, 48px) * self.here;
+            opacity: self.here;
+            clip: true;
+            Rectangle {
+                width: other.preferred-width + 28px;
+                height: Theme.sized(30px, 44px);
+                border-radius: self.height / 2;
+                background: root.ink.with-alpha(ota.pressed ? 0.26 : ota.has-hover ? 0.18 : 0.09);
+                animate background { duration: Theme.fast; }
+                other := Text {
+                    text: root.coded ? @tr("Password") : LockCode.kind == LockWay.pin ? @tr("PIN") : @tr("Pattern lock");
+                    color: root.ink.with-alpha(0.88);
+                    font-size: Theme.font-s;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                ota := TouchArea {
+                    mouse-cursor: pointer;
+                    enabled: !root.checking;
+                    clicked => {
+                        pw.text = "";
+                        LockCode.key(11);
+                        LockCode.by-password = !LockCode.by-password;
+                        root.wake();
+                        if !root.coded && root.lockout-seconds <= 0 { pw.focus(); }
+                    }
+                }
+            }
+        }
+    }
+
+    BioMark {
+        x: acct.x + (acct.width - self.width) / 2 + (root.sides ? root.beside : LockFace.shown ? -35px : 0px);
+        animate x { duration: Theme.normal; easing: ease-out; }
+        y: (root.sides ? acct.y + field-row.y + (field-row.height - self.height) / 2 : acct.y + acct.height + 14px) + 26px * (1 - root.opened);
+        ink: root.ink;
+        bad-ink: root.danger-ink;
+        ok-ink: root.ok-ink;
+        opacity: LockBio.shown && root.show-account ? (LockBio.state == BioState.waiting ? root.opened : 1) : 0;
+    }
+    FaceMark {
+        x: acct.x + (acct.width - self.width) / 2 + (root.sides ? (LockBio.shown ? -root.beside : root.beside) : LockBio.shown ? 35px : 0px);
+        animate x { duration: Theme.normal; easing: ease-out; }
+        y: (root.sides ? acct.y + field-row.y + (field-row.height - self.height) / 2 : acct.y + acct.height + 14px) + 26px * (1 - root.opened);
+        ink: root.ink;
+        bad-ink: root.danger-ink;
+        ok-ink: root.ok-ink;
+        opacity: LockFace.shown && root.show-account ? root.opened : 0;
+    }
+
+    // Remote sign-in: everyone as large glass cards that rise in one after another; picking
+    // one folds the cards away and brings up that person's password field.
+    if root.picker: VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        y: parent.height * 0.5 - 20px + (root.show-account ? 30px : 0px);
+        width: min(parent.width - 48px, max(200px, root.users.length * 172px));
+        height: self.preferred-height;
+        spacing: 22px;
+        opacity: root.show-account ? 0 : 1;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.normal; easing: ease-in-out; }
+        animate y { duration: Theme.slow; easing: ease-out; }
+        Text {
+            text: @tr("Choose a user");
+            color: root.ink.with-alpha(0.9);
+            font-size: Theme.font-h;
+            font-weight: 650;
+            horizontal-alignment: center;
+            opacity: root.cards-shown ? 1 : 0;
+            animate opacity { duration: Theme.slow; easing: ease-out; }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 18px;
+            for u[i] in root.users: slot := Rectangle {
+                width: 154px;
+                height: 182px;
+                property <bool> on: root.cards-shown && !root.show-account;
+                card := Rectangle {
+                    y: !parent.on ? 34px : (cta.pressed ? 2px : (cta.has-hover ? -8px : 0px));
+                    width: parent.width;
+                    height: parent.height;
+                    opacity: parent.on ? 1 : 0;
+                    border-radius: 24px;
+                    background: cta.has-hover ? root.ink.with-alpha(0.2) : root.ink.with-alpha(0.09);
+                    border-width: 1px;
+                    border-color: cta.has-hover ? root.ink.with-alpha(0.45) : root.ink.with-alpha(0.17);
+                    drop-shadow-blur: cta.has-hover ? 30px : 12px;
+                    drop-shadow-color: cta.has-hover ? Theme.accent.transparentize(0.45) : #00000040;
+                    drop-shadow-offset-y: cta.has-hover ? 10px : 4px;
+                    animate y { duration: Theme.slow; delay: parent.on && !cta.has-hover ? i * 90ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.2); }
+                    animate opacity { duration: Theme.slow; delay: parent.on ? i * 90ms : 0ms; easing: ease-out; }
+                    animate background, border-color, drop-shadow-blur, drop-shadow-color, drop-shadow-offset-y { duration: Theme.normal; easing: ease-out; }
+                    // Glass sheen.
+                    Rectangle {
+                        x: 1px;
+                        y: 1px;
+                        width: parent.width - 2px;
+                        height: parent.height * 0.45;
+                        border-radius: 23px;
+                        background: @linear-gradient(180deg, root.ink.with-alpha(0.12) 0%, root.ink.with-alpha(0.0) 100%);
+                    }
+                    VerticalLayout {
+                        padding-top: 22px;
+                        spacing: 14px;
+                        alignment: start;
+                        Rectangle {
+                            height: 96px;
+                            Rectangle {
+                                width: cta.has-hover ? 100px : 92px;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                clip: true;
+                                background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                                animate width { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1.3); }
+                                if u.live < 0 && u.avatar.width > 0: Image { width: parent.width; height: parent.height; source: u.avatar; image-fit: cover; }
+                                if u.live < 0 && u.avatar.width == 0: Text { text: u.initial; color: #FFFFFF; font-size: 36px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                if u.live >= 0: LiveAvatar { kind: u.live; width: parent.width; height: parent.height; }
+                                Rectangle {
+                                    border-radius: parent.width / 2;
+                                    border-width: 1.5px;
+                                    border-color: root.ink.with-alpha(0.35);
+                                    background: @linear-gradient(180deg, root.ink.with-alpha(0.14) 0%, root.ink.with-alpha(0.0) 45%);
+                                }
+                            }
+                            // Signed in already: a softly pulsing green light by the picture.
+                            if u.signed: Rectangle {
+                                property <float> t: Math.mod(animation-tick() / 1ms, 1800) / 1800;
+                                x: parent.width / 2 + 26px;
+                                y: 70px;
+                                width: 18px;
+                                height: 18px;
+                                Rectangle {
+                                    width: 18px + 16px * parent.t;
+                                    height: self.width;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: self.width / 2;
+                                    background: #22C55E;
+                                    opacity: 0.55 * (1 - parent.t);
+                                }
+                                Rectangle {
+                                    border-radius: 9px;
+                                    background: #22C55E;
+                                    border-width: 2.5px;
+                                    border-color: root.paper;
+                                    drop-shadow-blur: 8px;
+                                    drop-shadow-color: #22C55E99;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 3px;
+                            Text {
+                                text: u.name;
+                                color: root.ink;
+                                font-size: Theme.font-m;
+                                font-weight: 650;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: u.signed ? @tr("Signed in") : "";
+                                color: root.ok-ink;
+                                font-size: Theme.font-s;
+                                font-weight: 550;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    cta := TouchArea {
+                        enabled: slot.on;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.pick-user(i);
+                            root.chosen = true;
+                            root.unlock-stage = 1;
+                            root.wake();
+                            pw.text = "";
+                            pw.focus();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Where the finger starts.
+    if root.finger && root.show-account: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 14px - root.slide * 0.6;
+        width: 128px - root.stage * 40px;
+        height: 4px;
+        border-radius: 2px;
+        background: root.ink;
+        opacity: root.keyboard > 0px ? 0 : 0.75 * (1 - root.stage);
+        animate y, width, opacity { duration: root.settle; easing: ease-out; }
+    }
+
+    // Bottom-left: everyone who can sign in on this computer (when there is more than one).
+    if !root.picker && root.users.length > 1: VerticalLayout {
+        x: 24px;
+        y: parent.height - self.preferred-height - 24px;
+        width: 230px;
+        spacing: 8px;
+        for u[i] in root.users: Rectangle {
+            height: 48px;
+            border-radius: 24px;
+            background: u.selected ? root.ink.with-alpha(0.22) : (uta.has-hover ? root.ink.with-alpha(0.17) : root.ink.with-alpha(0.08));
+            border-width: 1px;
+            border-color: u.selected ? root.ink.with-alpha(0.4) : root.ink.with-alpha(0.14);
+            drop-shadow-blur: u.selected ? 18px : 0px;
+            drop-shadow-color: #0000004D;
+            animate background, border-color { duration: Theme.fast; }
+            HorizontalLayout {
+                padding: 6px;
+                padding-right: 16px;
+                spacing: 10px;
+                Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
+                    clip: true;
+                    background: @linear-gradient(135deg, Theme.accent 0%, #6366F1 100%);
+                    if u.live < 0 && u.avatar.width > 0: Image { width: parent.width; height: parent.height; source: u.avatar; image-fit: cover; }
+                    if u.live < 0 && u.avatar.width == 0: Text { text: u.initial; color: #FFFFFF; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    if u.live >= 0: LiveAvatar { kind: u.live; width: parent.width; height: parent.height; }
+                    Rectangle { border-radius: 18px; border-width: 1px; border-color: root.ink.with-alpha(0.3); }
+                }
+                Text {
+                    text: u.name;
+                    color: root.ink;
+                    font-size: Theme.font-m;
+                    font-weight: u.selected ? 700 : 550;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            uta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-user(i); } }
+        }
+    }
+
+    // Status in a glass capsule plus a round power button: at the bottom right, on a touch screen
+    // at the top right, where a phone has them.
+    HorizontalLayout {
+        x: parent.width - self.preferred-width - Theme.sized(24px, 14px);
+        y: Theme.touch ? 10px : parent.height - 56px;
+        height: Theme.sized(36px, 40px);
+        spacing: 10px;
+        Rectangle {
+            width: st.preferred-width;
+            border-radius: parent.height / 2;
+            background: root.ink.with-alpha(0.12);
+            border-width: 1px;
+            border-color: root.ink.with-alpha(0.18);
+            st := HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 12px;
+                if ShellState.layout != "": Text { text: ShellState.layout; color: root.ink.with-alpha(0.85); font-size: Theme.font-s; font-weight: 700; vertical-alignment: center; }
+                if ShellState.airplane: Image { source: Icons.airplane; width: Theme.sized(16px, 18px); height: Theme.sized(16px, 18px); y: (parent.height - self.height) / 2; colorize: root.ink; }
+                if !ShellState.airplane && ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "": Image {
+                    source: ShellState.wifi-signal <= 1 ? Icons.wifi-1 : ShellState.wifi-signal == 2 ? Icons.wifi-2 : Icons.wifi;
+                    width: Theme.sized(16px, 18px);
+                    height: Theme.sized(16px, 18px);
+                    y: (parent.height - self.height) / 2;
+                    colorize: root.ink;
+                }
+                if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && ShellState.ethernet-connected: Image {
+                    source: Icons.globe;
+                    width: Theme.sized(16px, 18px);
+                    height: Theme.sized(16px, 18px);
+                    y: (parent.height - self.height) / 2;
+                    colorize: root.ink;
+                }
+                if !ShellState.airplane && !(ShellState.has-wifi && ShellState.wifi-on && ShellState.wifi-ssid != "") && !ShellState.ethernet-connected: Image {
+                    source: Icons.wifi-off;
+                    width: Theme.sized(16px, 18px);
+                    height: Theme.sized(16px, 18px);
+                    y: (parent.height - self.height) / 2;
+                    colorize: root.ink.with-alpha(0.5);
+                }
+                if root.battery >= 0: Text { text: root.battery + "%"; color: root.ink; font-size: Theme.font-s; font-weight: 600; vertical-alignment: center; }
+            }
+        }
+        Rectangle {
+            width: Theme.sized(36px, 40px);
+            border-radius: self.width / 2;
+            background: pta.has-hover ? root.ink.with-alpha(0.25) : root.ink.with-alpha(0.12);
+            border-width: 1px;
+            border-color: root.ink.with-alpha(0.18);
+            animate background { duration: Theme.fast; }
+            Image { source: Icons.power; width: Theme.sized(16px, 18px); height: Theme.sized(16px, 18px); colorize: root.ink; }
+            pta := TouchArea { mouse-cursor: pointer; clicked => { root.power-menu(); } }
+        }
+    }
+}
+
+// Volume / brightness indicator (bottom centre above the dock).
+export component Osd inherits Glass {
+    in property <image> icon;
+    in property <float> value;
+    in property <bool> muted;
+    width: 300px;
+    height: 54px;
+    border-radius: 27px;
+    strength: 1.25;
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 22px;
+        spacing: 14px;
+        Image { y: (parent.height - self.height) / 2; source: root.icon; width: 22px; height: 22px; colorize: Theme.text; }
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.surface-press;
+            Rectangle {
+                x: 0;
+                width: parent.width * clamp(root.value, 0, 100) / 100;
+                border-radius: 4px;
+                background: root.muted ? Theme.text-faint : Theme.accent;
+                animate width { duration: Theme.fast; }
+            }
+        }
+    }
+}
+
+// Keyboard layout switcher shown in the middle of the screen (GNOME-style): every layout as a
+// tile, the active one lit in the accent colour.
+export struct LayoutTile {
+    short: string,
+    name: string,
+}
+
+export component LayoutSwitcher inherits Glass {
+    in property <[LayoutTile]> tiles;
+    in property <int> current;
+    width: row.preferred-width;
+    height: 132px;
+    border-radius: 26px;
+    strength: 1.3;
+    row := HorizontalLayout {
+        padding: 14px;
+        spacing: 10px;
+        for t[i] in root.tiles: Rectangle {
+            width: 128px;
+            border-radius: 18px;
+            background: i == root.current ? Theme.accent : Theme.surface-2.transparentize(0.3);
+            animate background { duration: Theme.fast; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: t.short;
+                    horizontal-alignment: center;
+                    font-size: Theme.font-d;
+                    font-weight: 800;
+                    color: i == root.current ? Theme.text-on-accent : Theme.text;
+                }
+                Text {
+                    text: t.name;
+                    horizontal-alignment: center;
+                    font-size: Theme.font-s;
+                    overflow: elide;
+                    color: i == root.current ? Theme.text-on-accent : Theme.text-dim;
+                }
+            }
+        }
+    }
+}
+
+// Keyboard layout indicator: a small pill of language codes above the dock; a highlight slides
+// to the active one.
+export component LayoutPill inherits Glass {
+    in property <[LayoutTile]> tiles;
+    in property <int> current;
+    property <length> chip: 50px;
+    property <length> gap: 4px;
+    width: root.tiles.length * root.chip + max(0, root.tiles.length - 1) * root.gap + 10px;
+    height: 44px;
+    border-radius: 22px;
+    strength: 1.3;
+    // The highlight travels between the codes with a small overshoot.
+    Rectangle {
+        x: 5px + root.current * (root.chip + root.gap);
+        y: 5px;
+        width: root.chip;
+        height: parent.height - 10px;
+        border-radius: self.height / 2;
+        background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.mix(#8B5CF6, 0.35) 100%);
+        drop-shadow-blur: 14px;
+        drop-shadow-color: Theme.accent.transparentize(0.55);
+        animate x { duration: Theme.animations ? 260ms : 0ms; easing: cubic-bezier(0.22, 1.2, 0.36, 1.0); }
+    }
+    for t[i] in root.tiles: Text {
+        x: 5px + i * (root.chip + root.gap);
+        y: 0px;
+        width: root.chip;
+        height: parent.height;
+        text: t.short;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: Theme.font-m;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        color: i == root.current ? Theme.text-on-accent : Theme.text-dim;
+        animate color { duration: Theme.animations ? 180ms : 0ms; }
+    }
+}
+
+// Notification banner (top right).
+export component Banner inherits Glass {
+    in property <Notice> notice;
+    in property <[string]> actions;
+    callback clicked();
+    callback action(int);
+    callback dismiss();
+    // The action that opens a field for an answer (-1 = none).
+    in property <int> reply-at: -1;
+    in property <string> reply-hint;
+    // Counts each time the keys go to a window.
+    in property <int> keys-left;
+    callback typing(bool, string);
+    callback reply(string);
+    // Pushed aside by the pointer or a finger: past the threshold it is let go of.
+    out property <length> swipe-x: 0px;
+    in property <bool> leaving;
+    property <bool> held: false;
+    property <bool> swiping: false;
+    property <length> press-x: 0px;
+    in property <length> card-width: 380px;
+    animate swipe-x {
+        duration: (Theme.animations && !root.held && !root.leaving) ? 260ms : 0ms;
+        easing: cubic-bezier(0.22, 1.12, 0.36, 1.0);
+    }
+    width: root.card-width;
+    height: col.preferred-height;
+    border-radius: Theme.sized(20px, 28px);
+    border-color: Theme.accent.transparentize(0.62);
+    strength: 1.28;
+    // Left accent indicator bar tying banners into the active system accent colour.
+    Rectangle {
+        x: 6px;
+        y: Theme.sized(14px, 24px);
+        width: 3px;
+        height: max(0px, parent.height - 2 * self.y);
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+    property <bool> show-close: banner-ta.has-hover || close-ta.has-hover;
+    banner-ta := TouchArea {
+        enabled: !root.leaving;
+        // The card moves under the pointer, so distances are taken in the card's resting place.
+        clicked => {
+            if !root.swiping { root.clicked(); }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.dismiss();
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.held = true;
+                root.swiping = false;
+                root.press-x = self.absolute-position.x + self.mouse-x;
+            } else if e.kind == PointerEventKind.move && root.held {
+                if abs(self.absolute-position.x + self.mouse-x - root.press-x) > 8px {
+                    root.swiping = true;
+                }
+                if root.swiping {
+                    root.swipe-x = max(-14px, self.absolute-position.x + self.mouse-x - root.press-x);
+                }
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && root.held {
+                root.held = false;
+                if root.swipe-x > 96px {
+                    root.dismiss();
+                } else {
+                    root.swipe-x = 0px;
+                }
+            }
+        }
+    }
+    col := VerticalLayout {
+        padding: 14px;
+        padding-left: 18px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 12px;
+            if root.notice.icon.width > 0 && root.notice.icon.width > root.notice.icon.height * 1.15: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 64px;
+                height: 44px;
+                border-radius: 8px;
+                clip: true;
+                border-width: 1px;
+                border-color: Theme.border;
+                Image { width: parent.width; height: parent.height; source: root.notice.icon; image-fit: cover; }
+            }
+            if root.notice.icon.width == 0 || root.notice.icon.width <= root.notice.icon.height * 1.15: NoticePicture { size: 40px; notice: root.notice; }
+            VerticalLayout {
+                spacing: 2px;
+                HorizontalLayout {
+                    Text { text: root.notice.app; color: Theme.text-dim; font-size: Theme.font-xs; font-weight: 600; horizontal-stretch: 1; }
+                    Text {
+                        text: root.notice.time;
+                        color: Theme.text-faint;
+                        font-size: Theme.font-xs;
+                        opacity: root.show-close ? 0.0 : 1.0;
+                        animate opacity { duration: Theme.fast; }
+                    }
+                }
+                Text { text: root.notice.title; color: Theme.text; font-size: Theme.font-m; font-weight: 700; overflow: elide; }
+                Text { text: root.notice.body; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+                if root.notice.progress >= 0: VerticalLayout {
+                    padding-top: 6px;
+                    NoticeProgress { percent: root.notice.progress; }
+                }
+            }
+        }
+        if root.actions.length > 0: NoteButtons {
+            actions: root.actions;
+            reply-at: root.reply-at;
+            reply-hint: root.reply-hint;
+            keys-left: root.keys-left;
+            action(i) => { root.action(i); }
+            typing(on, text) => { root.typing(on, text); }
+            reply(text) => { root.reply(text); }
+        }
+    }
+    // Close button (shown on hover, over the time).
+    Rectangle {
+        x: parent.width - 34px;
+        y: 10px;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        opacity: root.show-close ? 1.0 : 0.0;
+        background: close-ta.pressed
+            ? Theme.danger
+            : close-ta.has-hover ? Theme.danger.transparentize(0.18) : Theme.surface-press;
+        border-width: 1px;
+        border-color: (close-ta.has-hover || close-ta.pressed) ? Theme.danger.transparentize(0.25) : Theme.border;
+        animate opacity, background, border-color { duration: Theme.fast; }
+        Image {
+            source: Icons.close;
+            width: 12px;
+            height: 12px;
+            colorize: (close-ta.has-hover || close-ta.pressed) ? #FFFFFF : Theme.text;
+        }
+        close-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.dismiss(); }
+        }
+    }
+}

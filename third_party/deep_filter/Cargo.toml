@@ -1,0 +1,27 @@
+[package]
+name = "deep_filter"
+version = "0.5.7-pre"
+authors = ["Hendrik Schröter"]
+edition = "2021"
+description = "Noise supression using deep filtering (only running the net; see FAVOROS.md)"
+repository = "https://github.com/Rikorose/DeepFilterNet"
+license = "MIT/Apache-2.0"
+
+[lib]
+name = "df"
+
+[dependencies]
+anyhow = "1"
+flate2 = "1"
+itertools = "0.12"
+log = "0.4"
+ndarray = "0.15"
+num-complex = "0.4"
+realfft = "3"
+rust-ini = "0.21"
+rustfft = "6"
+tar = "0.4"
+tract-core = "=0.21.4"
+tract-hir = "=0.21.4"
+tract-onnx = "=0.21.4"
+tract-pulse = "=0.21.4"

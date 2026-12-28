@@ -1,0 +1,42 @@
+FavorOS
+https://favoros.pp.ua
+
+FavorOS itself is licensed under GPL-3.0-or-later (LICENSE), the kernel patches under GPL-2.0-only (LICENSE-KERNEL).
+A licence named inside a file, or in a LICENSE or NOTICE file next to it, takes precedence.
+
+Parts for devices that come from other projects
+-----------------------------------------------
+
+Lenovo Legion Y700 Gen 5 (TB323FU)
+  tb323fu-linux, Joonhoe Kim and contributors, https://github.com/joonhoekim/tb323fu-linux
+  See os-builder/devices/tb323fu/NOTICE.
+
+Xiaomi 12 (cupid)
+  cupid-linux, Toemmsen96, https://github.com/PerQ4/cupid-linux
+    os-builder/kernel-patches/sm8450, parts of os-builder/kernel-patches/sm    GPL-2.0-only
+    os-builder/arm64/devices/cupid/topology                                     BSD-3-Clause
+    os-builder/arm64/devices/cupid/libcamera                                    CC0-1.0
+    os-builder/arm64/devices/cupid/ucm2                                         MIT
+    os-builder/arm64/devices/cupid/voice                                        GPL-3.0-or-later
+  nixos-android-devices, dianqk, https://github.com/dianqk/nixos-android-devices
+    sound topology and parts of the kernel patches                              MIT, BSD-3-Clause, GPL-2.0-only
+  sm-x800-linux, https://github.com/aaronsb/sm-x800-linux
+    parts of the camera patches                                                 GPL-2.0-only
+  Touch screen driver: STMicroelectronics                                       GPL-2.0-only
+
+Xiaomi Pad 8 Pro (piano)
+  xiaomipad-8pro-mainline, yzddmr6 and contributors, https://github.com/yzddmr6/xiaomipad-8pro-mainline
+    os-builder/kernel-patches/sm8750                                            GPL-2.0-only
+    os-builder/arm64/mesa-patches                                               MIT
+    method of os-builder/arm64/devices/piano/boot-image.py                      MIT
+  linux-piano, https://github.com/blu-sharky/linux-piano
+    parts of the kernel patches                                                 GPL-2.0-only
+
+The authors of single patches are named in their headers. Firmware of the makers is not in this repository.
+The names of makers and devices only say what the software works with.
+
+Not in this repository
+----------------------
+
+Favor Link, Support, the accounts and the servers behind them are services of FavorOS. Small stand-ins take their place
+(crates/favor-link-proto, crates/favor-support), so that the system builds without them.

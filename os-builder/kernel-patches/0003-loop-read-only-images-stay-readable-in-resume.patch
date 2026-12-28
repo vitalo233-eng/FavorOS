@@ -1,0 +1,60 @@
+loop: do not freeze the queue of a read-only image
+
+A driver that loads firmware while the system resumes waits for a read from
+the root filesystem. When that filesystem is an image on a loop device, the
+read waits for the loop workqueue, which stays frozen until the resume is
+over. ath12k gave up after 20 seconds and Wi-Fi was gone:
+
+  ath12k_wifi7_pci 0000:01:00.0: timeout while waiting for restart complete
+  ath12k_wifi7_pci 0000:01:00.0: failed to resume core: -110
+
+It happened only while the directory was not in the page cache. The freeze
+is there for writes, so leave a read-only device running.
+
+Author: FavorOS
+Licence: GPL-2.0
+
+diff --git a/drivers/block/loop.c b/drivers/block/loop.c
+index f15a5cae5..3421a3577 100644
+--- a/drivers/block/loop.c
++++ b/drivers/block/loop.c
+@@ -63,6 +63,7 @@ struct loop_device {
+ 	int			lo_state;
+ 	spinlock_t              lo_work_lock;
+ 	struct workqueue_struct *workqueue;
++	bool			wq_freezable;
+ 	struct work_struct      rootcg_work;
+ 	struct list_head        rootcg_cmd_list;
+ 	struct list_head        idle_worker_list;
+@@ -1012,6 +1013,7 @@ static int loop_configure(struct loop_device *lo, blk_mode_t mode,
+ 	loff_t size;
+ 	bool partscan;
+ 	bool is_loop;
++	bool freezable;
+ 
+ 	if (!file)
+ 		return -EBADF;
+@@ -1063,9 +1065,22 @@ static int loop_configure(struct loop_device *lo, blk_mode_t mode,
+ 	    !file->f_op->write_iter)
+ 		lo->lo_flags |= LO_FLAGS_READ_ONLY;
+ 
++	/*
++	 * Drivers load firmware while the system resumes, before the frozen
++	 * workqueues run again. When the root filesystem is an image on a
++	 * read-only loop device that read must go through, or both sides wait
++	 * for each other until the driver gives up. Only writes need the freeze.
++	 */
++	freezable = !(lo->lo_flags & LO_FLAGS_READ_ONLY);
++	if (lo->workqueue && lo->wq_freezable != freezable) {
++		destroy_workqueue(lo->workqueue);
++		lo->workqueue = NULL;
++	}
+ 	if (!lo->workqueue) {
++		lo->wq_freezable = freezable;
+ 		lo->workqueue = alloc_workqueue("loop%d",
+-						WQ_UNBOUND | WQ_FREEZABLE,
++						WQ_UNBOUND |
++						(freezable ? WQ_FREEZABLE : 0),
+ 						0, lo->lo_number);
+ 		if (!lo->workqueue) {
+ 			error = -ENOMEM;

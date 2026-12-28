@@ -1,0 +1,214 @@
+# Target AOSP sub-repo: packages/modules/Connectivity
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 21c34bc..d21983a 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -335,8 +335,7 @@ static bool validateProg(const borrowed_fd& fd, const char* const progPinLoc) {
+     if (!isUser) ALOGD("prog %s id %d len jit:%d xlat:%d", progPinLoc, progId, jitLen, xlatLen);
+ 
+     if (!jitLen && api_level_full >= NETBPFLOAD_25Q2_VER) {
+-        ALOGE("Kernel eBPF JIT failure for %s", progPinLoc);
+-        return false;
++        ALOGW("Kernel eBPF JIT disabled for %s (using interpreter; xlat:%d)", progPinLoc, xlatLen);
+     }
+     return true;
+ }
+@@ -516,7 +515,9 @@ static bool loadObject(const char* const progPath) {
+ static bool loadAllObjects() {
+     // Enable on kernels that have the BPF CFI backports, see: b/488034908
+     // b/494690861: funcs may trigger Real-time Kernel Protection (RKP)
+-    bool funcs = isAtLeast26Q2 && isAtLeastKernelVersion(6, 6, 118);
++    // Also require CONFIG_BPF_JIT because Linux rejects BPF subprogram callbacks in interpreter mode.
++    bool hasJit = exists("/proc/sys/net/core/bpf_jit_enable");
++    bool funcs = hasJit && isAtLeast26Q2 && isAtLeastKernelVersion(6, 6, 118);
+     if (funcs) {
+         if (!loadObject(BPFROOT "offload@funcs.o")) return false;
+         if (!loadObject(BPFROOT "test@funcs.o")) return false;
+@@ -527,7 +528,10 @@ static bool loadAllObjects() {
+         if (!loadObject(BPFROOT "offload.o")) return false;
+         if (!loadObject(BPFROOT "test.o")) return false;
+         if (!loadObject(BPFROOT "clatd.o")) return false;
+-        if (!loadObject(BPFROOT "dscpPolicy.o")) return false;
++        if (!loadObject(BPFROOT "dscpPolicy.o")) {
++            if (hasJit) return false;
++            ALOGW("Skipping dscpPolicy.o without CONFIG_BPF_JIT; continuing to netd.o");
++        }
+         if (!loadObject(BPFROOT "netd.o")) return false;
+     }
+     return true;
+@@ -954,7 +958,10 @@ static int doLoad(char** argv, char * const envp[]) {
+         // (this writeFile is known to fail on at least 4.19, but always defaults to 0 on
+         // pre-5.13, on 5.13+ it depends on CONFIG_BPF_UNPRIV_DEFAULT_OFF)
+         if (!writeFile("/proc/sys/kernel/unprivileged_bpf_disabled", "0\n") &&
+-            isAtLeastKernelVersion(5, 13)) return 23;
++            isAtLeastKernelVersion(5, 13)) {
++            // FavorOS: the setting is the whole PC's, so Android only sees it.
++            ALOGW("unprivileged_bpf_disabled stays as the PC has it");
++        }
+     }
+ 
+     if (isAtLeastU) {
+@@ -969,12 +976,14 @@ static int doLoad(char** argv, char * const envp[]) {
+         //  kernel does not have CONFIG_BPF_JIT=y)
+         // BPF_JIT is required by R VINTF (which means 4.14/4.19/5.4 kernels),
+         // but 4.14/4.19 were released with P & Q, and only 5.4 is new in R+.
+-        if (!writeFile("/proc/sys/net/core/bpf_jit_enable", "1\n")) return 24;
++        if (!writeFile("/proc/sys/net/core/bpf_jit_enable", "1\n")) {
++            ALOGW("bpf_jit_enable unavailable (kernel without CONFIG_BPF_JIT); continuing");
++        }
+ 
+         // Enable JIT kallsyms export for privileged users only
+-        // (Note: this (open) will fail with ENOENT 'No such file or directory' if
+-        //  kernel does not have CONFIG_HAVE_EBPF_JIT=y)
+-        if (!writeFile("/proc/sys/net/core/bpf_jit_kallsyms", "1\n")) return 25;
++        if (!writeFile("/proc/sys/net/core/bpf_jit_kallsyms", "1\n")) {
++            ALOGW("bpf_jit_kallsyms unavailable; continuing");
++        }
+     }
+ 
+     // Create all the pin subdirectories
+@@ -994,7 +1003,7 @@ static int doLoad(char** argv, char * const envp[]) {
+         if (!createDir("/sys/fs/bpf/loader")) return 31;
+     }
+ 
+-    if (runningAsRoot) {  // implies U QPR3+ and kernel 4.14+
++    if (runningAsRoot && GetProperty("ro.favor.os", "") != "1") {  // implies U QPR3+ and kernel 4.14+
+         // There should not be any programs or maps yet
+         errno = 0;
+         uint32_t progId = bpfGetNextProgId(0);  // expect 0 with errno == ENOENT
+diff --git a/bpf/netd/BpfHandler.cpp b/bpf/netd/BpfHandler.cpp
+index b85b48b..3e1d602 100644
+--- a/bpf/netd/BpfHandler.cpp
++++ b/bpf/netd/BpfHandler.cpp
+@@ -86,6 +86,10 @@ static Result<void> checkProgramAccessible(const char* programPath) {
+ }
+ 
+ static void getsockoptTest() {
++    // In FavorOS containers running inside an isolated network namespace, `isnt_root_netns()`
++    // intentionally bypasses `SO_ANDROID_DROP_REASON`, so skip this root-netns-only self-test.
++    if (base::GetProperty("ro.favor.os", "") == "1") return;
++
+     // getsockopt bpf hook is not called if the device is running in compat mode.
+     if (isKernel64Bit() != isUserspace64bit() && !isAtLeastKernelVersion(6, 13)) return;
+ 
+diff --git a/bpf/progs/include/bpf_helpers.h b/bpf/progs/include/bpf_helpers.h
+index 4b80d96..cec0d58 100644
+--- a/bpf/progs/include/bpf_helpers.h
++++ b/bpf/progs/include/bpf_helpers.h
+@@ -609,14 +609,14 @@ static long (*bpf_trace_printk)(const char* fmt, int fmt_size, ...) = (void*) BP
+ #define PROG_USEFUL_MINKVER_5_15    1
+ #define PROG_USEFUL_MINKVER_6_1     1
+ #define PROG_USEFUL_MINKVER_6_6     1
+-#define PROG_USEFUL_MINKVER_6_12    0
+-#define PROG_USEFUL_MINKVER_6_12_75 0
+-#define PROG_USEFUL_MINKVER_6_18    0
+-#define PROG_USEFUL_MINKVER_7_3     0
++#define PROG_USEFUL_MINKVER_6_12    1
++#define PROG_USEFUL_MINKVER_6_12_75 1
++#define PROG_USEFUL_MINKVER_6_18    1
++#define PROG_USEFUL_MINKVER_7_3     1
+ // MIN KVER is never INF
+ 
+ #if NETBPFLOAD_MINAPI_VER >= NETBPFLOAD_26Q2_VER
+-#define PROG_USEFUL_MINAPI_MINAPI 0
++#define PROG_USEFUL_MINAPI_MINAPI 1
+ #else
+ #define PROG_USEFUL_MINAPI_MINAPI 1
+ #endif
+@@ -627,11 +627,11 @@ static long (*bpf_trace_printk)(const char* fmt, int fmt_size, ...) = (void*) BP
+ #define PROG_USEFUL_MINAPI_V      1
+ #define PROG_USEFUL_MINAPI_25Q2   1
+ #define PROG_USEFUL_MINAPI_25Q4   1
+-#define PROG_USEFUL_MINAPI_26Q2   0
+-#define PROG_USEFUL_MINAPI_26Q3   0
+-#define PROG_USEFUL_MINAPI_26Q4   0
+-#define PROG_USEFUL_MINAPI_27Q1   0
+-#define PROG_USEFUL_MINAPI_27Q2   0
++#define PROG_USEFUL_MINAPI_26Q2   1
++#define PROG_USEFUL_MINAPI_26Q3   1
++#define PROG_USEFUL_MINAPI_26Q4   1
++#define PROG_USEFUL_MINAPI_27Q1   1
++#define PROG_USEFUL_MINAPI_27Q2   1
+ // MIN API is never MAXAPI
+ 
+ #define PROG_USEFUL(min_kv, max_kv, min_api, max_api) \
+diff --git a/bpf/progs/netd.c b/bpf/progs/netd.c
+index d24548a..a74e3fa 100644
+--- a/bpf/progs/netd.c
++++ b/bpf/progs/netd.c
+@@ -1086,10 +1086,10 @@ function long bpf_traffic_account(struct __sk_buff* skb,
+ 
+ // ----- ingress/stats -----
+ 
+-// Android 27Q2+ 7.3+ (full featured + without tcpAccECN)
+-DEFINE_NETD_BPF_PROG_RANGES(ingress, stats, 7_3, INF, 27Q2, MAXAPI)
++// Android 26Q2+ 7.3+ (full featured + without tcpAccECN)
++DEFINE_NETD_BPF_PROG_RANGES(ingress, stats, 7_3, INF, 26Q2, MAXAPI)
+ (struct __sk_buff* skb) {
+-    return bpf_traffic_account(skb, INGRESS, KVER_7_3, API(27Q2));
++    return bpf_traffic_account(skb, INGRESS, KVER_7_3, API(26Q2));
+ }
+ 
+ // Android 26Q2+ 6.12.75+/6.18 (full featured + tcpAccECN)
+@@ -1558,9 +1558,9 @@ function long inet_getsockopt(struct bpf_sockopt *ctx,
+     return BPF_ALLOW;
+ }
+ 
+-DEFINE_NETD_BPF_PROG_RANGES(getsockopt, prog, 7_3, INF, 27Q2, MAXAPI)
++DEFINE_NETD_BPF_PROG_RANGES(getsockopt, prog, 7_3, INF, 26Q2, MAXAPI)
+ (struct bpf_sockopt *ctx) {
+-    return inet_getsockopt(ctx, KVER_7_3, API(27Q2));
++    return inet_getsockopt(ctx, KVER_7_3, API(26Q2));
+ }
+ 
+ DEFINE_NETD_BPF_PROG_RANGES(getsockopt, prog, 6_1, 7_3, 26Q2, MAXAPI)
+@@ -1667,9 +1667,9 @@ function long inet_setsockopt(struct bpf_sockopt *ctx,
+     return BPF_ALLOW;
+ }
+ 
+-DEFINE_NETD_BPF_PROG_RANGES(setsockopt, prog, 7_3, INF, 27Q2, MAXAPI)
++DEFINE_NETD_BPF_PROG_RANGES(setsockopt, prog, 7_3, INF, 26Q2, MAXAPI)
+ (struct bpf_sockopt *ctx) {
+-    return inet_setsockopt(ctx, KVER_7_3, API(27Q2));
++    return inet_setsockopt(ctx, KVER_7_3, API(26Q2));
+ }
+ 
+ DEFINE_NETD_BPF_PROG_RANGES(setsockopt, prog, 6_1, 7_3, 26Q2, MAXAPI)
+diff --git a/bpf/syscall_wrappers/include/BpfSyscallWrappers.h b/bpf/syscall_wrappers/include/BpfSyscallWrappers.h
+index 141054d..744bd6c 100644
+--- a/bpf/syscall_wrappers/include/BpfSyscallWrappers.h
++++ b/bpf/syscall_wrappers/include/BpfSyscallWrappers.h
+@@ -69,6 +69,12 @@ inline int synchronizeKernelRCU() {
+     // https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/net/key/af_key.c?h=v7.2-rc7#n185
+     const int pfSocket = socket(AF_KEY, SOCK_RAW | SOCK_CLOEXEC, PF_KEY_V2);
+ 
++    // FavorOS: a PC's kernel may have no pf_key (CONFIG_NET_KEY); this call waits for the same
++    // synchronize_rcu() without it.
++    if (pfSocket < 0 && errno == EAFNOSUPPORT) {
++        return syscall(__NR_membarrier, 1 /* MEMBARRIER_CMD_GLOBAL */, 0, 0) ? -errno : 0;
++    }
++
+     if (pfSocket < 0) return -errno;
+ 
+     // When closing socket, synchronize_rcu() gets called in sock_release().
+diff --git a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+index 423b92b..e0706bd 100644
+--- a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
++++ b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+@@ -69,10 +69,12 @@ static void verifyPerms(const char * const path,
+     if (s.st_uid != uid) ALOGF("'%s' uid is %d != %d", path, s.st_uid, uid);
+     if (s.st_gid != gid) ALOGF("'%s' gid is %d != %d", path, s.st_gid, gid);
+ 
+-    char b[255] = {};
+-    int v = lgetxattr(path, "security.selinux", &b, sizeof(b));
+-    if (v < 0) ALOGF("lgetxattr '%s' errno=%d", path, errno);
+-    if (strncmp(ctxt, b, sizeof(b))) ALOGF("context of '%s' is '%s' != '%s'", path, b, ctxt);
++    if (access("/sys/fs/selinux/enforce", F_OK) == 0) {
++        char b[255] = {};
++        int v = lgetxattr(path, "security.selinux", &b, sizeof(b));
++        if (v < 0) ALOGF("lgetxattr '%s' errno=%d", path, errno);
++        if (strncmp(ctxt, b, sizeof(b))) ALOGF("context of '%s' is '%s' != '%s'", path, b, ctxt);
++    }
+ 
+     int fd = -1;
+ 

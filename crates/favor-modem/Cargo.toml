@@ -1,0 +1,9 @@
+[package]
+name = "favor-modem"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "Starts the modem of Snapdragon phones and serves it the files and partitions it asks for"
+
+[dependencies]
+libc.workspace = true

@@ -1,0 +1,1929 @@
+// Modal dialogs & rich inspector overlays for FavorOS Files (18b):
+// - QuickLookOverlay (Spacebar Finder Quick Look)
+// - PropertiesPanel (Ctrl+I Finder Inspector with editable name, live folder size, chmod toggles, default app, tags, drive usage)
+// - BatchRenameDialog (Replace / Add / Format with live preview)
+// - ConflictDialog (Replace / Skip / Keep both with thumbnails, dates, Apply to all)
+// - OpenWithDialog (Recommended + Other apps + Set as default)
+// - OperationsPopover (Nautilus background jobs with speed, ETA, pause/resume, cancel)
+
+import { Theme, Icons, Button, ButtonKind, Caption, Toggle, Spinner, SearchField } from "@favor";
+import {
+    JobUi, ConflictUi, BatchPreviewRow, AppItem, QuickLookUi, PropertiesUi, TagInfo, Kinds, NetAuthUi
+} from "types.slint";
+
+component DialogCard inherits Rectangle {
+    border-radius: Theme.radius-l;
+    background: Theme.dark ? #111A30FA : #FFFFFFFC;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    drop-shadow-blur: 28px;
+    drop-shadow-offset-y: 10px;
+    drop-shadow-color: Theme.dark ? #00000080 : #0F172A2E;
+}
+
+// The edge of a card in the middle of the window: dragged, the card grows on both sides.
+component EdgeGrip inherits TouchArea {
+    // -1 the left edge, 1 the right one.
+    in property <int> side;
+    in-out property <length> wanted;
+    in property <length> shown;
+    in property <length> least;
+    in property <length> most;
+    property <length> from;
+    property <length> grabbed;
+    width: Theme.sized(12px, 24px);
+    mouse-cursor: ew-resize;
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down {
+            root.from = root.shown;
+            root.grabbed = self.absolute-position.x + self.mouse-x;
+        }
+    }
+    moved => {
+        root.wanted = clamp(root.from + (self.absolute-position.x + self.mouse-x - root.grabbed) * 2 * root.side, root.least, root.most);
+    }
+    double-clicked => { root.wanted = root.most; }
+    Rectangle {
+        width: 4px;
+        height: min(56px, parent.height * 0.3);
+        border-radius: 2px;
+        background: Theme.accent;
+        opacity: root.pressed ? 1 : root.has-hover ? 0.6 : 0;
+        animate opacity { duration: Theme.normal; easing: ease-out; }
+    }
+}
+
+component PermPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+
+    width: Theme.sized(30px, 40px);
+    height: Theme.tall(24px, 40px);
+    border-radius: 6px;
+    opacity: enabled ? 1.0 : 0.45;
+    background: checked ? Theme.accent : ta.has-hover && enabled ? Theme.surface-hover : Theme.surface-2;
+    border-width: checked ? 0px : 1px;
+    border-color: Theme.border;
+    animate background { duration: Theme.fast; }
+
+    Text {
+        text: root.label;
+        font-size: Theme.font-xs;
+        font-weight: 700;
+        color: root.checked ? Theme.text-on-accent : Theme.text-dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+component ModeTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+
+    height: Theme.tall(28px, 44px);
+    preferred-width: 0px;
+    min-width: 0px;
+    horizontal-stretch: 1;
+    border-radius: 7px;
+    background: active ? (Theme.dark ? #2A3A60 : #FFFFFF) : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    Text {
+        x: 3px;
+        width: parent.width - 6px;
+        text: root.label;
+        wrap: Theme.touch ? word-wrap : no-wrap;
+        font-size: min(Theme.font-s, max(12px, self.width / (max(1, root.label.character-count) * 0.58)));
+        font-weight: root.active ? 600 : 400;
+        color: root.active ? Theme.text : Theme.text-dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------- 1. Finder Quick Look Overlay (Spacebar) ----------
+
+export component QuickLookOverlay inherits Rectangle {
+    in property <QuickLookUi> ql;
+    callback close();
+    callback step(int);
+    callback open-default();
+
+    private property <float> zoom: 1.0;
+    private property <bool> revealed: false;
+
+    init => {
+        root.revealed = true;
+        ql-keys.focus();
+    }
+
+    background: root.revealed ? #00000078 : #00000000;
+    animate background { duration: Theme.normal; easing: ease-out; }
+
+    TouchArea { clicked => { root.close(); } }
+
+    ql-keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Back) || e.text == " " {
+                root.close();
+                return accept;
+            }
+            if e.text == Key.LeftArrow {
+                root.zoom = 1.0;
+                root.step(-1);
+                return accept;
+            }
+            if e.text == Key.RightArrow {
+                root.zoom = 1.0;
+                root.step(1);
+                return accept;
+            }
+            if e.text == "+" || e.text == "=" {
+                root.zoom = clamp(root.zoom + 0.25, 0.5, 4.0);
+                return accept;
+            }
+            if e.text == "-" {
+                root.zoom = clamp(root.zoom - 0.25, 0.5, 4.0);
+                return accept;
+            }
+            if e.text == "0" {
+                root.zoom = 1.0;
+                return accept;
+            }
+            reject
+        }
+    }
+
+    card := DialogCard {
+        width: root.revealed ? (Theme.narrow ? root.width - 20px : clamp(root.width - 140px, 640px, 920px)) : 320px;
+        height: root.revealed ? clamp(root.height - 100px, 440px, 640px) : 220px;
+        opacity: root.revealed ? 1.0 : 0.2;
+        clip: true;
+        animate width, height, opacity { duration: Theme.normal; easing: ease-out; }
+
+        TouchArea { }
+
+        VerticalLayout {
+            // Top bar
+            Rectangle {
+                height: Theme.tall(48px, 60px);
+                background: Theme.surface;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 12px;
+                    spacing: 10px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Image {
+                            source: Kinds.icon(root.ql.kind);
+                            width: Theme.icon-l;
+                            height: Theme.icon-l;
+                            colorize: Kinds.tint(root.ql.kind);
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 1px;
+                        Text {
+                            text: root.ql.name;
+                            font-size: Theme.font-m;
+                            font-weight: 700;
+                            color: Theme.text;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: Kinds.name(root.ql.kind)
+                                + (root.ql.size-text != "" ? "  ·  " + root.ql.size-text : "")
+                                + (root.ql.dimensions != "" ? "  ·  " + root.ql.dimensions : "")
+                                + (root.ql.total > 1 ? "  ·  " + (root.ql.index + 1) + " / " + root.ql.total : "");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-faint;
+                            overflow: elide;
+                        }
+                    }
+
+                    // Image zoom controls
+                    if root.ql.mode == "image" && !Theme.narrow: HorizontalLayout {
+                        spacing: 4px;
+                        alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: Theme.sized(28px, 44px); height: Theme.sized(28px, 44px); border-radius: 7px;
+                                background: zout-ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                                border-width: 1px; border-color: Theme.border;
+                                Image { source: Icons.minus; width: Theme.icon-xs; height: Theme.icon-xs; colorize: Theme.text; }
+                                zout-ta := TouchArea { mouse-cursor: pointer; clicked => { root.zoom = clamp(root.zoom - 0.25, 0.5, 4.0); } }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 46px; height: Theme.tall(28px, 44px); border-radius: 7px;
+                                background: zfit-ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                                border-width: 1px; border-color: Theme.border;
+                                Text { text: round(root.zoom * 100) + "%"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+                                zfit-ta := TouchArea { mouse-cursor: pointer; clicked => { root.zoom = 1.0; } }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: Theme.sized(28px, 44px); height: Theme.sized(28px, 44px); border-radius: 7px;
+                                background: zin-ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                                border-width: 1px; border-color: Theme.border;
+                                Image { source: Icons.plus; width: Theme.icon-xs; height: Theme.icon-xs; colorize: Theme.text; }
+                                zin-ta := TouchArea { mouse-cursor: pointer; clicked => { root.zoom = clamp(root.zoom + 0.25, 0.5, 4.0); } }
+                            }
+                        }
+                    }
+
+                    // "Open in …" button in corner
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Button {
+                            text: Theme.narrow ? @tr("Open") : root.ql.open-with-label;
+                            kind: ButtonKind.primary;
+                            clicked => { root.open-default(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Rectangle {
+                            width: Theme.sized(30px, 44px); height: Theme.sized(30px, 44px); border-radius: 8px;
+                            background: close-ta.has-hover ? Theme.surface-hover : transparent;
+                            Image { source: Icons.close; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-dim; }
+                            close-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                        }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+            }
+
+            // Main Quick Look Content Stage
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.window-bg;
+                clip: true;
+
+                // Image mode
+                if root.ql.mode == "image": Flickable {
+                    mouse-drag-pan-enabled: Theme.touch;
+                    width: 100%;
+                    height: 100%;
+                    content-width: max(self.width, (self.width - 32px) * root.zoom);
+                    content-height: max(self.height, (self.height - 32px) * root.zoom);
+                    TouchArea {
+                        scroll-event(ev) => {
+                            if ev.modifiers.control {
+                                if ev.delta-y > 0 { root.zoom = clamp(root.zoom + 0.2, 0.5, 4.0); }
+                                else if ev.delta-y < 0 { root.zoom = clamp(root.zoom - 0.2, 0.5, 4.0); }
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+                    Image {
+                        width: (parent.width - 32px) * root.zoom;
+                        height: (parent.height - 32px) * root.zoom;
+                        x: max(16px, (parent.content-width - self.width) / 2);
+                        y: max(16px, (parent.content-height - self.height) / 2);
+                        source: root.ql.image;
+                        image-fit: contain;
+                    }
+                }
+
+                // Text / Code mode (first 200 KB, monospace)
+                if root.ql.mode == "text": VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    if root.ql.text-truncated: Rectangle {
+                        height: 26px;
+                        border-radius: 6px;
+                        background: Theme.accent-soft;
+                        Text {
+                            text: @tr("Showing first 200 KB");
+                            font-size: Theme.font-xs;
+                            font-weight: 600;
+                            color: Theme.accent;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Flickable {
+                        mouse-drag-pan-enabled: Theme.touch;
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        content-height: ql-txt.preferred-height + 24px;
+                        ql-txt := Text {
+                            width: parent.width - 8px;
+                            text: root.ql.text-content;
+                            color: Theme.text;
+                            font-family: "monospace";
+                            font-size: Theme.font-s;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Audio / Video metadata card
+                if root.ql.mode == "media": HorizontalLayout {
+                    padding: 28px;
+                    spacing: 24px;
+                    alignment: center;
+
+                    Rectangle {
+                        width: 220px;
+                        height: 220px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.radius-l;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        clip: true;
+                        if root.ql.image.width > 0: Image {
+                            width: 100%; height: 100%; source: root.ql.image; image-fit: cover;
+                        }
+                        if root.ql.image.width == 0: Rectangle {
+                            width: 100px; height: 100px; border-radius: 26px;
+                            background: Kinds.backing(root.ql.kind);
+                            Image { source: Kinds.icon(root.ql.kind); width: 52px; height: 52px; colorize: Kinds.tint(root.ql.kind); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 10px;
+                        Text {
+                            text: root.ql.media-title != "" ? root.ql.media-title : root.ql.name;
+                            font-size: Theme.font-h;
+                            font-weight: 700;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                        if root.ql.media-artist != "": Text {
+                            text: root.ql.media-artist + (root.ql.media-album != "" ? "  ·  " + root.ql.media-album : "");
+                            font-size: Theme.font-m;
+                            color: Theme.text-dim;
+                        }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        if root.ql.media-format != "": HorizontalLayout {
+                            Text { text: @tr("Format"); color: Theme.text-faint; font-size: Theme.font-m; width: 110px; }
+                            Text { text: root.ql.media-format; color: Theme.text; font-size: Theme.font-m; font-weight: 600; }
+                        }
+                        if root.ql.media-duration != "": HorizontalLayout {
+                            Text { text: @tr("Duration"); color: Theme.text-faint; font-size: Theme.font-m; width: 110px; }
+                            Text { text: root.ql.media-duration; color: Theme.text; font-size: Theme.font-m; }
+                        }
+                        if root.ql.media-resolution != "": HorizontalLayout {
+                            Text { text: @tr("Dimensions"); color: Theme.text-faint; font-size: Theme.font-m; width: 110px; }
+                            Text { text: root.ql.media-resolution; color: Theme.text; font-size: Theme.font-m; }
+                        }
+                        if root.ql.media-audio != "": HorizontalLayout {
+                            Text { text: @tr("Audio"); color: Theme.text-faint; font-size: Theme.font-m; width: 110px; }
+                            Text { text: root.ql.media-audio; color: Theme.text; font-size: Theme.font-m; }
+                        }
+                        if root.ql.media-bitrate != "": HorizontalLayout {
+                            Text { text: @tr("Bitrate"); color: Theme.text-faint; font-size: Theme.font-m; width: 110px; }
+                            Text { text: root.ql.media-bitrate; color: Theme.text; font-size: Theme.font-m; }
+                        }
+                        HorizontalLayout {
+                            Text { text: @tr("Size"); color: Theme.text-faint; font-size: Theme.font-m; width: 110px; }
+                            Text { text: root.ql.size-text; color: Theme.text; font-size: Theme.font-m; }
+                        }
+                    }
+                }
+
+                // Folder summary card
+                if root.ql.mode == "folder": HorizontalLayout {
+                    padding: 28px;
+                    spacing: 28px;
+                    alignment: center;
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 12px;
+                        width: 210px;
+                        Rectangle {
+                            width: 124px; height: 124px;
+                            x: (parent.width - self.width) / 2;
+                            border-radius: 30px;
+                            background: Kinds.backing(root.ql.kind);
+                            Image { source: Kinds.icon(root.ql.kind); width: 64px; height: 64px; colorize: Kinds.tint(root.ql.kind); }
+                        }
+                        Text { text: root.ql.name; font-size: Theme.font-l; font-weight: 700; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+                        Text { text: root.ql.folder-summary; font-size: Theme.font-s; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 6px;
+                            alignment: start;
+                            Text { text: @tr("Contents"); font-size: Theme.font-s; font-weight: 700; color: Theme.text-faint; }
+                            Rectangle { height: 1px; background: Theme.border; }
+                            for ch in root.ql.folder-children: Text {
+                                text: "•  " + ch;
+                                font-size: Theme.font-m;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+                            if root.ql.folder-children.length == 0: Text {
+                                text: @tr("This folder is empty");
+                                font-size: Theme.font-m;
+                                color: Theme.text-faint;
+                            }
+                        }
+                    }
+                }
+
+                // Generic fallback card
+                if root.ql.mode == "generic": VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Rectangle {
+                        width: 112px; height: 112px;
+                        x: (parent.width - self.width) / 2;
+                        border-radius: 28px;
+                        background: Kinds.backing(root.ql.kind);
+                        Image { source: Kinds.icon(root.ql.kind); width: 58px; height: 58px; colorize: Kinds.tint(root.ql.kind); }
+                    }
+                    Text { text: root.ql.name; font-size: Theme.font-l; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+                    Text { text: Kinds.name(root.ql.kind) + "  ·  " + root.ql.size-text; font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; }
+                    Text { text: root.ql.modified; font-size: Theme.font-s; color: Theme.text-faint; horizontal-alignment: center; }
+                }
+
+                // Left/Right item navigation buttons when multiple items
+                if root.ql.total > 1: Rectangle {
+                    x: 12px;
+                    y: (parent.height - self.height) / 2;
+                    width: Theme.sized(36px, 48px); height: Theme.sized(36px, 48px); border-radius: self.height / 2;
+                    background: prev-ta.has-hover ? Theme.surface-press : Theme.surface.transparentize(0.15);
+                    border-width: 1px; border-color: Theme.border;
+                    Image { source: Icons.chevron-left; width: Theme.icon-m; height: Theme.icon-m; colorize: Theme.text; }
+                    prev-ta := TouchArea { mouse-cursor: pointer; clicked => { root.zoom = 1.0; root.step(-1); } }
+                }
+                if root.ql.total > 1: Rectangle {
+                    x: parent.width - self.width - 12px;
+                    y: (parent.height - self.height) / 2;
+                    width: Theme.sized(36px, 48px); height: Theme.sized(36px, 48px); border-radius: self.height / 2;
+                    background: next-ta.has-hover ? Theme.surface-press : Theme.surface.transparentize(0.15);
+                    border-width: 1px; border-color: Theme.border;
+                    Image { source: Icons.chevron-right; width: Theme.icon-m; height: Theme.icon-m; colorize: Theme.text; }
+                    next-ta := TouchArea { mouse-cursor: pointer; clicked => { root.zoom = 1.0; root.step(1); } }
+                }
+            }
+        }
+    }
+}
+
+// ---------- 2. Finder-style Properties Inspector (Ctrl+I) ----------
+
+export component PropertiesPanel inherits Rectangle {
+    in-out property <PropertiesUi> props;
+    in property <[TagInfo]> all-tags;
+
+    callback close();
+    callback rename-target(string);
+    callback toggle-perm-bit(int); // octal bit value: 0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001
+    callback change-default-app();
+    callback change-icon();
+    callback reset-icon();
+    callback toggle-prop-tag(string);
+    callback copy-location();
+
+    // The width the person dragged it to; the window may leave less.
+    in-out property <length> wanted-width: 500px;
+    property <length> most: root.width - 24px;
+
+    background: Theme.scrim;
+    TouchArea { clicked => { root.close(); } }
+
+    card := DialogCard {
+        width: min(root.wanted-width, root.most);
+        height: min(root.height - 48px, pbody.preferred-height + 24px);
+        clip: true;
+
+        TouchArea { }
+
+        Flickable {
+            mouse-drag-pan-enabled: Theme.touch;
+            width: 100%;
+            height: 100%;
+            content-width: self.width;
+            content-height: pbody.preferred-height + 16px;
+
+            pbody := VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                spacing: 14px;
+                alignment: start;
+
+                // Header: icon/thumb + editable filename
+                HorizontalLayout {
+                    spacing: 14px;
+                    Rectangle {
+                        width: 56px;
+                        height: 56px;
+                        border-radius: 14px;
+                        clip: true;
+                        background: root.props.thumb.width > 0 ? Theme.surface-2 : Kinds.backing(root.props.kind);
+                        border-width: icon-ta.has-hover && root.props.can-change-icon ? 1.5px : 1px;
+                        border-color: icon-ta.has-hover && root.props.can-change-icon ? Theme.accent : Theme.border;
+                        animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+                        if root.props.thumb.width > 0: Image {
+                            width: root.props.has-custom-icon || root.props.kind == "program" ? 44px : parent.width;
+                            height: root.props.has-custom-icon || root.props.kind == "program" ? 44px : parent.height;
+                            source: root.props.thumb;
+                            image-fit: root.props.has-custom-icon || root.props.kind == "program" ? contain : cover;
+                        }
+                        if root.props.thumb.width == 0: Image {
+                            source: root.props.is-drive ? Icons.drive : Kinds.icon(root.props.kind);
+                            width: 28px; height: 28px;
+                            colorize: root.props.is-drive ? Theme.accent : Kinds.tint(root.props.kind);
+                        }
+                        icon-ta := TouchArea {
+                            enabled: root.props.can-change-icon;
+                            mouse-cursor: pointer;
+                            clicked => { root.change-icon(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 6px;
+                        Rectangle {
+                            // A long name is seen whole, in as many lines as it takes.
+                            height: max(Theme.tall(32px, 48px), pname-in.preferred-height + 14px);
+                            border-radius: 8px;
+                            background: Theme.surface-2;
+                            border-width: pname-in.has-focus ? 2px : 1px;
+                            border-color: pname-in.has-focus ? Theme.accent : Theme.border;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                pname-in := TextInput {
+                                    text <=> root.props.name;
+                                    read-only: root.props.is-drive;
+                                    font-size: Theme.font-m;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    single-line: false;
+                                    wrap: char-wrap;
+                                    key-pressed(e) => {
+                                        if e.text == Key.Return {
+                                            root.rename-target(self.text);
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: (root.props.is-drive ? @tr("Disk") : Kinds.name(root.props.kind))
+                                + (root.props.mime != "" ? "  (" + root.props.mime + ")" : "");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-faint;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                // Custom icon actions (Change icon… / Reset icon)
+                if root.props.can-change-icon: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button {
+                        text: @tr("Change icon…");
+                        kind: ButtonKind.secondary;
+                        clicked => { root.change-icon(); }
+                    }
+                    if root.props.has-custom-icon: Button {
+                        text: @tr("Reset icon");
+                        kind: ButtonKind.secondary;
+                        clicked => { root.reset-icon(); }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                // Drive usage section
+                if root.props.is-drive: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        Text { text: @tr("Filesystem"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); }
+                        Text { text: root.props.drive-fs; color: Theme.text; font-size: Theme.font-s; font-weight: 600; horizontal-stretch: 1; }
+                    }
+                    if root.props.drive-device != "": HorizontalLayout {
+                        Text { text: @tr("Device"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); }
+                        Text { text: root.props.drive-device; color: Theme.text; font-size: Theme.font-s; font-family: "monospace"; horizontal-stretch: 1; }
+                    }
+                    Rectangle {
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Theme.surface-press;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * clamp(root.props.drive-usage, 0, 1);
+                            border-radius: 4px;
+                            background: root.props.drive-usage > 0.9 ? Theme.danger : Theme.accent;
+                        }
+                    }
+                    Text { text: root.props.drive-detail; font-size: Theme.font-s; color: Theme.text-dim; }
+                    Rectangle { height: 1px; background: Theme.border; }
+                }
+
+                // General metadata
+                VerticalLayout {
+                    spacing: 7px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Size"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); vertical-alignment: center; }
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            alignment: start;
+                            if root.props.size-loading: VerticalLayout { alignment: center; Spinner { width: 13px; height: 13px; } }
+                            Text { text: root.props.size-text; color: Theme.text; font-size: Theme.font-s; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Location"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); vertical-alignment: center; }
+                        Text { text: root.props.location; color: Theme.text; font-size: Theme.font-s; wrap: char-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: Theme.sized(24px, 40px); height: Theme.sized(24px, 40px); border-radius: 6px;
+                                background: cp-ta.has-hover ? Theme.surface-hover : transparent;
+                                Image { source: Icons.copy; width: Theme.icon-xs; height: Theme.icon-xs; colorize: Theme.text-dim; }
+                                cp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.copy-location(); } }
+                            }
+                        }
+                    }
+                    if root.props.dimensions != "": HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Dimensions"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); }
+                        Text { text: root.props.dimensions; color: Theme.text; font-size: Theme.font-s; horizontal-stretch: 1; }
+                    }
+                    if root.props.modified != "": HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Modified"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); }
+                        Text { text: root.props.modified; color: Theme.text; font-size: Theme.font-s; horizontal-stretch: 1; }
+                    }
+                    if root.props.created != "": HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Created"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); }
+                        Text { text: root.props.created; color: Theme.text; font-size: Theme.font-s; horizontal-stretch: 1; }
+                    }
+                }
+
+                // Open With default app (for regular files)
+                if !root.props.is-dir && !root.props.is-drive: VerticalLayout {
+                    spacing: 6px;
+                    Rectangle { height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Open with"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); vertical-alignment: center; wrap: word-wrap; }
+                        Text { text: root.props.default-app-name; color: Theme.text; font-size: Theme.font-s; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        Button { text: @tr("Change…"); kind: ButtonKind.secondary; clicked => { root.change-default-app(); } }
+                    }
+                }
+
+                // Finder Tags
+                if !root.props.is-drive: VerticalLayout {
+                    spacing: 6px;
+                    Rectangle { height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Tags"); color: Theme.text-dim; font-size: Theme.font-s; width: (root.width < 480px ? 104px : 154px) * min(1.3, max(1, Theme.text-scale)); vertical-alignment: center; }
+                        FlexboxLayout {
+                            horizontal-stretch: 1;
+                            spacing: 9px;
+                            alignment: start;
+                            for t in root.all-tags: Rectangle {
+                                private property <bool> is-on:
+                                    t.id == "red" ? root.props.tag-red
+                                    : t.id == "orange" ? root.props.tag-orange
+                                    : t.id == "yellow" ? root.props.tag-yellow
+                                    : t.id == "green" ? root.props.tag-green
+                                    : t.id == "blue" ? root.props.tag-blue
+                                    : t.id == "purple" ? root.props.tag-purple
+                                    : root.props.tag-gray;
+                                width: Theme.sized(22px, 28px);
+                                height: Theme.sized(22px, 28px);
+                                border-radius: self.height / 2;
+                                background: t.dot-color;
+                                border-width: is-on ? 2px : 0px;
+                                border-color: Theme.text;
+                                if is-on: Image { source: Icons.check; width: Theme.icon-xs; height: Theme.icon-xs; colorize: #FFFFFF; }
+                                TouchArea { mouse-cursor: pointer; clicked => { root.toggle-prop-tag(t.id); } }
+                            }
+                        }
+                    }
+                }
+
+                // Interactive Permissions (Owner / Group / Others with R/W/X switches)
+                if root.props.mode-str != "": VerticalLayout {
+                    spacing: 8px;
+                    Rectangle { height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        Text { text: @tr("Permissions"); color: Theme.text-dim; font-size: Theme.font-s; font-weight: 700; horizontal-stretch: 1; }
+                        Text { text: root.props.mode-octal + "  " + root.props.mode-str; color: Theme.text-faint; font-size: Theme.font-xs; font-family: "monospace"; vertical-alignment: center; }
+                    }
+                    // Owner
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Owner") + " (" + root.props.owner + ")"; color: Theme.text; font-size: Theme.font-s; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        PermPill { label: "R"; checked: root.props.u-r; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(256); } }
+                        PermPill { label: "W"; checked: root.props.u-w; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(128); } }
+                        PermPill { label: "X"; checked: root.props.u-x; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(64); } }
+                    }
+                    // Group
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Group") + " (" + root.props.group + ")"; color: Theme.text; font-size: Theme.font-s; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        PermPill { label: "R"; checked: root.props.g-r; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(32); } }
+                        PermPill { label: "W"; checked: root.props.g-w; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(16); } }
+                        PermPill { label: "X"; checked: root.props.g-x; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(8); } }
+                    }
+                    // Others
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Others"); color: Theme.text; font-size: Theme.font-s; horizontal-stretch: 1; vertical-alignment: center; }
+                        PermPill { label: "R"; checked: root.props.o-r; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(4); } }
+                        PermPill { label: "W"; checked: root.props.o-w; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(2); } }
+                        PermPill { label: "X"; checked: root.props.o-x; enabled: root.props.can-chmod; toggled => { root.toggle-perm-bit(1); } }
+                    }
+                }
+
+                // Footer buttons
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    if !root.props.is-drive: Button {
+                        text: @tr("Save name");
+                        kind: ButtonKind.secondary;
+                        clicked => { root.rename-target(root.props.name); }
+                    }
+                    Button {
+                        text: @tr("Close");
+                        kind: ButtonKind.primary;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+        }
+    }
+
+    EdgeGrip {
+        x: card.x - self.width / 2;
+        y: card.y;
+        height: card.height;
+        side: -1;
+        wanted <=> root.wanted-width;
+        shown: card.width;
+        least: min(320px, root.most);
+        most: root.most;
+    }
+    EdgeGrip {
+        x: card.x + card.width - self.width / 2;
+        y: card.y;
+        height: card.height;
+        side: 1;
+        wanted <=> root.wanted-width;
+        shown: card.width;
+        least: min(320px, root.most);
+        most: root.most;
+    }
+}
+
+// ---------- 3. Batch Rename Dialog (Replace / Add / Format + live preview) ----------
+
+export component BatchRenameDialog inherits Rectangle {
+    in-out property <int> mode: 0; // 0=Replace, 1=Add, 2=Format
+    in-out property <string> find-text;
+    in-out property <string> replace-text;
+    in-out property <bool> case-sensitive;
+    in-out property <bool> include-ext;
+    in-out property <string> add-text;
+    in-out property <int> add-pos: 1; // 0=Before, 1=After
+    in-out property <string> base-name;
+    in-out property <int> format-style: 0; // 0=Name+001, 1=Name+1, 2=Name+Date
+    in-out property <string> start-number: "1";
+    in-out property <bool> place-before;
+    in property <[BatchPreviewRow]> preview-rows;
+    in property <bool> can-apply;
+    in property <bool> has-conflicts;
+    in property <int> item-count;
+    private property <length> label-w: root.width < 480px ? 84px * min(1.2, max(1, Theme.text-scale)) : 110px * max(1, Theme.text-scale);
+
+    callback spec-changed();
+    callback apply();
+    callback cancel();
+
+    background: Theme.scrim;
+    TouchArea { clicked => { root.cancel(); } }
+
+    DialogCard {
+        width: min(600px, root.width - 24px);
+        height: min(540px, root.height - 24px);
+        clip: true;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                Text {
+                    text: @tr("Batch rename") + " (" + root.item-count + ")";
+                    overflow: elide;
+                    font-size: Theme.font-l;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            // Segmented mode selector
+            Rectangle {
+                height: Theme.tall(34px, 50px);
+                border-radius: 9px;
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding: 3px;
+                    spacing: 3px;
+                    ModeTab { label: @tr("Replace text"); active: root.mode == 0; clicked => { root.mode = 0; root.spec-changed(); } }
+                    ModeTab { label: @tr("Add text"); active: root.mode == 1; clicked => { root.mode = 1; root.spec-changed(); } }
+                    ModeTab { label: @tr("Format"); active: root.mode == 2; clicked => { root.mode = 2; root.spec-changed(); } }
+                }
+            }
+
+            // Mode 0: Replace text
+            if root.mode == 0: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: @tr("Find"); width: root.label-w; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
+                    SearchField { takes-keys: true; text <=> root.find-text; horizontal-stretch: 1; edited(_) => { root.spec-changed(); } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: @tr("Replace with"); width: root.label-w; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
+                    SearchField { text <=> root.replace-text; horizontal-stretch: 1; edited(_) => { root.spec-changed(); } }
+                }
+                FlexboxLayout {
+                    spacing: 18px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Toggle { checked <=> root.case-sensitive; toggled(_) => { root.spec-changed(); } }
+                        Text { text: @tr("Case sensitive"); font-size: Theme.font-s; color: Theme.text; vertical-alignment: center; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Toggle { checked <=> root.include-ext; toggled(_) => { root.spec-changed(); } }
+                        Text { text: @tr("Include extension"); font-size: Theme.font-s; color: Theme.text; vertical-alignment: center; }
+                    }
+                }
+            }
+
+            // Mode 1: Add text
+            if root.mode == 1: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: @tr("Text to add"); width: root.label-w; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
+                    SearchField { takes-keys: true; text <=> root.add-text; horizontal-stretch: 1; edited(_) => { root.spec-changed(); } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: @tr("Position"); width: root.label-w; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
+                    Rectangle {
+                        height: Theme.tall(32px, 48px);
+                        horizontal-stretch: 1;
+                        border-radius: 8px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        HorizontalLayout {
+                            padding: 2px;
+                            spacing: 2px;
+                            ModeTab { label: @tr("Before name"); active: root.add-pos == 0; clicked => { root.add-pos = 0; root.spec-changed(); } }
+                            ModeTab { label: @tr("After name"); active: root.add-pos == 1; clicked => { root.add-pos = 1; root.spec-changed(); } }
+                        }
+                    }
+                }
+            }
+
+            // Mode 2: Format
+            if root.mode == 2: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: @tr("Base name"); width: root.label-w; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
+                    SearchField { takes-keys: true; text <=> root.base-name; horizontal-stretch: 1; edited(_) => { root.spec-changed(); } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: @tr("Pattern"); width: root.label-w; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
+                    Rectangle {
+                        height: Theme.tall(32px, 48px);
+                        horizontal-stretch: 1;
+                        border-radius: 8px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        HorizontalLayout {
+                            padding: 2px;
+                            spacing: 2px;
+                            ModeTab { label: @tr("Name + 001"); active: root.format-style == 0; clicked => { root.format-style = 0; root.spec-changed(); } }
+                            ModeTab { label: @tr("Name + 1"); active: root.format-style == 1; clicked => { root.format-style = 1; root.spec-changed(); } }
+                            ModeTab { label: @tr("Name + Date"); active: root.format-style == 2; clicked => { root.format-style = 2; root.spec-changed(); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px; cross-axis-alignment: center;
+                    Text { text: @tr("Start at"); width: root.label-w; font-size: Theme.font-s; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
+                    SearchField { text <=> root.start-number; width: 72px; edited(_) => { root.spec-changed(); } }
+                    Toggle { checked <=> root.place-before; toggled(_) => { root.spec-changed(); } }
+                    Text { text: @tr("Before name"); font-size: Theme.font-s; color: Theme.text; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+            }
+
+            // Live Preview Table (Old -> New)
+            Text { text: @tr("Preview"); font-size: Theme.font-xs; font-weight: 700; color: Theme.text-faint; }
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-m;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: root.has-conflicts ? Theme.danger : Theme.border;
+                clip: true;
+
+                Flickable {
+                    mouse-drag-pan-enabled: Theme.touch;
+                    width: 100%;
+                    height: 100%;
+                    content-width: self.width;
+                    content-height: pv-col.preferred-height + 12px;
+                    pv-col := VerticalLayout {
+                        width: parent.width;
+                        padding: 8px;
+                        spacing: 3px;
+                        alignment: start;
+                        for row in root.preview-rows: Rectangle {
+                            height: Theme.tall(28px, 28px);
+                            border-radius: 6px;
+                            background: row.conflict || row.invalid ? Theme.danger.transparentize(0.84)
+                                : row.changed ? Theme.accent-soft.transparentize(0.4)
+                                : transparent;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                Text {
+                                    text: row.old-name;
+                                    font-size: Theme.font-s;
+                                    color: Theme.text-dim;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                                Text {
+                                    text: "→";
+                                    font-size: Theme.font-s;
+                                    color: Theme.text-faint;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: row.new-name;
+                                    font-size: Theme.font-s;
+                                    font-weight: row.changed ? 600 : 400;
+                                    color: row.conflict || row.invalid ? Theme.danger : Theme.text;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.has-conflicts: Text {
+                text: @tr("Some target names conflict with existing files.");
+                font-size: Theme.font-s;
+                color: Theme.danger;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: @tr("Cancel"); clicked => { root.cancel(); } }
+                Button { text: @tr("Rename"); kind: ButtonKind.primary; enabled: root.can-apply; clicked => { root.apply(); } }
+            }
+        }
+    }
+}
+
+// ---------- 4. File Conflict Resolution Dialog ----------
+
+export component ConflictDialog inherits Rectangle {
+    in-out property <ConflictUi> conflict;
+    callback resolve(string, bool); // "replace" | "skip" | "keep" | "cancel", apply_all
+
+    background: Theme.scrim;
+    TouchArea { }
+
+    DialogCard {
+        width: min(560px, root.width - 24px);
+        height: ccol.preferred-height;
+
+        ccol := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Image { source: Icons.warning; width: Theme.icon-xl; height: Theme.icon-xl; colorize: Theme.warn; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: @tr("File already exists"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                    Text { text: root.conflict.name; font-size: Theme.font-m; color: Theme.text-dim; overflow: elide; }
+                }
+            }
+
+            // Side-by-side comparison cards
+            HorizontalLayout {
+                spacing: 12px;
+
+                // Source (New) file card
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: Theme.radius-m;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: root.conflict.src-newer ? Theme.accent : Theme.border;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        alignment: start;
+                        HorizontalLayout {
+                            Text { text: @tr("Source file"); font-size: Theme.font-xs; font-weight: 700; color: Theme.text-faint; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                            if root.conflict.src-newer: Rectangle {
+                                height: Theme.tall(18px, 20px); border-radius: self.height / 2; background: Theme.accent-soft;
+                                HorizontalLayout { padding-left: 6px; padding-right: 6px; Text { text: @tr("Newer"); font-size: Theme.font-xs; font-weight: 700; color: Theme.accent; vertical-alignment: center; } }
+                            }
+                        }
+                        Rectangle {
+                            height: 92px;
+                            border-radius: 8px;
+                            background: Theme.surface-2;
+                            clip: true;
+                            if root.conflict.src-thumb.width > 0: Image { width: 100%; height: 100%; source: root.conflict.src-thumb; image-fit: contain; }
+                            if root.conflict.src-thumb.width == 0: Image { source: Kinds.icon(root.conflict.kind); width: 40px; height: 40px; colorize: Kinds.tint(root.conflict.kind); }
+                        }
+                        Text { text: @tr("Size") + ": " + root.conflict.src-size; font-size: Theme.font-s; color: Theme.text; overflow: elide; }
+                        Text { text: root.conflict.src-modified; font-size: Theme.font-xs; color: Theme.text-dim; overflow: elide; }
+                    }
+                }
+
+                // Destination (Existing) file card
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: Theme.radius-m;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: root.conflict.dst-newer ? Theme.accent : Theme.border;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        alignment: start;
+                        HorizontalLayout {
+                            Text { text: @tr("Existing file"); font-size: Theme.font-xs; font-weight: 700; color: Theme.text-faint; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                            if root.conflict.dst-newer: Rectangle {
+                                height: Theme.tall(18px, 20px); border-radius: self.height / 2; background: Theme.accent-soft;
+                                HorizontalLayout { padding-left: 6px; padding-right: 6px; Text { text: @tr("Newer"); font-size: Theme.font-xs; font-weight: 700; color: Theme.accent; vertical-alignment: center; } }
+                            }
+                        }
+                        Rectangle {
+                            height: 92px;
+                            border-radius: 8px;
+                            background: Theme.surface-2;
+                            clip: true;
+                            if root.conflict.dst-thumb.width > 0: Image { width: 100%; height: 100%; source: root.conflict.dst-thumb; image-fit: contain; }
+                            if root.conflict.dst-thumb.width == 0: Image { source: Kinds.icon(root.conflict.kind); width: 40px; height: 40px; colorize: Kinds.tint(root.conflict.kind); }
+                        }
+                        Text { text: @tr("Size") + ": " + root.conflict.dst-size; font-size: Theme.font-s; color: Theme.text; overflow: elide; }
+                        Text { text: root.conflict.dst-modified; font-size: Theme.font-xs; color: Theme.text-dim; overflow: elide; }
+                    }
+                }
+            }
+
+            // Apply to all toggle
+            HorizontalLayout {
+                spacing: 10px;
+                Toggle { checked <=> root.conflict.apply-all; }
+                Text { text: @tr("Apply to all"); font-size: Theme.font-m; color: Theme.text; vertical-alignment: center; }
+            }
+
+            // Action buttons
+            FlexboxLayout {
+                spacing: 8px;
+                alignment: stretch;
+                Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.resolve("cancel", root.conflict.apply-all); } }
+                Button { text: @tr("Skip"); kind: ButtonKind.secondary; clicked => { root.resolve("skip", root.conflict.apply-all); } }
+                Button { text: @tr("Keep both"); kind: ButtonKind.secondary; clicked => { root.resolve("keep", root.conflict.apply-all); } }
+                Button { text: @tr("Replace"); kind: ButtonKind.primary; clicked => { root.resolve("replace", root.conflict.apply-all); } }
+            }
+        }
+    }
+}
+
+// ---------- 5. Open With Dialog ----------
+
+export component OpenWithDialog inherits Rectangle {
+    in property <string> file-name;
+    in property <string> mime-type;
+    in property <[AppItem]> recommended-apps;
+    in property <[AppItem]> other-apps;
+    in-out property <string> selected-id;
+    in-out property <bool> set-default;
+    in-out property <bool> show-other;
+
+    callback launch(string, bool);
+    callback cancel();
+
+    background: Theme.scrim;
+    TouchArea { clicked => { root.cancel(); } }
+
+    DialogCard {
+        width: min(460px, root.width - 24px);
+        height: min(490px, root.height - 24px);
+        clip: true;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: @tr("Open with"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; }
+                Text { text: root.file-name + "  ·  " + root.mime-type; font-size: Theme.font-s; color: Theme.text-faint; overflow: elide; }
+            }
+
+            Flickable {
+                mouse-drag-pan-enabled: Theme.touch;
+                vertical-stretch: 1;
+                content-width: self.width;
+                content-height: apps-col.preferred-height + 8px;
+                apps-col := VerticalLayout {
+                    width: parent.width;
+                    spacing: 4px;
+                    alignment: start;
+
+                    Text { text: @tr("Recommended applications"); font-size: Theme.font-xs; font-weight: 700; color: Theme.text-faint; }
+                    for app in root.recommended-apps: Rectangle {
+                        height: Theme.tall(42px, 48px);
+                        border-radius: 8px;
+                        background: app.desktop-id == root.selected-id ? Theme.accent-soft
+                            : ata.has-hover ? Theme.surface-hover : transparent;
+                        border-width: app.desktop-id == root.selected-id ? 1px : 0px;
+                        border-color: Theme.accent;
+                        animate background { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+                        HorizontalLayout {
+                            padding-left: 10px; padding-right: 10px; spacing: 10px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 6px;
+                                    background: app.icon.width > 0 ? transparent : Theme.accent-soft;
+                                    if app.icon.width > 0: Image {
+                                        source: app.icon;
+                                        width: 24px;
+                                        height: 24px;
+                                        image-fit: contain;
+                                    }
+                                    if app.icon.width == 0: Image {
+                                        source: Icons.apps;
+                                        width: Theme.icon-s;
+                                        height: Theme.icon-s;
+                                        colorize: Theme.accent;
+                                    }
+                                }
+                            }
+                            Text { text: app.name; font-size: Theme.font-m; font-weight: app.is-default ? 600 : 400; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                            if app.is-default: Rectangle {
+                                y: (parent.height - 20px) / 2;
+                                height: 20px; border-radius: 10px; background: Theme.accent-soft;
+                                HorizontalLayout { padding-left: 7px; padding-right: 7px; Text { text: @tr("Default"); font-size: Theme.font-xs; font-weight: 600; color: Theme.accent; vertical-alignment: center; } }
+                            }
+                        }
+                        ata := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.selected-id = app.desktop-id; }
+                            double-clicked => { root.launch(app.desktop-id, root.set-default); }
+                        }
+                    }
+
+                    Rectangle { height: 6px; }
+                    Rectangle {
+                        height: Theme.tall(30px, 48px);
+                        border-radius: 7px;
+                        background: oth-ta.has-hover ? Theme.surface-hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; spacing: 6px;
+                            VerticalLayout { alignment: center; Image { source: root.show-other ? Icons.chevron-down : Icons.chevron-right; width: Theme.icon-xs; height: Theme.icon-xs; colorize: Theme.text-dim; } }
+                            Text { text: @tr("Other application…"); font-size: Theme.font-s; font-weight: 600; color: Theme.text-dim; vertical-alignment: center; }
+                        }
+                        oth-ta := TouchArea { mouse-cursor: pointer; clicked => { root.show-other = !root.show-other; } }
+                    }
+
+                    if root.show-other: VerticalLayout {
+                        spacing: 3px;
+                        for app in root.other-apps: Rectangle {
+                            height: Theme.tall(38px, 48px);
+                            border-radius: 8px;
+                            background: app.desktop-id == root.selected-id ? Theme.accent-soft
+                                : ota.has-hover ? Theme.surface-hover : transparent;
+                            border-width: app.desktop-id == root.selected-id ? 1px : 0px;
+                            border-color: Theme.accent;
+                            animate background { duration: Theme.animations ? 110ms : 0ms; easing: ease-out; }
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px; spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 24px;
+                                        height: 24px;
+                                        border-radius: 6px;
+                                        background: app.icon.width > 0 ? transparent : Theme.surface-2;
+                                        if app.icon.width > 0: Image {
+                                            source: app.icon;
+                                            width: 24px;
+                                            height: 24px;
+                                            image-fit: contain;
+                                        }
+                                        if app.icon.width == 0: Image {
+                                            source: Icons.apps;
+                                            width: Theme.icon-s;
+                                            height: Theme.icon-s;
+                                            colorize: Theme.text-dim;
+                                        }
+                                    }
+                                }
+                                Text { text: app.name; font-size: Theme.font-m; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                            }
+                            ota := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.selected-id = app.desktop-id; }
+                                double-clicked => { root.launch(app.desktop-id, root.set-default); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            HorizontalLayout {
+                spacing: 10px;
+                Toggle { checked <=> root.set-default; }
+                Text { text: @tr("Use as default"); font-size: Theme.font-m; color: Theme.text; vertical-alignment: center; }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: @tr("Cancel"); clicked => { root.cancel(); } }
+                Button { text: @tr("Open"); kind: ButtonKind.primary; enabled: root.selected-id != ""; clicked => { root.launch(root.selected-id, root.set-default); } }
+            }
+        }
+    }
+}
+
+// ---------- 6. Nautilus Long-Running Operations Popover ----------
+
+export component OperationsPopover inherits Rectangle {
+    in property <[JobUi]> jobs;
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    callback close();
+    callback toggle-pause(int);
+    callback cancel-job(int);
+    callback clear-finished();
+
+    TouchArea { clicked => { root.close(); } }
+
+    DialogCard {
+        x: clamp(root.anchor-x - 320px, 10px, max(10px, root.width - self.width - 12px));
+        y: root.anchor-y;
+        width: min(360px, root.width - 24px);
+        height: min(400px, opcol.preferred-height + 8px);
+
+        TouchArea { }
+
+        opcol := VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                Text { text: @tr("File operations"); font-size: Theme.font-m; font-weight: 700; color: Theme.text; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                Rectangle {
+                    height: Theme.tall(24px, 40px);
+                    min-width: clr-t.preferred-width + 12px;
+                    border-radius: 6px;
+                    background: clr-ta.has-hover ? Theme.surface-hover : transparent;
+                    clr-t := Text { text: @tr("Clear"); font-size: Theme.font-xs; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                    clr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clear-finished(); } }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            for job in root.jobs: Rectangle {
+                border-radius: Theme.radius-s;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 1px;
+                            Text { text: job.title; font-size: Theme.font-s; font-weight: 600; color: Theme.text; overflow: elide; }
+                            if job.detail != "": Text { text: job.detail; font-size: Theme.font-xs; color: Theme.text-faint; overflow: elide; }
+                        }
+                        if !job.done && !job.failed: Rectangle {
+                            width: Theme.sized(26px, 40px); height: Theme.sized(26px, 40px); border-radius: 6px;
+                            background: p-ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+                            Text { text: job.paused ? "▶" : "❚❚"; font-size: Theme.font-xs; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+                            p-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-pause(job.id); } }
+                        }
+                        if !job.done && !job.failed: Rectangle {
+                            width: Theme.sized(26px, 40px); height: Theme.sized(26px, 40px); border-radius: 6px;
+                            background: c-ta.has-hover ? Theme.danger.transparentize(0.8) : Theme.surface-2;
+                            Image { source: Icons.close; width: Theme.icon-xs; height: Theme.icon-xs; colorize: c-ta.has-hover ? Theme.danger : Theme.text-dim; }
+                            c-ta := TouchArea { mouse-cursor: pointer; clicked => { root.cancel-job(job.id); } }
+                        }
+                        if job.done: Image { source: Icons.check; width: Theme.icon-m; height: Theme.icon-m; colorize: Theme.ok; }
+                    }
+
+                    // Progress bar
+                    Rectangle {
+                        height: 5px;
+                        border-radius: 3px;
+                        background: Theme.surface-press;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * clamp(job.progress, 0, 1);
+                            border-radius: 3px;
+                            background: job.failed ? Theme.danger : job.done ? Theme.ok : job.paused ? Theme.warn : Theme.accent;
+                        }
+                    }
+
+                    // Metrics row: size progress, speed, ETA
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: job.failed ? job.error
+                                : job.done ? @tr("Completed")
+                                : job.paused ? @tr("Paused")
+                                : job.size-progress + (job.speed != "" ? "  ·  " + job.speed : "");
+                            font-size: Theme.font-xs;
+                            color: job.failed ? Theme.danger : Theme.text-dim;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        if !job.done && !job.failed && job.eta != "": Text {
+                            text: job.eta;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-faint;
+                        }
+                        if !job.done && !job.failed: Text {
+                            text: round(job.progress * 100) + "%";
+                            font-size: Theme.font-xs;
+                            font-weight: 600;
+                            color: Theme.text-dim;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------- 7. Network Server Login Dialog (SFTP / FTP / SMB / WebDAV) ----------
+
+component RememberOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: Theme.tall(32px, 48px);
+    border-radius: 7px;
+    opacity: enabled ? 1.0 : 0.48;
+    background: selected ? Theme.accent-soft
+        : ta.has-hover && enabled ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 9px;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 15px;
+                height: 15px;
+                border-radius: 8px;
+                border-width: root.selected ? 4.5px : 1.5px;
+                border-color: root.selected ? Theme.accent : Theme.text-faint;
+                background: transparent;
+                animate border-width, border-color { duration: Theme.fast; }
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: Theme.font-s;
+            font-weight: root.selected ? 600 : 400;
+            color: root.selected ? Theme.text : Theme.text-dim;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component NetConnectDialog inherits Rectangle {
+    in-out property <NetAuthUi> auth;
+    callback submit();
+    callback cancel();
+
+    private property <bool> revealed: false;
+    private property <bool> show-password: false;
+
+    init => {
+        root.revealed = true;
+    }
+
+    background: root.revealed ? Theme.scrim : #00000000;
+    animate background { duration: Theme.normal; easing: ease-out; }
+
+    TouchArea {
+        clicked => {
+            if !root.auth.busy {
+                root.cancel();
+            }
+        }
+    }
+
+    DialogCard {
+        width: min(456px, root.width - 24px);
+        height: dl-col.preferred-height;
+        opacity: root.revealed ? 1.0 : 0.0;
+        y: root.revealed ? (parent.height - self.height) / 2 : (parent.height - self.height) / 2 + 12px;
+        animate opacity, y { duration: Theme.normal; easing: ease-out; }
+
+        TouchArea { }
+
+        dl-col := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            // Header: icon badge + title + address + protocol pill + close button
+            HorizontalLayout {
+                spacing: 12px;
+
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 11px;
+                        background: Theme.accent-soft;
+                        border-width: 1px;
+                        border-color: Theme.accent.transparentize(0.65);
+                        Image {
+                            source: Icons.network-drive;
+                            width: Theme.icon-l;
+                            height: Theme.icon-l;
+                            colorize: Theme.accent;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: @tr("Connect to Server");
+                            font-size: Theme.font-l;
+                            font-weight: 700;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 19px;
+                                min-width: badge-t.preferred-width + 10px;
+                                border-radius: 5px;
+                                background: Theme.accent-soft;
+                                badge-t := Text {
+                                    text: root.auth.badge;
+                                    font-size: Theme.font-xs;
+                                    font-weight: 700;
+                                    color: Theme.accent;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.auth.address;
+                        font-size: Theme.font-s;
+                        color: Theme.text-faint;
+                        overflow: elide;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 0;
+                    Rectangle {
+                        width: Theme.sized(28px, 44px);
+                        height: Theme.sized(28px, 44px);
+                        border-radius: 7px;
+                        background: x-ta.has-hover ? Theme.surface-hover : transparent;
+                        Image { source: Icons.close; width: Theme.icon-xs; height: Theme.icon-xs; colorize: Theme.text-dim; }
+                        x-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.cancel(); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            // Anonymous toggle (FTP / FTPS / SMB only)
+            if root.auth.can-anonymous: Rectangle {
+                height: Theme.tall(40px, 48px);
+                border-radius: Theme.radius-s;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 10px;
+                    Text {
+                        text: @tr("Connect anonymously");
+                        wrap: word-wrap;
+                        font-size: Theme.font-m;
+                        font-weight: 500;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Toggle {
+                            checked <=> root.auth.anonymous;
+                            enabled: !root.auth.busy;
+                        }
+                    }
+                }
+            }
+
+            // Credentials form (hidden when anonymous is enabled)
+            if !root.auth.anonymous: VerticalLayout {
+                spacing: 10px;
+                init => { if root.auth.username == "" { user-in.focus(); } else { pass-in.focus(); } }
+
+                // Username
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Username"); font-size: Theme.font-s; font-weight: 600; color: Theme.text-dim; }
+                    Rectangle {
+                        height: Theme.tall(36px, 48px);
+                        border-radius: Theme.radius-s;
+                        background: Theme.surface-2;
+                        border-width: user-in.has-focus ? 2px : 1px;
+                        border-color: user-in.has-focus ? Theme.accent : Theme.border-strong;
+                        animate border-color { duration: Theme.fast; }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Image { source: Icons.user; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-faint; }
+                            }
+                            user-in := TextInput {
+                                text <=> root.auth.username;
+                                enabled: !root.auth.busy;
+                                font-size: Theme.font-m;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                single-line: true;
+                                horizontal-stretch: 1;
+                                accepted => { root.submit(); }
+                                key-pressed(e) => {
+                                    if (e.text == Key.Escape || e.text == Key.Back) { root.cancel(); return accept; }
+                                    reject
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Domain (SMB only)
+                if root.auth.show-domain: VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Domain"); font-size: Theme.font-s; font-weight: 600; color: Theme.text-dim; }
+                    Rectangle {
+                        height: Theme.tall(36px, 48px);
+                        border-radius: Theme.radius-s;
+                        background: Theme.surface-2;
+                        border-width: dom-in.has-focus ? 2px : 1px;
+                        border-color: dom-in.has-focus ? Theme.accent : Theme.border-strong;
+                        animate border-color { duration: Theme.fast; }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Image { source: Icons.globe; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-faint; }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                dom-in := TextInput {
+                                    text <=> root.auth.domain;
+                                    enabled: !root.auth.busy;
+                                    font-size: Theme.font-m;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    accepted => { root.submit(); }
+                                    key-pressed(e) => {
+                                        if (e.text == Key.Escape || e.text == Key.Back) { root.cancel(); return accept; }
+                                        reject
+                                    }
+                                }
+                                if dom-in.text == "": Text {
+                                    x: 0;
+                                    text: "WORKGROUP";
+                                    font-size: Theme.font-m;
+                                    color: Theme.text-faint;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Password
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Password"); font-size: Theme.font-s; font-weight: 600; color: Theme.text-dim; }
+                    Rectangle {
+                        height: Theme.tall(36px, 48px);
+                        border-radius: Theme.radius-s;
+                        background: Theme.surface-2;
+                        border-width: pass-in.has-focus ? 2px : 1px;
+                        border-color: pass-in.has-focus ? Theme.accent : Theme.border-strong;
+                        animate border-color { duration: Theme.fast; }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 6px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Image { source: Icons.password; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-faint; }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                pass-in := TextInput {
+                                    text <=> root.auth.password;
+                                    enabled: !root.auth.busy;
+                                    input-type: root.show-password ? InputType.text : InputType.password;
+                                    font-size: Theme.font-m;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => {
+                                        if self.text != "" {
+                                            root.auth.has-saved-pass = false;
+                                        }
+                                    }
+                                    accepted => { root.submit(); }
+                                    key-pressed(e) => {
+                                        if (e.text == Key.Escape || e.text == Key.Back) { root.cancel(); return accept; }
+                                        reject
+                                    }
+                                }
+                                if pass-in.text == "" && root.auth.has-saved-pass: Text {
+                                    x: 0;
+                                    text: @tr("Saved password");
+                                    font-size: Theme.font-m;
+                                    color: Theme.text-faint;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Rectangle {
+                                    width: Theme.sized(26px, 40px);
+                                    height: Theme.sized(26px, 40px);
+                                    border-radius: 6px;
+                                    background: eye-ta.has-hover ? Theme.surface-hover : transparent;
+                                    Image {
+                                        source: root.show-password ? Icons.eye-off : Icons.eye;
+                                        width: Theme.icon-s;
+                                        height: Theme.icon-s;
+                                        colorize: Theme.text-dim;
+                                    }
+                                    eye-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.show-password = !root.show-password; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Password persistence selector (3 Nautilus options)
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Password storage"); font-size: Theme.font-s; font-weight: 600; color: Theme.text-dim; }
+                    Rectangle {
+                        border-radius: Theme.radius-s;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 4px;
+                            spacing: 2px;
+                            RememberOption {
+                                label: @tr("Forget password immediately");
+                                selected: root.auth.remember-mode == 0;
+                                enabled: !root.auth.busy;
+                                clicked => { root.auth.remember-mode = 0; }
+                            }
+                            RememberOption {
+                                label: @tr("Remember until you logout");
+                                selected: root.auth.remember-mode == 1;
+                                enabled: !root.auth.busy;
+                                clicked => { root.auth.remember-mode = 1; }
+                            }
+                            RememberOption {
+                                label: @tr("Remember forever");
+                                selected: root.auth.remember-mode == 2;
+                                enabled: !root.auth.busy;
+                                clicked => { root.auth.remember-mode = 2; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Inline error inside dialog (keeps dialog open so user can retry)
+            if root.auth.error != "": Rectangle {
+                border-radius: Theme.radius-s;
+                background: Theme.danger.transparentize(Theme.dark ? 0.84 : 0.88);
+                border-width: 1px;
+                border-color: Theme.danger.transparentize(0.48);
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 9px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 1px;
+                        horizontal-stretch: 0;
+                        Image {
+                            source: Icons.error;
+                            width: Theme.icon-s;
+                            height: Theme.icon-s;
+                            colorize: Theme.danger;
+                        }
+                    }
+                    Text {
+                        text: root.auth.error;
+                        font-size: Theme.font-s;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            // Footer: busy spinner on left + Cancel / Connect buttons on right
+            HorizontalLayout {
+                spacing: 8px;
+
+                if root.auth.busy: HorizontalLayout {
+                    spacing: 8px;
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Spinner { width: 16px; height: 16px; }
+                    }
+                    Text {
+                        text: @tr("Connecting…");
+                        font-size: Theme.font-s;
+                        font-weight: 600;
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                    }
+                }
+                if !root.auth.busy: Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    text: @tr("Cancel");
+                    clicked => { root.cancel(); }
+                }
+                Button {
+                    text: @tr("Connect");
+                    kind: ButtonKind.primary;
+                    enabled: !root.auth.busy;
+                    clicked => { root.submit(); }
+                }
+            }
+        }
+    }
+}

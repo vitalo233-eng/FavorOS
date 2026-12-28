@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: sr\n"
+
+msgid "Allow"
+msgstr "Дозволи"
+
+msgid "Block"
+msgstr "Блокирај"
+
+msgid "Reject"
+msgstr "Одбиј"
+
+msgid "Home network"
+msgstr "Кућна мрежа"
+
+msgid "Public network"
+msgstr "Јавна мрежа"
+
+msgid "Strict"
+msgstr "Строго"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Долазне везе су затворене; ping и откривање у локалној мрежи раде."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Невидљив на мрежи: нема одговора на ping, заштита од скенирања и SYN напада."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Максимална изолација: невидљиви режим и евидентирање сваког блокираног пакета."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH сервер (удаљени терминал)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP сервер (удаљена радна површина)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC сервер (дељење екрана)"
+
+msgid "Device Link"
+msgstr "Веза уређаја"
+
+msgid "Firewall"
+msgstr "Заштитни зид"
+
+msgid "Overview"
+msgstr "Преглед"
+
+msgid "Rules"
+msgstr "Правила"
+
+msgid "Open ports"
+msgstr "Отворени портови"
+
+msgid "Log"
+msgstr "Дневник"
+
+msgid "Your computer is protected"
+msgstr "Ваш рачунар је заштићен"
+
+msgid "Protection is off"
+msgstr "Заштита је искључена"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Све долазне везе су дозвољене. Укључите заштиту да бисте их блокирали."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables овде није доступан; правила се чувају и примењују у FavorOS-у."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Правила су активна у језгру. Профил: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Правила су сачувана, али још нису активна. Притисните Примени."
+
+msgid "Packets allowed"
+msgstr "Дозвољени пакети"
+
+msgid "Packets blocked"
+msgstr "Блокирани пакети"
+
+msgid "Listening ports"
+msgstr "Отворени портови"
+
+msgid "Network profile"
+msgstr "Мрежни профил"
+
+msgid "Protection"
+msgstr "Заштита"
+
+msgid "Answer ping"
+msgstr "Одговарај на ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "Други рачунари могу да провере да ли је овај на мрежи."
+
+msgid "Local network discovery"
+msgstr "Откривање у локалној мрежи"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, штампачи и дељење датотека у кућној мрежи."
+
+msgid "Stealth mode"
+msgstr "Невидљиви режим"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Тихо одбацуј нежељене пакете уместо њиховог одбијања."
+
+msgid "SYN flood protection"
+msgstr "Заштита од SYN напада"
+
+msgid "Limit the rate of new connections."
+msgstr "Ограничи учесталост нових веза."
+
+msgid "Log blocked packets"
+msgstr "Евидентирај блокиране пакете"
+
+msgid "Shown on the Log page."
+msgstr "Приказано на страници Дневник."
+
+msgid "Block outgoing by default"
+msgstr "Подразумевано блокирај одлазне везе"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Само програми дозвољени правилима могу да се повезују ка споља. За стручњаке."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Правила се проверавају одозго надоле; све што није дозвољено се блокира."
+
+msgid "Cancel"
+msgstr "Откажи"
+
+msgid "Add rule"
+msgstr "Додај правило"
+
+msgid "New rule"
+msgstr "Ново правило"
+
+msgid "Name"
+msgstr "Име"
+
+msgid "For example, Game server"
+msgstr "На пример, Сервер за игре"
+
+msgid "Port or range"
+msgstr "Порт или опсег"
+
+msgid "Source address"
+msgstr "Изворна адреса"
+
+msgid "any or 192.168.1.0/24"
+msgstr "било која или 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Долазни"
+
+msgid "Outgoing"
+msgstr "Одлазни"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Порт мора бити број 1–65535, опсег попут 6000-6010 или листа."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Извор мора бити any, IP адреса или мрежа попут 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "Унесите назив правила."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP нема портове; оставите поље за порт празно."
+
+msgid "Add"
+msgstr "Додај"
+
+msgid "No rules yet."
+msgstr "Још нема правила."
+
+msgid "port {}"
+msgstr "порт {}"
+
+msgid "from {}"
+msgstr "од {}"
+
+msgid "system"
+msgstr "системско"
+
+msgid "Delete"
+msgstr "Обриши"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Програми на овом рачунару који чекају мрежне везе. Порт је доступан споља само ако га правило дозвољава."
+
+msgid "No programs are listening for connections."
+msgstr "Ниједан програм не ослушкује везе."
+
+msgid "Unknown program"
+msgstr "Непознат програм"
+
+msgid "Allowed"
+msgstr "Дозвољено"
+
+msgid "Recently blocked connections."
+msgstr "Недавно блокиране везе."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Евидентирање блокираних пакета је искључено (Преглед → Заштита)."
+
+msgid "Nothing was blocked recently."
+msgstr "Недавно ништа није блокирано."
+
+msgid "There are unsaved changes."
+msgstr "Постоје несачуване измене."
+
+msgid "Rules applied."
+msgstr "Правила су примењена."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Правила су сачувана. Биће примењена при покретању FavorOS-а (тренутно нема дозволе за измену)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Није могуће применити правила: {}"
+
+msgid "Firewall turned off."
+msgstr "Заштитни зид је искључен."
+
+msgid "Revert"
+msgstr "Врати промене"
+
+msgid "Applying…"
+msgstr "Примењивање…"
+
+msgid "Apply"
+msgstr "Примени"

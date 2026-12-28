@@ -1,0 +1,5 @@
+MODULE  = wpd_ci.dll
+IMPORTS = setupapi ole32 advapi32 uuid
+
+SOURCES = \
+	wpd_ci.c

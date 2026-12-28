@@ -1,0 +1,460 @@
+// Favor Boot Installer: the device on the left lives through what the right side tells.
+import "./fonts/Inter-Regular.otf";
+import "./fonts/Inter-SemiBold.otf";
+
+export struct CheckRow { good: bool, text: string, hint: string }
+
+global Look {
+    out property <color> text: #F1F5F9;
+    out property <color> dim: #A9B4C7;
+    out property <color> faint: #8D99B0;
+    out property <color> blue: #38BDF8;
+    out property <color> violet: #A855F7;
+    out property <color> good: #34D399;
+    out property <color> bad: #FB7185;
+    // Seconds, for what moves all the time.
+    out property <float> t: animation-tick() / 1s;
+}
+
+component Glow inherits Rectangle {
+    in property <color> tone;
+    in property <length> size: 600px;
+    width: root.size;
+    height: root.size;
+    background: @radial-gradient(circle, root.tone 0%, root.tone.with-alpha(root.tone.alpha / 255 * 0.45) 35%, root.tone.with-alpha(0) 70%);
+}
+
+component Press inherits FocusScope {
+    out property <bool> pressed: ta.pressed;
+    out property <bool> over: ta.has-hover;
+    in property <length> round: 18px;
+    callback act();
+    accessible-role: button;
+    accessible-action-default => { root.act(); }
+    key-pressed(e) => {
+        if e.text == Key.Return || e.text == " " { root.act(); return accept; }
+        return reject;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.act(); } }
+    if root.has-focus: Rectangle { x: -3px; y: -3px; width: root.width + 6px; height: root.height + 6px; border-radius: root.round + 3px; border-width: 2px; border-color: Look.blue; }
+}
+
+component Main inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 56px;
+    border-radius: 18px;
+    background: @linear-gradient(90deg, #38BDF8, #8B7BFA);
+    Rectangle { border-radius: 18px; background: p.pressed ? #000000 : #FFFFFF; opacity: p.pressed ? 0.2 : p.over ? 0.14 : 0; animate opacity { duration: 140ms; } }
+    p := Press { act => { root.clicked(); } accessible-label: root.text; }
+    Text { width: root.width - 28px; text: root.text; horizontal-alignment: center; font-size: 17px; font-weight: 600; color: #04111F; overflow: elide; }
+}
+
+component Quiet inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 46px;
+    border-radius: 16px;
+    background: p.over ? #FFFFFF1C : #FFFFFF0E;
+    border-width: 1px;
+    border-color: #FFFFFF1C;
+    animate background { duration: 140ms; }
+    p := Press { round: 16px; act => { root.clicked(); } accessible-label: root.text; }
+    Text { width: root.width - 24px; text: root.text; horizontal-alignment: center; font-size: 15px; color: Look.text; overflow: elide; }
+}
+
+// Held for a second and a half: by the mouse, or by the space bar.
+component Hold inherits Rectangle {
+    in property <string> text;
+    callback done();
+    property <float> filled;
+    property <bool> down: ta.pressed || f.held;
+    height: 58px;
+    border-radius: 18px;
+    clip: true;
+    background: #38BDF82E;
+    border-width: 1px;
+    border-color: #38BDF866;
+    Rectangle { x: 0; width: root.width * root.filled; background: @linear-gradient(90deg, #38BDF8, #A855F7); }
+    // Light runs over it and calls.
+    Rectangle {
+        property <float> way: Math.mod(Look.t, 3.2) / 1.6;
+        x: root.width * (way * 1.4 - 0.3);
+        width: 90px;
+        visible: root.filled == 0 && way < 1;
+        background: @linear-gradient(90deg, #FFFFFF00, #FFFFFF2A, #FFFFFF00);
+    }
+    Text { width: root.width - 24px; text: root.text; horizontal-alignment: center; font-size: 17px; font-weight: 600; color: root.filled > 0.5 ? #04111F : #E0F2FE; overflow: elide; }
+    f := FocusScope {
+        property <bool> held;
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-action-default => { root.done(); }
+        key-pressed(e) => { if e.text == " " || e.text == Key.Return { self.held = true; return accept; } return reject; }
+        key-released(e) => { self.held = false; return accept; }
+        ta := TouchArea { mouse-cursor: pointer; }
+        if f.has-focus: Rectangle { border-radius: 18px; border-width: 2px; border-color: Look.blue; }
+    }
+    Timer {
+        interval: 16ms;
+        running: root.down || root.filled > 0;
+        triggered => {
+            if root.down {
+                root.filled = min(1, root.filled + 0.011);
+                if root.filled >= 1 { root.filled = 0; f.held = false; root.done(); }
+            } else { root.filled = max(0, root.filled - 0.05); }
+        }
+    }
+}
+
+component Step inherits HorizontalLayout {
+    in property <int> number;
+    in property <int> now;
+    property <bool> past: root.now > root.number;
+    property <bool> here: root.now == root.number;
+    spacing: 8px;
+    Rectangle {
+        width: root.here ? 46px : 18px;
+        height: 6px;
+        y: 0;
+        border-radius: 3px;
+        background: root.past || root.here ? @linear-gradient(90deg, #38BDF8, #A855F7) : @linear-gradient(90deg, #FFFFFF22, #FFFFFF22);
+        animate width { duration: 520ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    }
+}
+
+component Tick inherits Rectangle {
+    in property <bool> good;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: (root.good ? Look.good : Look.bad).with-alpha(0.2);
+    Path {
+        width: 12px;
+        height: 12px;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        stroke: root.good ? Look.good : Look.bad;
+        stroke-width: 2.2px;
+        commands: root.good ? "M 1.5 6.5 L 4.8 9.8 L 10.5 2.8" : "M 2 2 L 10 10 M 10 2 L 2 10";
+    }
+}
+
+// Comes from the side, one after another.
+component Come inherits Rectangle {
+    in property <int> number;
+    property <bool> here;
+    init => { root.here = true; }
+    out property <length> shift: root.here ? 0px : 40px;
+    opacity: root.here ? 1 : 0;
+    animate opacity { duration: 420ms; delay: 90ms + root.number * 80ms; easing: ease-out; }
+    animate shift { duration: 560ms; delay: 90ms + root.number * 80ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+}
+
+component Device inherits Rectangle {
+    in property <bool> tablet;
+    in property <int> step;
+    in property <int> mood;
+    in property <float> share;
+    in property <bool> glow-keys;
+    in property <bool> busy;
+    property <float> t: Look.t;
+    property <float> beat: 0.5 + 0.5 * Math.sin(t * 160deg);
+    property <color> tone: root.mood == 2 ? Look.bad : root.mood == 1 ? Look.good : Look.blue;
+    animate tone { duration: 500ms; }
+
+    // The light behind it.
+    Glow { tone: root.tone.with-alpha(0.20 + 0.10 * root.beat); size: 460px; }
+
+    // Rings go out while it waits and when it is done.
+    for i in 3: Rectangle {
+        property <float> life: Math.mod(root.t / 3 + i / 3, 1);
+        visible: root.step == 0 || root.step == 3;
+        width: 230px + 230px * life;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.5px;
+        border-color: root.tone.with-alpha(0.34 * (1 - life));
+    }
+
+    // The cable, with sparks of data.
+    Rectangle {
+        y: body.y + body.height + 5px;
+        width: 5px;
+        height: root.height - self.y;
+        border-radius: 2px;
+        background: @linear-gradient(180deg, #FFFFFF40, #FFFFFF0C);
+        for i in 4: Rectangle {
+            property <float> life: Math.mod(root.t * (root.busy ? 1.1 : 0.35) + i / 4, 1);
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            y: (parent.height + 10px) * (1 - life) - 10px;
+            background: root.tone;
+            opacity: Math.sin(life * 180deg);
+        }
+    }
+
+    body := Rectangle {
+        width: root.tablet ? 290px : 196px;
+        height: 400px;
+        y: (root.height - self.height) / 2 - 26px + 5px * Math.sin(root.t * 60deg);
+        border-radius: root.tablet ? 26px : 34px;
+        background: @linear-gradient(150deg, #56627E, #1B2338 45%, #323C58);
+        animate width, border-radius { duration: 620ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        drop-shadow-blur: 50px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000A0;
+
+        // Volume and power on the side; the ones to hold glow.
+        Rectangle { x: parent.width - 1px; y: 84px; width: 4px; height: 38px; border-radius: 2px; background: #56627E; }
+        for y in [126px, 192px]: Rectangle {
+            x: parent.width - 1px;
+            y: y;
+            width: 4px;
+            height: 38px;
+            border-radius: 2px;
+            background: root.glow-keys ? Look.blue : #56627E;
+            if root.glow-keys: Rectangle {
+                width: 46px + 16px * root.beat;
+                height: 86px;
+                background: @radial-gradient(circle, Look.blue.with-alpha(0.35 + 0.4 * root.beat) 0%, Look.blue.with-alpha(0) 66%);
+            }
+        }
+
+        screen := Rectangle {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            border-radius: parent.border-radius - 6px;
+            clip: true;
+            background: @linear-gradient(165deg, #0B1B3A, #060A16 60%, #1A0E33);
+            Rectangle { x: (parent.width - self.width) / 2; y: 11px; width: 9px; height: 9px; border-radius: 4.5px; background: #000000; }
+
+            mark := Image {
+                source: @image-url("../../../assets/brand/favoros-mark.svg");
+                width: 92px;
+                height: 92px;
+                opacity: root.step == 0 ? 0.35 + 0.35 * root.beat : 1;
+            }
+            // The look goes over the device.
+            if root.step == 1: Rectangle {
+                property <float> way: 0.5 - 0.5 * Math.cos(root.t * 100deg);
+                y: parent.height * self.way - 60px;
+                height: 60px;
+                background: @linear-gradient(180deg, root.tone.with-alpha(0), root.tone.with-alpha(0.28));
+                Rectangle { y: parent.height - 2px; height: 2px; background: root.tone; }
+            }
+            if root.share >= 0: Rectangle {
+                Path {
+                    width: 152px;
+                    height: 152px;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    stroke: #FFFFFF1C;
+                    stroke-width: 6px;
+                    MoveTo { x: 50; y: 4; }
+                    ArcTo { x: 49.99; y: 4; radius-x: 46; radius-y: 46; sweep: true; large-arc: true; }
+                }
+                Path {
+                    property <float> to: root.share;
+                    property <angle> a: min(0.9999, max(0.0001, self.to)) * 360deg;
+                    animate to { duration: 260ms; easing: ease-out; }
+                    width: 152px;
+                    height: 152px;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    stroke: @linear-gradient(160deg, #7DD3FC, #A855F7);
+                    stroke-width: 6px;
+                    MoveTo { x: 50; y: 4; }
+                    ArcTo { x: 50 + 46 * Math.sin(a); y: 50 - 46 * Math.cos(a); radius-x: 46; radius-y: 46; sweep: true; large-arc: a > 180deg; }
+                }
+                Text { y: parent.height / 2 + 100px; x: 0; width: 100%; horizontal-alignment: center; text: floor(max(0, root.share) * 100) + " %"; font-size: 24px; font-weight: 600; color: Look.text; }
+            }
+            if root.step == 3: Rectangle {
+                property <bool> here;
+                init => { self.here = true; }
+                y: parent.height / 2 + 74px;
+                width: self.here ? 54px : 0px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Look.good;
+                animate width { duration: 700ms; delay: 200ms; easing: ease-out-back; }
+                Path { width: parent.width * 0.44; height: parent.width * 0.44; viewbox-width: 12; viewbox-height: 12; stroke: #04211A; stroke-width: 4px; commands: "M 1.5 6.5 L 4.8 9.8 L 10.5 2.8"; }
+            }
+        }
+    }
+}
+
+export component Installer inherits Window {
+    in property <int> step;
+    // 0 calm, 1 good, 2 bad
+    in property <int> mood;
+    in-out property <string> page;
+    in property <string> heading;
+    in property <string> line;
+    in property <string> detail;
+    in property <[CheckRow]> rows;
+    in property <[string]> todo;
+    in property <string> button;
+    in property <string> second;
+    in property <bool> hold;
+    in property <float> share: -1;
+    in property <bool> tablet;
+    in property <bool> glow-keys;
+    in property <bool> busy;
+    in property <string> version;
+    in property <[string]> languages;
+    in property <int> language;
+    callback pressed(bool);
+    callback choose-language(int);
+    callback news();
+
+    property <bool> choosing;
+
+    title: "Favor Boot Installer";
+    icon: @image-url("../../../assets/brand/favoros-mark.svg");
+    preferred-width: 1040px;
+    preferred-height: 700px;
+    min-width: 860px;
+    min-height: 620px;
+    default-font-family: "Inter";
+    default-font-size: 15px;
+    background: #070B17;
+
+    Rectangle { background: @linear-gradient(155deg, #0A1730, #070B17 48%, #130B26); }
+    Glow { tone: #38BDF830; size: 760px; x: -260px + 60px * Math.sin(Look.t * 11deg); y: -330px + 40px * Math.cos(Look.t * 14deg); }
+    Glow { tone: #A855F72E; size: 820px; x: root.width - 480px + 70px * Math.cos(Look.t * 9deg); y: root.height - 430px + 50px * Math.sin(Look.t * 12deg); }
+
+    HorizontalLayout {
+        Device {
+            width: 40%;
+            tablet: root.tablet;
+            step: root.step;
+            mood: root.mood;
+            share: root.share;
+            glow-keys: root.glow-keys;
+            busy: root.busy;
+        }
+        VerticalLayout {
+            padding-top: 34px;
+            padding-bottom: 26px;
+            padding-right: 48px;
+            padding-left: 12px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                height: 34px;
+                for i in 4: VerticalLayout { alignment: center; Step { number: i; now: root.step; } }
+                Rectangle { horizontal-stretch: 1; }
+                Rectangle {
+                    width: name.preferred-width + 30px;
+                    border-radius: 17px;
+                    background: lp.over ? #FFFFFF1C : #FFFFFF0E;
+                    border-width: 1px;
+                    border-color: #FFFFFF1A;
+                    animate background { duration: 140ms; }
+                    lp := Press { round: 17px; act => { root.choosing = true; } accessible-label: name.text; }
+                    name := Text { text: root.languages[root.language]; font-size: 14px; color: Look.dim; }
+                }
+            }
+
+            // A page of its own for each state, so it comes in anew.
+            for p in [root.page]: Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                Flickable {
+                    content-height: max(self.height, words.preferred-height);
+                    words := VerticalLayout {
+                        alignment: center;
+                        spacing: 14px;
+                        padding: 4px;
+                        Come {
+                            number: 0;
+                            VerticalLayout {
+                                padding-left: parent.shift;
+                                spacing: 12px;
+                                Text { text: root.heading; font-size: 31px; font-weight: 600; color: Look.text; wrap: word-wrap; }
+                                if root.line != "": Text { text: root.line; font-size: 16px; color: Look.dim; wrap: word-wrap; }
+                            }
+                        }
+                        for r[i] in root.rows: Come {
+                            number: i + 1;
+                            HorizontalLayout {
+                                padding-left: parent.shift + 2px;
+                                spacing: 13px;
+                                VerticalLayout { alignment: start; Tick { good: r.good; } }
+                                VerticalLayout {
+                                    padding-top: 3px;
+                                    spacing: 3px;
+                                    Text { text: r.text; font-size: 16px; color: r.good ? Look.text : Look.bad; wrap: word-wrap; }
+                                    if r.hint != "": Text { text: r.hint; font-size: 14px; color: Look.dim; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                        for r[i] in root.todo: Come {
+                            number: i + 1;
+                            border-radius: 18px;
+                            background: #FFFFFF0B;
+                            border-width: 1px;
+                            border-color: #FFFFFF14;
+                            HorizontalLayout {
+                                padding: 13px;
+                                padding-left: 13px + parent.shift;
+                                spacing: 14px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle { width: 32px; height: 32px; border-radius: 11px; background: Look.blue.with-alpha(0.18); Text { text: i + 1; font-size: 16px; font-weight: 600; color: Look.blue; } }
+                                }
+                                Text { text: r; font-size: 15px; color: Look.text; wrap: word-wrap; vertical-alignment: center; }
+                            }
+                        }
+                        if root.detail != "": Text { text: root.detail; font-size: 13px; color: Look.faint; wrap: word-wrap; }
+                    }
+                }
+            }
+
+            if root.button != "" && root.hold: Hold { text: root.button; done => { root.pressed(false); } }
+            if root.button != "" && !root.hold: Main { text: root.button; clicked => { root.pressed(false); } }
+            if root.second != "": Quiet { text: root.second; clicked => { root.pressed(true); } }
+            Text { height: 18px; text: root.version == "" ? "FavorOS" : "FavorOS " + root.version; font-size: 12px; color: Look.faint; horizontal-alignment: right; }
+        }
+    }
+
+    Rectangle {
+        visible: self.opacity > 0;
+        opacity: root.choosing ? 1 : 0;
+        animate opacity { duration: 220ms; }
+        background: #04070FD8;
+        TouchArea { clicked => { root.choosing = false; } }
+        if root.choosing: Rectangle {
+            width: min(root.width - 60px, 780px);
+            height: min(root.height - 60px, 600px);
+            border-radius: 28px;
+            background: #10162AF5;
+            border-width: 1px;
+            border-color: #FFFFFF1E;
+            TouchArea { }
+            Flickable {
+                x: 22px;
+                y: 22px;
+                width: parent.width - 44px;
+                height: parent.height - 44px;
+                content-height: ceil(root.languages.length / 4) * 47px;
+                for l[i] in root.languages: Rectangle {
+                    x: Math.mod(i, 4) * parent.width / 4;
+                    y: floor(i / 4) * 47px;
+                    width: parent.width / 4 - 7px;
+                    height: 41px;
+                    border-radius: 13px;
+                    background: i == root.language ? Look.blue.with-alpha(0.25) : c.over ? #FFFFFF16 : #FFFFFF08;
+                    animate background { duration: 120ms; }
+                    c := Press { round: 13px; accessible-label: l; act => { root.choosing = false; root.choose-language(i); } }
+                    Text { width: parent.width - 14px; text: l; font-size: 14px; color: Look.text; horizontal-alignment: center; overflow: elide; }
+                }
+            }
+        }
+    }
+}

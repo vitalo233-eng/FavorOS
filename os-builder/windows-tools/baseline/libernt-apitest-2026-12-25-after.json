@@ -1,0 +1,7856 @@
+{
+"modules": {
+"advapi32": {
+"units": 113,
+"checks": 5726,
+"failed": 1842,
+"crash": 20,
+"bad": 74,
+"good": 19,
+"skipped": 1
+},
+"com": {
+"units": 1,
+"checks": 5,
+"failed": 0,
+"good": 1
+},
+"comctl32": {
+"units": 59,
+"checks": 4723,
+"failed": 1857,
+"bad": 46,
+"good": 12,
+"crash": 1
+},
+"comdlg32": {
+"units": 8,
+"checks": 444,
+"failed": 157,
+"bad": 8
+},
+"crt": {
+"units": 88,
+"checks": 3903,
+"failed": 238,
+"bad": 60,
+"good": 24,
+"crash": 4
+},
+"crypt32": {
+"units": 33,
+"checks": 2024,
+"failed": 934,
+"good": 3,
+"bad": 24,
+"crash": 6
+},
+"gdi32": {
+"units": 11,
+"checks": 1635,
+"failed": 304,
+"bad": 7,
+"crash": 3,
+"good": 1
+},
+"imm32": {
+"units": 2,
+"checks": 16,
+"failed": 5,
+"good": 1,
+"bad": 1
+},
+"iphlpapi": {
+"units": 36,
+"checks": 1016,
+"failed": 144,
+"good": 11,
+"crash": 9,
+"bad": 16
+},
+"kernel32": {
+"units": 334,
+"checks": 158427,
+"failed": 2690,
+"good": 143,
+"bad": 171,
+"crash": 20,
+"skipped": 1
+},
+"msvcrt": {
+"units": 10,
+"checks": 449,
+"failed": 115,
+"bad": 9,
+"good": 1
+},
+"netapi32": {
+"units": 11,
+"checks": 63,
+"failed": 25,
+"crash": 4,
+"bad": 5,
+"good": 2
+},
+"ntdll": {
+"units": 321,
+"checks": 56320,
+"failed": 4068,
+"crash": 46,
+"bad": 155,
+"good": 120
+},
+"ole32": {
+"units": 19,
+"checks": 3501,
+"failed": 426,
+"bad": 12,
+"good": 3,
+"crash": 4
+},
+"powrprof": {
+"units": 2,
+"checks": 38,
+"failed": 18,
+"bad": 2
+},
+"propsys": {
+"units": 3,
+"checks": 2,
+"failed": 1,
+"bad": 1,
+"crash": 2
+},
+"psapi": {
+"units": 4,
+"checks": 42,
+"failed": 9,
+"bad": 4
+},
+"rpcrt4": {
+"units": 10,
+"checks": 110,
+"failed": 25,
+"crash": 5,
+"bad": 5
+},
+"runtimeexports": {
+"units": 4,
+"checks": 4,
+"failed": 0,
+"good": 4
+},
+"secur32": {
+"units": 10,
+"checks": 190,
+"failed": 99,
+"bad": 9,
+"good": 1
+},
+"setupapi": {
+"units": 61,
+"checks": 1081,
+"failed": 299,
+"good": 22,
+"bad": 28,
+"crash": 11
+},
+"shcore": {
+"units": 5,
+"checks": 90,
+"failed": 2,
+"bad": 2,
+"good": 2,
+"skipped": 1,
+"crash": 1
+},
+"shell32": {
+"units": 10,
+"checks": 172,
+"failed": 70,
+"crash": 1,
+"good": 2,
+"bad": 7
+},
+"shlwapi": {
+"units": 60,
+"checks": 1137,
+"failed": 297,
+"bad": 21,
+"good": 35,
+"crash": 4
+},
+"ucrtbase": {
+"units": 426,
+"checks": 46045,
+"failed": 2565,
+"good": 191,
+"bad": 162,
+"crash": 73
+},
+"user32": {
+"units": 259,
+"checks": 103743,
+"failed": 5192,
+"good": 77,
+"bad": 160,
+"crash": 22
+},
+"userenv": {
+"units": 8,
+"checks": 87,
+"failed": 38,
+"bad": 7,
+"crash": 1
+},
+"uxtheme": {
+"units": 48,
+"checks": 1021,
+"failed": 178,
+"crash": 2,
+"bad": 25,
+"good": 21
+},
+"wintrust": {
+"units": 8,
+"checks": 89,
+"failed": 24,
+"crash": 4,
+"bad": 4
+},
+"ws2_32": {
+"units": 1,
+"checks": 34,
+"failed": 1,
+"bad": 1
+},
+"wtsapi32": {
+"units": 1,
+"checks": 1,
+"failed": 1,
+"bad": 1
+}
+},
+"bad": [
+[
+"advapi32",
+"LsaLookupPolicy",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"SamHiveAccess",
+"17",
+"SamHiveAccess.c:71: Test failed: SAM\\SAM: READ_CONTROL error 2"
+],
+[
+"advapi32",
+"ServiceArgs",
+"54",
+"ServiceArgs.c:281: Test failed: service: service_argv[0] = 00000014F12D57F0, [1] = 0000000000000000, expected one of them to be 00000014F12D5828"
+],
+[
+"advapi32",
+"SecurityInheritance",
+"239",
+"SecurityInheritance.c:268: Test failed: convert 0: error 1"
+],
+[
+"advapi32",
+"RedistributableFileOwner",
+"8",
+"RedistributableFileOwner.c:34: Test failed: C:\\windows\\system32\\kernel32.dll is not owned by TrustedInstaller"
+],
+[
+"advapi32",
+"QueryServiceConfig2",
+"6",
+"QueryServiceConfig2.c:510: Test failed: Wrong last error. Expected 0l, got 0xdeadbeef"
+],
+[
+"advapi32",
+"QueryServiceSidType",
+"22",
+"QueryServiceConfig2.c:623: Test failed: OpenServiceW(CryptSvc) failed: 1060"
+],
+[
+"advapi32",
+"SddlNullAcl",
+"16",
+"SddlNullAcl.c:57: Test failed: L\"D:NO_ACCESS_CONTROL\": list 00000086F0841D94"
+],
+[
+"advapi32",
+"RegRenameKeySaved",
+"25",
+"RegRenameKeySaved.c:194: Test failed: Key0000 to Zebra: the root key is not allocated"
+],
+[
+"advapi32",
+"EventAccess",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"InstallTraceGuids",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"EventLogDefaults",
+"6",
+"EventLogDefaults.c:22: Test failed: The Application log has no MaxSize (error 2)"
+],
+[
+"advapi32",
+"ServiceWinsta",
+"1",
+"ServiceWinsta.c:457: Test failed: service window station name missing in report: child-main-entered"
+],
+[
+"advapi32",
+"CreateProcessWithLogon",
+"1",
+"CreateProcessWithLogon.c:150: Test failed: LookupAccountNameW failed 1332"
+],
+[
+"advapi32",
+"RegCreateKeyLink",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"RegFlushKey",
+"15",
+"RegFlushKey.c:130: Test failed: Wrong value for 'lRes', expected: 0l (0), got: 6"
+],
+[
+"advapi32",
+"EnableTraceEx",
+"3",
+"EnableTraceEx.c:85: Test failed: Wrong value for 'Status', expected: 87l (0x57), got: 0x0"
+],
+[
+"advapi32",
+"IntegrityLabels",
+"7",
+"IntegrityLabels.c:51: Test failed: WinSta0 label is"
+],
+[
+"advapi32",
+"TokenDefaultDacl",
+"2",
+"IntegrityLabels.c:168: Test failed: no logon SID ACE"
+],
+[
+"advapi32",
+"ImpersonateRestricted",
+"2",
+"IntegrityLabels.c:193: Test failed: restricted process, unrestricted token: level 2, expected 1"
+],
+[
+"advapi32",
+"Hash",
+"14",
+"Hash.c:149: Test failed: ComparedSize = 0, expected 20"
+],
+[
+"advapi32",
+"EnumerateTraceGuidsEx",
+"14",
+"EnumerateTraceGuidsEx.c:30: Test failed: Class 0: status 87, length 0"
+],
+[
+"advapi32",
+"AddMandatoryAce",
+"6",
+"AddMandatoryAce.c:54: Test failed: wrong-authority: got success 1, expected 0, error 3735928559"
+],
+[
+"advapi32",
+"SystemFunction004",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"SystemFunction005",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"ServiceEnv",
+"2",
+"svchlp.c:259: Test failed: service: SERVICEENV_ADDED from the service Environment value: size 0, error 203"
+],
+[
+"advapi32",
+"ServicePowerSetting",
+"3",
+"ServicePowerSetting.c:194: Test failed: a desktop window got power settings 0x0, expected 0x3"
+],
+[
+"advapi32",
+"LsaAccountRights",
+"6",
+"LsaAccountRights.c:51: Test failed: after adding: LsaEnumerateAccountRights returned 0xc0000034"
+],
+[
+"advapi32",
+"RegDeleteKeyTransacted",
+"2",
+"RegDeleteKeyTransacted.c:466: Test failed: advapi32!RegDeleteKeyTransactedW is missing"
+],
+[
+"advapi32",
+"RegCreateKeyTransacted",
+"15",
+"RegCreateKeyTransacted.c:68: Test failed: NULL transaction: error 120"
+],
+[
+"advapi32",
+"LsaPolicyAccess",
+"29",
+"LsaPolicyAccess.c:51: Test failed: Opening with 0x2 returned 0x0"
+],
+[
+"advapi32",
+"LookupAccountName",
+"10",
+"LookupAccountName.c:55: Test failed: L\"ALL RESTRICTED APPLICATION PACKAGES\": size query error 1332"
+],
+[
+"advapi32",
+"ServiceAccountName",
+"17",
+"LookupAccountName.c:55: Test failed: L\"NT SERVICE\": size query error 1332"
+],
+[
+"advapi32",
+"FileSecurityOwner",
+"3",
+"FileSecurityOwner.c:42: Test failed: The owner cannot read the DACL: 5"
+],
+[
+"advapi32",
+"TokenRegLsaAppMgmt",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"LogonUserExEx",
+"crash rc 0",
+"LogonUserExEx.c:26: Test failed: LogonUserExExW is not exported"
+],
+[
+"advapi32",
+"CreateProcessAsUserToken",
+"4",
+"CreateProcessAsUserToken.c:40: Test failed: lowbox of filtered: no source token"
+],
+[
+"advapi32",
+"TokenBnoIsolation",
+"6",
+"TokenBnoIsolation.c:24: Test failed: Unexpected error 1"
+],
+[
+"advapi32",
+"RegOpenKeyExW",
+"4",
+"RegOpenKeyExW.c:60: Test failed: Wrong value for 'lRes', expected: 0l (0), got: 6"
+],
+[
+"advapi32",
+"ServiceDelayedStart",
+"2",
+"ServiceDelayedStart.c:125: Test failed: cleared: value 3735928559 of type 0"
+],
+[
+"advapi32",
+"ServiceDisplay",
+"3",
+"ServiceDisplay.c:151: Test failed: EnumDisplaySettingsW failed: 0"
+],
+[
+"advapi32",
+"CreateProcessAsUserOwner",
+"1",
+"CreateProcessAsUserOwner.c:244: Test failed: winlogon could not be opened, error 18"
+],
+[
+"advapi32",
+"TraceCallback",
+"crash rc 0",
+"TraceCallback.c:59: Test failed: advapi32.dll does not export the trace callback functions"
+],
+[
+"advapi32",
+"ServiceRemovalNotify",
+"1",
+"ServiceRemovalNotify.c:90: Test failed: NotifyServiceStatusChangeW returned 120"
+],
+[
+"advapi32",
+"EventSource",
+"6",
+"EventSource.c:91: Test failed: LntSys1b81af4c3d: 0 events in System, expected 2"
+],
+[
+"advapi32",
+"RegCreateKeyBackupRestore",
+"4",
+"RegCreateKeyBackupRestore.c:92: Test failed: Plain: RegCreateKeyExW returned 0, expected 5"
+],
+[
+"advapi32",
+"AuditPolicy",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"CreateProcessWithToken",
+"2",
+"CreateProcessWithToken.c:77: Test failed: without the privilege: 0, error 6"
+],
+[
+"advapi32",
+"IsTextUnicode",
+"25",
+"IsTextUnicode.c:147: Test failed: Line 84: IsTextUnicode() returned 0x0, expected TRUE"
+],
+[
+"advapi32",
+"RegGetValue",
+"66",
+"RegGetValue.c:127: Test failed: type 1: size query got size 8"
+],
+[
+"advapi32",
+"RegQueryInfoKey",
+"20",
+"RegQueryInfoKey.c:58: Test failed: RegQueryInfoKeyW returned 0"
+],
+[
+"advapi32",
+"ServiceDependents",
+"345",
+"ServiceDependents.c:58: Test failed: line 144: 3735928559 bytes needed"
+],
+[
+"advapi32",
+"RegOpenKeyTransacted",
+"2",
+"RegOpenKeyTransacted.c:222: Test failed: advapi32!RegOpenKeyTransactedW is missing"
+],
+[
+"advapi32",
+"ControlServiceEx",
+"crash rc 0",
+"ControlServiceEx.c:402: Test failed: advapi32 NotifyServiceStatusChange missing"
+],
+[
+"advapi32",
+"LookupAccountSid",
+"35",
+"LookupAccountSid.c:70: Test failed: L\"S-1-15-2-2\": lookup failed with error 1332"
+],
+[
+"advapi32",
+"MaximumAllowedServiceAccess",
+"5",
+"MaximumAllowedServiceAccess.c:101: Test failed: restricted service GENERIC_WRITE returned 000000D1981F1EB0, error 0"
+],
+[
+"advapi32",
+"ServiceProcessIsolation",
+"1",
+"ServiceProcessIsolation.c:108: Test failed: service types 0x20 and 0x20 ran in processes 872 and 896"
+],
+[
+"advapi32",
+"RegLoadMUIString",
+"5",
+"RegLoadMUIString.c:32: Test failed: line 62: error 0, expected 87"
+],
+[
+"advapi32",
+"LockServiceDatabase",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"WmiInstanceName",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"CredProtect",
+"crash rc 0",
+""
+],
+[
+"advapi32",
+"CryptCreateHash",
+"13",
+"CryptCreateHash.c:48: Test failed: CryptCreateHash(0xa400) succeeded"
+],
+[
+"advapi32",
+"SetSecurityClosedFolder",
+"14",
+"SetSecurityClosedFolder.c:113: Test failed: closing a closed folder returned 5"
+],
+[
+"advapi32",
+"QueryServiceConfig",
+"18",
+"QueryServiceConfig.c:27: Test failed: group: offset 230, expected 232"
+],
+[
+"advapi32",
+"LsaPipeSecurity",
+"1",
+"LsaPipeSecurity.c:76: Test failed: Opening \\pipe\\lsarpc failed with 2"
+],
+[
+"advapi32",
+"RestrictedTokenUser",
+"27",
+"RestrictedTokenUser.c:149: Test failed: The restricted user has attributes 0x0"
+],
+[
+"advapi32",
+"RegDamagedHive",
+"13",
+"RegDamagedHive.c:320: Test failed: no damage: could not make the hive"
+],
+[
+"advapi32",
+"DefaultEnvironment",
+"2",
+"DefaultEnvironment.c:51: Test failed: PATHEXT: got .com;.exe;.bat;.cmd;.vbs;.vbe;.js;.jse;.wsf;.wsh"
+],
+[
+"advapi32",
+"RegQueryValueExW",
+"5",
+"RegQueryValueExW.c:155: Test failed: Expected REG_NONE, Type is: 666"
+],
+[
+"advapi32",
+"HKEY_CLASSES_ROOT",
+"67",
+"HKEY_CLASSES_ROOT.c:143: Test failed:"
+],
+[
+"advapi32",
+"TraceClassDelivery",
+"crash rc 0",
+"OpenTrace.c:247: Test failed: TraceEvent(0) returned 120"
+],
+[
+"advapi32",
+"KernelLogger",
+"6",
+"OpenTrace.c:618: Test failed: Wrong value for 'data.props.EnableFlags', expected: flags (0x3060), got: 0x0"
+],
+[
+"advapi32",
+"OpenTrace",
+"17",
+"OpenTrace.c:121: Test failed: OpenTraceW(NULL) error 5"
+],
+[
+"advapi32",
+"LogonUserNetwork",
+"crash rc 0",
+"LogonUserNetwork.c:74: Test failed: the token has no NETWORK group"
+],
+[
+"advapi32",
+"CreateService",
+"13",
+"CreateService.c:40: Test failed: Wrong last error. Expected 0l, got 0x2330"
+],
+[
+"advapi32",
+"TokenLogonSid",
+"2",
+"TokenLogonSid.c:18: Test failed: ImpersonateAnonymousToken failed 1"
+],
+[
+"advapi32",
+"DuplicateTokenEx",
+"1",
+"DuplicateTokenEx.c:51: Test failed: Duplicate token impersonation level is -1."
+],
+[
+"advapi32",
+"ServiceStartTogether",
+"crash rc 0",
+"ServiceStartTogether.c:296: Test failed: LntStartTogether5185B's process did not start while LntStartTogether5185A's process had not connected"
+],
+[
+"advapi32",
+"ServiceCrash",
+"crash rc 0",
+"ServiceCrash.c:199: Test failed: round 1: no crash event"
+],
+[
+"advapi32",
+"RegNotifyThreadExit",
+"1",
+"RegNotifyThreadExit.c:72: Test failed: Wrong value for 'WaitForSingleObject(Data.Event, 100)', expected: ((((NTSTATUS)0x00000000)) + 0) (0x0), got: 0x102"
+],
+[
+"advapi32",
+"DssSessionKeys",
+"440",
+"DssSessionKeys.c:148: Test failed: Microsoft Enhanced DSS and Diffie-Hellman Cryptographic Provider 0x6801 0: CryptDeriveKey failed: 0"
+],
+[
+"advapi32",
+"TraceGuids",
+"crash rc 0",
+"TraceGuids.c:38: Test failed: Double unregistration succeeded"
+],
+[
+"advapi32",
+"eventlog_supp",
+"7",
+"eventlog.c:73: Test failed: ReportEventW(1) returned 0x1 with last error 0, expected FALSE with last error 1734"
+],
+[
+"advapi32",
+"SechostExports",
+"crash rc 0",
+"SechostExports.c:32: Test failed: I_QueryTagInformation: sechost 00006FD89B6B15D0, advapi32 0000000000000000"
+],
+[
+"advapi32",
+"CryptSvc",
+"1",
+"CryptSvc.c:143: Test failed: OpenServiceW failed with 1060"
+],
+[
+"advapi32",
+"PrivilegeNames",
+"35",
+"PrivilegeNames.c:84: Test failed: LookupPrivilegeDisplayNameW(SeCreateTokenPrivilege) failed with 203"
+],
+[
+"advapi32",
+"RegSetValueEx",
+"3",
+"RegSetValueEx.c:78: Test failed: type 1, size 5: stored 7 bytes"
+],
+[
+"advapi32",
+"ServiceControlPipe",
+"7",
+"ServiceControlPipe.c:374: Test failed: StartServiceCtrlDispatcherW succeeded in a process the service manager did not start"
+],
+[
+"advapi32",
+"PerfData",
+"17",
+"PerfData.c:269: Test failed: no System name"
+],
+[
+"advapi32",
+"RegLoadAppKey",
+"3",
+"RegLoadAppKey.c:79: Test failed: RegSetValueExW returned 6"
+],
+[
+"advapi32",
+"LogonSessionEnd",
+"21",
+"LogonSessionEnd.c:233: Test failed: GetTokenInformation failed 6"
+],
+[
+"advapi32",
+"CreateProcessWithTokenChild",
+"17",
+"CreateProcessWithTokenChild.c:166: Test failed: current directory C:\\api"
+],
+[
+"advapi32",
+"ImportKeySalt",
+"8",
+"ImportKeySalt.c:30: Test failed: RC2 without salt: wrapped: salt size 11, expected 0"
+],
+[
+"advapi32",
+"LogonUserGroups",
+"1",
+"LogonUserGroups.c:103: Test failed: LookupAccountNameW failed 1332"
+],
+[
+"comctl32",
+"PropSheetWizardInit",
+"50",
+"PropSheetWizardInit.c:122: Test failed: flags 0xa0: the sheet had the focus at PSCB_INITIALIZED"
+],
+[
+"comctl32",
+"ListViewArrangeScroll",
+"3",
+"ListViewArrangeScroll.c:38: Test failed: The arranged items do not show a vertical scroll bar"
+],
+[
+"comctl32",
+"ListViewRedrawHeader",
+"3",
+"ListViewRedrawHeader.c:94: Test failed: redraw off left the header visible"
+],
+[
+"comctl32",
+"PropSheetTitle",
+"5",
+"PropSheetTitle.c:83: Test failed: flags 0x21: title L\"Wizard\", expected L\"Template Caption\""
+],
+[
+"comctl32",
+"ListViewFocusCues",
+"2",
+"ListViewFocusCues.c:66: Test failed: The list view does not hide focus cues"
+],
+[
+"comctl32",
+"ListViewFirstPaint",
+"2",
+"ListViewFirstPaint.c:73: Test failed: New list: the paint moved item 1 from (300,200) to (48,4)"
+],
+[
+"comctl32",
+"ClassModule",
+"11",
+"ClassModule.c:35: Test failed: Edit: class module 00006FD89B1B0000, comctl32 00006FD89A100000"
+],
+[
+"comctl32",
+"DllGetVersion",
+"8",
+"DllGetVersion.c:36: Test failed: comctl32 5: build 26100"
+],
+[
+"comctl32",
+"TreeViewItemRect",
+"36",
+"TreeViewItemRect.c:116: Test failed: version 6: height 0 style 0: 0: row 0..15, item height 16"
+],
+[
+"comctl32",
+"ListViewListMode",
+"36",
+"ListViewListMode.c:57: Test failed: version 6: empty label: label 0..0, expected 0..128"
+],
+[
+"comctl32",
+"PropSheetPageFont",
+"6",
+"PropSheetPageFont.c:103: Test failed: MS Shell Dlg 8: the page is 484x231, its template is 485x233"
+],
+[
+"comctl32",
+"TreeViewLabelEdit",
+"50",
+"TreeViewLabelEdit.c:137: Test failed: version 6: select an item: 0 WM_PAINT, expected 1"
+],
+[
+"comctl32",
+"ListViewHover",
+"105",
+"ListViewHover.c:126: Test failed: version 6: The parent was asked for its dialog code 0 times, expected 1"
+],
+[
+"comctl32",
+"PropSheetRecalc",
+"2",
+"PropSheetRecalc.c:90: Test failed: PSM_RECALCPAGESIZES returned 0"
+],
+[
+"comctl32",
+"ListViewWorkAreas",
+"33",
+"ListViewWorkAreas.c:80: Test failed: LVM_GETNUMBEROFWORKAREAS did not return 0"
+],
+[
+"comctl32",
+"ListViewIconLabel",
+"3",
+"ListViewIconLabel.c:37: Test failed: version 6: The label is at 38..53, the items are 43 apart"
+],
+[
+"comctl32",
+"ListViewSnapToGrid",
+"9",
+"ListViewSnapToGrid.c:106: Test failed: item 1 at (96,53) from the grid origin, expected (86,43)"
+],
+[
+"comctl32",
+"ButtonImeContext",
+"3",
+"ButtonImeContext.c:21: Test failed: push button: the input context is 0000000001EB07C0"
+],
+[
+"comctl32",
+"DialogButtonHeight",
+"2",
+"DialogButtonHeight.c:132: Test failed: Message box button 0 is 88x25 instead of 75x23 at 96 DPI"
+],
+[
+"comctl32",
+"ListViewEmptyMarkup",
+"8",
+"ListViewEmptyMarkup.c:172: Test failed: An empty list view did not ask its parent for markup"
+],
+[
+"comctl32",
+"TreeViewItemOffset",
+"48",
+"TreeViewItemOffset.c:102: Test failed: version 6: images 0, no lines: The text starts at 19, expected 22"
+],
+[
+"comctl32",
+"ToolbarExtras",
+"3",
+"ToolbarExtras.c:34: Test failed: TBSTYLE_REGISTERDROP toolbar is not a drop target"
+],
+[
+"comctl32",
+"StatusBarHeight",
+"1",
+"StatusBarHeight.c:70: Test failed: A version 6 status bar grows from 30 to 50 with the caption buttons"
+],
+[
+"comctl32",
+"OwnerDrawButtonCues",
+"4",
+"OwnerDrawButtonCues.c:97: Test failed: BCM_GETTEXTMARGIN failed: not the version 6 button"
+],
+[
+"comctl32",
+"EditCreateNotify",
+"14",
+"EditCreateNotify.c:83: Test failed: version 6: title \"\" style 00000080: 1 WM_IME_NOTIFY to the focus window while the control is created"
+],
+[
+"comctl32",
+"EditImeContext",
+"3",
+"EditImeContext.c:59: Test failed: Wrong value for 'g_cActivate', expected: 1 (1), got: 0"
+],
+[
+"comctl32",
+"EditMirroring",
+"1081",
+"editmirroring.h:137: Test failed: left: extended style 400000, not 7000"
+],
+[
+"comctl32",
+"ButtonBoxPlacement",
+"32",
+"ButtonBoxPlacement.c:182: Test failed: Tahoma: No theme"
+],
+[
+"comctl32",
+"ListViewLabelEdit",
+"15",
+"ListViewLabelEdit.c:139: Test failed: version 6: An edit started while another window had the focus (1 notifications)"
+],
+[
+"comctl32",
+"ImageListApi",
+"18",
+"imagelist.c:79: Test failed: Can't destroy system"
+],
+[
+"comctl32",
+"ImageListResize",
+"10",
+"imagelist.c:316: Test failed: Resize returned 0x80004001"
+],
+[
+"comctl32",
+"ImageListResizeEdges",
+"3",
+"imagelist.c:364: Test failed: Resize(16, 16) returned 0x80004001, expected 0x1"
+],
+[
+"comctl32",
+"ImageListStatistics",
+"5",
+"imagelist.c:380: Test failed: Wrong value for 'hr', expected: ((HRESULT)0x00000000) (0x0), got: 0x80004001"
+],
+[
+"comctl32",
+"toolbarv6",
+"10",
+"toolbar.c:42: Test failed: Got 0, expected 6"
+],
+[
+"comctl32",
+"ListViewGroups",
+"89",
+"ListViewGroups.c:94: Test failed: Wrong value for '(LONG)SendMessageW(hWnd, (0x1000+157), 1, 0)', expected: 1 (0x1), got: 0x0"
+],
+[
+"comctl32",
+"ListViewTileColumns",
+"36",
+"ListViewGroups.c:666: Test failed: Wrong value for '(int)SendMessageW(window, (0x1000+164), 0, (LPARAM)&tile)', expected: 1 (1), got: 0"
+],
+[
+"comctl32",
+"ListViewTileViewSettings",
+"46",
+"ListViewGroups.c:789: Test failed: Wrong value for 'SendMessageW(hWnd, (0x1000+163), 0, (LPARAM)&Info)', expected: 1 (0x1), got: 0x0"
+],
+[
+"comctl32",
+"ListViewFixedTileLayout",
+"2",
+"ListViewGroups.c:981: Test failed: Wrong value for 'SendMessageW(hWnd, (0x1000+162), 0, (LPARAM)&Tile)', expected: 1 (0x1), got: 0x0"
+],
+[
+"comctl32",
+"ListViewTilePaint",
+"crash rc 0",
+"ListViewGroups.c:1119: Test failed: Wrong value for 'SendMessageW(list, (0x1000+162), 0, (LPARAM)&layout)', expected: 1 (0x1), got: 0x0"
+],
+[
+"comctl32",
+"DSA_DeleteItem",
+"18",
+"DSA_DeleteItem.c:21: Test failed: Delete 0 returned -1, expected 0"
+],
+[
+"comctl32",
+"ButtonClickPoint",
+"27",
+"ButtonClickPoint.c:69: Test failed: version 6: style 0: down and up on the button: 0 EVENT_OBJECT_INVOKED"
+],
+[
+"comctl32",
+"ScrollBarControl",
+"4",
+"ScrollBarControl.c:47: Test failed: Wrong value for 'Class.style', expected: 0x0080 | 0x0008 | 0x0002 | 0x0001 | 0x4000 (0x408b), got: 0x8b"
+],
+[
+"comctl32",
+"ThemeChangeColors",
+"2",
+"ThemeChangeColors.c:169: Test failed: SetWindowTheme failed"
+],
+[
+"comctl32",
+"RebarColors",
+"3",
+"RebarColors.c:51: Test failed: After the change: the band text is f0f0f0, expected 5a3c1e"
+],
+[
+"comctl32",
+"ListViewActivate",
+"3",
+"ListViewActivate.c:67: Test failed: Wrong value for 'Activated.iItem', expected: 7 (7), got: 0"
+],
+[
+"comctl32",
+"StatusBarResize",
+"1",
+"StatusBarResize.c:63: Test failed: old status bar area was not invalidated after moving"
+],
+[
+"comctl32",
+"ListViewMarquee",
+"2",
+"ListViewMarquee.c:78: Test failed: The item was not selected on the way"
+],
+[
+"comdlg32",
+"PickFolders",
+"4",
+"PickFolders.c:199: Test failed: Wrong value for 'hr', expected: ((HRESULT)0x00000000) (0x0), got: 0x800704c7"
+],
+[
+"comdlg32",
+"DialogTitle",
+"2",
+"DialogTitle.c:71: Test failed: The item dialog was never activated"
+],
+[
+"comdlg32",
+"ExpandIcons",
+"28",
+"ExpandIcons.c:126: Test failed: Icon 577 at 16: not loaded, error 1813"
+],
+[
+"comdlg32",
+"FileNameDialog",
+"46",
+"FileNameDialog.c:70: Test failed: The dialog was never activated"
+],
+[
+"comdlg32",
+"ListKeyboard",
+"16",
+"FileNameDialog.c:590: Test failed: The initialized dialog did not reach idle"
+],
+[
+"comdlg32",
+"PickFoldersNavigation",
+"10",
+"PickFoldersNavigation.c:373: Test failed: Wrong value for 'hr', expected: ((HRESULT)0x00000000) (0x0), got: 0x800704c7"
+],
+[
+"comdlg32",
+"ChooseFont",
+"21",
+"ChooseFont.c:179: Test failed: LiberNT No Such Font: face selection 0, expected -1"
+],
+[
+"comdlg32",
+"SaveExtension",
+"30",
+"SaveExtension.c:110: Test failed: Show returned 0x800704c7"
+],
+[
+"crt",
+"_mbsncmp",
+"4",
+"_mbsncmp.c:57: Test failed: ret = -1, expected -2"
+],
+[
+"crt",
+"_mbsnbcoll",
+"1",
+"_mbsnbcoll.c:116: Test failed: _mbsnbcoll_l is not exported"
+],
+[
+"crt",
+"_mbsbtype",
+"1",
+"_mbsbtype.c:117: Test failed: _mbsbtype_l is not exported"
+],
+[
+"crt",
+"_abs64",
+"1",
+"_abs64.c:41: Test failed: _abs64 is not exported"
+],
+[
+"crt",
+"_mbccpy",
+"2",
+"_mbccpy.c:127: Test failed: _mbccpy_l is not exported"
+],
+[
+"crt",
+"atan",
+"4",
+"atan.c:49: Test failed: Wrong value for 'atan(nan)' [0x7ff0000000000001], expected: nan [0x7ff8000000000001], got: nan [0x7ff0000000000001]"
+],
+[
+"crt",
+"__getmainargs",
+"crash rc 0",
+"__getmainargs.c:85: Test failed: Wrong value for argc, expected: 4, got: 2"
+],
+[
+"crt",
+"exp",
+"4",
+"exp.c:49: Test failed: Wrong value for 'exp(nan)' [0x7ff7ffffffffffff], expected: nan [0x7fffffffffffffff], got: nan [0x7ff7ffffffffffff]"
+],
+[
+"crt",
+"_mbsnset",
+"8",
+"_mbsnset.c:28: Test failed: Wrong output bytes"
+],
+[
+"crt",
+"_mbscmp",
+"1",
+"_mbscmp.c:142: Test failed: _mbscmp_l is not exported"
+],
+[
+"crt",
+"_fpclass",
+"2",
+"_fpclass.c:117: Test failed: _fpclass is not exported"
+],
+[
+"crt",
+"__iscsym",
+"2",
+"__iscsym.c:72: Test failed: __iscsym is not exported"
+],
+[
+"crt",
+"_mbsnextc",
+"7",
+"_mbsnextc.c:24: Test failed: Wrong value for 'Value', expected: Expected (130), got: 33280"
+],
+[
+"crt",
+"_wtoi",
+"2",
+"_wtoi.c:43: Test failed: _wtoi is not exported"
+],
+[
+"crt",
+"system",
+"9",
+"system.c:47: Test failed: Wrong value for '(*_errno())', expected: (dwOsVer >= 0x0600) ? 0xdeadbeef : 0 (-559038737), got: 2"
+],
+[
+"crt",
+"atexit",
+"3",
+"atexit.c:61: Test failed: failed to get atexit from msvcrt.dll"
+],
+[
+"crt",
+"_rotl",
+"1",
+"_rotl.c:165: Test failed: rotation exports missing: 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000"
+],
+[
+"crt",
+"log10",
+"4",
+"log10.c:49: Test failed: Wrong value for 'log10(nan)' [0x7ff0000000000001], expected: nan [0x7ff8000000000001], got: nan [0x7ff0000000000001]"
+],
+[
+"crt",
+"_strerror_s",
+"1",
+"_strerror_s.c:34: Test failed: _strerror_s is not exported"
+],
+[
+"crt",
+"_ismbcalpha",
+"1",
+"_ismbcalpha.c:88: Test failed: _ismbcalpha_l is not exported"
+],
+[
+"crt",
+"fabs",
+"12",
+"fabs.c:81: Test failed: Wrong value for 'fabs(-nan(ind))' [0xfff0000000000001], expected: -nan(ind) [0xfff0000000000001], got: nan [0x7ff0000000000001]"
+],
+[
+"crt",
+"_ismbcprint",
+"1",
+"_ismbcprint.c:109: Test failed: _ismbcprint_l is not exported"
+],
+[
+"crt",
+"_makepath",
+"2",
+"_makepath.c:65: Test failed: _makepath is not exported"
+],
+[
+"crt",
+"_atoi",
+"3",
+"_atoi.c:57: Test failed: atoi is not exported"
+],
+[
+"crt",
+"_mbsnbcnt",
+"6",
+"_mbsnbcnt.c:24: Test failed: Wrong value for 'Value', expected: Expected (1), got: 3"
+],
+[
+"crt",
+"_mbbtype",
+"6",
+"_mbbtype.c:29: Test failed: case 90 ch a1 type 0 result -1, expected 0"
+],
+[
+"crt",
+"_ismbcspace",
+"1",
+"_ismbcspace.c:79: Test failed: _ismbcspace_l is not exported"
+],
+[
+"crt",
+"_atodbl",
+"2",
+"_atodbl.c:86: Test failed: _atodbl is not exported"
+],
+[
+"crt",
+"_mbsncoll_l",
+"2",
+"_mbsncoll_l.c:151: Test failed: _mbsncoll_l is not exported"
+],
+[
+"crt",
+"_ismbcsymbol",
+"1",
+"_ismbcsymbol.c:167: Test failed: _ismbcsymbol_l is not exported"
+],
+[
+"crt",
+"_mbsspn",
+"8",
+"_mbsspn.c:56: Test failed: Exception 0x00000000, expected 0xc0000005"
+],
+[
+"crt",
+"__wcserror_s",
+"2",
+"__wcserror_s.c:38: Test failed: __wcserror_s is not exported"
+],
+[
+"crt",
+"asin",
+"4",
+"asin.c:49: Test failed: Wrong value for 'asin(nan)' [0x7ff0000000000001], expected: nan [0x7ff8000000000001], got: nan [0x7ff0000000000001]"
+],
+[
+"crt",
+"_mbbconv",
+"32",
+"_mbbconv.c:31: Test failed: Wrong value for 'Result', expected: Expected (0x8151), got: 0x8176"
+],
+[
+"crt",
+"_mbsnbset",
+"7",
+"_mbsnbset.c:27: Test failed: Wrong value for '(*_errno())', expected: ExpectedErrno (22), got: 57005"
+],
+[
+"crt",
+"_mbsnbicoll",
+"1",
+"_mbsnbicoll.c:108: Test failed: _mbsnbicoll_l is not exported"
+],
+[
+"crt",
+"_stricoll",
+"crash rc 0",
+"_stricoll.c:71: Test failed: 0: _strnicoll('co-op', 'coop', 10) = 1, expected -1"
+],
+[
+"crt",
+"_atoldbl",
+"1",
+"_atoldbl.c:66: Test failed: _atoldbl is not exported"
+],
+[
+"crt",
+"_atof",
+"2",
+"_atof.c:52: Test failed: atof is not exported"
+],
+[
+"crt",
+"frexp",
+"3",
+"frexp.c:87: Test failed: frexp(+infinity) exponent 23130, expected -1"
+],
+[
+"crt",
+"fma",
+"2",
+"fma.c:31: Test failed: fma(tiny, -tiny, +0) = 0, sign 0"
+],
+[
+"crt",
+"_ismbcalnum",
+"1",
+"_ismbcalnum.c:85: Test failed: _ismbcalnum_l is not exported"
+],
+[
+"crt",
+"floor",
+"4",
+"floor.c:60: Test failed: Wrong value for 'floor(nan)' [0x7ff0000000000001], expected: nan [0x7ff8000000000001], got: nan [0x7ff0000000000001]"
+],
+[
+"crt",
+"_wsystem",
+"12",
+"_wsystem.c:26: Test failed: Wrong value for 'ret', expected: (dwOsVer >= 0x0600) ? 0 : 1 (0), got: 1"
+],
+[
+"crt",
+"ceil",
+"4",
+"ceil.c:58: Test failed: Wrong value for 'ceil(nan)' [0x7ff0000000000001], expected: nan [0x7ff8000000000001], got: nan [0x7ff0000000000001]"
+],
+[
+"crt",
+"_ecvt",
+"1",
+"_ecvt.c:76: Test failed: _ecvt is not exported"
+],
+[
+"crt",
+"_ismbcgraph",
+"1",
+"_ismbcgraph.c:109: Test failed: _ismbcgraph_l is not exported"
+],
+[
+"crt",
+"_mbsset",
+"5",
+"_mbsset.c:28: Test failed: Wrong output bytes"
+],
+[
+"crt",
+"_ismbclower",
+"1",
+"_ismbclower.c:84: Test failed: _ismbclower_l is not exported"
+],
+[
+"crt",
+"_ismbcl012",
+"3",
+"_ismbcl012.c:110: Test failed: _ismbcl0_l is not exported"
+],
+[
+"crt",
+"__fto64",
+"32",
+"__fto64.c:168: Test failed: (dtoi64) 9: Expected 9223372036854775807, but 18445937028656326656.000000 -> -9223372036854775808"
+],
+[
+"crt",
+"_fcvt",
+"1",
+"_fcvt.c:137: Test failed: _fcvt is not exported"
+],
+[
+"crt",
+"_searchenv",
+"2",
+"_searchenv.c:96: Test failed: _searchenv is not exported"
+],
+[
+"crt",
+"acos",
+"4",
+"acos.c:49: Test failed: Wrong value for 'acos(nan)' [0x7ff0000000000001], expected: nan [0x7ff8000000000001], got: nan [0x7ff0000000000001]"
+],
+[
+"crt",
+"_ismbcdigit",
+"1",
+"_ismbcdigit.c:79: Test failed: _ismbcdigit_l is not exported"
+],
+[
+"crt",
+"__wcsncnt",
+"1",
+"__wcsncnt.c:28: Test failed: __wcsncnt is not exported"
+],
+[
+"crt",
+"_mbsrchr",
+"1",
+"_mbsrchr.c:107: Test failed: _mbsrchr_l is not exported"
+],
+[
+"crt",
+"_ismbcpunct",
+"1",
+"_ismbcpunct.c:109: Test failed: _ismbcpunct_l is not exported"
+],
+[
+"crt",
+"log",
+"4",
+"log.c:49: Test failed: Wrong value for 'log(nan)' [0x7ff0000000000001], expected: nan [0x7ff8000000000001], got: nan [0x7ff0000000000001]"
+],
+[
+"crt",
+"_mbspbrk",
+"1",
+"_mbspbrk.c:182: Test failed: _mbspbrk_l is not exported"
+],
+[
+"crt",
+"_mbsninc",
+"1",
+"_mbsninc.c:42: Test failed: _mbsninc_l is not exported"
+],
+[
+"crt",
+"_ismbcupper",
+"1",
+"_ismbcupper.c:86: Test failed: _ismbcupper_l is not exported"
+],
+[
+"crt",
+"fpcontrol",
+"crash rc 0",
+""
+],
+[
+"crt",
+"fpcontrol",
+"crash rc 0",
+""
+],
+[
+"crypt32",
+"RootProgram",
+"8",
+"RootProgram.c:65: Test failed: Required root 245C97DF7514E7CF2DF8BE72AE957B9E04741E85 is missing"
+],
+[
+"crypt32",
+"AlgorithmIdentifier",
+"26",
+"AlgorithmIdentifier.c:58: Test failed: null: size returned 0, error 0x2"
+],
+[
+"crypt32",
+"SystemStoreCa",
+"5",
+"SystemStoreCa.c:32: Test failed: an empty name opened a store"
+],
+[
+"crypt32",
+"SystemStoreService",
+"21",
+"SystemStoreService.c:89: Test failed: location 0x10000: The store key Software\\Microsoft\\SystemCertificates\\LiberNTTestStore is still there"
+],
+[
+"crypt32",
+"StrToName",
+"8",
+"StrToName.c:79: Test failed: CN=CPUID, O=CPUID, S=Nord, C=FR, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.3=FR, SERIALNUMBER=493 590 202 00047 (00000003) failed 0x80092023 at 33"
+],
+[
+"crypt32",
+"FindOIDInfo",
+"7",
+"FindOIDInfo.c:19: Test failed: 1.3.14.3.2.26: CNG algorithm (null), expected SHA1"
+],
+[
+"crypt32",
+"ChainRevocation",
+"11",
+"ChainRevocation.c:243: Test failed: flags 0x10000000: element 0 error 0x1000040, expected 0x40"
+],
+[
+"crypt32",
+"CertControlStore",
+"2",
+"CertControlStore.c:85: Test failed: Event not signaled after the store changed"
+],
+[
+"crypt32",
+"OtherName",
+"1",
+"OtherName.c:34: Test failed: CryptDecodeObjectEx failed 0x8009310b"
+],
+[
+"crypt32",
+"FileStoreOpen",
+"1",
+"FileStoreOpen.c:34: Test failed: the file is still open: 32"
+],
+[
+"crypt32",
+"EncryptionOids",
+"19",
+"EncryptionOids.c:50: Test failed: 6 algorithms"
+],
+[
+"crypt32",
+"SerializedStore",
+"crash rc 0",
+"SerializedStore.c:144: Test failed: adding left 1 properties on the source"
+],
+[
+"crypt32",
+"CryptStringToBinary",
+"16",
+"CryptStringToBinary.c:24: Test failed: A 'QQ==' 20000001 returned 0, error 13"
+],
+[
+"crypt32",
+"ChainNotBefore",
+"7",
+"ChainNotBefore.c:245: Test failed: Setting the NotBefore time failed: 2148081668"
+],
+[
+"crypt32",
+"SystemStoreReadOnly",
+"crash rc 0",
+""
+],
+[
+"crypt32",
+"CryptBinaryToStringHex",
+"83",
+"CryptBinaryToStringHex.c:91: Test failed: fmt 4 flags 00000000 len 18: size query returned 0, error 87"
+],
+[
+"crypt32",
+"CryptStringToBinaryHexDump",
+"613",
+"CryptStringToBinaryHexDump.c:239: Test failed: enc4 fmt 4: returned 0, error 13"
+],
+[
+"crypt32",
+"SystemStoreLowIntegrity",
+"3",
+"SystemStoreLowIntegrity.c:100: Test failed: Root store 1 failed to open with 5"
+],
+[
+"crypt32",
+"CertEnumSystemStoreLocation",
+"crash rc 0",
+""
+],
+[
+"crypt32",
+"CryptStringToBinaryHex",
+"8",
+"CryptStringToBinaryHex.c:52: Test failed: A '00 01 02 ff"
+],
+[
+"crypt32",
+"CertKeySpec",
+"26",
+"CertKeySpec.c:65: Test failed: error 0x80092004"
+],
+[
+"crypt32",
+"CertImplicitProperties",
+"crash rc 0",
+"CertImplicitProperties.c:183: Test failed: leaf: property 20 size query failed: 0xd"
+],
+[
+"crypt32",
+"PfxKeySpec",
+"36",
+"PfxKeySpec.c:125: Test failed: file 0: key type 1, flags 0x0: the key type is 3"
+],
+[
+"crypt32",
+"CryptProtectMemory",
+"4",
+"CryptProtectMemory.c:23: Test failed: CryptProtectMemory(0) left the data in clear text"
+],
+[
+"crypt32",
+"SystemStoreMissing",
+"1",
+"SystemStoreMissing.c:140: Test failed: no certificate to add"
+],
+[
+"crypt32",
+"ChainEngineRoots",
+"21",
+"ChainEngineRoots.c:89: Test failed: Size 64: CertCreateCertificateChainEngine failed: 0x5"
+],
+[
+"crypt32",
+"Countersign",
+"crash rc 0",
+""
+],
+[
+"crypt32",
+"NameToStr",
+"4",
+"NameToStr.c:19: Test failed: type 0x3: 62 characters needed, expected 66"
+],
+[
+"crypt32",
+"CertSystemStores",
+"crash rc 0",
+"CertSystemStores.c:141: Test failed: missing from the local machine Root store"
+],
+[
+"crypt32",
+"GeneralizedTime",
+"3",
+"GeneralizedTime.c:24: Test failed: 20260929150142.5Z: decode returned 0, error 0x80093103"
+],
+[
+"gdi32",
+"ScriptShapeCache",
+"1",
+"ScriptShapeCache.c:74: Test failed: ExampleFont.ttf resource not found"
+],
+[
+"gdi32",
+"ScriptIsComplex",
+"69",
+"ScriptIsComplex.c:29: Test failed: U+0000: SIC_NEUTRAL returned 0x00000000, expected 0x00000001"
+],
+[
+"gdi32",
+"PlayDamagedMetaFile",
+"crash rc 0",
+"PlayDamagedMetaFile.c:199: Test failed: selected object: PlayEnhMetaFile returned 1"
+],
+[
+"gdi32",
+"AlphaBlend",
+"150",
+"AlphaBlend.c:144: Test failed: 8 bpp/565=0 case 1 clip 0 mode 0: 136 differing pixels"
+],
+[
+"gdi32",
+"StretchBlt",
+"crash rc 0",
+"StretchBlt.c:1209: Test failed: 0: 1 pixels differ, first 0 1 1"
+],
+[
+"gdi32",
+"ScriptGetFontTags",
+"14",
+"ScriptGetFontTags.c:76: Test failed: 1: hr 0x80040200 expected 0"
+],
+[
+"gdi32",
+"PlayDamagedWinMetaFile",
+"crash rc 0",
+"PlayDamagedWinMetaFile.c:145: Test failed: selected object: exception c0000005"
+],
+[
+"gdi32",
+"ArabicJoining",
+"5",
+"ArabicJoining.c:143: Test failed: Courier New: ScriptGetFontScriptTags hr 0x80040200"
+],
+[
+"gdi32",
+"ScriptGetLogicalWidths",
+"55",
+"ScriptGetLogicalWidths.c:100: Test failed: 0: got 1,10,100,1000 expected 1111,1110,1100,1000"
+],
+[
+"gdi32",
+"FontLinkCjk",
+"10",
+"FontLinkCjk.c:422: Test failed: Segoe UI (mode 0) Han drew Chinese Simplified glyphs, expected Japanese"
+],
+[
+"imm32",
+"CompositionFollowsFocus",
+"5",
+"CompositionFollowsFocus.c:84: Test failed: 0 composition window updates, expected 1"
+],
+[
+"iphlpapi",
+"GetOwnerModuleFromUdp6Entry",
+"crash rc 0",
+""
+],
+[
+"iphlpapi",
+"StableUnicastTable",
+"1",
+"StableUnicastTable.c:76: Test failed: NotifyStableUnicastIpAddressTable is missing"
+],
+[
+"iphlpapi",
+"GetTcpStatistics",
+"1",
+"GetTcpStatistics.c:90: Test failed: 0 connections but 45 established"
+],
+[
+"iphlpapi",
+"PacketFilter",
+"crash rc 0",
+""
+],
+[
+"iphlpapi",
+"icmp",
+"2",
+"icmp.c:78: Test failed: Unexpected last error (0xDEADBEEF)"
+],
+[
+"iphlpapi",
+"SendARP",
+"22",
+"SendARP.c:34: Test failed: Expected error: ERROR_INVALID_PARAMETER. Got: 32"
+],
+[
+"iphlpapi",
+"AdapterPacketFilter",
+"2",
+"AdapterPacketFilter.c:64: Test failed: {00000002-0000-0000-0000-4E6574446576}: the packet filter query failed with 87"
+],
+[
+"iphlpapi",
+"GetOwnerModuleFromUdpEntry",
+"crash rc 0",
+"GetOwnerModuleFromUdpEntry.c:107: Test failed: Invalid time"
+],
+[
+"iphlpapi",
+"UnicastIpAddressChange",
+"crash rc 0",
+""
+],
+[
+"iphlpapi",
+"LoopbackInterface",
+"9",
+"LoopbackInterface.c:48: Test failed: Alias is 'lo'"
+],
+[
+"iphlpapi",
+"GetExtendedUdpTable",
+"1",
+"GetExtendedUdpTable.c:160: Test failed: Invalid time"
+],
+[
+"iphlpapi",
+"GetInterfaceName",
+"crash rc 0",
+"GetInterfaceName.c:41: Test failed: Exception 0x80000100, expected 0x00000000"
+],
+[
+"iphlpapi",
+"GetIfStackTable",
+"2",
+"GetIfStackTable.c:45: Test failed: GetIfStackTable is not exported"
+],
+[
+"iphlpapi",
+"GetIpNetEntry2",
+"2",
+"GetIpNetEntry2.c:52: Test failed: GetIpNetEntry2 is missing"
+],
+[
+"iphlpapi",
+"NotifyIpInterfaceChange",
+"58",
+"NotifyIpInterfaceChange.c:126: Test failed: Expected an opaque notification handle, got 0000000000000000"
+],
+[
+"iphlpapi",
+"IcmpReplyData",
+"28",
+"IcmpReplyData.c:31: Test failed: Size 0, 4096 bytes, async 0: ttl 64"
+],
+[
+"iphlpapi",
+"UnicastIpAddressTimeChange",
+"1",
+"UnicastIpAddressTimeChange.c:209: Test failed: Setting the system time back failed: 1314"
+],
+[
+"iphlpapi",
+"InitializeIpInterfaceEntry",
+"crash rc 0",
+""
+],
+[
+"iphlpapi",
+"GetIpErrorString",
+"1",
+"GetIpErrorString.c:93: Test failed: Missing iphlpapi GetIpErrorString export"
+],
+[
+"iphlpapi",
+"AdapterMulticastList",
+"2",
+"AdapterMulticastList.c:82: Test failed: {00000003-0000-0000-0000-4E6574446576}: the multicast list query failed with 87"
+],
+[
+"iphlpapi",
+"GetIpForwardTable",
+"crash rc 0",
+""
+],
+[
+"iphlpapi",
+"IcmpRequestFlags",
+"crash rc 0",
+""
+],
+[
+"iphlpapi",
+"IpRenewAddress",
+"6",
+"IpRenewAddress.c:18: Test failed: Null adapter returned 50"
+],
+[
+"iphlpapi",
+"icmp6_echo",
+"6",
+"icmp6_echo.c:86: Test failed: loopback, 65487 bytes: reply from another address"
+],
+[
+"iphlpapi",
+"IcmpReplyFlags",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"DeleteFileOpenHandle",
+"8",
+"DeleteFileOpenHandle.c:51: Test failed: The deleted name still has attributes"
+],
+[
+"kernel32",
+"RenameReplaceRestore",
+"4",
+"RenameReplaceRestore.c:145: Test failed: replacing a file without delete access returned 0x0"
+],
+[
+"kernel32",
+"CreateProcess",
+"1",
+"CreateProcess.c:41: Test failed: the child has no shim data"
+],
+[
+"kernel32",
+"PosixRename",
+"35",
+"PosixRename.c:142: Test failed: Replacing an open target without POSIX semantics returned 0xc000003b"
+],
+[
+"kernel32",
+"ConsoleCtrlCRead",
+"18",
+"ConsoleCtrlCRead.c:261: Test failed: Written Ctrl+C: the handler was called"
+],
+[
+"kernel32",
+"BackupReadWrite",
+"48",
+"BackupReadWrite.c:1321: Test failed: BackupRead abort without a context failed with 50"
+],
+[
+"kernel32",
+"StdHandleInheritance",
+"8",
+"StdHandleInheritance.c:167: Test failed: ExitCode = 0, expected 3"
+],
+[
+"kernel32",
+"SystemFirmware",
+"12",
+"SystemFirmware.c:211: Test failed: Exception 0xc0000005, expected 0x00000000"
+],
+[
+"kernel32",
+"IsValidRelativeSecurityDescriptor",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"Wow64ChildProcess",
+"3",
+"Wow64ChildProcess.c:56: Test failed: The 32-bit child has no shim data"
+],
+[
+"kernel32",
+"ParentHandleList",
+"2",
+"ParentHandleList.c:108: Test failed: a handle that is not inheritable was accepted"
+],
+[
+"kernel32",
+"PseudoConsoleWin32Input",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"SetFileAllocationInfo",
+"5",
+"SetFileAllocationInfo.c:45: Test failed: Preallocation failed: 120"
+],
+[
+"kernel32",
+"ConsoleCP",
+"13",
+"ConsoleCP.c:287: Test failed: Wrong value for 'attrs[0]', expected: (0x0001 | 0x0002 | 0x0004) (7), got: 15"
+],
+[
+"kernel32",
+"CopyFile",
+"4",
+"CopyFile.c:260: Test failed: direct read: read across the lock returned 1, 100 bytes, error 0"
+],
+[
+"kernel32",
+"LoadLibraryAlteredSearchPath",
+"22",
+"LoadLibraryAlteredSearchPath.c:76: Test failed: LoadLibraryExW(kernel32, 0x8) failed with error 87"
+],
+[
+"kernel32",
+"SetComputerNameExW",
+"292",
+"SetComputerNameExW.c:55: Test failed: Wrong value for 'Error', expected: 0l (0x0), got: 0x2"
+],
+[
+"kernel32",
+"WaitFileHandle",
+"2",
+"WaitFileHandle.c:50: Test failed: Wrong value for 'GetLastError()', expected: 1l (0x1), got: 0x5"
+],
+[
+"kernel32",
+"IdleClockAccounting",
+"6",
+"IdleClockAccounting.c:80: Test failed: Sleep(20) returned 3945 us before its due time"
+],
+[
+"kernel32",
+"ConsoleReadSharedInput",
+"1",
+"ConsoleReadSharedInput.c:62: Test failed: Opening CONIN$ failed with error 5"
+],
+[
+"kernel32",
+"CreateSymbolicLink",
+"1",
+"CreateSymbolicLink.c:103: Test failed: file link over a directory: result 0 error 183"
+],
+[
+"kernel32",
+"SetThreadIdealProcessor",
+"3",
+"SetThreadIdealProcessor.c:43: Test failed: Wrong value for 'Prev', expected: 1 (0x1), got: 0x0"
+],
+[
+"kernel32",
+"WerReport",
+"45",
+"WerReporting.c:433: Test failed: Report 0000000000000000"
+],
+[
+"kernel32",
+"WerCrashReport",
+"26",
+"WerReporting.c:1316: Test failed: cannot copy the handler module: 2"
+],
+[
+"kernel32",
+"WerCrashPrompt",
+"3",
+"WerReporting.c:1718: Test failed: no crash prompt from werfault"
+],
+[
+"kernel32",
+"GetProcessorSystemCycleTime",
+"1",
+"GetProcessorSystemCycleTime.c:21: Test failed: GetProcessorSystemCycleTime is missing"
+],
+[
+"kernel32",
+"FiberFloatSwitch",
+"16",
+"FiberFloatSwitch.c:94: Test failed: Thread 0x0, fiber 0x0: control word in the fiber 0x0a3f, expected 0x023f"
+],
+[
+"kernel32",
+"FiberFloatSwitch",
+"16",
+"FiberFloatSwitch.c:94: Test failed: Thread 0x0, fiber 0x0: control word in the fiber 0x0a3f, expected 0x023f"
+],
+[
+"kernel32",
+"VirtualUnlock",
+"1",
+"VirtualUnlock.c:29: Test failed: Mixed unlock returned 1, error 203"
+],
+[
+"kernel32",
+"BaseSetLastNTError",
+"1",
+"BaseSetLastNTError.c:34: Test failed: kernel32!BaseSetLastNTError is missing"
+],
+[
+"kernel32",
+"CreateSymbolicLinkDevMode",
+"8",
+"CreateSymbolicLinkDevMode.c:185: Test failed: Developer Mode off, flags 0: error 0"
+],
+[
+"kernel32",
+"EventLogMessages",
+"76",
+"EventLogMessages.c:69: Test failed: 15000: length 0"
+],
+[
+"kernel32",
+"ApplicationRestart",
+"23",
+"ApplicationRestart.c:178: Test failed: Wrong value for 'hr', expected: ((HRESULT)(1168l) <= 0 ? ((HRESULT)(1168l)) : ((HRESULT) (((1168l) & 0x0000FFFF) | (7 << 16) | 0x80000000))) (0x80070490), got: 0"
+],
+[
+"kernel32",
+"IsProcessCritical",
+"1",
+"IsProcessCritical.c:44: Test failed: kernel32 does not export IsProcessCritical"
+],
+[
+"kernel32",
+"ObjectCreation",
+"1",
+"ObjectCreation.c:85: Test failed: an unknown attribute: 0x0"
+],
+[
+"kernel32",
+"JapaneseCalendar",
+"9",
+"JapaneseCalendar.c:73: Test failed: szTextA: �����19"
+],
+[
+"kernel32",
+"ConsoleServerProtocol",
+"32",
+"ConsoleServerProtocol.c:1313: Test failed: SET_SERVER_INFORMATION failed 6"
+],
+[
+"kernel32",
+"InvalidFatDateTime",
+"10",
+"CalendarDateTime.c:958: Test failed: Case 0: got error 3735928559"
+],
+[
+"kernel32",
+"GregorianUtcConversion",
+"2",
+"CalendarDateTime.c:1026: Test failed: 1900-02-29 was accepted"
+],
+[
+"kernel32",
+"FatDateTimeConversion",
+"1",
+"CalendarDateTime.c:1129: Test failed: Boundary 1: accepted an out-of-range FAT timestamp"
+],
+[
+"kernel32",
+"CalendarDateTime",
+"1",
+"CalendarDateTime.c:1149: Test failed: A CALDATETIME function is not exported"
+],
+[
+"kernel32",
+"FatDateTimePrecision",
+"1",
+"CalendarDateTime.c:1206: Test failed: Case 1: packed 0x285d:0x6440, expected 0x285d:0x6441"
+],
+[
+"kernel32",
+"WaitNamedPipeName",
+"2",
+"WaitNamedPipeName.c:46: Test failed: WaitNamedPipeW with an empty name component returned 1, error 3735928559"
+],
+[
+"kernel32",
+"ConsoleAlias",
+"crash rc 0",
+"ConsoleAlias.c:39: Test failed: Wrong value for 'GetLastError()', expected: 31l (0x1f), got: 0x78"
+],
+[
+"kernel32",
+"ProgramFilesShortName",
+"3",
+"ProgramFilesShortName.c:24: Test failed: short name C:\\PROG~FBU"
+],
+[
+"kernel32",
+"MappedFileCoherency",
+"7",
+"MappedFileCoherency.c:195: Test failed: no buffering: byte 4096 of the view is 'B' and not 'a'"
+],
+[
+"kernel32",
+"LimitedProcessQueries",
+"3",
+"LimitedProcessQueries.c:21: Test failed: GetProcessGroupAffinity failed 120, count 4"
+],
+[
+"kernel32",
+"GetLocaleInfo",
+"crash rc 0",
+"GetLocaleInfo.c:192: Test failed: ar-SA: console fallback returned 6, error 3735928559"
+],
+[
+"kernel32",
+"GetLocaleKeyboardProfiles",
+"16",
+"GetLocaleInfo.c:502: Test failed: GetLocaleInfoW fr-FR returned the wrong keyboard profiles"
+],
+[
+"kernel32",
+"GetLocaleDateFormats",
+"24",
+"GetLocaleInfo.c:406: Test failed: ja-JP 0x1f: L\"yyyy/M/d\""
+],
+[
+"kernel32",
+"ResizePseudoConsole",
+"14",
+"ResizePseudoConsole.c:237: Test failed: Wrong value for 'Result', expected: ((HRESULT)0x80070057) (0x80070057), got: 0x0"
+],
+[
+"kernel32",
+"ApiSetHosts",
+"3",
+"ApiSetHosts.c:26: Test failed: api-ms-win-downlevel-advapi32-l1-1-0.dll does not export RegDisablePredefinedCacheEx"
+],
+[
+"kernel32",
+"PackageIdentity",
+"36",
+"PackageIdentity.c:41: Test failed: kernel32!GetCurrentPackageFamilyName last error 2"
+],
+[
+"kernel32",
+"GetSystemWow64Directory",
+"2",
+"GetSystemWow64Directory.c:63: Test failed: Path is C:\\windows\\syswow64, expected C:\\windows\\SysWOW64"
+],
+[
+"kernel32",
+"HardwareDescription",
+"2",
+"HardwareDescription.c:58: Test failed: System: component information error 2, type 0"
+],
+[
+"kernel32",
+"GetPackageFamilyName",
+"10",
+"GetPackageFamilyName.c:31: Test failed: Wrong value for 'Error', expected: 0x33333333 (0x33333333), got: 0x2"
+],
+[
+"kernel32",
+"OplockCreate",
+"1",
+"OplockCreate.c:121: Test failed: batch oplock request returned 0, error 50"
+],
+[
+"kernel32",
+"ThreadPowerThrottling",
+"11",
+"ThreadPowerThrottling.c:26: Test failed: SetThreadInformation returned 1, expected 0"
+],
+[
+"kernel32",
+"DirectoryEntryUpdates",
+"4",
+"DirectoryEntryUpdates.c:153: Test failed: NtSetEaFile returned 0xc0000022"
+],
+[
+"kernel32",
+"ProcessImageRename",
+"9",
+"ProcessImageRename.c:61: Test failed: started after the rename: snapshot name new_probe.exe, expected probe.exe"
+],
+[
+"kernel32",
+"CheckForReadOnlyResource",
+"1",
+"CheckForReadOnlyResource.c:46: Test failed: kernel32 does not export CheckForReadOnlyResource"
+],
+[
+"kernel32",
+"OplockLevel2Break",
+"crash rc 0",
+"OplockLevel2Break.c:56: Test failed: breaker 0: level 2 request 0 error 50"
+],
+[
+"kernel32",
+"LoaderLock",
+"crash rc 0",
+"LoaderLock.c:264: Test failed: the loads gave 0000000000000000 and 0000000000000000"
+],
+[
+"kernel32",
+"ProcessorGroups",
+"1",
+"ProcessorGroups.c:276: Test failed: An empty mask: 1, error 3735928559"
+],
+[
+"kernel32",
+"ConsoleVirtualTerminal",
+"1",
+"ConsoleVirtualTerminal.c:732: Test failed: Opening CONOUT$ failed with error 5"
+],
+[
+"kernel32",
+"FindFiles",
+"32",
+"FindFiles.c:141: Test failed: Wrong value for 'GetLastError()', expected: 123l (123), got: 2"
+],
+[
+"kernel32",
+"SetCalendarInfo",
+"58",
+"SetCalendarInfo.c:111: Test failed: SetCalendarInfoW failed, error 3735928559"
+],
+[
+"kernel32",
+"WaitableTimerThreadExit",
+"1",
+"WaitableTimerThreadExit.c:75: Test failed: Wrong value for 'WaitForSingleObject(Timer, 150)', expected: 258l (0x102), got: 0x0"
+],
+[
+"kernel32",
+"WinSaferRestrictions",
+"4",
+"WinSaferRestrictions.c:295: Test failed: a disallowed image started"
+],
+[
+"kernel32",
+"WorkingSetPressure",
+"2",
+"WorkingSetPressure.c:148: Test failed: used view: 0 of 10240 pages resident"
+],
+[
+"kernel32",
+"ThreadPreferredUILanguages",
+"110",
+"ThreadPreferredUILanguages.c:166: Test failed: names: set 5 languages, expected 4"
+],
+[
+"kernel32",
+"GetComputerNameEx",
+"crash rc 0",
+"GetComputerNameEx.c:65: Test failed: Exception 0xc0000005, expected 0x00000000"
+],
+[
+"kernel32",
+"LCMapString",
+"5",
+"LCMapString.c:54: Test failed: Wrong string. Expected L\"ABab12\\ff21\\ff22\\ff41\\ff42\\ff11\\ff12\\3042\\30a2\\3070\\30d0\\ff8a\\ff9f\\842c\\842c\", got L\"ABab12\\ff21\\ff22\\ff41\\ff42\\ff11\\ff12\\3042\\30a2\\3070\\30d0\\ff"
+],
+[
+"kernel32",
+"HeapLowFragmentation",
+"2",
+"HeapLowFragmentation.c:146: Test failed: A low-fragmentation heap allocation waited for the heap lock"
+],
+[
+"kernel32",
+"CreateProcessParameters",
+"14",
+"CreateProcessParameters.c:25: Test failed: Exception 0xc0000005, expected 0x00000000"
+],
+[
+"kernel32",
+"CreateFileTruncate",
+"2",
+"CreateFileTruncate.c:53: Test failed: C:\\users\\sotiomake\\AppData\\Local\\Temp\\trn68B3.tmp\\item.txt was not made with 0x20: 80"
+],
+[
+"kernel32",
+"NamedPipeAttribute",
+"1",
+"NamedPipeAttribute.c:42: Test failed: kernel32 does not export Get/SetNamedPipeAttribute"
+],
+[
+"kernel32",
+"SystemImageCatalog",
+"5",
+"SystemImageCatalog.c:99: Test failed: Policy accepted modified image"
+],
+[
+"kernel32",
+"WerRegisterFile",
+"2",
+"WerRegisterFile.c:60: Test failed: Wrong value for 'RegisterResult', expected: ((HRESULT)0x00000000) (0x0), got: 0x80004001"
+],
+[
+"kernel32",
+"ConsoleCloseEvent",
+"48",
+"ConsoleCloseEvent.c:198: Test failed: window, no handler: exit code 0x0"
+],
+[
+"kernel32",
+"HeapSummary",
+"1",
+"HeapSummary.c:53: Test failed: GetLastError() = 259, expected 3735928559"
+],
+[
+"kernel32",
+"WaitableTimerHighResolution",
+"6",
+"WaitableTimerHighResolution.c:127: Test failed: unknown flag: 0000000000000064, 0"
+],
+[
+"kernel32",
+"DefaultActCtx",
+"3",
+"DefaultActCtx.c:40: Test failed: Expected success"
+],
+[
+"kernel32",
+"ActCtxWithXmlNamespaces",
+"2",
+"FindActCtxSectionStringW.c:140: Test failed: CreateActCtx failed for xmlns.manifest"
+],
+[
+"kernel32",
+"UEFIFirmware",
+"2",
+"UEFIFirmware.c:137: Test failed: LastError = 1, expected ERROR_PRIVILEGE_NOT_HELD"
+],
+[
+"kernel32",
+"StdHandleStartupFlags",
+"10",
+"StdHandleStartupFlags.c:74: Test failed: [0x400] output 0000000000001234"
+],
+[
+"kernel32",
+"PssWalk",
+"1",
+"PssWalk.c:377: Test failed: Process snapshot walk functions are missing"
+],
+[
+"kernel32",
+"FileStorageInfo",
+"2",
+"FileStorageInfo.c:29: Test failed: FileStorageInfo failed with 120"
+],
+[
+"kernel32",
+"AuditAlarmApis",
+"22",
+"AuditAlarmApis.c:289: Test failed: ObjectOpenAuditAlarmW succeeded"
+],
+[
+"kernel32",
+"ConsoleFontInfo",
+"1",
+"ConsoleFontInfo.c:82: Test failed: Opening CONOUT$ failed with 5"
+],
+[
+"kernel32",
+"FindFileNames",
+"9",
+"FindFileNames.c:140: Test failed: FindFirstFileNameW on a single link failed with 120"
+],
+[
+"kernel32",
+"LoaderForwards",
+"1",
+"LoaderForwards.c:231: Test failed: FreeLibrary(NULL) last error 6"
+],
+[
+"kernel32",
+"WaitForMultipleObjects",
+"crash rc 0",
+"WaitForMultipleObjects.c:81: Test failed: Thread 4452 did not block in its wait (state 0, wait reason 0)"
+],
+[
+"kernel32",
+"LoadStringByReference",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"GetWsChangesEx",
+"13",
+"GetWsChangesEx.c:154: Test failed: Last error 120"
+],
+[
+"kernel32",
+"ConsoleRequestStress",
+"1",
+"ConsoleRequestStress.c:57: Test failed: Opening CONOUT$ failed with error 5"
+],
+[
+"kernel32",
+"XState",
+"64",
+"XState.c:137: Test failed: Invalid architecture: ret=0 mask=deadbeef error=3735928559"
+],
+[
+"kernel32",
+"AppModelInternal",
+"5",
+"AppModelInternal.c:48: Test failed: AddDependencyToProcessPackageGraph is missing"
+],
+[
+"kernel32",
+"Mailslot",
+"5",
+"Mailslot.c:70: Test failed: A message above the maximum size was written"
+],
+[
+"kernel32",
+"ConsoleHostStart",
+"2",
+"ConsoleHostStart.c:251: Test failed: AllocConsole ended with error 0"
+],
+[
+"kernel32",
+"VolumeMountPoints",
+"crash rc 0",
+"VolumeMountPoints.c:198: Test failed: Last error 120"
+],
+[
+"kernel32",
+"ConsoleInputSignal",
+"1",
+"ConsoleInputSignal.c:26: Test failed: Opening CONIN$ failed with error 5"
+],
+[
+"kernel32",
+"ConsoleAttachAccess",
+"3",
+"ConsoleAttachAccess.c:307: Test failed: AttachConsole from a low integrity token to a higher integrity one succeeded"
+],
+[
+"kernel32",
+"lstrlen",
+"2",
+"lstrlen.c:16: Test failed: VEHandler_1 called!"
+],
+[
+"kernel32",
+"WerRegistration",
+"38",
+"WerRegistration.c:39: Test failed: Wrong value for 'hr', expected: ((HRESULT)(1168l) <= 0 ? ((HRESULT)(1168l)) : ((HRESULT) (((1168l) & 0x0000FFFF) | (7 << 16) | 0x80000000))) (0x80070490), got: 0x800"
+],
+[
+"kernel32",
+"PrefetchVirtualMemory",
+"31",
+"PrefetchVirtualMemory.c:44: Test failed: past_highest_user: PrefetchVirtualMemory returned 1, expected 0"
+],
+[
+"kernel32",
+"ReplacePartitionUnit",
+"1",
+"ReplacePartitionUnit.c:20: Test failed: kernel32 does not export ReplacePartitionUnit"
+],
+[
+"kernel32",
+"TerminateProcessOnMemoryExhaustion",
+"1",
+"TerminateProcessOnMemoryExhaustion.c:71: Test failed: the limit is 0, not 5000000"
+],
+[
+"kernel32",
+"GetEnvironmentVariable",
+"1",
+"GetEnvironmentVariable.c:117: Test failed: Exception 0xc0000005, expected 0x00000000"
+],
+[
+"kernel32",
+"GetTempPath2",
+"5",
+"GetTempPath2.c:60: Test failed: Expected ERROR_SUCCESS, got 3735928559"
+],
+[
+"kernel32",
+"CreateFileDirectory",
+"5",
+"CreateFileDirectory.c:62: Test failed: path past the string limit, disposition 1: got 3"
+],
+[
+"kernel32",
+"GetNumberOfConsoleMouseButtons",
+"5",
+"GetNumberOfConsoleMouseButtons.c:38: Test failed: GetNumberOfConsoleMouseButtons succeeded without a console"
+],
+[
+"kernel32",
+"SystemFileCacheSize",
+"2",
+"SystemFileCacheSize.c:95: Test failed: Result = FALSE, expected TRUE"
+],
+[
+"kernel32",
+"GetFinalPathNameByHandle",
+"9",
+"GetFinalPathNameByHandle.c:100: Test failed: Result = 0, expected 31"
+],
+[
+"kernel32",
+"dosdev",
+"39",
+"dosdev.c:68: Test failed: Failed to open subst drive"
+],
+[
+"kernel32",
+"PackageNames",
+"1",
+"PackageNames.c:159: Test failed: ParseApplicationUserModelId is missing"
+],
+[
+"kernel32",
+"HeapGrowInPlace",
+"3",
+"HeapGrowInPlace.c:96: Test failed: no block size ends the committed range of a fresh heap"
+],
+[
+"kernel32",
+"ProcessPowerThrottling",
+"9",
+"ProcessPowerThrottling.c:18: Test failed: GetProcessInformation failed: 203"
+],
+[
+"kernel32",
+"OpenFileModes",
+"62",
+"OpenFileModes.c:375: Test failed: 0: fFixedDisk 0xa5"
+],
+[
+"kernel32",
+"LocaleNameToLCID",
+"4",
+"LocaleNameToLCID.c:102: Test failed: Wrong neutral lcid for 'tzm-Tfng': expected 0x785f, got 0x0"
+],
+[
+"kernel32",
+"FragmentedFileGrowth",
+"8",
+"FragmentedFileGrowth.c:129: Test failed: allocation, file 0: 600 steps failed, the first with error 120"
+],
+[
+"kernel32",
+"WaitableTimerSignalTime",
+"1",
+"WaitableTimerSignalTime.c:43: Test failed: The completion routine was told ffffffbdbfbf333a, not a time between 1dd949b35d8d8f9 and 1dd949b35d90da7"
+],
+[
+"kernel32",
+"ExportStubs",
+"8",
+"ExportStubs.c:120: Test failed: shell32.dll!StrChrW is an export forwarder"
+],
+[
+"kernel32",
+"FileInfoByHandleEx",
+"31",
+"FileInfoByHandleEx.c:98: Test failed: FileRemoteProtocolInfo failed with 120"
+],
+[
+"kernel32",
+"CreateDirectoryRoot",
+"1",
+"CreateDirectoryRoot.c:18: Test failed: Wrong value for 'GetLastError()', expected: 5l (0x5), got: 0xb7"
+],
+[
+"kernel32",
+"LoadLibraryEmptyName",
+"5",
+"LoadLibraryEmptyName.c:19: Test failed: LoadLibraryA(\"\") last error 126, expected 87"
+],
+[
+"kernel32",
+"GetDriveType",
+"5",
+"GetDriveType.c:22: Test failed: Expected no errors, got 433"
+],
+[
+"kernel32",
+"GetVolumeInformation",
+"1",
+"GetVolumeInformation.c:145: Test failed: got flags 0x100008a"
+],
+[
+"kernel32",
+"MapViewOfFile3",
+"4",
+"MapViewOfFile3.c:121: Test failed: kernelbase does not export MapViewOfFile3FromApp"
+],
+[
+"kernel32",
+"MappedFileEdges",
+"15",
+"MappedFileEdges.c:69: Test failed: compressed, flags 20000000: not compressed, error 50"
+],
+[
+"kernel32",
+"PssSnapshot",
+"24",
+"PssSnapshot.c:120: Test failed: Thread query capture flags 0 returned 1168"
+],
+[
+"kernel32",
+"NulDevice",
+"1",
+"NulDevice.c:50: Test failed: The NUL device has no DACL"
+],
+[
+"kernel32",
+"UnknownLocale",
+"crash rc 0",
+"UnknownLocale.c:250: Test failed: zz is not valid"
+],
+[
+"kernel32",
+"ResourceUILanguage",
+"8",
+"ResourceUILanguage.c:21: Test failed: default: LoadStringW gave 0 L\"\", expected L\"en\""
+],
+[
+"kernel32",
+"PseudoConsoleCtrlC",
+"3",
+"PseudoConsoleCtrlC.c:184: Test failed: The child did not receive CTRL_C_EVENT"
+],
+[
+"kernel32",
+"OfferVirtualMemory",
+"1",
+"OfferVirtualMemory.c:95: Test failed: the last error is 170"
+],
+[
+"kernel32",
+"PrivMoveFileIdentityW",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"EnumSystemCodePages",
+"8",
+"EnumSystemCodePages.c:82: Test failed: EnumSystemCodePagesW unexpected return: 1, expected 0"
+],
+[
+"kernel32",
+"FileObjectId",
+"30",
+"FileObjectId.c:106: Test failed: FSCTL_GET_OBJECT_ID without an identifier returned 0x0"
+],
+[
+"kernel32",
+"ProcessMitigationPolicy",
+"50",
+"ProcessMitigationPolicy.c:125: Test failed: dynamic code policy took an undefined flag"
+],
+[
+"kernel32",
+"ThreadAbsolutePriority",
+"1",
+"ThreadAbsolutePriority.c:29: Test failed: GetThreadInformation is not exported"
+],
+[
+"kernel32",
+"CopyFileProgress",
+"3",
+"CopyFileProgress.c:87: Test failed: The destination is 0 bytes when the copy starts"
+],
+[
+"kernel32",
+"DateTimeFormatFlags",
+"429",
+"DateTimeFormatFlags.c:48: Test failed: GetDateFormatA flags 0x00000010 format 0 returned 11 error 3735928559, expected ERROR_INVALID_FLAGS"
+],
+[
+"kernel32",
+"DateTimeBufferSizes",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"PseudoConsoleTitle",
+"21",
+"PseudoConsoleTitle.c:244: Test failed: Title '' (0), expected 'C:\\api\\kernel32_apitest.exe'"
+],
+[
+"kernel32",
+"PriorityBoost",
+"crash rc 0",
+"PriorityBoost.c:293: Test failed: process nonzero query: status 0x00000000 value 2"
+],
+[
+"kernel32",
+"PseudoConsoleLifetime",
+"1",
+"PseudoConsoleLifetime.c:172: Test failed: 64 failed creations left 3024 more bytes allocated (103283 before, 106307 after)"
+],
+[
+"kernel32",
+"ConsoleCommandHistory",
+"crash rc 0",
+"ConsoleCommandHistory.c:108: Test failed: after expunge: last error 120"
+],
+[
+"kernel32",
+"SetWaitableTimerEx",
+"22",
+"SetWaitableTimerEx.c:29: Test failed: Wrong value for 'GetLastError()', expected: ExpectedError (0x0), got: 0xdeadbeef"
+],
+[
+"kernel32",
+"TunnelCache",
+"10",
+"TunnelCache.c:373: Test failed: file deleted, file created: the old creation time was not restored"
+],
+[
+"kernel32",
+"ProcessPreferredUILanguages",
+"23",
+"ProcessPreferredUILanguages.c:74: Test failed: initial-default size query changed an empty-list count to 0"
+],
+[
+"kernel32",
+"SetCurrentDirectory",
+"2",
+"SetCurrentDirectory.c:50: Test failed: Current directory is c:\\"
+],
+[
+"kernel32",
+"QueryInterruptTimePrecise",
+"1",
+"QueryInterruptTimePrecise.c:68: Test failed: The precise interrupt time stayed at 285050619988 within one tick while the counter moved"
+],
+[
+"kernel32",
+"LoadStringBase",
+"1",
+"LoadStringBase.c:65: Test failed: kernel32 does not export LoadStringBaseW/ExW"
+],
+[
+"kernel32",
+"StreamRename",
+"37",
+"StreamRename.c:155: Test failed: Renaming :a to :b returned 0xc000003b"
+],
+[
+"kernel32",
+"GetBinaryType",
+"5",
+"GetBinaryType.c:47: Test failed: no optional header: GetBinaryTypeW failed with 0"
+],
+[
+"kernel32",
+"KnownDlls",
+"4",
+"KnownDlls.c:71: Test failed: \\KnownDlls\\wintrust.dll: status 0xc0000034, expected a section"
+],
+[
+"kernel32",
+"MulDiv",
+"7",
+"MulDiv.c:52: Test failed: MulDiv(-2147483648, 1, 2) returned -1073741824, expected -1"
+],
+[
+"kernel32",
+"SynchronizationBarrier",
+"2",
+"SynchronizationBarrier.c:448: Test failed: Flags 0x0: delete did not wait for the waiter (returned 0)"
+],
+[
+"kernel32",
+"GetOsSafeBootMode",
+"1",
+"GetOsSafeBootMode.c:201: Test failed: GetOsSafeBootMode is exported by neither kernelbase, the sysinfo apiset, nor kernel32"
+],
+[
+"kernel32",
+"FLS",
+"1",
+"FLS.c:257: Test failed: Expected FlsGetValue(4) to be 0000000000000000, was 0000000000098762"
+],
+[
+"kernel32",
+"PosixDelete",
+"9",
+"PosixDelete.c:152: Test failed: Disposition flags 0x3 returned 0xc0000121, expected 0x0"
+],
+[
+"kernel32",
+"WriteProcessMemoryAccess",
+"2",
+"WriteProcessMemoryAccess.c:62: Test failed: QUERY_LIMITED_INFORMATION: K32GetMappedFileNameW error 5"
+],
+[
+"kernel32",
+"SecurityBaseApis",
+"crash rc 0",
+"SecurityBaseApis.c:92: Test failed: QuerySecurityAccessMask(0x0) raised an exception"
+],
+[
+"kernel32",
+"AppPolicy",
+"38",
+"AppPolicy.c:265: Test failed: AppPolicyGetProcessTerminationMethod NULL token returned 0"
+],
+[
+"kernel32",
+"ConsoleManifestVersion",
+"2",
+"ConsoleManifestVersion.c:18: Test failed: CreateProcessW(0) failed with 2"
+],
+[
+"kernel32",
+"LoadLibraryExW",
+"15",
+"LoadLibraryExW.c:48: Test failed: LoadLibraryExW failed"
+],
+[
+"kernel32",
+"NlsStringApis",
+"6",
+"NlsStringApis.c:480: Test failed: GetDurationFormat is not exported"
+],
+[
+"kernel32",
+"FindActCtxSectionStringW",
+"19",
+"FindActCtxSectionStringW.c:298: Test failed: Section 1: error 14000, expected 14007"
+],
+[
+"kernel32",
+"GetThreadSelectorEntry",
+"2",
+"GetThreadSelectorEntry.c:25: Test failed: Wrong last error. Expected 50l, got 0x1f"
+],
+[
+"kernel32",
+"RegisterWaitPeriodic",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"PseudoConsoleVtInput",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"ConsoleReadRemainder",
+"1",
+"ConsoleReadRemainder.c:19: Test failed: Opening CONIN$ failed with error 6"
+],
+[
+"kernel32",
+"SystemFirmwareAcpi",
+"6",
+"SystemFirmwareAcpi.c:24: Test failed: enumeration size 0, error 1"
+],
+[
+"kernel32",
+"DelayLoadFailureHook",
+"10",
+"DelayLoadFailureHook.c:41: Test failed: kernel32.dll: exception flags 0"
+],
+[
+"kernel32",
+"ProcessorEfficiency",
+"25",
+"ProcessorEfficiency.c:86: Test failed: Core reserved byte 1 is 2"
+],
+[
+"kernel32",
+"BackupSemanticsAccess",
+"6",
+"BackupSemanticsAccess.c:145: Test failed: backup write open with the privilege: 5, expected success"
+],
+[
+"kernel32",
+"SecureMemoryCache",
+"4",
+"SecureMemoryCache.c:171: Test failed: AddSecureMemoryCacheCallback is missing"
+],
+[
+"kernel32",
+"TzSpecificLocalTimeEx",
+"75",
+"TzSpecificLocalTimeEx.c:86: Test failed: Case 0: TzSpecificLocalTimeToSystemTimeEx failed, error 2"
+],
+[
+"kernel32",
+"ProcessWorkingSetSize",
+"2",
+"ProcessWorkingSetSize.c:38: Test failed: Child minimum 33554432, expected 34603008"
+],
+[
+"kernel32",
+"LockFileClose",
+"1",
+"LockFileClose.c:77: Test failed: the child could not lock what the closed handle had locked (33)"
+],
+[
+"kernel32",
+"NamedPipeClientComputerName",
+"7",
+"NamedPipeClientComputerName.c:40: Test failed: server end: W last error 3735928559"
+],
+[
+"kernel32",
+"CreateProcessProtection",
+"11",
+"CreateProcessProtection.c:33: Test failed: UpdateProcThreadAttribute failed with 50"
+],
+[
+"kernel32",
+"SetThreadStackGuarantee",
+"11",
+"SetThreadStackGuarantee.c:35: Test failed: Guard protection 0x4"
+],
+[
+"kernel32",
+"MessageWaitingIndicator",
+"crash rc 0",
+""
+],
+[
+"kernel32",
+"IoCompletion",
+"crash rc 0",
+"IoCompletion.c:767: Test failed: Direct waiter 0 did not block (state 0, reason 0)"
+],
+[
+"kernel32",
+"PseudoConsoleNamedPipe",
+"4",
+"PseudoConsoleNamedPipe.c:134: Test failed: Input write failed with 232"
+],
+[
+"kernel32",
+"NumaApis",
+"46",
+"NumaApis.c:603: Test failed: GetNumaNodeNumberFromHandle is not exported"
+],
+[
+"kernel32",
+"ConsoleNotConsoleHandle",
+"32",
+"ConsoleNotConsoleHandle.c:237: Test failed: WriteConsoleW on a disk file handle wrote 0"
+],
+[
+"kernel32",
+"OplockFilter",
+"10",
+"OplockFilter.c:112: Test failed: filter, holder 0x100080, open 0x80100000 sharing 7: the oplock request returned 0xc00000bb"
+],
+[
+"kernel32",
+"SetConsoleWindowInfo",
+"1",
+"SetConsoleWindowInfo.c:115: Test failed: Opening ConOut"
+],
+[
+"msvcrt",
+"onexit_export",
+"1",
+"onexit_export.c:27: Test failed: msvcrt.dll is not loaded"
+],
+[
+"msvcrt",
+"_set_FMA3_enable",
+"3",
+"_set_FMA3_enable.c:51: Test failed: Wrong value for 'SetFma3(1) != 0', expected: Usable (1), got: 0"
+],
+[
+"msvcrt",
+"ProcessHeap",
+"4",
+"ProcessHeap.c:44: Test failed: malloc block is a block of the process heap"
+],
+[
+"msvcrt",
+"frexp",
+"9",
+"frexp.c:55: Test failed: frexp(-zero) returned 0x8000000000000000, expected 0x0"
+],
+[
+"msvcrt",
+"ieee",
+"60",
+"ieee.c:323: Test failed: _j0 returned: 0"
+],
+[
+"msvcrt",
+"Msvcr120Errno",
+"1",
+"Msvcr120Errno.c:141: Test failed: nexttowardf 0: errno is -1, expected 34"
+],
+[
+"msvcrt",
+"popen",
+"1",
+"popen.c:30: Test failed: _errno: expected 0, got 2,"
+],
+[
+"msvcrt",
+"CommandLine",
+"16",
+"CommandLine.c:153: Test failed: Test 0 - Failed to launch ' C:\\api\\testdata\\CmdLineUtil.exe  ', error = 2."
+],
+[
+"msvcrt",
+"legacy_exports",
+"20",
+"legacy_exports.c:47: Test failed: _ismbbalnum is not exported"
+],
+[
+"netapi32",
+"RemoteComputerSupports",
+"crash rc 0",
+"RemoteComputerSupports.c:55: Test failed: netapi32 does not forward to netutils"
+],
+[
+"netapi32",
+"NetUserEnum",
+"4",
+"NetUserEnum.c:79: Test failed: Wrong value for 'Read', expected: 0 (0x0), got: 0xdeadbeef"
+],
+[
+"netapi32",
+"NetStatisticsGet",
+"crash rc 0",
+"NetStatisticsGet.c:50: Test failed: No statistics start time"
+],
+[
+"netapi32",
+"NetWkstaGetInfo",
+"7",
+"NetWkstaGetInfo.c:30: Test failed: current name: wki100_langroup 'FAVOROS-PC' has 10 characters, expected 6"
+],
+[
+"netapi32",
+"DcLocator",
+"crash rc 0",
+"DcLocator.c:23: Test failed: (null) 0: 9003"
+],
+[
+"netapi32",
+"NetLocalGroupEnum",
+"12",
+"NetLocalGroupEnum.c:190: Test failed: NetLocalGroupEnum of level 2 returned 0"
+],
+[
+"netapi32",
+"NetLocalGroupAddMembers",
+"1",
+"NetLocalGroupAddMembers.c:43: Test failed: Adding twice returned 0"
+],
+[
+"netapi32",
+"NetUserAddSid",
+"1",
+"NetUserAddSid.c:46: Test failed: asb33893 has no SID: 1332"
+],
+[
+"netapi32",
+"NetQueryDisplayInformation",
+"crash rc 0",
+"NetQueryDisplayInformation.c:54: Test failed: sotiomake sorts after Administrator"
+],
+[
+"ntdll",
+"NtNotifyChangeKey",
+"crash rc 0",
+"NtNotifyChangeKey.c:111: Test failed: wait_until_blocked(thread, tid, r.started) failed, error 0"
+],
+[
+"ntdll",
+"NtSaveKey",
+"2",
+"NtSaveKey.c:103: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000022) (0xc0000022), got: 0x0"
+],
+[
+"ntdll",
+"NtReadFile",
+"17",
+"NtReadFile.c:203: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"NtAllocateVirtualMemoryProtect",
+"16",
+"NtAllocateVirtualMemoryProtect.c:55: Test failed: Type 0x3000, protection 0x800: Status = 0xc0000045, expected 0xc00000bb"
+],
+[
+"ntdll",
+"TpAlpc",
+"8",
+"TpAlpc.c:293: Test failed: TpAllocAlpcCompletion is not exported"
+],
+[
+"ntdll",
+"LdrFindResource_U",
+"2",
+"LdrFindResource_U.c:29: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000089"
+],
+[
+"ntdll",
+"NtQueryDirectoryFile",
+"1",
+"NtQueryDirectoryFile.c:415: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"SystemProcessExtension",
+"4",
+"SystemProcessExtension.c:96: Test failed: Class 5: processes not found"
+],
+[
+"ntdll",
+"SystemProcessAccess",
+"117",
+"SystemProcessAccess.c:148: Test failed: The System process has no thread"
+],
+[
+"ntdll",
+"load_notifications",
+"2",
+"ResourceFile.c:25: Test failed: Resource #0065 not found"
+],
+[
+"ntdll",
+"IoCounters",
+"13",
+"IoCounters.c:286: Test failed: Synchronous cache copy reads went from 0 to 0"
+],
+[
+"ntdll",
+"RtlxUnicodeStringToOemSize",
+"2",
+"RtlxUnicodeStringToOemSize.c:30: Test failed: Wrong OEM length for test 0, expected 7, got 13"
+],
+[
+"ntdll",
+"RtlQueryRegistryValues",
+"98",
+"RtlQueryRegistryValues.c:128: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000034"
+],
+[
+"ntdll",
+"LdrLoadILonlyLegacyStamp",
+"1",
+"LdrLoadILonlyLegacyStamp.c:188: Test failed: ironly_25_x86.dll: LoadLibraryExW returned 0000000010000000 with error 0, expected failure with error 193"
+],
+[
+"ntdll",
+"NtAlpcWow64",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlReAllocateHeap",
+"3",
+"RtlReAllocateHeap.c:168: Test failed: UserValue = 014600000000006E, expected 000000CE3BCDFD30"
+],
+[
+"ntdll",
+"RtlIsNameLegalDOS8Dot3",
+"1",
+"RtlIsNameLegalDOS8Dot3.c:28: Test failed: OemNameBuffer[0] = 0x72"
+],
+[
+"ntdll",
+"RtlVirtualUnwindTailJump",
+"3",
+"RtlVirtualUnwindTailJump.c:82: Test failed: rex.wb jmp r11: Rip 5555666677778888"
+],
+[
+"ntdll",
+"NtNotifyChangeMultipleKeys",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtDuplicateObject",
+"17",
+"NtDuplicateObject.c:216: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000235) (0xc0000235), got: 0x0"
+],
+[
+"ntdll",
+"ThreadLastSystemCall",
+"42",
+"ThreadLastSystemCall.c:101: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000004) (0xc0000004), got: 0xc0000002"
+],
+[
+"ntdll",
+"RtlGetCurrentProcessorNumber",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtAccessCheck",
+"1",
+"NtAccessCheck.c:236: Test failed: Wrong value for 'Length', expected: sizeof(SetBuffer) (0x100), got: 0x14"
+],
+[
+"ntdll",
+"CurrentDirectoryBlock",
+"6",
+"CurrentDirectoryBlock.c:36: Test failed: startup: current directory buffer 000000FB9F052920 inside the parameter block 000000FB9F052510..000000FB9F052BEE"
+],
+[
+"ntdll",
+"RtlGetFullPathName_U",
+"26",
+"RtlGetFullPathName_U.c:268: Test failed: ShortName = 0000000000000000"
+],
+[
+"ntdll",
+"NtWaitForObjects",
+"1",
+"NtWaitForObjects.c:46: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC00000F1) (0xc00000f1), got: 0x0"
+],
+[
+"ntdll",
+"NtDeleteKey",
+"2",
+"NtDeleteKey.c:45: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000121) (0xc0000121), got: 0xc0000022"
+],
+[
+"ntdll",
+"RtlHeapApis",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlExitUserProcess",
+"18",
+"RtlExitUserProcess.c:247: Test failed: rtl: DLL_PROCESS_DETACH did not reach the executable"
+],
+[
+"ntdll",
+"NtInitializeRegistry",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtSetInformationFile",
+"5",
+"NtSetInformationFile.c:113: Test failed: Status = c0000005"
+],
+[
+"ntdll",
+"BusyProcessorInterrupts",
+"1",
+"BusyProcessorInterrupts.c:95: Test failed: 32 of 32 busy processors took no interrupt"
+],
+[
+"ntdll",
+"NtAlpcMessageBoundary",
+"1",
+"NtAlpcMessageBoundary.c:391: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"NtSetInformationToken",
+"30",
+"NtSetInformationToken.c:641: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000008) (0xc0000008), got: 0xc0000002"
+],
+[
+"ntdll",
+"LoadAppHive",
+"1",
+"LoadAppHive.c:137: Test failed: creating the hive returned 0xc0000034"
+],
+[
+"ntdll",
+"NtQuerySystemInformation",
+"40",
+"NtQuerySystemInformation.c:122: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000003"
+],
+[
+"ntdll",
+"RtlHandle",
+"2",
+"RtlHandle.c:128: Test failed: Flags = 0xf7670010"
+],
+[
+"ntdll",
+"RtlValidateUnicodeString",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"ThreadStackRelease",
+"crash rc 0",
+"ThreadStackRelease.c:95: Test failed: return: the stack at 000000C877170000 is in state 0x2000, expected 0x10000"
+],
+[
+"ntdll",
+"NtSetVolumeInformationFile",
+"2",
+"NtSetVolumeInformationFile.c:15: Test failed: Status = c0000005"
+],
+[
+"ntdll",
+"ProcessUserModeIopl",
+"1",
+"ProcessUserModeIopl.c:31: Test failed: Wrong value for 'NtSetInformationProcess(((HANDLE)(LONG_PTR)-1), ProcessUserModeIOPL, ((void *)0), 0)', expected: ((NTSTATUS)0xC0000061) (0xc0000061), got: 0xc00"
+],
+[
+"ntdll",
+"RtlCutoverTimeToSystemTime",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"ViewCommitCharge",
+"45",
+"ViewCommitCharge.c:106: Test failed: copy: mapping charged 0 pages, expected 256"
+],
+[
+"ntdll",
+"RtlAddMandatoryAce",
+"16",
+"RtlAddMandatoryAce.c:42: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000000d"
+],
+[
+"ntdll",
+"NtCreateSection",
+"2",
+"NtCreateSection.c:31: Test failed: Handle written on failure: 0000000000000000"
+],
+[
+"ntdll",
+"NtAccessCheckByTypeResultList",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlDeleteAce",
+"3",
+"RtlDeleteAce.c:116: Test failed: AceSize = 16"
+],
+[
+"ntdll",
+"SectionCommitRelease",
+"49",
+"SectionCommitRelease.c:173: Test failed: Round 0: 92502 pages still committed after the section was closed"
+],
+[
+"ntdll",
+"NtKeyedEvent",
+"4",
+"NtKeyedEvent.c:151: Test failed: The first waiter is not waiting on the keyed event"
+],
+[
+"ntdll",
+"RtlIsDosDeviceName_U",
+"75",
+"RtlIsDosDeviceName_U.c:126: Test failed: [con.txt] RtlIsDosDeviceName_U returned 0x00000006, expected 0x00000000"
+],
+[
+"ntdll",
+"SyscallStub",
+"4",
+"SyscallStub.c:19: Test failed: NtClose bytes 8-23: f6 04 25 08 03 fe 7f 01 75 03 0f 05 c3 eb 01 c3"
+],
+[
+"ntdll",
+"LdrModuleEntry",
+"5",
+"LdrLoadDll.c:217: Test failed: Wrong value for 'Entry->BaseNameHashValue', expected: Hash (0xf60e87fc), got: 0x0"
+],
+[
+"ntdll",
+"NtCreateFile",
+"1",
+"NtCreateFile.c:42: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x80000002) (0x80000002), got: 0xc0000005"
+],
+[
+"ntdll",
+"NtDuplicateTokenQos",
+"5",
+"NtDuplicateTokenQos.c:159: Test failed: length 0: Status 0x00000000"
+],
+[
+"ntdll",
+"RtlRemovePrivileges",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtAlpcResources",
+"1",
+"NtAlpcResources.c:297: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"NtQueryKey",
+"6",
+"NtQueryKey.c:56: Test failed: SubKeys = 3"
+],
+[
+"ntdll",
+"RtlDebugInformation",
+"crash rc 0",
+"RtlDebugInformation.c:24: Test failed: Wrong value for 'Buffer->ViewBaseClient', expected: Buffer (000000D4A875A870), got: 0000000000000000"
+],
+[
+"ntdll",
+"NtQuerySystemEnvironmentValue",
+"13",
+"NtQuerySystemEnvironmentValue.c:103: Test failed: NtQuerySystemEnvironmentValue(0) failed : returned 0xc0000002, expected 0xc0000061"
+],
+[
+"ntdll",
+"NtAlpcConnectMatrix",
+"14",
+"NtAlpcConnectMatrix.c:83: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"RtlAllocateHeap",
+"1",
+"RtlAllocateHeap.c:75: Test failed: Unexpected heap value: 000000595FE20000"
+],
+[
+"ntdll",
+"NtSetSecurityObjectStatus",
+"18",
+"NtSetSecurityObjectStatus.c:61: Test failed: dacl-zero: NtSetSecurityObject(00000004) returned 0x00000000, expected 0xc0000077"
+],
+[
+"ntdll",
+"arm64_chpe",
+"5",
+"arm64_chpe.c:27: Test failed: RtlQuerySystemTime is missing"
+],
+[
+"ntdll",
+"NtStartProfile",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtReadFileLockWait",
+"4",
+"NtReadFileLockWait.c:71: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000002"
+],
+[
+"ntdll",
+"NtProtectVirtualMemory",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtQueryAttributesFile",
+"18",
+"NtQueryAttributesFile.c:208: Test failed: AllocationSize 0"
+],
+[
+"ntdll",
+"RtlGetProcessHeaps",
+"2",
+"RtlGetProcessHeaps.c:36: Test failed: Wrong value for 'HeapArray[NumHeaps - 1]', expected: HeapPtr (0000004EDC600000), got: 0000004EDC5C0000"
+],
+[
+"ntdll",
+"DbgPrintEx",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtQueryObject",
+"1",
+"NtQueryObject.c:137: Test failed: ObjectName->Buffer: '\\??\\C:\\api\\ntdll_apitest.exe' does not start with '\\Device'"
+],
+[
+"ntdll",
+"RtlTryAcquirePebLock",
+"1",
+"RtlTryAcquirePebLock.c:47: Test failed: RtlTryAcquirePebLock is missing"
+],
+[
+"ntdll",
+"NtCreateProfile",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtAccessCheckByType",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlDosSearchPath_Ustr",
+"53",
+"RtlDosSearchPath_Ustr.c:52: Test failed: Exception 0x80000100, expected 0x00000000"
+],
+[
+"ntdll",
+"LdrGetDllHandleByName",
+"1",
+"LdrGetDllHandleByName.c:101: Test failed: ntdll!LdrGetDllHandleByName is missing"
+],
+[
+"ntdll",
+"RtlUnicodeToOemN",
+"8",
+"RtlUnicodeToOemN.c:127: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x80000005) (0x80000005), got: 0x0"
+],
+[
+"ntdll",
+"RtlGetNtProductType",
+"1",
+"RtlGetNtProductType.c:153: Test failed: Exception 0x00000000, expected 0xc0000005"
+],
+[
+"ntdll",
+"LdrTlsVector",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlUnicodeStringToCountedOemString",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlCreateTagHeap",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlVirtualUnwindFragment",
+"12",
+"RtlVirtualUnwindFragment.c:105: Test failed: image recursive tail call: Rip 0"
+],
+[
+"ntdll",
+"NtUnloadDriver",
+"11",
+"NtUnloadDriver.c:25: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000061) (0xc0000061), got: 0xc0000002"
+],
+[
+"ntdll",
+"SystemProcessCounters",
+"5",
+"SystemProcessCounters.c:79: Test failed: No paged pool"
+],
+[
+"ntdll",
+"RtlLocateExtendedFeature",
+"366",
+"RtlLocateExtendedFeature.c:85: Test failed: feature 3: the disabled feature read the context: c0000005"
+],
+[
+"ntdll",
+"RtlCheckPortableOperatingSystem",
+"3",
+"RtlCheckPortableOperatingSystem.c:27: Test failed: RtlCheckPortableOperatingSystem is missing"
+],
+[
+"ntdll",
+"SystemProcessProtection",
+"5",
+"SystemProcessProtection.c:49: Test failed: smss.exe is not running"
+],
+[
+"ntdll",
+"RtlGetProductInfo",
+"1",
+"RtlGetProductInfo.c:125: Test failed: Unexpected product type for Windows 10: 0x1c"
+],
+[
+"ntdll",
+"NtImpersonateAnonymousToken",
+"4",
+"NtImpersonateAnonymousToken.c:74: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000008) (0xc0000008), got: 0xc0000002"
+],
+[
+"ntdll",
+"ObjectTypeIndex",
+"3",
+"ObjectTypeIndex.c:118: Test failed: Event: handle list type index 8, expected 10"
+],
+[
+"ntdll",
+"LegacyDisplayDrivers",
+"5",
+"LegacyDisplayDrivers.c:24: Test failed: Wrong value for 'QueryFile(L\"\\\\SystemRoot\\\\System32\\\\drivers\\\\videoprt.sys\")', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc00000cb"
+],
+[
+"ntdll",
+"UserProcessImageAccess",
+"9",
+"UserProcessImageAccess.c:171: Test failed: read and execute: the file handle grants 0x0"
+],
+[
+"ntdll",
+"RtlGetLongestNtPathLength",
+"1",
+"RtlGetLongestNtPathLength.c:21: Test failed: Length = 277"
+],
+[
+"ntdll",
+"LdrImageFileOptions",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"MemoryImageInformation",
+"11",
+"MemoryImageInformation.c:202: Test failed: kernel address: status 0xc0000141"
+],
+[
+"ntdll",
+"VolumeDeviceOpen",
+"1",
+"VolumeDeviceOpen.c:76: Test failed: \\Device\\HarddiskVolume1 as a directory: 0x00000000"
+],
+[
+"ntdll",
+"NtSystemInformation",
+"145",
+"SystemInfo.c:702: Test failed: ReturnLength = 0"
+],
+[
+"ntdll",
+"PageFileReadAhead",
+"1",
+"PageFileReadAhead.c:135: Test failed: 0 hard faults for 32 pages of a file not cached"
+],
+[
+"ntdll",
+"NtAllocateVirtualMemoryReset",
+"464",
+"NtAllocateVirtualMemoryReset.c:86: Test failed: undo with 0x4: 0xc000000d"
+],
+[
+"ntdll",
+"RtlDosSearchPath_U",
+"54",
+"RtlDosSearchPath_U.c:63: Test failed: Found 0x55 at offset 90, expected 0x0"
+],
+[
+"ntdll",
+"NtQuerySection",
+"1",
+"NtQuerySection.c:107: Test failed: BaseAddress is NULL"
+],
+[
+"ntdll",
+"RtlQueryEnvironmentVariable",
+"5",
+"RtlQueryEnvironmentVariable.c:50: Test failed: Buffer[0] = , expected"
+],
+[
+"ntdll",
+"NtLoadUnloadKey",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlImageDirectoryEntryToData",
+"10",
+"RtlImageDirectoryEntryToData.c:196: Test failed: ntdll.dll: PDB name"
+],
+[
+"ntdll",
+"NtAcceptConnectPort",
+"1",
+"NtAcceptConnectPort.c:304: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000002"
+],
+[
+"ntdll",
+"ExceptionLoaderList",
+"1",
+"ExceptionLoaderList.c:109: Test failed: fault: child exit code 0xc0000005"
+],
+[
+"ntdll",
+"RtlPlaceholderCompatibilityMode",
+"3",
+"RtlPlaceholderCompatibilityMode.c:215: Test failed: RtlQueryThreadPlaceholderCompatibilityMode is not exported"
+],
+[
+"ntdll",
+"NtSetTimerEx",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"sprintf",
+"27",
+"sprintf.c:70: Test failed: got '', expected '?'"
+],
+[
+"ntdll",
+"RtlGetLengthWithoutTrailingPathSeperators",
+"262",
+"RtlGetLengthWithoutTrailingPathSeperators.c:108: Test failed: Exception 0x80000100, expected 0x00000000"
+],
+[
+"ntdll",
+"PfxPrefixTable",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"ObjectAceInheritance",
+"39",
+"ObjectAceInheritance.c:168: Test failed: 0 directory: no access control list"
+],
+[
+"ntdll",
+"UserModeException",
+"28",
+"UserModeException.c:144: Test failed: Wrong value for 'Status', expected: ExpectedStatus (0xc0000096), got: 0xc0000005"
+],
+[
+"ntdll",
+"ImageRelocation",
+"105",
+"ImageRelocation.c:326: Test failed: crossing: page 11 differs at 0x0: 0xed, expected 0x00"
+],
+[
+"ntdll",
+"RtlGenerate8dot3Name",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtSetSecurityObjectOwner",
+"8",
+"NtSetSecurityObjectOwner.c:102: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC000005A) (0xc000005a), got: 0x0"
+],
+[
+"ntdll",
+"PipeMailslotSecurity",
+"16",
+"PipeMailslotSecurity.c:68: Test failed: Wrong value for 'Returned', expected: 0 (0), got: 20"
+],
+[
+"ntdll",
+"CsrPortHeapState",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"RtlGetUnloadEventTrace",
+"417",
+"RtlGetUnloadEventTrace.c:51: Test failed: ERROR, GetUName.dLl not loaded"
+],
+[
+"ntdll",
+"NtOpenFileBackupIntent",
+"4",
+"NtOpenFileBackupIntent.c:104: Test failed: Wrong value for 'OpenExisting(Path, (0x0002), 0x00004000)', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000022"
+],
+[
+"ntdll",
+"FileSystemRecognizers",
+"2",
+"FileSystemRecognizers.c:30: Test failed: Wrong value for 'OpenDevice(L\"\\\\FileSystem\\\\ReiserfsRecognizer\")', expected: ((NTSTATUS)0xC0000034) (0xc0000034), got: 0xc000003a"
+],
+[
+"ntdll",
+"NtMutant",
+"1",
+"NtMutant.c:55: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000080) (0x80), got: 0xc0000046"
+],
+[
+"ntdll",
+"NtApphelpCacheControl",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"SectionReserveCommit",
+"21",
+"SectionReserveCommit.c:54: Test failed: Section 0x40, access 0xf001f, view 0x2: committing 0x4 returned 0xc0000045"
+],
+[
+"ntdll",
+"RtlCreateServiceSid",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtAlpcLifecycle",
+"16",
+"NtAlpcLifecycle.c:337: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"PartialImageMap",
+"4",
+"PartialImageMap.c:107: Test failed: section MaximumSize=0x1000: ViewSize = 409600, expected 4096"
+],
+[
+"ntdll",
+"RtlGetFullPathName_UEx",
+"33",
+"RtlGetFullPathName_UEx.c:31: Test failed: 'C:\\dir\\file.txt' 520: status 0x1e, expected 0x0"
+],
+[
+"ntdll",
+"RtlTimeFieldsToTime",
+"1",
+"RtlTimeToSecondsSince1980.c:142: Test failed: Case 3: returned 1 and 94405824000000000 ticks, expected 0 and 0 ticks"
+],
+[
+"ntdll",
+"RtlCriticalSection",
+"60",
+"RtlCriticalSection.c:55: Test failed: Wrong value for 'CritSect.SpinCount', expected: g_DefaultSpinCount (20007d0), got: 0"
+],
+[
+"ntdll",
+"NtProcessDeviceMap",
+"4",
+"NtProcessDeviceMap.c:44: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000003"
+],
+[
+"ntdll",
+"RtlGetLengthWithoutLastFullDosOrNtPathElement",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"BootLog",
+"1",
+"BootLog.c:60: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000034"
+],
+[
+"ntdll",
+"RtlDosApplyFileIsolationRedirection_Ustr",
+"1",
+"RtlDosApplyFileIsolationRedirection_Ustr.c:420: Test failed: Expected CreateProcess to succeed"
+],
+[
+"ntdll",
+"NtWriteFile",
+"21",
+"NtWriteFile.c:115: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"FatXSupport",
+"3",
+"FatXSupport.c:23: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000034"
+],
+[
+"ntdll",
+"RtlEncodableLength",
+"2",
+"RtlEncodableLength.c:31: Test failed: RtlFindClosestEncodableLength is not exported"
+],
+[
+"ntdll",
+"NtQuerySecurityAttributesToken",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtGetNlsSectionPtr",
+"13",
+"NtGetNlsSectionPtr.c:227: Test failed: Type 9: Status 0x00000000"
+],
+[
+"ntdll",
+"NtRaiseException",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtFlushInstructionCache",
+"3",
+"NtFlushInstructionCache.c:85: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000008) (0xc0000008), got: 0x0"
+],
+[
+"ntdll",
+"RtlPortableOperatingSystem",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"PortableWorkspaceHibernate",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"LdrQueryProcessModuleInformation",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtQueryVolumeInformationFile",
+"35",
+"NtQueryVolumeInformationFile.c:278: Test failed: Expected STATUS_INVALID_INFO_CLASS, got 0xc0000005"
+],
+[
+"ntdll",
+"FileFsFullSizeInformationEx",
+"6",
+"NtQueryVolumeInformationFile.c:352: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000004) (0xc0000004), got: 0xc0000023"
+],
+[
+"ntdll",
+"NtQuerySystemMemoryInformation",
+"2",
+"NtQuerySystemMemoryInformation.c:83: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000004) (0xc0000004), got: 0xc0000003"
+],
+[
+"ntdll",
+"ImageFileCache",
+"87",
+"ImageFileCache.c:233: Test failed: access 0x2000000 was granted while the image is mapped"
+],
+[
+"ntdll",
+"NtMapViewOfSection",
+"crash rc 0",
+"NtMapViewOfSection.c:2092: Test failed: size 0x10000000000: status 0xc0000040"
+],
+[
+"ntdll",
+"RtlIsTextUnicode",
+"120",
+"RtlIsTextUnicode.c:344: Test failed: case empty: got \"0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0 0:0\", expected \"0 0:5 0:5 0:5 0:5 0:5 0:5 0:5 0:5 0:5 0:5 0:5 0:5 0:"
+],
+[
+"ntdll",
+"LinkReparseLimit",
+"12",
+"LinkReparseLimit.c:118: Test failed: A lookup followed 32 chained registry links"
+],
+[
+"ntdll",
+"NtQuerySecurityObject",
+"4",
+"NtQuerySecurityObject.c:76: Test failed: The device's descriptor has no owner"
+],
+[
+"ntdll",
+"NtAlpcPortAttributes",
+"60",
+"NtAlpcPortAttributes.c:92: Test failed: create, valid: Wrong value for 'Status', expected: User == UserCreate ? Case->Status : ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"LdrGetProcedureAddress",
+"11",
+"LdrGetProcedureAddress.c:49: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000007a"
+],
+[
+"ntdll",
+"NtFreeVirtualMemory",
+"37",
+"NtFreeVirtualMemory.c:186: Test failed: NtFreeVirtualMemory returned status : 0xc000000d"
+],
+[
+"ntdll",
+"NtOpenKey",
+"1",
+"NtOpenKey.c:41: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x80000002) (0x80000002), got: 0x0"
+],
+[
+"ntdll",
+"RtlComputePrivatizedDllName_U",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"LdrEnumResources",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtQueryInformationFile",
+"crash rc 0",
+"NtQueryInformationFile.c:327: Test failed: Status = c0000005"
+],
+[
+"ntdll",
+"ObTraverse",
+"1",
+"ObTraverse.c:85: Test failed: Wrong value for 'OpenWithImpersonation(Token, EventName)', expected: ((NTSTATUS)0xC0000022) (0xc0000022), got: 0x0"
+],
+[
+"ntdll",
+"RtlCreateProcessReflection",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"WorkingSetWatch",
+"1",
+"WorkingSetWatch.c:80: Test failed: Enabling the watch returned 0xc0000002"
+],
+[
+"ntdll",
+"ObCreateAccess",
+"7",
+"ObCreateAccess.c:82: Test failed: Wrong value for 'CreateEventIn(Directory, L\"Event\")', expected: ((NTSTATUS)0xC0000022) (0xc0000022), got: 0x0"
+],
+[
+"ntdll",
+"RtlHeapDecommit",
+"381",
+"RtlHeapDecommit.c:60: Test failed: 4 MB heap, 32 KB blocks, free 31: 1052 KB free against a 1024 KB threshold, decommitted 0 KB"
+],
+[
+"ntdll",
+"NtAlpcPort",
+"1",
+"NtAlpcPort.c:165: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"NtSectionAndSigningServices",
+"5",
+"NtSectionAndSigningServices.c:39: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC000000D) (0xc000000d), got: 0x0"
+],
+[
+"ntdll",
+"ObjectQuotaLimit",
+"1",
+"ObjectQuotaLimit.c:36: Test failed: ProcessPooledUsageAndLimits returned 0xc0000003"
+],
+[
+"ntdll",
+"RtlBarrier",
+"2",
+"RtlBarrier.c:297: Test failed: Flags 0x10000: delete did not wait for the waiter (returned 0)"
+],
+[
+"ntdll",
+"DebugRegisters",
+"1",
+"DebugRegisters.c:267: Test failed: Invalid user debug state accepted: f65a610000/0/0"
+],
+[
+"ntdll",
+"FileStatInformation",
+"41",
+"FileStatInformation.c:182: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000004) (0xc0000004), got: 0xc0000002"
+],
+[
+"ntdll",
+"RtlQueryEnvironmentVariable_U",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"ScanfSecure",
+"3",
+"ScanfSecure.c:97: Test failed: ntdll!swscanf_s is missing"
+],
+[
+"ntdll",
+"NtAllocateVirtualMemory",
+"crash rc 0",
+"NtAllocateVirtualMemory.c:823: Test failed: ZeroBits 21: Status = 0xc0000017"
+],
+[
+"ntdll",
+"SharedUserData",
+"5",
+"SharedUserData.c:43: Test failed: Wrong value for '((KUSER_SHARED_DATA *)0x7FFE0000)->SuiteMask', expected: 0x00000010 | 0x00000100 (0x110), got: 0x0"
+],
+[
+"ntdll",
+"UserHiveLinks",
+"5",
+"UserHiveLinks.c:60: Test failed: Wrong value for 'OpenStatus', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000034"
+],
+[
+"ntdll",
+"RtlCurrentTransaction",
+"9",
+"RtlCurrentTransaction.c:53: Test failed: RtlSetCurrentTransaction returned 0"
+],
+[
+"ntdll",
+"KnownDlls",
+"5",
+"KnownDlls.c:88: Test failed: bcryptprimitives.dll: c0000034"
+],
+[
+"ntdll",
+"AlpcMessageAttribute",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtPowerInformation",
+"1",
+"NtPowerInformation.c:57: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC000000D) (0xc000000d), got: 0x0"
+],
+[
+"ntdll",
+"ConDrvRelativeOpen",
+"2",
+"ConDrvRelativeOpen.c:37: Test failed: Opening \\Reference relative to the server failed with 0xc000000d"
+],
+[
+"ntdll",
+"RtlSRWLock",
+"1",
+"RtlSRWLock.c:713: Test failed: The cost of a processor yield was not measured"
+],
+[
+"ntdll",
+"NtAdjustGroupsToken",
+"6",
+"NtAdjustGroupsToken.c:122: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000008) (0xc0000008), got: 0xc0000002"
+],
+[
+"ntdll",
+"NtAlpcInformation",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtTerminateProcess",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtAlpcImpersonateConnection",
+"36",
+"NtAlpcImpersonateConnection.c:112: Test failed: level 1, static, accepted, no attribute: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc000003a"
+],
+[
+"ntdll",
+"ObDosDevicesLuid",
+"8",
+"ObDosDevicesLuid.c:195: Test failed: \\?? is not the directory of the logon session"
+],
+[
+"ntdll",
+"QueryInformationBufferProtect",
+"8",
+"QueryInformationBufferProtect.c:67: Test failed: ProcessMitigationPolicy: 23480654 of 23480654 calls returned 0xc0000003"
+],
+[
+"ntdll",
+"RtlReportSilentProcessExit",
+"1",
+"RtlReportSilentProcessExit.c:24: Test failed: ntdll does not export RtlReportSilentProcessExit"
+],
+[
+"ntdll",
+"CsrProcessCommit",
+"2",
+"CsrProcessCommit.c:144: Test failed: wow64 commit not recovered: 898498 pages outstanding"
+],
+[
+"ntdll",
+"NtSerializeBoot",
+"1",
+"NtSerializeBoot.c:17: Test failed: NtSerializeBoot is not exported"
+],
+[
+"ntdll",
+"NtCreateKey",
+"1",
+"NtCreateKey.c:125: Test failed: NtOpenKeyEx returned 0xc0000022"
+],
+[
+"ntdll",
+"FullPhysicalPages",
+"1",
+"SystemMemoryStatistics.c:38: Test failed: ((KUSER_SHARED_DATA *)0x7FFE0000)->FullNumberOfPhysicalPages = 0, expected 16379351"
+],
+[
+"ntdll",
+"BasicMemoryPerformance",
+"8",
+"SystemMemoryStatistics.c:69: Test failed: Returned = 0, expected 32"
+],
+[
+"ntdll",
+"LoadKeyTarget",
+"14",
+"LoadKeyTarget.c:141: Test failed: Wrong value for 'Load(L\"\\\\Registry\\\\Machine\\\\\" L\"LoadKeyOther\", Files[0], 0)', expected: ((NTSTATUS)0xC0000043) (0xc0000043), got: 0x0"
+],
+[
+"ntdll",
+"RtlUpcaseUnicodeStringToCountedOemString",
+"1",
+"RtlUpcaseUnicodeStringToCountedOemString.c:25: Test failed: OemNameBuffer[0] = 0x72"
+],
+[
+"ntdll",
+"NtCopyFileChunk",
+"1",
+"NtCopyFileChunk.c:34: Test failed: ntdll does not export NtCopyFileChunk"
+],
+[
+"ntdll",
+"NtSetInformationFile_Rename",
+"64",
+"NtSetInformationFile_Rename.c:60: Test failed: class 10, folder 0, room 8, name 8: status c000003b instead of 00000000"
+],
+[
+"ntdll",
+"MemoryAccounting",
+"3",
+"MemoryAccounting.c:57: Test failed: process commit did not reflect the allocation"
+],
+[
+"ntdll",
+"NtCompareTokens",
+"7",
+"NtCompareTokens.c:76: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0xC0000005) (0xc0000005), got: 0xc0000002"
+],
+[
+"ntdll",
+"AlpcCompletionList",
+"crash rc 0",
+""
+],
+[
+"ntdll",
+"NtQueryLicenseValue",
+"3",
+"NtQueryLicenseValue.c:38: Test failed: Wrong value for 'Status', expected: ((NTSTATUS)0x00000000) (0x0), got: 0xc0000034"
+],
+[
+"ntdll",
+"NtQueryOpenSubKeys",
+"crash rc 0",
+""
+],
+[
+"ole32",
+"MtaCallTeardown",
+"1",
+"MtaCallTeardown.c:156: Test failed: The call never returned"
+],
+[
+"ole32",
+"ObjectCollectionMta",
+"1",
+"ObjectCollectionMta.c:27: Test failed: CoCreateInstance failed 80004002"
+],
+[
+"ole32",
+"ServerSecurity",
+"4",
+"localserver.c:52: Test failed: Call 1, CoGetCallContext returned 0x80010117"
+],
+[
+"ole32",
+"HandleMarshal",
+"342",
+"HandleMarshal.c:69: Test failed: HACCEL ctx 3 start 1: padding 1 cc"
+],
+[
+"ole32",
+"HStringMarshal",
+"22",
+"HStringMarshal.c:148: Test failed: string 0 ctx 0 start 1: padding 1 cc"
+],
+[
+"ole32",
+"GlobalInterfaceTable",
+"crash rc 0",
+"GlobalInterfaceTable.c:229: Test failed: plain {00000001-0000-0000-c000-000000000046}: Wrong value for 'Object.References', expected: 2 (0x2), got: 0x4"
+],
+[
+"ole32",
+"storagestat",
+"16",
+"storagestat.c:103: Test failed: direct: Wrong value for 'Stat.grfStateBits', expected: 0x11 (0x11), got: 0x0"
+],
+[
+"ole32",
+"revokeforeign",
+"2",
+"revokeforeign.c:78: Test failed: RevokeDragDrop on the other process's window returned 0x8007000e"
+],
+[
+"ole32",
+"CoMisc",
+"crash rc 0",
+""
+],
+[
+"ole32",
+"ServerEndpoint",
+"3",
+"ServerEndpoint.c:72: Test failed: Unexpected endpoint name in ncalrpc:[\\\\pipe\\\\OLE_000005880000cafe]"
+],
+[
+"ole32",
+"CancelObject",
+"crash rc 0",
+""
+],
+[
+"ole32",
+"BitmapMarshal",
+"20",
+"BitmapMarshal.c:97: Test failed:  context 3 bitmap 0: 12 bytes written, 12 expected"
+],
+[
+"ole32",
+"ServiceActivation",
+"5",
+"ServiceActivation.c:161: Test failed: another account: CoGetClassObject returned 0, expected 0x80070005"
+],
+[
+"ole32",
+"CoWaitForMultipleObjects",
+"crash rc 0",
+""
+],
+[
+"ole32",
+"ClassLoadError",
+"8",
+"ClassLoadError.c:60: Test failed: L\"C:\\\\users\\\\sotiomake\\\\AppData\\\\Local\\\\Temp\\\\cls6319.tmp\": CoGetClassObject returned 0x80070005"
+],
+[
+"ole32",
+"globaloptions",
+"2",
+"globaloptions.c:34: Test failed: Exception handling is 0"
+],
+[
+"powrprof",
+"SettingValueLevels",
+"10",
+"SettingValueLevels.c:35: Test failed: Wrong value for 'Power(59, (PVOID)&AcDc, sizeof(GUID), Record, sizeof(Record))', expected: 0 (0x0), got: 0xc0000002"
+],
+[
+"powrprof",
+"PowerRequest",
+"8",
+"PowerRequest.c:72: Test failed: PowerClearRequest of a request type that is not set succeeded"
+],
+[
+"propsys",
+"PSPropertyBag",
+"1",
+"PSPropertyBag.c:312: Test failed: propsys!PSPropertyBag_WriteDWORD is missing"
+],
+[
+"propsys",
+"PropertyChange",
+"crash rc 0",
+""
+],
+[
+"propsys",
+"StringVectorBuffer",
+"crash rc 0",
+""
+],
+[
+"psapi",
+"EnumDeviceDrivers",
+"3",
+"EnumDeviceDrivers.c:166: Test failed: Module count 3"
+],
+[
+"psapi",
+"GetDeviceDriverFileName",
+"2",
+"psapi.c:112: Test failed: Error: deadbeef"
+],
+[
+"psapi",
+"GetDeviceDriverBaseName",
+"2",
+"psapi.c:160: Test failed: Error: deadbeef"
+],
+[
+"psapi",
+"QueryWorkingSetEx",
+"2",
+"QueryWorkingSetEx.c:46: Test failed: ShareCount is 0"
+],
+[
+"rpcrt4",
+"RpcSsAllocate",
+"crash rc 0",
+""
+],
+[
+"rpcrt4",
+"ServerRestart",
+"2",
+"ServerRestart.c:203: Test failed: Wrong value for 'Status', expected: 0l (0x0), got: 0x6bf"
+],
+[
+"rpcrt4",
+"ContextBinding",
+"crash rc 0",
+""
+],
+[
+"rpcrt4",
+"EndpointSecurity",
+"2",
+"EndpointSecurity.c:79: Test failed: The pipe DACL has 0 entries, expected 2"
+],
+[
+"rpcrt4",
+"ErrorRecords",
+"crash rc 0",
+""
+],
+[
+"rpcrt4",
+"AsyncCall",
+"crash rc 0",
+"AsyncCall.c:334: Test failed: at once: the call status is 1914, expected 0"
+],
+[
+"rpcrt4",
+"CertPrincipal",
+"crash rc 0",
+""
+],
+[
+"rpcrt4",
+"ProxyFactory",
+"11",
+"ProxyFactory.c:74: Test failed: NDR 0x60001, delegated 0, read-only 0: Method slot 0000000000000000"
+],
+[
+"rpcrt4",
+"CustomMarshal",
+"5",
+"CustomMarshal.c:186: Test failed: Next(1) returned 0 elements, expected 1"
+],
+[
+"rpcrt4",
+"Ndr64Exports",
+"5",
+"Ndr64Exports.c:37: Test failed: rpcrt4 does not export Ndr64AsyncServerCall64"
+],
+[
+"secur32",
+"LogonFailure",
+"27",
+"LogonFailure.c:154: Test failed: LsaLookupAuthenticationPackage 0xc0000001"
+],
+[
+"secur32",
+"LogonRights",
+"3",
+"LogonRights.c:105: Test failed: LookupAccountNameW(lrb330bd) failed: 1332"
+],
+[
+"secur32",
+"LogonAliasGroups",
+"1",
+"LogonAliasGroups.c:104: Test failed: agb330c9 has no SID: 1332"
+],
+[
+"secur32",
+"LogonLocalGroups",
+"1",
+"LogonLocalGroups.c:162: Test failed: LsaLookupAuthenticationPackage returned 0xc0000001"
+],
+[
+"secur32",
+"LogonTypes",
+"2",
+"LogonTypes.c:208: Test failed: LsaLookupAuthenticationPackage returned 0xc0000001"
+],
+[
+"secur32",
+"S4ULogon",
+"2",
+"S4ULogon.c:133: Test failed: LsaLookupAuthenticationPackage 0xc0000001"
+],
+[
+"secur32",
+"SchannelAlgs",
+"4",
+"SchannelAlgs.c:56: Test failed: protocols 0: supported algorithms 0x80090302"
+],
+[
+"secur32",
+"Negotiate",
+"58",
+"Negotiate.c:579: Test failed: negotiate: exchange did not complete: client 0xc0000001 server 0x00000000"
+],
+[
+"secur32",
+"TargetInfo",
+"1",
+"TargetInfo.c:118: Test failed: missing exports"
+],
+[
+"setupapi",
+"RamdiskBus",
+"3",
+"RamdiskBus.c:114: Test failed: status 0x0, problem 0"
+],
+[
+"setupapi",
+"AcpiDeviceCapabilities",
+"1",
+"AcpiDeviceCapabilities.c:92: Test failed: no ACPI device found"
+],
+[
+"setupapi",
+"ParentIdPrefix",
+"13",
+"ParentIdPrefix.c:83: Test failed: HID\\VID_0C45&PID_FDFD&MI_02&COL01\\2&283DD826&0&0000: prefix depth 2, parent USB\\VID_0C45&PID_FDFD&MI_02\\1&EC5A6C71&0&2 is at depth 1"
+],
+[
+"setupapi",
+"ProcessorDeviceIds",
+"1",
+"ProcessorDeviceIds.c:208: Test failed: no ACPI processor device found"
+],
+[
+"setupapi",
+"NewDeviceInstall",
+"1",
+"NewDeviceInstall.c:107: Test failed: CM_Locate_DevNodeW failed: cr 13"
+],
+[
+"setupapi",
+"InboxAudioIncludes",
+"1",
+"InboxAudioIncludes.c:91: Test failed: SetupOpenInfFileW(C:\\windows\\inf\\acxhdaudiop.inf) failed: 2"
+],
+[
+"setupapi",
+"AddRegRegistryView",
+"2",
+"AddRegRegistryView.c:91: Test failed: View32 value missing or wrong in the 32-bit view"
+],
+[
+"setupapi",
+"PciDeviceIds",
+"2",
+"PciDeviceIds.c:88: Test failed: PCI\\VEN_10DE&DEV_2203&SUBSYS_00000000&REV_00\\00000000: no VEN&DEV&CC hardware ID"
+],
+[
+"setupapi",
+"ClassInstallParams",
+"crash rc 0",
+"ClassInstallParams.c:43: Test failed: SetupDiSetClassInstallParamsW(DIF_REMOVE): 3735928559"
+],
+[
+"setupapi",
+"DisableableParents",
+"1",
+"DisableableParents.c:55: Test failed: no started device that cannot be disabled"
+],
+[
+"setupapi",
+"InboxNetworkAdapters",
+"4",
+"InboxNetworkAdapters.c:109: Test failed: 10EC:8168 rev 0C: no driver for this adapter, error 259"
+],
+[
+"setupapi",
+"SetupInstallServicesFromInfSectionEx",
+"crash rc 0",
+""
+],
+[
+"setupapi",
+"SetupInstallFile",
+"21",
+"SetupInstallFile.c:142: Test failed: compressed=0 badtemp=0 source=0 target=0 style=2: got 0/0, expected 0/2"
+],
+[
+"setupapi",
+"SetupDiGetActualModelsSection",
+"crash rc 0",
+""
+],
+[
+"setupapi",
+"DriverFilesNeedReboot",
+"3",
+"DriverFilesNeedReboot.c:211: Test failed: The files may be copied again: flags 0x10000"
+],
+[
+"setupapi",
+"CM_Set_DevNode_Registry_Property",
+"crash rc 0",
+"CM_Set_DevNode_Registry_Property.c:22: Test failed: CM_Locate_DevNodeW failed: cr 13"
+],
+[
+"setupapi",
+"devclass",
+"crash rc 0",
+"devclass.c:50: Test failed: Expected error 57, got 7a"
+],
+[
+"setupapi",
+"DriverPackageSignerScore",
+"2",
+"DriverPackageSignerScore.c:125: Test failed: An INF without a catalog was staged as lntsignerscore.inf"
+],
+[
+"setupapi",
+"SetupOpenAppendInfFile",
+"27",
+"SetupOpenAppendInfFile.c:82: Test failed: first file again: 4 lines walked, expected 2"
+],
+[
+"setupapi",
+"DeviceDescription",
+"6",
+"DeviceDescription.c:88: Test failed: DISPLAY\\DEFAULT_MONITOR\\0000&0000: no bus reported description: 1168"
+],
+[
+"setupapi",
+"DriverFeatureScore",
+"crash rc 0",
+""
+],
+[
+"setupapi",
+"ReenumerateFlags",
+"1",
+"ReenumerateFlags.c:22: Test failed: CM_Locate_DevNodeW returned 0xd"
+],
+[
+"setupapi",
+"InboxClasses",
+"131",
+"InboxClasses.c:116: Test failed: Battery: SetupDiClassNameFromGuidW failed: 2"
+],
+[
+"setupapi",
+"DeviceInterfaceAlias",
+"crash rc 0",
+""
+],
+[
+"setupapi",
+"CfgMgr32EnumSubkeys",
+"3",
+"CfgMgr32EnumSubkeys.c:53: Test failed: CM_Get_Device_Interface_List_SizeW returned 0x2e, expected CR_SUCCESS"
+],
+[
+"setupapi",
+"DriverInfoDetailIds",
+"2",
+"DriverInfoDetailIds.c:105: Test failed: ANSI CompatIDsOffset 1"
+],
+[
+"setupapi",
+"ClassDriverId",
+"1",
+"DriverInfoDetailIds.c:216: Test failed: Building class list failed with 120"
+],
+[
+"setupapi",
+"SetupCommitFileQueue",
+"crash rc 0",
+"SetupCommitFileQueue.c:47: Test failed: NEEDMEDIA 1: source path 'C:\\users\\sotiomake\\AppData\\Local\\Temp\\setupq_root\\subdirectory_0_with_a_name_long_enough_to_fill_the_root_buffer\\subdirectory_1_with_a"
+],
+[
+"setupapi",
+"ServiceFilterNoLegacyNode",
+"35",
+"ServiceFilterNoLegacyNode.c:26: Test failed: Null 0x10000042: size returned 37"
+],
+[
+"setupapi",
+"SetupDiInstallClassExA",
+"crash rc 0",
+""
+],
+[
+"setupapi",
+"DevicePdoName",
+"21",
+"DevicePdoName.c:39: Test failed: DISPLAY\\DEFAULT_MONITOR\\0000&0000: no physical device object name, error 13"
+],
+[
+"setupapi",
+"InboxIdeControllers",
+"2",
+"InboxIdeControllers.c:159: Test failed: 8086:2652 class 01018A: no IDE controller driver matches this PCI IDE controller"
+],
+[
+"setupapi",
+"SetupDiOpenDeviceInterface",
+"crash rc 0",
+""
+],
+[
+"setupapi",
+"InterfaceListLowIntegrity",
+"4",
+"InterfaceListLowIntegrity.c:134: Test failed: CM_Get_Device_Interface_List returned 46"
+],
+[
+"setupapi",
+"HostBridgeStart",
+"1",
+"HostBridgeStart.c:67: Test failed: No PCI host bridge found"
+],
+[
+"setupapi",
+"SetupInstallRegisterDlls",
+"2",
+"SetupInstallRegisterDlls.c:78: Test failed: Wow64: FailureCode 1 Win32Error 0xc1"
+],
+[
+"setupapi",
+"InterfaceKeySection",
+"6",
+"InterfaceKeySection.c:55: Test failed: Wrong value for 'RegQueryValueExW(Key, L\"FriendlyName\", ((void *)0), &Type, (PBYTE)Name, &Size)', expected: (LONG)0l (0), got: 2"
+],
+[
+"setupapi",
+"InvalidDeviceInfoSet",
+"crash rc 0",
+""
+],
+[
+"setupapi",
+"InboxNullDrivers",
+"2",
+"InboxNullDrivers.c:108: Test failed: IOMMU 1022:1419: no inbox entry matches the device"
+],
+[
+"shcore",
+"CopyScaleEvents",
+"1",
+"CopyScaleEvents.c:121: Test failed: missing exports"
+],
+[
+"shcore",
+"StringStreamsThreads",
+"crash rc 0",
+""
+],
+[
+"shcore",
+"IsOSDomainMember",
+"1",
+"IsOSDomainMember.c:31: Test failed: IsOS(OS_DOMAINMEMBER) is not 0"
+],
+[
+"shell32",
+"DeleteLongPath",
+"crash rc 0",
+""
+],
+[
+"shell32",
+"LegacyPrograms",
+"5",
+"LegacyPrograms.c:50: Test failed: C:\\windows\\system32\\progman.exe exists"
+],
+[
+"shell32",
+"ScriptFiles",
+"14",
+"ScriptFiles.c:64: Test failed: .js: ShellExecuteExW: 6"
+],
+[
+"shell32",
+"StockIconResources",
+"3",
+"StockIconResources.c:60: Test failed: stock icon 3: cannot load C:\\windows\\SystemResources\\shell32.dll.mun: 2"
+],
+[
+"shell32",
+"FolderItemsEnum",
+"5",
+"FolderItemsEnum.c:210: Test failed: _NewEnum 0x80004001"
+],
+[
+"shell32",
+"TimeDateApplet",
+"1",
+"TimeDateApplet.c:14: Test failed: Could not load timedate.cpl, error 126"
+],
+[
+"shell32",
+"ShellNotifyIconData",
+"33",
+"ShellNotifyIconData.c:60: Test failed: NIM_ADD: dwData 0"
+],
+[
+"shell32",
+"ModernShell",
+"9",
+"ModernShell.c:133: Test failed: unsupported constructor IID: 0, 0000000C90C74500"
+],
+[
+"shlwapi",
+"StrRChr",
+"5",
+"StrRChr.c:19: Test failed: Bounded search returned 00007FF77168BC12, expected 00007FF77168BC10"
+],
+[
+"shlwapi",
+"PathIsUNCServer",
+"1",
+"PathIsUNCServer.c:43: Test failed: Expected L\"\\\\\\\\?\" to be 0, was 1"
+],
+[
+"shlwapi",
+"StrCmpNCW",
+"2",
+"StrCmpNCW.c:37: Test failed: Case 3: expected sign -1, got 1"
+],
+[
+"shlwapi",
+"StrFormatKBSizeW",
+"23",
+"StrFormatKBSizeW.c:53: Test failed: Wrong value for 'returned', expected: guard (000000698673FAF0), got: 0000000000000000"
+],
+[
+"shlwapi",
+"StrCmpNCA",
+"3",
+"StrCmpNCA.c:37: Test failed: Case 0: expected sign -1, got 1"
+],
+[
+"shlwapi",
+"UrlEscapeA",
+"19",
+"UrlEscapeA.c:39: Test failed: Wrong value for 'size', expected: required (0x1f), got: 0x21"
+],
+[
+"shlwapi",
+"AssocQueryString",
+"14",
+"AssocQueryString.c:71: Test failed: Wrong value for 'hr', expected: ((HRESULT)0x00000000) (0x0), got: 0x80070483"
+],
+[
+"shlwapi",
+"UrlCanonicalizeA",
+"3",
+"UrlCanonicalizeA.c:31: Test failed: Wrong value for 'result', expected: ((HRESULT)0x00000000) (0x0), got: 0x80004003"
+],
+[
+"shlwapi",
+"SHGetRestriction",
+"1",
+"SHGetRestriction.c:63: Test failed: Wrong value for 'value1', expected: value2 (0x1), got: 0x0"
+],
+[
+"shlwapi",
+"NextPath",
+"crash rc 0",
+""
+],
+[
+"shlwapi",
+"StrCmpCW",
+"4",
+"StrCmpCW.c:36: Test failed: Case 0: expected sign -1, got 1"
+],
+[
+"shlwapi",
+"StrFormatKBSizeA",
+"26",
+"StrFormatKBSizeA.c:19: Test failed: Wrong value for 'returned', expected: guard (000000AF8648FCD0), got: 0000000000000000"
+],
+[
+"shlwapi",
+"MapWin32ErrorToSTG",
+"crash rc 0",
+""
+],
+[
+"shlwapi",
+"PathIsUNC",
+"2",
+"PathIsUNC.c:44: Test failed: Expected L\"\\\\\\\\?\\\\c:\\\\path1\" to be 0, was 1"
+],
+[
+"shlwapi",
+"SHGetFileDescription",
+"crash rc 0",
+""
+],
+[
+"shlwapi",
+"UrlCanonicalizeW",
+"3",
+"UrlCanonicalizeW.c:31: Test failed: Wrong value for 'result', expected: ((HRESULT)0x00000000) (0x0), got: 0x80004003"
+],
+[
+"shlwapi",
+"SHLoadIndirectString",
+"2",
+"SHLoadIndirectString.c:78: Test failed: Unable to find #0065"
+],
+[
+"shlwapi",
+"StrCmpCA",
+"4",
+"StrCmpCA.c:36: Test failed: Case 0: expected sign -1, got 1"
+],
+[
+"shlwapi",
+"StrDup",
+"4",
+"StrDup.c:19: Test failed: Wrong value for 'ptrA', expected: ((void *)0) (0000000000000000), got: 000000211833D640"
+],
+[
+"shlwapi",
+"PathUnExpandEnvStringsForUser",
+"crash rc 0",
+""
+],
+[
+"shlwapi",
+"AssocQueryKey",
+"69",
+"AssocQueryKey.c:71: Test failed: Wrong value for 'hr', expected: ((HRESULT)0x00000000) (0x0), got: 0x80004001"
+],
+[
+"shlwapi",
+"StrToInt",
+"6",
+"StrToInt.c:30: Test failed: Wrong value for 'n1', expected: 0 (0), got: -559023410"
+],
+[
+"shlwapi",
+"SHLoadRegUIString",
+"1",
+"SHLoadIndirectString.c:78: Test failed: Unable to find #0065"
+],
+[
+"shlwapi",
+"UrlEscapeW",
+"104",
+"UrlEscapeW.c:75: Test failed: Wrong value for 'size', expected: required (0x16), got: 0x18"
+],
+[
+"shlwapi",
+"StrChrNIW",
+"1",
+"StrChrNIW.c:21: Test failed: kernelbase does not export StrChrNIW"
+],
+[
+"ucrtbase",
+"minmax",
+"4",
+"minmax.c:112: Test failed: fmin-poszero-negzero bits=0 expected=8000000000000000"
+],
+[
+"ucrtbase",
+"stdio_secure_vformat_out_locale",
+"10",
+"stdio_secure_vformat_out_locale.c:222: Test failed: secure vsnprintf did not terminate the end of the buffer"
+],
+[
+"ucrtbase",
+"numeric_simple",
+"crash rc 0",
+"numeric_simple.c:444: Test failed: i64f6c0 value ffffffffffffffff expected 7fffffffffffffff"
+],
+[
+"ucrtbase",
+"mbrtoc16",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"lowio_create",
+"26",
+"lowio_create.c:83: Test failed: _creat rejects permission bits outside the mask returned 3, expected -1"
+],
+[
+"ucrtbase",
+"mbstring_strlen",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"wintcvt_s",
+"8",
+"wintcvt_s.c:108: Test failed: ultow-trunc36 handlers 0 expected 1"
+],
+[
+"ucrtbase",
+"character_case",
+"8",
+"character_case.c:21: Test failed: _tolower_l(EOF, CLocale) returned ff, expected ffffffff"
+],
+[
+"ucrtbase",
+"locale_accessors",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"intcvt_s",
+"8",
+"intcvt_s.c:106: Test failed: ultoa-trunc36 handlers 0 expected 1"
+],
+[
+"ucrtbase",
+"mbstring_to_mbc",
+"1",
+"mbstring_to_mbc.c:68: Test failed: Row 2: expected result 0x8281, got 0x8278"
+],
+[
+"ucrtbase",
+"math_norm",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"_ismbbgraph_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"stdio_position",
+"crash rc 0",
+"stdio_position.c:48: Test failed: feof after end read returned 8, expected 1"
+],
+[
+"ucrtbase",
+"time_ctime",
+"2",
+"time_ctime.c:188: Test failed: null time64 handlers 0"
+],
+[
+"ucrtbase",
+"fltcvt_gcvt",
+"33",
+"fltcvt_gcvt.c:149: Test failed: case 3 result terminator missing at length 8"
+],
+[
+"ucrtbase",
+"mbstring_plainbyteclass",
+"crash rc 0",
+"mbstring_plainbyteclass.c:56: Test failed: _getmbcp returned 1252"
+],
+[
+"ucrtbase",
+"numeric_atof",
+"12",
+"numeric_atof.c:249: Test failed: sf0c30 errno 34 expected 7"
+],
+[
+"ucrtbase",
+"error_wcscustom",
+"10",
+"error_wcscustom.c:53: Test failed: __wcserror errno 0 prefix 0: expected <No error"
+],
+[
+"ucrtbase",
+"nextafter",
+"11",
+"nextafter.c:74: Test failed: nextafterl case 0 returned 1, expected 1.0000000000000002 with the same sign"
+],
+[
+"ucrtbase",
+"secure_time",
+"crash rc 0",
+"secure_time.c:60: Test failed: g32-nullout handlers 0 expected 1"
+],
+[
+"ucrtbase",
+"strtold_boundary",
+"9",
+"strtold_boundary.c:89: Test failed: strtold belowmin errno 0 expected 34"
+],
+[
+"ucrtbase",
+"mbstring_ncollate",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"environment",
+"8",
+"envdir_testlib.h:43: Test failed: puta-null errno=7 expected=22"
+],
+[
+"ucrtbase",
+"_wcstombs_s_l",
+"1",
+"_wcstombs_s_l.c:40: Test failed: Expected a four-byte encoding plus a terminator, got 0 and 4"
+],
+[
+"ucrtbase",
+"_ismbbalpha_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"lowio_open",
+"18",
+"lowio_open.c:52: Test failed: _sopen rejects legacy compatibility sharing errno is 7, expected 22"
+],
+[
+"ucrtbase",
+"strlwr_s",
+"5",
+"secure_string_case.h:118: Test failed: size0 handlers 0 expected 1"
+],
+[
+"ucrtbase",
+"filesearch_narrow",
+"crash rc 0",
+"filesearch_narrow.c:19: Test failed: null-pattern errno 2 expected 22"
+],
+[
+"ucrtbase",
+"mbstring_plaincount",
+"1",
+"mbstring_plaincount.c:344: Test failed: _getmbcp returned 20127"
+],
+[
+"ucrtbase",
+"secure_mbscopy",
+"36",
+"secure_mbscopy.c:97: Test failed: cpy-short errno 7 expected 34"
+],
+[
+"ucrtbase",
+"secure_localtime",
+"15",
+"secure_localtime.c:94: Test failed: lt32-nulltm invalid handlers 0"
+],
+[
+"ucrtbase",
+"filetime_futime",
+"6",
+"filetime_futime.c:240: Test failed: readonly fd rc 0"
+],
+[
+"ucrtbase",
+"hypot",
+"1",
+"hypot.c:40: Test failed: hypot(DBL_MAX, DBL_MAX) set errno to 0, expected 34"
+],
+[
+"ucrtbase",
+"atoi_boundary",
+"12",
+"atoi_boundary.c:126: Test failed: intmax1 _wtoll value ffffffff80000000 expected 80000000"
+],
+[
+"ucrtbase",
+"mbstring_bytecompare",
+"2",
+"mbstring_bytecompare.c:55: Test failed: Row 2: expected result 0, got 1"
+],
+[
+"ucrtbase",
+"directory",
+"5",
+"envdir_testlib.h:46: Test failed: chdir-null handler=0 expected=1"
+],
+[
+"ucrtbase",
+"mbsconv_wctomb",
+"13",
+"mbsconv_wctomb.c:46: Test failed: null-output-ascii returned -1, expected 0"
+],
+[
+"ucrtbase",
+"mbstring_compare",
+"3",
+"mbstring_compare.c:70: Test failed: Row 11: expected result -1, got 1"
+],
+[
+"ucrtbase",
+"gmtime64utc",
+"6",
+"gmtime64utc.c:31: Test failed: g641 plain wday 3 expected 4"
+],
+[
+"ucrtbase",
+"stdlib_simple_numeric",
+"8",
+"stdlib_simple_numeric.c:265: Test failed: int64 overflow: _wtoi64_l bits are 8000000000000000, expected 7fffffffffffffff"
+],
+[
+"ucrtbase",
+"secure_wcsrtombs",
+"30",
+"secure_wcsrtombs.c:83: Test failed: wrts-query-high status 0 expected 42"
+],
+[
+"ucrtbase",
+"secure_charcvt",
+"20",
+"secure_charcvt.c:61: Test failed: wt-querysize status 34 expected 0"
+],
+[
+"ucrtbase",
+"stdio_wide_transfer",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"stdio_secure_counted_in_locale",
+"crash rc 0",
+"stdio_secure_counted_in_locale.c:116: Test failed: counted locale input validates a _TRUNCATE string output errno is 7, expected 12"
+],
+[
+"ucrtbase",
+"wcslwr_s",
+"4",
+"secure_string_case.h:146: Test failed: size0 handlers 0 expected 1"
+],
+[
+"ucrtbase",
+"tempname_mktemp",
+"21",
+"tempname_mktemp.c:59: Test failed: valid digit 4 30 expected 34"
+],
+[
+"ucrtbase",
+"_ismbbalnum_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"float_legacy",
+"23",
+"float_legacy.c:152: Test failed: _scalbf(1,128) returned 7f800000 status 5 errno 12345, expected 7f800000 status 5 errno 34"
+],
+[
+"ucrtbase",
+"mbstring_jcategory",
+"21",
+"mbstring_jcategory.c:217: Test failed: Row 46: expected result 0, got 1"
+],
+[
+"ucrtbase",
+"bsearch_s",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"secure_fread",
+"9",
+"secure_fread.c:95: Test failed: zero-size-null errno 22"
+],
+[
+"ucrtbase",
+"secure_fread_nolock",
+"9",
+"secure_fread.c:95: Test failed: zero-size-null errno 22"
+],
+[
+"ucrtbase",
+"mbstring_ncat",
+"crash rc 0",
+"mbstring_ncat.c:80: Test failed: Row 5: expected hex 61626162630000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, got 616261626300aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+],
+[
+"ucrtbase",
+"mbstring_ninc",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"printfa",
+"3",
+"printfa.c:103: Test failed: p12-even-half: out [0x1.000000000000p+0], expected [0x1.000000000001p+0]"
+],
+[
+"ucrtbase",
+"stdio_secure_vformat_in",
+"crash rc 0",
+"stdio_secure_vformat_in.c:264: Test failed: secure vsscanf rejects a counted long string errno is 7, expected 12"
+],
+[
+"ucrtbase",
+"filesearch_variants",
+"crash rc 0",
+"filesearch_variants.c:18: Test failed: time32 create 1015218367"
+],
+[
+"ucrtbase",
+"heap_alloc",
+"crash rc 0",
+"heap_alloc.c:55: Test failed: malloc row 0 failed"
+],
+[
+"ucrtbase",
+"secure_mbsset",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"stdio_buffering",
+"2",
+"stdio_buffering.c:85: Test failed: filled user buffer before close length is 5, expected 4"
+],
+[
+"ucrtbase",
+"cwd",
+"26",
+"cwd.c:33: Test failed: cwd-exact first=58 expected=00"
+],
+[
+"ucrtbase",
+"c16rtomb",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"fmod_special",
+"22",
+"fmod_special.c:167: Test failed: fmod case 6 set errno to -1"
+],
+[
+"ucrtbase",
+"strerror_s",
+"crash rc 0",
+"strerror_s.c:50: Test failed: n-edom got Numerical argument out of domain expected Domain error"
+],
+[
+"ucrtbase",
+"stdio_character_transfer",
+"crash rc 0",
+"stdio_character_transfer.c:49: Test failed: feof before pushback returned 8, expected 1"
+],
+[
+"ucrtbase",
+"wctype_mask_symbol_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"error_wcserror",
+"12",
+"error_wcserror.c:38: Test failed: _wcserror(0): expected <No error>/7, got <Success>/7"
+],
+[
+"ucrtbase",
+"secure_scanstr",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"secure_caselocale",
+"40",
+"secure_caselocale.c:111: Test failed: nlwr-c-size0 handlers 0 expected 1"
+],
+[
+"ucrtbase",
+"strcat_s",
+"2",
+"strcat_s.c:74: Test failed: Wrong value for 'Result', expected: ExpectedResult (22), got: 34"
+],
+[
+"ucrtbase",
+"mbstring_search",
+"15",
+"mbstring_search.c:414: Test failed: Expected initial MBCP 0, got 1252"
+],
+[
+"ucrtbase",
+"string_case",
+"8",
+"string_case.c:80: Test failed: _strlwr_l case 1 result 0, expected 1"
+],
+[
+"ucrtbase",
+"unexpected_handler",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"string_xfrm",
+"7",
+"string_xfrm.c:97: Test failed: Case 35 input 5 count 0 null 0: expected result 2147483647 error 42 hex aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, got result 7 error 7 hex aaaaaa"
+],
+[
+"ucrtbase",
+"mbstring_nbcollate",
+"6",
+"mbstring_nbcollate.c:54: Test failed: Row 2: expected result 2147483647, got 0"
+],
+[
+"ucrtbase",
+"mbstring_reverse",
+"1",
+"mbstring_reverse.c:56: Test failed: Row 4: expected errno 22, got 7"
+],
+[
+"ucrtbase",
+"mbstring_jisconv",
+"9",
+"mbstring_jisconv.c:107: Test failed: Row 44: expected errno 42, got 7"
+],
+[
+"ucrtbase",
+"time_strtime",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"ldexp_status",
+"1",
+"ldexp_status.c:34: Test failed: ldexp case 4 set errno to 34"
+],
+[
+"ucrtbase",
+"mbstring_collate",
+"5",
+"mbstring_collate.c:55: Test failed: Row 7: expected result -1, got 1"
+],
+[
+"ucrtbase",
+"nan_domain_status",
+"34",
+"nan_domain_status.c:234: Test failed: acosh(qnan) raised 0x10, expected 0"
+],
+[
+"ucrtbase",
+"difftime64",
+"18",
+"difftime64.c:97: Test failed: d327 bits bff0000000000000 expected 0"
+],
+[
+"ucrtbase",
+"_ismbbkalnum_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"lfind_s",
+"2",
+"lfind_s.c:97: Test failed: find result FFFFFFFFA76AFD24 expected 000000F8A76AFD24"
+],
+[
+"ucrtbase",
+"_ismbbkprint_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"bessel_j01",
+"6",
+"bessel.c:72: Test failed: _j0 case 13 returned 0"
+],
+[
+"ucrtbase",
+"bessel_jn",
+"28",
+"bessel.c:90: Test failed: _jn case 0 returned 8000000000000000"
+],
+[
+"ucrtbase",
+"bessel_y",
+"30",
+"bessel.c:72: Test failed: _y0 case 13 returned 0"
+],
+[
+"ucrtbase",
+"filesearch_wide",
+"crash rc 0",
+"filesearch_wide.c:23: Test failed: null-pattern errno 2 expected 22"
+],
+[
+"ucrtbase",
+"time_strftime_locale",
+"15",
+"time_strftime_locale.c:175: Test failed: null wide output error 22 handler 0"
+],
+[
+"ucrtbase",
+"wcscat_s",
+"11",
+"wcscat_s.c:44: Test failed: tight errno=7 expected=34"
+],
+[
+"ucrtbase",
+"mbstring_plainclass",
+"crash rc 0",
+"mbstring_plainclass.c:102: Test failed: _getmbcp returned 1252"
+],
+[
+"ucrtbase",
+"stdio_file_reopen",
+"crash rc 0",
+"stdio_file_reopen.c:188: Test failed: freopen rejects a null name errno is 22, expected 9"
+],
+[
+"ucrtbase",
+"numeric_imax",
+"18",
+"numeric_imax.c:405: Test failed: u64f1c4 value 1 expected ffffffffffffffff"
+],
+[
+"ucrtbase",
+"stdio_vformat_in",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"strncpy_s",
+"5",
+"strncpy_s.c:64: Test failed: Wrong value for 'Result', expected: ExpectedResult (22), got: 0"
+],
+[
+"ucrtbase",
+"cosh_range",
+"4",
+"cosh_range.c:48: Test failed: cosh case 2 set errno to -1"
+],
+[
+"ucrtbase",
+"lround_edges",
+"7",
+"lround_edges.c:62: Test failed: llround(llover) returned 0 status 10 errno 33, expected -9223372036854775808 status 10 errno 12345"
+],
+[
+"ucrtbase",
+"sig_validation",
+"7",
+"sig_validation.c:138: Test failed: signal(999) errno 7"
+],
+[
+"ucrtbase",
+"wcscpy_s",
+"1",
+"secure_wstring_copy_append.h:47: Test failed: tight words got=00005555555555555555555555555555 expected=00000062006355555555555555555555"
+],
+[
+"ucrtbase",
+"lrint_edges",
+"13",
+"lrint_edges.c:53: Test failed: lrint(longmaxhalf) returned -2147483648 status 11 errno 12345, expected 0 status 11 errno 33"
+],
+[
+"ucrtbase",
+"remainder_special",
+"2",
+"remainder_special.c:81: Test failed: remainder-zero-zero bits=fff8000000000000 expected=7ff8000000000000"
+],
+[
+"ucrtbase",
+"fltcvt_ecvt",
+"6",
+"fltcvt_ecvt.c:117: Test failed: case 32 result <123456789012345669043213547411141917109489440917968750000000000000000000> decpt 1 sign 0 errno 0, expected <12345678901234566904321354741114191710948944"
+],
+[
+"ucrtbase",
+"mbstring_uppercase",
+"9",
+"mbstring_uppercase.c:81: Test failed: Row 23: unexpected return pointer 0000006D82F6FD00"
+],
+[
+"ucrtbase",
+"math_scale",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"math_dint",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"secure_fmtout",
+"crash rc 0",
+"secure_fmtout.c:183: Test failed: sp8-short result 4 expected -1"
+],
+[
+"ucrtbase",
+"stdio_format_out",
+"crash rc 0",
+"stdio_format_out.c:115: Test failed: null string returned -1, expected 6"
+],
+[
+"ucrtbase",
+"time_mktime64",
+"1",
+"time_mktime64.c:148: Test failed: pre-epoch input was modified"
+],
+[
+"ucrtbase",
+"secure_mktemp",
+"10",
+"secure_mktemp.c:89: Test failed: fivex length 7 expected 0"
+],
+[
+"ucrtbase",
+"wcstod_boundary",
+"3",
+"wcstod_boundary.c:108: Test failed: wcstod nanpayload end 00007FF722E619D6 expected 00007FF722E619E0"
+],
+[
+"ucrtbase",
+"trig_x87",
+"2",
+"trig_x87.c:240: Test failed: trig_x87 row 24 fn=1 x=408f400000000000: got 3fe1ff026793f1bc expect 3fe1ff026793f1bb"
+],
+[
+"ucrtbase",
+"mkgmtime64",
+"crash rc 0",
+"mkgmtime64.c:121: Test failed: m641 errno 22 expected 7"
+],
+[
+"ucrtbase",
+"time_asctime",
+"20",
+"time_asctime.c:55: Test failed: null narrow handlers 0"
+],
+[
+"ucrtbase",
+"ordinal_compare",
+"3",
+"ordinal_compare.c:195: Test failed: Row 123: expected result 2147483647, got 0"
+],
+[
+"ucrtbase",
+"ilogb",
+"2",
+"ilogb.c:24: Test failed: ilogbl case 5 set floating exception flags 0x18"
+],
+[
+"ucrtbase",
+"stdlib_integer_locale",
+"26",
+"stdlib_integer_locale.c:154: Test failed: long long negative overflow: _strtoul_l bits are 1, expected ffffffff"
+],
+[
+"ucrtbase",
+"error_strerror",
+"12",
+"error_strerror.c:38: Test failed: strerror(0): expected <No error>/7, got <Success>/7"
+],
+[
+"ucrtbase",
+"locking_regions",
+"8",
+"locking_regions.c:41: Test failed: same fd overlap errno 7 expected 13"
+],
+[
+"ucrtbase",
+"strupr_s",
+"5",
+"secure_string_case.h:118: Test failed: size0 handlers 0 expected 1"
+],
+[
+"ucrtbase",
+"_mblen_l",
+"2",
+"_mblen_l.c:22: Test failed: Expected the length of the first character only"
+],
+[
+"ucrtbase",
+"gmtime32",
+"31",
+"gmtime32.c:27: Test failed: g322 plain hour 12 expected -12"
+],
+[
+"ucrtbase",
+"mbstring_byteclass",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"mbstring_ctypecategory",
+"93",
+"mbstring_ctypecategory.c:498: Test failed: Row 7: expected result 1, got 4"
+],
+[
+"ucrtbase",
+"mbsconv_to_multibyte",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"secure_mbslocale",
+"crash rc 0",
+"secure_mbslocale.c:80: Test failed: toktraila context offset 3 expected 4"
+],
+[
+"ucrtbase",
+"stdio_vformat_out",
+"19",
+"stdio_vformat_out.c:271: Test failed: legacy vsnprintf rejects a null buffer with nonzero size returned 3, expected -1"
+],
+[
+"ucrtbase",
+"lowio_resize",
+"6",
+"lowio_resize.c:133: Test failed: negative resize failed"
+],
+[
+"ucrtbase",
+"mbstring_nicollate",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"secure_searchenv",
+"18",
+"secure_searchenv.c:62: Test failed: foundshort handlers 1 expected 0"
+],
+[
+"ucrtbase",
+"makepath_invalid",
+"4",
+"makepath.c:84: Test failed: Wrong value for '(*_errno())', expected: 22 (22), got: 7"
+],
+[
+"ucrtbase",
+"makepath_dbcs",
+"1",
+"makepath.c:105: Test failed: Wrong string. Expected 'dir�\\\\file.txt', got 'dir�\\file.txt'"
+],
+[
+"ucrtbase",
+"splitpath_invalid",
+"10",
+"splitpath.c:125: Test failed: Wrong value for 'PathHandlerCalls', expected: 1 (1), got: 0"
+],
+[
+"ucrtbase",
+"splitpath_dbcs",
+"1",
+"splitpath.c:168: Test failed: Wrong value for '_getmbcp()', expected: 0 (0), got: 20127"
+],
+[
+"ucrtbase",
+"mbrtoc32split",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"asctime_s",
+"16",
+"asctime_s.c:164: Test failed: n-sec60 status 22 expected 0"
+],
+[
+"ucrtbase",
+"lowio_state",
+"2",
+"lowio_state.c:139: Test failed: commit on closed descriptor failed"
+],
+[
+"ucrtbase",
+"searchenv",
+"2",
+"searchenv.c:48: Test failed: Wrong value for '(*_errno())', expected: Cases[Index].Errno (2), got: 7"
+],
+[
+"ucrtbase",
+"wsearchenv",
+"2",
+"searchenv.c:94: Test failed: Wrong value for '(*_errno())', expected: Cases[Index].Errno (2), got: 7"
+],
+[
+"ucrtbase",
+"mbstring_stringtype",
+"16",
+"mbstring_stringtype.c:158: Test failed: Row 20: expected result 0, got -1"
+],
+[
+"ucrtbase",
+"stdio_block_transfer",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"mkgmtime32",
+"crash rc 0",
+"mkgmtime32.c:111: Test failed: m321 errno 22 expected 7"
+],
+[
+"ucrtbase",
+"mbstring_bytecat",
+"13",
+"mbstring_bytecat.c:292: Test failed: Row 133: output bytes differ: 41 82 00 00 00 00"
+],
+[
+"ucrtbase",
+"_ismbbprint_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"stdio_secure_vformat_out",
+"54",
+"stdio_secure_vformat_out.c:315: Test failed: secure vsnprintf rejects truncation without enough room errno is 7, expected 34"
+],
+[
+"ucrtbase",
+"fpflags",
+"315",
+"fpflags.c:563: Test failed: fpflags row 1 fn=0: bits 1 want 1 fp 3 want 1 errno 0 want 0"
+],
+[
+"ucrtbase",
+"mbstring_charinspect",
+"2",
+"mbstring_charinspect.c:321: Test failed: Row 211: expected value 130, got 33280"
+],
+[
+"ucrtbase",
+"stdio_file_management",
+"8",
+"stdio_file_management.c:176: Test failed: rename reports a null target returned 0, expected -1"
+],
+[
+"ucrtbase",
+"scalbn",
+"6",
+"scalbn.c:48: Test failed: scalbn overflow set errno to 0, expected ERANGE"
+],
+[
+"ucrtbase",
+"math_edge",
+"117",
+"math_edge.c:51: Test failed: hypmax errno 7 expected 34"
+],
+[
+"ucrtbase",
+"_ismbbkpunct_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"lowio_locking",
+"71",
+"lowio_locking.c:58: Test failed: negative descriptor errno is 7, expected 9"
+],
+[
+"ucrtbase",
+"locking_modes",
+"6",
+"locking_modes.c:64: Test failed: mode-1 conflict errno 22 expected 13"
+],
+[
+"ucrtbase",
+"filemeta_fstat",
+"crash rc 0",
+"filemeta_fstat.c:127: Test failed: badfd errno 0 expected 9"
+],
+[
+"ucrtbase",
+"secure_streamin",
+"crash rc 0",
+"secure_streamin.c:143: Test failed: N hex eof=8 expected=1"
+],
+[
+"ucrtbase",
+"secure_filemisc",
+"11",
+"secure_filemisc.c:190: Test failed: cs-readonly result 22 expected 13"
+],
+[
+"ucrtbase",
+"time_strdate",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"search_lfind",
+"crash rc 0",
+"search_lfind.c:140: Test failed: find result 000000006E8FFD14 expected 000000846E8FFD14"
+],
+[
+"ucrtbase",
+"mbstring_kanabyteclass",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"wcstoull_range",
+"1",
+"wcstoull_range.c:42: Test failed: Case 4 returned 1, expected 18446744073709551615"
+],
+[
+"ucrtbase",
+"stdio_wformat_in",
+"crash rc 0",
+"stdio_wformat_in.c:64: Test failed: end after sign returned 0, expected -1"
+],
+[
+"ucrtbase",
+"time_mktime32_invalid",
+"crash rc 0",
+"time_mktime32_invalid.c:93: Test failed: mktime32-after-max result 2147472000 expected -1"
+],
+[
+"ucrtbase",
+"mbstring_mbcblank",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"error_strcustom",
+"10",
+"error_strcustom.c:49: Test failed: _strerror errno 0 prefix 0: expected <No error"
+],
+[
+"ucrtbase",
+"fphelpers_sign",
+"32",
+"fpclass_helpers_sign.c:105: Test failed: _dsign nzero returned 8000 expected 1"
+],
+[
+"ucrtbase",
+"tempname_wmktemp",
+"21",
+"tempname_wmktemp.c:60: Test failed: valid digit 3 0035 expected 37"
+],
+[
+"ucrtbase",
+"math_poly_log",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"secure_strtime",
+"24",
+"secure_strtime.c:140: Test failed: date-size0 result 34 expected 22"
+],
+[
+"ucrtbase",
+"wstring_search",
+"1",
+"wstring_search.c:90: Test failed: Row 20: expected result 0, got -1"
+],
+[
+"ucrtbase",
+"lowio_position",
+"9",
+"lowio_position.c:150: Test failed: 32-bit seek at large position failed"
+],
+[
+"ucrtbase",
+"mbsconv_to_wide",
+"12",
+"mbsconv_to_wide.c:44: Test failed: null-source-zero returned -1, expected 0"
+],
+[
+"ucrtbase",
+"mbstring_token",
+"7",
+"mbstring_token.c:65: Test failed: Row 4: expected bytes 4182a000004282a17a00aaaaaaaaaaaa, got 4182a000404282a17a00aaaaaaaaaaaa"
+],
+[
+"ucrtbase",
+"wcsncpy_s",
+"5",
+"wcsncpy_s.c:39: Test failed: Wrong value for 'Result', expected: ExpectedResult (22), got: 0"
+],
+[
+"ucrtbase",
+"legacy_dll_load",
+"4",
+"legacy_dll_load.c:27: Test failed: _loaddll empty last error 7e expected 57"
+],
+[
+"ucrtbase",
+"stdio_secure_counted_in",
+"crash rc 0",
+"stdio_secure_counted_in.c:207: Test failed: counted secure input rejects a long string errno is 7, expected 12"
+],
+[
+"ucrtbase",
+"stdio_secure_vformat_in_locale",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"math_trig_internal",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"mbstring_bytefill",
+"2",
+"mbstring_bytefill.c:57: Test failed: Row 6: expected result 1, got 0"
+],
+[
+"ucrtbase",
+"heap_resize",
+"3",
+"heap_resize.c:65: Test failed: realloc NULL row 0 failed"
+],
+[
+"ucrtbase",
+"stdio_fdopen",
+"crash rc 0",
+"stdio_fdopen.c:125: Test failed: invalid descriptor handler count was 1"
+],
+[
+"ucrtbase",
+"stdio_format_in",
+"crash rc 0",
+"stdio_format_in.c:58: Test failed: end after sign returned 0, expected -1"
+],
+[
+"ucrtbase",
+"exp_pow_status",
+"28",
+"exp_pow_status.c:281: Test failed: powf(snan, 2) raised 0x10, expected 0"
+],
+[
+"ucrtbase",
+"doserrno_access",
+"1",
+"doserrno_access.c:91: Test failed: _get_doserrno(NULL): expected EINVAL/33/1, got 22/33/0"
+],
+[
+"ucrtbase",
+"wcsupr_s",
+"6",
+"secure_string_case.h:146: Test failed: size0 handlers 0 expected 1"
+],
+[
+"ucrtbase",
+"heap_aligned_alloc",
+"6",
+"heap_aligned_alloc.c:105: Test failed: invalid aligned malloc row 0 failed"
+],
+[
+"ucrtbase",
+"strtoi_boundary",
+"2",
+"strtoi_boundary.c:185: Test failed: ul_negwrap strtoul value 1 expected ffffffff"
+],
+[
+"ucrtbase",
+"fphelpers_classify",
+"36",
+"fpclass_helpers_classify.c:122: Test failed: _ldtest pdenorm-min returned 0 expected -2"
+],
+[
+"ucrtbase",
+"secure_vfmtout",
+"26",
+"secure_vfmtout.c:124: Test failed: vsp-short result 4 expected -1"
+],
+[
+"ucrtbase",
+"tempname_tempnam",
+"26",
+"tempname_tempnam.c:29: Test failed: explicit path tn-env\\pre1C36.tmp expected tn-env\\pre2"
+],
+[
+"ucrtbase",
+"locking_validation",
+"17",
+"locking_validation.c:66: Test failed: bad fd errno 7 expected 9"
+],
+[
+"ucrtbase",
+"filemeta_chmod",
+"7",
+"filemeta_chmod.c:69: Test failed: null chmod 100 errno 2 expected 22"
+],
+[
+"ucrtbase",
+"secure_mbscat",
+"crash rc 0",
+"secure_mbscat.c:103: Test failed: cat-nullsrc produced unexpected destination bytes"
+],
+[
+"ucrtbase",
+"strset_s",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"mbstring_plaincase",
+"2",
+"mbstring_plaincase.c:83: Test failed: Row 25: output bytes differ: 82 99 82 9a 00 00"
+],
+[
+"ucrtbase",
+"secure_bulkcvt",
+"14",
+"secure_bulkcvt.c:79: Test failed: mbs-shortcap3 converted 777 expected 0"
+],
+[
+"ucrtbase",
+"filemeta_stat",
+"crash rc 0",
+"filemeta_stat.c:173: Test failed: file-slash doserrno 0 expected 2"
+],
+[
+"ucrtbase",
+"_ismbbpunct_l",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"c32rtomb",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"mbrtowc",
+"1",
+"mbrtowc.c:32: Test failed: Case 2 produced 0"
+],
+[
+"ucrtbase",
+"secure_mbscase",
+"10",
+"secure_mbscase.c:45: Test failed: upr-c-short bytes got=0042430055555555 expected=0062630055555555"
+],
+[
+"ucrtbase",
+"stdio_fdopen_translation",
+"2",
+"stdio_fdopen_translation.c:58: Test failed: text wt text _open left errno 0"
+],
+[
+"ucrtbase",
+"time_locale_names_struct",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"mbstring_fill",
+"9",
+"mbstring_fill.c:64: Test failed: Row 3: expected errno 22, got 7"
+],
+[
+"ucrtbase",
+"fenv_rounding",
+"5",
+"fenv_rounding.c:58: Test failed: controlfp nearest fegetround is 0x100, expected 0x0"
+],
+[
+"ucrtbase",
+"stdio_open_close",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"stdio_stream_state",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"rounding_status",
+"38",
+"rounding_status.c:160: Test failed: trunc(0.5) left status 0x1, expected 0"
+],
+[
+"ucrtbase",
+"C99Math",
+"13",
+"C99Math.c:116: Test failed: log1p(-2) returned a negative NaN"
+],
+[
+"ucrtbase",
+"wfullpath",
+"1",
+"fullpath.c:103: Test failed: Wrong value for '(*_errno())', expected: Cases[Index].Errno (34), got: 7"
+],
+[
+"ucrtbase",
+"mbstring_icollate",
+"2",
+"mbstring_icollate.c:54: Test failed: Row 3: expected result 0, got -1"
+],
+[
+"ucrtbase",
+"fltcvt_fcvt",
+"14",
+"fltcvt_fcvt.c:115: Test failed: case 26 result <> decpt -9 sign 0 errno 0, expected <> decpt -20 sign 0"
+],
+[
+"ucrtbase",
+"_mbtowc_l",
+"2",
+"_mbtowc_l.c:31: Test failed: Expected three bytes to produce U+20AC"
+],
+[
+"ucrtbase",
+"mbstring_plainkanaconv",
+"1",
+"mbstring_plainkanaconv.c:162: Test failed: Expected original/set/current MBCP 0/0/932, got 1252/0/932"
+],
+[
+"ucrtbase",
+"memory_casecmp",
+"69",
+"memory_casecmp.c:320: Test failed: C row 41: expected -32/7, got 0/42"
+],
+[
+"ucrtbase",
+"lsearch_s",
+"crash rc 0",
+""
+],
+[
+"ucrtbase",
+"mbstring_plaincategory",
+"41",
+"mbstring_plaincategory.c:365: Test failed: Row 7: expected result 1, got 4"
+],
+[
+"ucrtbase",
+"sinh_range",
+"4",
+"sinh_range.c:50: Test failed: sinh case 2 set errno to -1"
+],
+[
+"ucrtbase",
+"stdio_wformat_out",
+"18",
+"stdio_wformat_out.c:101: Test failed: narrow string returned 15, expected 5"
+],
+[
+"ucrtbase",
+"secure_mbstok",
+"3",
+"secure_mbstok.c:77: Test failed: leadend left the wrong context"
+],
+[
+"ucrtbase",
+"filemeta_access",
+"51",
+"filemeta_access.c:53: Test failed: initial-invalid rc 0 expected -1"
+],
+[
+"ucrtbase",
+"mbstring_lowercase",
+"9",
+"mbstring_lowercase.c:81: Test failed: Row 23: unexpected return pointer 000000916B8AFD00"
+],
+[
+"ucrtbase",
+"search_lsearch",
+"crash rc 0",
+"search_lsearch.c:143: Test failed: find result FFFFFFFFB07CFCE4 expected 00000048B07CFCE4"
+],
+[
+"ucrtbase",
+"mbstring_nbicollate",
+"3",
+"mbstring_nbicollate.c:54: Test failed: Row 4: expected result 2147483647, got 0"
+],
+[
+"ucrtbase",
+"errno_access",
+"1",
+"errno_access.c:97: Test failed: _get_errno(NULL): expected EINVAL/33/1, got 22/33/0"
+],
+[
+"ucrtbase",
+"hypotf_range",
+"8",
+"hypotf_range.c:28: Test failed: _hypotf case 1 returned 0 with sign 0"
+],
+[
+"ucrtbase",
+"string_collate",
+"13",
+"string_collate.c:333: Test failed: stricoll_l(.932) pair 15: expected result 2147483647 error 22, got result 1 error 7"
+],
+[
+"ucrtbase",
+"time_format",
+"45",
+"time_format.c:46: Test failed: af2 narrow null 1 expected 0"
+],
+[
+"ucrtbase",
+"mbstring_mbcclass",
+"85",
+"mbstring_mbcclass.c:140: Test failed: Row 3 function 6: expected result 1, got 64"
+],
+[
+"ucrtbase",
+"numeric_convert",
+"54",
+"numeric_convert.c:892: Test failed: u32f1c4 value 1 expected ffffffff"
+],
+[
+"ucrtbase",
+"heap_aligned_realloc",
+"3",
+"heap_aligned_realloc.c:69: Test failed: aligned realloc row 3 failed"
+],
+[
+"ucrtbase",
+"mbstring_count",
+"15",
+"mbstring_count.c:249: Test failed: row 123 byte count 3 expected 1"
+],
+[
+"ucrtbase",
+"scanf_boundary",
+"25",
+"scanf_boundary.c:178: Test failed: scanf lf_hexnodigit count -1 expected 0"
+],
+[
+"ucrtbase",
+"string_set",
+"3",
+"string_set.c:56: Test failed: Row 4: expected result 0, got 2"
+],
+[
+"ucrtbase",
+"strtod_boundary",
+"3",
+"strtod_boundary.c:107: Test failed: strtod nanpayload end 00007FF7DEBB93E0 expected 00007FF7DEBB93E5"
+],
+[
+"user32",
+"SetCursorNoForeground",
+"1",
+"SetCursorNoForeground.c:113: Test failed: CloseDesktop failed: 6"
+],
+[
+"user32",
+"GetUserObjectInformation",
+"crash rc 0",
+"GetUserObjectInformation.c:123: Test failed: Error = 87"
+],
+[
+"user32",
+"WindowStationAttributes",
+"80",
+"WindowStationAttributes.c:42: Test failed: interactive, read: ClipCursor returned 1 with error 3735928559, expected a failure with error 5"
+],
+[
+"user32",
+"BoolReturnValues",
+"8",
+"BoolReturnValues.c:34: Test failed: error 5"
+],
+[
+"user32",
+"ScrollWidthChildren",
+"3",
+"ScrollWidthChildren.c:50: Test failed: The top-level client is 283 px wide instead of 278"
+],
+[
+"user32",
+"DefWindowProcRoot",
+"8",
+"DefWindowProcRoot.c:55: Test failed: inactive top: 1 SC_CLOSE"
+],
+[
+"user32",
+"RemoveSubMenu",
+"1",
+"RemoveSubMenu.c:40: Test failed: 0 objects, then 0 with a submenu"
+],
+[
+"user32",
+"EnumDisplaySettings",
+"37",
+"EnumDisplaySettings.c:58: Test failed:"
+],
+[
+"user32",
+"MirroredScrollBar",
+"133",
+"MirroredScrollBar.c:98: Test failed: mirrored in plain, made: scroll bar at 181 to 198, not 2"
+],
+[
+"user32",
+"CreateDialog",
+"1",
+"CreateDialog.c:197: Test failed: Error: 1812"
+],
+[
+"user32",
+"SetFocus",
+"2",
+"SetFocus.c:240: Test failed: Wrong value for '(INT)DialogBoxParamA(GetModuleHandleA(((void *)0)),\"SETFOCUS\",((void *)0),DialogProc_0,(LPARAM)0)', expected: 8 (8), got: -1"
+],
+[
+"user32",
+"AltTabHook",
+"6",
+"AltTabHook.c:147: Test failed: no hook: Tab reached the window as 0x104"
+],
+[
+"user32",
+"DpiScaling",
+"16",
+"DpiScaling.c:60: Test failed: SM_CXVSCROLL at DPI 0 is not 0"
+],
+[
+"user32",
+"ClassicHiDpi",
+"9",
+"ClassicHiDpi.c:108: Test failed: Caption kind 0 produced non-palette anti-aliased pixels (classic=0)"
+],
+[
+"user32",
+"OccludedPageSwitch",
+"24",
+"OccludedPageSwitch.c:83: Test failed: style 0 move 0: visible part before the switch is ffffffff"
+],
+[
+"user32",
+"EditCompositionForm",
+"1",
+"EditCompositionForm.c:46: Test failed: hkl 0000000004090409: Wrong value for 'cf.dwStyle', expected: (dwStyle & 0x0004l) ? 0x0001 : 0x0002 (0x2), got: 0x1"
+],
+[
+"user32",
+"ArabicText",
+"1",
+"ArabicText.c:61: Test failed: Segoe UI -12: joined width 46, sum of the letters 46"
+],
+[
+"user32",
+"SetCursorPos",
+"11",
+"SetCursorPos.c:203: Test failed: GetCursorPos should fail"
+],
+[
+"user32",
+"StructPadding",
+"3",
+"StructPadding.c:53: Test failed: ICONINFO carried 0xa5 between yHotspot and hbmMask"
+],
+[
+"user32",
+"HookEntry",
+"3",
+"HookEntry.c:29: Test failed: PeekMessageA begins with 48 8d a4 24 00 00 00"
+],
+[
+"user32",
+"ComboBox",
+"16",
+"ComboBox.c:54: Test failed: CB_GETDROPPEDCONTROLRECT A(0, 0x1) returned 0"
+],
+[
+"user32",
+"AnimatedCursor",
+"1",
+"AnimatedCursor.c:95: Test failed: The wait cursor has 1 steps"
+],
+[
+"user32",
+"ListTextReply",
+"52",
+"ListTextReply.c:177: Test failed: same thread, SendMessageTimeoutW, list box of values, item 0: 18 bytes written, expected 8"
+],
+[
+"user32",
+"FontSmoothingSettings",
+"21",
+"FontSmoothingSettings.c:37: Test failed: Action 0x200b value 0x4 returned 1, expected 0"
+],
+[
+"user32",
+"GetDCEx",
+"15",
+"GetDCEx.c:88: Test failed: GetDCEx should fail"
+],
+[
+"user32",
+"SendMessageInvalidNestedPointer",
+"5",
+"SendMessageInvalidNestedPointer.c:110: Test failed: 00000000001C00AE: an unreadable lppos is refused with an error: sent 0, error 5, 0 runs, result 0, client (0,0,200,200)"
+],
+[
+"user32",
+"PrintScreenCapture",
+"crash rc 0",
+""
+],
+[
+"user32",
+"MenuBarBackground",
+"3",
+"MenuBarBackground.c:115: Test failed: Bar after the items: 0x2b2b2b"
+],
+[
+"user32",
+"GW_ENABLEDPOPUP",
+"2",
+"GW_ENABLEDPOPUP.c:27: Test failed: Wrong value for 'hwndRet == s_hwndChild3', expected: 1 (1), got: 0"
+],
+[
+"user32",
+"MinimizeSizeMessage",
+"1",
+"MinimizeSizeMessage.c:61: Test failed: custom 1: WM_SIZE 0 x 0, client 160 x 31"
+],
+[
+"user32",
+"FrameMetrics",
+"51",
+"FrameMetrics.c:69: Test failed: Wrong value for 'GetSystemMetrics(92)', expected: Legacy ? 0 : 4 (4), got: 0"
+],
+[
+"user32",
+"ForegroundRetake",
+"6",
+"ForegroundRetake.c:99: Test failed: The window took the foreground"
+],
+[
+"user32",
+"ForegroundRight",
+"7",
+"ForegroundRight.c:101: Test failed: Wrong value for 'NcActivate', expected: 0 (0), got: 1"
+],
+[
+"user32",
+"WindowPosInsertAfter",
+"5",
+"WindowPosInsertAfter.c:114: Test failed: HWND_NOTOPMOST: changing FFFFFFFFFFFFFFFE, expected 0000000000000000"
+],
+[
+"user32",
+"RegisterDeviceNotification",
+"crash rc 0",
+""
+],
+[
+"user32",
+"WorkAreaMaximized",
+"1",
+"WorkAreaMaximized.c:91: Test failed: 0 WM_SETTINGCHANGE with SPIF_SENDCHANGE"
+],
+[
+"user32",
+"RetainedDCResize",
+"2",
+"RetainedDCResize.c:122: Test failed: before the resize: pixel 00ffffff, expected 00ff0000"
+],
+[
+"user32",
+"ImeWindow",
+"32",
+"ImeWindow.c:89: Test failed: Restoring the window tree failed"
+],
+[
+"user32",
+"DisplayDcAfterShrink",
+"1",
+"DisplayDcAfterShrink.c:179: Test failed: no current mode"
+],
+[
+"user32",
+"WindowBand",
+"2",
+"WindowBand.c:267: Test failed: user32!GetWindowBand is missing"
+],
+[
+"user32",
+"SwitchToThisWindow",
+"10",
+"SwitchToThisWindow.c:106: Test failed: GetActiveWindow() != hwnd"
+],
+[
+"user32",
+"LayeredChild",
+"23",
+"user32_apitest_layeredchild.c:62: Test failed: first update, beside the layer: the pixel at 30,30 is 0xffffffff instead of 0xa00000"
+],
+[
+"user32",
+"UnpumpedWindow",
+"4",
+"UnpumpedWindow.c:103: Test failed: SetDIBitsToDevice from another thread: screen pixel ffffffff"
+],
+[
+"user32",
+"MirroredScrollLook",
+"9",
+"MirroredScrollLook.c:70: Test failed: themed, vertical bar, start: 3332 pixels are not those of the bar of a plain window"
+],
+[
+"user32",
+"GetIconInfo",
+"28",
+"GetIconInfo.c:157: Test failed:"
+],
+[
+"user32",
+"ModernUser32",
+"2",
+"ModernUser32.c:112: Test failed: IsWindowArranged(NULL) returned error 3735928559"
+],
+[
+"user32",
+"MenuItemData",
+"4",
+"MenuItemData.c:166: Test failed: destroyed menu: error 1456"
+],
+[
+"user32",
+"GuiThreadConversion",
+"16",
+"GuiThreadConversion.c:65: Test failed: Thread 0 was a GUI thread before its first call"
+],
+[
+"user32",
+"UnhookWinEvent",
+"4",
+"UnhookWinEvent.c:153: Test failed: Removed hook received 16 queued calls"
+],
+[
+"user32",
+"MenuKeyboardCues",
+"crash rc 0",
+"MenuKeyboardCues.c:97: Test failed: An owner-drawn item of a mouse-opened menu is drawn without ODS_NOACCEL"
+],
+[
+"user32",
+"DisplayChangeMaximized",
+"1",
+"DisplayChangeMaximized.c:91: Test failed: No current settings"
+],
+[
+"user32",
+"ShowWindow",
+"3",
+"ShowWindow.c:34: Test failed: Line 109: ShowWindow returned non-zero"
+],
+[
+"user32",
+"NcMetricsNoWait",
+"crash rc 0",
+""
+],
+[
+"user32",
+"DrawIconEx",
+"1",
+"DrawIconEx.c:125: Test failed:"
+],
+[
+"user32",
+"DisplayChangeBroadcast",
+"1",
+"DisplayChangeBroadcast.c:198: Test failed: No current settings"
+],
+[
+"user32",
+"WaitWinEvent",
+"161",
+"WaitWinEvent.c:136: Test failed: thread messages: 1 calls"
+],
+[
+"user32",
+"RealGetWindowClass",
+"5",
+"RealGetWindowClass.c:105: Test failed: MDIClient class atom did not match c01f:c01d"
+],
+[
+"user32",
+"SetScrollRange",
+"12",
+"SetScrollRange.c:55: Test failed: SetScrollRange(-1, 2147483647) succeeded with 1"
+],
+[
+"user32",
+"NonClientUpdate",
+"7",
+"NonClientUpdate.c:46: Test failed: caption region: GetUpdateRect returned 0"
+],
+[
+"user32",
+"GetKeyboardLayoutName",
+"4",
+"GetKeyboardLayoutName.c:22: Test failed: LoadKeyboardLayoutW returned 00000000041F0409, error 0"
+],
+[
+"user32",
+"DefFrameProc",
+"7",
+"DefFrameProc.c:40: Test failed: Wrong value for '(LONG)DefFrameProcA(frame, client, 0x0086, 0, 0)', expected: 0 (0x0), got: 0x1"
+],
+[
+"user32",
+"MaximizedCaptionClick",
+"crash rc 0",
+""
+],
+[
+"user32",
+"LoadImage",
+"19",
+"LoadImage.c:379: Test failed:"
+],
+[
+"user32",
+"PrintWindowContent",
+"22",
+"PrintWindowContent.c:310: Test failed: Flags 0x4 set error 3735928559"
+],
+[
+"user32",
+"desktop",
+"46",
+"desktop.c:66: Test failed: 2: Process should have failed to initialize"
+],
+[
+"user32",
+"RegisterClassEx",
+"3",
+"RegisterClassEx.c:101: Test failed:"
+],
+[
+"user32",
+"FrameChangeUpdateRegion",
+"4",
+"FrameChangeUpdateRegion.c:74: Test failed: top-level resize: the pending invalid area did not move with the client"
+],
+[
+"user32",
+"GetSetWindowInt",
+"2",
+"GetSetWindowInt.c:70: Test failed: Wrong value for 'SetWindowLongPtrA(hwnd, 0, 123)', expected: 0 (0x0), got: 0x45678978"
+],
+[
+"user32",
+"ScreenDcShrink",
+"1",
+"ScreenDcShrink.c:73: Test failed: The current mode is unknown"
+],
+[
+"user32",
+"EditCreationTitle",
+"72",
+"EditCreationTitle.c:48: Test failed: style 0, ANSI: InternalGetWindowText gave 0 '', expected 'Test'"
+],
+[
+"user32",
+"WindowStationSecurity",
+"7",
+"WindowStationSecurity.c:61: Test failed: \\Sessions\\1\\Windows\\WindowStations is secured by"
+],
+[
+"user32",
+"PhysicalToLogicalPoint",
+"5",
+"PhysicalToLogicalPoint.c:40: Test failed: point outside the window: returned 1"
+],
+[
+"user32",
+"CreateIconFromResourceEx",
+"24",
+"CreateIconFromResourceEx.c:18: Test failed:"
+],
+[
+"user32",
+"IconResourceScale",
+"24",
+"CreateIconFromResourceEx.c:114: Test failed: 24x24 alpha 1: Wrong value for 'pixels[width + 1]', expected: color (0xbf7f7fff), got: 0x800000ff"
+],
+[
+"user32",
+"RegisterTouchWindow",
+"25",
+"RegisterTouchWindow.c:52: Test failed: pIsTouchWindow(window, &f) failed, error 4660"
+],
+[
+"user32",
+"CharFuncs",
+"27",
+"CharFuncs.c:426: Test failed: [0] CharPrevW: pchW is 0x00000075DD8C74FC (offset 6)"
+],
+[
+"user32",
+"GetMessageTime",
+"3",
+"GetMessageTime.c:97: Test failed: Wrong value for 's_bReach_WM_MOUSEMOVE', expected: 1 (1), got: 0"
+],
+[
+"user32",
+"SendMessageNoStructure",
+"107",
+"SendMessageNoStructure.c:143: Test failed: same thread: WM_CREATE wParam 0x0 returned 0"
+],
+[
+"user32",
+"DisplayDeviceAttach",
+"5",
+"DisplayDeviceAttach.c:136: Test failed: EnumDisplaySettingsW(NULL) failed"
+],
+[
+"user32",
+"GhostWindow",
+"2",
+"GhostWindow.c:187: Test failed: user32!GhostWindowFromHungWindow is missing"
+],
+[
+"user32",
+"NcMetricsSize",
+"40",
+"NcMetricsSize.c:146: Test failed: a higher caption, overlapped: the window is at (50,50)-(350,250), expected (50,50)-(350,254)"
+],
+[
+"user32",
+"SendMessageTimeoutBuffer",
+"1",
+"SendMessageTimeoutBuffer.c:196: Test failed: The late answer reached the sender's buffer"
+],
+[
+"user32",
+"JobUiWindowAccess",
+"4",
+"JobUiWindowAccess.c:117: Test failed: Limits 2, clear 0: access 3f, expected 30"
+],
+[
+"user32",
+"CreateWindowThreadExit",
+"1",
+"CreateWindowThreadExit.c:80: Test failed: The test image has no resources"
+],
+[
+"user32",
+"SetWindowPlacementMaximized",
+"8",
+"SetWindowPlacementMaximized.c:46: Test failed: round trip: window moved from (-4,-4)-(1028,772) to (0,0)-(1032,776)"
+],
+[
+"user32",
+"SizeMoveTrack",
+"4",
+"SizeMoveTrack.c:92: Test failed: Right-edge sizing with max track 2147483647,2147483647 gave width 400"
+],
+[
+"user32",
+"InputMessageSource",
+"1",
+"InputMessageSource.c:92: Test failed: a bogus pointer must not report success"
+],
+[
+"user32",
+"ThreadCompletions",
+"crash rc 0",
+""
+],
+[
+"user32",
+"SetWindowPosZOrder",
+"19",
+"SetWindowPosZOrder.c:171: Test failed: SetWindowPos after itself sent 2 messages"
+],
+[
+"user32",
+"WindowPlacementWorkArea",
+"18",
+"WindowPlacementWorkArea.c:35: Test failed: offset 80,40, created: (100,110)-(400,310), expected (20,70)-(320,270)"
+],
+[
+"user32",
+"GetPointerDevices",
+"1",
+"GetPointerDevices.c:42: Test failed: Error is 3735928559"
+],
+[
+"user32",
+"DpiHostingBehavior",
+"9",
+"DpiHostingBehavior.c:51: Test failed: Wrong value for 'pSetThreadDpiHostingBehavior((DPI_HOSTING_BEHAVIOR)2)', expected: DPI_HOSTING_BEHAVIOR_INVALID (-1), got: 0"
+],
+[
+"user32",
+"TrackPopupMenuEx",
+"crash rc 0",
+""
+],
+[
+"user32",
+"TrackPopupMenuPlacement",
+"20",
+"TrackPopupMenuPlacement.c:180: Test failed: A menu taller than the space below its point is at 100,582-226,768 instead of ending at the point 100,682"
+],
+[
+"user32",
+"SystemMenu",
+"6",
+"SystemMenu.c:721: Test failed: system menu command: 0: the msg 0x0003 was expected, but got msg 0x0100 instead"
+],
+[
+"user32",
+"MinimizeZOrder",
+"30",
+"MinimizeZOrder.c:54: Test failed: minimize active top: order dCBA, expected CBAd"
+],
+[
+"user32",
+"PersianLayout",
+"11",
+"PersianLayout.c:47: Test failed: LoadKeyboardLayoutW returned 0000000004090409, error 0"
+],
+[
+"user32",
+"MouseMoveOnWindowChange",
+"crash rc 0",
+""
+],
+[
+"user32",
+"DestroyCursorIcon",
+"5",
+"DestroyCursorIcon.c:36: Test failed:"
+],
+[
+"user32",
+"GetSystemMetrics",
+"2",
+"GetSystemMetrics.c:104: Test failed: ret = 790"
+],
+[
+"user32",
+"CrossThreadChildDestroy",
+"1",
+"CrossThreadChildDestroy.c:306: Test failed: DestroyWindow on the destroyed child set error 5"
+],
+[
+"user32",
+"MouseLLNoMotion",
+"4",
+"MouseLLNoMotion.c:109: Test failed: cursor at (0,0)"
+],
+[
+"user32",
+"GetKeyState",
+"3",
+"GetKeyState.c:39: Test failed: Didn't get LLKHF_ALTDOWN flag"
+],
+[
+"user32",
+"DrawText",
+"21",
+"DrawText.c:363: Test failed: Line 74: ret 6 vs 7"
+],
+[
+"user32",
+"LogicalToPhysicalPoint",
+"5",
+"LogicalToPhysicalPoint.c:40: Test failed: point outside the window: returned 1"
+],
+[
+"user32",
+"WindowRegionFrame",
+"6",
+"WindowRegionFrame.c:62: Test failed: overlapped: 1 WM_WINDOWPOSCHANGING, expected 2"
+],
+[
+"user32",
+"OwnerDrawButtonCues",
+"3",
+"OwnerDrawButtonCues.c:40: Test failed: UI state 0 after action 1 flags 0x3, expected 3"
+],
+[
+"user32",
+"EditMirroring",
+"1081",
+"editmirroring.h:137: Test failed: left: extended style 400000, not 7000"
+],
+[
+"user32",
+"UserHandleGrantAccess",
+"10",
+"UserHandleGrantAccess.c:93: Test failed: Granting to an unrestricted job succeeded"
+],
+[
+"user32",
+"ClipCursor",
+"5",
+"ClipCursor.c:15: Test failed: not confined: the pointer is confined to 0,0-0,0, expected 0,0-1024,768"
+],
+[
+"user32",
+"WindowMirroring",
+"127",
+"WindowMirroring.c:110: Test failed: A dialog without WS_EX_LAYOUTRTL in its template is mirrored by the process default layout"
+],
+[
+"user32",
+"SystemMenuBarInfo",
+"30",
+"SystemMenuBarInfo.c:112: Test failed: GetMenuBarInfo returned 00000000002407BE, the popup is 00000000002407BE"
+],
+[
+"user32",
+"CaptionMetrics",
+"21",
+"CaptionMetrics.c:80: Test failed: SM_CXSIZE is 18 for a caption height of 29, expected 48"
+],
+[
+"user32",
+"CopyImage_Icon",
+"584",
+"CopyImage_Icon.c:81: Test failed: Wrong x hotspot 5"
+],
+[
+"user32",
+"ScrollWindowEx",
+"5",
+"ScrollWindowEx.c:72: Test failed: Result = 2"
+],
+[
+"user32",
+"SystemTimerDispatch",
+"2",
+"SystemTimerDispatch.c:39: Test failed: the id and procedure of a normal timer: DispatchMessageW returned 37857917496"
+],
+[
+"user32",
+"NestedDialogKeys",
+"9",
+"NestedDialogKeys.c:85: Test failed: control without controlparent: return sent 0x1 to the outer dialog"
+],
+[
+"user32",
+"ServiceNotification",
+"crash rc 0",
+"ServiceNotification.c:59: Test failed: OptionOkNoWait: Status 0xc0000002"
+],
+[
+"user32",
+"MaximizedMonitorClip",
+"6",
+"MaximizedMonitorClip.c:75: Test failed: work area: the window is (0,0)-(1024,768), expected (-4,-4)-(1028,772)"
+],
+[
+"user32",
+"SnapOtherDisplay",
+"crash rc 0",
+""
+],
+[
+"user32",
+"AttachedQueueMouseMove",
+"crash rc 0",
+""
+],
+[
+"user32",
+"SnapRestore",
+"crash rc 0",
+""
+],
+[
+"user32",
+"CallbackCallerRegisters",
+"3",
+"CallbackCallerRegisters.c:164: Test failed: rsi is 7f3e1193f888"
+],
+[
+"user32",
+"ShellDisplayChange",
+"2",
+"ShellDisplayChange.c:232: Test failed: SetWindowPos failed with 0"
+],
+[
+"user32",
+"TouchProximity",
+"1",
+"TouchProximity.c:484: Test failed: user32 lacks the proximity exports"
+],
+[
+"user32",
+"SetWindowPosOwnerTree",
+"356",
+"SetWindowPosOwnerTree.c:638: Test failed: - AOP O op 0: messages \"O>?\", expected \"A>? O>A\""
+],
+[
+"user32",
+"GetTitleBarInfoEx",
+"11",
+"GetTitleBarInfoEx.c:126: Test failed: WM_GETTITLEBARINFOEX returned 0"
+],
+[
+"user32",
+"PointerData",
+"1",
+"PointerData.c:243: Test failed: InjectTouchInput is missing"
+],
+[
+"user32",
+"HiddenChildWindowPos",
+"2",
+"HiddenChildWindowPos.c:76: Test failed: Wrong value for 'g_EraseCount', expected: 0 (0x0), got: 0x1"
+],
+[
+"user32",
+"SendMessageTimeoutHung",
+"2",
+"SendMessageTimeoutHung.c:134: Test failed: Window is not hung"
+],
+[
+"user32",
+"MoveSizeCapture",
+"20",
+"MoveSizeCapture.c:76: Test failed: Command 0xf010 with capture 0000000001E407D0 entered 1 loops"
+],
+[
+"user32",
+"IsServerSideWindow",
+"crash rc 0",
+""
+],
+[
+"user32",
+"ListBoxSort",
+"876",
+"ListBoxSort.c:81: Test failed: ListBox: 'abc' was added at 1 next to '[abc]'"
+],
+[
+"user32",
+"RegisterHotKey",
+"12",
+"RegisterHotKey.c:69: Test failed: Received 0 WM_HOTKEY messages, expected 1"
+],
+[
+"user32",
+"RegisterHotKeyNoRepeat",
+"2",
+"RegisterHotKey.c:271: Test failed: unknown flag: result 1 error 0"
+],
+[
+"user32",
+"LntScrollMetrics",
+"13",
+"LntScrollMetrics.c:67: Test failed: SPI_GETLNTSCROLLMETRICS failed, error 1439"
+],
+[
+"user32",
+"DestroyActiveWindow",
+"27",
+"DestroyActiveWindow.c:172: Test failed: The window took the foreground"
+],
+[
+"user32",
+"DelegateInput",
+"crash rc 0",
+""
+],
+[
+"user32",
+"NestedActivation",
+"52",
+"NestedActivation.c:341: Test failed: SetActiveWindow, ShowWindow(SW_HIDE) on WM_ACTIVATE: deactivation nesting 2, expected 1"
+],
+[
+"user32",
+"LookupIconIdFromDirectoryEx",
+"6",
+"LookupIconIdFromDirectoryEx.c:91: Test failed:"
+],
+[
+"user32",
+"LookupIconSize",
+"5",
+"LookupIconIdFromDirectoryEx.c:167: Test failed: Order 0, 38 pixels: got 1, expected 2"
+],
+[
+"user32",
+"LookupIconDepth",
+"7",
+"LookupIconIdFromDirectoryEx.c:210: Test failed: Case 2: got 1, expected 3"
+],
+[
+"user32",
+"DesktopCloseWindows",
+"15",
+"DesktopCloseWindows.c:130: Test failed: Round 0: CloseDesktop failed: 6"
+],
+[
+"user32",
+"HiddenTopmostActivation",
+"24",
+"HiddenTopmostActivation.c:204: Test failed: no-activate layered veil: after SetWindowPos HWND_TOPMOST the foreground window is 00000000020207D0, not 000000000064081A"
+],
+[
+"user32",
+"ScrollDC",
+"3",
+"ScrollDC.c:35: Test failed: ScrollDC successed"
+],
+[
+"user32",
+"ForegroundStartup",
+"1",
+"ForegroundStartup.c:51: Test failed: ConsoleControl is not exported"
+],
+[
+"user32",
+"UiStateDefault",
+"6",
+"UiStateDefault.c:106: Test failed: State is 0, expected 0x3"
+],
+[
+"user32",
+"ShortIconFile",
+"crash rc 0",
+"ShortIconFile.c:97: Test failed: icon cut off in the pixels, 24 bits: PrivateExtractIconsW returned 1 and 0000000001CD079E"
+],
+[
+"user32",
+"SetWorkAreaBuffer",
+"3",
+"SetWorkAreaBuffer.c:25: Test failed: No buffer: error 3735928559"
+],
+[
+"user32",
+"DeleteItemMessage",
+"6",
+"DeleteItemMessage.c:42: Test failed: plain list box delete of an item without data: 0 WM_DELETEITEM, expected 1"
+],
+[
+"user32",
+"CallbackNesting",
+"9",
+"CallbackNesting.c:131: Test failed: 0 nested sends: hook depth 25, expected 31"
+],
+[
+"user32",
+"GetPeekMessage",
+"1",
+"GetPeekMessage.c:27: Test failed: GetLastError() = 9008"
+],
+[
+"user32",
+"SwissCapsLock",
+"1",
+"KbdLayout.c:195: Test failed: Swiss German layout returned 0000000004090409"
+],
+[
+"user32",
+"DisplayConfigTarget",
+"1",
+"DisplayConfigTarget.c:228: Test failed: no active path"
+],
+[
+"user32",
+"DefWindowProcNull",
+"76",
+"DefWindowProcNull.c:26: Test failed: W 0x0219: GetLastError() = 3735928559"
+],
+[
+"user32",
+"GetClassInfo",
+"1",
+"GetClassInfo.c:27: Test failed: hCursor shound't be NULL"
+],
+[
+"user32",
+"ForegroundAfterClick",
+"crash rc 0",
+""
+],
+[
+"user32",
+"MessageStateAnalyzer",
+"4",
+"MessageStateAnalyzer.c:89: Test failed: Line 105: message wrong order (20 >= 6): WM_WINDOWPOSCHANGING vs WM_ACTIVATEAPP"
+],
+[
+"user32",
+"MessageRange",
+"75",
+"MessageRange.c:65: Test failed: 0x20000, call 0: returned 1"
+],
+[
+"user32",
+"ShellWindowQueries",
+"crash rc 0",
+"ShellWindowQueries.c:162: Test failed: GetWindowCompositionAttribute is missing"
+],
+[
+"user32",
+"PhysicalPoint",
+"3",
+"PhysicalPoint.c:45: Test failed: a bogus pointer must not report success"
+],
+[
+"user32",
+"ImeWindowZOrder",
+"10",
+"ImeWindowZOrder.c:93: Test failed: Created: the IME window is owned by 0000000000000000"
+],
+[
+"user32",
+"IsThreadDesktopComposited",
+"1",
+"IsThreadDesktopComposited.c:52: Test failed: IsThreadDesktopComposited is missing"
+],
+[
+"user32",
+"MaximizedCaptionDrag",
+"crash rc 0",
+"MaximizedCaptionDrag.c:83: Test failed: full window drag is off"
+],
+[
+"user32",
+"CloseWindow",
+"5",
+"CloseWindow.c:175: Test failed: CloseWindow(NULL) should be failed"
+],
+[
+"user32",
+"InjectTouchInput",
+"crash rc 0",
+""
+],
+[
+"user32",
+"FrameworkExports",
+"crash rc 0",
+"FrameworkExports.c:75: Test failed: no process: error 48879"
+],
+[
+"user32",
+"CursorPresentation",
+"12",
+"CursorPresentation.c:411: Test failed: monochrome/adjacent-idle: GetCursorPos disagreed 64 times"
+],
+[
+"user32",
+"DisplayChangeDesktops",
+"1",
+"DisplayChangeDesktops.c:174: Test failed: No current settings"
+],
+[
+"user32",
+"SetScrollInfo",
+"72",
+"SetScrollInfo.c:153: Test failed: [10] nPage = 0, expected 6"
+],
+[
+"user32",
+"CompositionInputSink",
+"crash rc 0",
+""
+],
+[
+"user32",
+"OwnedZOrder",
+"4",
+"OwnedZOrder.c:125: Test failed: owner of an IME-like popup at 1"
+],
+[
+"user32",
+"InitializeLpkHooks",
+"1",
+"InitializeLpkHooks.c:66: Test failed: lib = 0"
+],
+[
+"user32",
+"ShellWindowZOrder",
+"12",
+"ShellWindowZOrder.c:145: Test failed: HWND_BOTTOM: the shell window is not right below the window"
+],
+[
+"user32",
+"LayeredHitTest",
+"11",
+"LayeredHitTest.c:92: Test failed: Transparent window: hit 0000000001F607A2, expected the window below 0000000001F407B4"
+],
+[
+"user32",
+"ChangeDisplaySettingsReset",
+"13",
+"ChangeDisplaySettingsReset.c:241: Test failed: No registry settings"
+],
+[
+"user32",
+"IsTopLevelWindow",
+"1",
+"IsTopLevelWindow.c:224: Test failed: user32!IsTopLevelWindow is missing"
+],
+[
+"user32",
+"NcPaintNoForeground",
+"1",
+"NcPaintNoForeground.c:130: Test failed: CloseDesktop failed: 6"
+],
+[
+"user32",
+"WindowDisplayAffinity",
+"34",
+"WindowDisplayAffinity.c:350: Test failed: Clearing affinity failed: 8"
+],
+[
+"user32",
+"VirtualKey",
+"1",
+"VirtualKey.c:192: Test failed: 00000407 returned layout 0000000004090409"
+],
+[
+"user32",
+"GetTitleBarInfo",
+"6",
+"GetTitleBarInfo.c:66: Test failed: overlapped: the title bar starts 18 past the frame, expected 29"
+],
+[
+"user32",
+"GetWindowPlacement",
+"6",
+"GetWindowPlacement.c:27: Test failed: error = 4277009073"
+],
+[
+"userenv",
+"DeleteProfileDeep",
+"1",
+"DeleteProfileDeep.c:107: Test failed: child exited with 0x80000100"
+],
+[
+"userenv",
+"GetProfileDirs",
+"14",
+"GetProfileDirs.c:46: Test failed: GetAllUsersProfileDirectoryW: Expected error 87, got 3735928559"
+],
+[
+"userenv",
+"DeleteProfile",
+"crash rc 0",
+""
+],
+[
+"userenv",
+"ProfileCreation",
+"6",
+"ProfileCreation.c:145: Test failed: GetUserProfileDirectoryW(LntProfRaceA) failed 6"
+],
+[
+"userenv",
+"SystemProfileLocalLow",
+"1",
+"SystemProfileLocalLow.c:29: Test failed: C:\\windows\\System32\\config\\systemprofile\\AppData\\LocalLow is missing (attributes ffffffff, error 3)"
+],
+[
+"userenv",
+"CriticalPolicySection",
+"8",
+"CriticalPolicySection.c:120: Test failed: LeaveCriticalPolicySection(NULL) succeeded"
+],
+[
+"userenv",
+"CreateEnvironmentBlock",
+"4",
+"CreateEnvironmentBlock.c:47: Test failed: CreateEnvironmentBlock failed 6"
+],
+[
+"userenv",
+"LoadUserProfile",
+"4",
+"LoadUserProfile.c:174: Test failed: LoadUserProfile succeeded with error 1008, expected failing"
+],
+[
+"uxtheme",
+"PanningFeedback",
+"crash rc 0",
+""
+],
+[
+"uxtheme",
+"SetWindowTheme",
+"15",
+"SetWindowTheme.c:22: Test failed: Expected E_HANDLE got 0x0 error"
+],
+[
+"uxtheme",
+"SystemStyleColors",
+"1",
+"SystemStyleColors.c:200: Test failed: Wrong value for 'pSetStyle(Path, Color, Size, 0)', expected: ((HRESULT)0x00000000) (0x0), got: 0x6e0069"
+],
+[
+"uxtheme",
+"ThemeReload",
+"2",
+"ThemeReload.c:150: Test failed: The process loaded the new visual style 0 times for 3 windows"
+],
+[
+"uxtheme",
+"BufferedPaintMirrored",
+"21",
+"BufferedPaintMirrored.c:118: Test failed: mirrored 0, format 0: no animation"
+],
+[
+"uxtheme",
+"TaskManagerFrameOptIn",
+"1",
+"SettingsBorderPaint.c:309: Test failed: Could not find the launched Task Manager frame."
+],
+[
+"uxtheme",
+"SetThemeAppProperties",
+"7",
+"SetThemeAppProperties.c:55: Test failed: Expected 0 last error, got 0xdeadbeef"
+],
+[
+"uxtheme",
+"DrawThemeParentBackgroundEx",
+"1",
+"DrawThemeParentBackgroundEx.c:249: Test failed: DrawThemeParentBackgroundEx is not exported"
+],
+[
+"uxtheme",
+"GetThemeParseErrorInfo",
+"crash rc 0",
+""
+],
+[
+"uxtheme",
+"MenuTheme",
+"1",
+"MenuTheme.c:117: Test failed: part 7 state 1: 64 of 1536 pixels differ from the center 0xffffff"
+],
+[
+"uxtheme",
+"MenuPopup",
+"1",
+"MenuTheme.c:268: Test failed: State 2 returned 0, over light 0xff3096fa, over dark 0xff3096fa"
+],
+[
+"uxtheme",
+"NonClientFrameEdge",
+"8",
+"NonClientFrameEdge.c:124: Test failed: plain: left band column 0 is 383838, the right band has 121212"
+],
+[
+"uxtheme",
+"NonClientCaption",
+"5",
+"NonClientCaption.c:170: Test failed: cannot capture the empty caption"
+],
+[
+"uxtheme",
+"ToolWindowCaption",
+"4",
+"NonClientCaption.c:229: Test failed: cannot capture the window's caption \"\""
+],
+[
+"uxtheme",
+"ScreenCaption",
+"3",
+"NonClientCaption.c:229: Test failed: cannot capture the window's caption \"\""
+],
+[
+"uxtheme",
+"CustomCaptionInset",
+"3",
+"NonClientCaption.c:448: Test failed: custom titlebar close-button area hit test: 20"
+],
+[
+"uxtheme",
+"ClassList",
+"44",
+"ClassList.c:72: Test failed: Application '', list 'dead::beef;explorer::treeview': the theme handle is 000000E33A739570"
+],
+[
+"uxtheme",
+"DarkModeSubApp",
+"1",
+"DarkModeSubApp.c:195: Test failed: the DarkMode_ItemsView header is not dark: luma 254"
+],
+[
+"uxtheme",
+"TextScaling",
+"2",
+"TextScaling.c:29: Test failed: ordinal 141 is missing"
+],
+[
+"uxtheme",
+"CaptionGlyphs",
+"16",
+"CaptionGlyphs.c:192: Test failed: min button: button 0x0, expected the 5x17 part at 96 DPI"
+],
+[
+"uxtheme",
+"PreferredAppMode",
+"12",
+"PreferredAppMode.c:60: Test failed: SetPreferredAppMode returned 0, expected the previous mode"
+],
+[
+"uxtheme",
+"ThemeChangeRedraw",
+"1",
+"ThemeChangeRedraw.c:48: Test failed: OpenThemeData(NULL, ItemsView) failed, error 2147943568"
+],
+[
+"uxtheme",
+"BufferedPaintSetAlpha",
+"12",
+"BufferedPaintSetAlpha.c:36: Test failed: Format 1: upper update returned 0x80004001"
+],
+[
+"uxtheme",
+"StatusBarTheme",
+"14",
+"StatusBarTheme.c:37: Test failed: ExplorerStatusBar: OpenThemeData failed with 2147943568"
+],
+[
+"uxtheme",
+"IsThemeBackgroundPartiallyTransparent",
+"1",
+"IsThemeBackgroundPartiallyTransparent.c:22: Test failed: Expected E_HANDLE, got 0xdeadbeef"
+],
+[
+"uxtheme",
+"CloseThemeData",
+"1",
+"CloseThemeData.c:15: Test failed: VEHandler called!"
+],
+[
+"uxtheme",
+"GetThemeMargins",
+"1",
+"GetThemeMargins.c:27: Test failed: GetThemeMargins changed the output for a NULL theme"
+],
+[
+"wintrust",
+"IssuerConfidence",
+"crash rc 0",
+""
+],
+[
+"wintrust",
+"TrustSteps",
+"13",
+"TrustSteps.c:154: Test failed: mode 1 final 0: got 0x1001, expected 0"
+],
+[
+"wintrust",
+"MsiSip",
+"crash rc 0",
+""
+],
+[
+"wintrust",
+"TrustedRoot",
+"2",
+"TrustedRoot.c:261: Test failed: certificate 0 fTrustedRoot 1"
+],
+[
+"wintrust",
+"CatalogFromHash",
+"1",
+"CatalogFromHash.c:36: Test failed: Wrong value for 'GetLastError()', expected: 1168l (0x490), got: 0x2"
+],
+[
+"wintrust",
+"Registration",
+"8",
+"Registration.c:78: Test failed: mssip32 unregistered: SIP verify key present"
+],
+[
+"wintrust",
+"FindCerts",
+"crash rc 0",
+"FindCerts.c:115: Test failed: Wrong value for 'FindCerts(((void *)0), &Size, &Count, Other.pbData, Other.cbData, ((void *)0), 2)', expected: ((HRESULT)0x80092004) (0x80092004), got: 0x80004005"
+],
+[
+"wintrust",
+"SignedCatalog",
+"crash rc 0",
+"SignedCatalog.c:237: Test failed: Cannot create the signed catalog (0)"
+],
+[
+"ws2_32",
+"close_inflight",
+"1",
+"close_inflight.c:173: Test failed: Send did not return after close, wait 258"
+],
+[
+"wtsapi32",
+"TermSrvReady",
+"1",
+"TermSrvReady.c:74: Test failed: OpenEventW(Global\\TermSrvReadyEvent, SYNCHRONIZE) failed: 2"
+]
+]
+}

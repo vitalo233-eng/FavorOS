@@ -1,0 +1,313 @@
+# Target AOSP sub-repo: packages/modules/Permission
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java b/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
+index 2582be2..bf58d33 100644
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/GrantPermissionsActivity.java
+@@ -422,8 +422,9 @@ public class GrantPermissionsActivity extends FragmentActivity
+             mViewHandler = new GrantPermissionsAutoViewHandler(this, mTargetPackage)
+                     .setResultListener(this);
+         } else {
+-            mViewHandler = new com.android.permissioncontroller.permission.ui.handheld
+-                    .GrantPermissionsViewHandlerImpl(this, this);
++            // FavorOS: the question is a window of the desktop.
++            mViewHandler = new com.android.permissioncontroller.permission.ui.favor
++                    .GrantPermissionsFavorViewHandler(this, mTargetPackage, this);
+         }
+ 
+         if (!mDelegated) {
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/favor/GrantPermissionsFavorViewHandler.kt b/PermissionController/src/com/android/permissioncontroller/permission/ui/favor/GrantPermissionsFavorViewHandler.kt
+new file mode 100644
+index 0000000..df8ef87
+--- /dev/null
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/favor/GrantPermissionsFavorViewHandler.kt
+@@ -0,0 +1,290 @@
++/*
++ * Copyright (C) 2026 The FavorOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.permissioncontroller.permission.ui.favor
++
++import android.Manifest.permission.ACCESS_COARSE_LOCATION
++import android.Manifest.permission.ACCESS_FINE_LOCATION
++import android.app.Activity
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.drawable.Drawable
++import android.graphics.drawable.Icon
++import android.net.Uri
++import android.os.Bundle
++import android.text.Spanned
++import android.text.style.ClickableSpan
++import android.util.Base64
++import android.util.Log
++import android.view.View
++import android.view.WindowManager
++import android.widget.FrameLayout
++import com.android.permissioncontroller.R
++import com.android.permissioncontroller.permission.ui.GrantPermissionsActivity.*
++import com.android.permissioncontroller.permission.ui.GrantPermissionsViewHandler
++import com.android.permissioncontroller.permission.ui.GrantPermissionsViewHandler.*
++import java.io.ByteArrayOutputStream
++import java.util.concurrent.Executors
++import org.json.JSONArray
++import org.json.JSONObject
++
++/**
++ * Asks about permissions in a window of the FavorOS desktop. Which answers there are and what they
++ * mean stays with Android; the window only shows them.
++ */
++class GrantPermissionsFavorViewHandler(
++    private val activity: Activity,
++    private val targetPackage: String?,
++    private val resultListener: ResultListener,
++) : GrantPermissionsViewHandler {
++    private val id = "permission-" + System.identityHashCode(activity)
++    private val executor = Executors.newCachedThreadPool()
++    private var groupName: String? = null
++    private var shown = 0
++    private var accuracyChosen = false
++
++    override fun createView(): View {
++        val view = FrameLayout(activity)
++        view.addOnAttachStateChangeListener(
++            object : View.OnAttachStateChangeListener {
++                override fun onViewAttachedToWindow(v: View) {}
++
++                override fun onViewDetachedFromWindow(v: View) {
++                    shown++
++                    executor.execute { call("close", null) }
++                    executor.shutdown()
++                }
++            }
++        )
++        return view
++    }
++
++    override fun updateWindowAttributes(outLayoutParams: WindowManager.LayoutParams) {}
++
++    override fun updateUi(
++        groupName: String?,
++        groupCount: Int,
++        groupIndex: Int,
++        icon: Icon?,
++        message: CharSequence?,
++        detailMessage: CharSequence?,
++        permissionRationaleMessage: CharSequence?,
++        buttonVisibilities: BooleanArray?,
++        locationVisibilities: BooleanArray?,
++    ) {
++        if (executor.isShutdown) return
++        this.groupName = groupName
++        val question = ++shown
++        fun location(i: Int) = locationVisibilities?.getOrNull(i) == true
++        val accuracy = location(LOCATION_ACCURACY_LAYOUT)
++        val upgrade = accuracy && location(DIALOG_WITH_FINE_LOCATION_ONLY)
++        val both = accuracy && location(DIALOG_WITH_BOTH_LOCATIONS)
++
++        val buttons = JSONArray()
++        for ((button, label) in BUTTONS) {
++            if (buttonVisibilities?.getOrNull(button) != true) continue
++            val text =
++                when {
++                    upgrade && button == ALLOW_FOREGROUND_BUTTON ->
++                        R.string.grant_dialog_button_change_to_precise_location
++                    upgrade &&
++                        (button == DENY_BUTTON || button == DENY_AND_DONT_ASK_AGAIN_BUTTON) ->
++                        R.string.grant_dialog_button_keey_approximate_location
++                    else -> label
++                }
++            buttons.put(button(button.toString(), activity.getString(text), buttons.length() == 0))
++        }
++        // "Allow in settings" is a link inside the text.
++        val link =
++            (detailMessage as? Spanned)
++                ?.getSpans(0, detailMessage.length, ClickableSpan::class.java)
++                ?.firstOrNull()
++        if (link != null) {
++            val text = detailMessage
++            val label = text.subSequence(text.getSpanStart(link), text.getSpanEnd(link))
++            buttons.put(button(LINK, label.toString().replaceFirstChar { it.titlecase() }, false))
++        }
++
++        val spec =
++            JSONObject()
++                .put("title", activity.getString(R.string.permission_request_title))
++                .put("icon", png(appIcon()))
++                .put("glyph", GLYPHS[groupName] ?: "shield")
++                .put("message", message?.toString() ?: "")
++                .put("detail", detailMessage?.toString() ?: "")
++                .put("buttons", buttons)
++                .put("keep", groupIndex + 1 < groupCount)
++        if (both) {
++            val choices = JSONArray()
++            for ((key, label) in
++                listOf(
++                    PRECISE to R.string.permgrouprequest_finelocation_imagetext,
++                    APPROXIMATE to R.string.permgrouprequest_coarselocation_imagetext,
++                )) {
++                choices.put(JSONObject().put("key", key).put("label", activity.getString(label)))
++            }
++            spec.put("choices", choices)
++            spec.put("choice", if (location(COARSE_RADIO_BUTTON)) APPROXIMATE else PRECISE)
++        }
++
++        executor.execute {
++            val reply = call("ask", spec)
++            activity.runOnUiThread {
++                // Android asks something else already, or nothing at all.
++                if (question != shown) return@runOnUiThread
++                val answer = reply?.getString("answer") ?: ""
++                if (answer == LINK) {
++                    link?.onClick(View(activity))
++                    return@runOnUiThread
++                }
++                val choice = reply?.getString("choice")
++                accuracyChosen = both && choice != spec.optString("choice")
++                val affected =
++                    when {
++                        both && choice == APPROXIMATE -> listOf(ACCESS_COARSE_LOCATION)
++                        both -> listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
++                        upgrade -> listOf(ACCESS_FINE_LOCATION)
++                        accuracy && location(DIALOG_WITH_COARSE_LOCATION_ONLY) ->
++                            listOf(ACCESS_COARSE_LOCATION)
++                        else -> null
++                    }
++                val result = RESULTS[answer.toIntOrNull()]
++                if (result == null) {
++                    resultListener.onPermissionGrantResult(groupName, CANCELED)
++                } else {
++                    resultListener.onPermissionGrantResult(groupName, affected, result)
++                }
++            }
++        }
++    }
++
++    private fun button(key: String, label: String, primary: Boolean): JSONObject =
++        JSONObject().put("key", key).put("label", label).put("primary", primary)
++
++    private fun call(method: String, spec: JSONObject?): Bundle? =
++        try {
++            val extras = Bundle()
++            if (spec != null) extras.putString("spec", spec.toString())
++            activity.applicationContext.contentResolver
++                .call(DESKTOP, method, id, extras)
++                ?.takeIf { it.getBoolean("ok") }
++        } catch (e: RuntimeException) {
++            Log.e(TAG, "the desktop does not answer", e)
++            null
++        }
++
++    private fun appIcon(): Drawable? =
++        try {
++            targetPackage?.let { activity.packageManager.getApplicationIcon(it) }
++        } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
++            null
++        }
++
++    private fun png(icon: Drawable?): String {
++        if (icon == null) return ""
++        val bitmap = Bitmap.createBitmap(ICON, ICON, Bitmap.Config.ARGB_8888)
++        icon.setBounds(0, 0, ICON, ICON)
++        icon.draw(Canvas(bitmap))
++        val out = ByteArrayOutputStream()
++        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
++        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
++    }
++
++    override fun setResultListener(listener: ResultListener): GrantPermissionsViewHandler {
++        throw UnsupportedOperationException()
++    }
++
++    // The question is asked again by updateUi() when the activity is made anew.
++    override fun saveInstanceState(outState: Bundle) {
++        outState.putString(ARG_GROUP, groupName)
++    }
++
++    override fun loadInstanceState(savedInstanceState: Bundle) {
++        groupName = savedInstanceState.getString(ARG_GROUP)
++    }
++
++    override fun onBackPressed() {
++        onCancelled()
++    }
++
++    override fun onCancelled() {
++        shown++
++        resultListener.onPermissionGrantResult(groupName, CANCELED)
++    }
++
++    override fun hasLocationAccuracyButtonBeenClicked(): Boolean = accuracyChosen
++
++    companion object {
++        private const val TAG = "FavorPermissions"
++        private const val ARG_GROUP = "FAVOR_GROUP_NAME"
++        private const val LINK = "link"
++        private const val PRECISE = "precise"
++        private const val APPROXIMATE = "approximate"
++        private const val ICON = 192
++        private val DESKTOP = Uri.parse("content://ua.pp.favoros.desktop")
++
++        private val BUTTONS =
++            listOf(
++                ALLOW_ALL_BUTTON to R.string.grant_dialog_button_allow_all,
++                ALLOW_BUTTON to R.string.grant_dialog_button_allow,
++                ALLOW_FOREGROUND_BUTTON to R.string.grant_dialog_button_allow_foreground,
++                ALLOW_ONE_TIME_BUTTON to R.string.grant_dialog_button_allow_one_time,
++                ALLOW_SELECTED_BUTTON to R.string.grant_dialog_button_allow_limited_access,
++                DENY_BUTTON to R.string.grant_dialog_button_deny,
++                DENY_AND_DONT_ASK_AGAIN_BUTTON to R.string.grant_dialog_button_deny,
++                NO_UPGRADE_BUTTON to R.string.grant_dialog_button_no_upgrade,
++                NO_UPGRADE_AND_DONT_ASK_AGAIN_BUTTON to R.string.grant_dialog_button_no_upgrade,
++                NO_UPGRADE_OT_BUTTON to R.string.grant_dialog_button_no_upgrade_one_time,
++                NO_UPGRADE_OT_AND_DONT_ASK_AGAIN_BUTTON to
++                    R.string.grant_dialog_button_no_upgrade_one_time,
++                DONT_ALLOW_MORE_SELECTED_BUTTON to R.string.grant_dialog_button_dont_select_more,
++            )
++
++        private val RESULTS =
++            mapOf(
++                ALLOW_ALL_BUTTON to GRANTED_ALWAYS,
++                ALLOW_BUTTON to GRANTED_ALWAYS,
++                ALLOW_FOREGROUND_BUTTON to GRANTED_FOREGROUND_ONLY,
++                ALLOW_ONE_TIME_BUTTON to GRANTED_ONE_TIME,
++                ALLOW_SELECTED_BUTTON to GRANTED_USER_SELECTED,
++                DENY_BUTTON to DENIED,
++                DENY_AND_DONT_ASK_AGAIN_BUTTON to DENIED_DO_NOT_ASK_AGAIN,
++                NO_UPGRADE_BUTTON to DENIED,
++                NO_UPGRADE_AND_DONT_ASK_AGAIN_BUTTON to DENIED_DO_NOT_ASK_AGAIN,
++                NO_UPGRADE_OT_BUTTON to DENIED,
++                NO_UPGRADE_OT_AND_DONT_ASK_AGAIN_BUTTON to DENIED_DO_NOT_ASK_AGAIN,
++                DONT_ALLOW_MORE_SELECTED_BUTTON to DENIED_MORE,
++            )
++
++        private val GLYPHS =
++            mapOf(
++                "android.permission-group.CAMERA" to "camera",
++                "android.permission-group.MICROPHONE" to "microphone",
++                "android.permission-group.LOCATION" to "location",
++                "android.permission-group.CONTACTS" to "contacts",
++                "android.permission-group.CALENDAR" to "calendar",
++                "android.permission-group.READ_MEDIA_VISUAL" to "pictures",
++                "android.permission-group.READ_MEDIA_AURAL" to "music",
++                "android.permission-group.STORAGE" to "folder",
++                "android.permission-group.NOTIFICATIONS" to "notifications",
++                "android.permission-group.NEARBY_DEVICES" to "bluetooth",
++                "android.permission-group.PHONE" to "phone",
++                "android.permission-group.CALL_LOG" to "phone",
++                "android.permission-group.SMS" to "messages",
++                "android.permission-group.SENSORS" to "activity",
++                "android.permission-group.ACTIVITY_RECOGNITION" to "activity",
++            )
++    }
++}

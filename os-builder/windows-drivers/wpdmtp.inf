@@ -1,0 +1,45 @@
+; FavorOS standard Windows KMDF MTP driver, built from LiberNT by build-kmdf.sh.
+
+[Version]
+Signature = "$Windows NT$"
+Class     = WPD
+ClassGuid = {EEC5AD98-8080-425F-922A-DABF3DE3F69A}
+Provider  = %FavorOS%
+DriverVer = 12/12/2026,10.0.26100.1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %Disk%,,,
+
+[SourceDisksFiles]
+wpdmtp.sys = 1
+
+[Manufacturer]
+%FavorOS% = Models,NTamd64
+
+[Models.NTamd64]
+%Mtp% = WPDMTP, USB\MS_COMP_MTP
+%Ptp% = WPDMTP, USB\Class_06&SubClass_01&Prot_01
+
+[WPDMTP.NT]
+CopyFiles = WPDMTP_Files
+
+[WPDMTP_Files]
+wpdmtp.sys
+
+[WPDMTP.NT.Services]
+AddService = wpdmtp, 0x00000002, WPDMTP_Service
+
+[WPDMTP_Service]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\wpdmtp.sys
+
+[Strings]
+FavorOS = "FavorOS"
+Disk    = "FavorOS standard drivers"
+Mtp     = "MTP USB Device"
+Ptp     = "Still Image / MTP USB Device"

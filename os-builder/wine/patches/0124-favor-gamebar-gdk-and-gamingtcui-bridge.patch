@@ -1,0 +1,1211 @@
+--- a/dlls/gamingtcui/gamingtcui_main.c
++++ b/dlls/gamingtcui/gamingtcui_main.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include <stdarg.h>
++#include <stdio.h>
+ 
+ #include "windef.h"
+ #include "winbase.h"
+@@ -20,6 +21,22 @@
+ 
+ typedef void (WINAPI *KnownGamingPrivilegesCompletionRoutine)(HRESULT return_code, void *context, BOOL has_privilege);
+ 
++static void trigger_favor_gamebar(const WCHAR *arg)
++{
++    WCHAR cmd[256];
++    STARTUPINFOW si = { sizeof(si) };
++    PROCESS_INFORMATION pi = { 0 };
++
++    swprintf(cmd, ARRAY_SIZE(cmd), L"Z:\\usr\\bin\\favor-gamebar %ls", arg ? arg : L"--show");
++    si.dwFlags = STARTF_USESHOWWINDOW;
++    si.wShowWindow = SW_HIDE;
++    if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
++    {
++        CloseHandle(pi.hThread);
++        CloseHandle(pi.hProcess);
++    }
++}
++
+ HRESULT WINAPI ProcessPendingGameUI(BOOL wait_for_completion)
+ {
+     TRACE("wait_for_completion %#x\n", wait_for_completion);
+@@ -66,6 +83,7 @@
+         size_t max_selection_count, PlayerPickerUICompletionRoutine completion_routine, void *context)
+ {
+     TRACE("xuid_count %Iu\n", xuid_count);
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine)
+         completion_routine(S_OK, context, preselected_xuids, preselected_xuid_count);
+     return S_OK;
+@@ -82,6 +100,7 @@
+ 
+ HRESULT WINAPI ShowProfileCardUI(HSTRING target_user_xuid, GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+@@ -89,13 +108,13 @@
+ HRESULT WINAPI ShowProfileCardUIForUser(void *user, HSTRING target_user_xuid,
+         GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowProfileCardUI(target_user_xuid, completion_routine, context);
+ }
+ 
+ HRESULT WINAPI ShowChangeFriendRelationshipUI(HSTRING target_user_xuid,
+         GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+@@ -103,12 +122,12 @@
+ HRESULT WINAPI ShowChangeFriendRelationshipUIForUser(void *user, HSTRING target_user_xuid,
+         GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowChangeFriendRelationshipUI(target_user_xuid, completion_routine, context);
+ }
+ 
+ HRESULT WINAPI ShowTitleAchievementsUI(UINT32 title_id, GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+@@ -116,12 +135,12 @@
+ HRESULT WINAPI ShowTitleAchievementsUIForUser(void *user, UINT32 title_id,
+         GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowTitleAchievementsUI(title_id, completion_routine, context);
+ }
+ 
+ HRESULT WINAPI ShowGameInfoUI(UINT32 title_id, GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+@@ -129,14 +148,14 @@
+ HRESULT WINAPI ShowGameInfoUIForUser(void *user, UINT32 title_id,
+         GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowGameInfoUI(title_id, completion_routine, context);
+ }
+ 
+ HRESULT WINAPI ShowGameInviteUI(HSTRING service_config_id, HSTRING session_template_name,
+         HSTRING session_id, HSTRING invitation_display_text,
+         GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+@@ -145,14 +164,15 @@
+         HSTRING session_id, HSTRING invitation_display_text,
+         GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowGameInviteUI(service_config_id, session_template_name, session_id,
++            invitation_display_text, completion_routine, context);
+ }
+ 
+ HRESULT WINAPI ShowGameInviteUIWithContext(HSTRING service_config_id, HSTRING session_template_name,
+         HSTRING session_id, HSTRING invitation_display_text, HSTRING custom_activation_context,
+         GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+@@ -161,42 +181,42 @@
+         HSTRING session_template_name, HSTRING session_id, HSTRING invitation_display_text,
+         HSTRING custom_activation_context, GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowGameInviteUIWithContext(service_config_id, session_template_name, session_id,
++            invitation_display_text, custom_activation_context, completion_routine, context);
+ }
+ 
+ HRESULT WINAPI ShowUserSettingsUI(GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+ 
+ HRESULT WINAPI ShowUserSettingsUIForUser(void *user, GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowUserSettingsUI(completion_routine, context);
+ }
+ 
+ HRESULT WINAPI ShowCustomizeUserProfileUI(GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+ 
+ HRESULT WINAPI ShowCustomizeUserProfileUIForUser(void *user, GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowCustomizeUserProfileUI(completion_routine, context);
+ }
+ 
+ HRESULT WINAPI ShowFindFriendsUI(GameUICompletionRoutine completion_routine, void *context)
+ {
++    trigger_favor_gamebar(L"--show");
+     if (completion_routine) completion_routine(S_OK, context);
+     return S_OK;
+ }
+ 
+ HRESULT WINAPI ShowFindFriendsUIForUser(void *user, GameUICompletionRoutine completion_routine, void *context)
+ {
+-    if (completion_routine) completion_routine(S_OK, context);
+-    return S_OK;
++    return ShowFindFriendsUI(completion_routine, context);
+ }
+--- a/dlls/xgameruntime/private.h
++++ b/dlls/xgameruntime/private.h
+@@ -64,6 +64,8 @@
+ 
+ /* xodus.c */
+ HRESULT xodus_request( UINT32 type, const char *request, char **response );
++HRESULT gamebar_rpc_request( const char *json_line, char **response );
++char   *json_escape( const char *str );
+ void favor_choose_account(void);
+ BOOL favor_dialog( const WCHAR *args, char *out, UINT32 out_size, HANDLE *stdin_out );
+ BOOL favor_package_licensed( const char *id_or_store_id );
+--- a/dlls/xgameruntime/unixlib.c
++++ b/dlls/xgameruntime/unixlib.c
+@@ -139,9 +139,69 @@
+     return STATUS_SUCCESS;
+ }
+ 
++static int connect_gamebar(void)
++{
++    struct sockaddr_un addr = { .sun_family = AF_UNIX };
++    /* Dialogs wait for the player, who may take a while to answer. */
++    struct timeval tv = { .tv_sec = 15 * 60 };
++    const char *path = getenv( "FAVOR_GAMEBAR_SOCK" ), *dir;
++    int fd;
++
++    if (path && *path) snprintf( addr.sun_path, sizeof(addr.sun_path), "%s", path );
++    else if ((dir = getenv( "XDG_RUNTIME_DIR" )) && *dir)
++        snprintf( addr.sun_path, sizeof(addr.sun_path), "%s/favor-gamebar.sock", dir );
++    else
++        snprintf( addr.sun_path, sizeof(addr.sun_path), "/run/user/%u/favor-gamebar.sock", (unsigned)getuid() );
++
++    if ((fd = socket( AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0 )) < 0) return -1;
++    setsockopt( fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv) );
++    setsockopt( fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv) );
++    if (connect( fd, (struct sockaddr *)&addr, sizeof(addr) ) < 0)
++    {
++        WARN( "can't connect to %s: %s\n", addr.sun_path, strerror( errno ) );
++        close( fd );
++        return -1;
++    }
++    return fd;
++}
++
++static NTSTATUS gamebar_rpc( void *args )
++{
++    struct gamebar_rpc_params *params = args;
++    size_t total = 0;
++    int fd;
++    char ch;
++
++    if (!params->request || !params->response || params->response_size < 2)
++        return STATUS_INVALID_PARAMETER;
++    if ((fd = connect_gamebar()) < 0) return STATUS_PORT_DISCONNECTED;
++
++    if (!write_all( fd, params->request, params->request_len ) ||
++        (params->request_len == 0 || params->request[params->request_len - 1] != '\n') &&
++        !write_all( fd, "\n", 1 ))
++    {
++        close( fd );
++        return STATUS_PIPE_BROKEN;
++    }
++
++    while (total + 1 < params->response_size)
++    {
++        ssize_t n = recv( fd, &ch, 1, 0 );
++        if (n < 0 && errno == EINTR) continue;
++        if (n <= 0) break;
++        if (ch == '\n') break;
++        params->response[total++] = ch;
++    }
++    close( fd );
++    params->response[total] = 0;
++    if (params->response_len) *params->response_len = (UINT32)total;
++    return STATUS_SUCCESS;
++}
++
+ const unixlib_entry_t __wine_unix_call_funcs[] =
+ {
+     xodus_call,
++    gamebar_rpc,
+ };
+ 
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_funcs) == unix_funcs_count );
+@@ -175,9 +235,33 @@
+     return xodus_call( &params );
+ }
+ 
++static NTSTATUS wow64_gamebar_rpc( void *args )
++{
++    struct
++    {
++        PTR32 request;
++        UINT32 request_len;
++        PTR32 response;
++        UINT32 response_size;
++        PTR32 response_len;
++    } const *params32 = args;
++
++    struct gamebar_rpc_params params =
++    {
++        ULongToPtr( params32->request ),
++        params32->request_len,
++        ULongToPtr( params32->response ),
++        params32->response_size,
++        ULongToPtr( params32->response_len ),
++    };
++
++    return gamebar_rpc( &params );
++}
++
+ const unixlib_entry_t __wine_unix_call_wow64_funcs[] =
+ {
+     wow64_xodus_call,
++    wow64_gamebar_rpc,
+ };
+ 
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_wow64_funcs) == unix_funcs_count );
+--- a/dlls/xgameruntime/unixlib.h
++++ b/dlls/xgameruntime/unixlib.h
+@@ -40,9 +40,20 @@
+     UINT32 *response_len;
+ };
+ 
++/* One JSON-line request/response round trip over $XDG_RUNTIME_DIR/favor-gamebar.sock. */
++struct gamebar_rpc_params
++{
++    const char *request;
++    UINT32 request_len;
++    char *response;        /* NUL terminated on success */
++    UINT32 response_size;
++    UINT32 *response_len;
++};
++
+ enum xgameruntime_funcs
+ {
+     unix_xodus_call,
++    unix_gamebar_rpc,
+     unix_funcs_count,
+ };
+ 
+--- a/dlls/xgameruntime/xgameinvite.c
++++ b/dlls/xgameruntime/xgameinvite.c
+@@ -19,10 +19,150 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
+ #include "private.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(gdkc);
+ 
++struct invite_listener
++{
++    UINT64 token;
++    XTaskQueueHandle queue;
++    void *context;
++    XGameInviteEventCallback *callback;
++    BOOLEAN pending;
++    BOOLEAN active;
++};
++
++struct invite_dispatch_ctx
++{
++    void *context;
++    XGameInviteEventCallback *callback;
++    char *invite_uri;
++};
++
++#define MAX_INVITE_LISTENERS 16
++
++static CRITICAL_SECTION invite_cs;
++static CRITICAL_SECTION_DEBUG invite_cs_debug =
++{
++    0, 0, &invite_cs,
++    { &invite_cs_debug.ProcessLocksList, &invite_cs_debug.ProcessLocksList },
++    0, 0, { (DWORD_PTR)(__FILE__ ": invite_cs") }
++};
++static CRITICAL_SECTION invite_cs = { &invite_cs_debug, -1, 0, 0, 0, 0 };
++
++static struct invite_listener invite_listeners[MAX_INVITE_LISTENERS];
++static LONG64 next_invite_token = 1;
++
++static void CALLBACK invite_dispatch_cb( void *ctx, BOOLEAN canceled )
++{
++    struct invite_dispatch_ctx *d = ctx;
++    if (!canceled && d->callback && d->invite_uri)
++        d->callback( d->context, d->invite_uri );
++    free( d->invite_uri );
++    free( d );
++}
++
++static void dispatch_invite_to_listener( const struct invite_listener *l, const char *uri )
++{
++    struct invite_dispatch_ctx *d;
++    if (!l->active || !l->callback || !uri || !*uri) return;
++    if (!(d = calloc( 1, sizeof(*d) ))) return;
++    d->context = l->context;
++    d->callback = l->callback;
++    if (!(d->invite_uri = strdup( uri ))) { free( d ); return; }
++    if (FAILED(x_task_queue_submit( l->queue, XTaskQueuePort_Completion, 0, d, invite_dispatch_cb )))
++    {
++        free( d->invite_uri );
++        free( d );
++    }
++}
++
++static void maybe_deliver_initial_invite( const struct invite_listener *l )
++{
++    char env_uri[512];
++    char *resp = NULL;
++
++    if (GetEnvironmentVariableA( "FAVOR_PENDING_INVITE_URI", env_uri, sizeof(env_uri) ) > 0)
++    {
++        SetEnvironmentVariableA( "FAVOR_PENDING_INVITE_URI", NULL );
++        dispatch_invite_to_listener( l, env_uri );
++        return;
++    }
++
++    if (SUCCEEDED(gamebar_rpc_request( "{\"op\":\"poll_pending_invites\"}", &resp )) && resp)
++    {
++        const char *p = strstr( resp, "\"invite_uri\":\"" );
++        if (p)
++        {
++            const char *start = p + 14;
++            const char *end = strchr( start, '"' );
++            if (end && end > start && (size_t)(end - start) < sizeof(env_uri))
++            {
++                memcpy( env_uri, start, end - start );
++                env_uri[end - start] = 0;
++                dispatch_invite_to_listener( l, env_uri );
++            }
++        }
++    }
++    free( resp );
++}
++
++static HRESULT register_invite_listener( XTaskQueueHandle queue, void *context, XGameInviteEventCallback *callback,
++                                         BOOLEAN pending, XTaskQueueRegistrationToken *token )
++{
++    struct invite_listener snapshot;
++    int i, slot = -1;
++
++    if (!callback || !token) return E_INVALIDARG;
++    EnterCriticalSection( &invite_cs );
++    for (i = 0; i < MAX_INVITE_LISTENERS; i++)
++    {
++        if (!invite_listeners[i].active) { slot = i; break; }
++    }
++    if (slot < 0)
++    {
++        LeaveCriticalSection( &invite_cs );
++        return E_OUTOFMEMORY;
++    }
++    invite_listeners[slot].token = (UINT64)InterlockedIncrement64( &next_invite_token );
++    invite_listeners[slot].queue = queue;
++    invite_listeners[slot].context = context;
++    invite_listeners[slot].callback = callback;
++    invite_listeners[slot].pending = pending;
++    invite_listeners[slot].active = TRUE;
++    token->token = invite_listeners[slot].token;
++    snapshot = invite_listeners[slot];
++    LeaveCriticalSection( &invite_cs );
++
++    maybe_deliver_initial_invite( &snapshot );
++    return S_OK;
++}
++
++static BOOLEAN unregister_invite_listener( XTaskQueueRegistrationToken token, BOOLEAN pending )
++{
++    int i;
++    BOOLEAN found = FALSE;
++
++    EnterCriticalSection( &invite_cs );
++    for (i = 0; i < MAX_INVITE_LISTENERS; i++)
++    {
++        if (invite_listeners[i].active && invite_listeners[i].pending == pending &&
++            invite_listeners[i].token == token.token)
++        {
++            invite_listeners[i].active = FALSE;
++            found = TRUE;
++            break;
++        }
++    }
++    LeaveCriticalSection( &invite_cs );
++    return found;
++}
++
+ struct x_game_invite
+ {
+     IXGameInviteImpl2 IXGameInviteImpl2_iface;
+@@ -71,32 +211,56 @@
+ 
+ static HRESULT WINAPI x_game_invite_XGameInviteRegisterForEvent( IXGameInviteImpl2 *iface, XTaskQueueHandle queue, void *context, XGameInviteEventCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, queue %p, context %p, callback %p, token %p stub!\n", iface, queue, context, callback, token );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
++    return register_invite_listener( queue, context, callback, FALSE, token );
+ }
+ 
+ static BOOLEAN WINAPI x_game_invite_XGameInviteUnregisterForEvent( IXGameInviteImpl2 *iface, XTaskQueueRegistrationToken token, BOOLEAN wait )
+ {
+-    FIXME( "iface %p, token %p, wait %d stub!\n", iface, &token, wait );
+-    return TRUE;
++    TRACE( "iface %p, token %llu, wait %d.\n", iface, (unsigned long long)token.token, wait );
++    return unregister_invite_listener( token, FALSE );
+ }
+ 
+ static HRESULT WINAPI x_game_invite_XGameInviteRegisterForPendingEvent( IXGameInviteImpl2 *iface, XTaskQueueHandle queue, void *context, XGameInviteEventCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, queue %p, context %p, callback %p, token %p stub!\n", iface, queue, context, callback, token );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
++    return register_invite_listener( queue, context, callback, TRUE, token );
+ }
+ 
+ static BOOLEAN WINAPI x_game_invite_XGameInviteUnregisterForPendingEvent( IXGameInviteImpl2 *iface, XTaskQueueRegistrationToken token, BOOLEAN wait )
+ {
+-    FIXME( "iface %p, token %p, wait %d stub!\n", iface, &token, wait );
+-    return FALSE;
++    TRACE( "iface %p, token %llu, wait %d.\n", iface, (unsigned long long)token.token, wait );
++    return unregister_invite_listener( token, TRUE );
+ }
+ 
+ static HRESULT WINAPI x_game_invite_XGameInviteAcceptPendingInvite( IXGameInviteImpl2 *iface, const char *inviteUri )
+ {
+-    FIXME( "iface %p, inviteUri %s stub!\n", iface, debugstr_a( inviteUri ) );
+-    return E_NOTIMPL;
++    char *esc, *req, *resp = NULL;
++    size_t sz;
++    int i;
++
++    TRACE( "iface %p, inviteUri %s.\n", iface, debugstr_a( inviteUri ) );
++    if (!inviteUri || !*inviteUri) return E_INVALIDARG;
++
++    esc = json_escape( inviteUri );
++    sz = esc ? strlen( esc ) + 64 : 0;
++    if (esc && (req = malloc( sz )))
++    {
++        snprintf( req, sz, "{\"op\":\"accept_pending_invite\",\"invite_id\":\"%s\"}", esc );
++        gamebar_rpc_request( req, &resp );
++        free( resp );
++        free( req );
++    }
++    free( esc );
++
++    EnterCriticalSection( &invite_cs );
++    for (i = 0; i < MAX_INVITE_LISTENERS; i++)
++    {
++        if (invite_listeners[i].active && !invite_listeners[i].pending)
++            dispatch_invite_to_listener( &invite_listeners[i], inviteUri );
++    }
++    LeaveCriticalSection( &invite_cs );
++    return S_OK;
+ }
+ 
+ static const struct IXGameInviteImpl2Vtbl x_game_invite_vtbl =
+--- a/dlls/xgameruntime/xgameui.c
++++ b/dlls/xgameruntime/xgameui.c
+@@ -19,10 +19,288 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
+ #include "private.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(gdkc);
+ 
++struct gamebar_simple_work
++{
++    char *json_req;
++    XGameUiMessageDialogButton dialog_button;
++    XGameUiMessageDialogButton cancel_button;
++    char *text_result;
++    UINT64 *selected_players;
++    UINT32 selected_count;
++};
++
++static int hex_digit( char c )
++{
++    if (c >= '0' && c <= '9') return c - '0';
++    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
++    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
++    return -1;
++}
++
++static unsigned int read_hex4( const char *p )
++{
++    unsigned int v = 0;
++    int i, d;
++    for (i = 0; i < 4; i++)
++    {
++        if ((d = hex_digit( p[i] )) < 0) return 0xfffd;
++        v = (v << 4) | d;
++    }
++    return v;
++}
++
++/* Decodes a JSON string body of len bytes into UTF-8; out holds at least len * 3 + 1 bytes. */
++static void json_unescape( const char *in, size_t len, char *out )
++{
++    const char *end = in + len;
++    char *o = out;
++    unsigned int cp;
++
++    while (in < end)
++    {
++        if (*in != '\\' || in + 1 >= end) { *o++ = *in++; continue; }
++        in++;
++        switch (*in)
++        {
++        case 'n': *o++ = '\n'; in++; break;
++        case 't': *o++ = '\t'; in++; break;
++        case 'r': *o++ = '\r'; in++; break;
++        case 'b': *o++ = '\b'; in++; break;
++        case 'f': *o++ = '\f'; in++; break;
++        case 'u':
++            if (end - in < 5) { in = end; break; }
++            cp = read_hex4( in + 1 );
++            in += 5;
++            if (cp >= 0xd800 && cp < 0xdc00 && end - in >= 6 && in[0] == '\\' && in[1] == 'u')
++            {
++                unsigned int lo = read_hex4( in + 2 );
++                if (lo >= 0xdc00 && lo < 0xe000)
++                {
++                    cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
++                    in += 6;
++                }
++            }
++            if (cp < 0x80) *o++ = cp;
++            else if (cp < 0x800) { *o++ = 0xc0 | (cp >> 6); *o++ = 0x80 | (cp & 0x3f); }
++            else if (cp < 0x10000) { *o++ = 0xe0 | (cp >> 12); *o++ = 0x80 | ((cp >> 6) & 0x3f); *o++ = 0x80 | (cp & 0x3f); }
++            else { *o++ = 0xf0 | (cp >> 18); *o++ = 0x80 | ((cp >> 12) & 0x3f); *o++ = 0x80 | ((cp >> 6) & 0x3f); *o++ = 0x80 | (cp & 0x3f); }
++            break;
++        default: *o++ = *in++; break; /* \" \\ \/ */
++        }
++    }
++    *o = 0;
++}
++
++static char *extract_json_string( const char *json, const char *key )
++{
++    char pattern[64];
++    const char *p, *start, *end;
++    size_t len;
++    char *out;
++
++    if (!json || !key) return NULL;
++    snprintf( pattern, sizeof(pattern), "\"%s\":\"", key );
++    if (!(p = strstr( json, pattern ))) return NULL;
++    start = p + strlen( pattern );
++    end = start;
++    while (*end && *end != '"')
++    {
++        if (*end == '\\' && end[1]) end += 2;
++        else end++;
++    }
++    len = (size_t)(end - start);
++    if (!(out = malloc( len * 3 + 1 ))) return NULL;
++    json_unescape( start, len, out );
++    return out;
++}
++
++static BOOL is_aborted( const char *resp )
++{
++    /* "aborted": the player cancelled; "error": the bar is turned off or the request was refused. */
++    return resp && (strstr( resp, "\"status\":\"aborted\"" ) || strstr( resp, "\"status\":\"error\"" ));
++}
++
++static HRESULT WINAPI gamebar_void_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct gamebar_simple_work *work = data->context;
++    char *resp = NULL;
++    HRESULT hr;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        hr = gamebar_rpc_request( work->json_req, &resp );
++        free( resp );
++        /* If Favor Game Bar is not running, still complete cleanly so games don't stall. */
++        if (FAILED(hr)) hr = S_OK;
++        x_async_complete( data->async, hr, 0 );
++        return hr;
++    case XAsyncOp_Cleanup:
++        free( work->json_req );
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
++static HRESULT WINAPI gamebar_dialog_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct gamebar_simple_work *work = data->context;
++    char *resp = NULL;
++    const char *idx;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        /* No answer from the player (bar not running, closed): the game sees its cancel button. */
++        work->dialog_button = work->cancel_button;
++        if (SUCCEEDED(gamebar_rpc_request( work->json_req, &resp )) && resp)
++        {
++            if ((idx = strstr( resp, "\"button_index\":" )))
++                work->dialog_button = (XGameUiMessageDialogButton)atoi( idx + 15 );
++        }
++        free( resp );
++        x_async_complete( data->async, S_OK, sizeof(work->dialog_button) );
++        return S_OK;
++    case XAsyncOp_GetResult:
++        *(XGameUiMessageDialogButton *)data->buffer = work->dialog_button;
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( work->json_req );
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
++static HRESULT WINAPI gamebar_picker_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct gamebar_simple_work *work = data->context;
++    char *resp = NULL;
++    SIZE_T bytes;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        if (FAILED(gamebar_rpc_request( work->json_req, &resp )) || !resp || is_aborted( resp ))
++        {
++            free( resp );
++            x_async_complete( data->async, E_ABORT, 0 );
++            return E_ABORT;
++        }
++        else
++        {
++            const char *arr = strstr( resp, "\"selected_ids\":[" );
++            if (arr)
++            {
++                const char *p = arr + 16;
++                UINT64 parsed[64];
++                UINT32 count = 0;
++                while (*p && *p != ']' && count < 64)
++                {
++                    if (*p == '"')
++                    {
++                        parsed[count++] = strtoull( p + 1, NULL, 10 );
++                        p++;
++                        while (*p && *p != '"') p++;
++                    }
++                    if (*p) p++;
++                }
++                {
++                    free( work->selected_players );
++                    work->selected_players = NULL;
++                    work->selected_count = 0;
++                    if (count)
++                    work->selected_players = malloc( count * sizeof(UINT64) );
++                    if (count && work->selected_players)
++                    {
++                        memcpy( work->selected_players, parsed, count * sizeof(UINT64) );
++                        work->selected_count = count;
++                    }
++                }
++            }
++        }
++        free( resp );
++        bytes = work->selected_count * sizeof(UINT64);
++        x_async_complete( data->async, S_OK, bytes );
++        return S_OK;
++    case XAsyncOp_GetResult:
++        bytes = work->selected_count * sizeof(UINT64);
++        if (bytes && data->bufferSize >= bytes)
++            memcpy( data->buffer, work->selected_players, bytes );
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( work->json_req );
++        free( work->selected_players );
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
++static HRESULT WINAPI gamebar_text_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct gamebar_simple_work *work = data->context;
++    char *resp = NULL;
++    char *parsed;
++    SIZE_T bytes;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        if (FAILED(gamebar_rpc_request( work->json_req, &resp )) || !resp || is_aborted( resp ))
++        {
++            free( resp );
++            x_async_complete( data->async, E_ABORT, 0 );
++            return E_ABORT;
++        }
++        else
++        {
++            if ((parsed = extract_json_string( resp, "text" )))
++            {
++                free( work->text_result );
++                work->text_result = parsed;
++            }
++        }
++        free( resp );
++        if (!work->text_result) work->text_result = strdup( "" );
++        bytes = strlen( work->text_result ) + 1;
++        x_async_complete( data->async, S_OK, bytes );
++        return S_OK;
++    case XAsyncOp_GetResult:
++        bytes = strlen( work->text_result ) + 1;
++        if (data->bufferSize < bytes) return HRESULT_FROM_WIN32( ERROR_INSUFFICIENT_BUFFER );
++        memcpy( data->buffer, work->text_result, bytes );
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( work->json_req );
++        free( work->text_result );
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
+ struct x_game_ui
+ {
+     IXGameUiImpl4 IXGameUiImpl4_iface;
+@@ -73,104 +351,277 @@
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowMessageDialogAsync( IXGameUiImpl4 *iface, XAsyncBlock *async, const char *titleText, const char *contentText, const char *firstButtonText, const char *secondButtonText, const char *thirdButtonText, XGameUiMessageDialogButton defaultButton, XGameUiMessageDialogButton cancelButton )
+ {
+-    FIXME( "iface %p, async %p, titleText %s, contentText %s, firstButtonText %s, secondButtonText %s, thirdButtonText %s, defaultButton %d, cancelButton %d stub!\n", iface, async, debugstr_a( titleText ), debugstr_a( contentText ), debugstr_a( firstButtonText ), debugstr_a( secondButtonText ), debugstr_a( thirdButtonText ), defaultButton, cancelButton );
+-    return E_NOTIMPL;
++    struct gamebar_simple_work *work;
++    char *t, *c, *b1, *b2, *b3, *buf;
++    size_t sz;
++
++    TRACE( "iface %p, async %p, titleText %s, contentText %s.\n", iface, async, debugstr_a( titleText ), debugstr_a( contentText ) );
++    if (!async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
++    work->dialog_button = defaultButton;
++    work->cancel_button = cancelButton;
++
++    t = json_escape( titleText );
++    c = json_escape( contentText );
++    b1 = json_escape( firstButtonText );
++    b2 = json_escape( secondButtonText );
++    b3 = json_escape( thirdButtonText );
++    buf = NULL;
++    if (t && c && b1 && b2 && b3)
++    {
++        sz = strlen( t ) + strlen( c ) + strlen( b1 ) + strlen( b2 ) + strlen( b3 ) + 256;
++        buf = malloc( sz );
++    }
++    if (!buf)
++    {
++        free( t ); free( c ); free( b1 ); free( b2 ); free( b3 ); free( work );
++        return E_OUTOFMEMORY;
++    }
++    snprintf( buf, sz, "{\"op\":\"show_message_dialog\",\"title\":\"%s\",\"content\":\"%s\",\"buttons\":[\"%s\",\"%s\",\"%s\"],"
++              "\"default_button\":%d,\"cancel_button\":%d}", t, c, b1, b2, b3, (int)defaultButton, (int)cancelButton );
++    free( t ); free( c ); free( b1 ); free( b2 ); free( b3 );
++    work->json_req = buf;
++    return x_async_begin( async, work, (const void *)x_game_ui_XGameUiShowMessageDialogAsync, "XGameUiShowMessageDialogAsync", gamebar_dialog_provider );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowMessageDialogResult( IXGameUiImpl4 *iface, XAsyncBlock *async, XGameUiMessageDialogButton *resultButton )
+ {
+-    FIXME( "iface %p, async %p, resultButton %p stub!\n", iface, async, resultButton );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p, resultButton %p.\n", iface, async, resultButton );
++    if (!resultButton) return E_INVALIDARG;
++    return x_async_get_result( async, (const void *)x_game_ui_XGameUiShowMessageDialogAsync, sizeof(*resultButton), resultButton, NULL );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowSendGameInviteAsync( IXGameUiImpl4 *iface, XAsyncBlock *async, XUserHandle requestingUser, const char *sessionConfigurationId, const char *sessionTemplateName, const char *sessionId, const char *invitationText, const char *customActivationContext )
+ {
+-    FIXME( "iface %p, async %p, requestingUser %p, sessionConfigurationId %s, sessionTemplateName %s, sessionId %s, invitationText %s, customActivationContext %s stub!\n", iface, async, requestingUser, debugstr_a( sessionConfigurationId ), debugstr_a( sessionTemplateName ), debugstr_a( sessionId ), debugstr_a( invitationText ), debugstr_a( customActivationContext ) );
+-    return E_NOTIMPL;
++    struct gamebar_simple_work *work;
++    char *scid, *tmpl, *sid, *txt, *ctx, *buf;
++    size_t sz;
++
++    TRACE( "iface %p, async %p, scid %s, template %s, session %s.\n", iface, async, debugstr_a( sessionConfigurationId ), debugstr_a( sessionTemplateName ), debugstr_a( sessionId ) );
++    if (!async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
++
++    scid = json_escape( sessionConfigurationId );
++    tmpl = json_escape( sessionTemplateName );
++    sid = json_escape( sessionId );
++    txt = json_escape( invitationText );
++    ctx = json_escape( customActivationContext );
++    buf = NULL;
++    if (scid && tmpl && sid && txt && ctx)
++    {
++        sz = strlen( scid ) + strlen( tmpl ) + strlen( sid ) + strlen( txt ) + strlen( ctx ) + 256;
++        buf = malloc( sz );
++    }
++    if (!buf)
++    {
++        free( scid ); free( tmpl ); free( sid ); free( txt ); free( ctx ); free( work );
++        return E_OUTOFMEMORY;
++    }
++    snprintf( buf, sz,
++              "{\"op\":\"show_send_game_invite\",\"title_id\":\"%u\",\"service_config_id\":\"%s\","
++              "\"session_template_name\":\"%s\",\"session_id\":\"%s\",\"invitation_text\":\"%s\","
++              "\"custom_activation_context\":\"%s\"}",
++              game_title_id(), scid, tmpl, sid, txt, ctx );
++    free( scid ); free( tmpl ); free( sid ); free( txt ); free( ctx );
++    work->json_req = buf;
++    return x_async_begin( async, work, (const void *)x_game_ui_XGameUiShowSendGameInviteAsync, "XGameUiShowSendGameInviteAsync", gamebar_void_provider );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowSendGameInviteResult( IXGameUiImpl4 *iface, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p async %p stub!\n", iface, async );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p.\n", iface, async );
++    return x_async_get_status( async, FALSE );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowPlayerProfileCardAsync( IXGameUiImpl4 *iface, XAsyncBlock *async, XUserHandle requestingUser, UINT64 targetPlayer )
+ {
+-    FIXME( "iface %p, async %p, requestingUser %p, targetPlayer %llu stub!\n", iface, async, requestingUser, targetPlayer );
+-    return E_NOTIMPL;
++    struct gamebar_simple_work *work;
++    char *buf;
++
++    TRACE( "iface %p, async %p, targetPlayer %llu.\n", iface, async, targetPlayer );
++    if (!async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
++    if (!(buf = malloc( 128 ))) { free( work ); return E_OUTOFMEMORY; }
++    snprintf( buf, 128, "{\"op\":\"show_player_profile_card\",\"target_player_id\":\"%llu\"}", (unsigned long long)targetPlayer );
++    work->json_req = buf;
++    return x_async_begin( async, work, (const void *)x_game_ui_XGameUiShowPlayerProfileCardAsync, "XGameUiShowPlayerProfileCardAsync", gamebar_void_provider );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowPlayerProfileCardResult( IXGameUiImpl4 *iface, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, async %p stub!\n", iface, async );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p.\n", iface, async );
++    return x_async_get_status( async, FALSE );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowAchievementsAsync( IXGameUiImpl4 *iface, XAsyncBlock *async, XUserHandle requestingUser, UINT32 titleId )
+ {
+-    FIXME( "iface %p, async %p, requestingUser %p, titleId %u stub!\n", iface, async, requestingUser, titleId );
+-    return E_NOTIMPL;
++    struct gamebar_simple_work *work;
++    char *buf;
++
++    TRACE( "iface %p, async %p, titleId %u.\n", iface, async, titleId );
++    if (!async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
++    if (!(buf = malloc( 128 ))) { free( work ); return E_OUTOFMEMORY; }
++    snprintf( buf, 128, "{\"op\":\"show_achievements\",\"title_id\":\"%u\"}", titleId ? titleId : game_title_id() );
++    work->json_req = buf;
++    return x_async_begin( async, work, (const void *)x_game_ui_XGameUiShowAchievementsAsync, "XGameUiShowAchievementsAsync", gamebar_void_provider );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowAchievementsResult( IXGameUiImpl4 *iface, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, async %p stub!\n", iface, async );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p.\n", iface, async );
++    return x_async_get_status( async, FALSE );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowPlayerPickerAsync( IXGameUiImpl4 *iface, XAsyncBlock *async, XUserHandle requestingUser, const char *promptText, UINT32 selectFromPlayersCount, const UINT64 *selectFromPlayers, UINT32 preSelectedPlayersCount, UINT64 *preSelectedPlayers, UINT32 minSelectionCount, UINT32 maxSelectionCount )
+ {
+-    FIXME( "iface %p, async %p, requestingUser %p, promptText %s, selectFromPlayersCount %u, selectFromPlayers %p, preSelectedPlayersCount %u, preSelectedPlayers %p, minSelectionCount %u, maxSelectionCount %u stub!\n", iface, async, requestingUser, debugstr_a( promptText ), selectFromPlayersCount, selectFromPlayers, preSelectedPlayersCount, preSelectedPlayers, minSelectionCount, maxSelectionCount );
+-    return E_NOTIMPL;
++    struct gamebar_simple_work *work;
++    char *prompt, *buf;
++    size_t sz, off = 0;
++    UINT32 i;
++
++    TRACE( "iface %p, async %p, prompt %s, candidates %u, preselected %u.\n", iface, async, debugstr_a( promptText ), selectFromPlayersCount, preSelectedPlayersCount );
++    if (!async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
++    if (preSelectedPlayersCount && preSelectedPlayers)
++    {
++        work->selected_players = malloc( preSelectedPlayersCount * sizeof(UINT64) );
++        if (work->selected_players)
++        {
++            memcpy( work->selected_players, preSelectedPlayers, preSelectedPlayersCount * sizeof(UINT64) );
++            work->selected_count = preSelectedPlayersCount;
++        }
++    }
++
++    prompt = json_escape( promptText );
++    sz = (prompt ? strlen( prompt ) : 0) + ((size_t)selectFromPlayersCount + preSelectedPlayersCount) * 24 + 256;
++    if (!prompt || !(buf = malloc( sz )))
++    {
++        free( prompt ); free( work->selected_players ); free( work );
++        return E_OUTOFMEMORY;
++    }
++    off += snprintf( buf + off, sz - off, "{\"op\":\"show_player_picker\",\"prompt_text\":\"%s\",\"candidates\":[", prompt );
++    for (i = 0; i < selectFromPlayersCount && selectFromPlayers; i++)
++        off += snprintf( buf + off, sz - off, "%s\"%llu\"", i ? "," : "", (unsigned long long)selectFromPlayers[i] );
++    off += snprintf( buf + off, sz - off, "],\"preselected\":[" );
++    for (i = 0; i < preSelectedPlayersCount && preSelectedPlayers; i++)
++        off += snprintf( buf + off, sz - off, "%s\"%llu\"", i ? "," : "", (unsigned long long)preSelectedPlayers[i] );
++    snprintf( buf + off, sz - off, "],\"min_selection\":%u,\"max_selection\":%u}", minSelectionCount, maxSelectionCount );
++    free( prompt );
++    work->json_req = buf;
++    return x_async_begin( async, work, (const void *)x_game_ui_XGameUiShowPlayerPickerAsync, "XGameUiShowPlayerPickerAsync", gamebar_picker_provider );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowPlayerPickerResultCount( IXGameUiImpl4 *iface, XAsyncBlock *async, UINT32 *resultPlayersCount )
+ {
+-    FIXME( "iface %p, async %p, resultPlayersCount %p stub!\n", iface, async, resultPlayersCount );
+-    return E_NOTIMPL;
++    SIZE_T bytes = 0;
++    HRESULT hr;
++
++    TRACE( "iface %p, async %p, resultPlayersCount %p.\n", iface, async, resultPlayersCount );
++    if (!resultPlayersCount) return E_INVALIDARG;
++    if (FAILED(hr = x_async_get_result_size( async, &bytes ))) return hr;
++    *resultPlayersCount = (UINT32)(bytes / sizeof(UINT64));
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowPlayerPickerResult( IXGameUiImpl4 *iface, XAsyncBlock *async, UINT32 resultPlayersCount, UINT64 *resultPlayers, UINT32 *resultPlayersUsed )
+ {
+-    FIXME( "iface %p, async %p, resultPlayersCount %u, resultPlayers %p, resultPlayersUsed %p stub!\n", iface, async, resultPlayersCount, resultPlayers, resultPlayersUsed );
+-    return E_NOTIMPL;
++    SIZE_T used = 0;
++    HRESULT hr;
++
++    TRACE( "iface %p, async %p, resultPlayersCount %u.\n", iface, async, resultPlayersCount );
++    hr = x_async_get_result( async, (const void *)x_game_ui_XGameUiShowPlayerPickerAsync,
++                             resultPlayersCount * sizeof(UINT64), resultPlayers, &used );
++    if (SUCCEEDED(hr) && resultPlayersUsed) *resultPlayersUsed = (UINT32)(used / sizeof(UINT64));
++    return hr;
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowErrorDialogAsync( IXGameUiImpl4 *iface, XAsyncBlock *async, HRESULT errorCode, const char *context )
+ {
+-    FIXME( "iface %p, async %p, errorCode %#lx, context %s stub!\n", iface, async, errorCode, debugstr_a( context ) );
+-    return E_NOTIMPL;
++    struct gamebar_simple_work *work;
++    char *ctx, *buf;
++    size_t sz;
++
++    TRACE( "iface %p, async %p, errorCode %#lx, context %s.\n", iface, async, errorCode, debugstr_a( context ) );
++    if (!async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
++    ctx = json_escape( context );
++    if (!ctx) { free( work ); return E_OUTOFMEMORY; }
++    sz = strlen( ctx ) + 192;
++    if (!(buf = malloc( sz ))) { free( ctx ); free( work ); return E_OUTOFMEMORY; }
++    snprintf( buf, sz, "{\"op\":\"show_message_dialog\",\"title\":\"Error 0x%08lx\",\"content\":\"%s\",\"buttons\":[\"OK\"]}",
++              (unsigned long)errorCode, ctx );
++    free( ctx );
++    work->json_req = buf;
++    return x_async_begin( async, work, (const void *)x_game_ui_XGameUiShowErrorDialogAsync, "XGameUiShowErrorDialogAsync", gamebar_void_provider );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowErrorDialogResult( IXGameUiImpl4 *iface, XAsyncBlock *async )
+ {
+-    FIXME( "iface %p, async %p stub!\n", iface, async );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, async %p.\n", iface, async );
++    return x_async_get_status( async, FALSE );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiSetNotificationPositionHint( IXGameUiImpl4 *iface, XGameUiNotificationPositionHint position )
+ {
+-    FIXME( "iface %p, position %d stub!\n", iface, position );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, position %d.\n", iface, position );
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowTextEntryAsync( IXGameUiImpl4 *iface, XAsyncBlock *async, const char *titleText, const char *descriptionText, const char *defaultText, XGameUiTextEntryInputScope inputScope, UINT32 maxTextLength )
+ {
+-    FIXME( "iface %p, async %p, titleText %s, descriptionText %s, defaultText %s, inputScope %d, maxTextLength %u stub!\n", iface, async, debugstr_a( titleText ), debugstr_a( descriptionText ), debugstr_a( defaultText ), inputScope, maxTextLength );
+-    return E_NOTIMPL;
++    struct gamebar_simple_work *work;
++    char *t, *d, *def, *buf;
++    size_t sz;
++
++    TRACE( "iface %p, async %p, titleText %s, defaultText %s.\n", iface, async, debugstr_a( titleText ), debugstr_a( defaultText ) );
++    if (!async) return E_INVALIDARG;
++    if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
++    work->text_result = strdup( defaultText ? defaultText : "" );
++
++    t = json_escape( titleText );
++    d = json_escape( descriptionText );
++    def = json_escape( defaultText );
++    buf = NULL;
++    if (t && d && def)
++    {
++        sz = strlen( t ) + strlen( d ) + strlen( def ) + 192;
++        buf = malloc( sz );
++    }
++    if (!buf)
++    {
++        free( t ); free( d ); free( def ); free( work->text_result ); free( work );
++        return E_OUTOFMEMORY;
++    }
++    snprintf( buf, sz, "{\"op\":\"show_text_entry\",\"title\":\"%s\",\"description\":\"%s\",\"default_text\":\"%s\",\"max_length\":%u}",
++              t, d, def, maxTextLength );
++    free( t ); free( d ); free( def );
++    work->json_req = buf;
++    return x_async_begin( async, work, (const void *)x_game_ui_XGameUiShowTextEntryAsync, "XGameUiShowTextEntryAsync", gamebar_text_provider );
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowTextEntryResultSize( IXGameUiImpl4 *iface, XAsyncBlock *async, UINT32 *resultTextBufferSize )
+ {
+-    FIXME( "iface %p, async %p, resultTextBufferSize %p stub!\n", iface, async, resultTextBufferSize );
+-    return E_NOTIMPL;
++    SIZE_T bytes = 0;
++    HRESULT hr;
++
++    TRACE( "iface %p, async %p, resultTextBufferSize %p.\n", iface, async, resultTextBufferSize );
++    if (!resultTextBufferSize) return E_INVALIDARG;
++    if (FAILED(hr = x_async_get_result_size( async, &bytes ))) return hr;
++    *resultTextBufferSize = (UINT32)bytes;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_game_ui_XGameUiShowTextEntryResult( IXGameUiImpl4 *iface, XAsyncBlock *async, UINT32 resultTextBufferSize, char *resultTextBuffer, UINT32 *resultTextBufferUsed )
+ {
+-    FIXME( "iface %p, async %p, resultTextBufferSize %u, resultTextBuffer %p, resultTextBufferUsed %p stub!\n", iface, async, resultTextBufferSize, resultTextBuffer, resultTextBufferUsed );
+-    return E_NOTIMPL;
++    SIZE_T used = 0;
++    HRESULT hr;
++
++    TRACE( "iface %p, async %p, resultTextBufferSize %u.\n", iface, async, resultTextBufferSize );
++    hr = x_async_get_result( async, (const void *)x_game_ui_XGameUiShowTextEntryAsync,
++                             resultTextBufferSize, resultTextBuffer, &used );
++    if (SUCCEEDED(hr) && resultTextBufferUsed) *resultTextBufferUsed = (UINT32)used;
++    return hr;
+ }
+ 
+ static HRESULT WINAPI __PADDING__( IXGameUiImpl4 *iface )
+--- a/dlls/xgameruntime/xodus.c
++++ b/dlls/xgameruntime/xodus.c
+@@ -52,6 +52,64 @@
+     return S_OK;
+ }
+ 
++HRESULT gamebar_rpc_request( const char *json_line, char **response )
++{
++    struct gamebar_rpc_params params;
++    UINT32 len = 0;
++    NTSTATUS status;
++    char *buf;
++
++    if (response) *response = NULL;
++    if (!(buf = malloc( RESPONSE_SIZE ))) return E_OUTOFMEMORY;
++    params.request = json_line ? json_line : "{}";
++    params.request_len = strlen( params.request );
++    params.response = buf;
++    params.response_size = RESPONSE_SIZE;
++    params.response_len = &len;
++
++    if ((status = WINE_UNIX_CALL( unix_gamebar_rpc, &params )))
++    {
++        WARN( "favor-gamebar RPC failed, status %#lx.\n", status );
++        free( buf );
++        return HRESULT_FROM_NT( status );
++    }
++    TRACE( "favor-gamebar RPC -> %u bytes.\n", len );
++    if (response) *response = buf;
++    else free( buf );
++    return S_OK;
++}
++
++char *json_escape( const char *str )
++{
++    const char *p;
++    char *out, *dst;
++    size_t len = 1;
++
++    if (!str) return strdup( "" );
++    for (p = str; *p; p++)
++    {
++        if (*p == '"' || *p == '\\' || *p == '\n' || *p == '\r' || *p == '\t') len += 2;
++        else if ((unsigned char)*p >= 0x20) len += 1;
++    }
++    if (!(out = malloc( len ))) return NULL;
++    for (p = str, dst = out; *p; p++)
++    {
++        switch (*p)
++        {
++        case '"':  *dst++ = '\\'; *dst++ = '"';  break;
++        case '\\': *dst++ = '\\'; *dst++ = '\\'; break;
++        case '\n': *dst++ = '\\'; *dst++ = 'n';  break;
++        case '\r': *dst++ = '\\'; *dst++ = 'r';  break;
++        case '\t': *dst++ = '\\'; *dst++ = 't';  break;
++        default:
++            if ((unsigned char)*p >= 0x20) *dst++ = *p;
++            break;
++        }
++    }
++    *dst = 0;
++    return out;
++}
++
+ /* Value of <tag>...</tag> (or "" for <tag/>), XML entities decoded; NULL when absent. */
+ char *xml_tag( const char *xml, const char *tag )
+ {

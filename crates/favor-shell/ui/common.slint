@@ -1,0 +1,757 @@
+// Shared shell pieces: glass surfaces, app tiles, data structs.
+import { Theme, Icons } from "@favor";
+import { ScrollPart } from "scroll.slint";
+
+// A rectangle in window coordinates (shell items that move between the top bar and the dock).
+export struct ShellBox {
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+}
+
+export struct DockApp {
+    id: string,
+    title: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    running: bool,
+    focused: bool,
+    /// One of its windows asks for attention: warm glow until it is opened.
+    urgent: bool,
+    /// Unread messages the program announces (Unity LauncherEntry): a counter on the icon.
+    badge: int,
+    bounce: length,
+    /// Open windows of the app (one dot each under the icon when more than one, up to four).
+    windows: int,
+    /// Appear/vanish animation (all 0 at rest): slot closed by `shrink` (1 = no slot), icon
+    /// scale `1 + scale-delta`, transparency `fade` (1 = invisible).
+    shrink: float,
+    scale-delta: float,
+    fade: float,
+    /// Drag-and-drop role: 0 normal icon, 1 empty glowing drop slot, 2 invisible closing spacer,
+    /// 3 already-pinned icon previewed at its new drop slot.
+    drop-kind: int,
+}
+
+export struct Notice {
+    app: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    title: string,
+    body: string,
+    time: string,
+    // Notifications of one app are grouped: the newest leads with `stack` = the group size;
+    // `expanded` opens the group, and `member` marks the older ones listed under it.
+    stack: int,
+    expanded: bool,
+    member: bool,
+    // The card is leaving the list (its group closed, its note went away): it folds away
+    // smoothly before the row is removed.
+    folding: bool,
+    // The note's own picture: a face, an album cover. The app icon becomes its small mark.
+    picture: image,
+    // Progress in percent, -1 = none.
+    progress: int,
+    // What can be done with it; `reply-at` opens a field for an answer (-1 = none), `reply-hint`
+    // is what the empty field says.
+    actions: [string],
+    reply-at: int,
+    reply-hint: string,
+}
+
+export struct DayCell {
+    day: int,
+    current-month: bool,
+    today: bool,
+}
+
+export struct WifiNetItem {
+    ssid: string,
+    /// 1..=3 signal strength bars.
+    bars: int,
+    secured: bool,
+    saved: bool,
+    connected: bool,
+    connecting: bool,
+}
+
+// A screen whose brightness the panel controls (built-in panel or a DDC/CI monitor).
+// A program in the volume mixer of quick settings.
+export struct AppVolume {
+    name: string,
+    icon: image,
+    volume: float,
+    muted: bool,
+}
+
+export struct DisplayLight {
+    name: string,
+    value: float,
+}
+
+export struct BtDeviceItem {
+    mac: string,
+    name: string,
+    /// BlueZ icon hint: "audio-headphones", "audio-headset", "input-mouse", "input-keyboard", "input-gaming".
+    icon: string,
+    connected: bool,
+    /// -1 when battery level is unknown, 0..=100 otherwise.
+    battery: int,
+    busy: bool,
+}
+
+// A running time: digits stand in equal cells, so its width (and all beside it) stays put as they
+// change.
+export component EvenDigits inherits Rectangle {
+    in property <[string]> glyphs;
+    in property <color> ink: Theme.text;
+    in property <length> font-size: Theme.font-m;
+    in property <int> font-weight: 700;
+    out property <length> cell: max(d0.preferred-width, d1.preferred-width, d2.preferred-width, d3.preferred-width, d4.preferred-width,
+        d5.preferred-width, d6.preferred-width, d7.preferred-width, d8.preferred-width, d9.preferred-width);
+    width: row.preferred-width;
+    height: d0.preferred-height;
+    d0 := Text { visible: false; text: "0"; font-size: root.font-size; font-weight: root.font-weight; }
+    d1 := Text { visible: false; text: "1"; font-size: root.font-size; font-weight: root.font-weight; }
+    d2 := Text { visible: false; text: "2"; font-size: root.font-size; font-weight: root.font-weight; }
+    d3 := Text { visible: false; text: "3"; font-size: root.font-size; font-weight: root.font-weight; }
+    d4 := Text { visible: false; text: "4"; font-size: root.font-size; font-weight: root.font-weight; }
+    d5 := Text { visible: false; text: "5"; font-size: root.font-size; font-weight: root.font-weight; }
+    d6 := Text { visible: false; text: "6"; font-size: root.font-size; font-weight: root.font-weight; }
+    d7 := Text { visible: false; text: "7"; font-size: root.font-size; font-weight: root.font-weight; }
+    d8 := Text { visible: false; text: "8"; font-size: root.font-size; font-weight: root.font-weight; }
+    d9 := Text { visible: false; text: "9"; font-size: root.font-size; font-weight: root.font-weight; }
+    row := HorizontalLayout {
+        for g in root.glyphs: Text {
+            width: g.is-float() ? root.cell : self.preferred-width;
+            text: g;
+            color: root.ink;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Shell-wide state the compositor feeds in (one instance shared by all layers).
+export global ShellState {
+    in-out property <int> workspace: 0;
+    in-out property <int> workspaces: 4;
+    in-out property <string> active-app;
+    in-out property <string> clock: "04:20";
+    // The clock by single glyphs, for `EvenDigits`.
+    in-out property <[string]> clock-glyphs: ["0", "4", ":", "2", "0"];
+    in-out property <string> date-short: "пн, 7 дек";
+    in-out property <string> layout: "RU";
+    // Parts of the area at the end of the dock: their places in the order chosen in Settings,
+    // -1 = hidden.
+    in-out property <int> at-player: -1;
+    in-out property <int> at-tray: 1;
+    in-out property <int> at-layout: 2;
+    in-out property <int> at-indicators: 3;
+    in-out property <int> at-clock: 4;
+    in-out property <int> at-power: 5;
+    // The program that plays music or video now ("" = none), for the player in the dock.
+    in-out property <string> player;
+    in-out property <string> player-title;
+    in-out property <string> player-artist;
+    in-out property <image> player-art;
+    in-out property <bool> player-playing;
+    in-out property <bool> player-can-next;
+    in-out property <bool> player-can-previous;
+    // "toggle", "next", "previous", "raise".
+    callback player-command(string);
+    in-out property <bool> has-wifi: true;
+    in-out property <bool> wifi-on: true;
+    in-out property <int> wifi-signal: 3;
+    in-out property <string> wifi-ssid: "Home-5G";
+    in-out property <[WifiNetItem]> wifi-networks;
+    in-out property <bool> wifi-scanning: false;
+    in-out property <bool> ethernet-connected: false;
+    in-out property <string> ethernet-name;
+    in-out property <bool> has-bt: true;
+    in-out property <bool> bt-on: true;
+    in-out property <string> bt-device;
+    in-out property <[BtDeviceItem]> bt-devices;
+    in-out property <bool> bt-scanning: false;
+    in-out property <float> volume: 64;
+    in-out property <bool> muted;
+    in-out property <float> brightness: 80;
+    in-out property <bool> has-backlight: true;
+    // Two or more screens: one brightness slider each, with the screen's name.
+    in-out property <[DisplayLight]> displays;
+    // Keyboard backlight: number of levels above off (0 = none) and the level as 0..100.
+    in-out property <int> kbd-light-max: 0;
+    in-out property <float> kbd-light: 0;
+    in-out property <int> battery: 76;
+    in-out property <bool> charging;
+    // The cable is in; `weak-source`: it gives less than is used.
+    in-out property <bool> plugged;
+    in-out property <bool> weak-source;
+    // Estimated minutes until empty (or until full while charging); -1 = unknown.
+    in-out property <int> battery-minutes: -1;
+    // Wireless / Bluetooth graphics tablet battery percentage (-1 = none connected / wired).
+    in-out property <int> tablet-battery: -1;
+    in-out property <string> tablet-battery-name: "";
+    in-out property <bool> dnd;
+    in-out property <bool> airplane;
+    // -1 = no power profile control, 0 power saver, 1 balanced, 2 performance.
+    in-out property <int> power-mode: -1;
+    in-out property <bool> night-light;
+    // The person asked to keep the screen on; the program that keeps it on by itself.
+    in-out property <bool> keep-awake;
+    // The built-in screen turns with the device; its brightness follows the light around.
+    in-out property <bool> auto-rotate;
+    in-out property <bool> auto-light;
+    // The lamp at the camera is lit.
+    in-out property <bool> torch;
+    // A game is in front and fingers have no other way to the game bar.
+    in-out property <bool> game;
+    // Windows take the whole screen, the system is used with gestures.
+    in-out property <bool> tablet-mode;
+    in-out property <string> awake-by;
+    // The on-screen keyboard is up.
+    in-out property <bool> screen-keyboard;
+    // VPN tile: shown when at least one connection is configured. 0 off, 1 busy, 2 connected.
+    in-out property <bool> has-vpn;
+    in-out property <string> vpn-name;
+    in-out property <int> vpn-state;
+    // Hotspot: 0 off, 1 being switched on, 2 on.
+    in-out property <int> hotspot-state;
+    in-out property <int> hotspot-guests;
+    in-out property <string> hotspot-name;
+    in-out property <string> hotspot-password;
+    // Why it cannot be switched on; empty when it can.
+    in-out property <string> hotspot-why;
+    in-out property <image> hotspot-code;
+    // Mobile networks. State: 0 no modem, 1 no card or it does not work, 2 radio off, 3 no network, 4 connected.
+    in-out property <int> mobile-state;
+    in-out property <bool> mobile-data;
+    in-out property <int> mobile-bars;
+    in-out property <string> mobile-generation;
+    in-out property <string> mobile-operator;
+    in-out property <bool> mobile-roaming;
+    in-out property <bool> nfc;
+    in-out property <[string]> sinks;
+    in-out property <int> sink-current: -1;
+    in-out property <int> unread: 2;
+    in-out property <bool> show-battery-percent: true;
+    // Set to true only when the compositor provides real backdrop blur behind glass surfaces.
+    in-out property <bool> has-blur: false;
+    // Active screen recording indicator state (synced to top bar & quick settings).
+    in-out property <bool> recording: false;
+    in-out property <string> recording-time: "00:00";
+    in-out property <[string]> recording-glyphs: ["0", "0", ":", "0", "0"];
+    // A developer sees this screen (remote help): the name, empty when nobody does.
+    in-out property <string> helper;
+    // Uno Next Suite live indicators (privacy sensors, active focus profile, live captions).
+    in-out property <bool> privacy-cam-active: false;
+    in-out property <bool> privacy-mic-active: false;
+    in-out property <bool> privacy-screen-active: false;
+    in-out property <string> focus-profile: "";
+    in-out property <bool> captions-active: false;
+}
+
+// Frosted panel surface. The compositor blurs what is underneath (task 08); here we only tint.
+// Without backdrop blur (e.g. software renderer), `opaque-without-blur` keeps popovers nearly
+// opaque (>= 0.94) so underlying window text does not bleed through.
+export component Glass inherits Rectangle {
+    in property <float> strength: 1.0;
+    in property <bool> opaque-without-blur: false;
+    // Shell surfaces (top bar, dock, popovers) follow Settings → Window transparency, over
+    // the compositor's blurred-wallpaper frost: off = solid, light, strong.
+    in property <bool> follow-transparency: false;
+    property <int> level: Theme.high-contrast ? 0 : Theme.window-transparency;
+    property <float> dark-alpha: follow-transparency ? (level <= 0 ? 1.0 : level == 1 ? 0.58 : 0.32)
+        : (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.72 * strength)) : min(1.0, 0.72 * strength);
+    property <float> light-alpha: follow-transparency ? (level <= 0 ? 1.0 : level == 1 ? 0.64 : 0.36)
+        : (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.78 * strength)) : min(1.0, 0.78 * strength);
+    background: Theme.dark ? (#0B1222).transparentize(1 - dark-alpha) : (#F8FAFF).transparentize(1 - light-alpha);
+    border-width: 1px;
+    border-color: Theme.dark ? #FFFFFF1F : #FFFFFF99;
+    drop-shadow-blur: 28px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000055;
+}
+
+// App icon: the app's own icon when known (`icon`), otherwise a coloured rounded square with
+// a soft gradient, top highlight and white glyph.
+export component AppTile inherits Rectangle {
+    in property <image> glyph;
+    in property <image> icon;
+    in property <color> color-a: #6366F1;
+    in property <color> color-b: #38BDF8;
+    property <bool> real: icon.width > 0;
+    border-radius: self.width * 0.24;
+    background: real ? transparent : @linear-gradient(180deg, color-a 0%, color-b 100%);
+    drop-shadow-blur: real ? 0 : self.width * 0.12;
+    drop-shadow-offset-y: self.width * 0.05;
+    drop-shadow-color: #00000050;
+    if !root.real: Rectangle {
+        y: 0;
+        height: parent.height * 0.5;
+        border-radius: parent.border-radius;
+        background: @linear-gradient(180deg, #FFFFFF38 0%, #FFFFFF00 100%);
+    }
+    if !root.real: Image {
+        source: root.glyph;
+        width: parent.width * 0.52;
+        height: self.width;
+        colorize: #FFFFFF;
+    }
+    if root.real: Image {
+        source: root.icon;
+        width: parent.width;
+        height: parent.height;
+        image-fit: contain;
+    }
+}
+
+// Left side of a notification: its own picture with the app's icon in the corner, else the
+// app's icon.
+export component NoticePicture inherits Rectangle {
+    in property <Notice> notice;
+    in property <length> size: 40px;
+    property <bool> has-picture: root.notice.picture.width > 0;
+    width: root.size;
+    height: root.size;
+    if root.has-picture: Rectangle {
+        width: root.size;
+        height: root.size;
+        border-radius: root.size * 0.28;
+        clip: true;
+        Image { width: 100%; height: 100%; source: root.notice.picture; image-fit: cover; }
+    }
+    if root.has-picture && root.notice.icon.width > 0: Rectangle {
+        x: root.size - self.width + 4px;
+        y: root.size - self.height + 4px;
+        width: root.size * 0.48;
+        height: self.width;
+        border-radius: self.width * 0.3;
+        background: Theme.dark ? #0B1222E6 : #FFFFFFE6;
+        Image {
+            width: parent.width - 3px;
+            height: parent.height - 3px;
+            source: root.notice.icon;
+            image-fit: contain;
+        }
+    }
+    if !root.has-picture && root.notice.icon.width > 0: Image {
+        width: root.size;
+        height: root.size;
+        source: root.notice.icon;
+        image-fit: contain;
+    }
+    if !root.has-picture && root.notice.icon.width == 0: AppTile {
+        width: root.size;
+        height: root.size;
+        glyph: root.notice.glyph;
+        color-a: root.notice.color-a;
+        color-b: root.notice.color-b;
+    }
+}
+
+// How far a copy, a download or the volume is, as the program tells it.
+export component NoticeProgress inherits Rectangle {
+    in property <int> percent;
+    height: 5px;
+    border-radius: 2.5px;
+    background: Theme.surface-press;
+    Rectangle {
+        x: 0px;
+        width: max(parent.height, parent.width * clamp(root.percent, 0, 100) / 100);
+        height: 100%;
+        border-radius: 2.5px;
+        background: Theme.accent;
+        animate width { duration: Theme.animations ? 280ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    }
+}
+
+export component PanelButton inherits Rectangle {
+    in property <bool> active;
+    // Only shows something, there is nothing to press.
+    in property <bool> still;
+    callback clicked();
+    out property <bool> hovered: ta.has-hover;
+    horizontal-stretch: 0;
+    border-radius: 11px;
+    background: active ? Theme.accent-soft : ta.pressed ? Theme.surface-press.transparentize(0.3) : ta.has-hover ? Theme.surface-hover.transparentize(0.35) : transparent;
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent.transparentize(0.45);
+    animate background, border-color { duration: Theme.fast; }
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: !root.still;
+        clicked => { root.clicked(); }
+    }
+    @children
+}
+
+// Tray icon of a running program (StatusNotifierItem, via favor-tray).
+export struct TrayIcon {
+    key: string,
+    icon: image,
+    tooltip: string,
+    attention: bool,
+}
+
+export struct MenuItem {
+    title: string,
+    icon: image,
+    shortcut: string,
+    danger: bool,
+    separator-before: bool,
+    enabled: bool,
+    has-submenu: bool,
+    checked: bool,
+    is-tag-row: bool,
+    tag-mask: int,
+}
+
+// Context menu (desktop, dock, panel). Supports icons, shortcuts, checkmarks, submenus, and Finder tag dots.
+export component ContextMenu inherits Glass {
+    in property <[MenuItem]> items;
+    in property <length> menu-width: 324px;
+    in property <int> active-submenu-index: -1;
+    in property <int> forced-hover-index: -1;
+    // The colours of tags have a slightly taller row.
+    in property <length> row-h: 32px;
+    callback activated(int);
+    callback hovered(int);
+    callback tag-clicked(int);
+    strength: 1.35;
+    opaque-without-blur: true;
+    width: root.menu-width;
+    // A menu taller than the screen scrolls.
+    in property <length> max-h: 100000px;
+    out property <length> offset: part.offset;
+    // Brings a row into sight.
+    public function show-row(y: length, h: length) {
+        if y + part.offset < 0px {
+            part.show(-y, true);
+        } else if y + h + part.offset > root.height {
+            part.show(root.height - y - h, true);
+        }
+    }
+    height: min(col.preferred-height, root.max-h);
+    border-radius: Theme.sized(14px, 20px);
+    part := ScrollPart {
+        width: root.width;
+        height: root.height;
+        border-radius: root.border-radius;
+        body-height: col.preferred-height;
+        col := VerticalLayout {
+            width: root.width;
+            padding: 6px;
+            spacing: 1px;
+            for it[i] in root.items: VerticalLayout {
+                if it.separator-before: Rectangle {
+                    height: 9px;
+                    Rectangle {
+                        x: 8px;
+                        y: 4px;
+                        width: parent.width - 16px;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                }
+                if it.is-tag-row: Rectangle {
+                    height: max(36px, root.row-h);
+                    border-radius: Theme.sized(9px, 14px);
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        alignment: space-between;
+                        Text {
+                            text: it.title;
+                            color: Theme.text-dim;
+                            font-size: Theme.font-s;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: center;
+                            for tag-col[ti] in [#EF4444, #F97316, #EAB308, #22C55E, #3B82F6, #A855F7, #94A3B8]: Rectangle {
+                                private property <bool> active: Math.mod(Math.floor(it.tag-mask / Math.pow(2, ti)), 2) >= 1;
+                                y: (parent.height - self.height) / 2;
+                                width: Theme.touch ? 22px : 18px;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                border-width: active ? 2px : (dot-ta.has-hover ? 1.5px : 0px);
+                                border-color: Theme.dark ? #FFFFFFDD : #0F172ACC;
+                                background: transparent;
+                                Rectangle {
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    width: dot-ta.has-hover ? 13px : 12px;
+                                    height: self.width;
+                                    border-radius: self.width / 2;
+                                    background: tag-col;
+                                    animate width, height { duration: Theme.animations ? 100ms : 0ms; }
+                                }
+                                dot-ta := TouchArea {
+                                    clicked => { root.tag-clicked(ti); }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !it.is-tag-row: Rectangle {
+                    private property <bool> is-hovered: (root.forced-hover-index >= 0 ? root.forced-hover-index == i : ta.has-hover) && it.enabled;
+                    private property <bool> is-sub-open: root.active-submenu-index == i && it.enabled;
+                    height: root.row-h;
+                    border-radius: Theme.sized(9px, 14px);
+                    opacity: it.enabled ? 1 : 0.42;
+                    background: is-hovered
+                        ? (it.danger ? Theme.danger : Theme.accent)
+                        : is-sub-open ? Theme.accent.transparentize(0.82) : transparent;
+                    animate background { duration: Theme.animations ? 90ms : 0ms; }
+                    HorizontalLayout {
+                        padding-left: Theme.sized(10px, 12px);
+                        padding-right: Theme.sized(10px, 12px);
+                        spacing: Theme.sized(9px, 14px);
+                        Rectangle {
+                            width: Theme.sized(16px, 22px);
+                            if it.checked: Image {
+                                width: Theme.icon-s;
+                                height: Theme.icon-s;
+                                source: Icons.check;
+                                colorize: is-hovered ? #FFFFFF : Theme.accent;
+                            }
+                            if !it.checked && it.icon.width > 0: Image {
+                                width: Theme.sized(16px, 22px);
+                                height: self.width;
+                                source: it.icon;
+                                colorize: is-hovered ? #FFFFFF : it.danger ? Theme.danger : Theme.text-dim;
+                            }
+                        }
+                        Text {
+                            text: it.title;
+                            color: is-hovered ? #FFFFFF : it.danger ? Theme.danger : Theme.text;
+                            font-size: Theme.font-m;
+                            font-weight: it.checked ? 600 : 400;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        if it.shortcut != "" && !Theme.touch: Text {
+                            text: it.shortcut;
+                            color: is-hovered ? #FFFFFFCC : Theme.text-dim;
+                            font-size: Theme.font-xs;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                        if it.has-submenu: Rectangle {
+                            width: 14px;
+                            Image {
+                                width: Theme.icon-xs;
+                                height: Theme.icon-xs;
+                                source: Icons.chevron-right;
+                                colorize: is-hovered ? #FFFFFF : Theme.text-dim;
+                            }
+                        }
+                    }
+                    ta := TouchArea {
+                        enabled: it.enabled;
+                        changed has-hover => {
+                            if self.has-hover {
+                                root.hovered(i);
+                            }
+                        }
+                        clicked => { root.activated(i); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The actions of a note. One of them may open a field for an answer, which grows out of its button.
+export component NoteButtons inherits Rectangle {
+    in property <[string]> actions;
+    // The action that opens the field (-1 = none).
+    in property <int> reply-at: -1;
+    in property <string> reply-hint;
+    // Counts each time the keys go to a window.
+    in property <int> keys-left;
+    in property <bool> enabled: true;
+    callback action(int);
+    callback typing(bool, string);
+    callback reply(string);
+    property <bool> replying: false;
+    property <string> answer;
+    function send() {
+        if root.answer != "" {
+            root.replying = false;
+            root.reply(root.answer);
+            root.answer = "";
+        }
+    }
+    function stop-reply() {
+        if root.replying {
+            root.replying = false;
+            root.typing(false, root.answer);
+        }
+    }
+    changed keys-left => {
+        if root.answer == "" { root.stop-reply(); }
+    }
+    changed enabled => {
+        if !root.enabled { root.stop-reply(); }
+    }
+    height: Theme.tall(32px, 44px);
+    property <length> each: (root.width - (max(1, root.actions.length) - 1) * 8px) / max(1, root.actions.length);
+    property <float> reply-t: root.replying ? 1.0 : 0.0;
+    animate reply-t { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    buttons := HorizontalLayout {
+        spacing: 8px;
+        opacity: 1.0 - root.reply-t;
+        visible: root.reply-t < 1.0;
+        for a[i] in root.actions: Rectangle {
+            width: root.each;
+            height: root.height;
+            border-radius: Theme.sized(10px, 22px);
+            background: i == 0
+                ? (bta.has-hover ? Theme.accent : Theme.accent-soft)
+                : (bta.has-hover ? Theme.accent-soft : Theme.surface-2);
+            border-width: 1px;
+            border-color: i == 0 ? Theme.accent.transparentize(0.45) : Theme.border;
+            animate background, border-color { duration: Theme.fast; }
+            Text {
+                text: a;
+                width: parent.width - 12px;
+                horizontal-alignment: center;
+                overflow: elide;
+                color: (i == 0 && bta.has-hover) ? Theme.text-on-accent : Theme.text;
+                font-size: min(Theme.font-s, root.each / 7);
+                font-weight: 650;
+            }
+            bta := TouchArea {
+                enabled: root.enabled && !root.replying;
+                clicked => {
+                    if i == root.reply-at {
+                        root.replying = true;
+                        root.typing(true, root.answer);
+                        field.focus();
+                    } else {
+                        root.action(i);
+                    }
+                }
+            }
+        }
+    }
+    // The answer, typed right here: the field grows out of the button.
+    Rectangle {
+        x: root.reply-at * (root.each + 8px) * (1.0 - root.reply-t);
+        width: root.each + (parent.width - root.each) * root.reply-t;
+        height: root.height;
+        visible: root.reply-t > 0.0;
+        opacity: min(1.0, root.reply-t * 1.6);
+        border-radius: Theme.sized(10px, 22px);
+        clip: true;
+        background: Theme.surface-2;
+        border-width: field.has-focus ? 1.5px : 1px;
+        border-color: field.has-focus ? Theme.accent : Theme.border;
+        animate border-color { duration: Theme.fast; }
+        TouchArea {
+            mouse-cursor: text;
+            enabled: root.replying;
+            clicked => {
+                root.typing(true, root.answer);
+                field.focus();
+            }
+        }
+        Rectangle {
+            x: 11px;
+            width: parent.width - 48px;
+            clip: true;
+            field := TextInput {
+                width: parent.width;
+                height: parent.height;
+                enabled: root.replying;
+                text <=> root.answer;
+                font-size: Theme.font-s;
+                color: Theme.text;
+                selection-background-color: Theme.accent;
+                vertical-alignment: center;
+                single-line: true;
+                accepted => { root.send(); }
+                key-pressed(e) => {
+                    if e.text == Key.Escape {
+                        root.stop-reply();
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            if root.answer == "": Text {
+                x: 0px;
+                text: root.reply-hint != "" ? root.reply-hint : @tr("Write a reply");
+                font-size: Theme.font-s;
+                color: Theme.text-faint;
+                vertical-alignment: center;
+                overflow: elide;
+                width: parent.width;
+            }
+        }
+        Rectangle {
+            x: parent.width - 30px;
+            y: 3px;
+            width: 26px;
+            height: 26px;
+            border-radius: 8px;
+            background: root.answer == "" ? transparent : send-ta.pressed ? Theme.accent.darker(0.12) : send-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+            animate background { duration: Theme.fast; }
+            Image {
+                source: Icons.send;
+                width: 14px;
+                height: 14px;
+                colorize: root.answer == "" ? Theme.text-faint : Theme.text-on-accent;
+                animate colorize { duration: Theme.fast; }
+            }
+            send-ta := TouchArea { enabled: root.replying; mouse-cursor: pointer; clicked => { root.send(); } }
+        }
+    }
+}
+
+// The battery of the bar and the dock, drawn as a shape so that the level is exact. Green while the
+// charge grows; the bolt beside it says that the cable is in.
+export component BatteryShape inherits Rectangle {
+    width: ShellState.plugged ? 34px : 24px;
+    height: 12px;
+    animate width { duration: Theme.normal; easing: ease-out; }
+    Rectangle {
+        x: 0;
+        width: 21px;
+        border-radius: 3.5px;
+        border-width: 1.4px;
+        border-color: Theme.text.transparentize(0.25);
+        Rectangle {
+            x: 2.4px;
+            width: (parent.width - 4.8px) * clamp(ShellState.battery, 0, 100) / 100;
+            height: parent.height - 4.8px;
+            border-radius: 1.6px;
+            background: ShellState.charging ? Theme.ok : ShellState.battery <= 15 ? Theme.danger : Theme.text;
+            animate background { duration: Theme.normal; }
+        }
+    }
+    Rectangle { x: 22px; width: 2px; height: 5px; border-radius: 1px; background: Theme.text.transparentize(0.25); }
+    Image {
+        x: 24px;
+        width: 12px;
+        height: 12px;
+        source: @image-url("bolt.svg");
+        colorize: ShellState.charging ? Theme.ok : Theme.text;
+        opacity: ShellState.plugged ? 1 : 0;
+        animate opacity { duration: Theme.normal; }
+    }
+}

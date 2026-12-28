@@ -1,0 +1,366 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/DesktopWindow.kt b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/DesktopWindow.kt
+new file mode 100644
+index 000000000..7738691dd
+--- /dev/null
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/DesktopWindow.kt
+@@ -0,0 +1,298 @@
++/*
++ * Copyright (C) 2026 The FavorOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      https://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.packageinstaller.v2.ui
++
++import android.app.Activity
++import android.content.pm.PackageInstaller
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.drawable.ColorDrawable
++import android.graphics.drawable.Drawable
++import android.net.Uri
++import android.os.Bundle
++import android.text.Html
++import android.text.TextUtils
++import android.text.format.Formatter
++import android.util.Base64
++import android.util.Log
++import com.android.packageinstaller.PackageUtil.isThreeButtonScreenEnabled
++import com.android.packageinstaller.R
++import com.android.packageinstaller.v2.model.InstallAborted
++import com.android.packageinstaller.v2.model.InstallFailed
++import com.android.packageinstaller.v2.model.InstallInstalling
++import com.android.packageinstaller.v2.model.InstallStage
++import com.android.packageinstaller.v2.model.InstallStaging
++import com.android.packageinstaller.v2.model.InstallSuccess
++import com.android.packageinstaller.v2.model.InstallUserActionRequired
++import com.android.packageinstaller.v2.model.UninstallAborted
++import com.android.packageinstaller.v2.model.UninstallStage
++import com.android.packageinstaller.v2.model.UninstallUserActionRequired
++import java.io.ByteArrayOutputStream
++import java.util.concurrent.Executors
++import org.json.JSONArray
++import org.json.JSONObject
++
++/**
++ * Installs and uninstalls in a window of the FavorOS desktop instead of a dialog of Android. The
++ * decisions stay in the launch activities: an answer calls the same listener a button would.
++ */
++class DesktopWindow(private val activity: Activity) {
++    private val id = "install-" + System.identityHashCode(activity)
++    private val executor = Executors.newCachedThreadPool()
++    private var shown = 0
++
++    init {
++        // The activity itself has nothing to show.
++        activity.window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
++    }
++
++    /** Returns false for what stays a dialog of Android. */
++    fun show(stage: InstallStage, listener: InstallActionListener): Boolean {
++        when (stage) {
++            is InstallStaging ->
++                busy(null, null, R.string.title_install_staging)
++
++            is InstallInstalling ->
++                busy(
++                    stage.appIcon, stage.appLabel,
++                    if (stage.isAppUpdating) R.string.title_updating else R.string.title_installing
++                )
++
++            is InstallAborted ->
++                ask(null, "error", text(R.string.title_cant_install_app), text(R.string.message_parse_failed),
++                    listOf(Answer(R.string.button_close) {})) {
++                    listener.onNegativeResponse(stage.activityResultCode, stage.resultIntent)
++                }
++
++            is InstallFailed -> showFailed(stage, listener)
++
++            is InstallSuccess -> {
++                val intent = stage.resultIntent
++                val opens = intent != null &&
++                    activity.packageManager.queryIntentActivities(intent, 0).isNotEmpty()
++                val answers = mutableListOf(Answer(R.string.button_done) { listener.onNegativeResponse(stage.stageCode) })
++                if (opens) answers.add(Answer(R.string.button_open, true) { listener.openInstalledApp(intent) })
++                ask(
++                    stage.appIcon, "check", stage.appLabel ?: "",
++                    text(if (stage.isAppUpdating) R.string.title_updated else R.string.title_installed), answers
++                ) { listener.onNegativeResponse(stage.stageCode) }
++            }
++
++            is InstallUserActionRequired -> return showAction(stage, listener)
++
++            else -> return false
++        }
++        return true
++    }
++
++    private fun showFailed(stage: InstallFailed, listener: InstallActionListener) {
++        val reason = when (stage.legacyCode) {
++            PackageInstaller.STATUS_FAILURE_BLOCKED -> R.string.message_install_failed_blocked
++            PackageInstaller.STATUS_FAILURE_CONFLICT -> R.string.message_install_failed_conflict
++            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> R.string.message_install_failed_incompatible
++            PackageInstaller.STATUS_FAILURE_INVALID -> R.string.message_install_failed_invalid
++            PackageInstaller.STATUS_FAILURE_STORAGE -> R.string.message_install_failed_less_storage
++            else -> null
++        }
++        val title = text(R.string.title_install_failed_not_installed)
++        val label = stage.appLabel
++        ask(
++            stage.appIcon, "error", if (label == null) title else "$label\n$title",
++            reason?.let { text(it) } ?: "", listOf(Answer(R.string.button_close) {})
++        ) { listener.onNegativeResponse(stage.stageCode) }
++    }
++
++    private fun showAction(stage: InstallUserActionRequired, listener: InstallActionListener): Boolean {
++        val refuse = { listener.onNegativeResponse(stage.stageCode) }
++        val cancel = Answer(R.string.button_cancel, false, refuse)
++        when (stage.actionReason) {
++            InstallUserActionRequired.USER_ACTION_REASON_INSTALL_CONFIRMATION -> {
++                val from = stage.getRequestedUpdateOwnerLabel(activity)
++                val before = stage.getExistingUpdateOwnerLabel(activity)
++                val moves = stage.isAppUpdating && from != null && before != null
++                val title = when {
++                    moves -> activity.getString(R.string.title_update_ownership_change, from)
++                    stage.isAppUpdating -> text(R.string.title_update)
++                    else -> text(R.string.title_install)
++                }
++                val button = when {
++                    moves -> R.string.button_update_anyway
++                    stage.isAppUpdating -> R.string.button_update
++                    else -> R.string.button_install
++                }
++                val detail = if (moves) {
++                    plain(activity.getString(R.string.message_update_owner_change, TextUtils.htmlEncode(before)))
++                } else {
++                    title
++                }
++                ask(
++                    stage.appIcon, "download", if (moves) title else stage.appLabel ?: title, detail,
++                    listOf(cancel, Answer(button, true) { listener.onPositiveResponse(stage.actionReason) }), refuse
++                )
++            }
++
++            InstallUserActionRequired.USER_ACTION_REASON_ANONYMOUS_SOURCE ->
++                ask(
++                    stage.appIcon, "shield", stage.appLabel ?: text(R.string.title_install),
++                    text(R.string.message_anonymous_source_warning).trim(),
++                    listOf(cancel, Answer(R.string.button_continue, true) { listener.onPositiveResponse(stage.actionReason) }),
++                    refuse
++                )
++
++            InstallUserActionRequired.USER_ACTION_REASON_UNKNOWN_SOURCE -> {
++                val answers = mutableListOf(
++                    Answer(R.string.button_always_allow, true) { listener.onAlwaysAllowInstallForUnknownSource() }
++                )
++                if (isThreeButtonScreenEnabled(activity)) {
++                    answers.add(Answer(R.string.button_allow_once) { listener.onAllowOnceForUnknownSources() })
++                }
++                answers.add(Answer(R.string.button_dont_allow, false, refuse))
++                ask(
++                    stage.appIcon, "download",
++                    plain(activity.getString(R.string.title_three_button_unknown_source, TextUtils.htmlEncode(stage.appLabel ?: ""))),
++                    "", answers, refuse
++                )
++            }
++
++            // Leads to pages on the web and to other answers: as Android has it.
++            else -> {
++                close()
++                return false
++            }
++        }
++        return true
++    }
++
++    fun show(stage: UninstallStage, listener: UninstallActionListener): Boolean {
++        val refuse = { listener.onNegativeResponse() }
++        when (stage) {
++            is UninstallUserActionRequired -> {
++                val answers = mutableListOf(
++                    Answer(R.string.button_cancel, false, refuse),
++                    Answer(stage.positiveButtonResId, true) { listener.onPositiveResponse(false) }
++                )
++                if (stage.appDataSize != 0L) {
++                    val size = Formatter.formatFileSize(activity, stage.appDataSize)
++                    val keep = text(stage.positiveButtonResId) + ". " + activity.getString(R.string.uninstall_keep_data, size)
++                    answers.add(Answer(0, false, keep) { listener.onPositiveResponse(true) })
++                }
++                val message = stage.getMessage(activity)
++                val title = stage.getTitle(activity)
++                ask(stage.appIcon, "trash", stage.getAppLabel(activity), message ?: title, answers, refuse)
++            }
++
++            is UninstallAborted ->
++                ask(
++                    stage.appIcon, "error", text(stage.dialogTitleResource), text(stage.dialogTextResource),
++                    listOf(Answer(R.string.button_close, false, refuse)), refuse
++                )
++
++            else -> return false
++        }
++        return true
++    }
++
++    /** The activity is gone. */
++    fun finish() {
++        if (executor.isShutdown) return
++        close()
++        executor.shutdown()
++    }
++
++    private fun close() {
++        shown++
++        executor.execute { call("close", null) }
++    }
++
++    private class Answer(
++        val label: Int,
++        val primary: Boolean = false,
++        val text: String? = null,
++        val act: () -> Unit,
++    ) {
++        constructor(label: Int, primary: Boolean, act: () -> Unit) : this(label, primary, null, act)
++    }
++
++    private fun busy(icon: Drawable?, label: String?, state: Int) {
++        shown++
++        val spec = spec(icon, "download", label ?: text(state), if (label == null) "" else text(state)).put("busy", true)
++        executor.execute { call("ask", spec) }
++    }
++
++    private fun ask(
++        icon: Drawable?, glyph: String, message: String, detail: String, answers: List<Answer>, refuse: () -> Unit,
++    ) {
++        if (executor.isShutdown) return
++        val question = ++shown
++        val buttons = JSONArray()
++        answers.forEachIndexed { i, a ->
++            buttons.put(
++                JSONObject().put("key", i.toString()).put("label", a.text ?: text(a.label)).put("primary", a.primary)
++            )
++        }
++        // The window stays: the next stage changes it.
++        val spec = spec(icon, glyph, message, detail).put("buttons", buttons).put("keep", true)
++        executor.execute {
++            val answer = call("ask", spec)?.getString("answer")
++            activity.runOnUiThread {
++                // Another stage is shown by now.
++                if (question != shown || activity.isDestroyed) return@runOnUiThread
++                val chosen = answer?.toIntOrNull()?.let { answers.getOrNull(it) }
++                if (chosen == null || answers.size == 1) refuse() else chosen.act()
++            }
++        }
++    }
++
++    private fun spec(icon: Drawable?, glyph: String, message: String, detail: String): JSONObject =
++        JSONObject()
++            .put("title", text(R.string.app_name))
++            .put("icon", png(icon))
++            .put("glyph", glyph)
++            .put("message", message)
++            .put("detail", detail)
++
++    private fun call(method: String, spec: JSONObject?): Bundle? =
++        try {
++            val extras = Bundle()
++            if (spec != null) extras.putString("spec", spec.toString())
++            activity.applicationContext.contentResolver
++                .call(Uri.parse("content://ua.pp.favoros.desktop"), method, id, extras)
++                ?.takeIf { it.getBoolean("ok") }
++        } catch (e: RuntimeException) {
++            Log.e("DesktopWindow", "the desktop does not answer", e)
++            null
++        }
++
++    private fun text(id: Int): String = if (id == 0) "" else activity.getString(id)
++
++    private fun plain(html: String): String = Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString()
++
++    private fun png(icon: Drawable?): String {
++        if (icon == null) return ""
++        val bitmap = Bitmap.createBitmap(ICON, ICON, Bitmap.Config.ARGB_8888)
++        icon.setBounds(0, 0, ICON, ICON)
++        icon.draw(Canvas(bitmap))
++        val out = ByteArrayOutputStream()
++        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
++        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
++    }
++
++    private companion object {
++        const val ICON = 192
++    }
++}
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/InstallLaunch.kt b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/InstallLaunch.kt
+index aba0da5f9..6d5569c9d 100644
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/InstallLaunch.kt
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/InstallLaunch.kt
+@@ -74,6 +74,7 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+      */
+     private val activeUnknownSourcesListeners: MutableList<UnknownSourcesListener> = ArrayList(1)
+     private var installViewModel: InstallViewModel? = null
++    private val desktopWindow by lazy { DesktopWindow(this) }
+     private var installRepository: InstallRepository? = null
+     private var fragmentManager: FragmentManager? = null
+     private var appOpsManager: AppOpsManager? = null
+@@ -266,6 +267,11 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+ 
+     @RequiresApi(Build.VERSION_CODES_FULL.BAKLAVA_1)
+     private fun showInstallationDialog() {
++        // FavorOS: a window of the desktop.
++        if (desktopWindow.show(installViewModel!!.currentInstallStage.value!!, this)) {
++            getInstallationFragment()?.dismissAllowingStateLoss()
++            return
++        }
+         val currentStage = installViewModel!!.currentInstallStage.value
+         var existingFragment = getInstallationFragment()
+ 
+@@ -482,6 +488,7 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+ 
+     override fun onDestroy() {
+         super.onDestroy()
++        desktopWindow.finish()
+         while (activeUnknownSourcesListeners.isNotEmpty()) {
+             unregisterAppOpChangeListener(activeUnknownSourcesListeners[0])
+         }
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/UninstallLaunch.kt b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/UninstallLaunch.kt
+index 0a128b8a3..7afd96ce2 100644
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/UninstallLaunch.kt
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/UninstallLaunch.kt
+@@ -55,6 +55,7 @@ class UninstallLaunch : FragmentActivity(), UninstallActionListener {
+     }
+ 
+     private var uninstallViewModel: UninstallViewModel? = null
++    private val desktopWindow by lazy { DesktopWindow(this) }
+     private var uninstallRepository: UninstallRepository? = null
+     private var fragmentManager: FragmentManager? = null
+     private var notificationManager: NotificationManager? = null
+@@ -150,7 +151,16 @@ class UninstallLaunch : FragmentActivity(), UninstallActionListener {
+         }
+     }
+ 
++    override fun onDestroy() {
++        super.onDestroy()
++        desktopWindow.finish()
++    }
++
+     private fun showUninstallationDialog() {
++        // FavorOS: a window of the desktop.
++        if (desktopWindow.show(uninstallViewModel!!.currentUninstallStage.value!!, this)) {
++            return
++        }
+         val fragment = getUninstallationFragment() ?: UninstallationFragment()
+         fragment.updateUI()
+         showDialogInner(fragment, TAG_UNINSTALLATION_DIALOG)

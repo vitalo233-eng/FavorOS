@@ -1,0 +1,32 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/services/core/java/com/android/server/wm/AppCompatRecreateOnConfigChangePolicy.java b/services/core/java/com/android/server/wm/AppCompatRecreateOnConfigChangePolicy.java
+index 33993a89a..de8ebfc1a 100644
+--- a/services/core/java/com/android/server/wm/AppCompatRecreateOnConfigChangePolicy.java
++++ b/services/core/java/com/android/server/wm/AppCompatRecreateOnConfigChangePolicy.java
+@@ -23,7 +23,11 @@ import static android.content.pm.ActivityInfo.CONFIG_DENSITY;
+ import static android.content.pm.ActivityInfo.CONFIG_KEYBOARD;
+ import static android.content.pm.ActivityInfo.CONFIG_KEYBOARD_HIDDEN;
+ import static android.content.pm.ActivityInfo.CONFIG_NAVIGATION;
++import static android.content.pm.ActivityInfo.CONFIG_ORIENTATION;
+ import static android.content.pm.ActivityInfo.CONFIG_RESOURCES_UNUSED;
++import static android.content.pm.ActivityInfo.CONFIG_SCREEN_LAYOUT;
++import static android.content.pm.ActivityInfo.CONFIG_SCREEN_SIZE;
++import static android.content.pm.ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE;
+ import static android.content.pm.ActivityInfo.CONFIG_TOUCHSCREEN;
+ import static android.content.pm.ActivityInfo.CONFIG_UI_MODE;
+ import static android.content.res.Configuration.UI_MODE_TYPE_MASK;
+@@ -144,6 +148,14 @@ public class AppCompatRecreateOnConfigChangePolicy {
+         // If the app has resource for a specific config, relaunch the activity.
+         skipRelaunchConfigMask &= ~getRecreateConfigMask();
+ 
++        // FavorOS: a phone keeps the size of the screen for an activity that has asked for one
++        // orientation, so such programs (games above all) do not survive being recreated while
++        // they load. Here they live in a window: they are told the new size and keep running.
++        if (ActivityInfo.isFixedOrientation(mActivityRecord.getOverrideOrientation())) {
++            skipRelaunchConfigMask |= CONFIG_ORIENTATION | CONFIG_SCREEN_SIZE
++                    | CONFIG_SMALLEST_SCREEN_SIZE | CONFIG_SCREEN_LAYOUT;
++        }
++
+         return (changes & (~skipRelaunchConfigMask)) != 0;
+     }
+ 

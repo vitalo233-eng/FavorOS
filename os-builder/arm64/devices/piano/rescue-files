@@ -1,0 +1,11 @@
+# Touches come out of raw frames: the program that finds them and the one that reads the calibration.
+usr/libexec/piano/piano-thp-live
+usr/bin/favor-device
+usr/sbin/losetup
+# Speakers: how the card is set up.
+usr/share/alsa/ucm2/conf.d/sm8750/Xiaomi-Pad-8-Pro.conf
+usr/share/alsa/ucm2/Qualcomm/sm8750/Xiaomi-Pad-8-Pro
+# The light around the tablet, for the brightness of the screen.
+usr/bin/favor-sensors
+usr/libexec/piano/hexagonrpcd
+usr/share/favoros/sensors/xiaomi,piano

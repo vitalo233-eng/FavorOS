@@ -1,0 +1,1496 @@
+// FavorOS Terminal UI: tabs (Windows Terminal / GNOME Console style), GPU/software terminal
+// canvas, smooth scrollbar, search overlay, context menu, settings dialog, close guard.
+// Source strings are English; ru/uk translations live in po/.
+
+import { Theme, Icons, AppIcons, NarrowWatch, Button, ButtonKind, IconButton, Toggle, Slider, Segmented } from "@favor";
+export { Theme, AppIcons }
+
+export struct TabItem {
+    id: int,
+    title: string,
+    busy: bool,
+    active: bool,
+}
+
+export global Tr {
+    out property <string> terminal: @tr("Terminal");
+    out property <string> new-tab: @tr("New tab");
+    out property <string> close-tab: @tr("Close tab");
+    out property <string> copy: @tr("Copy");
+    out property <string> paste: @tr("Paste");
+    out property <string> select-all: @tr("Select all");
+    out property <string> find: @tr("Find");
+    out property <string> clear: @tr("Clear");
+    out property <string> settings: @tr("Settings");
+    out property <string> font: @tr("Font");
+    out property <string> font-size: @tr("Font size");
+    out property <string> cursor-shape: @tr("Cursor shape");
+    out property <string> cursor-block: @tr("Block");
+    out property <string> cursor-beam: @tr("Beam");
+    out property <string> cursor-underline: @tr("Underline");
+    out property <string> cursor-animation: @tr("Smooth cursor animation");
+    out property <string> cursor-blink: @tr("Blinking cursor");
+    out property <string> opacity: @tr("Background opacity");
+    out property <string> scrollback: @tr("Scrollback history");
+    out property <string> windows-commands: @tr("PowerShell and cmd commands");
+    out property <string> windows-commands-hint: @tr("On the same line as Linux ones, in new tabs");
+    out property <string> lines: @tr("lines");
+    out property <string> close-confirm-title: @tr("Close terminal?");
+    out property <string> close-confirm-body: @tr("A program is still running in this terminal. Closing will terminate it.");
+    out property <string> cancel: @tr("Cancel");
+    out property <string> close: @tr("Close");
+    out property <string> find-placeholder: @tr("Find in history…");
+    out property <string> no-matches: @tr("No matches");
+    // Scripts opened by a double click
+    out property <string> close-script-body: @tr("The script is still running. Closing stops its console programs; programs with windows of their own stay open.");
+    out property <string> script-ask: @tr("Run this script?");
+    out property <string> script-ask-admin: @tr("Run this script as administrator?");
+    out property <string> script-warn: @tr("A script can change and delete your files. Run it only if you trust where it came from.");
+    out property <string> script-more: @tr("The file goes on, open it in the editor to see all of it.");
+    out property <string> script-empty: @tr("The file is empty.");
+    out property <string> script-remember: @tr("Do not ask about this file again");
+    out property <string> script-run: @tr("Run");
+    out property <string> script-edit: @tr("Open in the editor");
+    out property <string> script-again: @tr("Run again");
+    out property <string> script-done: @tr("Done");
+    pure public function origin(kind: int, from: string) -> string {
+        if kind == 1 { return from == "" ? @tr("Downloaded from the internet") : @tr("Downloaded from {}", from); }
+        if kind == 2 { return @tr("Unpacked from the archive {}", from); }
+        if kind == 3 { return @tr("Received from another device"); }
+        if kind == 4 { return @tr("From the removable disk {}", from); }
+        if kind == 5 { return @tr("From the network folder {}", from); }
+        return @tr("It is not known where this file came from");
+    }
+    pure public function script-failed(code: int) -> string { return @tr("Ended with error code {}", code); }
+    pure public function script-time(minutes: int, seconds: string) -> string {
+        return minutes > 0 ? @tr("{0} min {1} s", minutes, seconds) : @tr("{} s", seconds);
+    }
+}
+
+// Strip under the output of a script: what came of it.
+component ScriptBar inherits Rectangle {
+    in property <int> code;
+    in property <int> minutes;
+    in property <string> seconds;
+    in property <bool> shown;
+    callback again();
+    callback edit();
+    callback close();
+    property <color> tone: root.code == 0 ? Theme.ok : Theme.danger;
+    // No room for the words on both buttons.
+    property <bool> tight: root.width < 480px * Theme.text-scale;
+
+    height: root.shown ? Theme.sized(54px, 68px) : 0px;
+    opacity: root.shown ? 1 : 0;
+    clip: true;
+    background: Theme.surface-2;
+    animate height { duration: Theme.normal; easing: ease-out; }
+    animate opacity { duration: Theme.normal; }
+
+    // Light of the result, runs in from the left.
+    Rectangle {
+        width: root.shown ? parent.width : 0px;
+        x: 0px;
+        background: @linear-gradient(90deg, root.tone.with-alpha(0.22) 0%, root.tone.with-alpha(0) 62%);
+        animate width { duration: Theme.animations ? 520ms : 0ms; easing: ease-out; }
+    }
+    Rectangle { y: 0px; height: 1px; background: root.tone.with-alpha(0.4); }
+
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 13px;
+                background: root.tone.with-alpha(0.18);
+                Image {
+                    width: root.shown ? 15px : 4px;
+                    height: self.width;
+                    source: root.code == 0 ? Icons.check : Icons.close;
+                    colorize: root.tone;
+                    animate width { duration: Theme.animations ? 380ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.4); }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.code == 0 ? Tr.script-done : Tr.script-failed(root.code);
+                color: Theme.text;
+                font-size: Theme.font-m;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: Tr.script-time(root.minutes, root.seconds);
+                color: Theme.text-dim;
+                font-size: Theme.font-s;
+                overflow: elide;
+            }
+        }
+        if root.width > 560px: VerticalLayout {
+            alignment: center;
+            Button { text: Tr.script-edit; kind: ButtonKind.flat; clicked => { root.edit(); } }
+        }
+        if !root.tight: VerticalLayout {
+            alignment: center;
+            Button { text: Tr.script-again; kind: ButtonKind.secondary; clicked => { root.again(); } }
+        }
+        if root.tight: VerticalLayout {
+            alignment: center;
+            IconButton { icon: Icons.restart; accessible-role: button; accessible-label: Tr.script-again; clicked => { root.again(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button { text: Tr.close; kind: ButtonKind.primary; clicked => { root.close(); } }
+        }
+    }
+}
+
+// Question before a script from elsewhere runs for the first time.
+component ScriptCard inherits Rectangle {
+    in property <string> name;
+    in property <string> folder;
+    in property <int> origin-kind;
+    in property <string> origin-from;
+    in property <string> lines;
+    in property <bool> more;
+    in property <bool> admin;
+    in-out property <bool> remember;
+    callback run();
+    callback edit();
+    callback cancel();
+    private property <bool> shown: !Theme.animations;
+    init => { root.shown = true; }
+
+    background: Theme.scrim;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.normal; easing: ease-out; }
+    TouchArea { }
+
+    Rectangle {
+        width: min(600px, parent.width - 24px);
+        height: min(col.preferred-height, parent.height - 24px);
+        y: (parent.height - self.height) / 2 + (root.shown ? 0px : 14px);
+        animate y { duration: Theme.animations ? 360ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.15); }
+        border-radius: Theme.radius-m;
+        background: Theme.surface-2;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000066;
+        clip: true;
+
+        Rectangle { x: -80px; y: -110px; width: 280px; height: 280px; border-radius: 140px; background: @radial-gradient(circle, Theme.warn.with-alpha(0.20) 0%, Theme.warn.with-alpha(0) 70%); }
+
+        col := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 14px;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 46px;
+                        height: 46px;
+                        border-radius: 14px;
+                        background: Theme.warn.with-alpha(0.16);
+                        border-width: 1px;
+                        border-color: Theme.warn.with-alpha(0.4);
+                        Image { width: Theme.icon-xl; height: Theme.icon-xl; source: root.admin ? Icons.shield : Icons.file-script; colorize: Theme.warn; }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    Text { text: root.admin ? Tr.script-ask-admin : Tr.script-ask; color: Theme.text; font-size: Theme.font-l; font-weight: 600; wrap: word-wrap; }
+                    Text { text: root.name; color: Theme.text; font-size: Theme.font-m; font-weight: 600; overflow: elide; }
+                    Text { text: root.folder; color: Theme.text-faint; font-size: Theme.font-s; overflow: elide; }
+                }
+            }
+
+            // Where it came from.
+            Rectangle {
+                height: from.preferred-height;
+                border-radius: 10px;
+                background: Theme.warn.with-alpha(0.10);
+                from := HorizontalLayout {
+                    padding: 10px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            width: Theme.icon-m;
+                            height: Theme.icon-m;
+                            colorize: Theme.warn;
+                            source: root.origin-kind == 1 ? Icons.globe : root.origin-kind == 2 ? Icons.file-archive : root.origin-kind == 3 ? Icons.phone
+                                : root.origin-kind == 4 ? Icons.usb : root.origin-kind == 5 ? Icons.network-drive : Icons.question;
+                        }
+                    }
+                    Text { horizontal-stretch: 1; text: Tr.origin(root.origin-kind, root.origin-from); color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; vertical-alignment: center; }
+                }
+            }
+
+            // First lines of the file.
+            Rectangle {
+                vertical-stretch: 1;
+                preferred-height: code.preferred-height;
+                min-height: 40px;
+                border-radius: 10px;
+                background: Theme.dark ? #0A1122 : #F2F5FB;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+                code := VerticalLayout {
+                    alignment: start;
+                    padding: 10px;
+                    spacing: 6px;
+                    Text { text: root.lines == "" ? Tr.script-empty : root.lines; color: Theme.text-dim; font-family: "JetBrains Mono"; font-size: Theme.font-s; overflow: elide; }
+                    if root.more: Text { text: Tr.script-more; color: Theme.text-faint; font-size: Theme.font-xs; font-italic: true; wrap: word-wrap; }
+                }
+            }
+
+            Text { text: Tr.script-warn; color: Theme.text-dim; font-size: Theme.font-m; wrap: word-wrap; }
+
+            if !root.admin: HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout { alignment: center; Toggle { checked <=> root.remember; } }
+                Text { horizontal-stretch: 1; text: Tr.script-remember; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; vertical-alignment: center; }
+            }
+
+            if Theme.narrow: Button { text: Tr.script-edit; kind: ButtonKind.flat; clicked => { root.edit(); } }
+            HorizontalLayout {
+                spacing: 8px;
+                if !Theme.narrow: Button { text: Tr.script-edit; kind: ButtonKind.flat; clicked => { root.edit(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: Tr.cancel; kind: ButtonKind.secondary; clicked => { root.cancel(); } }
+                Button { text: Tr.script-run; kind: ButtonKind.primary; clicked => { root.run(); } }
+            }
+        }
+    }
+}
+
+component ContextItem inherits Rectangle {
+    in property <string> label;
+    in property <string> shortcut;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: Theme.tall(32px, 48px);
+    border-radius: 7px;
+    background: ta.has-hover && root.enabled ? Theme.surface-hover : transparent;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: Theme.icon-s;
+                height: Theme.icon-s;
+                source: root.icon;
+                colorize: root.danger ? Theme.danger : Theme.text-dim;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: root.danger ? Theme.danger : Theme.text;
+            font-size: Theme.font-m;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.shortcut != "" && !Theme.touch: Text {
+            text: root.shortcut;
+            color: Theme.text-faint;
+            font-size: Theme.font-xs;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component QuickIconButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    out property <bool> hovered: ta.has-hover;
+    callback clicked();
+
+    width: Theme.sized(24px, 40px);
+    height: Theme.sized(24px, 40px);
+    border-radius: 6px;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+
+    Image {
+        width: Theme.icon-xs;
+        height: Theme.icon-xs;
+        source: root.icon;
+        colorize: ta.has-hover ? Theme.text : Theme.text-dim;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component TabPill inherits Rectangle {
+    in property <TabItem> tab;
+    in property <int> index;
+    in property <bool> closable: true;
+    callback activate(int);
+    callback close-requested(int);
+    callback drag-delta(int, float);
+    callback drag-end();
+
+    height: Theme.tall(30px, 44px);
+    min-width: 110px;
+    max-width: 220px;
+    horizontal-stretch: 1;
+    border-radius: 8px;
+    background: root.tab.active
+        ? (Theme.dark ? #1B2945E0 : #FFFFFFE8)
+        : (tab-ta.has-hover ? Theme.surface-hover.transparentize(0.35) : transparent);
+    border-width: root.tab.active ? 1px : 0px;
+    border-color: Theme.border;
+    animate background { duration: Theme.fast; }
+
+    property <bool> dragging: false;
+    property <length> press-x: 0px;
+
+    tab-ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                root.dragging = true;
+                root.press-x = self.mouse-x;
+                root.activate(root.index);
+            } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                if root.dragging {
+                    root.dragging = false;
+                    root.drag-end();
+                }
+            } else if e.button == PointerEventButton.middle && e.kind == PointerEventKind.down {
+                root.close-requested(root.index);
+            }
+        }
+        moved => {
+            if root.dragging && self.pressed {
+                root.drag-delta(root.index, (self.mouse-x - root.press-x) / 1px);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 7px;
+
+        // Busy indicator dot (accent pulse) or subtle terminal icon
+        VerticalLayout {
+            alignment: center;
+            if root.tab.busy: Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: Theme.accent;
+            }
+            if !root.tab.busy: Image {
+                width: Theme.icon-xs;
+                height: Theme.icon-xs;
+                source: Icons.terminal;
+                colorize: root.tab.active ? Theme.accent : Theme.text-faint;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.tab.title;
+            color: root.tab.active ? Theme.text : Theme.text-dim;
+            font-size: Theme.font-s;
+            font-weight: root.tab.active ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.closable: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                background: close-ta.has-hover ? Theme.surface-press : transparent;
+                opacity: (root.tab.active || tab-ta.has-hover || close-ta.has-hover) ? 1.0 : 0.0;
+                animate opacity { duration: Theme.fast; }
+                Image {
+                    width: Theme.icon-xs;
+                    height: Theme.icon-xs;
+                    source: Icons.close;
+                    colorize: Theme.text-dim;
+                }
+                close-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.close-requested(root.index); }
+                }
+            }
+        }
+    }
+}
+
+export component TerminalWindow inherits Window {
+    title: root.window-title;
+    preferred-width: 960px;
+    preferred-height: 620px;
+    min-width: 320px;
+    min-height: 280px;
+    // Opaque FavorOS window background in software mode (softbuffer uses XRGB8888 without alpha,
+    // so transparent would clear corners to black); transparent in GPU/standalone modes.
+    background: (root.gpu-active || root.standalone-frame) ? transparent : Theme.window-bg;
+    default-font-size: Theme.font-m;
+    forward-focus: key-scope;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    in-out property <bool> animations <=> Theme.animations;
+    in property <string> window-title: @tr("Terminal");
+    in property <bool> gpu-active: false;
+    in property <bool> standalone-frame: false;
+    in property <image> terminal-image;
+    in property <float> bg-opacity: 0.92;
+    in property <float> bell-flash: 0.0;
+    in property <bool> has-selection: false;
+    in property <bool> link-hovered: false;
+
+    // Tabs (GNOME Console style: hidden when <= 1 tab, smoothly revealed when >= 2 tabs)
+    in property <[TabItem]> tabs;
+    in property <int> active-tab: 0;
+    out property <bool> show-tab-bar: root.tabs.length >= 2;
+
+    // Viewport geometry reported back to Rust (in logical pixels)
+    out property <float> vp-x: viewport-box.absolute-position.x / 1px;
+    out property <float> vp-y: viewport-box.absolute-position.y / 1px;
+    out property <float> vp-w: viewport-box.width / 1px;
+    out property <float> vp-h: viewport-box.height / 1px;
+    out property <bool> term-focused: key-scope.has-focus;
+    out property <length> term-x: key-scope.absolute-position.x;
+    out property <length> term-y: key-scope.absolute-position.y;
+
+    // Scrollbar state (0..1 fraction, thumb size 0..1)
+    in property <float> scroll-ratio: 1.0;
+    in property <float> scroll-thumb: 1.0;
+    in property <bool> scroll-visible: false;
+    in property <bool> scroll-has-history: false;
+
+    // Search bar state
+    in-out property <bool> search-open: false;
+    in-out property <string> search-query;
+    in property <string> search-status;
+
+    // Context menu
+    in-out property <bool> menu-open: false;
+    in-out property <length> menu-x: 0px;
+    in-out property <length> menu-y: 0px;
+
+    // Settings dialog
+    in-out property <bool> settings-open: false;
+    in-out property <int> cfg-font-idx: 0;
+    in-out property <float> cfg-font-size: 14;
+    in-out property <int> cfg-cursor-shape: 0;
+    in-out property <bool> cfg-cursor-anim: true;
+    in-out property <bool> cfg-cursor-blink: true;
+    in-out property <float> cfg-opacity: 0.92;
+    in-out property <int> cfg-scrollback-idx: 1;
+    in-out property <bool> cfg-windows-commands: true;
+
+    // Close confirmation dialog
+    in-out property <bool> confirm-close-open: false;
+    in property <bool> confirm-close-script: false;
+
+    // Scripts opened by a double click
+    in property <bool> script-ask-open: false;
+    in property <string> script-name;
+    in property <string> script-folder;
+    in property <int> script-origin-kind;
+    in property <string> script-origin-from;
+    in property <string> script-lines;
+    in property <bool> script-more;
+    in property <bool> script-admin;
+    in-out property <bool> script-remember: true;
+    in property <bool> script-ended: false;
+    in property <int> script-code;
+    in property <int> script-minutes;
+    in property <string> script-seconds;
+    // 0 cancel or close, 1 run, 2 open in the editor, 3 run again
+    callback script-action(int);
+
+    // Callbacks
+    callback toggle-fullscreen();
+    callback key-input(string, bool, bool, bool, bool);
+    callback focus-changed(bool);
+    callback viewport-resized(float, float);
+    callback mouse-down(int, float, float, bool, bool, bool);
+    callback mouse-up(int, float, float, bool, bool, bool);
+    callback mouse-move(float, float, bool, bool, bool);
+    callback mouse-leave();
+    callback mouse-wheel(float, float, bool, bool, bool);
+    callback scroll-to-ratio(float);
+
+    callback tab-activate(int);
+    callback tab-new();
+    callback tab-close(int);
+    callback tab-drag-delta(int, float);
+    callback tab-drag-end();
+
+    callback action-copy();
+    callback action-paste();
+    callback action-select-all();
+    callback action-clear();
+    callback action-find-open();
+    callback action-find-close();
+    callback search-changed(string);
+    callback search-next();
+    callback search-prev();
+
+    callback config-changed();
+    callback confirm-close-accept();
+    callback confirm-close-cancel();
+
+    public function focus-terminal() {
+        key-scope.focus();
+    }
+
+    public function focus-search() {
+        search-input.focus();
+    }
+
+    NarrowWatch { width: root.width; height: root.height; }
+    // Main window frame: in Wayland sessions the compositor handles SSD top corners and bottom
+    // rounding (and GL shader masks bottom corners), so only clip/round in standalone screenshots.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: root.standalone-frame ? Theme.radius-m : 0px;
+        background: transparent;
+        clip: root.standalone-frame;
+
+        VerticalLayout {
+            spacing: 0px;
+
+            // ── Compact Tab Bar (GNOME Console style: 0px for 1 tab, smoothly 38px for >= 2) ──
+            Rectangle {
+                height: root.show-tab-bar ? Theme.sized(38px, 48px) : 0px;
+                opacity: root.show-tab-bar ? 1.0 : 0.0;
+                clip: true;
+                background: Theme.dark
+                    ? #0E1629.transparentize(1.0 - min(1.0, root.bg-opacity + 0.05))
+                    : #E8EEF9.transparentize(1.0 - min(1.0, root.bg-opacity + 0.05));
+                animate height { duration: Theme.normal; easing: ease-out; }
+                animate opacity { duration: Theme.fast; }
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    spacing: 4px;
+
+                    for tab[idx] in root.tabs: TabPill {
+                        tab: tab;
+                        index: idx;
+                        closable: root.tabs.length > 1;
+                        activate(i) => {
+                            root.tab-activate(i);
+                            key-scope.focus();
+                        }
+                        close-requested(i) => { root.tab-close(i); }
+                        drag-delta(i, dx) => { root.tab-drag-delta(i, dx); }
+                        drag-end() => { root.tab-drag-end(); }
+                    }
+
+                    // New tab (+)
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.plus;
+                            size: 28px;
+                            clicked => {
+                                root.tab-new();
+                                key-scope.focus();
+                            }
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 0.1; }
+
+                    // Find button
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.search;
+                            size: 28px;
+                            active: root.search-open;
+                            clicked => {
+                                if root.search-open {
+                                    root.action-find-close();
+                                    key-scope.focus();
+                                } else {
+                                    root.action-find-open();
+                                }
+                            }
+                        }
+                    }
+
+                    // Settings button
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.settings;
+                            size: 28px;
+                            active: root.settings-open;
+                            clicked => {
+                                root.menu-open = false;
+                                root.settings-open = !root.settings-open;
+                                if !root.settings-open {
+                                    key-scope.focus();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom hairline divider
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: 100%;
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+
+            // ── Terminal Viewport ──
+            viewport-box := Rectangle {
+                vertical-stretch: 1;
+                background: transparent;
+                clip: true;
+
+                changed width => {
+                    root.viewport-resized(self.width / 1px, self.height / 1px);
+                }
+                changed height => {
+                    root.viewport-resized(self.width / 1px, self.height / 1px);
+                }
+
+                // Software-rendered terminal surface (hidden when OpenGL BeforeRendering is active).
+                if !root.gpu-active: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.terminal-image;
+                    image-fit: fill;
+                }
+
+                key-scope := FocusScope {
+                    width: 100%;
+                    height: 100%;
+
+                    focus-gained(reason) => {
+                        root.focus-changed(true);
+                    }
+                    focus-lost(reason) => {
+                        root.focus-changed(false);
+                    }
+
+                    key-pressed(e) => {
+                        if root.script-ask-open {
+                            if (e.text == Key.Escape || e.text == Key.Back) {
+                                root.script-action(0);
+                                return accept;
+                            }
+                            // Held down since the file was opened with Enter: not an answer.
+                            if e.text == Key.Return && !e.repeat {
+                                root.script-action(1);
+                                return accept;
+                            }
+                            return reject;
+                        }
+                        if root.settings-open {
+                            if (e.text == Key.Escape || e.text == Key.Back) {
+                                root.settings-open = false;
+                                return accept;
+                            }
+                            return reject;
+                        }
+                        if root.confirm-close-open {
+                            if (e.text == Key.Escape || e.text == Key.Back) {
+                                root.confirm-close-cancel();
+                                return accept;
+                            }
+                            return reject;
+                        }
+                        if root.menu-open && (e.text == Key.Escape || e.text == Key.Back) {
+                            root.menu-open = false;
+                            return accept;
+                        }
+                        if e.text == Key.F11 && !e.modifiers.shift && !e.modifiers.control && !e.modifiers.alt {
+                            root.toggle-fullscreen();
+                            return accept;
+                        }
+                        root.key-input(
+                            e.text,
+                            e.modifiers.shift,
+                            e.modifiers.control,
+                            e.modifiers.alt,
+                            e.modifiers.meta,
+                        );
+                        accept
+                    }
+
+                    term-ta := TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        mouse-cursor: root.link-hovered ? pointer : text;
+
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down {
+                                if root.menu-open {
+                                    root.menu-open = false;
+                                }
+                                if !root.settings-open && !root.confirm-close-open {
+                                    key-scope.focus();
+                                }
+                                if e.button == PointerEventButton.left {
+                                    root.mouse-down(0, self.mouse-x / 1px, self.mouse-y / 1px, e.modifiers.shift, e.modifiers.control, e.modifiers.alt);
+                                } else if e.button == PointerEventButton.middle {
+                                    root.mouse-down(1, self.mouse-x / 1px, self.mouse-y / 1px, e.modifiers.shift, e.modifiers.control, e.modifiers.alt);
+                                } else if e.button == PointerEventButton.right {
+                                    root.mouse-down(2, self.mouse-x / 1px, self.mouse-y / 1px, e.modifiers.shift, e.modifiers.control, e.modifiers.alt);
+                                }
+                            } else if e.kind == PointerEventKind.up {
+                                if e.button == PointerEventButton.left {
+                                    root.mouse-up(0, self.mouse-x / 1px, self.mouse-y / 1px, e.modifiers.shift, e.modifiers.control, e.modifiers.alt);
+                                } else if e.button == PointerEventButton.middle {
+                                    root.mouse-up(1, self.mouse-x / 1px, self.mouse-y / 1px, e.modifiers.shift, e.modifiers.control, e.modifiers.alt);
+                                } else if e.button == PointerEventButton.right {
+                                    root.mouse-up(2, self.mouse-x / 1px, self.mouse-y / 1px, e.modifiers.shift, e.modifiers.control, e.modifiers.alt);
+                                }
+                            } else if e.kind == PointerEventKind.move {
+                                root.mouse-move(self.mouse-x / 1px, self.mouse-y / 1px, e.modifiers.shift, e.modifiers.control, e.modifiers.alt);
+                            }
+                        }
+
+                        scroll-event(e) => {
+                            root.mouse-wheel(e.delta-x / 1px, e.delta-y / 1px, e.modifiers.shift, e.modifiers.control, e.modifiers.alt);
+                            accept
+                        }
+
+                        changed has-hover => {
+                            if !self.has-hover {
+                                root.mouse-leave();
+                            }
+                        }
+                    }
+                }
+
+                // ── Subtle Hover Quick-Actions (when single tab hides the tab bar) ──
+                quick-bar := Rectangle {
+                    property <bool> active: !root.show-tab-bar
+                        && !root.search-open
+                        && !root.settings-open
+                        && !root.confirm-close-open
+                        && !root.menu-open
+                        && ((term-ta.has-hover
+                                && !term-ta.pressed
+                                && term-ta.mouse-x >= viewport-box.width - 108px
+                                && term-ta.mouse-y <= Theme.sized(42px, 56px))
+                            || quick-bg-ta.has-hover
+                            || qb-new.hovered
+                            || qb-find.hovered
+                            || qb-cfg.hovered);
+
+                    visible: !root.show-tab-bar && !root.search-open;
+                    x: parent.width - self.width - 10px;
+                    y: 8px;
+                    width: Theme.sized(88px, 136px);
+                    height: Theme.sized(30px, 44px);
+                    border-radius: 8px;
+                    background: Theme.surface-2;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    opacity: self.active ? 0.94 : 0.0;
+                    animate opacity { duration: Theme.fast; }
+
+                    quick-bg-ta := TouchArea {
+                        enabled: quick-bar.active;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 4px;
+                        alignment: center;
+
+                        qb-new := QuickIconButton {
+                            icon: Icons.plus;
+                            enabled: quick-bar.active;
+                            clicked => {
+                                root.tab-new();
+                                key-scope.focus();
+                            }
+                        }
+                        qb-find := QuickIconButton {
+                            icon: Icons.search;
+                            enabled: quick-bar.active;
+                            clicked => {
+                                root.action-find-open();
+                            }
+                        }
+                        qb-cfg := QuickIconButton {
+                            icon: Icons.settings;
+                            enabled: quick-bar.active;
+                            clicked => {
+                                root.menu-open = false;
+                                root.settings-open = true;
+                            }
+                        }
+                    }
+                }
+
+                // ── Thin Overlay Scrollbar (appears on scroll or hover) ──
+                if root.scroll-has-history: Rectangle {
+                    x: parent.width - 10px;
+                    y: 6px;
+                    width: 8px;
+                    height: parent.height - 12px;
+                    background: transparent;
+
+                    property <bool> active: root.scroll-visible || sb-ta.has-hover || sb-ta.pressed;
+
+                    Rectangle {
+                        x: sb-ta.has-hover || sb-ta.pressed ? 1px : 3px;
+                        width: sb-ta.has-hover || sb-ta.pressed ? 6px : 4px;
+                        height: max(28px, parent.height * root.scroll-thumb);
+                        y: (parent.height - self.height) * root.scroll-ratio;
+                        border-radius: 3px;
+                        background: Theme.dark ? #CBD5E1 : #475569;
+                        opacity: parent.active ? (sb-ta.pressed ? 0.72 : 0.45) : 0.0;
+                        animate opacity { duration: Theme.normal; }
+                        animate width { duration: Theme.fast; }
+                        animate x { duration: Theme.fast; }
+                    }
+
+                    sb-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                                root.scroll-to-ratio(clamp(self.mouse-y / max(1px, parent.height), 0.0, 1.0));
+                            }
+                        }
+                        moved => {
+                            if self.pressed {
+                                root.scroll-to-ratio(clamp(self.mouse-y / max(1px, parent.height), 0.0, 1.0));
+                            }
+                        }
+                    }
+                }
+
+                // ── Floating Search Bar (Ctrl+Shift+F) ──
+                Rectangle {
+                    visible: root.search-open;
+                    x: parent.width - self.width - 14px;
+                    y: 10px;
+                    width: min(Theme.sized(334px, 420px), parent.width - 28px);
+                    height: Theme.tall(44px, 52px);
+                    border-radius: Theme.radius-s;
+                    background: Theme.window-solid;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    drop-shadow-blur: 14px;
+                    drop-shadow-offset-y: 4px;
+                    drop-shadow-color: #00000045;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 6px;
+                        spacing: 4px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                width: Theme.icon-s;
+                                height: Theme.icon-s;
+                                source: Icons.search;
+                                colorize: Theme.text-dim;
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            search-input := TextInput {
+                                width: 100%;
+                                height: 100%;
+                                text <=> root.search-query;
+                                color: Theme.text;
+                                selection-background-color: Theme.accent-soft;
+                                vertical-alignment: center;
+                                font-size: Theme.font-m;
+                                single-line: true;
+                                edited => { root.search-changed(self.text); }
+                                accepted => { root.search-next(); }
+                                key-pressed(e) => {
+                                    if (e.text == Key.Escape || e.text == Key.Back) {
+                                        root.action-find-close();
+                                        key-scope.focus();
+                                        return accept;
+                                    }
+                                    if e.text == Key.Return && e.modifiers.shift {
+                                        root.search-prev();
+                                        return accept;
+                                    }
+                                    reject
+                                }
+                            }
+                            if root.search-query == "": Text {
+                                text: Tr.find-placeholder;
+                                color: Theme.text-faint;
+                                font-size: Theme.font-m;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if root.search-status != "": Text {
+                            text: root.search-status;
+                            color: Theme.text-faint;
+                            font-size: Theme.font-xs;
+                            vertical-alignment: center;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: Icons.chevron-up;
+                                size: 26px;
+                                clicked => { root.search-prev(); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: Icons.chevron-down;
+                                size: 26px;
+                                clicked => { root.search-next(); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: Icons.close;
+                                size: 26px;
+                                clicked => {
+                                    root.action-find-close();
+                                    key-scope.focus();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ScriptBar {
+                shown: root.script-ended;
+                code: root.script-code;
+                minutes: root.script-minutes;
+                seconds: root.script-seconds;
+                again => { root.script-action(3); key-scope.focus(); }
+                edit => { root.script-action(2); }
+                close => { root.script-action(0); }
+            }
+        }
+
+        // ── Context Menu Overlay (Right Click) ──
+        if root.menu-open: TouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => {
+                root.menu-open = false;
+                key-scope.focus();
+            }
+
+            Rectangle {
+                x: clamp(root.menu-x, 8px, max(8px, parent.width - self.width - 8px));
+                y: clamp(root.menu-y, root.show-tab-bar ? Theme.sized(42px, 52px) : 8px, max(8px, parent.height - self.height - 8px));
+                width: 224px;
+                height: 254px;
+                border-radius: Theme.radius-s;
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 18px;
+                drop-shadow-offset-y: 6px;
+                drop-shadow-color: #00000055;
+
+                // Stop clicks inside menu from dismissing via backdrop
+                TouchArea {}
+
+                VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+
+                    ContextItem {
+                        label: Tr.copy;
+                        shortcut: "Ctrl+Shift+C";
+                        icon: Icons.copy;
+                        enabled: root.has-selection;
+                        clicked => {
+                            root.menu-open = false;
+                            root.action-copy();
+                            key-scope.focus();
+                        }
+                    }
+                    ContextItem {
+                        label: Tr.paste;
+                        shortcut: "Ctrl+Shift+V";
+                        icon: Icons.paste;
+                        clicked => {
+                            root.menu-open = false;
+                            root.action-paste();
+                            key-scope.focus();
+                        }
+                    }
+                    ContextItem {
+                        label: Tr.select-all;
+                        icon: Icons.list;
+                        clicked => {
+                            root.menu-open = false;
+                            root.action-select-all();
+                            key-scope.focus();
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    ContextItem {
+                        label: Tr.find;
+                        shortcut: "Ctrl+Shift+F";
+                        icon: Icons.search;
+                        clicked => {
+                            root.menu-open = false;
+                            root.action-find-open();
+                        }
+                    }
+                    ContextItem {
+                        label: Tr.new-tab;
+                        shortcut: "Ctrl+Shift+T";
+                        icon: Icons.plus;
+                        clicked => {
+                            root.menu-open = false;
+                            root.tab-new();
+                            key-scope.focus();
+                        }
+                    }
+                    ContextItem {
+                        label: Tr.clear;
+                        icon: Icons.trash;
+                        clicked => {
+                            root.menu-open = false;
+                            root.action-clear();
+                            key-scope.focus();
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    ContextItem {
+                        label: Tr.settings;
+                        icon: Icons.settings;
+                        clicked => {
+                            root.menu-open = false;
+                            root.settings-open = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Compact Settings Modal ("Параметры") ──
+        if root.settings-open: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.scrim;
+
+            TouchArea {
+                clicked => {
+                    root.settings-open = false;
+                    key-scope.focus();
+                }
+            }
+
+            Rectangle {
+                width: min(510px, parent.width - 32px);
+                height: min(prefs.preferred-height, parent.height - 32px);
+                border-radius: Theme.radius-m;
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 24px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-color: #00000060;
+
+                TouchArea {}
+
+                prefs := VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    // Header
+                    HorizontalLayout {
+                        Text {
+                            horizontal-stretch: 1;
+                            text: Tr.settings;
+                            color: Theme.text;
+                            font-size: Theme.font-l;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        IconButton {
+                            icon: Icons.close;
+                            size: 28px;
+                            clicked => {
+                                root.settings-open = false;
+                                key-scope.focus();
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    // Font family
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            width: !Theme.narrow ? 168px : Theme.text-scale > 1.15 ? 92px : 104px;
+                            text: Tr.font;
+                            color: Theme.text-dim;
+                            font-size: Theme.narrow && Theme.text-scale > 1.15 ? Theme.font-s : Theme.font-m;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        Segmented {
+                            horizontal-stretch: 1;
+                            items: ["JetBrains", "DejaVu", "Noto"];
+                            current <=> root.cfg-font-idx;
+                            selected(i) => {
+                                root.cfg-font-idx = i;
+                                root.config-changed();
+                            }
+                        }
+                    }
+
+                    // Font size
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            width: !Theme.narrow ? 168px : Theme.text-scale > 1.15 ? 92px : 104px;
+                            text: Tr.font-size;
+                            color: Theme.text-dim;
+                            font-size: Theme.narrow && Theme.text-scale > 1.15 ? Theme.font-s : Theme.font-m;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        IconButton {
+                            icon: Icons.minus;
+                            size: 28px;
+                            clicked => {
+                                root.cfg-font-size = max(8, root.cfg-font-size - 1);
+                                root.config-changed();
+                            }
+                        }
+                        Text {
+                            width: 44px * max(1, Theme.text-scale);
+                            text: round(root.cfg-font-size) + " px";
+                            color: Theme.text;
+                            font-size: Theme.font-m;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        IconButton {
+                            icon: Icons.plus;
+                            size: 28px;
+                            clicked => {
+                                root.cfg-font-size = min(36, root.cfg-font-size + 1);
+                                root.config-changed();
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    // Cursor shape
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            width: !Theme.narrow ? 168px : Theme.text-scale > 1.15 ? 92px : 104px;
+                            text: Tr.cursor-shape;
+                            color: Theme.text-dim;
+                            font-size: Theme.narrow && Theme.text-scale > 1.15 ? Theme.font-s : Theme.font-m;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        Segmented {
+                            horizontal-stretch: 1;
+                            items: [Tr.cursor-block, Tr.cursor-beam, Tr.cursor-underline];
+                            current <=> root.cfg-cursor-shape;
+                            selected(i) => {
+                                root.cfg-cursor-shape = i;
+                                root.config-changed();
+                            }
+                        }
+                    }
+
+                    // Cursor animation toggle
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: Tr.cursor-animation;
+                            color: Theme.text;
+                            font-size: Theme.font-m;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        Toggle {
+                            checked <=> root.cfg-cursor-anim;
+                            toggled(v) => {
+                                root.cfg-cursor-anim = v;
+                                root.config-changed();
+                            }
+                        }
+                    }
+
+                    // Cursor blink toggle
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: Tr.cursor-blink;
+                            color: Theme.text;
+                            font-size: Theme.font-m;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        Toggle {
+                            checked <=> root.cfg-cursor-blink;
+                            toggled(v) => {
+                                root.cfg-cursor-blink = v;
+                                root.config-changed();
+                            }
+                        }
+                    }
+
+                    // Background opacity
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            width: Theme.narrow ? 122px : 168px;
+                            text: Tr.opacity;
+                            color: Theme.text-dim;
+                            font-size: Theme.narrow ? min(Theme.font-s, 14px) : Theme.font-m;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        Slider {
+                            horizontal-stretch: 1;
+                            minimum: 50;
+                            maximum: 100;
+                            value: round(root.cfg-opacity * 100);
+                            changed(v) => {
+                                root.cfg-opacity = v / 100.0;
+                                root.config-changed();
+                            }
+                        }
+                        Text {
+                            width: 38px * max(1, Theme.text-scale);
+                            text: round(root.cfg-opacity * 100) + "%";
+                            color: Theme.text;
+                            font-size: Theme.font-s;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // Scrollback history
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            width: !Theme.narrow ? 168px : Theme.text-scale > 1.15 ? 92px : 104px;
+                            text: Tr.scrollback;
+                            color: Theme.text-dim;
+                            font-size: Theme.narrow && Theme.text-scale > 1.15 ? Theme.font-s : Theme.font-m;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        Segmented {
+                            horizontal-stretch: 1;
+                            items: ["2 000", "10 000", "50 000"];
+                            current <=> root.cfg-scrollback-idx;
+                            selected(i) => {
+                                root.cfg-scrollback-idx = i;
+                                root.config-changed();
+                            }
+                        }
+                    }
+
+                    // Windows commands on the input line
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: Tr.windows-commands;
+                                color: Theme.text;
+                                font-size: Theme.font-m;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: Tr.windows-commands-hint;
+                                color: Theme.text-dim;
+                                font-size: Theme.font-xs;
+                                wrap: word-wrap;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Toggle {
+                                checked <=> root.cfg-windows-commands;
+                                toggled(v) => {
+                                    root.cfg-windows-commands = v;
+                                    root.config-changed();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.script-ask-open: ScriptCard {
+            width: 100%;
+            height: 100%;
+            name: root.script-name;
+            folder: root.script-folder;
+            origin-kind: root.script-origin-kind;
+            origin-from: root.script-origin-from;
+            lines: root.script-lines;
+            more: root.script-more;
+            admin: root.script-admin;
+            remember <=> root.script-remember;
+            run => { root.script-action(1); }
+            edit => { root.script-action(2); }
+            cancel => { root.script-action(0); }
+        }
+
+        // ── Close Confirmation Dialog (running foreground process) ──
+        if root.confirm-close-open: Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.scrim;
+
+            TouchArea {
+                clicked => { root.confirm-close-cancel(); }
+            }
+
+            Rectangle {
+                width: min(380px, parent.width - 32px);
+                height: max(162px, close-col.preferred-height);
+                border-radius: Theme.radius-m;
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 24px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-color: #00000060;
+
+                TouchArea {}
+
+                close-col := VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                width: Theme.icon-l;
+                                height: Theme.icon-l;
+                                source: Icons.warning;
+                                colorize: Theme.warn;
+                            }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: Tr.close-confirm-title;
+                            color: Theme.text;
+                            font-size: Theme.font-l;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Text {
+                        text: root.confirm-close-script ? Tr.close-script-body : Tr.close-confirm-body;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-m;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle { horizontal-stretch: 1; }
+                        Button {
+                            text: Tr.cancel;
+                            kind: ButtonKind.flat;
+                            clicked => { root.confirm-close-cancel(); }
+                        }
+                        Button {
+                            text: Tr.close;
+                            kind: ButtonKind.danger;
+                            clicked => { root.confirm-close-accept(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Subtle outer border (standalone screenshots) + visual bell flash ring
+        if root.bell-flash > 0.01 || root.standalone-frame: Rectangle {
+            width: 100%;
+            height: 100%;
+            border-radius: root.standalone-frame ? Theme.radius-m : 0px;
+            border-width: root.bell-flash > 0.01 ? 2px : 1px;
+            border-color: root.bell-flash > 0.01
+                ? Theme.accent.transparentize(1.0 - min(1.0, root.bell-flash))
+                : Theme.border;
+            background: transparent;
+        }
+    }
+}

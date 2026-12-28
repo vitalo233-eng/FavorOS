@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Every program has a display of its own, shown as a window of the FavorOS desktop. -->
+    <bool name="config_localDisplaysMirrorContent">false</bool>
+    <bool name="config_supportsMultiDisplay">true</bool>
+    <bool name="config_supportsSplitScreenMultiWindow">false</bool>
+    <bool name="config_enableMultiUserUI">false</bool>
+
+    <!-- When to sleep is for the PC to decide. -->
+    <bool name="config_useAutoSuspend">false</bool>
+
+    <!-- Bars and the lock screen are those of the desktop. -->
+    <!-- Nobody draws a wallpaper here: waiting for one held every start for 30 seconds. -->
+    <bool name="config_checkWallpaperAtBoot">false</bool>
+    <!-- Same for the colours of the theme: ours, not taken from a wallpaper (15 seconds more). -->
+    <string-array name="theming_defaults">
+        <item>*|TONAL_SPOT|#38BDF8</item>
+    </string-array>
+    <bool name="config_showNavigationBar">false</bool>
+    <bool name="config_disableLockscreenByDefault">true</bool>
+
+    <!-- "Share" and "Open with" are windows of the desktop. -->
+    <string name="config_chooserActivity" translatable="false">ua.pp.favoros.bridge/.ShareActivity</string>
+    <string name="config_customResolverActivity" translatable="false">ua.pp.favoros.bridge/.ShareActivity</string>
+</resources>

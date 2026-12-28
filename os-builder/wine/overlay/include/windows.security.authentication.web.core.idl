@@ -1,0 +1,255 @@
+/*
+ * FavorOS WinRT Windows.Security.Authentication.Web.Core IDL
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.system.idl";
+
+namespace Windows.Security.Credentials {
+    typedef enum WebAccountState WebAccountState;
+    interface IWebAccountProvider;
+    interface IWebAccount;
+    runtimeclass WebAccountProvider;
+    runtimeclass WebAccount;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum WebAccountState
+    {
+        None      = 0,
+        Connected = 1,
+        Error     = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Credentials.WebAccountProvider),
+        uuid(29dcc8c3-7ab9-4a7c-a336-b942f9dbf7c7)
+    ]
+    interface IWebAccountProvider : IInspectable
+    {
+        [propget] HRESULT Id([out, retval] HSTRING *value);
+        [propget] HRESULT DisplayName([out, retval] HSTRING *value);
+        [propget] HRESULT IconUri([out, retval] Windows.Foundation.Uri **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Credentials.WebAccount),
+        uuid(69473eb2-8031-49be-80bb-96cb46d99aba)
+    ]
+    interface IWebAccount : IInspectable
+    {
+        [propget] HRESULT WebAccountProvider([out, retval] Windows.Security.Credentials.WebAccountProvider **value);
+        [propget] HRESULT UserName([out, retval] HSTRING *value);
+        [propget] HRESULT State([out, retval] Windows.Security.Credentials.WebAccountState *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass WebAccountProvider
+    {
+        [default] interface Windows.Security.Credentials.IWebAccountProvider;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass WebAccount
+    {
+        [default] interface Windows.Security.Credentials.IWebAccount;
+    }
+}
+
+namespace Windows.Security.Authentication.Web.Core {
+    typedef enum WebTokenRequestStatus WebTokenRequestStatus;
+
+    interface IWebProviderError;
+    interface IWebTokenRequest;
+    interface IWebTokenRequestFactory;
+    interface IWebTokenResponse;
+    interface IWebTokenRequestResult;
+    interface IWebAuthenticationCoreManagerStatics;
+
+    runtimeclass WebProviderError;
+    runtimeclass WebTokenRequest;
+    runtimeclass WebTokenResponse;
+    runtimeclass WebTokenRequestResult;
+    runtimeclass WebAuthenticationCoreManager;
+
+    declare {
+        interface Windows.Foundation.Collections.IVectorView<Windows.Security.Authentication.Web.Core.WebTokenResponse *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Security.Credentials.WebAccountProvider *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Security.Credentials.WebAccountProvider *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Security.Credentials.WebAccount *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Security.Credentials.WebAccount *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Security.Authentication.Web.Core.WebTokenRequestResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Security.Authentication.Web.Core.WebTokenRequestResult *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum WebTokenRequestStatus
+    {
+        Success                 = 0,
+        UserCancel              = 1,
+        AccountSwitch           = 2,
+        UserInteractionRequired = 3,
+        AccountProviderNotAvailable = 4,
+        ProviderError           = 5,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Authentication.Web.Core.WebProviderError),
+        uuid(db191bb1-50c5-4809-8dca-09c99410245c)
+    ]
+    interface IWebProviderError : IInspectable
+    {
+        [propget] HRESULT ErrorCode([out, retval] UINT32 *value);
+        [propget] HRESULT ErrorMessage([out, retval] HSTRING *value);
+        [propget] HRESULT Properties([out, retval] Windows.Foundation.Collections.IMap<HSTRING, HSTRING> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Authentication.Web.Core.WebTokenRequest),
+        uuid(b77b4d68-adcb-4673-b364-0cf7b35caf97)
+    ]
+    interface IWebTokenRequest : IInspectable
+    {
+        [propget] HRESULT WebAccountProvider([out, retval] Windows.Security.Credentials.WebAccountProvider **value);
+        [propget] HRESULT Scope([out, retval] HSTRING *value);
+        [propget] HRESULT ClientId([out, retval] HSTRING *value);
+        [propget] HRESULT PromptType([out, retval] UINT32 *value);
+        [propget] HRESULT Properties([out, retval] Windows.Foundation.Collections.IMap<HSTRING, HSTRING> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Authentication.Web.Core.WebTokenRequest),
+        uuid(6cf2141c-0ff0-4c67-b84f-99ddbe4a72c9)
+    ]
+    interface IWebTokenRequestFactory : IInspectable
+    {
+        HRESULT Create([in] Windows.Security.Credentials.WebAccountProvider *provider, [in] HSTRING scope,
+                       [in] HSTRING client_id, [out, retval] Windows.Security.Authentication.Web.Core.WebTokenRequest **value);
+        HRESULT CreateWithPromptType([in] Windows.Security.Credentials.WebAccountProvider *provider, [in] HSTRING scope,
+                                     [in] HSTRING client_id, [in] UINT32 prompt_type,
+                                     [out, retval] Windows.Security.Authentication.Web.Core.WebTokenRequest **value);
+        HRESULT CreateFallback([in] Windows.Security.Credentials.WebAccountProvider *provider,
+                               [out, retval] Windows.Security.Authentication.Web.Core.WebTokenRequest **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Authentication.Web.Core.WebTokenResponse),
+        uuid(67a7c5ca-83f6-44c6-a3b1-0eb69e41fa8a)
+    ]
+    interface IWebTokenResponse : IInspectable
+    {
+        [propget] HRESULT Token([out, retval] HSTRING *value);
+        [propget] HRESULT ProviderError([out, retval] Windows.Security.Authentication.Web.Core.WebProviderError **value);
+        [propget] HRESULT WebAccount([out, retval] Windows.Security.Credentials.WebAccount **value);
+        [propget] HRESULT Properties([out, retval] Windows.Foundation.Collections.IMap<HSTRING, HSTRING> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Authentication.Web.Core.WebTokenRequestResult),
+        uuid(c12a8305-d1f8-4483-8d54-38fe292784ff)
+    ]
+    interface IWebTokenRequestResult : IInspectable
+    {
+        [propget] HRESULT ResponseData([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Security.Authentication.Web.Core.WebTokenResponse *> **value);
+        [propget] HRESULT ResponseStatus([out, retval] Windows.Security.Authentication.Web.Core.WebTokenRequestStatus *value);
+        [propget] HRESULT ResponseError([out, retval] Windows.Security.Authentication.Web.Core.WebProviderError **value);
+        HRESULT InvalidateCacheAsync([out, retval] Windows.Foundation.IAsyncAction **async_info);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Authentication.Web.Core.WebAuthenticationCoreManager),
+        uuid(6aca7c92-a581-4479-9c10-752eff44fd34)
+    ]
+    interface IWebAuthenticationCoreManagerStatics : IInspectable
+    {
+        HRESULT GetTokenSilentlyAsync([in] Windows.Security.Authentication.Web.Core.WebTokenRequest *request,
+                                      [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Authentication.Web.Core.WebTokenRequestResult *> **async_info);
+        HRESULT GetTokenSilentlyWithWebAccountAsync([in] Windows.Security.Authentication.Web.Core.WebTokenRequest *request,
+                                                    [in] Windows.Security.Credentials.WebAccount *web_account,
+                                                    [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Authentication.Web.Core.WebTokenRequestResult *> **async_info);
+        HRESULT RequestTokenAsync([in] Windows.Security.Authentication.Web.Core.WebTokenRequest *request,
+                                  [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Authentication.Web.Core.WebTokenRequestResult *> **async_info);
+        HRESULT RequestTokenWithWebAccountAsync([in] Windows.Security.Authentication.Web.Core.WebTokenRequest *request,
+                                                [in] Windows.Security.Credentials.WebAccount *web_account,
+                                                [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Authentication.Web.Core.WebTokenRequestResult *> **async_info);
+        HRESULT FindAccountAsync([in] Windows.Security.Credentials.WebAccountProvider *provider, [in] HSTRING web_account_id,
+                                 [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Credentials.WebAccount *> **async_info);
+        HRESULT FindAccountProviderAsync([in] HSTRING web_account_provider_id,
+                                         [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Credentials.WebAccountProvider *> **async_info);
+        HRESULT FindAccountProviderWithAuthorityAsync([in] HSTRING web_account_provider_id, [in] HSTRING authority,
+                                                      [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Credentials.WebAccountProvider *> **async_info);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass WebProviderError
+    {
+        [default] interface Windows.Security.Authentication.Web.Core.IWebProviderError;
+    }
+
+    [
+        activatable(Windows.Security.Authentication.Web.Core.IWebTokenRequestFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass WebTokenRequest
+    {
+        [default] interface Windows.Security.Authentication.Web.Core.IWebTokenRequest;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass WebTokenResponse
+    {
+        [default] interface Windows.Security.Authentication.Web.Core.IWebTokenResponse;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass WebTokenRequestResult
+    {
+        [default] interface Windows.Security.Authentication.Web.Core.IWebTokenRequestResult;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Security.Authentication.Web.Core.IWebAuthenticationCoreManagerStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass WebAuthenticationCoreManager
+    {
+    }
+}

@@ -1,0 +1,35 @@
+#!/bin/sh
+# CUPS backend favor-windows (FavorOS, task 58.6): prints a job through a printer's Windows
+# driver. URI: favor-windows:/<uid>/<percent-encoded Windows printer name>. Installed 0700 so
+# CUPS runs it as root; the pages are printed in the session user's Wine.
+# Args: job-id user title copies options [file]
+
+if [ $# -eq 0 ]; then
+    echo 'direct favor-windows "Unknown" "Printer with a Windows driver (FavorOS)"'
+    exit 0
+fi
+[ $# -lt 5 ] && { echo "Usage: $0 job user title copies options [file]" >&2; exit 1; }
+
+uri=${DEVICE_URI#favor-windows:/}
+uid=${uri%%/*}
+printer=$(printf '%b' "$(printf '%s' "${uri#*/}" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')")
+title=$3
+copies=$4
+
+dir=$(mktemp -d /tmp/favor-print.XXXXXX) || exit 1
+trap 'rm -rf "$dir"' EXIT
+if [ -n "$6" ]; then cp "$6" "$dir/job"; else cat > "$dir/job"; fi
+
+case "$(head -c 4 "$dir/job")" in
+    %PDF) pdftocairo -png -r 300 "$dir/job" "$dir/page" || exit 1 ;;
+    %!*) gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r300 -sOutputFile="$dir/page-%03d.png" "$dir/job" || exit 1 ;;
+    *) echo "ERROR: favor-windows prints PDF or PostScript jobs" >&2; exit 1 ;;
+esac
+
+chown -R "$uid" "$dir" 2>/dev/null
+chmod 0711 "$dir"
+pages=$(ls "$dir"/page*.png 2>/dev/null)
+[ -z "$pages" ] && exit 1
+echo "INFO: printing through the Windows driver of $printer" >&2
+# shellcheck disable=SC2086
+exec /usr/bin/favor-box as-user -- /usr/bin/favor-win print-pages "$printer" "$title" "$copies" $pages

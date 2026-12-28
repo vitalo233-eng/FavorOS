@@ -1,0 +1,433 @@
+iio, leds, rc: temperature, lamp and infrared of the Pad 8 Pro
+
+Source: https://github.com/yzddmr6/xiaomipad-8pro-mainline (kernel branch), moved to 7.3.8.
+Authors there: Cryolitia PukNgae, Jishnu Prakash, slwyts, virtudude, yzddmr6.
+What came with it from Linux 7.4-rc2, by: Bill Wendling, Jisheng Zhang, Jishnu Prakash, Kees Cook, Mark Brown, Muzaffer Kadir, Pan Chuang, Praveen Talari, Viken Dadhaniya.
+Licence: GPL-2.0, as the files say.
+
+---
+diff --git a/Documentation/devicetree/bindings/iio/adc/qcom,spmi-adc5-gen3.yaml b/Documentation/devicetree/bindings/iio/adc/qcom,spmi-adc5-gen3.yaml
+index 149f4af8f4b8ba40b6ac88f52bb3b86c6a90fb2c..e79ddc2acca0640ca6c49971a1ceeff0666123a5 100644
+--- a/Documentation/devicetree/bindings/iio/adc/qcom,spmi-adc5-gen3.yaml
++++ b/Documentation/devicetree/bindings/iio/adc/qcom,spmi-adc5-gen3.yaml
+@@ -21,9 +21,14 @@ description: |
+   All boards using a particular (SOC + master PMIC) combination will have the
+   same number of ADC SDAMs supported on that PMIC.
+ 
++  PMIC5 Gen4 ADC is similar to Gen3 ADC, with some differences such as
++  improved ratiometric conversion resolution.
++
+ properties:
+   compatible:
+-    const: qcom,spmi-adc5-gen3
++    enum:
++      - qcom,spmi-adc5-gen3
++      - qcom,spmi-adc5-gen4
+ 
+   reg:
+     items:
+@@ -83,6 +88,46 @@ patternProperties:
+           This property indicates ADC_TM monitoring is done on this channel.
+         type: boolean
+ 
++      qcom,adc5-gen4:
++        description:
++          Indicates channel is of type ADC5 Gen4. This may be needed in cases where the
++          master PMIC has an ADC peripheral of type Gen3, but some of the other PMICs it
++          communicates with have ADC peripherals of type Gen4, so channels of those PMICs
++          need to be marked as Gen4 to ensure their conversions are handled correctly.
++        type: boolean
++
++      qcom,adc5-gen3:
++        description:
++          Indicates channel is of type ADC5 Gen3. This may be needed in cases where the
++          master PMIC has an ADC peripheral of type Gen4, but some of the other PMICs
++          under it have ADC peripherals of type Gen3.
++        type: boolean
++
++allOf:
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: qcom,spmi-adc5-gen4
++
++    then:
++      patternProperties:
++        "^channel@[0-9a-f]+$":
++          properties:
++            qcom,adc5-gen4: false
++
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: qcom,spmi-adc5-gen3
++
++    then:
++      patternProperties:
++        "^channel@[0-9a-f]+$":
++          properties:
++            qcom,adc5-gen3: false
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/leds/irled/ir-spi-led.yaml b/Documentation/devicetree/bindings/leds/irled/ir-spi-led.yaml
+index 0297bfbb2750d2a039850778e33d1a2049937009..f83494ca256e31633b22a77afcaf91b28dc9d73c 100644
+--- a/Documentation/devicetree/bindings/leds/irled/ir-spi-led.yaml
++++ b/Documentation/devicetree/bindings/leds/irled/ir-spi-led.yaml
+@@ -13,12 +13,11 @@ description:
+   IR LED switch is connected to the MOSI line of the SPI device and the data
+   is delivered through that.
+ 
+-allOf:
+-  - $ref: /schemas/spi/spi-peripheral-props.yaml#
+-
+ properties:
+   compatible:
+-    const: ir-spi-led
++    enum:
++      - ir-spi-led
++      - xiaomi,piano-ir-spi
+ 
+   reg:
+     maxItems: 1
+@@ -42,6 +41,28 @@ required:
+ 
+ unevaluatedProperties: false
+ 
++allOf:
++  - $ref: /schemas/spi/spi-peripheral-props.yaml#
++  - if:
++      properties:
++        compatible:
++          const: xiaomi,piano-ir-spi
++    then:
++      description: |
++        Piano uses SPI mode 0, a fixed 1.92 MHz sample clock and native
++        MSB-first 32-bit words, with low-level spaces and 40 percent duty
++        by default. The
++        factory device has no described software-controlled IR supply.
++        Runtime carrier and duty requests use the normal LIRC interface.
++      properties:
++        duty-cycle: false
++        led-active-low: false
++        power-supply: false
++        spi-cpol: false
++        spi-cpha: false
++        spi-cs-high: false
++        spi-lsb-first: false
++
+ examples:
+   - |
+     spi {
+@@ -58,4 +79,3 @@ examples:
+             spi-max-frequency = <5000000>;
+         };
+     };
+-
+diff --git a/drivers/iio/adc/qcom-spmi-adc5-gen3.c b/drivers/iio/adc/qcom-spmi-adc5-gen3.c
+index 810d25b665b13abec9eb64854dbe403365b7592f..af9f68b3a9af15ed3f22d344d180cd40e1500971 100644
+--- a/drivers/iio/adc/qcom-spmi-adc5-gen3.c
++++ b/drivers/iio/adc/qcom-spmi-adc5-gen3.c
+@@ -100,11 +100,10 @@ static int adc5_gen3_read_voltage_data(struct adc5_chip *adc,
+ 
+ 	*data = get_unaligned_le16(rslt);
+ 
+-	if (*data == ADC5_USR_DATA_CHECK) {
+-		if (!(prop->generation == ADC5_GEN4 && prop->cal_method == ADC5_RATIOMETRIC_CAL)) {
+-			dev_err(adc->dev, "Invalid data:%#x\n", *data);
+-			return -EINVAL;
+-		}
++	if (*data == ADC5_USR_DATA_CHECK &&
++	    !(prop->generation == ADC5_GEN4 && prop->cal_method == ADC5_RATIOMETRIC_CAL)) {
++		dev_err(adc->dev, "Invalid data:%#x\n", *data);
++		return -EINVAL;
+ 	}
+ 
+ 	dev_dbg(adc->dev, "voltage raw code:%#x\n", *data);
+@@ -135,7 +134,7 @@ static int adc5_gen3_configure(struct adc5_chip *adc,
+ 	if (ret)
+ 		return ret;
+ 
+-	/* Write SID and bus_id*/
++	/* Write SID and bus index */
+ 	buf[0] = FIELD_PREP(ADC5_GEN4_BUS_INDEX_MASK, prop->bus_index) |
+ 		 FIELD_PREP(ADC5_GEN4_SID_MASK, prop->sid);
+ 
+@@ -330,7 +329,7 @@ static int adc5_gen3_fwnode_xlate(struct iio_dev *indio_dev,
+ 	int i, v_channel;
+ 
+ 	for (i = 0; i < adc->nchannels; i++) {
+-		v_channel = ADC5_GEN4_V_CHAN(adc->chan_props[i].common_props);
++		v_channel = adc5_gen4_v_chan(&adc->chan_props[i].common_props);
+ 		if (v_channel == iiospec->args[0])
+ 			return i;
+ 	}
+@@ -663,7 +662,7 @@ static int adc5_get_fw_data(struct adc5_chip *adc)
+ 		adc_chan = &data->adc_chans[chan_props->common_props.channel];
+ 		chan_props->common_props.scale_fn_type = adc_chan->scale_fn_type;
+ 
+-		iio_chan->channel = ADC5_GEN4_V_CHAN(chan_props->common_props);
++		iio_chan->channel = adc5_gen4_v_chan(&chan_props->common_props);
+ 		iio_chan->info_mask_separate = adc_chan->info_mask;
+ 		iio_chan->type = adc_chan->type;
+ 		iio_chan->address = index;
+diff --git a/drivers/iio/adc/qcom-vadc-common.c b/drivers/iio/adc/qcom-vadc-common.c
+index 25bd4622c38985edb20cb6c390ffbb97c1c7ace1..8bdd05fa5c5465f546a210c131c370d37f2eba94 100644
+--- a/drivers/iio/adc/qcom-vadc-common.c
++++ b/drivers/iio/adc/qcom-vadc-common.c
+@@ -301,10 +301,9 @@ static const struct u32_fract adc5_prescale_ratios[] = {
+ 	{ .numerator =  1, .denominator = 16 },
+ };
+ 
+-static int qcom_adc5_gen4_scale_hw_calib_therm(
+-				const struct u32_fract *prescale,
+-				const struct adc5_data *data,
+-				u16 adc_code, int *result_mdec);
++static int qcom_adc5_gen4_scale_hw_calib_therm(const struct u32_fract *prescale,
++					       const struct adc5_data *data,
++					       u16 adc_code, int *result_mdec);
+ static int qcom_vadc_scale_hw_calib_volt(
+ 				const struct u32_fract *prescale,
+ 				const struct adc5_data *data,
+@@ -562,10 +561,9 @@ static int qcom_vadc7_scale_hw_calib_therm(
+ 	return 0;
+ }
+ 
+-static int qcom_adc5_gen4_scale_hw_calib_therm(
+-				const struct u32_fract *prescale,
+-				const struct adc5_data *data,
+-				u16 adc_code, int *result_mdec)
++static int qcom_adc5_gen4_scale_hw_calib_therm(const struct u32_fract *prescale,
++					       const struct adc5_data *data,
++					       u16 adc_code, int *result_mdec)
+ {
+ 	s64 resistance = adc_code;
+ 	int ret, result;
+diff --git a/drivers/leds/flash/leds-qcom-flash.c b/drivers/leds/flash/leds-qcom-flash.c
+index b03a6833e3e3a076980bfcb46d5bbde4f4183a19..c2fefeec9b80c788f52468fb7af2d388c8acb7a3 100644
+--- a/drivers/leds/flash/leds-qcom-flash.c
++++ b/drivers/leds/flash/leds-qcom-flash.c
+@@ -953,8 +953,8 @@ static int qcom_flash_led_probe(struct platform_device *pdev)
+ 
+ 	return regmap_field_write(flash_data->r_fields[REG_TORCH_CLAMP], flash_data->torch_clamp);
+ release:
+-	while (flash_data->v4l2_flash[flash_data->leds_count] && flash_data->leds_count)
+-		v4l2_flash_release(flash_data->v4l2_flash[flash_data->leds_count--]);
++	while (flash_data->leds_count)
++		v4l2_flash_release(flash_data->v4l2_flash[--flash_data->leds_count]);
+ 	return rc;
+ }
+ 
+@@ -962,8 +962,8 @@ static void qcom_flash_led_remove(struct platform_device *pdev)
+ {
+ 	struct qcom_flash_data *flash_data = platform_get_drvdata(pdev);
+ 
+-	while (flash_data->v4l2_flash[flash_data->leds_count] && flash_data->leds_count)
+-		v4l2_flash_release(flash_data->v4l2_flash[flash_data->leds_count--]);
++	while (flash_data->leds_count)
++		v4l2_flash_release(flash_data->v4l2_flash[--flash_data->leds_count]);
+ 
+ 	mutex_destroy(&flash_data->lock);
+ }
+diff --git a/drivers/spi/spi-geni-qcom.c b/drivers/spi/spi-geni-qcom.c
+index 6c57f8309a3b2c25f19659155c854790d2f90ae9..f1629745f170b29a39f8a2fbbeb9e658a451c6eb 100644
+--- a/drivers/spi/spi-geni-qcom.c
++++ b/drivers/spi/spi-geni-qcom.c
+@@ -14,8 +14,10 @@
+ #include <linux/io.h>
+ #include <linux/log2.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_opp.h>
++#include <linux/pm_qos.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/property.h>
+ #include <linux/soc/qcom/geni-se.h>
+@@ -87,8 +89,17 @@ struct geni_spi_desc {
+ 	int (*power_off)(struct geni_se *se);
+ };
+ 
++/*
++ * CPU latency limit held while a GPI DMA message is in flight. On SM8750 the
++ * system low power domain (exit latency 4400 us in the DT) is otherwise
++ * entered with the DMA running and stalls it; the cluster state (1983 us)
++ * is harmless. Measured on piano, see the commit message.
++ */
++#define SPI_GENI_GPI_QOS_US	2000
++
+ struct spi_geni_master {
+ 	struct geni_se se;
++	struct pm_qos_request pm_qos;
+ 	struct device *dev;
+ 	u32 tx_fifo_depth;
+ 	u32 fifo_width_bits;
+@@ -567,7 +578,13 @@ static int spi_geni_prepare_message(struct spi_controller *spi,
+ 		return ret;
+ 
+ 	case GENI_GPI_DMA:
+-		/* nothing to do for GPI DMA */
++		/*
++		 * The DMA engine moves the data to DDR on its own while every
++		 * CPU may be idle waiting for the completion interrupt. Keep
++		 * the system out of the low power mode that stalls it.
++		 */
++		if (of_machine_is_compatible("qcom,sm8750"))
++			cpu_latency_qos_update_request(&mas->pm_qos, SPI_GENI_GPI_QOS_US);
+ 		return 0;
+ 	}
+ 
+@@ -575,6 +592,23 @@ static int spi_geni_prepare_message(struct spi_controller *spi,
+ 	return -EINVAL;
+ }
+ 
++static int spi_geni_unprepare_message(struct spi_controller *spi,
++				      struct spi_message *spi_msg)
++{
++	struct spi_geni_master *mas = spi_controller_get_devdata(spi);
++
++	if (mas->cur_xfer_mode == GENI_GPI_DMA)
++		cpu_latency_qos_update_request(&mas->pm_qos, PM_QOS_DEFAULT_VALUE);
++	return 0;
++}
++
++static void spi_geni_remove_qos(void *data)
++{
++	struct spi_geni_master *mas = data;
++
++	cpu_latency_qos_remove_request(&mas->pm_qos);
++}
++
+ static void spi_geni_release_dma_chan(void *data)
+ {
+ 	struct spi_geni_master *mas = data;
+@@ -1117,6 +1151,7 @@ static int spi_geni_probe(struct platform_device *pdev)
+ 	spi->max_speed_hz = 50000000;
+ 	spi->max_dma_len = 0xffff0; /* 24 bits for tx/rx dma length */
+ 	spi->prepare_message = spi_geni_prepare_message;
++	spi->unprepare_message = spi_geni_unprepare_message;
+ 	spi->transfer_one = spi_geni_transfer_one;
+ 	spi->can_dma = geni_can_dma;
+ 	spi->dma_map_dev = dev->parent;
+@@ -1134,6 +1169,11 @@ static int spi_geni_probe(struct platform_device *pdev)
+ 	if (spi->target)
+ 		spi->target_abort = spi_geni_target_abort;
+ 
++	cpu_latency_qos_add_request(&mas->pm_qos, PM_QOS_DEFAULT_VALUE);
++	ret = devm_add_action_or_reset(dev, spi_geni_remove_qos, mas);
++	if (ret)
++		return ret;
++
+ 	pm_runtime_use_autosuspend(&pdev->dev);
+ 	pm_runtime_set_autosuspend_delay(&pdev->dev, 250);
+ 	ret = devm_pm_runtime_enable(dev);
+diff --git a/drivers/thermal/qcom/qcom-spmi-adc-tm5-gen3.c b/drivers/thermal/qcom/qcom-spmi-adc-tm5-gen3.c
+index 80e820b6dc4b2dc3c95c69ced519a3c579945ff6..a50977ed6ae4ceca453b6a8a4be7d46d0d754d7f 100644
+--- a/drivers/thermal/qcom/qcom-spmi-adc-tm5-gen3.c
++++ b/drivers/thermal/qcom/qcom-spmi-adc-tm5-gen3.c
+@@ -233,7 +233,7 @@ static int adc_tm5_gen3_configure(struct adc_tm5_gen3_channel_props *prop,
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	/* Write SID and bus_id*/
++	/* Use the same SID and bus encoding as immediate ADC conversions. */
+ 	buf[0] = FIELD_PREP(ADC5_GEN4_BUS_INDEX_MASK, prop->common_props.bus_index) |
+ 		 FIELD_PREP(ADC5_GEN4_SID_MASK, prop->common_props.sid);
+ 
+@@ -315,7 +315,7 @@ static int adc_tm5_register_tzd(struct adc_tm5_gen3_chip *adc_tm5)
+ 	int ret;
+ 
+ 	for (int i = 0; i < adc_tm5->nchannels; i++) {
+-		channel = ADC5_GEN4_V_CHAN(adc_tm5->chan_props[i].common_props);
++		channel = adc5_gen4_v_chan(&adc_tm5->chan_props[i].common_props);
+ 		tzd = devm_thermal_of_zone_register(adc_tm5->dev, channel,
+ 						    &adc_tm5->chan_props[i],
+ 						    &adc_tm_ops);
+diff --git a/drivers/thermal/qcom/tsens.c b/drivers/thermal/qcom/tsens.c
+index b5ec70201e2f391c027cd18a0cb7047e1c83728f..586bdd189a2957a12106087a1408dbbd699d9525 100644
+--- a/drivers/thermal/qcom/tsens.c
++++ b/drivers/thermal/qcom/tsens.c
+@@ -1127,6 +1127,29 @@ static int tsens_get_temp(struct thermal_zone_device *tz, int *temp)
+ 	return priv->ops->get_temp(s, temp);
+ }
+ 
++static int __maybe_unused tsens_prepare(struct device *dev)
++{
++	struct tsens_priv *priv = dev_get_drvdata(dev);
++	unsigned int i;
++
++	if (tsens_version(priv) < VER_0_1)
++		return 0;
++
++	/*
++	 * The thermal core suspends every zone before device prepare
++	 * callbacks run, so a lower threshold crossed by falling
++	 * temperatures cannot be serviced and the level IRQ refires
++	 * until zones resume, aborting suspend once wake-armed.  Mask
++	 * LOWER across the transition; the first post-resume zone
++	 * update re-enables it through tsens_set_trips().  UPPER stays
++	 * armed so overheating still wakes the system.
++	 */
++	for (i = 0; i < priv->num_sensors; i++)
++		tsens_set_interrupt(priv, priv->sensor[i].hw_id, LOWER, false);
++
++	return 0;
++}
++
+ static int  __maybe_unused tsens_suspend(struct device *dev)
+ {
+ 	int ret = 0;
+@@ -1155,7 +1178,10 @@ static int __maybe_unused tsens_resume(struct device *dev)
+ 	return tsens_resume_common(priv);
+ }
+ 
+-static SIMPLE_DEV_PM_OPS(tsens_pm_ops, tsens_suspend, tsens_resume);
++static const struct dev_pm_ops tsens_pm_ops = {
++	.prepare = pm_sleep_ptr(tsens_prepare),
++	SET_SYSTEM_SLEEP_PM_OPS(tsens_suspend, tsens_resume)
++};
+ 
+ static const struct of_device_id tsens_table[] = {
+ 	{
+diff --git a/include/linux/iio/adc/qcom-adc5-gen3-common.h b/include/linux/iio/adc/qcom-adc5-gen3-common.h
+index 5d8e38350827fd8fe99b9d084341566bc0b44f6c..5c54e58b5819523a017a0c6bf9d33c105ed55937 100644
+--- a/include/linux/iio/adc/qcom-adc5-gen3-common.h
++++ b/include/linux/iio/adc/qcom-adc5-gen3-common.h
+@@ -80,10 +80,6 @@
+ #define ADC5_GEN4_V_CHAN_BUS_INDEX_MASK		GENMASK(14, 13)
+ #define ADC5_GEN4_V_CHAN_SID_MASK		GENMASK(12, 8)
+ #define ADC5_GEN4_V_CHAN_CHANNEL_MASK		GENMASK(7, 0)
+-#define ADC5_GEN4_V_CHAN(x) \
+-	(FIELD_PREP(ADC5_GEN4_V_CHAN_BUS_INDEX_MASK, (x).bus_index) | \
+-	 FIELD_PREP(ADC5_GEN4_V_CHAN_SID_MASK, (x).sid) | \
+-	 FIELD_PREP(ADC5_GEN4_V_CHAN_CHANNEL_MASK, (x).channel))
+ 
+ /* ADC channels for PMIC5 Gen3 */
+ #define ADC5_GEN3_REF_GND			0x00
+@@ -186,6 +182,9 @@ struct adc5_device_data {
+  *	that is an average of multiple measurements.
+  * @scale_fn_type: Represents the scaling function to convert voltage
+  *	physical units desired by the client for the channel.
++ * @generation: ADC generation of the PMIC owning the channel.
++ * @bus_index: SPMI bus containing the PMIC owning the channel.
++ * @data: Conversion parameters for this channel's ADC generation.
+  */
+ struct adc5_channel_common_prop {
+ 	unsigned int channel;
+@@ -202,6 +201,13 @@ struct adc5_channel_common_prop {
+ 	const struct adc5_data *data;
+ };
+ 
++static inline unsigned int adc5_gen4_v_chan(const struct adc5_channel_common_prop *prop)
++{
++	return FIELD_PREP(ADC5_GEN4_V_CHAN_BUS_INDEX_MASK, prop->bus_index) |
++	       FIELD_PREP(ADC5_GEN4_V_CHAN_SID_MASK, prop->sid) |
++	       FIELD_PREP(ADC5_GEN4_V_CHAN_CHANNEL_MASK, prop->channel);
++}
++
+ /**
+  * struct tm5_aux_dev_wrapper - wrapper structure around TM auxiliary device
+  * @aux_dev: TM auxiliary device structure.

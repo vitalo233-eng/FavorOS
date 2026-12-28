@@ -1,0 +1,5 @@
+# The keyboard Android programs type with repeats what the desktop already sent to their windows:
+# heard again, every key would go round for ever.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="FavorOS Keyboard", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+# Android's gamepad repeats the real one: games of the PC would see two.
+SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{name}=="FavorOS Gamepad", ENV{ID_INPUT_JOYSTICK}="", TAG-="uaccess", OWNER="root", GROUP="root", MODE="0600"

@@ -1,0 +1,19 @@
+<manifest version="1.0" type="device" target-level="202604">
+    <hal format="aidl">
+        <name>android.hardware.graphics.composer3</name>
+        <fqname>IComposer/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.audio.core</name>
+        <fqname>IConfig/default</fqname>
+        <fqname>IModule/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.audio.effect</name>
+        <fqname>IFactory/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.camera.provider</name>
+        <fqname>ICameraProvider/external/0</fqname>
+    </hal>
+</manifest>

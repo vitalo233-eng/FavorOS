@@ -1,0 +1,268 @@
+# Target AOSP sub-repo: external/minigbm
+diff --git a/cros_gralloc/cros_gralloc_buffer.cc b/cros_gralloc/cros_gralloc_buffer.cc
+index 1d9a848..60e06c8 100644
+--- a/cros_gralloc/cros_gralloc_buffer.cc
++++ b/cros_gralloc/cros_gralloc_buffer.cc
+@@ -462,9 +462,16 @@ int32_t cros_gralloc_buffer::get_reserved_region(void **addr, uint64_t *size) co
+ 	}
+ 
+ 	if (!reserved_region_addr_) {
++		/* FavorOS: one memfd for the pixels and, after them, the metadata. */
++		off_t offset = 0;
++		const int seals = fcntl(reserved_region_fd, F_GET_SEALS);
++		if (seals >= 0 && (seals & F_SEAL_SHRINK)) {
++			const uint64_t page = getpagesize();
++			offset = (hnd_->total_size - hnd_->reserved_region_size + page - 1) & ~(page - 1);
++		}
+ 		reserved_region_addr_ =
+ 		    mmap(nullptr, hnd_->reserved_region_size, PROT_WRITE | PROT_READ, MAP_SHARED,
+-			 reserved_region_fd, 0);
++			 reserved_region_fd, offset);
+ 		if (reserved_region_addr_ == MAP_FAILED) {
+ 			ALOGE("Failed to mmap reserved region: %s.", strerror(errno));
+ 			return -errno;
+diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_driver.cc
+index a483fa6..69c59d7 100644
+--- a/cros_gralloc/cros_gralloc_driver.cc
++++ b/cros_gralloc/cros_gralloc_driver.cc
+@@ -136,6 +136,17 @@ static struct driver *init_try_nodes()
+ 	uint32_t min_card_node = DRM_CARD_NODE_START;
+ 	uint32_t max_card_node = (min_card_node + num_nodes);
+ 
++	// FavorOS: one heap for every video card; the fd is only a placeholder where there is no heap to allocate from.
++	int heap = open("/dev/dma_heap/system", O_RDONLY | O_CLOEXEC);
++	if (heap < 0)
++		heap = open("/dev/null", O_RDWR | O_CLOEXEC);
++	if (heap >= 0) {
++		drv = drv_create(heap, &backend_dma_heap);
++		if (drv)
++			return drv;
++		close(heap);
++	}
++
+ 	// Try render nodes...
+ 	for (uint32_t i = min_render_node; i < max_render_node; i++) {
+ 		drv = init_try_node(i, render_nodes_fmt);
+@@ -326,7 +337,11 @@ int32_t cros_gralloc_driver::allocate(const struct cros_gralloc_buffer_descripto
+ 	if (descriptor->enable_metadata_fd) {
+ 		hnd->reserved_region_size =
+ 		    sizeof(struct cros_gralloc_buffer_metadata) + descriptor->client_metadata_size;
+-		ret = create_reserved_region(descriptor->name, hnd->reserved_region_size);
++		ret = -1;
++		if (hnd->reserved_region_size <= DRV_SHARED_TAIL && drv_bo_get_shared_fd(bo) >= 0)
++			ret = fcntl(drv_bo_get_shared_fd(bo), F_DUPFD_CLOEXEC, 0);
++		if (ret < 0)
++			ret = create_reserved_region(descriptor->name, hnd->reserved_region_size);
+ 		if (ret < 0)
+ 			goto destroy_hnd;
+ 
+diff --git a/dma_heap.c b/dma_heap.c
+index b3f9395..f7c6231 100644
+--- a/dma_heap.c
++++ b/dma_heap.c
+@@ -9,8 +9,11 @@
+ #include <limits.h>
+ #include <poll.h>
+ #include <stdio.h>
++#include <linux/memfd.h>
++#include <linux/udmabuf.h>
+ #include <sys/ioctl.h>
+ #include <sys/mman.h>
++#include <sys/syscall.h>
+ #include <unistd.h>
+ 
+ #include "drv_helpers.h"
+@@ -19,32 +22,111 @@
+ #include "external/dma-heap.h"
+ #include "util.h"
+ 
+-/* blob format only */
++/*
++ * FavorOS: every buffer comes from the system heap, linear. Whatever video card draws and whatever card
++ * shows the desktop, both can read such a buffer, and so can the software renderer.
++ */
++extern const struct backend backend_dma_heap;
++
+ static const uint32_t dma_heap_blob_format = DRM_FORMAT_R8;
+ 
+-/* all blob use flags */
+-static const uint64_t dma_heap_blob_use_flags =
+-    BO_USE_LINEAR | BO_USE_SW_MASK | BO_USE_GPU_DATA_BUFFER | BO_USE_SENSOR_DIRECT_DATA;
++static const uint32_t dma_heap_render_formats[] = {
++	DRM_FORMAT_ABGR8888,	DRM_FORMAT_ARGB8888,	DRM_FORMAT_XBGR8888,	 DRM_FORMAT_XRGB8888,
++	DRM_FORMAT_RGB565,	DRM_FORMAT_ABGR2101010, DRM_FORMAT_ABGR16161616F,
++};
++
++static const uint32_t dma_heap_texture_formats[] = {
++	DRM_FORMAT_R8,	 DRM_FORMAT_R16,  DRM_FORMAT_RG88,   DRM_FORMAT_BGR888,
++	DRM_FORMAT_NV12, DRM_FORMAT_NV21, DRM_FORMAT_YVU420, DRM_FORMAT_YVU420_ANDROID,
++	DRM_FORMAT_P010,
++};
++
++/* Radeon wants 256 bytes, the others less. */
++#define DMA_HEAP_STRIDE_ALIGN 256
++#define DMA_HEAP_SPARE_LINES 16
+ 
+ static bool bo_is_supported(const struct bo *bo, const uint64_t *modifiers, uint32_t count)
+ {
+-	return bo->meta.height == 1 && bo->meta.format == dma_heap_blob_format &&
+-	       bo->meta.num_planes == 1 && !(bo->meta.use_flags & ~dma_heap_blob_use_flags) &&
+-	       (!count || drv_has_modifier(modifiers, count, DRM_FORMAT_MOD_LINEAR) ||
+-		drv_has_modifier(modifiers, count, DRM_FORMAT_MOD_INVALID));
++	return !count || drv_has_modifier(modifiers, count, DRM_FORMAT_MOD_LINEAR) ||
++	       drv_has_modifier(modifiers, count, DRM_FORMAT_MOD_INVALID);
+ }
+ 
+ static int dma_heap_bo_compute_metadata(struct bo *bo, uint32_t width, uint32_t height,
+ 					uint32_t format, uint64_t use_flags,
+ 					const uint64_t *modifiers, uint32_t count)
+ {
++	uint32_t stride;
++	int ret;
++
+ 	if (!bo_is_supported(bo, modifiers, count))
+ 		return -EINVAL;
+ 
+-	bo->meta.sizes[0] = bo->meta.width;
+-	bo->meta.total_size = bo->meta.width;
++	bo->meta.format_modifier = DRM_FORMAT_MOD_LINEAR;
++
++	if (format == dma_heap_blob_format && height == 1) {
++		bo->meta.strides[0] = width;
++		bo->meta.sizes[0] = width;
++		bo->meta.total_size = width;
++		return 0;
++	}
++
++	stride = ALIGN(drv_stride_from_format(format, width, 0), DMA_HEAP_STRIDE_ALIGN);
++	if (format == DRM_FORMAT_YVU420_ANDROID || format == DRM_FORMAT_YVU420)
++		stride = ALIGN(stride, 2 * DMA_HEAP_STRIDE_ALIGN);
+ 
++	ret = drv_bo_from_format(bo, stride, 1, height, format);
++	/* Renderers work in blocks of lines and touch some below the last one. */
++	bo->meta.total_size += DMA_HEAP_SPARE_LINES * stride;
++	return ret;
++}
++
++/*
++ * FavorOS: with /dev/udmabuf there (a video card that draws through the host), the buffer is a memfd, and
++ * the dma-buf is made of its pages. The host's renderer takes the memfd: only by its address does NVIDIA
++ * write through the processor's caches. The tail after the pixels holds the buffer's metadata.
++ */
++static int shared_bo_create(struct bo *bo)
++{
++	const size_t pixels = ALIGN(bo->meta.total_size, (size_t)getpagesize());
++	struct udmabuf_create args = { .flags = UDMABUF_FLAGS_CLOEXEC, .size = pixels };
++	int dev, fd, ret;
++
++	dev = open("/dev/udmabuf", O_RDWR | O_CLOEXEC);
++	if (dev < 0)
++		return -errno;
++
++	fd = syscall(__NR_memfd_create, "favor-buffer", MFD_CLOEXEC | MFD_ALLOW_SEALING);
++	if (fd < 0) {
++		ret = -errno;
++		goto out_dev;
++	}
++	if (ftruncate(fd, pixels + DRV_SHARED_TAIL) ||
++	    fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW)) {
++		ret = -errno;
++		goto out_fd;
++	}
++
++	args.memfd = fd;
++	ret = ioctl(dev, UDMABUF_CREATE, &args);
++	if (ret < 0) {
++		ret = -errno;
++		goto out_fd;
++	}
++	close(dev);
++	bo->handle.fd = ret;
++	bo->priv = (void *)(intptr_t)(fd + 1);
+ 	return 0;
++
++out_fd:
++	close(fd);
++out_dev:
++	close(dev);
++	return ret;
++}
++
++int drv_bo_get_shared_fd(struct bo *bo)
++{
++	return bo->drv->backend == &backend_dma_heap ? (int)(intptr_t)bo->priv - 1 : -1;
+ }
+ 
+ static int dma_heap_bo_create_from_metadata(struct bo *bo)
+@@ -55,6 +137,9 @@ static int dma_heap_bo_create_from_metadata(struct bo *bo)
+ 	};
+ 	int ret;
+ 
++	if (!shared_bo_create(bo))
++		return 0;
++
+ 	ret = ioctl(bo->drv->fd, DMA_HEAP_IOCTL_ALLOC, &args);
+ 	if (ret)
+ 		return -errno;
+@@ -66,6 +151,8 @@ static int dma_heap_bo_create_from_metadata(struct bo *bo)
+ 
+ static int dma_heap_bo_destroy(struct bo *bo)
+ {
++	if (bo->priv)
++		close((int)(intptr_t)bo->priv - 1);
+ 	return close(bo->handle.fd);
+ }
+ 
+@@ -147,8 +234,17 @@ static int dma_heap_bo_flush(struct bo *bo, struct mapping *mapping)
+ 
+ static int dma_heap_init(struct driver *drv)
+ {
+-	drv_add_combinations(drv, &dma_heap_blob_format, 1, &LINEAR_METADATA,
+-			     dma_heap_blob_use_flags);
++	drv_add_combinations(drv, dma_heap_render_formats, ARRAY_SIZE(dma_heap_render_formats),
++			     &LINEAR_METADATA,
++			     BO_USE_RENDER_MASK | BO_USE_SCANOUT | BO_USE_CURSOR |
++				 BO_USE_FRONT_RENDERING);
++	drv_add_combinations(drv, dma_heap_texture_formats, ARRAY_SIZE(dma_heap_texture_formats),
++			     &LINEAR_METADATA,
++			     BO_USE_TEXTURE_MASK | BO_USE_CAMERA_READ | BO_USE_CAMERA_WRITE |
++				 BO_USE_SCANOUT | BO_USE_HW_VIDEO_DECODER |
++				 BO_USE_HW_VIDEO_ENCODER | BO_USE_FRONT_RENDERING);
++	drv_modify_combination(drv, DRM_FORMAT_R8, &LINEAR_METADATA,
++			       BO_USE_GPU_DATA_BUFFER | BO_USE_SENSOR_DIRECT_DATA);
+ 
+ 	return 0;
+ }
+diff --git a/drv.h b/drv.h
+index 7ad30ec..7ff10fa 100644
+--- a/drv.h
++++ b/drv.h
+@@ -240,6 +240,10 @@ uint64_t drv_bo_get_use_flags(struct bo *bo);
+ 
+ size_t drv_bo_get_total_size(struct bo *bo);
+ 
++/* FavorOS: the memfd behind the buffer, or -1. Its last DRV_SHARED_TAIL bytes are not pixels. */
++#define DRV_SHARED_TAIL 65536
++int drv_bo_get_shared_fd(struct bo *bo);
++
+ void drv_bo_log_info(const struct bo *bo, const char *prefix);
+ 
+ uint32_t drv_get_standard_fourcc(uint32_t fourcc_internal);
+diff --git a/virtgpu.c b/virtgpu.c
+index 255d398..655d7bf 100644
+--- a/virtgpu.c
++++ b/virtgpu.c
+@@ -50,6 +50,13 @@ static int virtgpu_init(struct driver *drv)
+ 			drv_logi("virtgpu backend not enabling %s\n", params[i].name);
+ 	}
+ 
++	/* 2D-only virtio-gpu falls back to DRM_IOCTL_MODE_CREATE_DUMB, which returns EACCES on
++	 * render nodes (renderD128). Return error here so cros_gralloc tries the primary node (card0). */
++	if (params[0].value == 0 && drmGetNodeTypeFromFd(drv->fd) == DRM_NODE_RENDER) {
++		drv_logi("virtgpu 2D-only on render node: deferring to primary card node\n");
++		return -EACCES;
++	}
++
+ 	for (uint32_t i = 0; i < ARRAY_SIZE(virtgpu_backends); i++) {
+ 		const struct backend *backend = virtgpu_backends[i];
+ 		ret = backend->init(drv);

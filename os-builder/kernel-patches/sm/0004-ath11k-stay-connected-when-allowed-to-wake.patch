@@ -1,0 +1,19 @@
+wifi: ath11k: stay connected over a sleep when the card may wake the system
+
+The driver asks for a wakeup when WoWLAN is configured, then powered the card
+down all the same on everything but a list of laptops.
+
+---
+diff --git a/drivers/net/wireless/ath/ath11k/core.c b/drivers/net/wireless/ath/ath11k/core.c
+--- a/drivers/net/wireless/ath/ath11k/core.c
++++ b/drivers/net/wireless/ath/ath11k/core.c
+@@ -2651,7 +2651,8 @@
+ 
+ 	switch (action) {
+ 	case PM_SUSPEND_PREPARE:
+-		ab->actual_pm_policy = ab->pm_policy;
++		ab->actual_pm_policy = device_may_wakeup(ab->dev) ?
++				       ATH11K_PM_WOW : ab->pm_policy;
+ 		break;
+ 	case PM_HIBERNATION_PREPARE:
+ 		ab->actual_pm_policy = ATH11K_PM_DEFAULT;

@@ -1,0 +1,1133 @@
+// Overview (Super): search, workspace strip, window cards, app grid.
+// Window rectangles come from `favor_shell::overview::arrange`; the compositor draws the real
+// window textures there, this layer adds titles, hover frames and close buttons. In the
+// preview (no compositor) `thumb` images or placeholders stand in for the windows.
+import { Theme, Icons, SearchField } from "@favor";
+import { AppTile } from "common.slint";
+
+export struct OverviewWindow {
+    id: int,
+    title: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    thumb: image,
+    // Fades as it is swiped away; `held`: it follows the finger, no easing of its own.
+    alpha: float,
+    held: bool,
+}
+
+export struct WorkspaceThumb {
+    windows: int,
+    thumb: image,
+}
+
+export struct FileResult {
+    name: string,
+    folder: string,
+    is-dir: bool,
+    // "image", "video", "audio", "doc", "archive", "code", "exe", "other"
+    kind: string,
+}
+
+export struct LauncherApp {
+    id: string,
+    title: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    // 0 app, 1 folder (`minis` = up to 4 member icons).
+    kind: int,
+    minis: [image],
+    is-new: bool,
+    // Grid cell the tile is shown in (neighbours slide while dragging).
+    slot: int,
+    // The tile being dragged leaves an empty cell.
+    hidden: bool,
+    // Another app hovers over this tile long enough to form a folder / join it.
+    drop-hover: bool,
+}
+
+// Folder tile: frosted square with a 2×2 preview of its apps.
+component FolderTile inherits Rectangle {
+    in property <[image]> minis;
+    in property <bool> hot;
+    border-radius: self.width * 0.26;
+    background: #FFFFFF26;
+    border-width: 1px;
+    border-color: hot ? Theme.accent : #FFFFFF40;
+    drop-shadow-blur: hot ? 22px : 10px;
+    drop-shadow-color: hot ? Theme.accent.transparentize(0.35) : #00000050;
+    animate border-color, drop-shadow-blur {
+        duration: Theme.fast;
+        enabled: Theme.animations;
+        easing: ease-out;
+    }
+    property <length> cell: (self.width - 3 * self.width * 0.1) / 2;
+    for m[i] in root.minis: Image {
+        x: root.width * 0.1 + mod(i, 2) * (root.cell + root.width * 0.1);
+        y: root.width * 0.1 + floor(i / 2) * (root.cell + root.width * 0.1);
+        width: root.cell;
+        height: root.cell;
+        source: m;
+        image-fit: contain;
+        // A program without an icon of its own.
+        if m.width == 0: AppTile { width: parent.width; height: parent.height; glyph: Icons.apps; }
+    }
+}
+
+component WindowCard inherits Rectangle {
+    in property <OverviewWindow> win;
+    in property <bool> draw-content;
+    // Tablet mode: the program's icon and name stand above the card, it is swiped away.
+    in property <bool> tablet;
+    callback activate();
+    callback close();
+    property <length> head: max(30px * Theme.elements, Theme.font-m * 1.4);
+    x: win.x;
+    y: win.y;
+    width: win.w;
+    height: win.h;
+    animate x, y, width, height { duration: root.win.held ? 0ms : Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1.0); }
+
+    // Placeholder content when the compositor does not paint the texture underneath.
+    if root.draw-content: Rectangle {
+        border-radius: 12px;
+        clip: true;
+        background: Theme.window-bg;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000066;
+        if root.win.thumb.width > 0: Image { width: parent.width; height: parent.height; source: root.win.thumb; image-fit: cover; }
+        if root.win.thumb.width == 0: Rectangle {
+            Rectangle { y: 0; height: 30px; background: Theme.surface; }
+            AppTile {
+                width: min(parent.width, parent.height) * 0.28;
+                height: self.width;
+                glyph: root.win.glyph;
+                icon: root.win.icon;
+                color-a: root.win.color-a;
+                color-b: root.win.color-b;
+            }
+        }
+    }
+    // Hover frame.
+    Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-radius: 15px;
+        border-width: 3px;
+        border-color: ta.has-hover && !root.tablet ? Theme.accent : transparent;
+        animate border-color { duration: Theme.fast; }
+    }
+    ta := TouchArea { clicked => { root.activate(); } }
+    if root.tablet: HorizontalLayout {
+        x: (parent.width - self.width) / 2;
+        y: -12px - self.height;
+        width: min(parent.width, self.preferred-width);
+        height: root.head;
+        spacing: 9px;
+        AppTile {
+            width: root.head;
+            height: root.head;
+            glyph: root.win.glyph;
+            icon: root.win.icon;
+            color-a: root.win.color-a;
+            color-b: root.win.color-b;
+        }
+        Text {
+            text: root.win.title;
+            color: #FFFFFF;
+            font-size: Theme.font-m;
+            font-weight: 650;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    // Title pill under the window.
+    if !root.tablet: Rectangle {
+        y: parent.height + 12px;
+        x: (parent.width - self.width) / 2;
+        width: min(parent.width, title.preferred-width + 24px);
+        height: max(26px, Theme.font-s * 1.9);
+        border-radius: self.height / 2;
+        background: ta.has-hover ? Theme.accent : #0B1222CC;
+        animate background { duration: Theme.fast; }
+        title := Text {
+            width: parent.width - 20px;
+            text: root.win.title;
+            color: ta.has-hover ? Theme.text-on-accent : #FFFFFF;
+            font-size: Theme.font-s;
+            font-weight: 650;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    // Close button.
+    if !root.tablet: Rectangle {
+        opacity: ta.has-hover || cta.has-hover ? 1 : 0;
+        animate opacity { duration: Theme.fast; }
+        x: parent.width - 16px;
+        y: -12px;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: cta.has-hover ? Theme.danger : #0B1222E6;
+        border-width: 1px;
+        border-color: #FFFFFF30;
+        Image { source: Icons.close; width: Theme.icon-s; height: Theme.icon-s; colorize: #FFFFFF; }
+        cta := TouchArea { clicked => { root.close(); } }
+    }
+}
+
+component LauncherItem inherits Rectangle {
+    in property <LauncherApp> app;
+    in property <bool> selected;
+    in property <float> tile-scale: 1.0;
+    in property <length> icon-size-override: 0px;
+    in property <float> label-opacity: 1.0;
+    in property <color> label-color: #FFFFFF;
+    in property <float> item-opacity: 1.0;
+    in property <bool> interactive: true;
+    in property <bool> icon-hidden: false;
+    // Size of the cell: smaller in the compact menu.
+    in property <float> cs: 1.0;
+    in property <float> settle-label-alpha: 1.0;
+    callback launch();
+    in property <length> cell-w: 116px;
+    in property <length> label-h: 34px;
+    // The compact menu: smaller names.
+    in property <bool> small;
+    width: root.cell-w;
+    height: 80px * root.cs + root.label-h;
+    property <bool> hot: root.interactive && (ta.has-hover || root.selected || root.app.drop-hover);
+    private property <float> merge-p: root.app.drop-hover ? 1.0 : 0.0;
+    animate merge-p {
+        duration: Theme.animations ? 180ms : 0ms;
+        enabled: Theme.animations;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    opacity: root.app.hidden ? 0 : root.item-opacity;
+    animate opacity {
+        duration: (root.item-opacity < 0.999 || root.app.hidden) ? 0ms : Theme.fast;
+        enabled: Theme.animations && root.item-opacity >= 0.999 && !root.app.hidden;
+    }
+    // Animated frosted halo under a tile that will become / join a folder.
+    if root.merge-p > 0.001: Rectangle {
+        width: (72px + 14px * root.merge-p) * root.cs;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (80px * root.cs - self.height) / 2;
+        border-radius: self.width * 0.28;
+        opacity: root.merge-p;
+        background: Theme.accent.transparentize(Theme.dark ? 0.76 : 0.80);
+        border-width: 2px;
+        border-color: Theme.accent.transparentize(0.15);
+        drop-shadow-blur: 18px * root.merge-p;
+        drop-shadow-color: Theme.accent.transparentize(0.45);
+    }
+    Rectangle {
+        y: 0;
+        height: 80px * root.cs;
+        if root.app.kind == 0: AppTile {
+            visible: !root.icon-hidden;
+            property <length> rest-sz: (ta.pressed && root.interactive ? 60px : root.app.drop-hover ? 74px : root.hot ? 72px : 64px) * root.tile-scale * root.cs;
+            width: root.icon-size-override > 0px ? root.icon-size-override : self.rest-sz;
+            height: self.width;
+            glyph: root.app.glyph;
+            icon: root.app.icon;
+            color-a: root.app.color-a;
+            color-b: root.app.color-b;
+            animate width, height {
+                duration: (root.icon-size-override > 0px || root.tile-scale < 0.999) ? 0ms : (Theme.animations ? 200ms : 0ms);
+                enabled: Theme.animations && root.icon-size-override <= 0px && root.tile-scale >= 0.999;
+                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+            }
+        }
+        if root.app.kind == 1: FolderTile {
+            visible: !root.icon-hidden;
+            width: (ta.pressed && root.interactive ? 62px : root.app.drop-hover ? 76px : root.hot ? 74px : 66px) * root.tile-scale * root.cs;
+            height: self.width;
+            minis: root.app.minis;
+            hot: root.app.drop-hover;
+            animate width, height {
+                duration: root.tile-scale < 0.999 ? 0ms : (Theme.animations ? 200ms : 0ms);
+                enabled: Theme.animations && root.tile-scale >= 0.999;
+                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+            }
+        }
+        if root.app.is-new && !root.icon-hidden && root.label-opacity > 0.05: Rectangle {
+            x: parent.width / 2 + 26px * root.tile-scale * root.cs;
+            y: 6px;
+            width: 10px * root.tile-scale;
+            height: self.width;
+            border-radius: self.width / 2;
+            opacity: root.label-opacity;
+            background: Theme.accent;
+            drop-shadow-blur: 6px;
+            drop-shadow-color: Theme.accent;
+        }
+        ta := TouchArea { enabled: root.interactive; }
+    }
+    Rectangle {
+        y: 80px * root.cs;
+        height: root.label-h;
+        border-radius: 8px;
+        opacity: root.label-opacity * root.settle-label-alpha;
+        background: root.selected ? Theme.accent.transparentize(0.52) : transparent;
+        border-width: root.selected ? 1.5px : 0px;
+        border-color: Theme.accent;
+        animate background, border-color { duration: Theme.fast; enabled: Theme.animations; }
+        Text {
+            width: parent.width - (Theme.touch ? 0px : 8px);
+            height: parent.height;
+            text: root.app.title;
+            color: root.label-color;
+            // The largest text of the settings still leaves a long word whole.
+            font-size: Theme.fits(root.app.title, self.width, min(root.small ? Theme.font-xs : Theme.font-s, self.width / 6.5)) * root.tile-scale;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+    }
+}
+
+export component Overview inherits Rectangle {
+    in property <[OverviewWindow]> windows;
+    in property <[WorkspaceThumb]> workspaces;
+    in property <int> current-workspace;
+    in property <[LauncherApp]> apps;
+    in property <bool> draw-content: true;
+    in property <image> wallpaper;
+    // 0 windows, 1 all apps (grid button or typing).
+    in-out property <int> mode: 0;
+    // «Компакт» menu style: the programs in a card above the dock (bottom edge at
+    // `compact-bottom`), windows stay in sight; «Простор» (false) fills the screen.
+    in property <bool> compact: false;
+    in property <length> compact-bottom: root.height - 90px;
+    // Tablet mode: all programs on a sheet pulled up from the bottom edge. It is always drawn in
+    // its place; the compositor moves the picture with the finger.
+    in property <bool> sheet: false;
+    // Tablet mode: windows stand in a row, nothing else is in sight.
+    in property <bool> tablet: false;
+    // Lower edge of the row of windows.
+    in property <length> row-bottom: root.height - 180px;
+    out property <length> sheet-top: 46px;
+    out property <length> sheet-w: root.width >= 900px ? min(root.width - 72px, 1180px) : root.width;
+    private property <length> sheet-x: (root.width - root.sheet-w) / 2;
+    // The programs lie on a card or a sheet, not on the wallpaper.
+    private property <bool> on-card: root.compact || root.sheet;
+    out property <float> sheet-shown: root.drag-active && root.drag-outside ? 0.0 : 1.0;
+    animate sheet-shown { duration: Theme.normal; easing: ease-out; enabled: Theme.animations; }
+    callback power-menu();
+    // The card (the compositor's grid geometry uses the same numbers).
+    // The cells of the programs, counted in overview.rs (`Cells`): the size of what is in them,
+    // the cell, the two lines of a name, the room at the sides of a tile, the cells in a row.
+    property <bool> narrow: root.width < 600px;
+    in-out property <float> cs: 1.0;
+    in-out property <length> cell-w: 132px;
+    in-out property <length> cell-h: 128px;
+    in-out property <length> label-h: 34px;
+    in property <length> cell-inset: 8px;
+    in-out property <int> columns: 7;
+    private property <length> cw: root.columns * root.cell-w + 40px;
+    // Whole rows only (up to five), as `compact_card` in overview.rs.
+    private property <length> ch: max(1, min(5, floor((root.compact-bottom - 40px - 148px) / root.cell-h))) * root.cell-h + 148px;
+    private property <length> cx: (root.width - root.cw) / 2;
+    private property <length> cy: root.compact-bottom - root.ch + (1 - root.progress) * 40px;
+    in-out property <string> query;
+    in property <int> selected-app: 0;
+    in property <bool> show-selection: false;
+    // Animated from 0 to 1 when the overview opens.
+    in property <float> progress: 1;
+    // Continuous 0..1 transition between Windows (0) and Applications grid (1).
+    in property <float> apps-progress: mode == 1 ? 1.0 : 0.0;
+    // Horizontal pixel offset of window cards during a workspace swipe in overview.
+    in property <length> workspace-offset: 0px;
+    // Workspace index highlighted while dragging a window card over the strip (-1 = none).
+    in property <int> drop-target-workspace: -1;
+    // Window id currently being dragged by the compositor (-1 = none).
+    in property <int> dragging-window-id: -1;
+    // Applications grid: scroll offset, dragged app («lifted» tile under the pointer), folder.
+    in property <length> grid-scroll: 0px;
+    in property <bool> drag-active;
+    in property <bool> drag-outside;
+    in property <length> drag-x;
+    in property <length> drag-y;
+    in-out property <float> drag-tilt: 0.0;
+    in property <LauncherApp> drag-app;
+    // Drop-settle / cancel-return flight of the released tile back to its target cell.
+    in property <bool> settle-active: false;
+    in property <string> settle-id: "";
+    in property <bool> settle-in-folder: false;
+    in property <bool> settle-merge: false;
+    in property <length> settle-from-x: 0px;
+    in property <length> settle-from-y: 0px;
+    in property <length> settle-to-x: 0px;
+    in property <length> settle-to-y: 0px;
+    in property <float> settle-from-tilt: 0.0;
+    in property <length> settle-scroll: 0px;
+    in property <float> settle-progress-override: -1.0;
+    in property <bool> folder-open;
+    in-out property <string> folder-name;
+    in property <[LauncherApp]> folder-apps;
+    in property <int> folder-selected: -1;
+    // Origin folder tile rectangle in overview coordinates (panel morphs from/to here).
+    in property <length> folder-from-x: 0px;
+    in property <length> folder-from-y: 0px;
+    in property <length> folder-from-w: 0px;
+    in property <length> folder-from-h: 0px;
+    // Key of the folder item in `apps` currently open/closing so its grid tile hides cleanly.
+    in property <string> folder-origin-id: "";
+    // Optional 0..1 override for deterministic preview screenshots (< 0 uses live animation).
+    in property <float> folder-progress-override: -1.0;
+    callback folder-renamed(string);
+    callback folder-close();
+    // The folder's name field has the keyboard (typing goes there, not into the search).
+    in-out property <bool> renaming;
+    // Set before opening a folder from «Rename»: its name opens selected for typing.
+    in-out property <bool> rename-on-open;
+    // Folder morph progress: ~380ms ease-out + subtle spring pop on open, ~300ms ease-out on close.
+    private property <float> folder-anim: root.folder-open ? 1.0 : 0.0;
+    animate folder-anim {
+        duration: root.folder-open ? 380ms : 300ms;
+        enabled: Theme.animations;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    private property <float> folder-spring-pop: root.folder-open && Theme.animations && root.folder-progress-override < 0.0
+        ? Math.sin(clamp(root.folder-anim, 0.0, 1.0) * 180deg) * clamp(root.folder-anim, 0.0, 1.0) * 0.032
+        : 0.0;
+    private property <float> folder-p: root.folder-progress-override >= 0.0
+        ? root.folder-progress-override
+        : (root.folder-anim + root.folder-spring-pop);
+    private property <float> folder-t: clamp(root.folder-p, 0.0, 1.0);
+    // Lifted tile scale/shadow bloom on drag pick-up (~160ms ease-out).
+    private property <float> drag-lift-p: root.drag-active ? 1.0 : 0.0;
+    animate drag-lift-p {
+        duration: Theme.animations ? 160ms : 0ms;
+        enabled: Theme.animations;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    // Smooth grid dimming when dragging (especially revealing desktop/dock outside the grid).
+    private property <float> drag-grid-opacity: root.drag-active ? (root.drag-outside ? 0.18 : 0.94) : 1.0;
+    animate drag-grid-opacity {
+        duration: Theme.animations ? 160ms : 0ms;
+        enabled: Theme.animations;
+        easing: ease-out;
+    }
+    // Drop-settle / cancel-return animation (~260ms soft spring, overshoot <= 2px).
+    private property <bool> settle-snap: false;
+    private property <float> settle-anim: 1.0;
+    animate settle-anim {
+        duration: root.settle-snap ? 0ms : (Theme.animations ? 260ms : 0ms);
+        enabled: Theme.animations && !root.settle-snap;
+        easing: cubic-bezier(0.25, 0.95, 0.32, 1.02);
+    }
+    private property <float> settle-p: root.settle-progress-override >= 0.0
+        ? clamp(root.settle-progress-override, 0.0, 1.0)
+        : root.settle-anim;
+    private property <bool> is-settling: !root.drag-active && root.settle-active && root.settle-p < 0.999;
+    // Auto-level drag tilt back to 0° when the pointer pauses while holding a tile.
+    drag-tilt-decay := Timer {
+        interval: 90ms;
+        running: root.drag-active && Theme.animations && abs(root.drag-tilt) > 0.15;
+        triggered => {
+            root.drag-tilt = 0.0;
+        }
+    }
+    public function trigger-settle() {
+        root.settle-snap = true;
+        root.settle-anim = 0.0;
+        root.settle-snap = false;
+        root.settle-anim = 1.0;
+    }
+    public function reset-settle() {
+        root.settle-snap = true;
+        root.settle-anim = 1.0;
+        root.settle-snap = false;
+    }
+    in property <[FileResult]> files;
+    in property <int> selected-file: -1;
+    callback open-file(int);
+    callback search(string);
+    callback activate-window(int);
+    callback close-window(int);
+    // Tablet mode: a button that closes every program shown.
+    in property <bool> can-close-all: false;
+    callback close-all();
+    callback switch-workspace(int);
+    callback add-workspace();
+    callback launch(string);
+    callback dismiss();
+    callback mode-changed(int);
+    public function focus-search() { search.focus-input(); }
+    public function clear-search-focus() { unfocus.focus(); }
+
+    unfocus := FocusScope {}
+    background: root.draw-content && !root.sheet ? (#02040A).transparentize(1 - (root.compact ? 0.18 : 0.72) * progress) : transparent;
+    TouchArea { clicked => { root.dismiss(); } }
+
+    // «Компакт»: the card under the search, the programs and the footer.
+    if root.compact: Rectangle {
+        x: root.cx;
+        y: root.cy;
+        width: root.cw;
+        height: root.ch;
+        opacity: root.progress;
+        border-radius: 22px;
+        background: Theme.dark ? #0B1222EB : #F8FAFFF0;
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF1C : #0F172A14;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: #00000066;
+        TouchArea {}
+        // Footer: a line, then settings and power.
+        Rectangle {
+            y: parent.height - 60px;
+            height: 1px;
+            background: Theme.dark ? #FFFFFF14 : #0F172A12;
+        }
+        HorizontalLayout {
+            y: parent.height - 52px;
+            height: 44px;
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 6px;
+            Rectangle {
+                width: st.preferred-width + 46px;
+                border-radius: 12px;
+                background: sta.has-hover ? (Theme.dark ? #FFFFFF14 : #0F172A0D) : transparent;
+                animate background { duration: Theme.fast; }
+                Image { x: 12px; source: Icons.settings; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.text-dim; }
+                st := Text { x: 38px; text: @tr("Settings"); color: Theme.text; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; height: parent.height; }
+                sta := TouchArea { mouse-cursor: pointer; clicked => { root.launch("favor-settings"); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: 44px;
+                border-radius: 12px;
+                background: pta.has-hover ? (Theme.dark ? #FFFFFF14 : #0F172A0D) : transparent;
+                animate background { duration: Theme.fast; }
+                Image { source: Icons.power; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.text; }
+                pta := TouchArea { mouse-cursor: pointer; clicked => { root.power-menu(); } }
+            }
+        }
+    }
+
+    // The sheet: glass with a handle, down to the edge of the screen.
+    if root.sheet: Rectangle {
+        x: root.sheet-x;
+        y: root.sheet-top;
+        width: root.sheet-w;
+        height: root.height - root.sheet-top + 40px;
+        opacity: root.sheet-shown;
+        border-radius: 24px;
+        background: Theme.dark ? #0B1222F2 : #F4F7FDF5;
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF1F : #0F172A14;
+        drop-shadow-blur: 36px;
+        drop-shadow-offset-y: -4px;
+        drop-shadow-color: #00000066;
+        TouchArea {}
+        // Light along the upper edge.
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: 96px;
+            border-radius: 23px;
+            background: @linear-gradient(180deg, Theme.dark ? #FFFFFF12 : #FFFFFFA0 0%, #FFFFFF00 100%);
+        }
+        Rectangle {
+            y: 11px;
+            width: 40px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: Theme.dark ? #FFFFFF55 : #0F172A38;
+        }
+        // Programs go under the search.
+        Rectangle {
+            y: 91px;
+            x: 28px;
+            width: parent.width - 56px;
+            height: 1px;
+            opacity: clamp(root.grid-scroll / 24px, 0, 1);
+            background: Theme.dark ? #FFFFFF1C : #0F172A16;
+        }
+    }
+
+    // Search
+    search := SearchField {
+        x: root.compact ? root.cx + 20px : (parent.width - self.width) / 2;
+        y: root.compact ? root.cy + 20px : root.sheet ? root.sheet-top + 28px : min(54px, 102px - self.height) - (1 - root.progress) * 30px - root.folder-t * 6px;
+        width: root.compact ? root.cw - 40px : root.sheet ? min(560px, root.sheet-w - (root.narrow ? 32px : 48px)) : min(420px, root.width - 32px);
+        opacity: root.sheet ? root.sheet-shown * (1.0 - 0.55 * root.folder-t)
+            : root.progress * (1.0 - 0.55 * root.folder-t) * (root.tablet ? root.apps-progress : 1.0);
+        text <=> root.query;
+        placeholder: @tr("Type to search apps and files");
+        edited(t) => {
+            if t != "" && root.mode != 1 {
+                root.mode = 1;
+                root.mode-changed(1);
+            }
+            root.search(t);
+        }
+    }
+    // File results (search): a frosted list above the dock.
+    if root.query != "" && root.files.length > 0: Rectangle {
+        width: min(620px, parent.width - (root.narrow ? 24px : 80px));
+        height: files-col.preferred-height + 16px;
+        x: (parent.width - self.width) / 2;
+        // Directly under the search field when no app matches, otherwise above the mode switch.
+        y: root.compact ? root.cy + 76px : root.sheet && root.apps.length == 0 ? root.sheet-top + 100px : root.apps.length == 0 ? 112px : max(112px, parent.height - self.height - 190px);
+        animate y { duration: Theme.normal; easing: ease-out; }
+        border-radius: 18px;
+        background: Theme.dark ? #0B1324E6 : #FFFFFFE6;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
+        opacity: root.progress;
+        files-col := VerticalLayout {
+            padding: 8px;
+            spacing: 2px;
+            HorizontalLayout {
+                padding-left: 10px;
+                height: 22px;
+                Text {
+                    text: @tr("Files found");
+                    font-size: Theme.font-s;
+                    font-weight: 650;
+                    color: Theme.text-faint;
+                    vertical-alignment: center;
+                }
+            }
+            for f[i] in root.files: Rectangle {
+                height: 44px;
+                border-radius: 10px;
+                background: fta.pressed ? Theme.surface-press : fta.has-hover || i == root.selected-file ? Theme.surface-hover : transparent;
+                animate background { duration: Theme.fast; }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 30px;
+                            height: 30px;
+                            border-radius: 8px;
+                            background: f.is-dir ? #F59E0B33 : f.kind == "image" ? #22C55E33 : f.kind == "video" ? #A855F733
+                                : f.kind == "audio" ? #EC489933 : f.kind == "archive" ? #F9731633 : f.kind == "exe" ? #38BDF833 : Theme.accent-soft;
+                            Image {
+                                width: Theme.icon-m;
+                                height: Theme.icon-m;
+                                source: f.is-dir ? Icons.folder : f.kind == "image" ? Icons.file-image : f.kind == "video" ? Icons.file-video
+                                    : f.kind == "audio" ? Icons.file-audio : f.kind == "archive" ? Icons.file-archive : f.kind == "code" ? Icons.file-code
+                                    : f.kind == "exe" ? Icons.file-exe : f.kind == "pdf" ? Icons.file-pdf : Icons.file-text;
+                                colorize: f.is-dir ? #F59E0B : f.kind == "image" ? #22C55E : f.kind == "video" ? #A855F7
+                                    : f.kind == "audio" ? #EC4899 : f.kind == "archive" ? #F97316 : f.kind == "exe" ? #38BDF8 : Theme.accent;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: f.name; font-size: Theme.font-m; color: Theme.text; overflow: elide; }
+                        Text { text: f.folder; font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+                    }
+                }
+                fta := TouchArea { mouse-cursor: pointer; clicked => { root.open-file(i); } }
+            }
+        }
+    }
+
+    // Workspace strip. In tablet mode only with several desktops, or when a card is carried.
+    private property <float> strip-shown: !root.tablet || root.workspaces.length > 1 || root.dragging-window-id != -1 ? 1.0 : 0.0;
+    animate strip-shown { duration: Theme.normal; easing: ease-out; enabled: Theme.animations; }
+    if root.apps-progress < 0.999: HorizontalLayout {
+        x: (parent.width - self.preferred-width) / 2;
+        y: 110px;
+        height: 96px;
+        spacing: 14px;
+        opacity: root.progress * (1.0 - root.apps-progress) * root.strip-shown;
+        for ws[i] in root.workspaces: Rectangle {
+            width: 152px;
+            border-radius: 12px;
+            clip: true;
+            border-width: i == root.current-workspace || i == root.drop-target-workspace ? 3px : 1px;
+            border-color: i == root.current-workspace || i == root.drop-target-workspace ? Theme.accent : wta.has-hover ? #FFFFFF80 : #FFFFFF30;
+            animate border-color { duration: Theme.fast; }
+            Image { width: parent.width; height: parent.height; source: ws.thumb.width > 0 ? ws.thumb : root.wallpaper; image-fit: cover; }
+            Rectangle { background: #00000030; }
+            Text {
+                x: 10px;
+                y: parent.height - self.height - 9px;
+                text: ws.windows == 0 ? @tr("Empty") : @tr("Windows: {}", ws.windows);
+                color: #FFFFFF;
+                font-size: Theme.font-xs;
+                font-weight: 600;
+            }
+            Rectangle {
+                x: 8px;
+                y: 8px;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                background: i == root.current-workspace ? Theme.accent : #0B122299;
+                Text {
+                    text: i + 1;
+                    color: i == root.current-workspace ? Theme.text-on-accent : #FFFFFF;
+                    font-size: Theme.font-m;
+                    font-weight: 750;
+                }
+            }
+            wta := TouchArea { clicked => { root.switch-workspace(i); } }
+        }
+        if root.workspaces.length < 9: Rectangle {
+            width: 52px;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #FFFFFF30;
+            background: ata.has-hover ? #FFFFFF26 : #FFFFFF12;
+            Image { source: Icons.plus; width: Theme.icon-l; height: Theme.icon-l; colorize: #FFFFFF; }
+            ata := TouchArea { clicked => { root.add-workspace(); } }
+        }
+    }
+    // Windows
+    if root.apps-progress < 0.999: Rectangle {
+        x: root.workspace-offset;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.progress * (1.0 - root.apps-progress);
+        for w in root.windows: WindowCard {
+            win: w;
+            tablet: root.tablet;
+            draw-content: root.draw-content;
+            opacity: w.id == root.dragging-window-id ? 0 : w.alpha;
+            activate => { root.activate-window(w.id); }
+            close => { root.close-window(w.id); }
+        }
+        if root.windows.length == 0: Text {
+            y: parent.height / 2;
+            x: (parent.width - self.width) / 2;
+            text: @tr("No windows on this desktop");
+            color: #FFFFFFAA;
+            font-size: Theme.font-l;
+        }
+    }
+    // All apps
+    if root.apps-progress > 0.001: Rectangle {
+        x: root.compact ? root.cx + 20px : (parent.width - self.width) / 2;
+        y: root.compact ? root.cy + 84px : root.sheet ? root.sheet-top + 92px : 120px + (1.0 - root.apps-progress) * 90px;
+        width: root.columns * root.cell-w;
+        height: root.compact ? root.ch - 84px - 64px : root.sheet ? parent.height - root.sheet-top - 92px : parent.height - 260px;
+        property <float> grid-scale: 1.0 - 0.04 * root.folder-t;
+        clip: true;
+        opacity: root.progress * root.apps-progress * root.drag-grid-opacity * (1.0 - 0.40 * root.folder-t) * root.sheet-shown;
+        for a[i] in root.apps: LauncherItem {
+            cs: root.cs;
+            cell-w: root.cell-w - 2 * root.cell-inset;
+            label-h: root.label-h;
+            small: root.compact;
+            label-color: root.on-card ? Theme.text : #FFFFFF;
+            property <length> slot-x: mod(a.slot, root.columns) * root.cell-w + root.cell-inset;
+            property <length> slot-y: floor(a.slot / root.columns) * root.cell-h + (root.sheet ? 14px : 0px);
+            property <bool> is-settling-here: root.is-settling && !root.settle-in-folder && !root.settle-merge && a.id == root.settle-id;
+            property <bool> snap-slot: a.hidden || self.is-settling-here;
+            animate slot-x, slot-y {
+                duration: (Theme.animations && !self.snap-slot) ? 280ms : 0ms;
+                enabled: Theme.animations && !self.snap-slot;
+                easing: cubic-bezier(0.25, 0.95, 0.32, 1.02);
+            }
+            property <length> view-y: self.slot-y - root.grid-scroll;
+            property <bool> is-active-folder: a.kind == 1 && root.folder-p > 0.001
+                && (root.folder-origin-id != "" ? a.id == root.folder-origin-id : a.title == root.folder-name);
+            x: parent.width / 2 + (self.slot-x + self.width / 2 - parent.width / 2) * parent.grid-scale - self.width / 2;
+            y: parent.height / 2 + (self.view-y + self.height / 2 - parent.height / 2) * parent.grid-scale - self.height / 2;
+            tile-scale: parent.grid-scale;
+            item-opacity: self.is-active-folder ? clamp(1.0 - root.folder-t * 10.0, 0.0, 1.0) : 1.0;
+            icon-hidden: self.is-settling-here;
+            settle-label-alpha: self.is-settling-here ? clamp((root.settle-p - 0.3) / 0.7, 0.0, 1.0) : 1.0;
+            interactive: !root.folder-open;
+            app: a;
+            selected: a.slot == root.selected-app && (root.query != "" || root.show-selection);
+        }
+        if root.apps.length == 0 && root.files.length == 0: Text {
+            x: (parent.width - self.width) / 2;
+            y: 80px;
+            text: @tr("Nothing found");
+            color: root.on-card ? Theme.text-faint : #FFFFFFAA;
+            font-size: Theme.font-l;
+        }
+    }
+    if root.can-close-all && root.windows.length > 0 && root.apps-progress < 0.999: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.row-bottom + 20px;
+        width: cat.preferred-width + 42px + Theme.icon-s;
+        height: Theme.tall(40px, 44px);
+        border-radius: self.height / 2;
+        opacity: root.progress * (1.0 - root.apps-progress);
+        background: cata.pressed ? #FFFFFF3D : cata.has-hover ? #FFFFFF2E : #FFFFFF1C;
+        border-width: 1px;
+        border-color: #FFFFFF2A;
+        animate background { duration: Theme.fast; }
+        Image { x: 16px; source: Icons.close; width: Theme.icon-s; height: Theme.icon-s; colorize: #FFFFFF; }
+        cat := Text { x: 24px + Theme.icon-s; text: @tr("Close all"); color: #FFFFFF; font-size: Theme.font-m; font-weight: 650; }
+        cata := TouchArea { mouse-cursor: pointer; clicked => { root.close-all(); } }
+    }
+    // Mode switcher
+    if !root.on-card && !root.tablet: HorizontalLayout {
+        x: (parent.width - self.preferred-width) / 2;
+        y: parent.height - 150px + root.folder-t * 6px;
+        spacing: 8px;
+        opacity: root.progress * (1.0 - 0.60 * root.folder-t);
+        for m[i] in [@tr("Windows"), @tr("Applications")]: Rectangle {
+            private property <bool> active: i == 0 ? root.apps-progress < 0.5 : root.apps-progress >= 0.5;
+            width: mt.preferred-width + 28px;
+            height: Theme.tall(32px, 40px);
+            border-radius: self.height / 2;
+            background: active ? Theme.accent : mta.has-hover ? #FFFFFF1A : transparent;
+            animate background { duration: Theme.fast; }
+            mt := Text { text: m; color: active ? Theme.text-on-accent : #FFFFFF; font-size: Theme.font-m; font-weight: 650; }
+            mta := TouchArea {
+                enabled: !root.folder-open;
+                clicked => {
+                    root.mode = i;
+                    root.mode-changed(i);
+                }
+            }
+        }
+    }
+
+    // Open app folder (iOS / GNOME / Launchpad style): panel morphs out of the folder tile
+    // while mini-icons fan out to their grid positions, and shrinks back on close.
+    if root.folder-p > 0.001: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: @linear-gradient(180deg,
+            (Theme.dark ? #02050D : #071024).transparentize(1.0 - (Theme.dark ? 0.50 : 0.36) * root.folder-t) 0%,
+            (Theme.dark ? #040916 : #0B152B).transparentize(1.0 - (Theme.dark ? 0.40 : 0.26) * root.folder-t) 50%,
+            (Theme.dark ? #02050D : #071024).transparentize(1.0 - (Theme.dark ? 0.54 : 0.40) * root.folder-t) 100%);
+    }
+    if root.folder-open: TouchArea { clicked => { root.folder-close(); } }
+    if root.folder-open || root.folder-p > 0.001: folder-panel := Rectangle {
+        property <int> n: root.folder-apps.length;
+        property <int> cols: min(root.narrow ? 3 : 4, max(1, n));
+        property <int> rows: ceil(n / max(1, cols));
+        property <length> target-w: cols * root.cell-w + 48px;
+        property <length> target-h: 70px + rows * root.cell-h + 24px;
+        property <length> target-x: (parent.width - self.target-w) / 2;
+        property <length> target-y: (parent.height - self.target-h) / 2 - 20px;
+
+        property <bool> has-origin: root.folder-from-w > 1px && root.folder-from-h > 1px;
+        property <length> from-w: self.has-origin ? root.folder-from-w : 66px;
+        property <length> from-h: self.has-origin ? root.folder-from-h : 66px;
+        property <length> from-x: self.has-origin ? root.folder-from-x : (self.target-x + (self.target-w - self.from-w) / 2);
+        property <length> from-y: self.has-origin ? root.folder-from-y : (self.target-y + (self.target-h - self.from-h) / 2);
+        property <length> from-r: self.from-w * 0.26;
+
+        property <length> from-cx: self.from-x + self.from-w / 2;
+        property <length> from-cy: self.from-y + self.from-h / 2;
+        property <length> target-cx: self.target-x + self.target-w / 2;
+        property <length> target-cy: self.target-y + self.target-h / 2;
+
+        property <length> cur-w: self.from-w + (self.target-w - self.from-w) * root.folder-p;
+        property <length> cur-h: self.from-h + (self.target-h - self.from-h) * root.folder-p;
+        property <length> cur-cx: self.from-cx + (self.target-cx - self.from-cx) * root.folder-p;
+        property <length> cur-cy: self.from-cy + (self.target-cy - self.from-cy) * root.folder-p;
+
+        property <length> mini-pad: self.from-w * 0.1;
+        property <length> mini-sz: (self.from-w - 3 * self.mini-pad) / 2;
+        property <float> bg-t: clamp(root.folder-t * 1.65, 0.0, 1.0);
+        property <float> title-alpha: clamp((root.folder-t - 0.52) / 0.40, 0.0, 1.0);
+        property <float> label-alpha: clamp((root.folder-t - 0.58) / 0.36, 0.0, 1.0);
+        property <float> spread-x-t: 1.0 - (1.0 - root.folder-t) * (1.0 - root.folder-t) * (1.0 - root.folder-t) * (1.0 - root.folder-t);
+        property <float> settle-y-t: root.folder-t * root.folder-t;
+        property <color> open-bg: Theme.dark
+            ? (#0D162CF2).mix(Theme.accent, 0.94)
+            : (#F4F7FDF5).mix(Theme.accent, 0.96);
+        property <color> open-border: Theme.dark ? #FFFFFF33 : #0F172A1F;
+
+        property <bool> is-open: root.folder-open;
+        changed is-open => {
+            if self.is-open {
+                if root.rename-on-open {
+                    root.rename-on-open = false;
+                    name-input.focus();
+                    name-input.select-all();
+                }
+            } else if name-input.has-focus {
+                name-input.clear-focus();
+            }
+        }
+
+        x: self.cur-cx - self.cur-w / 2;
+        y: self.cur-cy - self.cur-h / 2;
+        width: self.cur-w;
+        height: self.cur-h;
+        border-radius: self.from-r + (28px - self.from-r) * root.folder-t;
+        background: self.open-bg.mix(#FFFFFF26, self.bg-t);
+        border-width: 1px;
+        border-color: self.open-border.mix(#FFFFFF40, self.bg-t);
+        drop-shadow-blur: 10px + 38px * root.folder-t;
+        drop-shadow-offset-y: 16px * root.folder-t;
+        drop-shadow-color: (#000000).transparentize(1.0 - (0.31 + 0.24 * root.folder-t));
+
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-radius: parent.border-radius;
+            clip: true;
+
+            // Subtle upper-glass light falloff.
+            Rectangle {
+                y: 0;
+                width: parent.width;
+                height: min(parent.height * 0.45, 92px);
+                opacity: root.folder-t;
+                background: @linear-gradient(180deg,
+                    Theme.dark ? #FFFFFF14 : #FFFFFF70 0%,
+                    #FFFFFF00 100%);
+            }
+
+            if root.folder-open: TouchArea { }
+
+            name-input := TextInput {
+                x: 24px;
+                y: 38px - self.height / 2 + (1.0 - folder-panel.title-alpha) * 8px;
+                width: max(1px, parent.width - 48px);
+                height: max(32px, self.preferred-height);
+                opacity: folder-panel.title-alpha;
+                read-only: !root.folder-open;
+                text <=> root.folder-name;
+                font-size: Theme.font-h;
+                font-weight: 650;
+                color: Theme.dark ? #FFFFFF : Theme.text;
+                horizontal-alignment: center;
+                single-line: true;
+                accepted => { root.folder-renamed(self.text); self.clear-focus(); }
+                changed has-focus => { root.renaming = self.has-focus; }
+                init => {
+                    if root.rename-on-open {
+                        root.rename-on-open = false;
+                        self.focus();
+                        self.select-all();
+                    }
+                }
+            }
+            Rectangle {
+                x: (parent.width - 120px) / 2;
+                y: 56px + (1.0 - folder-panel.title-alpha) * 8px;
+                width: 120px;
+                height: 2px;
+                border-radius: 1px;
+                opacity: folder-panel.title-alpha;
+                background: name-input.has-focus ? Theme.accent : transparent;
+                animate background { duration: Theme.fast; }
+            }
+            for a[i] in root.folder-apps: LauncherItem {
+                cs: root.cs;
+                property <length> target-slot-x: 24px + mod(a.slot, folder-panel.cols) * root.cell-w + root.cell-inset;
+                property <length> target-slot-y: 70px + floor(a.slot / folder-panel.cols) * root.cell-h;
+                property <bool> is-settling-here: root.is-settling && root.settle-in-folder && !root.settle-merge && a.id == root.settle-id;
+                property <bool> snap-slot: a.hidden || self.is-settling-here;
+                animate target-slot-x, target-slot-y {
+                    duration: (Theme.animations && !self.snap-slot) ? 280ms : 0ms;
+                    enabled: Theme.animations && !self.snap-slot;
+                    easing: cubic-bezier(0.25, 0.95, 0.32, 1.02);
+                }
+
+                property <length> target-icx: self.target-slot-x + root.cell-w / 2 - root.cell-inset;
+                property <length> target-icy: self.target-slot-y + 40px * root.cs;
+                property <float> fx: self.target-icx / max(1px, folder-panel.target-w);
+                property <float> fy: self.target-icy / max(1px, folder-panel.target-h);
+                property <float> sx: a.slot < 4
+                    ? ((folder-panel.mini-pad + mod(a.slot, 2) * (folder-panel.mini-sz + folder-panel.mini-pad) + folder-panel.mini-sz / 2) / max(1px, folder-panel.from-w))
+                    : 0.5;
+                property <float> sy: a.slot < 4
+                    ? ((folder-panel.mini-pad + floor(a.slot / 2) * (folder-panel.mini-sz + folder-panel.mini-pad) + folder-panel.mini-sz / 2) / max(1px, folder-panel.from-h))
+                    : 0.5;
+                property <length> start-sz: a.slot < 4 ? folder-panel.mini-sz : 24px;
+
+                // X unfolds quickly into columns while Y keeps the 2x2 rows separated until after crossing.
+                property <length> cur-icx: (self.sx + (self.fx - self.sx) * folder-panel.spread-x-t) * folder-panel.cur-w;
+                property <length> cur-icy: (self.sy + (self.fy - self.sy) * folder-panel.settle-y-t) * folder-panel.cur-h;
+                property <length> fly-icon-sz: self.start-sz + (64px * root.cs - self.start-sz) * clamp(root.folder-p, 0.0, 1.04);
+
+                x: self.cur-icx - root.cell-w / 2 + root.cell-inset;
+                y: self.cur-icy - 40px * root.cs;
+                icon-size-override: root.folder-t < 0.999 ? self.fly-icon-sz : 0px;
+                label-opacity: folder-panel.label-alpha;
+                label-color: Theme.dark ? #FFFFFF : Theme.text;
+                item-opacity: a.slot < 4 ? 1.0 : clamp((root.folder-t - 0.28) / 0.48, 0.0, 1.0);
+                icon-hidden: self.is-settling-here;
+                settle-label-alpha: self.is-settling-here ? clamp((root.settle-p - 0.3) / 0.7, 0.0, 1.0) : 1.0;
+                interactive: root.folder-open;
+                app: a;
+                selected: a.slot == root.folder-selected;
+            }
+        }
+    }
+
+    // Drag hint and the lifted / settling tile.
+    if root.drag-active || root.drag-lift-p > 0.01: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (root.sheet ? root.sheet-top + 80px : 94px) - (1.0 - root.drag-lift-p) * 6px;
+        width: hint.preferred-width + 28px;
+        height: 26px;
+        border-radius: 13px;
+        opacity: root.drag-lift-p;
+        background: Theme.dark ? #0B1222DC : #F8FAFFEC;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000044;
+        hint := Text {
+            text: root.drag-outside ? @tr("Release over the dock to pin, or on the desktop to add a shortcut") : @tr("Drop on another app to make a folder");
+            color: Theme.dark ? #FFFFFF : Theme.text;
+            font-size: Theme.font-s;
+            font-weight: 600;
+        }
+    }
+    if root.drag-active || root.is-settling: Rectangle {
+        property <float> t: root.drag-active ? 0.0 : root.settle-p;
+        property <length> scroll-delta: root.settle-in-folder ? 0px : (root.grid-scroll - root.settle-scroll);
+        property <length> cx: root.drag-active
+            ? root.drag-x
+            : (root.settle-from-x + (root.settle-to-x - root.settle-from-x) * self.t);
+        property <length> cy: root.drag-active
+            ? root.drag-y
+            : (root.settle-from-y + ((root.settle-to-y - self.scroll-delta) - root.settle-from-y) * self.t);
+        property <length> base-sz: (root.drag-app.kind == 1 ? 66px : 64px) * root.cs;
+        property <float> lift-scale: root.drag-active
+            ? (1.0 + 0.08 * root.drag-lift-p)
+            : (root.settle-merge
+                ? (1.08 * (1.0 - self.t) + 0.42 * self.t)
+                : (1.0 + 0.08 * (1.0 - self.t)));
+        property <length> tile-sz: self.base-sz * self.lift-scale;
+        property <float> elev: root.drag-active ? root.drag-lift-p : clamp(1.0 - self.t, 0.0, 1.0);
+        property <angle> tilt-angle: root.drag-active
+            ? (root.drag-tilt * 1deg)
+            : (root.settle-from-tilt * clamp(1.0 - self.t, 0.0, 1.0) * 1deg);
+        animate tilt-angle {
+            duration: root.drag-active ? (Theme.animations ? 150ms : 0ms) : 0ms;
+            enabled: Theme.animations && root.drag-active;
+            easing: ease-out;
+        }
+
+        x: self.cx - self.width / 2;
+        y: self.cy - self.height / 2;
+        width: 96px;
+        height: 96px;
+        opacity: (!root.drag-active && root.settle-merge) ? clamp(1.0 - self.t * 1.15, 0.0, 1.0) : 1.0;
+        transform-rotation: Theme.animations ? self.tilt-angle : 0deg;
+
+        // Soft elevation shadow backing for real raster/SVG icons whose AppTile background is transparent.
+        if root.drag-app.kind == 0 && root.drag-app.icon.width > 0: Rectangle {
+            width: parent.tile-sz - 4px;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width * 0.24;
+            background: #00000008;
+            drop-shadow-blur: 8px + 20px * parent.elev;
+            drop-shadow-offset-y: 3px + 10px * parent.elev;
+            drop-shadow-color: (#000000).transparentize(1.0 - 0.48 * parent.elev);
+        }
+        if root.drag-app.kind == 0: AppTile {
+            width: parent.tile-sz;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            glyph: root.drag-app.glyph;
+            icon: root.drag-app.icon;
+            color-a: root.drag-app.color-a;
+            color-b: root.drag-app.color-b;
+            drop-shadow-blur: root.drag-app.icon.width > 0 ? 0px : (8px + 20px * parent.elev);
+            drop-shadow-offset-y: root.drag-app.icon.width > 0 ? 0px : (3px + 10px * parent.elev);
+            drop-shadow-color: (#000000).transparentize(1.0 - (0.31 + 0.24 * parent.elev));
+        }
+        if root.drag-app.kind == 1: FolderTile {
+            width: parent.tile-sz;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            minis: root.drag-app.minis;
+            hot: root.drag-active;
+            drop-shadow-blur: 10px + 18px * parent.elev;
+            drop-shadow-offset-y: 3px + 10px * parent.elev;
+            drop-shadow-color: (#000000).transparentize(1.0 - (0.31 + 0.24 * parent.elev));
+        }
+    }
+
+}
+
+export struct SwitcherItem {
+    title: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    thumb: image,
+}
+
+// Alt+Tab: recent windows in a row; the compositor moves `current` and activates on Alt release.
+export component WindowSwitcher inherits Rectangle {
+    in property <[SwitcherItem]> items;
+    in property <int> current;
+    callback picked(int);
+    width: min(row.preferred-width + 40px, 1400px);
+    height: 236px;
+    border-radius: 26px;
+    background: Theme.dark ? #0B1222E6 : #F8FAFFEE;
+    border-width: 1px;
+    border-color: Theme.dark ? #FFFFFF1F : #0F172A1A;
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: #00000066;
+    row := HorizontalLayout {
+        x: 20px;
+        y: 20px;
+        spacing: 14px;
+        for it[i] in root.items: Rectangle {
+            width: 200px;
+            height: 196px;
+            border-radius: 16px;
+            background: i == root.current ? Theme.accent-soft : sta.has-hover ? Theme.surface-hover : transparent;
+            border-width: i == root.current ? 2px : 0px;
+            border-color: Theme.accent;
+            animate background, border-color { duration: 90ms; }
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Rectangle {
+                    height: 120px;
+                    border-radius: 10px;
+                    clip: true;
+                    background: Theme.surface-2;
+                    if it.thumb.width > 0: Image { width: parent.width; height: parent.height; source: it.thumb; image-fit: cover; }
+                    if it.thumb.width == 0: AppTile { width: 56px; height: 56px; glyph: it.glyph; icon: it.icon; color-a: it.color-a; color-b: it.color-b; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    AppTile { width: 24px; height: 24px; glyph: it.glyph; icon: it.icon; color-a: it.color-a; color-b: it.color-b; }
+                    Text { text: it.title; color: Theme.text; font-size: Theme.font-s; font-weight: 650; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+            }
+            sta := TouchArea { clicked => { root.picked(i); } }
+        }
+    }
+}

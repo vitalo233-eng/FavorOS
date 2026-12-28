@@ -1,0 +1,9 @@
+[package]
+name = "favor-support"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "Stand-in for FavorOS Support, which is not part of this repository"
+
+[dependencies]
+serde_json = "1"

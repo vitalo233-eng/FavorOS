@@ -1,0 +1,80 @@
+twinapi.appcore: the process of a store app ends after its window was closed, like on Windows;
+Cuphead stayed without a window and went on playing sound.
+
+diff -urN a/dlls/twinapi.appcore/core_application.c b/dlls/twinapi.appcore/core_application.c
+--- a/dlls/twinapi.appcore/core_application.c	2026-12-16 18:03:53.234068377 +0200
++++ b/dlls/twinapi.appcore/core_application.c	2026-12-16 18:03:53.250068382 +0200
+@@ -443,6 +443,55 @@
+     return S_OK;
+ }
+ 
++/* Windows suspends a store app whose window was closed and ends its process soon after: the app
++ * itself only leaves its main thread, the other ones would go on and play sound for ever. */
++#define CLOSED_APP_TIMEOUT 3000
++
++static DWORD WINAPI closed_app_thread( void *arg )
++{
++    Sleep( CLOSED_APP_TIMEOUT );
++    WARN( "the window is closed, ending the process\n" );
++    TerminateProcess( GetCurrentProcess(), 0 );
++    return 0;
++}
++
++static void end_closed_app(void)
++{
++    static LONG started;
++    HMODULE module;
++    HANDLE thread;
++
++    if (InterlockedExchange( &started, 1 )) return;
++    GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
++                        (const WCHAR *)closed_app_thread, &module );
++    if ((thread = CreateThread( NULL, 0, closed_app_thread, NULL, 0, NULL ))) CloseHandle( thread );
++}
++
++static HRESULT WINAPI closed_handler_QueryInterface( ITypedEventHandler_CoreWindow_CoreWindowEventArgs *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IAgileObject ) ||
++        IsEqualGUID( iid, &IID_ITypedEventHandler_CoreWindow_CoreWindowEventArgs ))
++    {
++        *out = iface;
++        return S_OK;
++    }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI closed_handler_AddRef( ITypedEventHandler_CoreWindow_CoreWindowEventArgs *iface ) { return 2; }
++static ULONG WINAPI closed_handler_Release( ITypedEventHandler_CoreWindow_CoreWindowEventArgs *iface ) { return 1; }
++static HRESULT WINAPI closed_handler_Invoke( ITypedEventHandler_CoreWindow_CoreWindowEventArgs *iface,
++                                             ICoreWindow *sender, ICoreWindowEventArgs *args )
++{
++    end_closed_app();
++    return S_OK;
++}
++static const ITypedEventHandler_CoreWindow_CoreWindowEventArgsVtbl closed_handler_vtbl =
++{
++    closed_handler_QueryInterface, closed_handler_AddRef, closed_handler_Release, closed_handler_Invoke
++};
++static ITypedEventHandler_CoreWindow_CoreWindowEventArgs closed_handler = { &closed_handler_vtbl };
++
+ static HRESULT WINAPI core_app_Run( ICoreApplication *iface, IFrameworkViewSource *view_source )
+ {
+     struct core_app_view *app_view;
+@@ -450,6 +499,7 @@
+     ICoreWindow *cw = NULL;
+     HSTRING entry = NULL;
+     struct launch_args_obj *launch_args;
++    EventRegistrationToken token;
+     HRESULT hr;
+     int idx;
+ 
+@@ -522,7 +572,9 @@
+         IActivatedEventArgs_Release( &launch_args->IActivatedEventArgs_iface );
+     }
+ 
++    ICoreWindow_add_Closed( cw, &closed_handler, &token );
+     hr = IFrameworkView_Run( view );
++    end_closed_app();
+     IFrameworkView_Uninitialize( view );
+     IFrameworkView_Release( view );
+     ICoreApplicationView_Release( &app_view->ICoreApplicationView_iface );

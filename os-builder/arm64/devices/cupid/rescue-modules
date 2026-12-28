@@ -1,0 +1,32 @@
+# Drivers the recovery needs on this phone, loaded in this order; what they depend on comes along.
+# The talk with the other processors comes first: Wi-Fi, sound and the battery wait for it.
+qrtr
+qrtr-smd
+qrtr-mhi
+qcom_pd_mapper
+fts_touch_spi
+aw8697
+rtc-pm8xxx
+nvmem_reboot_mode
+nvmem_qcom-spmi-sdam
+# Wi-Fi
+phy-qcom-qmp-pcie
+pci-pwrctrl-pwrseq
+ath11k_pci
+# The processor that looks after sound, the battery and charging
+qcom_q6v5_pas
+pmic_glink
+qcom_battmgr
+ucsi_glink
+# Speakers
+q6apm-dai
+q6apm-lpass-dais
+q6prm-clocks
+snd-soc-sc8280xp
+snd-soc-cs35l41-i2c
+snd-soc-wcd938x
+snd-soc-lpass-rx-macro
+snd-soc-lpass-tx-macro
+snd-soc-lpass-va-macro
+pinctrl-sm8450-lpass-lpi
+soundwire-qcom

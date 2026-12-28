@@ -1,0 +1,351 @@
+// The moving picture that leads through adding a fingerprint: first where the reader is and how to
+// touch it, then the print being drawn line by line, then the finish.
+import { Theme, Icons } from "@favor";
+
+// Where a finger is laid.
+export enum FingerPlace { pad, button, screen }
+
+component Line inherits Path {
+    in property <float> lit;
+    in property <color> tint;
+    in property <float> beam;
+    viewbox-width: 150;
+    viewbox-height: 150;
+    width: 100%;
+    height: 100%;
+    fill: transparent;
+    stroke-line-cap: round;
+    stroke: Theme.text-faint.with-alpha(0.32).mix(root.tint, 1 - root.lit);
+    stroke-width: 3.4px + 1.1px * root.lit + 0.9px * root.beam;
+    opacity: 0.75 + 0.25 * max(root.lit, root.beam);
+}
+
+// One mark of the ring. It jumps out as it is lit.
+component Mark inherits Path {
+    in property <angle> at;
+    in property <bool> on;
+    in property <color> tint;
+    in property <float> breath;
+    property <float> t: root.on ? 1 : 0;
+    animate t { duration: Theme.animations ? 420ms : 0ms; easing: cubic-bezier(0.3, 1.9, 0.5, 1.0); }
+    property <float> inner: 109 - 2 * root.t;
+    property <float> outer: 115 + 5 * root.t;
+    viewbox-width: 260;
+    viewbox-height: 260;
+    width: 100%;
+    height: 100%;
+    fill: transparent;
+    stroke-line-cap: round;
+    stroke-width: 3px + 1px * root.t;
+    stroke: Theme.text-faint.with-alpha(0.28 + 0.3 * root.breath).mix(root.tint, 1 - min(1, root.t));
+    MoveTo { x: 130 + root.inner * sin(root.at); y: 130 - root.inner * cos(root.at); }
+    LineTo { x: 130 + root.outer * sin(root.at); y: 130 - root.outer * cos(root.at); }
+}
+
+component Wave inherits Rectangle {
+    // 0 at the finger, 1 gone.
+    in property <float> t;
+    in property <color> tint;
+    in property <length> from: 90px;
+    in property <length> to: 250px;
+    width: root.from + (root.to - root.from) * root.t;
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: 1px + 3px * (1 - root.t);
+    border-color: root.tint.with-alpha(0.55 * (1 - root.t));
+}
+
+// Where the reader is and how to touch it: a finger comes, stays for a moment, and leaves.
+component Guide inherits Rectangle {
+    in property <FingerPlace> place;
+    in property <bool> moving;
+    // One round takes three seconds; at rest the finger lies on the reader.
+    property <float> p: root.moving ? mod(animation-tick() / 1ms, 3000) / 3000 : 0.5;
+    pure function ease(t: float) -> float { return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t); }
+    property <float> near: root.p < 0.25 ? root.ease(root.p / 0.25) : root.p < 0.75 ? 1 : 1 - root.ease((root.p - 0.75) / 0.25);
+    property <float> held: max(0, min(1, (root.p - 0.27) / 0.45));
+    property <bool> on: root.near > 0.98;
+    property <bool> side: root.place == FingerPlace.button;
+    property <length> cx: root.side ? 118px : 130px;
+    property <length> cy: root.side ? 130px : 128px;
+
+    // The corner of the device; its reader glows.
+    Rectangle {
+        x: root.side ? -90px : 40px;
+        y: root.side ? 36px : 30px;
+        width: root.side ? 206px : 180px;
+        height: root.side ? 300px : 280px;
+        border-radius: 26px;
+        border-width: 3px;
+        border-color: Theme.border-strong;
+        background: @linear-gradient(160deg, Theme.surface-2 0%, Theme.surface-2.with-alpha(0.25) 100%);
+        if root.place != FingerPlace.pad: Rectangle {
+            x: 11px;
+            y: 11px;
+            width: parent.width - 22px;
+            height: parent.height - 22px;
+            border-radius: 17px;
+            background: @linear-gradient(150deg, Theme.accent.with-alpha(0.22) 0%, Theme.accent.with-alpha(0.04) 70%);
+        }
+    }
+    if root.side: Rectangle {
+        x: 114px;
+        y: 96px;
+        width: 9px;
+        height: 68px;
+        border-radius: 4px;
+        background: Theme.text-faint.mix(Theme.accent, 1 - (0.35 + 0.65 * root.near));
+        drop-shadow-blur: 8px + 16px * root.near;
+        drop-shadow-color: Theme.accent.with-alpha(0.3 + 0.6 * root.near);
+    }
+    if !root.side: Rectangle {
+        x: root.cx - self.width / 2;
+        y: root.cy - self.height / 2;
+        width: 74px;
+        height: 74px;
+        border-radius: 37px;
+        border-width: 2px;
+        border-color: Theme.accent.with-alpha(0.35 + 0.55 * root.near);
+        background: @radial-gradient(circle, Theme.accent.with-alpha(root.place == FingerPlace.screen ? 0.55 : 0.28) 0%, Theme.accent.with-alpha(0.05) 100%);
+    }
+    // The finger.
+    Rectangle {
+        property <length> away: 58px * (1 - root.near);
+        x: root.side ? 124px + self.away : root.cx - self.width / 2;
+        y: root.side ? root.cy - self.height / 2 + self.away * 0.25 : root.cy - 28px + self.away;
+        width: root.side ? 170px : 58px;
+        height: root.side ? 58px : 170px;
+        border-radius: 29px;
+        opacity: 0.25 + 0.75 * root.near;
+        background: root.side
+            ? @linear-gradient(90deg, Theme.window-solid.mix(Theme.text, Theme.dark ? 0.42 : 0.62) 0%, Theme.window-solid.mix(Theme.text, 0.7).with-alpha(0) 78%)
+            : @linear-gradient(180deg, Theme.window-solid.mix(Theme.text, Theme.dark ? 0.42 : 0.62) 0%, Theme.window-solid.mix(Theme.text, 0.7).with-alpha(0) 78%);
+        // The nail.
+        Rectangle {
+            x: root.side ? 7px : 14px;
+            y: root.side ? 14px : 7px;
+            width: root.side ? 36px : 30px;
+            height: root.side ? 30px : 36px;
+            border-radius: 14px;
+            background: Theme.text.with-alpha(0.2);
+            border-width: 1px;
+            border-color: Theme.text.with-alpha(0.22);
+        }
+    }
+    // It stays until the circle is closed.
+    if root.on: Path {
+        x: root.cx - 46px;
+        y: root.cy - 46px;
+        width: 92px;
+        height: 92px;
+        viewbox-width: 92;
+        viewbox-height: 92;
+        fill: transparent;
+        stroke: Theme.accent;
+        stroke-width: 4px;
+        stroke-line-cap: round;
+        MoveTo { x: 46; y: 4; }
+        ArcTo {
+            property <angle> a: max(0.002, min(root.held, 0.9995)) * 360deg;
+            radius-x: 42;
+            radius-y: 42;
+            large-arc: root.held > 0.5;
+            sweep: true;
+            x: 46 + 42 * sin(self.a);
+            y: 46 - 42 * cos(self.a);
+        }
+    }
+    if root.moving && root.p > 0.72: Wave {
+        x: root.cx - self.width / 2;
+        y: root.cy - self.height / 2;
+        from: 92px;
+        to: 190px;
+        tint: Theme.accent;
+        t: (root.p - 0.72) / 0.28;
+    }
+    // The device goes on beyond the picture.
+    Rectangle {
+        y: parent.height - self.height;
+        height: 70px;
+        background: @linear-gradient(0deg, Theme.window-solid 0%, Theme.window-solid.with-alpha(0) 100%);
+    }
+    if root.side: Rectangle {
+        x: 0;
+        width: 70px;
+        background: @linear-gradient(90deg, Theme.window-solid 0%, Theme.window-solid.with-alpha(0) 100%);
+    }
+}
+
+export component FingerScene inherits Rectangle {
+    in property <FingerPlace> place;
+    // Readings done of all.
+    in property <int> readings;
+    in property <int> all: 1;
+    in property <bool> touched;
+    in property <bool> done;
+    // The last touch was not good enough.
+    in property <bool> again;
+
+    width: 260px;
+    height: 260px;
+
+    property <bool> moving: Theme.animations;
+    property <bool> begun: root.readings > 0 || root.touched || root.again || root.done;
+    property <float> guide: root.begun ? 0 : 1;
+    animate guide { duration: Theme.slow; easing: ease-in-out; }
+    property <float> t: root.done ? 1 : min(1, root.readings / max(1, root.all));
+    animate t { duration: Theme.animations ? 620ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+    property <float> press: root.touched ? 1 : 0;
+    animate press { duration: Theme.normal; easing: cubic-bezier(0.3, 1.5, 0.5, 1.0); }
+    property <float> over: root.done ? 1 : 0;
+    animate over { duration: Theme.animations ? 700ms : 0ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1.0); }
+    property <float> burst: root.done ? 1 : 0;
+    animate burst { duration: Theme.animations ? 1300ms : 0ms; easing: cubic-bezier(0.1, 0.8, 0.3, 1.0); }
+    property <color> tint: root.done ? Theme.ok : root.again ? Theme.warn : Theme.accent;
+    animate tint { duration: Theme.slow; }
+    // Half of the ring and of the print goes over into a second colour, and it wanders.
+    property <color> second: root.done ? Theme.ok.mix(Theme.accent, 0.55) : root.again ? Theme.warn : #A78BFA;
+    animate second { duration: Theme.slow; }
+    property <angle> wander: root.moving ? mod(animation-tick() / 1ms, 7000) / 7000 * 360deg : 40deg;
+    pure function play(at: angle) -> color { return root.tint.mix(root.second, 0.5 + 0.5 * cos(at - root.wander)); }
+    property <float> breath: root.moving && !root.done && !root.touched ? 0.5 + 0.5 * sin(mod(animation-tick() / 1ms, 2600) / 2600 * 360deg) : 0;
+    // The light of the reader going over the finger.
+    property <float> beam-at: root.moving && root.touched ? mod((animation-tick() - root.since) / 1ms, 1100) / 1100 : 0;
+    property <duration> since;
+    property <duration> read-at: -10s;
+    property <duration> missed-at: -10s;
+    property <float> wave: root.moving && root.readings > 0 && !root.done ? clamp((animation-tick() - root.read-at) / 900ms, 0, 1) : 1;
+    property <float> miss: root.moving && root.again ? clamp((animation-tick() - root.missed-at) / 520ms, 0, 1) : 1;
+    property <length> shake: root.miss < 1 ? 9px * sin(root.miss * 1260deg) * (1 - root.miss) : 0px;
+
+    changed touched => { if root.touched { root.since = animation-tick(); Theme.feel("tap"); } }
+    changed readings => { if root.readings > 0 { root.read-at = animation-tick(); } }
+    changed again => { if root.again { root.missed-at = animation-tick(); Theme.feel("toggle"); } }
+    changed done => { if root.done { Theme.feel("toggle"); } }
+
+    // From the core of a finger outwards: the middle is learnt first, the edges last.
+    property <[string]> lines: [
+        "M 70.0 135.7 L 70.0 66 A 5 5.6 0 0 1 80.0 66.0 L 80.0 135.7",
+        "M 63.0 134.1 L 63.0 66 A 12 13.4 0 0 1 87.0 66.0 L 87.0 67.1",
+        "M 87.0 81.3 L 87.0 134.1",
+        "M 56.0 131.2 L 56.0 88.6",
+        "M 56.0 73.1 L 56.0 66 A 19 21.3 0 0 1 94.0 66.0 L 94.0 131.2",
+        "M 49.0 126.8 L 49.0 66 A 26 29.1 0 0 1 65.4 38.9",
+        "M 77.0 37.0 A 26 29.1 0 0 1 101.0 66.0 L 101.0 85.1",
+        "M 101.0 97.6 L 101.0 126.8",
+        "M 42.0 120.3 L 42.0 89.7",
+        "M 42.0 76.6 L 42.0 66 A 33 37.0 0 0 1 102.7 46.0",
+        "M 107.4 58.7 A 33 37.0 0 0 1 108.0 66.0 L 108.0 120.3",
+        "M 35.0 110.9 L 35.0 66 A 40 44.8 0 0 1 48.1 32.8",
+        "M 58.7 25.1 A 40 44.8 0 0 1 113.1 52.4",
+        "M 115.0 66.3 L 115.0 110.9",
+        "M 28.0 84.8 L 28.0 66 A 47 52.6 0 0 1 31.0 47.5",
+        "M 36.7 35.5 A 47 52.6 0 0 1 94.7 18.2",
+        "M 105.0 25.5 A 47 52.6 0 0 1 122.0 66.0 L 122.0 84.8"
+    ];
+
+    if root.guide > 0.01: Guide {
+        width: 100%;
+        height: 100%;
+        clip: true;
+        border-radius: 28px;
+        opacity: root.guide;
+        place: root.place;
+        moving: root.moving;
+    }
+
+    if root.guide < 0.99: Rectangle {
+        x: root.shake;
+        width: 100%;
+        height: 100%;
+        opacity: 1 - root.guide;
+
+        // Light from under the finger.
+        Rectangle {
+            width: 236px + 24px * max(root.press, 0.35 * root.breath);
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @radial-gradient(circle, root.tint.with-alpha(0.16 + 0.05 * root.breath + 0.2 * root.press) 0%, root.tint.with-alpha(0) 70%);
+        }
+        if root.wave < 1: Wave { t: root.wave; tint: root.tint; }
+        if root.wave < 1 && root.wave > 0.18: Wave { t: (root.wave - 0.18) / 0.82; tint: root.tint; to: 210px; }
+
+        for i in 60: Mark {
+            at: i * 6deg;
+            on: root.t * 60 > i + 0.4 || root.done;
+            tint: root.play(i * 6deg);
+            // Its glow goes round as long as a finger is waited for.
+            breath: root.moving && !root.done && !root.touched ? max(0, 1 - mod(mod(animation-tick() / 1ms, 2400) / 2400 * 60 - i + 60, 60) / 14) : 0;
+        }
+
+        // Light gathers from the ring to the finger as long as it stays.
+        if root.touched && root.moving: Rectangle {
+            width: 100%;
+            height: 100%;
+            for i in 24: Rectangle {
+                property <float> p: mod((animation-tick() - root.since) / 1ms + mod(i * 397, 900), 900) / 900;
+                property <angle> a: i * 15deg + 40deg * self.p;
+                property <length> r: 106px - 62px * self.p * self.p;
+                width: 2px + mod(i, 3) * 1.4px;
+                height: self.width;
+                x: parent.width / 2 + self.r * sin(self.a) - self.width / 2;
+                y: parent.height / 2 - self.r * cos(self.a) - self.height / 2;
+                border-radius: self.width / 2;
+                background: root.play(self.a).brighter(0.3);
+                opacity: sin(self.p * 180deg) * root.press;
+            }
+        }
+
+        // The print.
+        Rectangle {
+            property <length> size: 158px - 8px * root.press + 3px * root.breath;
+            width: self.size;
+            height: self.size;
+            opacity: 1 - 0.78 * root.over;
+            for line[i] in root.lines: Line {
+                property <bool> on: root.t * root.lines.length > i + 0.4;
+                commands: line;
+                lit: self.on ? 1 : 0;
+                animate lit { duration: Theme.slow; easing: ease-out; }
+                tint: root.play(i * 20deg);
+                beam: root.touched ? max(0, 1 - abs(root.beam-at * 1.3 - 0.15 - i / root.lines.length) * 5) : 0;
+            }
+            // The beam.
+            if root.touched && root.moving: Rectangle {
+                x: parent.width * 0.08;
+                width: parent.width * 0.84;
+                height: 34px;
+                y: (parent.height + self.height) * root.beam-at - self.height;
+                opacity: sin(root.beam-at * 180deg);
+                background: @linear-gradient(180deg, root.tint.with-alpha(0) 0%, root.tint.with-alpha(0.34) 88%, #FFFFFFB0 96%, root.tint.with-alpha(0) 100%);
+            }
+        }
+
+        // It is learnt: a check over the print, a wave and sparks.
+        if root.done && root.burst < 0.999: Wave { t: root.burst; tint: root.tint; from: 100px; to: 258px; }
+        if root.done && root.burst < 0.999: Rectangle {
+            width: 100%;
+            height: 100%;
+            for i in 30: Rectangle {
+                property <angle> a: i * 12deg + (mod(i, 3) - 1) * 6deg;
+                property <length> r: 40px + (62px + mod(i * 7, 5) * 7px) * root.burst;
+                width: (4px + mod(i, 3) * 2px) * (1.15 - root.burst);
+                height: self.width;
+                x: parent.width / 2 + self.r * sin(self.a) - self.width / 2;
+                y: parent.height / 2 - self.r * cos(self.a) - self.height / 2 + 14px * root.burst * root.burst;
+                border-radius: self.width / 2;
+                background: mod(i, 3) == 0 ? Theme.accent : mod(i, 3) == 1 ? Theme.ok : #A78BFA;
+                opacity: 1 - root.burst * root.burst;
+            }
+        }
+        if root.over > 0.01: Rectangle {
+            width: 92px * root.over;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @linear-gradient(135deg, Theme.ok.brighter(0.25) 0%, Theme.ok 100%);
+            drop-shadow-blur: 26px;
+            drop-shadow-color: Theme.ok.with-alpha(0.55);
+            Image { width: parent.width * 0.54; height: self.width; source: Icons.check; colorize: #FFFFFF; }
+        }
+    }
+}

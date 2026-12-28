@@ -1,0 +1,90 @@
+import { Theme, Icons } from "@favor";
+
+// A part of a panel that scrolls by itself while the rest of the panel stays. More below or above
+// is seen: the edge fades, and a round button with an arrow leads there.
+export component ScrollPart inherits Rectangle {
+    in property <length> body-height;
+    in property <color> fade-surface: Theme.dark ? #0B1222 : #F8FAFF;
+    // It reaches the corners of a panel: `border-radius` as the panel has.
+    // Something is carried over it: the finger does not scroll.
+    in property <bool> still;
+    in-out property <length> offset <=> fl.content-y;
+    out property <bool> scrolls: root.body-height > root.height + 0.5px;
+    out property <bool> more-below: root.scrolls && fl.content-y > root.height - root.body-height + 1px;
+    property <bool> gliding;
+    // The person scrolled it.
+    callback moved();
+    clip: true;
+
+    // Moves the content to `y`, within its ends.
+    public function show(y: length, smooth: bool) {
+        root.gliding = smooth;
+        fl.content-y = clamp(y, min(0px, root.height - root.body-height), 0px);
+    }
+    function keep-within() {
+        if fl.content-y > 0px || fl.content-y < min(0px, root.height - root.body-height) {
+            root.show(fl.content-y, false);
+        }
+    }
+    changed body-height => { root.keep-within(); }
+    changed height => { root.keep-within(); }
+
+    fl := Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-width: parent.width;
+        content-height: root.body-height;
+        interactive: root.scrolls && !root.still;
+        mouse-drag-pan-enabled: Theme.touch;
+        flicked => { root.gliding = false; root.moved(); }
+        animate content-y { duration: root.gliding && Theme.animations ? 320ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        @children
+    }
+    if root.scrolls: Rectangle {
+        y: 0px;
+        height: 28px;
+        border-top-left-radius: root.border-top-left-radius;
+        border-top-right-radius: root.border-top-right-radius;
+        opacity: fl.content-y < -1px ? 1 : 0;
+        animate opacity { duration: Theme.animations ? 160ms : 0ms; }
+        background: @linear-gradient(180deg, root.fade-surface.transparentize(0.45) 0%, root.fade-surface.transparentize(1) 100%);
+    }
+    if root.scrolls: Rectangle {
+        y: parent.height - self.height;
+        height: 44px;
+        border-bottom-left-radius: root.border-bottom-left-radius;
+        border-bottom-right-radius: root.border-bottom-right-radius;
+        opacity: root.more-below ? 1 : 0;
+        animate opacity { duration: Theme.animations ? 160ms : 0ms; }
+        background: @linear-gradient(0deg, root.fade-surface.transparentize(0.4) 0%, root.fade-surface.transparentize(1) 100%);
+    }
+    if root.scrolls: Rectangle {
+        // The area for the finger is larger than the button.
+        y: parent.height - self.height;
+        width: Theme.sized(44px, 64px);
+        height: Theme.sized(30px, 40px);
+        opacity: root.more-below ? 1 : 0;
+        animate opacity { duration: Theme.animations ? 160ms : 0ms; }
+        Rectangle {
+            y: parent.height - self.height - 4px;
+            width: 40px;
+            height: 22px;
+            border-radius: 11px;
+            background: (Theme.dark ? #2A3650 : #FFFFFF).mix(Theme.accent, more.pressed ? 0.7 : more.has-hover ? 0.85 : 1.0);
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 2px;
+            drop-shadow-color: #00000040;
+            animate background { duration: Theme.fast; }
+            Image { source: Icons.chevron-down; width: 13px; height: 13px; colorize: Theme.text; }
+        }
+        more := TouchArea {
+            enabled: root.more-below;
+            clicked => {
+                root.moved();
+                root.show(fl.content-y - max(60px, root.height - 72px), true);
+            }
+        }
+    }
+}

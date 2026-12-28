@@ -1,0 +1,24 @@
+diff --git a/src/fastrpc_apps_user.c b/src/fastrpc_apps_user.c
+index 2b7a5cb..aa94924 100644
+--- a/src/fastrpc_apps_user.c
++++ b/src/fastrpc_apps_user.c
+@@ -3481,6 +3481,7 @@ static void get_process_testsig(apps_std_FILE *fp, uint64_t *ptrlen) {
+  * file name and open it.
+  *
+  * Search order for the given @shell_name:
++ *   0. DSP_LIBRARY_PATH of the environment
+  *   1. Every ';'-separated directory in DSP_LIBS_LOCATION. For each directory
+  *      fopen_from_dirlist() tries "<dir>/<subsystem>/<name>" first and then
+  *      "<dir>/<name>".
+@@ -3507,6 +3508,11 @@ static int try_open_shell_file(int domain, const char *shell_name,
+    */
+   VERIFYC(IS_VALID_DOMAIN_ID(domain) && shell_name && fh, AEE_EBADPARM);
+ 
++  /* 0. The path the program set for its own files: the shell of a device may be among them. */
++  if (getenv(DSP_LIBRARY_PATH) &&
++      !apps_std_fopen_with_env(DSP_LIBRARY_PATH, ";", shell_name, "r", fh))
++    goto bail;
++
+   /* 1. Search the configured DSP library locations. */
+   nErr = fopen_from_dirlist(DSP_LIBS_LOCATION, ";", "r", shell_name, fh);
+   if (!nErr)

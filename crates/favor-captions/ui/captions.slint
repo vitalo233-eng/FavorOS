@@ -1,0 +1,49 @@
+import { Theme } from "@favor";
+export { Theme }
+
+// The strip over everything else: only text, clicks go through it.
+export component CaptionStrip inherits Window {
+    in property <string> text;
+    in property <length> letters: 20px;
+    in property <float> density: 0.78;
+    in property <int> lines: 3;
+    in property <bool> at-top;
+    in property <bool> shown;
+    no-frame: true;
+    background: transparent;
+
+    one-line := Text { text: "Aу"; font-size: root.letters; font-weight: 550; visible: false; }
+    box := Rectangle {
+        property <length> inner-w: min(words.preferred-width, root.width - 44px);
+        // As many lines as fit; older words leave at the top.
+        property <length> inner-h: min(words.preferred-height, root.lines * one-line.preferred-height - root.letters * 0.16);
+        width: self.inner-w + 36px;
+        height: self.inner-h + 20px;
+        x: (root.width - self.width) / 2;
+        y: root.at-top ? 0px : root.height - self.height;
+        border-radius: 16px;
+        background: #05070D.with-alpha(root.density);
+        opacity: root.shown && root.text != "" ? 1 : 0;
+        animate opacity { duration: Theme.slow; easing: ease-out; }
+
+        Rectangle {
+            x: 18px;
+            y: 10px;
+            width: parent.inner-w;
+            height: parent.inner-h;
+            clip: true;
+            words := Text {
+                x: 0;
+                y: parent.height - self.height;
+                width: parent.width;
+                height: self.preferred-height;
+                text: root.text;
+                color: #FFFFFF;
+                font-size: root.letters;
+                font-weight: 550;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

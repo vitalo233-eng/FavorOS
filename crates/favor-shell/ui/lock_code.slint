@@ -1,0 +1,86 @@
+// A PIN or a pattern in place of the password on the lock screen. Filled from `src/lock_code.rs`,
+// which alone knows the digits.
+import { Theme, PinDots, PinPad, PatternPad } from "@favor";
+
+export enum LockWay { password, pin, pattern }
+
+export global LockCode {
+    // What the person has chosen in Settings.
+    in property <LockWay> kind;
+    // Too many wrong ones: only the password will do.
+    in property <bool> used-up;
+    // The password is wanted this time.
+    in-out property <bool> by-password;
+    in property <int> count;
+    out property <LockWay> way: root.by-password || root.used-up ? LockWay.password : root.kind;
+    // A drawing is to go away: changes each time.
+    in property <int> cleared;
+    // 0 to 9 a digit, 10 one back, 11 all back.
+    callback key(int);
+    callback drawn(string);
+    // A key or a dot was reached: the device answers with a tick.
+    callback felt();
+}
+
+export component LockPad inherits Rectangle {
+    in property <color> ink;
+    in property <color> bad-ink;
+    in property <bool> enabled;
+    in property <bool> bad;
+    // The side of a key.
+    in property <length> key;
+    // 0 → 1 while it comes up.
+    in property <float> stage;
+    in property <length> shake;
+    out property <length> full: LockCode.way == LockWay.pin ? pin.height + 40px : pattern.height;
+    out property <length> board: pattern.width;
+    out property <length> left: LockCode.way == LockWay.pin ? pin.x : pattern.x;
+    height: root.full * root.stage;
+    pin := Rectangle {
+        y: 0;
+        x: (parent.width - self.width) / 2 + root.shake;
+        width: 3 * root.key + 28px;
+        height: 4 * root.key + 42px;
+        dots := PinDots {
+            y: 0;
+            x: (parent.width - self.width) / 2;
+            width: 260px;
+            visible: LockCode.way == LockWay.pin;
+            opacity: root.stage;
+            count: LockCode.count;
+            ink: root.ink;
+            bad: root.bad;
+            bad-ink: root.bad-ink;
+            hint: @tr("Enter PIN");
+        }
+        if LockCode.way == LockWay.pin && root.stage > 0.01: PinPad {
+            // Every key rises a little from below.
+            y: 40px + (1 - root.stage) * 34px;
+            opacity: root.stage;
+            size: root.key;
+            ink: root.ink;
+            enabled: root.enabled;
+            count: LockCode.count;
+            key(k) => { LockCode.felt(); LockCode.key(k); }
+        }
+    }
+    pattern := Rectangle {
+        y: 0;
+        x: (parent.width - self.width) / 2 + root.shake;
+        width: min(300px, 4 * root.key);
+        height: self.width;
+        if LockCode.way == LockWay.pattern && root.stage > 0.01: pad := PatternPad {
+            property <int> cleared: LockCode.cleared;
+            changed cleared => { self.away(); }
+            y: (1 - root.stage) * 34px;
+            opacity: root.stage;
+            width: parent.width;
+            ink: root.ink;
+            bad: root.bad;
+            bad-ink: root.bad-ink;
+            enabled: root.enabled;
+            reached => { LockCode.felt(); }
+            drawn(s) => { LockCode.drawn(s); }
+        }
+    }
+}

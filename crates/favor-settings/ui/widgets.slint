@@ -1,0 +1,31 @@
+// Settings → Desktop: cards on the desktop. `favor-widgets`, run as the person, keeps the choice.
+import { Theme, Icons, PreferencesGroup, SwitchRow } from "@favor";
+
+export global WidgetsUi {
+    in-out property <bool> on-desktop;
+    in-out property <bool> clock: true;
+    in-out property <bool> agenda: true;
+    in-out property <bool> system: true;
+    in-out property <bool> batteries: true;
+    in-out property <bool> notes: true;
+    in-out property <string> problem;
+    callback changed(string, bool);
+}
+
+export component WidgetsGroup inherits PreferencesGroup {
+    title: @tr("Widgets");
+    description: WidgetsUi.problem;
+    SwitchRow {
+        title: @tr("Show these cards on the desktop");
+        checked <=> WidgetsUi.on-desktop;
+        divider: WidgetsUi.on-desktop;
+        toggled(v) => { WidgetsUi.changed("desktop", v); }
+    }
+    if WidgetsUi.on-desktop: VerticalLayout {
+        SwitchRow { icon: Icons.time; title: @tr("Time"); checked <=> WidgetsUi.clock; toggled(v) => { WidgetsUi.changed("clock", v); } }
+        SwitchRow { icon: Icons.bell; title: @tr("Events"); checked <=> WidgetsUi.agenda; toggled(v) => { WidgetsUi.changed("agenda", v); } }
+        SwitchRow { icon: Icons.activity; title: @tr("System"); checked <=> WidgetsUi.system; toggled(v) => { WidgetsUi.changed("system", v); } }
+        SwitchRow { icon: Icons.battery; title: @tr("Batteries"); checked <=> WidgetsUi.batteries; toggled(v) => { WidgetsUi.changed("batteries", v); } }
+        SwitchRow { icon: Icons.file-text; title: @tr("Notes"); checked <=> WidgetsUi.notes; divider: false; toggled(v) => { WidgetsUi.changed("notes", v); } }
+    }
+}

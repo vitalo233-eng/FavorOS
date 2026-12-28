@@ -1,0 +1,28 @@
+[package]
+name = "favor-droid"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS native Android container runtime, bridge, and application manager"
+
+[[bin]]
+name = "favor-droid"
+path = "src/main.rs"
+
+[dependencies]
+libc.workspace = true
+serde.workspace = true
+serde_json = "1"
+toml.workspace = true
+flate2 = "1"
+memmap2 = "0.9.12"
+favor-authenticode.workspace = true
+favor-fileops = { path = "../favor-fileops" }
+favor-config.workspace = true
+favor-input.workspace = true
+favor-sys.workspace = true
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[dev-dependencies]
+tempfile.workspace = true

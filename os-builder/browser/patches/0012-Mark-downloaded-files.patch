@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: favoros <build@favoros>
+Date: Sat, 26 Dec 2026 12:00:00 +0200
+Subject: [PATCH] Mark downloaded files
+
+
+diff --git a/components/services/quarantine/quarantine.cc b/components/services/quarantine/quarantine.cc
+--- a/components/services/quarantine/quarantine.cc
++++ b/components/services/quarantine/quarantine.cc
+@@ -6,6 +6,18 @@
+ 
+ #include "build/build_config.h"
+ 
++#if BUILDFLAG(IS_LINUX)
++#include <sys/xattr.h>
++
++#include <string>
++#include <string_view>
++
++#include "base/files/file_path.h"
++#include "base/functional/callback.h"
++#include "components/services/quarantine/common.h"
++#include "url/gurl.h"
++#endif
++
+ #if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_APPLE) && !BUILDFLAG(IS_CHROMEOS)
+ 
+ namespace quarantine {
+@@ -16,7 +28,30 @@
+                     const std::optional<url::Origin>& request_initiator,
+                     const std::string& client_guid,
+                     mojom::Quarantine::QuarantineFileCallback callback) {
++#if BUILDFLAG(IS_LINUX)
++  // FavorOS asks before a downloaded program runs for the first time. The zone
++  // is the mark itself; the address is only told, without what may be secret in
++  // it, and is empty for private windows.
++  auto set = [&file](const char* name, std::string_view value) {
++    return setxattr(file.value().c_str(), name, value.data(), value.size(),
++                    0) == 0;
++  };
++  const bool marked =
++      set("user.Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
++  GURL url = SanitizeUrlForQuarantine(source_url);
++  if (marked && url.is_valid()) {
++    GURL::Replacements replacements;
++    replacements.ClearQuery();
++    replacements.ClearRef();
++    url = url.ReplaceComponents(replacements);
++    set("user.xdg.origin.url", url.spec());
++  }
++  // A disk without attributes keeps the file as it is.
++  std::move(callback).Run(marked ? QuarantineFileResult::OK
++                                 : QuarantineFileResult::ANNOTATION_FAILED);
++#else
+   std::move(callback).Run(QuarantineFileResult::OK);
++#endif
+ }
+ 
+ }  // namespace quarantine
+-- 
+2.55.0

@@ -1,0 +1,45 @@
+winex11: a window with an alpha channel keeps its transparent pixels.
+
+Fully transparent pixels of a layered window were cut out of the window with an X shape. Xwayland
+fills the cut-out parts of a 32-bit window black, so splash screens and other per-pixel alpha
+windows (FL Studio, launchers) showed on a black rectangle. The alpha channel is enough: the shape
+is only kept for a colour key or a window region.
+
+diff -u a/dlls/winex11.drv/bitblt.c b/dlls/winex11.drv/bitblt.c
+--- a/dlls/winex11.drv/bitblt.c
++++ b/dlls/winex11.drv/bitblt.c
+@@ -1589,6 +1589,8 @@
+     GC                    gc;
+     struct x11drv_image  *image;
+     BOOL                  byteswap;
++    BOOL                  use_alpha;  /* the window has an alpha channel (ARGB visual) */
++    BOOL                  unshaped;   /* the bounding shape was cleared for the alpha channel */
+ };
+ 
+ static struct x11drv_window_surface *get_x11_surface( struct window_surface *surface )
+@@ -1829,6 +1831,17 @@
+                 ptr[x] |= alpha_bits;
+     }
+ 
++    /* A window with an alpha channel shows its transparent pixels by itself. A shape cut out of
++     * them is filled black by a compositing X server (Xwayland), so it is only kept for a colour
++     * key or a window region. */
++    if (surface->use_alpha && window_surface->color_key == CLR_INVALID && !window_surface->shape_region)
++    {
++        shape_changed = shape_bits != NULL || !surface->unshaped;
++        shape_bits = NULL;
++        surface->unshaped = TRUE;
++    }
++    else surface->unshaped = FALSE;
++
+     if (shape_changed)
+     {
+ #ifdef HAVE_LIBXSHAPE
+@@ -1943,6 +1956,7 @@
+         surface = get_x11_surface( window_surface );
+         surface->image = image;
+         surface->byteswap = byteswap;
++        surface->use_alpha = use_alpha;
+         surface->window = window;
+         surface->gc = XCreateGC( gdi_display, window, 0, NULL );
+         XSetSubwindowMode( gdi_display, surface->gc, IncludeInferiors );

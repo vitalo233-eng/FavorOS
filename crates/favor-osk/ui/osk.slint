@@ -1,0 +1,440 @@
+// FavorOS on-screen keyboard: from edge to edge at the bottom of the screen, arranged like the
+// keyboards of phones and tablets. Keys never take keyboard focus (wlr-layer-shell, no
+// interactivity); what is pressed is typed by the compositor.
+import { Theme, Icons } from "@favor";
+export { Theme }
+
+// kind: see layouts.rs
+export struct KeyCap {
+    kind: int,
+    code: int,
+    label: string,
+    shift: string,
+    // The first of `alts`, small in the corner.
+    hint: string,
+    // What a long press offers, separated by spaces.
+    alts: string,
+    icon: string,
+    row: int,
+    x: float,      // in key units
+    w: float,
+}
+
+export struct EmojiItem {
+    sprite: image,
+    text: string,
+    col: int,
+    top: length,
+}
+
+global Look {
+    out property <color> letter: Theme.dark ? #26314B.mix(Theme.accent, 0.93) : #FFFFFF;
+    out property <color> letter-down: Theme.dark ? #3A486A.mix(Theme.accent, 0.88) : #D3DCEE.mix(Theme.accent, 0.9);
+    out property <color> side: Theme.dark ? #182138.mix(Theme.accent, 0.90) : #CFD8EA.mix(Theme.accent, 0.92);
+    out property <color> side-down: Theme.dark ? #2C3A5B.mix(Theme.accent, 0.84) : #B4C1DB.mix(Theme.accent, 0.88);
+    out property <color> board: Theme.dark ? #0C1222.mix(Theme.accent, 0.95) : #E8EDF7.mix(Theme.accent, 0.96);
+    pure public function icon(name: string) -> image {
+        return name == "backspace" ? Icons.key-backspace : name == "enter" ? Icons.key-enter : name == "shift" ? Icons.key-shift
+            : name == "emoji" ? Icons.emoji : name == "globe" ? Icons.globe : name == "hide" ? Icons.key-hide
+            : name == "back" ? Icons.chevron-left : name == "forward" ? Icons.chevron-right
+            : name == "up" ? Icons.chevron-up : Icons.chevron-down;
+    }
+}
+
+component Key inherits Rectangle {
+    in property <KeyCap> cap;
+    in property <bool> shifted;
+    in property <bool> locked;      // caps lock
+    in property <bool> active;      // a modifier that waits
+    in property <string> language;
+    in property <bool> small;       // in the strip above the keys
+    callback pressed(length, length);
+    callback moved(length, length);
+    callback released();
+    callback cancelled();
+
+    property <bool> down: ta.pressed;
+    property <bool> accent: cap.kind == 2 && cap.code == 28;
+    property <bool> light: cap.kind == 0 || cap.kind == 7 || cap.kind == 3;
+    property <bool> shift-on: cap.kind == 1 && root.shifted;
+    property <length> body-h: self.height - (root.small ? 8px : 7px);
+    property <color> ink: root.accent || root.active || (root.shift-on && root.locked) ? Theme.text-on-accent
+        : root.light ? Theme.text : Theme.dark ? #C9D4E8 : #33415C;
+
+    body := Rectangle {
+        x: 3px;
+        y: (root.height - self.height) / 2;
+        width: root.width - 6px;
+        height: root.body-h;
+        border-radius: root.accent || root.cap.kind == 3 || root.small ? self.height / 2 : root.cap.kind == 6 || root.cap.kind == 1 ? 16px : 11px;
+        background: root.accent ? (root.down ? Theme.accent.darker(0.18) : Theme.accent)
+            : root.active || (root.shift-on && root.locked) ? Theme.accent
+            : root.light ? (root.down ? Look.letter-down : ta.has-hover ? Look.letter.mix(Look.letter-down, 0.6) : Look.letter)
+            : root.down || root.shift-on ? Look.side-down : ta.has-hover ? Look.side.mix(Look.side-down, 0.55) : Look.side;
+        animate background { duration: root.down ? 0ms : 140ms; }
+
+        if root.cap.icon == "": Text {
+            // In the lower half when a hint stands above it.
+            y: root.cap.hint != "" ? 3px : 0px;
+            height: parent.height - self.y;
+            width: parent.width;
+            text: root.cap.kind == 3 ? root.language : root.shifted && root.cap.shift != "" ? root.cap.shift : root.cap.label;
+            color: root.cap.kind == 3 ? Theme.text-dim : root.ink;
+            font-size: root.small ? 13px : root.cap.kind == 0 || root.cap.kind == 7 ? clamp(root.body-h * 0.42, 18px, 27px) : 15px;
+            font-weight: root.cap.kind == 0 || root.cap.kind == 7 ? 450 : 550;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.cap.hint != "": Text {
+            x: parent.width - self.width - 8px;
+            y: 4px;
+            text: root.cap.hint;
+            color: Theme.text-faint;
+            font-size: 11px;
+            font-weight: 550;
+        }
+        if root.cap.icon != "": Image {
+            source: root.cap.icon == "shift" && root.shifted ? Icons.key-shift-on : Look.icon(root.cap.icon);
+            width: root.small ? 18px : 23px;
+            height: self.width;
+            colorize: root.ink;
+        }
+        if root.locked && root.cap.kind == 1: Rectangle {
+            y: parent.height - 11px;
+            width: 14px;
+            height: 2.5px;
+            border-radius: 1.2px;
+            background: Theme.text-on-accent;
+        }
+    }
+
+    ta := TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { root.pressed(self.mouse-x, self.mouse-y); }
+            else if e.kind == PointerEventKind.up { root.released(); }
+            else if e.kind == PointerEventKind.cancel { root.cancelled(); }
+        }
+        moved => { root.moved(self.mouse-x, self.mouse-y); }
+    }
+}
+
+component StripButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> active;
+    callback clicked();
+    width: 48px;
+    Rectangle {
+        width: 40px;
+        height: 34px;
+        border-radius: 17px;
+        background: root.active ? Theme.accent : ta.pressed ? Look.side-down : ta.has-hover ? Look.side : transparent;
+        animate background { duration: 140ms; }
+        Image { source: root.icon; width: 20px; height: 20px; colorize: root.active ? Theme.text-on-accent : Theme.text-dim; }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component EmojiPage inherits Rectangle {
+    in property <[EmojiItem]> items;
+    in property <[length]> tops;
+    in property <[image]> tabs;
+    in property <length> cell;
+    in property <length> content;
+    callback picked(string);
+    callback letters();
+    callback erase(bool);
+
+    list := Flickable {
+        y: 0;
+        width: parent.width;
+        height: parent.height - 50px;
+        content-width: self.width;
+        content-height: root.content;
+        animate content-y { duration: list.jumping ? Theme.slow : 0ms; easing: ease-out; }
+        property <bool> jumping;
+        for e in root.items: Rectangle {
+            x: e.col * root.cell;
+            y: e.top;
+            width: root.cell;
+            height: 54px;
+            border-radius: 14px;
+            background: ea.pressed ? Look.side-down : ea.has-hover ? Look.side : transparent;
+            Image {
+                source: e.sprite;
+                width: ea.pressed ? 38px : 33px;
+                height: self.width;
+                image-rendering: smooth;
+                animate width { duration: 110ms; easing: ease-out; }
+            }
+            ea := TouchArea { clicked => { root.picked(e.text); } }
+        }
+    }
+    HorizontalLayout {
+        y: parent.height - 50px;
+        height: 50px;
+        padding-left: 6px;
+        padding-right: 6px;
+        abc := Rectangle {
+            width: 74px;
+            Rectangle {
+                width: 66px;
+                height: 38px;
+                border-radius: 16px;
+                background: aa.pressed ? Look.side-down : Look.side;
+                Text { text: "ABC"; color: Theme.text; font-size: 14px; font-weight: 600; }
+            }
+            aa := TouchArea { clicked => { root.letters(); } }
+        }
+        for t[i] in root.tabs: Rectangle {
+            property <bool> here: root.tops[i] <= -list.content-y + 24px && (i + 1 >= root.tops.length || root.tops[i + 1] > -list.content-y + 24px);
+            Image { y: 9px; source: t; width: 24px; height: 24px; opacity: here ? 1 : 0.55; image-rendering: smooth; animate opacity { duration: 160ms; } }
+            Rectangle {
+                y: parent.height - 9px;
+                width: here ? 22px : 0px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.accent;
+                animate width { duration: 180ms; easing: ease-out; }
+            }
+            TouchArea {
+                clicked => {
+                    list.jumping = true;
+                    list.content-y = -min(root.tops[i], max(0px, root.content - list.height));
+                    list.jumping = false;
+                }
+            }
+        }
+        Rectangle {
+            width: 74px;
+            Rectangle {
+                width: 66px;
+                height: 38px;
+                border-radius: 16px;
+                background: ba.pressed ? Look.side-down : Look.side;
+                Image { source: Icons.key-backspace; width: 22px; height: 22px; colorize: Theme.text; }
+            }
+            ba := TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down { root.erase(true); }
+                    else if e.kind != PointerEventKind.move { root.erase(false); }
+                }
+            }
+        }
+    }
+}
+
+export component Osk inherits Window {
+    in property <[KeyCap]> keys;
+    in property <[KeyCap]> tools;
+    in property <float> units: 10;
+    in property <int> rows: 4;
+    in property <int> page;
+    in property <string> language: "English";
+    in property <bool> wide;
+    // 0 off, 1 for one letter, 2 caps lock
+    in property <int> shift-state;
+    in property <bool> ctrl;
+    in property <bool> alt;
+    in property <bool> super;
+    in-out property <bool> tools-open;
+    in property <[string]> suggestions;
+    // The letter above the finger.
+    in property <string> bubble;
+    in property <length> bubble-x;
+    in property <length> bubble-y;
+    // What a long press offers.
+    in property <[string]> alts;
+    in property <length> alts-x;
+    in property <length> alts-y;
+    in property <length> alts-cell: 48px;
+    in property <int> alts-at;
+    // The finger moves the text cursor along the space bar.
+    in property <bool> steering;
+    in property <[EmojiItem]> emoji;
+    in property <[length]> emoji-tops;
+    in property <[image]> emoji-tabs;
+    in property <length> emoji-cell: 56px;
+    in property <length> emoji-content;
+    // Where the finger is, in the window; the key it went down on.
+    callback key-down(KeyCap, length, length, length, length, length);
+    callback key-move(length, length);
+    callback key-up();
+    callback key-cancel();
+    callback suggest(int);
+    callback clipboard();
+    callback settings();
+    callback put-away();
+    callback set-page(int);
+    callback type-emoji(string);
+    callback erase(bool);
+
+    background: Look.board;
+    no-frame: true;
+    title: @tr("On-screen keyboard");
+
+    property <length> pad: 5px;
+    property <length> strip-h: 46px;
+    property <length> unit: (self.width - 2 * pad) / units;
+    property <length> row-h: (self.height - strip-h - 8px) / rows;
+
+    // Light falls on the upper edge.
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.dark ? #FFFFFF1C : #FFFFFFC0;
+    }
+
+    strip := Rectangle {
+        y: 0;
+        height: root.strip-h;
+        // Pulled down the keyboard goes away.
+        TouchArea {
+            moved => { if self.pressed && self.mouse-y - self.pressed-y > 24px { root.put-away(); } }
+        }
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+            StripButton { icon: Icons.keyboard; active: root.tools-open; clicked => { root.tools-open = !root.tools-open; } }
+            if !root.tools-open: StripButton { icon: Icons.paste; clicked => { root.clipboard(); } }
+            if !root.tools-open && !root.wide: StripButton { icon: Icons.emoji; active: root.page == 3; clicked => { root.set-page(root.page == 3 ? 0 : 3); } }
+            middle := Rectangle {
+                horizontal-stretch: 1;
+                if root.tools-open: Flickable {
+                    property <length> one: max(46px, min(92px, self.width / root.tools.length));
+                    content-width: self.one * root.tools.length;
+                    interactive: self.content-width > self.width + 1px;
+                    for k in root.tools: Key {
+                        x: k.x * parent.one;
+                        width: parent.one;
+                        height: root.strip-h;
+                        cap: k;
+                        small: true;
+                        active: k.kind == 8 && (k.code == 29 ? root.ctrl : k.code == 56 ? root.alt : root.super);
+                        pressed(x, y) => { root.key-down(k, self.x, 0px, self.width, x, y); }
+                        released => { root.key-up(); }
+                        cancelled => { root.key-cancel(); }
+                    }
+                }
+                if !root.tools-open && root.suggestions.length > 0: HorizontalLayout {
+                    for s[i] in root.suggestions: Rectangle {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        Rectangle {
+                            x: 3px;
+                            width: parent.width - 6px;
+                            height: 34px;
+                            border-radius: 17px;
+                            background: sa.pressed ? Look.side-down : sa.has-hover ? Look.side : transparent;
+                        }
+                        if i > 0: Rectangle { x: 0; width: 1px; height: 18px; background: Theme.border-strong; }
+                        Text {
+                            width: parent.width - 16px;
+                            text: s;
+                            color: Theme.text;
+                            font-size: 16px;
+                            font-weight: i == 1 ? 650 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        sa := TouchArea { clicked => { root.suggest(i); } }
+                    }
+                }
+            }
+            if !root.tools-open: StripButton { icon: Icons.settings; clicked => { root.settings(); } }
+            if !root.wide: StripButton { icon: Icons.key-hide; clicked => { root.put-away(); } }
+        }
+    }
+
+    board := Rectangle {
+        x: root.pad;
+        y: root.strip-h;
+        width: parent.width - 2 * root.pad;
+        height: root.rows * root.row-h;
+        visible: root.page != 3;
+        // While the finger steers the cursor the letters step back.
+        opacity: root.steering ? 0.55 : 1;
+        animate opacity { duration: 160ms; }
+        for k in root.keys: Key {
+            x: k.x * root.unit;
+            y: k.row * root.row-h;
+            width: k.w * root.unit;
+            height: root.row-h;
+            cap: k;
+            language: root.language;
+            shifted: root.shift-state > 0 && (k.kind == 0 || k.kind == 1);
+            locked: root.shift-state == 2;
+            pressed(x, y) => { root.key-down(k, board.x + self.x, board.y + self.y, self.width, board.x + self.x + x, board.y + self.y + y); }
+            moved(x, y) => { root.key-move(board.x + self.x + x, board.y + self.y + y); }
+            released => { root.key-up(); }
+            cancelled => { root.key-cancel(); }
+        }
+    }
+
+    if root.page == 3: EmojiPage {
+        y: root.strip-h;
+        x: root.pad;
+        width: parent.width - 2 * root.pad;
+        height: parent.height - root.strip-h;
+        items: root.emoji;
+        tops: root.emoji-tops;
+        tabs: root.emoji-tabs;
+        cell: root.emoji-cell;
+        content: root.emoji-content;
+        picked(t) => { root.type-emoji(t); }
+        letters => { root.set-page(0); }
+        erase(on) => { root.erase(on); }
+    }
+
+    // The letter above the finger.
+    if root.bubble != "" && root.alts.length == 0: Rectangle {
+        property <bool> up;
+        init => { self.up = true; }
+        width: 58px;
+        height: 58px;
+        x: clamp(root.bubble-x - self.width / 2, 4px, root.width - self.width - 4px);
+        y: max(1px, root.bubble-y - self.height + (self.up ? 2px : 16px));
+        border-radius: 20px;
+        background: Look.letter-down;
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF24 : #0F172A1C;
+        animate y { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
+        Text { text: root.bubble; font-size: 30px; font-weight: 500; color: Theme.text; }
+    }
+
+    // A long press: slide to one of them and let go.
+    if root.alts.length > 0: Rectangle {
+        property <bool> up;
+        init => { self.up = true; }
+        x: root.alts-x - 5px;
+        y: max(1px, root.alts-y - self.height + (self.up ? 0px : 14px));
+        width: root.alts.length * root.alts-cell + 10px;
+        height: 58px;
+        border-radius: 22px;
+        background: Look.letter-down;
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF2C : #0F172A24;
+        animate y { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+        Rectangle {
+            x: 5px + root.alts-at * root.alts-cell;
+            y: 5px;
+            width: root.alts-cell;
+            height: 48px;
+            border-radius: 18px;
+            background: Theme.accent;
+            animate x { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
+        }
+        for a[i] in root.alts: Text {
+            x: 5px + i * root.alts-cell;
+            width: root.alts-cell;
+            height: 58px;
+            text: a;
+            font-size: 24px;
+            font-weight: 500;
+            color: i == root.alts-at ? Theme.text-on-accent : Theme.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

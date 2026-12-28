@@ -1,0 +1,23 @@
+ASoC: ops: limit the volume of SX controls too
+
+For an SX control max is the number of steps and min the first register value,
+so max - min is meaningless and snd_soc_limit_volume() refused every limit.
+
+---
+diff --git a/sound/soc/soc-ops.c b/sound/soc/soc-ops.c
+index b3a719604..80e474012 100644
+--- a/sound/soc/soc-ops.c
++++ b/sound/soc/soc-ops.c
+@@ -457,7 +457,11 @@ int snd_soc_limit_volume(struct snd_soc_card *card, const char *name, int max)
+ 		struct soc_mixer_control *mc =
+ 			(struct soc_mixer_control *)kctl->private_value;
+ 
+-		if (max <= mc->max - mc->min) {
++		/* SX controls: max is the number of steps, min the first register value */
++		int range = kctl->info == snd_soc_info_volsw_sx ? mc->max :
++								  mc->max - mc->min;
++
++		if (max <= range) {
+ 			mc->platform_max = max;
+ 			ret = snd_soc_clip_to_platform_max(kctl);
+ 		}

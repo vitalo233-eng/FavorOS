@@ -1,0 +1,12 @@
+// Stub for cts_bionic_defaults when AOSP is synced without the optional `cts` group.
+cc_defaults {
+    name: "cts_bionic_defaults",
+    multilib: {
+        lib32: {
+            suffix: "32",
+        },
+        lib64: {
+            suffix: "64",
+        },
+    },
+}

@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: mk\n"
+
+msgid "Allow"
+msgstr "Дозволи"
+
+msgid "Block"
+msgstr "Блокирај"
+
+msgid "Reject"
+msgstr "Одбиј"
+
+msgid "Home network"
+msgstr "Домашна мрежа"
+
+msgid "Public network"
+msgstr "Јавна мрежа"
+
+msgid "Strict"
+msgstr "Строго"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Дојдовните врски се затворени; ping и откривањето во локалната мрежа работат."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Невидливо на мрежата: без одговори на ping, заштита од скенирање и SYN-напади."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Максимална изолација: скриен режим и секој блокиран пакет се бележи."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH-сервер (далечински терминал)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP-сервер (далечинска работна површина)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC-сервер (споделување екран)"
+
+msgid "Device Link"
+msgstr "Врска на уредите"
+
+msgid "Firewall"
+msgstr "Огнен ѕид"
+
+msgid "Overview"
+msgstr "Преглед"
+
+msgid "Rules"
+msgstr "Правила"
+
+msgid "Open ports"
+msgstr "Отворени порти"
+
+msgid "Log"
+msgstr "Дневник"
+
+msgid "Your computer is protected"
+msgstr "Вашиот компјутер е заштитен"
+
+msgid "Protection is off"
+msgstr "Заштитата е исклучена"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Сите дојдовни врски се дозволени. Вклучете ја заштитата за да ги блокирате."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables не е достапен тука; правилата се зачувуваат и се применуваат во FavorOS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Правилата се активни во јадрото. Профил: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Правилата се зачувани, но сѐ уште не се активни. Притиснете Примени."
+
+msgid "Packets allowed"
+msgstr "Дозволени пакети"
+
+msgid "Packets blocked"
+msgstr "Блокирани пакети"
+
+msgid "Listening ports"
+msgstr "Отворени порти"
+
+msgid "Network profile"
+msgstr "Мрежен профил"
+
+msgid "Protection"
+msgstr "Заштита"
+
+msgid "Answer ping"
+msgstr "Одговарај на ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "Други компјутери можат да проверат дали овој е на мрежа."
+
+msgid "Local network discovery"
+msgstr "Откривање во локалната мрежа"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, печатачи и споделување датотеки во домашната мрежа."
+
+msgid "Stealth mode"
+msgstr "Скриен режим"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "Тивко отфрлај несакани пакети наместо одбивање."
+
+msgid "SYN flood protection"
+msgstr "Заштита од SYN-напади"
+
+msgid "Limit the rate of new connections."
+msgstr "Ограничи ја стапката на нови врски."
+
+msgid "Log blocked packets"
+msgstr "Бележи блокирани пакети"
+
+msgid "Shown on the Log page."
+msgstr "Прикажано на страницата Дневник."
+
+msgid "Block outgoing by default"
+msgstr "Стандардно блокирај појдовни"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Само програми дозволени со правила можат да се поврзуваат надвор. За напредни."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Правилата се проверуваат одгоре надолу; сѐ што не е дозволено се блокира."
+
+msgid "Cancel"
+msgstr "Откажи"
+
+msgid "Add rule"
+msgstr "Додај правило"
+
+msgid "New rule"
+msgstr "Ново правило"
+
+msgid "Name"
+msgstr "Име"
+
+msgid "For example, Game server"
+msgstr "На пример, Сервер за игри"
+
+msgid "Port or range"
+msgstr "Порта или опсег"
+
+msgid "Source address"
+msgstr "Изворна адреса"
+
+msgid "any or 192.168.1.0/24"
+msgstr "која било или 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Дојдовни"
+
+msgid "Outgoing"
+msgstr "Појдовни"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Портата мора да биде број 1–65535, опсег како 6000-6010 или список."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Изворот мора да биде any, IP-адреса или мрежа како 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "Внесете име за правилото."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP нема порти; оставете го полето за порта празно."
+
+msgid "Add"
+msgstr "Додај"
+
+msgid "No rules yet."
+msgstr "Сѐ уште нема правила."
+
+msgid "port {}"
+msgstr "порта {}"
+
+msgid "from {}"
+msgstr "од {}"
+
+msgid "system"
+msgstr "системско"
+
+msgid "Delete"
+msgstr "Избриши"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Програми на овој компјутер што чекаат мрежни врски. Порта е достапна однадвор само ако правилото го дозволува тоа."
+
+msgid "No programs are listening for connections."
+msgstr "Ниедна програма не чека врски."
+
+msgid "Unknown program"
+msgstr "Непозната програма"
+
+msgid "Allowed"
+msgstr "Дозволено"
+
+msgid "Recently blocked connections."
+msgstr "Неодамна блокирани врски."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Бележењето на блокирани пакети е исклучено (Преглед → Заштита)."
+
+msgid "Nothing was blocked recently."
+msgstr "Неодамна ништо не беше блокирано."
+
+msgid "There are unsaved changes."
+msgstr "Има незачувани промени."
+
+msgid "Rules applied."
+msgstr "Правилата се применети."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Правилата се зачувани. Ќе се применат при стартување на FavorOS (нема дозвола за промена сега)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Не можеа да се применат правилата: {}"
+
+msgid "Firewall turned off."
+msgstr "Огнениот ѕид е исклучен."
+
+msgid "Revert"
+msgstr "Врати промени"
+
+msgid "Applying…"
+msgstr "Се применува…"
+
+msgid "Apply"
+msgstr "Примени"

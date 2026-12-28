@@ -1,0 +1,33 @@
+# Drivers the recovery needs on this tablet, loaded in this order; what they depend on comes along.
+# The talk with the other processors comes first: Wi-Fi, sound and the battery wait for it.
+qrtr
+qrtr-smd
+qrtr-mhi
+qcom_pd_mapper
+rtc-pm8xxx
+nvmem_reboot_mode
+nvmem_qcom-spmi-sdam
+hid-nanosic-wn8030
+# The factory partition with the calibration of the touch screen
+erofs
+# Wi-Fi
+phy-qcom-qmp-pcie
+pci-pwrctrl-pwrseq
+ath12k_wifi7
+# The processor that looks after sound, the battery and charging
+qcom_q6v5_pas
+pmic_glink
+ucsi_glink
+sc8541_charger
+xiaomi_mca
+# Speakers
+q6apm-dai
+q6apm-lpass-dais
+q6prm-clocks
+snd-soc-sc8280xp
+snd-soc-fs19xx
+snd-soc-lpass-va-macro
+pinctrl-sm8650-lpass-lpi
+soundwire-qcom
+# Light sensor: its processor asks for settings
+fastrpc

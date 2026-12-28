@@ -1,0 +1,29 @@
+[package]
+name = "favor-shell"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS built-in shell: Slint UI layers rendered on the compositor's GPU"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-femtovg", "renderer-software"] }
+# Tells when a text field of the shell has the keys (the on-screen keyboard).
+i-slint-core = { version = "=1.19.1", default-features = false }
+smithay = { git = "https://github.com/Smithay/smithay", tag = "v0.7.0", default-features = false, features = ["use_system_lib", "backend_egl", "backend_gbm", "renderer_gl"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+favor-ui.workspace = true
+libc.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+favor-config.workspace = true
+favor-hotspot.workspace = true
+favor-fileops.workspace = true
+favor-sysroot.workspace = true
+favor-bio.workspace = true
+favor-install = { path = "../favor-install" }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

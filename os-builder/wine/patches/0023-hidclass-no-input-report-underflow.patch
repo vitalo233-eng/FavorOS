@@ -1,0 +1,28 @@
+--- a/dlls/hidclass.sys/device.c
++++ b/dlls/hidclass.sys/device.c
+@@ -318,6 +318,14 @@
+     HIDP_REPORT_IDS *report;
+     NTSTATUS status;
+ 
++    if (!fdo->io_packet->reportBufferLen ||
++        (!fdo->io_packet->reportId && fdo->io_packet->reportBufferLen <= 1))
++    {
++        TRACE( "no input reports on device %p, waiting for halt\n", device );
++        KeWaitForSingleObject( &fdo->halt_event, Executive, KernelMode, FALSE, NULL );
++        return 1;
++    }
++
+     do
+     {
+         LARGE_INTEGER delay = {.QuadPart = (LONGLONG)fdo->poll_interval * -10000};
+@@ -362,6 +370,10 @@
+                 uhid_bridge_input( fdo, buffer, io->Information );
+             }
+         }
++        else if (!delay.QuadPart)
++        {
++            delay.QuadPart = -100000; /* 10 ms backoff on transfer failure */
++        }
+ 
+         status = KeWaitForSingleObject( &fdo->halt_event, Executive, KernelMode, FALSE, &delay );
+     } while (status == STATUS_TIMEOUT);

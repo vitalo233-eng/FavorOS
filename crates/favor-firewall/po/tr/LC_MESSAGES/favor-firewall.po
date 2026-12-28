@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+
+msgid "Allow"
+msgstr "İzin ver"
+
+msgid "Block"
+msgstr "Engelle"
+
+msgid "Reject"
+msgstr "Reddet"
+
+msgid "Home network"
+msgstr "Ev ağı"
+
+msgid "Public network"
+msgstr "Ortak ağ"
+
+msgid "Strict"
+msgstr "Sıkı"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "Gelen bağlantılar kapalı; yerel ağda ping ve keşif çalışır."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Ağda görünmez: ping yanıtı yok, taramalara ve SYN saldırılarına karşı koruma."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "En yüksek yalıtım: gizli mod ve engellenen her paket günlüğe kaydedilir."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH sunucusu (uzak terminal)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP sunucusu (uzak masaüstü)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC sunucusu (ekran paylaşımı)"
+
+msgid "Device Link"
+msgstr "Aygıt Bağlantısı"
+
+msgid "Firewall"
+msgstr "Güvenlik Duvarı"
+
+msgid "Overview"
+msgstr "Genel bakış"
+
+msgid "Rules"
+msgstr "Kurallar"
+
+msgid "Open ports"
+msgstr "Açık bağlantı noktaları"
+
+msgid "Log"
+msgstr "Günlük"
+
+msgid "Your computer is protected"
+msgstr "Bilgisayarınız korunuyor"
+
+msgid "Protection is off"
+msgstr "Koruma kapalı"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Tüm gelen bağlantılara izin veriliyor. Bunları engellemek için korumayı açın."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables burada kullanılamıyor; kurallar kaydedilir ve FavorOS içinde uygulanır."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "Kurallar çekirdekte etkin. Profil: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "Kurallar kaydedildi ancak henüz etkin değil. Uygula’ya basın."
+
+msgid "Packets allowed"
+msgstr "İzin verilen paketler"
+
+msgid "Packets blocked"
+msgstr "Engellenen paketler"
+
+msgid "Listening ports"
+msgstr "Dinlenen bağlantı noktaları"
+
+msgid "Network profile"
+msgstr "Ağ profili"
+
+msgid "Protection"
+msgstr "Koruma"
+
+msgid "Answer ping"
+msgstr "Ping yanıtla"
+
+msgid "Other computers can check that this one is online."
+msgstr "Diğer bilgisayarlar bunun çevrimiçi olup olmadığını denetleyebilir."
+
+msgid "Local network discovery"
+msgstr "Yerel ağ keşfi"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "Ev ağında mDNS, yazıcılar ve dosya paylaşımı."
+
+msgid "Stealth mode"
+msgstr "Gizli mod"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "İstenmeyen paketleri reddetmek yerine sessizce düşür."
+
+msgid "SYN flood protection"
+msgstr "SYN saldırısı koruması"
+
+msgid "Limit the rate of new connections."
+msgstr "Yeni bağlantıların hızını sınırla."
+
+msgid "Log blocked packets"
+msgstr "Engellenen paketleri günlüğe kaydet"
+
+msgid "Shown on the Log page."
+msgstr "Günlük sayfasında gösterilir."
+
+msgid "Block outgoing by default"
+msgstr "Giden bağlantıları varsayılan olarak engelle"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Yalnızca kurallarla izin verilen programlar dışarıya bağlanabilir. Uzmanlar için."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "Kurallar yukarıdan aşağıya denetlenir; izin verilmeyen her şey engellenir."
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Add rule"
+msgstr "Kural ekle"
+
+msgid "New rule"
+msgstr "Yeni kural"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "For example, Game server"
+msgstr "Örneğin, Oyun sunucusu"
+
+msgid "Port or range"
+msgstr "Bağlantı noktası veya aralık"
+
+msgid "Source address"
+msgstr "Kaynak adresi"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any veya 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Gelen"
+
+msgid "Outgoing"
+msgstr "Giden"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "Bağlantı noktası 1–65535 arası bir sayı, 6000-6010 gibi bir aralık veya liste olmalıdır."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "Kaynak any, bir IP adresi veya 192.168.1.0/24 gibi bir ağ olmalıdır."
+
+msgid "Enter a name for the rule."
+msgstr "Kural için bir ad girin."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "ICMP’nin bağlantı noktası yoktur; bağlantı noktasını boş bırakın."
+
+msgid "Add"
+msgstr "Ekle"
+
+msgid "No rules yet."
+msgstr "Henüz kural yok."
+
+msgid "port {}"
+msgstr "bağlantı noktası {}"
+
+msgid "from {}"
+msgstr "kaynak: {}"
+
+msgid "system"
+msgstr "sistem"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "Bu bilgisayarda ağ bağlantısı bekleyen programlar. Bir bağlantı noktasına dışarıdan yalnızca bir kural izin verirse erişilebilir."
+
+msgid "No programs are listening for connections."
+msgstr "Bağlantı dinleyen program yok."
+
+msgid "Unknown program"
+msgstr "Bilinmeyen program"
+
+msgid "Allowed"
+msgstr "İzin verildi"
+
+msgid "Recently blocked connections."
+msgstr "Yakın zamanda engellenen bağlantılar."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "Engellenen paketlerin günlüğe kaydedilmesi kapalı (Genel bakış → Koruma)."
+
+msgid "Nothing was blocked recently."
+msgstr "Yakın zamanda hiçbir şey engellenmedi."
+
+msgid "There are unsaved changes."
+msgstr "Kaydedilmemiş değişiklikler var."
+
+msgid "Rules applied."
+msgstr "Kurallar uygulandı."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "Kurallar kaydedildi. FavorOS başladığında uygulanacak (şimdi değiştirmek için izin yok)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Kurallar uygulanamadı: {}"
+
+msgid "Firewall turned off."
+msgstr "Güvenlik duvarı kapatıldı."
+
+msgid "Revert"
+msgstr "Geri al"
+
+msgid "Applying…"
+msgstr "Uygulanıyor…"
+
+msgid "Apply"
+msgstr "Uygula"

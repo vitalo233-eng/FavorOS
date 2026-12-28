@@ -1,0 +1,133 @@
+windows.applicationmodel: Package.Terminate, CreateDesktopShortcut and IsLaunchable (not for DLC),
+Uninstall reports failures, the queue poller outlives a restart of xodus-service and refreshes the
+library when a game is installed or removed outside of the app.
+
+--- a/dlls/windows.applicationmodel/main.c
++++ b/dlls/windows.applicationmodel/main.c
+@@ -3468,21 +3468,36 @@
+     return changed;
+ }
+ 
++static HANDLE gps_poller_wake;
++
+ static DWORD WINAPI gps_queue_poller_thread(void *arg)
+ {
++    UINT32 revision = 0;
++    DWORD wait = 1500;
++
+     for (;;)
+     {
+-        char *resp = NULL;
++        char *resp = NULL, *s;
+         const char *p;
+         BOOL any_active = FALSE;
+         BOOL any_completed = FALSE;
+         BOOL any_changed = FALSE;
+ 
+-        Sleep(1500);
++        WaitForSingleObject(gps_poller_wake, wait);
+         if (FAILED(appm_xodus_request(17, "<GameQueueStatusRequest/>", &resp)) || !resp)
+         {
++            /* the service is being restarted */
+             free(resp);
+-            break;
++            wait = 5000;
++            continue;
++        }
++        if ((s = appm_xml_tag(resp, "Revision")))
++        {
++            UINT32 now = strtoul(s, NULL, 10);
++            /* installed or removed, maybe by the system settings */
++            if (revision && now != revision) any_completed = any_changed = TRUE;
++            revision = now;
++            free(s);
+         }
+         p = resp;
+         while ((p = strstr(p, "<Item>")) != NULL)
+@@ -3533,9 +3548,8 @@
+         free(resp);
+         if (any_changed) gps_ev_fire(&gps_ev_queue_changed, NULL);
+         if (any_completed) gps_fire_storage_changed();
+-        if (!any_active) break;
++        wait = any_active ? 1500 : 5000;
+     }
+-    InterlockedExchange(&gps_poller_running, 0);
+     return 0;
+ }
+ 
+@@ -3543,10 +3557,13 @@
+ {
+     if (InterlockedCompareExchange(&gps_poller_running, 1, 0) == 0)
+     {
+-        HANDLE th = CreateThread(NULL, 0, gps_queue_poller_thread, NULL, 0, NULL);
++        HANDLE th;
++        gps_poller_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
++        th = CreateThread(NULL, 0, gps_queue_poller_thread, NULL, 0, NULL);
+         if (th) CloseHandle(th);
+         else InterlockedExchange(&gps_poller_running, 0);
+     }
++    else if (gps_poller_wake) SetEvent(gps_poller_wake);
+ }
+ 
+ /* --- StoreProductDetails & Store implementation --- */
+@@ -4815,6 +4832,7 @@
+     UINT32 title_id;
+     UINT32 running_pid;
+     BOOL store_only; /* store product that is not installed */
++    BOOL is_addon;
+ };
+ static inline struct gps_pkg_obj *gps_pkg_from_wrs(void *p) { return CONTAINING_RECORD(p, struct gps_pkg_obj, wrs_vtbl); }
+ 
+@@ -4926,13 +4944,14 @@
+ {
+     struct gps_pkg_obj *o = i;
+     char *u = appm_hstring_to_utf8(o->instance_id);
+-    gpspq_control("uninstall", u, NULL, FALSE, NULL);
++    boolean ok = FALSE;
++    gpspq_control("uninstall", u, NULL, FALSE, &ok);
+     free(u);
+     gps_fire_storage_changed();
+-    return S_OK;
++    return ok ? S_OK : E_FAIL;
+ }
+ static HRESULT WINAPI gps_pkg_Flat(void *i, boolean *v) { *v = TRUE; return S_OK; }
+-static HRESULT WINAPI gps_pkg_Launch(void *i, boolean *v) { *v = TRUE; return S_OK; }
++static HRESULT WINAPI gps_pkg_Launch(void *i, boolean *v) { *v = !((struct gps_pkg_obj *)i)->is_addon; return S_OK; }
+ static HRESULT WINAPI gps_pkg_Mig(void *i, INT32 *v) { *v = 0; return S_OK; }
+ static HRESULT WINAPI gps_pkg_Pid(void *i, HSTRING exe, UINT32 *v)
+ {
+@@ -4988,7 +5007,16 @@
+ }
+ static HRESULT WINAPI gps_pkg_ActivateAumid(void *i, HSTRING exe, HSTRING params, HSTRING caller, HSTRING cv)
+ { return gps_pkg_Activate(i, exe, params, caller, cv, 0); }
+-static HRESULT WINAPI gps_pkg_Term(void *i, HSTRING exe, UINT32 t) { return S_OK; }
++static HRESULT gps_pkg_action(struct gps_pkg_obj *o, const char *action)
++{
++    char *u = appm_hstring_to_utf8(o->instance_id);
++    boolean ok = FALSE;
++    if (u && *u) gpspq_control(action, u, NULL, FALSE, &ok);
++    free(u);
++    return ok ? S_OK : E_FAIL;
++}
++static HRESULT WINAPI gps_pkg_Term(void *i, HSTRING exe, UINT32 t) { return gps_pkg_action(i, "terminate"); }
++static HRESULT WINAPI gps_pkg_Shortcut(void *i) { return gps_pkg_action(i, "shortcut"); }
+ static HRESULT WINAPI gps_pkg_False(void *i, boolean *v) { *v = FALSE; return S_OK; }
+ static HRESULT WINAPI gps_pkg_Zero64(void *i, UINT64 *v) { *v = 0; return S_OK; }
+ static const gps_pkg_vtbl gps_pkg_v =
+@@ -4999,7 +5027,7 @@
+     gps_pkg_Reg, gps_pkg_RegS, gps_pkg_Rel, gps_pkg_Pls, gps_pkg_RemSz, gps_pkg_RemSz,
+     gps_pkg_Noop, gps_pkg_RegOp, gps_pkg_Uninst, gps_pkg_Flat, gps_pkg_Launch, gps_pkg_Mig,
+     gps_pkg_Pid, gps_pkg_Activate, gps_pkg_ActivateAumid, gps_pkg_Term,
+-    gps_pkg_False, gps_pkg_Zero64, gps_pkg_False, gps_pkg_Zero64, gps_pkg_Noop, gps_pkg_False,
++    gps_pkg_False, gps_pkg_Zero64, gps_pkg_False, gps_pkg_Zero64, gps_pkg_Shortcut, gps_pkg_False,
+     gpspq_add_InstChanged, gpspq_rem_InstChanged
+ };
+ 
+@@ -5053,6 +5081,7 @@
+                         if ((s = appm_xml_tag(blk, "Splash"))) { appm_utf8_to_hstring(s, &o->splash); free(s); }
+                         if ((s = appm_xml_tag(blk, "TitleId"))) { o->title_id = (UINT32)strtoul(s, NULL, 10); free(s); }
+                         if ((s = appm_xml_tag(blk, "TotalSize"))) { o->total_size = strtoull(s, NULL, 10); free(s); }
++                        if ((s = appm_xml_tag(blk, "IsAddon"))) { o->is_addon = !strcmp(s, "true"); free(s); }
+                         if ((s = appm_xml_tag(blk, "RunningPid"))) { o->running_pid = (UINT32)strtoul(s, NULL, 10); free(s); }
+                     }
+                     free(blk);

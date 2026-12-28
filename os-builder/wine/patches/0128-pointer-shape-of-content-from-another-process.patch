@@ -1,0 +1,54 @@
+win32u, winex11: a window may show content of another process (WebView2 in the Xbox app). Its owner
+cannot read the cursor of that process, so the pointer kept the last shape: no text or hand pointer,
+a resize arrow that stayed. The process that sets the cursor now applies it to the window itself.
+
+--- a/dlls/win32u/cursoricon.c
++++ b/dlls/win32u/cursoricon.c
+@@ -104,6 +104,24 @@
+     return count;
+ }
+ 
++/* A window may show the content of another process (WebView2 in its host). The server tells the
++ * owner of the window to change the pointer, but the owner cannot read the cursor of this process:
++ * the pointer kept its last shape. So this process changes it as well. */
++static void set_foreign_window_cursor( HCURSOR cursor, BOOL changed )
++{
++    static LONG last_check;
++    LONG now = NtGetTickCount();
++    HWND hwnd;
++    POINT pt;
++
++    if (!changed && now - ReadNoFence( &last_check ) < 100) return;
++    InterlockedExchange( &last_check, now );
++
++    if (!NtUserGetCursorPos( &pt ) || !(hwnd = NtUserWindowFromPoint( pt.x, pt.y ))) return;
++    if (!(hwnd = NtUserGetAncestor( hwnd, GA_ROOT )) || is_current_process_window( hwnd )) return;
++    user_driver->pSetCursor( hwnd, cursor );
++}
++
+ /***********************************************************************
+  *	     NtUserSetCursor (win32u.@)
+  */
+@@ -126,6 +144,7 @@
+     InterlockedExchange( &has_set_cursor, 1 );
+     if (!ret) return 0;
+ 
++    set_foreign_window_cursor( cursor, cursor != old_cursor );
+     check_for_events( QS_INPUT );
+ 
+     if (!(obj = get_icon_ptr( old_cursor ))) return 0;
+--- a/dlls/winex11.drv/mouse.c
++++ b/dlls/winex11.drv/mouse.c
+@@ -1420,6 +1420,12 @@
+         set_window_cursor( data->whole_window, handle );
+         release_win_data( data );
+     }
++    else
++    {
++        /* content of this process shown in a window of another one */
++        Window window = X11DRV_get_whole_window( hwnd );
++        if (window) set_window_cursor( window, handle );
++    }
+ 
+     if (clipping_cursor) set_window_cursor( x11drv_thread_data()->clip_window, handle );
+ }

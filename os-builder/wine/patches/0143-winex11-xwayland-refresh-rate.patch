@@ -1,0 +1,57 @@
+winex11: every mode of an XWayland screen has the refresh rate of the screen.
+
+XWayland makes up timings for the smaller modes, 58 to 60 Hz on one screen. Games that list only
+the modes with the current rate offered 320x240 and nothing else.
+
+--- a/dlls/winex11.drv/xrandr.c
++++ b/dlls/winex11.drv/xrandr.c
+@@ -575,6 +575,31 @@
+     return (mode->dotClock + dots / 2) / dots;
+ }
+ 
++/* XWayland never changes the real mode: it scales, and makes up timings for every smaller mode,
++ * 58 to 60 Hz on one and the same screen. Windows drivers scale as well but report the refresh rate
++ * of the screen, and games offer only the modes that have the rate of the current one. */
++static unsigned int get_output_frequency( const XRRScreenResources *resources, const XRROutputInfo *output,
++                                          const XRRModeInfo *mode )
++{
++    const XRRModeInfo *native = mode;
++    int i, j, op, event, error;
++
++    if (!XQueryExtension( gdi_display, "XWAYLAND", &op, &event, &error )) return get_frequency( mode );
++
++    for (i = 0; i < output->nmode; ++i)
++    {
++        for (j = 0; j < resources->nmode; ++j)
++        {
++            const XRRModeInfo *info = &resources->modes[j];
++
++            if (output->modes[i] != info->id) continue;
++            if (info->width * info->height > native->width * native->height) native = info;
++            break;
++        }
++    }
++    return get_frequency( native );
++}
++
+ static DWORD get_orientation( Rotation rotation )
+ {
+     if (rotation & RR_Rotate_270) return DMDO_270;
+@@ -1422,7 +1447,7 @@
+                 continue;
+ 
+             mode_info = &screen_resources->modes[j];
+-            frequency = get_frequency( mode_info );
++            frequency = get_output_frequency( screen_resources, output_info, mode_info );
+ 
+             for (depth_idx = 0; depth_idx < DEPTH_COUNT; ++depth_idx)
+             {
+@@ -1531,7 +1556,7 @@
+     mode->dmPelsWidth = crtc_info->width;
+     mode->dmPelsHeight = crtc_info->height;
+     mode->dmDisplayFlags = 0;
+-    mode->dmDisplayFrequency = get_frequency( mode_info );
++    mode->dmDisplayFrequency = get_output_frequency( screen_resources, output_info, mode_info );
+     /* Convert RandR coordinates to virtual screen coordinates */
+     primary = get_primary_rect( screen_resources );
+     mode->dmPosition.x = crtc_info->x - primary.left;

@@ -1,0 +1,2 @@
+# Before the Wi-Fi driver is loaded: this tablet has firmware of its own for the common chip.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x17cb", ATTR{device}=="0x110e", PROGRAM="/usr/libexec/tb323fu/wlan-firmware"

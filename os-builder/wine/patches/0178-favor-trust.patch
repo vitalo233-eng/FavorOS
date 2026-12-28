@@ -1,0 +1,79 @@
+Programs blocked in Favor Trust do not start, whatever starts them
+
+NtCreateUserProcess is where CreateProcess, ShellExecute, WinExec, services, the task scheduler,
+RtlCreateUserProcess and Linux programs started from Windows ones meet. While the person or the
+administrator blocks anything, favor-win compares the file of every new process outside of
+C:\windows; a blocked one fails with the status Windows has for its own policies (error 1260).
+Without any block it costs two file lookups.
+
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -559,6 +559,53 @@ NTSTATUS wow64_wine_spawnvp( void *args )
+ }
+ #endif
+ 
++/***********************************************************************
++ *           is_blocked_program
++ *
++ * FavorOS: did the person or the administrator block this program (Settings, Favor Trust)? The
++ * decision is read for every new process, so it counts for launchers that are already running.
++ * Without any block this is two file lookups; else favor-win compares the file.
++ */
++static BOOL is_blocked_program( const char *unix_name )
++{
++    static const char own[] = "/.local/share/favoros/trust/blocked";
++    const char *home = getenv( "HOME" ), *root = getenv( "FAVOR_ROOT" );
++    char path[PATH_MAX];
++    int status, null;
++    BOOL any = FALSE;
++    pid_t pid, wret;
++
++    if (home && snprintf( path, sizeof(path), "%s%s", home, own ) < sizeof(path)) any = !access( path, F_OK );
++    if (!any && snprintf( path, sizeof(path), "%s/system/trust.json", root ? root : "/var/lib/favoros" ) < sizeof(path))
++        any = !access( path, F_OK );
++    if (!any || !unix_name) return FALSE;
++    /* the parts of Wine itself */
++    if (strstr( unix_name, "/dosdevices/c:/windows/" ) && !strstr( unix_name, "/../" )) return FALSE;
++
++    if (!(pid = fork()))
++    {
++        if ((null = open( "/dev/null", O_RDWR )) != -1)
++        {
++            dup2( null, 0 );
++            dup2( null, 1 );
++        }
++        signal( SIGPIPE, SIG_DFL );
++        execlp( "favor-win", "favor-win", "may-run", unix_name, NULL );
++        _exit( 127 );
++    }
++    if (pid == -1) return FALSE;
++    while ((wret = waitpid( pid, &status, 0 )) == -1 && errno == EINTR) /* nothing */;
++    if (wret == pid && WIFEXITED(status) && WEXITSTATUS(status) == 126)
++    {
++        WARN( "%s is blocked\n", debugstr_a(unix_name) );
++        return TRUE;
++    }
++    if (wret != pid || !WIFEXITED(status) || WEXITSTATUS(status))
++        ERR( "no answer whether %s is blocked\n", debugstr_a(unix_name) );
++    return FALSE;
++}
++
++
+ /***********************************************************************
+  *           fork_and_exec
+  *
+@@ -764,7 +811,13 @@ NTSTATUS WINAPI NtCreateUserProcess( HANDLE *process_handle_ptr, HANDLE *thread_
+ 
+     InitializeObjectAttributes( &attr, &path, OBJ_CASE_INSENSITIVE, 0, 0 );
+     restart_main_exe_file( &path );
+-    if ((status = get_pe_file_info( &attr, &nt_name, &unix_name, &file_handle, &pe_info )))
++    status = get_pe_file_info( &attr, &nt_name, &unix_name, &file_handle, &pe_info );
++    if ((!status || status == STATUS_INVALID_IMAGE_NOT_MZ) && is_blocked_program( unix_name ))
++    {
++        status = STATUS_ACCESS_DISABLED_BY_POLICY_DEFAULT;
++        goto done;
++    }
++    if (status)
+     {
+         if (status == STATUS_INVALID_IMAGE_NOT_MZ && !fork_and_exec( &attr, unix_name, unixdir, params ))
+         {

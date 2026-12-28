@@ -1,0 +1,141 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/services/core/java/com/android/server/wm/ActivityRecord.java b/services/core/java/com/android/server/wm/ActivityRecord.java
+index 7e0ef6e81..e96486760 100644
+--- a/services/core/java/com/android/server/wm/ActivityRecord.java
++++ b/services/core/java/com/android/server/wm/ActivityRecord.java
+@@ -622,6 +622,11 @@ final class ActivityRecord extends WindowToken {
+ 
+     boolean mVoiceInteraction;
+ 
++    // FavorOS: the window this page has opened and waits for, see waitForWindow().
++    @Nullable private Task mWaitsFor;
++    // That window has been shown: until then it is still being opened.
++    private boolean mWaitedWindowShown;
++
+     int mPostponedRelaunchConfigChangesFlags;
+     int mPendingRelaunchCount;
+     long mRelaunchStartTime;
+@@ -9558,6 +9563,65 @@ final class ActivityRecord extends WindowToken {
+         return false;
+     }
+ 
++    /**
++     * FavorOS: on a phone a page that opens another page is paused until that one is left, and
++     * programs count on it. Here the other page can get a window and a display of its own, where
++     * both would be active. Within one program the first page waits, paused but drawn, until the
++     * other window is closed or hidden, or the user turns to the first one again.
++     */
++    void waitForWindow(Task window, int launchFlags) {
++        final int beside = Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_NEW_DOCUMENT
++                | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT;
++        final ActivityRecord opened = window.getTopNonFinishingActivity();
++        if (opened == null || window == task || (launchFlags & beside) != 0
++                || !isActivityTypeStandard() || !window.isActivityTypeStandard()
++                || opened.mActivityComponent.equals(mActivityComponent)
++                // Opened by the program itself, not by the user from a menu.
++                || !isSameProgram(opened.launchedFromUid) || !isSameProgram(opened.getUid())) {
++            return;
++        }
++        window.forAllActivities(r -> {
++            r.mWaitsFor = null;
++        });
++        mWaitsFor = window;
++        mWaitedWindowShown = false;
++    }
++
++    /** The user or the program has turned to this window. Returns whether a page waited in it. */
++    static boolean stopWaiting(Task window) {
++        final boolean[] waited = new boolean[1];
++        window.forAllActivities(r -> {
++            waited[0] |= r.mWaitsFor != null;
++            r.mWaitsFor = null;
++        });
++        return waited[0];
++    }
++
++    private boolean waitsForWindow() {
++        if (mWaitsFor == null) {
++            return false;
++        }
++        if (mWaitsFor.isAttached() && mWaitsFor.getTopNonFinishingActivity() != null) {
++            if (mWaitsFor.isVisibleRequested()) {
++                mWaitedWindowShown = true;
++                return true;
++            }
++            if (!mWaitedWindowShown) {
++                return true;
++            }
++        }
++        mWaitsFor = null;
++        return false;
++    }
++
++    /** One program can come as several packages of one maker; the system's own do not count. */
++    private boolean isSameProgram(int uid) {
++        return uid == getUid() || (!info.applicationInfo.isSystemApp()
++                && UserHandle.getAppId(uid) >= Process.FIRST_APPLICATION_UID
++                && mAtmService.getPackageManagerInternalLocked().checkUidSignaturesForAllUsers(
++                        getUid(), uid) == PackageManager.SIGNATURE_MATCH);
++    }
++
+     /**
+      * Check if this activity is able to resume. For pre-Q apps, only the topmost activities of each
+      * process are allowed to be resumed.
+@@ -9565,6 +9629,9 @@ final class ActivityRecord extends WindowToken {
+      * @return true if this activity can be resumed.
+      */
+     boolean canResumeByCompat() {
++        if (waitsForWindow()) {
++            return false;
++        }
+         return app == null || app.updateTopResumingActivityInProcessIfNeeded(this);
+     }
+ 
+diff --git a/services/core/java/com/android/server/wm/ActivityStarter.java b/services/core/java/com/android/server/wm/ActivityStarter.java
+index 438acad39..8c01e4ed1 100644
+--- a/services/core/java/com/android/server/wm/ActivityStarter.java
++++ b/services/core/java/com/android/server/wm/ActivityStarter.java
+@@ -2071,6 +2071,7 @@ class ActivityStarter {
+         computeLaunchingTaskFlags();
+         mIntent.setFlags(mLaunchFlags);
+ 
++        final ActivityRecord pageBefore = mRootWindowContainer.getTopResumedActivity();
+         // Get top task at beginning because the order may be changed when reusing existing task.
+         final Task prevTopRootTask = mPreferredTaskDisplayArea.getFocusedRootTask();
+         final Task prevTopTask = prevTopRootTask != null ? prevTopRootTask.getTopLeafTask() : null;
+@@ -2263,6 +2264,15 @@ class ActivityStarter {
+ 
+         mStartActivity.getTaskFragment().clearLastPausedActivity();
+ 
++        if (mDoResume && !avoidMoveToFront()) {
++            // Started without a page, from the application's context or by another package of the
++            // same program, it is the doing of the page that was active before.
++            final ActivityRecord opener = sourceRecord != null ? sourceRecord : pageBefore;
++            if (opener != null && opener != mStartActivity) {
++                opener.waitForWindow(startedTask, mLaunchFlags);
++            }
++        }
++
+         final boolean isTaskSwitch = startedTask != prevTopTask;
+         mTargetRootTask.startActivityLocked(mStartActivity, topRootTask, newTask, isTaskSwitch,
+                 mOptions, sourceRecord);
+@@ -2658,6 +2668,7 @@ class ActivityStarter {
+         mRootWindowContainer.startPowerModeLaunchIfNeeded(false /* forceSend */,
+                 targetTaskTop);
+ 
++        ActivityRecord.stopWaiting(targetTask);
+         setTargetRootTaskIfNeeded(targetTaskTop);
+ 
+         if ((mStartFlags & START_FLAG_ONLY_IF_NEEDED) != 0) {
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+index 48466df49..b23e7d245 100644
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -2436,6 +2436,7 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+         if (r == null) {
+             return;
+         }
++        ActivityRecord.stopWaiting(task);
+ 
+         if ((touchedActivity == null || r == touchedActivity) && r.isState(RESUMED)
+                 && r == mRootWindowContainer.getTopResumedActivity()) {

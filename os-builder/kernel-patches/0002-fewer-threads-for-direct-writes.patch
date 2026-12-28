@@ -1,0 +1,21 @@
+--- a/fs/super.c
++++ b/fs/super.c
+@@ -2378,13 +2378,17 @@
+  * workqueue when it's first needed. This avoids creating workqueue for
+  * filesystems that don't need it and also allows us to create the workqueue
+  * late enough so the we can include s_id in the name of the workqueue.
++ *
++ * A completion of a synchronous write sleeps in fsync, so every one of them
++ * takes a thread. With the default of 1024 per CPU one program with a deep
++ * queue made 29000 threads on a PC with 32 CPUs and nothing else could start.
+  */
+ int sb_init_dio_done_wq(struct super_block *sb)
+ {
+ 	struct workqueue_struct *old;
+ 	struct workqueue_struct *wq = alloc_workqueue("dio/%s",
+ 						      WQ_MEM_RECLAIM | WQ_PERCPU,
+-						      0,
++						      64,
+ 						      sb->s_id);
+ 	if (!wq)
+ 		return -ENOMEM;

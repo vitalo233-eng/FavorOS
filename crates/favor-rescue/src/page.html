@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>@TITLE@</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(70rem 40rem at 50% -10%,#12305a,#060a16 70%);color:#f1f5f9;font:16px/1.5 Inter,system-ui,sans-serif}
+form{width:min(27rem,88vw);padding:2.2rem;border-radius:26px;background:#10162acc;border:1px solid #ffffff1c;box-shadow:0 30px 80px #0009}
+h1{margin:0 0 1.6rem;font-size:1.7rem;font-weight:650}
+label{display:block;margin:1.2rem 0 .4rem;color:#a9b4c7}
+input{box-sizing:border-box;width:100%;padding:.8rem 1rem;border-radius:14px;border:1px solid #ffffff26;background:#090d19;color:inherit;font:inherit}
+#code{font-size:1.7rem;letter-spacing:.5rem;text-align:center}
+small{display:block;margin-top:.5rem;color:#8d99b0}
+button{width:100%;margin-top:1.7rem;padding:.95rem;border:0;border-radius:16px;background:linear-gradient(90deg,#38bdf8,#a855f7);color:#04111f;font:inherit;font-weight:650;cursor:pointer;transition:filter .2s}
+button:hover{filter:brightness(1.12)}button:disabled{opacity:.5;cursor:default}
+#bar{height:10px;margin-top:1.4rem;border-radius:5px;background:#ffffff14;overflow:hidden;visibility:hidden}
+#bar i{display:block;width:0;height:100%;background:linear-gradient(90deg,#38bdf8,#a855f7);transition:width .3s}
+p{min-height:1.5em;margin:.8rem 0 0;text-align:center}
+</style></head><body>
+<form id="f"><h1>@TITLE@</h1>
+<label for="code">@CODE@</label><input id="code" inputmode="numeric" maxlength="7" autocomplete="off" autofocus required>
+<label for="file">@FILE@</label><input id="file" type="file" multiple required><small>@HINT@</small>
+<button id="go">@SEND@</button><div id="bar"><i></i></div><p id="say" data-done="@DONE@" data-wrong="@WRONG@" data-failed="@FAILED@"></p></form>
+<script>
+const $=i=>document.getElementById(i),say=$('say'),fill=document.querySelector('#bar i');
+const put=(path,file,moved)=>new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('PUT',path);x.setRequestHeader('X-Code',$('code').value.replace(/\s/g,''));
+x.upload.onprogress=e=>moved&&moved(e.loaded/e.total);x.onload=()=>x.status==200?ok():no(x.status);x.onerror=()=>no(0);x.send(file)});
+$('f').onsubmit=async e=>{e.preventDefault();const all=[...$('file').files],find=t=>all.find(t);
+const sig=find(f=>f.name.endsWith('.sig')),sums=find(f=>/^SHA256SUMS(\.txt)?$/i.test(f.name)),sys=find(f=>f!==sig&&f!==sums);if(!sys)return;
+$('go').disabled=true;say.textContent='';
+try{if(sums)await put('/sums',sums);if(sig)await put('/signature',sig);$('bar').style.visibility='visible';
+await put('/system',sys,p=>{fill.style.width=p*100+'%';say.textContent=Math.floor(p*100)+' %'});say.textContent=say.dataset.done}
+catch(s){say.textContent=s==403?say.dataset.wrong:say.dataset.failed;$('go').disabled=false}};
+</script></body></html>

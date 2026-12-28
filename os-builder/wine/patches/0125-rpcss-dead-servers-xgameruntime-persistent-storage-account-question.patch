@@ -1,0 +1,342 @@
+rpcss: forget classes of a COM server that is gone, so the next client starts a new one
+(the Xbox app could not be opened again after XboxPcAppFT.exe had crashed).
+xgameruntime: XPersistentLocalStorage (Asphalt Legends closed at start without it).
+windows.security.authentication.web.core: only games ask who is playing.
+
+--- a/programs/rpcss/rpcss_main.c
++++ b/programs/rpcss/rpcss_main.c
+@@ -45,12 +45,25 @@
+     GUID clsid;
+     unsigned int cookie;
+     PMInterfacePointer object;
++    HANDLE process; /* the server, NULL when unknown */
+     unsigned int single_use : 1;
+ };
+ 
+ static CRITICAL_SECTION registered_classes_cs = { NULL, -1, 0, 0, 0, 0 };
+ static struct list registered_classes = LIST_INIT(registered_classes);
+ 
++/* The process that marshaled the object: the high part of the OXID in its standard OBJREF. */
++static HANDLE open_server_process(const MInterfacePointer *object)
++{
++    /* signature, flags, IID, then STDOBJREF: flags, public references, OXID */
++    struct { DWORD signature, flags; GUID iid; DWORD std_flags, refs; DWORD64 oxid; } ref;
++
++    if (object->ulCntData < sizeof(ref)) return NULL;
++    memcpy(&ref, object->abData, sizeof(ref));
++    if (ref.signature != 0x574f454d /* "MEOW" */ || ref.flags != 1 /* OBJREF_STANDARD */) return NULL;
++    return OpenProcess(SYNCHRONIZE, FALSE, ref.oxid >> 32);
++}
++
+ HRESULT __cdecl irpcss_server_register(handle_t h, const GUID *clsid, unsigned int flags,
+         PMInterfacePointer object, unsigned int *cookie)
+ {
+@@ -69,6 +82,7 @@
+     }
+     entry->object->ulCntData = object->ulCntData;
+     memcpy(&entry->object->abData, object->abData, object->ulCntData);
++    entry->process = open_server_process(entry->object);
+     *cookie = entry->cookie = InterlockedIncrement(&next_cookie);
+ 
+     EnterCriticalSection(&registered_classes_cs);
+@@ -81,6 +95,7 @@
+ static void scm_revoke_class(struct registered_class *_class)
+ {
+     list_remove(&_class->entry);
++    if (_class->process) CloseHandle(_class->process);
+     free(_class->object);
+     free(_class);
+ }
+@@ -108,16 +123,24 @@
+ HRESULT __cdecl irpcss_get_class_object(handle_t h, const GUID *clsid,
+         PMInterfacePointer *object)
+ {
+-    struct registered_class *cur;
++    struct registered_class *cur, *next;
+ 
+     *object = NULL;
+ 
+     EnterCriticalSection(&registered_classes_cs);
+ 
+-    LIST_FOR_EACH_ENTRY(cur, &registered_classes, struct registered_class, entry)
++    LIST_FOR_EACH_ENTRY_SAFE(cur, next, &registered_classes, struct registered_class, entry)
+     {
+         if (!memcmp(clsid, &cur->clsid, sizeof(*clsid)))
+         {
++            /* A server that crashed could not revoke its classes: a new one has to be started. */
++            if (cur->process && !WaitForSingleObject(cur->process, 0))
++            {
++                WARN("server of %s is gone\n", debugstr_guid(clsid));
++                scm_revoke_class(cur);
++                continue;
++            }
++
+             *object = MIDL_user_allocate(FIELD_OFFSET(MInterfacePointer, abData[cur->object->ulCntData]));
+             if (*object)
+             {
+--- a/dlls/xgameruntime/private.h
++++ b/dlls/xgameruntime/private.h
+@@ -68,6 +68,7 @@
+ char   *json_escape( const char *str );
+ void favor_choose_account(void);
+ BOOL favor_dialog( const WCHAR *args, char *out, UINT32 out_size, HANDLE *stdin_out );
++BOOL favor_game_family_name( char *out, SIZE_T size );
+ BOOL favor_package_licensed( const char *id_or_store_id );
+ UINT32 favor_addon_store_ids( const char **ids, UINT32 max );
+ UINT64 x_user_get_xuid( XUserHandle user );
+--- a/dlls/xgameruntime/xpackage.c
++++ b/dlls/xgameruntime/xpackage.c
+@@ -224,6 +224,17 @@
+     return NULL;
+ }
+ 
++/* package family name of the running game: the full name without its version and architecture */
++BOOL favor_game_family_name( char *out, SIZE_T size )
++{
++    const char *publisher;
++
++    init_packages();
++    if (!package_count || packages[0].kind != XPackageKind_Game) return FALSE;
++    publisher = strrchr( packages[0].id, '_' );
++    return snprintf( out, size, "%s_%s", packages[0].name, publisher ? publisher + 1 : "8wekyb3d8bbwe" ) < size;
++}
++
+ BOOL favor_package_licensed( const char *id_or_store_id )
+ {
+     const struct favor_package *pkg = find_package( id_or_store_id );
+--- a/dlls/xgameruntime/xpersistentlocalstorage.c
++++ b/dlls/xgameruntime/xpersistentlocalstorage.c
+@@ -70,22 +70,128 @@
+     return ref;
+ }
+ 
++static INIT_ONCE storage_once = INIT_ONCE_STATIC_INIT;
++static WCHAR storage_dir[MAX_PATH];
++static char storage_path[MAX_PATH * 3];
++
++/* %LOCALAPPDATA%\\Packages\\<family name>\\PersistentLocalStorage: one folder per game and person,
++ * kept when the game is updated. */
++static BOOL CALLBACK init_storage( INIT_ONCE *once, void *param, void **context )
++{
++    char family[256];
++    WCHAR *p;
++    DWORD len;
++
++    if (!favor_game_family_name( family, sizeof(family) )) return TRUE;
++    len = GetEnvironmentVariableW( L"LOCALAPPDATA", storage_dir, ARRAY_SIZE(storage_dir) );
++    if (!len || len + strlen( family ) + 34 > ARRAY_SIZE(storage_dir))
++    {
++        storage_dir[0] = 0;
++        return TRUE;
++    }
++    swprintf( storage_dir + len, ARRAY_SIZE(storage_dir) - len, L"\\Packages\\%hs\\PersistentLocalStorage", family );
++    for (p = storage_dir + len; (p = wcschr( p + 1, '\\' ));)
++    {
++        *p = 0;
++        CreateDirectoryW( storage_dir, NULL );
++        *p = '\\';
++    }
++    if (!CreateDirectoryW( storage_dir, NULL ) && GetLastError() != ERROR_ALREADY_EXISTS)
++    {
++        ERR( "cannot create %s: %lu.\n", debugstr_w( storage_dir ), GetLastError() );
++        storage_dir[0] = 0;
++        return TRUE;
++    }
++    WideCharToMultiByte( CP_UTF8, 0, storage_dir, -1, storage_path, sizeof(storage_path), NULL, NULL );
++    return TRUE;
++}
++
++static const char *get_storage_path(void)
++{
++    InitOnceExecuteOnce( &storage_once, init_storage, NULL, NULL );
++    return storage_path[0] ? storage_path : NULL;
++}
++
++static UINT64 folder_size( const WCHAR *dir )
++{
++    WIN32_FIND_DATAW data;
++    WCHAR path[MAX_PATH];
++    UINT64 total = 0;
++    HANDLE find;
++
++    if (wcslen( dir ) + 3 > ARRAY_SIZE(path)) return 0;
++    swprintf( path, ARRAY_SIZE(path), L"%ls\\*", dir );
++    if ((find = FindFirstFileW( path, &data )) == INVALID_HANDLE_VALUE) return 0;
++    do
++    {
++        if (!wcscmp( data.cFileName, L"." ) || !wcscmp( data.cFileName, L".." )) continue;
++        if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
++        if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
++            total += ((UINT64)data.nFileSizeHigh << 32) | data.nFileSizeLow;
++        else if (wcslen( dir ) + wcslen( data.cFileName ) + 2 <= ARRAY_SIZE(path))
++        {
++            swprintf( path, ARRAY_SIZE(path), L"%ls\\%ls", dir, data.cFileName );
++            total += folder_size( path );
++        }
++    } while (FindNextFileW( find, &data ));
++    FindClose( find );
++    return total;
++}
++
+ static HRESULT WINAPI x_persistent_local_storage_XPersistentLocalStorageGetPath( IXPersistentLocalStorageImpl3 *iface, SIZE_T pathSize, char *path, SIZE_T *pathUsed )
+ {
+-    FIXME( "iface %p, pathSize %Iu, path %p, pathUsed %p stub!\n", iface, pathSize, path, pathUsed );
+-    return E_NOTIMPL;
++    const char *dir = get_storage_path();
++    SIZE_T len;
++
++    TRACE( "iface %p, pathSize %Iu, path %p, pathUsed %p.\n", iface, pathSize, path, pathUsed );
++
++    if (!path) return E_POINTER;
++    if (!dir) return HRESULT_FROM_WIN32( ERROR_PATH_NOT_FOUND );
++    len = strlen( dir ) + 1;
++    if (pathSize < len) return HRESULT_FROM_WIN32( ERROR_INSUFFICIENT_BUFFER );
++    memcpy( path, dir, len );
++    if (pathUsed) *pathUsed = len;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_persistent_local_storage_XPersistentLocalStorageGetPathSize( IXPersistentLocalStorageImpl3 *iface, SIZE_T *pathSize )
+ {
+-    FIXME( "iface %p, pathSize %p stub!\n", iface, pathSize );
+-    return E_NOTIMPL;
++    const char *dir = get_storage_path();
++
++    TRACE( "iface %p, pathSize %p.\n", iface, pathSize );
++
++    if (!pathSize) return E_POINTER;
++    if (!dir) return HRESULT_FROM_WIN32( ERROR_PATH_NOT_FOUND );
++    *pathSize = strlen( dir ) + 1;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_persistent_local_storage_XPersistentLocalStorageGetSpaceInfo( IXPersistentLocalStorageImpl3 *iface, XPersistentLocalStorageSpaceInfo *info )
+ {
+-    FIXME( "iface %p, info %p stub!\n", iface, info );
+-    return E_NOTIMPL;
++    ULARGE_INTEGER disk_free;
++    UINT64 total, used;
++    char *size;
++
++    TRACE( "iface %p, info %p.\n", iface, info );
++
++    if (!info) return E_POINTER;
++    if (!get_storage_path()) return HRESULT_FROM_WIN32( ERROR_PATH_NOT_FOUND );
++    if (!GetDiskFreeSpaceExW( storage_dir, &disk_free, NULL, NULL )) return HRESULT_FROM_WIN32( GetLastError() );
++
++    used = folder_size( storage_dir );
++    /* <PersistentLocalStorage><SizeMB>: the space the game asked for */
++    total = used + disk_free.QuadPart;
++    if ((size = game_config_value( "SizeMB" )))
++    {
++        UINT64 asked = _strtoui64( size, NULL, 10 ) * 1024 * 1024;
++        if (asked) total = max( asked, used );
++        free( size );
++    }
++    info->usedBytes = used;
++    info->totalBytes = total;
++    info->totalFreeBytes = total - used;
++    info->availableFreeBytes = min( total - used, disk_free.QuadPart );
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI x_persistent_local_storage_XPersistentLocalStorageMountForPackage( IXPersistentLocalStorageImpl3 *iface, const char *packageIdentifier, XPackageMountHandle *mountHandle )
+@@ -94,16 +200,53 @@
+     return E_NOTIMPL;
+ }
+ 
++struct prompt_work
++{
++    UINT64 bytes;
++};
++
++static HRESULT WINAPI prompt_space_provider( XAsyncOp op, const XAsyncProviderData *data )
++{
++    struct prompt_work *work = data->context;
++    ULARGE_INTEGER disk_free;
++
++    switch (op)
++    {
++    case XAsyncOp_Begin:
++        return x_async_schedule( data->async, 0 );
++    case XAsyncOp_DoWork:
++        /* Nothing is reserved on the disk, so there is nothing to ask the player: either the
++         * space is there or it is not. */
++        if (GetDiskFreeSpaceExW( storage_dir, &disk_free, NULL, NULL ) && disk_free.QuadPart >= work->bytes)
++            x_async_complete( data->async, S_OK, 0 );
++        else
++            x_async_complete( data->async, HRESULT_FROM_WIN32( ERROR_DISK_FULL ), 0 );
++        return S_OK;
++    case XAsyncOp_Cleanup:
++        free( work );
++        return S_OK;
++    default:
++        return S_OK;
++    }
++}
++
+ static HRESULT WINAPI x_persistent_local_storage_XPersistentLocalStoragePromptUserForSpaceAsync( IXPersistentLocalStorageImpl3 *iface, UINT64 requestedBytes, XAsyncBlock *asyncBlock )
+ {
+-    FIXME( "iface %p, requestedBytes %llu, asyncBlock %p stub!\n", iface, requestedBytes, asyncBlock );
+-    return E_NOTIMPL;
++    struct prompt_work *work;
++
++    TRACE( "iface %p, requestedBytes %I64u, asyncBlock %p.\n", iface, requestedBytes, asyncBlock );
++
++    if (!asyncBlock) return E_POINTER;
++    if (!get_storage_path()) return HRESULT_FROM_WIN32( ERROR_PATH_NOT_FOUND );
++    if (!(work = calloc( 1, sizeof(*work) ))) return E_OUTOFMEMORY;
++    work->bytes = requestedBytes;
++    return x_async_begin( asyncBlock, work, (const void *)prompt_space_provider, "XPersistentLocalStoragePromptUserForSpaceAsync", prompt_space_provider );
+ }
+ 
+ static HRESULT WINAPI x_persistent_local_storage_XPersistentLocalStoragePromptUserForSpaceResult( IXPersistentLocalStorageImpl3 *iface, XAsyncBlock *asyncBlock )
+ {
+-    FIXME( "iface %p, asyncBlock %p stub!\n", iface, asyncBlock );
+-    return E_NOTIMPL;
++    TRACE( "iface %p, asyncBlock %p.\n", iface, asyncBlock );
++    return x_async_get_result( asyncBlock, (const void *)prompt_space_provider, 0, NULL, NULL );
+ }
+ 
+ static const struct IXPersistentLocalStorageImpl3Vtbl x_persistent_local_storage_vtbl =
+--- a/dlls/windows.security.authentication.web.core/main.c
++++ b/dlls/windows.security.authentication.web.core/main.c
+@@ -191,6 +191,26 @@
+  * Services asks on Windows. The player may pick another saved account or sign in a new one
+  * (favor-gamesync replaces the xodus keyring; xodus-service follows it). Other token requests
+  * wait for the choice. */
++/* The Xbox app, Gaming Services and web views are several programs that work for the account
++ * already signed in: only games ask who is playing. */
++static BOOL wam_is_game(void)
++{
++    static const WCHAR *const programs[] =
++    {
++        L"XboxPcApp", L"XboxPcTray", L"XboxGameBar", L"GamingServices", L"gamingtcui",
++        L"msedgewebview2", L"explorer.exe", L"rundll32.exe", L"svchost.exe", L"RuntimeBroker",
++    };
++    WCHAR path[MAX_PATH], *name;
++    unsigned int i;
++
++    if (!GetModuleFileNameW( NULL, path, ARRAY_SIZE(path) )) return FALSE;
++    name = wcsrchr( path, '\\' );
++    name = name ? name + 1 : path;
++    for (i = 0; i < ARRAY_SIZE(programs); i++)
++        if (!_wcsnicmp( name, programs[i], wcslen( programs[i] ) )) return FALSE;
++    return !wcsstr( path, L"\\Microsoft.GamingApp_" ) && !wcsstr( path, L"\\Microsoft.GamingServices_" );
++}
++
+ static void wam_choose_account(void)
+ {
+     static SRWLOCK lock = SRWLOCK_INIT;
+@@ -200,6 +220,11 @@
+     WCHAR *p;
+ 
+     if (done) return;
++    if (!wam_is_game())
++    {
++        done = TRUE;
++        return;
++    }
+     AcquireSRWLockExclusive( &lock );
+     if (!done && wam_xodus_get_user( &xuid, &gt, NULL )
+         && MultiByteToWideChar( CP_UTF8, 0, gt, -1, tag, ARRAY_SIZE(tag) ))

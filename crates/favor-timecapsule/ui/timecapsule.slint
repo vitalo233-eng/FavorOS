@@ -1,0 +1,522 @@
+import { Theme, Icons, Button, ButtonKind, IconButton, SearchField, Segmented, SwitchRow, PreferencesGroup, Row, GlassBackdrop, ScrollBar, Spinner, FilePicker, PickerPlace, PickerEntry } from "@favor";
+import { Dialog, Centered, Label } from "@parts";
+export { Theme, Icons }
+
+export struct CopyRow {
+    id: string,
+    title: string,
+    detail: string,
+    kind: int, // 0 by hand, 1 by itself, 2 before a change
+    damaged: bool,
+}
+
+export struct ItemRow {
+    name: string,
+    detail: string,
+    dir: bool,
+}
+
+export struct FolderRow { title: string, path: string, missing: bool }
+
+// How it went: a line that stays until it is closed.
+component Said inherits Rectangle {
+    in property <string> message;
+    in property <bool> bad;
+    callback closed();
+    property <color> tint: root.bad ? Theme.danger : Theme.ok;
+    background: self.tint.with-alpha(0.13);
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 20px;
+        spacing: 12px;
+        Centered { Image { source: root.bad ? Icons.warning : Icons.check; width: Theme.icon-l; height: Theme.icon-l; colorize: root.tint; } }
+        Text { text: root.message; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        Centered { IconButton { size: 28px; icon: Icons.close; clicked => { root.closed(); } } }
+    }
+}
+
+export component TimeCapsuleWindow inherits Window {
+    in property <[CopyRow]> copies;
+    in-out property <string> copy;
+    in property <string> copy-title;
+    in property <string> copy-note;
+    in property <[ItemRow]> items;
+    in-out property <int> item: -1;
+    in property <string> here;
+    in property <bool> can-up;
+    in-out property <string> query;
+    in property <bool> loading;
+
+    // "", save, restore, other
+    in property <string> work;
+    in property <float> progress;
+    in property <string> progress-text;
+    in-out property <string> message;
+    in-out property <int> message-kind; // 1 done, 2 failed
+    in property <string> place-title;
+    in property <string> place-detail;
+    in property <bool> place-missing;
+    in property <bool> place-chosen;
+    in property <bool> foreign;
+
+    // "", restore, delete, settings
+    in-out property <string> dialog;
+    in-out property <string> dialog-text;
+    in-out property <string> dialog-title;
+
+    in property <[FolderRow]> folders;
+    in-out property <bool> programs;
+    in-out property <int> every;
+    in-out property <int> keep;
+    in property <bool> same-disk;
+
+    in-out property <bool> picking;
+    in property <string> pick-title;
+    in property <[PickerPlace]> pick-places;
+    in property <[PickerEntry]> pick-entries;
+    in property <string> pick-current;
+    in property <bool> pick-can-up;
+    in-out property <int> pick-selected: -1;
+
+    in-out property <int> scroll-to-item; // counted up to bring the chosen line in sight
+    in-out property <int> scroll-to-top;
+    function show-item() { root.scroll-to-item += 1; }
+    callback save-now();
+    callback stop();
+    callback choose-copy(string);
+    callback open-item(int);
+    callback up();
+    callback search();
+    callback put-back();
+    callback put-elsewhere();
+    callback delete-copy();
+    callback accept();
+    callback ask-settings();
+    callback add-folder();
+    callback remove-folder(int);
+    callback choose-place();
+    callback place-here();
+    callback changed-settings();
+    callback pick-go(string);
+    callback pick-up();
+    callback pick-open(int);
+    callback pick-accept();
+
+    title: @tr("Time Capsule");
+    background: Theme.window-bg;
+    preferred-width: 940px;
+    preferred-height: 640px;
+    min-width: 320px;
+    min-height: 420px;
+
+    // In a narrow window the copies and what is in one take turns.
+    private property <bool> away: Theme.narrow && root.copy != "";
+
+    GlassBackdrop { }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        width: 100%;
+        height: 100%;
+        capture-key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back {
+                if root.picking { root.picking = false; return EventResult.accept; }
+                if root.dialog != "" { root.dialog = ""; return EventResult.accept; }
+                if root.query != "" { root.query = ""; root.search(); return EventResult.accept; }
+                if root.can-up { root.up(); return EventResult.accept; }
+                if root.away { root.copy = ""; return EventResult.accept; }
+                return EventResult.reject;
+            }
+            if root.dialog != "" || root.picking { return EventResult.reject; }
+            if e.text == Key.DownArrow && root.items.length > 0 { root.item = min(root.items.length - 1, root.item + 1); root.show-item(); return EventResult.accept; }
+            if e.text == Key.UpArrow && root.items.length > 0 { root.item = max(0, root.item - 1); root.show-item(); return EventResult.accept; }
+            if e.text == Key.Return && root.item >= 0 { root.open-item(root.item); return EventResult.accept; }
+            if e.text == Key.Backspace && root.query == "" && root.can-up { root.up(); return EventResult.accept; }
+            EventResult.reject
+        }
+
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            // ---- The copies ----
+            list := Rectangle {
+                x: root.away ? -root.width : 0px;
+                width: Theme.narrow ? root.width : clamp(root.width * 0.32, 250px, 310px);
+                animate x { duration: Theme.narrow ? Theme.normal : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1.0); }
+                background: Theme.sidebar-bg;
+                VerticalLayout {
+                    if Theme.narrow && root.message != "": Said { message: root.message; bad: root.message-kind == 2; closed => { root.message = ""; } }
+                VerticalLayout {
+                    padding: 14px;
+                    padding-right: 10px;
+                    spacing: 12px;
+                    if root.work != "save": Button {
+                        text: @tr("Make a copy now");
+                        icon: Icons.backup;
+                        kind: ButtonKind.primary;
+                        enabled: root.work == "" && !root.place-missing;
+                        clicked => { root.save-now(); }
+                    }
+                    if root.work == "save": Rectangle {
+                        border-radius: Theme.radius-m;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.accent.with-alpha(0.4);
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 7px;
+                                Text { text: root.progress-text; color: Theme.text; font-size: Theme.font-s; overflow: elide; }
+                                Rectangle {
+                                    height: 5px;
+                                    border-radius: 2.5px;
+                                    background: Theme.surface-press;
+                                    Rectangle {
+                                        x: 0;
+                                        width: parent.width * clamp(root.progress, 0.02, 1);
+                                        height: parent.height;
+                                        border-radius: 2.5px;
+                                        background: Theme.accent;
+                                        animate width { duration: Theme.normal; easing: ease-out; }
+                                    }
+                                }
+                            }
+                            Centered { IconButton { size: 30px; icon: Icons.close; clicked => { root.stop(); } } }
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        if root.copies.length == 0: VerticalLayout {
+                            alignment: center;
+                            spacing: 14px;
+                            Text { text: @tr("No copies yet"); color: Theme.text-dim; font-size: Theme.font-m; horizontal-alignment: center; }
+                            if Theme.narrow: Text { text: @tr("Each copy keeps your folders as they are at that moment and takes only the space of what changed. A deleted or spoiled file is put back from it."); color: Theme.text-dim; font-size: Theme.font-m; horizontal-alignment: center; wrap: word-wrap; }
+                            if Theme.narrow: HorizontalLayout { alignment: center; Button { text: @tr("What to copy and where…"); clicked => { root.ask-settings(); } } }
+                        }
+                        // The line of time behind the dots.
+                        if root.copies.length > 1: Rectangle {
+                            x: 17px;
+                            y: 26px;
+                            width: 2px;
+                            height: max(0px, min(parent.height, times.preferred-height) - 52px);
+                            background: Theme.border-strong;
+                        }
+                        copies-view := Flickable {
+                            mouse-drag-pan-enabled: Theme.touch;
+                            content-width: self.width;
+                            content-height: times.preferred-height;
+                            times := VerticalLayout {
+                                alignment: start;
+                                padding-right: 8px;
+                                spacing: 2px;
+                                for c in root.copies: Rectangle {
+                                    height: Theme.tall(54px, 64px);
+                                    border-radius: Theme.radius-m;
+                                    background: root.copy == c.id ? Theme.accent-soft : cta.pressed ? Theme.surface-press : cta.has-hover ? Theme.surface-hover : transparent;
+                                    animate background { duration: Theme.fast; }
+                                    HorizontalLayout {
+                                        padding-left: 11px;
+                                        padding-right: 8px;
+                                        spacing: 13px;
+                                        Centered {
+                                            Rectangle {
+                                                width: 14px;
+                                                height: 14px;
+                                                border-radius: 7px;
+                                                background: Theme.window-solid;
+                                                border-width: root.copy == c.id ? 4px : 2.5px;
+                                                border-color: c.damaged ? Theme.danger : c.kind == 0 ? Theme.accent : c.kind == 1 ? Theme.ok : Theme.warn;
+                                                animate border-width { duration: Theme.fast; easing: ease-out; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            spacing: 1px;
+                                            Text { text: c.title; color: Theme.text; font-size: Theme.font-m; font-weight: 550; overflow: elide; }
+                                            Text { text: c.detail; color: c.damaged ? Theme.danger : Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+                                        }
+                                    }
+                                    cta := TouchArea { clicked => { root.choose-copy(c.id); } }
+                                }
+                            }
+                        }
+                        ScrollBar {
+                            x: parent.width - self.width + 4px;
+                            height: parent.height;
+                            viewport-y <=> copies-view.content-y;
+                            content-height: copies-view.content-height;
+                            visible-height: copies-view.height;
+                        }
+                    }
+                    Rectangle {
+                        border-radius: Theme.radius-m;
+                        background: pta.pressed ? Theme.surface-press : pta.has-hover ? Theme.surface-hover : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.place-missing ? Theme.warn.with-alpha(0.5) : Theme.border;
+                        animate background { duration: Theme.fast; }
+                        HorizontalLayout {
+                            padding: 11px;
+                            spacing: 11px;
+                            Centered { Image { source: root.place-missing ? Icons.warning : Icons.drive; width: Theme.icon-l; height: Theme.icon-l; colorize: root.place-missing ? Theme.warn : Theme.text-dim; } }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 1px;
+                                Text { text: root.place-title; color: Theme.text; font-size: Theme.font-m; font-weight: 550; overflow: elide; }
+                                Text { text: root.place-detail; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+                            }
+                            Centered { Image { source: Icons.settings; width: Theme.icon-m; height: Theme.icon-m; colorize: Theme.text-dim; } }
+                        }
+                        pta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.ask-settings(); } }
+                    }
+                }
+            }
+                }
+            if !Theme.narrow: Rectangle { x: list.width; width: 1px; background: Theme.border; }
+
+            // ---- What is in one ----
+            VerticalLayout {
+                x: !Theme.narrow ? list.width + 1px : root.away ? 0px : root.width;
+                width: Theme.narrow ? root.width : root.width - list.width - 1px;
+                animate x { duration: Theme.narrow ? Theme.normal : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1.0); }
+                if root.message != "": Said { message: root.message; bad: root.message-kind == 2; closed => { root.message = ""; } }
+                if root.copy == "": VerticalLayout {
+                    alignment: center;
+                    padding: 36px;
+                    spacing: 14px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 76px;
+                            height: 76px;
+                            border-radius: 25px;
+                            background: @linear-gradient(145deg, Theme.accent.with-alpha(0.36) 0%, Theme.accent.with-alpha(0.12) 100%);
+                            border-width: 1px;
+                            border-color: Theme.accent.with-alpha(0.35);
+                            Image { source: Icons.time; width: 36px; height: 36px; colorize: Theme.accent; }
+                        }
+                    }
+                    Text { text: @tr("Your files as they were"); color: Theme.text; font-size: Theme.font-xl; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+                    Text {
+                        text: root.copies.length == 0 ? @tr("Each copy keeps your folders as they are at that moment and takes only the space of what changed. A deleted or spoiled file is put back from it.") : @tr("Choose a copy on the left to see what is in it.");
+                        color: Theme.text-dim;
+                        font-size: Theme.font-m;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.copies.length == 0: HorizontalLayout {
+                        alignment: center;
+                        Button { text: @tr("What to copy and where…"); clicked => { root.ask-settings(); } }
+                    }
+                }
+                if root.copy != "": VerticalLayout {
+                    padding: Theme.narrow ? 12px : 18px;
+                    padding-bottom: 0px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if root.can-up || Theme.narrow: Centered { IconButton { size: 36px; icon: Icons.back; clicked => { if root.can-up { root.up(); } else { root.copy = ""; } } } }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: root.copy-title; color: Theme.text; font-size: Theme.font-l; font-weight: 700; overflow: elide; }
+                            Text { text: root.here != "" ? root.here : root.copy-note; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+                        }
+                        if !Theme.narrow: Centered {
+                            SearchField { width: 190px; placeholder: @tr("Find a file"); text <=> root.query; edited => { root.search(); } }
+                        }
+                        if root.work == "": Centered { IconButton { size: 36px; icon: Icons.trash; clicked => { root.delete-copy(); } } }
+                    }
+                    if Theme.narrow: SearchField { placeholder: @tr("Find a file"); text <=> root.query; edited => { root.search(); } }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        clip: true;
+                        if root.loading: VerticalLayout { alignment: center; HorizontalLayout { alignment: center; Spinner { width: 28px; height: 28px; } } }
+                        if !root.loading && root.items.length == 0: VerticalLayout {
+                            alignment: center;
+                            Text { text: root.query != "" ? @tr("Nothing found") : @tr("Empty folder"); color: Theme.text-dim; font-size: Theme.font-m; horizontal-alignment: center; }
+                        }
+                        items-view := Flickable {
+                            property <length> row-height: Theme.sized(42px, 54px);
+                            // Only the lines in sight exist: a folder may hold many thousands.
+                            property <int> first: max(0, floor(-self.content-y / self.row-height));
+                            property <int> in-sight: ceil(self.height / self.row-height) + 1;
+                            visible: !root.loading;
+                            property <int> wanted: root.scroll-to-item;
+                            property <int> top: root.scroll-to-top;
+                            changed top => { self.content-y = 0; }
+                            changed wanted => {
+                                if root.item * self.row-height < -self.content-y { self.content-y = -root.item * self.row-height; }
+                                if (root.item + 1) * self.row-height > self.height - self.content-y { self.content-y = self.height - (root.item + 1) * self.row-height; }
+                            }
+                            mouse-drag-pan-enabled: Theme.touch;
+                            content-width: self.width;
+                            content-height: root.items.length * self.row-height;
+                            for n in root.loading ? 0 : max(0, min(items-view.in-sight, root.items.length - items-view.first)): row := Rectangle {
+                                property <int> i: items-view.first + n;
+                                property <ItemRow> f: root.items[self.i];
+                                x: 0;
+                                y: self.i * items-view.row-height;
+                                width: items-view.width - 10px;
+                                height: items-view.row-height;
+                                border-radius: 9px;
+                                background: root.item == self.i ? Theme.accent-soft : fta.pressed ? Theme.surface-press : fta.has-hover ? Theme.surface-hover : transparent;
+                                fta := TouchArea {
+                                    clicked => {
+                                        if Theme.touch && row.f.dir { root.open-item(row.i); }
+                                        else { root.item = root.item == row.i ? -1 : row.i; }
+                                    }
+                                    double-clicked => { root.open-item(row.i); }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 8px;
+                                    spacing: 12px;
+                                    Centered { Image { source: row.f.dir ? Icons.folder : Icons.file-text; width: Theme.icon-l; height: Theme.icon-l; colorize: row.f.dir ? Theme.accent : Theme.text-dim; } }
+                                    Text { text: row.f.name; color: Theme.text; font-size: Theme.font-m; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                                    Text { text: row.f.detail; color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; }
+                                    if row.f.dir: Centered { IconButton { size: 28px; icon: Icons.chevron-right; clicked => { root.open-item(row.i); } } }
+                                }
+                            }
+                        }
+                        ScrollBar {
+                            x: parent.width - self.width;
+                            height: parent.height;
+                            viewport-y <=> items-view.content-y;
+                            content-height: items-view.content-height;
+                            visible-height: items-view.height;
+                        }
+                    }
+                }
+                if root.copy != "": Rectangle {
+                    Rectangle { y: 0; height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        padding: 14px;
+                        padding-left: 18px;
+                        spacing: 8px;
+                        if root.work == "restore" || root.work == "other": HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 10px;
+                            Centered { Spinner { } }
+                            Text { text: root.progress-text; color: Theme.text-dim; font-size: Theme.font-m; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                            Centered { Button { text: @tr("Stop"); clicked => { root.stop(); } } }
+                        }
+                        if root.work == "" || root.work == "save": GridLayout {
+                            spacing: 8px;
+                            Text {
+                                row: 0;
+                                col: 0;
+                                colspan: Theme.narrow ? 2 : 1;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                color: Theme.text-dim;
+                                font-size: Theme.font-s;
+                                text: root.item >= 0 && root.item < root.items.length ? root.items[root.item].name : root.here != "" ? @tr("This whole folder") : @tr("Everything in the copy");
+                            }
+                            Centered { row: Theme.narrow ? 1 : 0; col: Theme.narrow ? 0 : 1; Button { text: @tr("Into a new folder…"); enabled: root.work == "" && !root.loading; clicked => { root.put-elsewhere(); } } }
+                            if !root.foreign: Centered { row: Theme.narrow ? 1 : 0; col: Theme.narrow ? 1 : 2; Button { text: @tr("Put back…"); icon: Icons.restart; kind: ButtonKind.primary; enabled: root.work == "" && !root.loading; clicked => { root.put-back(); } } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.dialog == "restore" || root.dialog == "delete": Dialog {
+        title: root.dialog-title;
+        text: root.dialog-text;
+        ok: root.dialog == "restore" ? @tr("Put back") : @tr("Delete");
+        cancel: @tr("Cancel");
+        danger: root.dialog == "delete";
+        accept => { root.accept(); }
+        dismiss => { root.dialog = ""; }
+    }
+    if root.dialog == "settings": Dialog {
+        title: @tr("What to copy and where");
+        cancel: @tr("Done");
+        card-width: 600px;
+        dismiss => { root.dialog = ""; }
+        Rectangle {
+            min-height: 80px;
+            preferred-height: set.preferred-height;
+            max-height: set.preferred-height;
+            vertical-stretch: 1;
+            clip: true;
+            sf := Flickable {
+                mouse-drag-pan-enabled: Theme.touch;
+                content-width: self.width;
+                content-height: set.preferred-height;
+                set := VerticalLayout {
+                    alignment: start;
+                    spacing: 16px;
+                    padding-right: 10px;
+                    Label { text: @tr("Make copies by themselves"); }
+                    Segmented { items: [@tr("No"), @tr("Every hour"), @tr("Every day"), @tr("Every week")]; current <=> root.every; selected => { root.changed-settings(); } }
+                    Label { text: @tr("How many of those to keep; the ones made by hand stay"); }
+                    Segmented { items: ["10", "30", "100"]; current <=> root.keep; selected => { root.changed-settings(); } }
+                    PreferencesGroup {
+                        title: @tr("Folders");
+                        for f[i] in root.folders: Row {
+                            icon: f.missing ? Icons.warning : Icons.folder;
+                            title: f.title;
+                            subtitle: f.missing ? @tr("Not there now") : f.path;
+                            Centered { IconButton { size: 30px; icon: Icons.close; clicked => { root.remove-folder(i); } } }
+                        }
+                        Row { icon: Icons.folder-plus; title: @tr("Add a folder…"); clickable: true; clicked => { root.add-folder(); } }
+                        SwitchRow {
+                            title: @tr("Settings of programs");
+                            subtitle: @tr("Also the passwords, still encrypted. Caches are left out.");
+                            checked <=> root.programs;
+                            divider: false;
+                            toggled => { root.changed-settings(); }
+                        }
+                    }
+                    PreferencesGroup {
+                        title: @tr("Where the copies are");
+                        Row {
+                            icon: Icons.drive;
+                            title: root.place-title;
+                            subtitle: root.place-detail;
+                            divider: root.same-disk;
+                            if root.place-chosen: Centered { Button { text: @tr("On this device"); kind: ButtonKind.flat; enabled: root.work == ""; clicked => { root.place-here(); } } }
+                            Centered { Button { text: @tr("Another disk…"); enabled: root.work == ""; clicked => { root.choose-place(); } } }
+                        }
+                        if root.same-disk: Row { icon: Icons.info; title: @tr("On the same disk as the files"); subtitle: @tr("It helps when a file is deleted or spoiled, not when the disk breaks."); divider: false; }
+                    }
+                    Text { text: @tr("The copies are not encrypted: whoever holds the disk can read them."); color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                viewport-y <=> sf.content-y;
+                content-height: sf.content-height;
+                visible-height: sf.height;
+            }
+        }
+    }
+    if root.picking: FilePicker {
+        title: root.pick-title;
+        folder-mode: true;
+        ok-text: @tr("Choose");
+        cancel-text: @tr("Cancel");
+        places: root.pick-places;
+        entries: root.pick-entries;
+        current: root.pick-current;
+        location: root.pick-current;
+        can-up: root.pick-can-up;
+        selected <=> root.pick-selected;
+        go(p) => { root.pick-go(p); }
+        up => { root.pick-up(); }
+        open-entry(i) => { root.pick-open(i); }
+        accept => { root.pick-accept(); }
+        cancel => { root.picking = false; }
+    }
+}

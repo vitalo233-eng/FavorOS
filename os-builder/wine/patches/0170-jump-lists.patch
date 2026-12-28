@@ -1,0 +1,2428 @@
+Jump lists: ICustomDestinationList, IApplicationDestinations and IApplicationDocumentLists keep their lists in
+the profile (the custom ones in the format of Windows), SHAddToRecentDocs with every kind of argument,
+working object collections. The lists are shown in the menu of the dock (crates/favor-exec, jump_lists.rs).
+
+--- a/dlls/shell32/Makefile.in
++++ b/dlls/shell32/Makefile.in
+@@ -2,7 +2,7 @@ EXTRADEFS = -D_SHELL32_
+ MODULE    = shell32.dll
+ IMPORTLIB = shell32
+ IMPORTS   = uuid shlwapi user32 gdi32 advapi32
+-DELAYIMPORTS = ole32 oleaut32 shdocvw version comctl32 comdlg32 gdiplus propsys
++DELAYIMPORTS = ole32 oleaut32 shdocvw version comctl32 comdlg32 gdiplus propsys shcore
+ 
+ VER_OLESELFREGISTER = 1
+ 
+@@ -28,6 +28,7 @@ SOURCES = \
+ 	folders.c \
+ 	iconcache.c \
+ 	itemprops.c \
++	jumplist.c \
+ 	new_menu.c \
+ 	pidl.c \
+ 	recyclebin.c \
+--- a/dlls/shell32/enumobjects.c
++++ b/dlls/shell32/enumobjects.c
+@@ -39,6 +39,10 @@ struct enum_objects
+     IEnumObjects IEnumObjects_iface;
+     IObjectCollection IObjectCollection_iface;
+     LONG ref;
++    IUnknown **objects;
++    UINT count;
++    UINT capacity;
++    UINT position;
+ };
+ 
+ static inline struct enum_objects *impl_from_IEnumObjects(IEnumObjects *iface)
+@@ -98,6 +102,12 @@ static ULONG WINAPI enum_objects_AddRef(IEnumObjects *iface)
+ 
+     if (!refcount)
+     {
++        while (This->count)
++        {
++            This->count--;
++            IUnknown_Release(This->objects[This->count]);
++        }
++        free(This->objects);
+         free(This);
+     }
+ 
+@@ -107,40 +117,73 @@ static ULONG WINAPI enum_objects_AddRef(IEnumObjects *iface)
+ static HRESULT WINAPI enum_objects_Next(IEnumObjects *iface, ULONG celt, REFIID riid, void **rgelt, ULONG *celtFetched)
+ {
+     struct enum_objects *This = impl_from_IEnumObjects(iface);
++    ULONG fetched = 0;
++    HRESULT hr;
+ 
+-    FIXME("(%p %ld, %p)->(%p, %p): stub!\n", This, celt, debugstr_guid(riid), rgelt, celtFetched);
+-
+-    if (celtFetched)
+-        *celtFetched = 0;
++    TRACE("(%p %ld, %s)->(%p, %p)\n", This, celt, debugstr_guid(riid), rgelt, celtFetched);
+ 
+-    return S_FALSE;
++    if (!rgelt || (celt != 1 && !celtFetched)) return E_POINTER;
++    while (fetched < celt && This->position < This->count)
++    {
++        if (FAILED(hr = IUnknown_QueryInterface(This->objects[This->position], riid, &rgelt[fetched])))
++        {
++            while (fetched)
++            {
++                fetched--;
++                IUnknown_Release((IUnknown *)rgelt[fetched]);
++                This->position--;
++            }
++            if (celtFetched) *celtFetched = 0;
++            return hr;
++        }
++        fetched++;
++        This->position++;
++    }
++    if (celtFetched) *celtFetched = fetched;
++    return fetched == celt ? S_OK : S_FALSE;
+ }
+ 
+ static HRESULT WINAPI enum_objects_Skip(IEnumObjects *iface, ULONG celt)
+ {
+     struct enum_objects *This = impl_from_IEnumObjects(iface);
++    TRACE("(%p %ld)\n", This, celt);
+ 
+-    FIXME("(%p %ld): stub!\n", This, celt);
+-
+-    return E_NOTIMPL;
++    if (celt > This->count - min(This->position, This->count))
++    {
++        This->position = This->count;
++        return S_FALSE;
++    }
++    This->position += celt;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI enum_objects_Reset(IEnumObjects *iface)
+ {
+     struct enum_objects *This = impl_from_IEnumObjects(iface);
++    TRACE("(%p)\n", This);
+ 
+-    FIXME("(%p): stub!\n", This);
+-
+-    return E_NOTIMPL;
++    This->position = 0;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI enum_objects_Clone(IEnumObjects *iface, IEnumObjects **ppenum)
+ {
+     struct enum_objects *This = impl_from_IEnumObjects(iface);
++    IObjectCollection *copy;
++    HRESULT hr;
+ 
+-    FIXME("(%p)->(%p): stub!\n", This, ppenum);
++    TRACE("(%p)->(%p)\n", This, ppenum);
+ 
+-    return E_NOTIMPL;
++    if (!ppenum) return E_POINTER;
++    *ppenum = NULL;
++    if (FAILED(hr = EnumerableObjectCollection_Constructor(NULL, &IID_IObjectCollection, (void **)&copy))) return hr;
++    if (SUCCEEDED(hr = IObjectCollection_AddFromArray(copy, (IObjectArray *)&This->IObjectCollection_iface)))
++    {
++        impl_from_IObjectCollection(copy)->position = This->position;
++        hr = IObjectCollection_QueryInterface(copy, &IID_IEnumObjects, (void **)ppenum);
++    }
++    IObjectCollection_Release(copy);
++    return hr;
+ }
+ 
+ static const IEnumObjectsVtbl enum_objects_vtbl =
+@@ -175,55 +218,91 @@ static ULONG WINAPI object_collection_Release(IObjectCollection *iface)
+ static HRESULT WINAPI object_collection_GetCount(IObjectCollection *iface, UINT *count)
+ {
+     struct enum_objects *This = impl_from_IObjectCollection(iface);
++    TRACE("(%p)->(%p)\n", This, count);
+ 
+-    FIXME("(%p)->(%p): stub!\n", This, count);
+-
+-    return E_NOTIMPL;
++    if (!count) return E_POINTER;
++    *count = This->count;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI object_collection_GetAt(IObjectCollection *iface, UINT index, REFIID riid, void **obj)
+ {
+     struct enum_objects *This = impl_from_IObjectCollection(iface);
++    TRACE("(%p %u, %s)->(%p)\n", This, index, debugstr_guid(riid), obj);
+ 
+-    FIXME("(%p %u, %s)->(%p): stub!\n", This, index, debugstr_guid(riid), obj);
+-
+-    return E_NOTIMPL;
++    if (!obj) return E_POINTER;
++    *obj = NULL;
++    if (index >= This->count) return E_INVALIDARG;
++    return IUnknown_QueryInterface(This->objects[index], riid, obj);
+ }
+ 
+ static HRESULT WINAPI object_collection_AddObject(IObjectCollection *iface, IUnknown *obj)
+ {
+     struct enum_objects *This = impl_from_IObjectCollection(iface);
++    IUnknown **objects;
+ 
+-    FIXME("(%p %p): stub!\n", This, obj);
++    TRACE("(%p %p)\n", This, obj);
++
++    if (!obj) return E_INVALIDARG;
++    if (This->count == This->capacity)
++    {
++        UINT capacity = max(8, This->capacity * 2);
+ 
+-    return E_NOTIMPL;
++        if (!(objects = realloc(This->objects, capacity * sizeof(*objects)))) return E_OUTOFMEMORY;
++        This->objects = objects;
++        This->capacity = capacity;
++    }
++    This->objects[This->count++] = obj;
++    IUnknown_AddRef(obj);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI object_collection_AddFromArray(IObjectCollection *iface, IObjectArray *source_array)
+ {
+     struct enum_objects *This = impl_from_IObjectCollection(iface);
++    UINT count, i;
++    IUnknown *obj;
++    HRESULT hr;
+ 
+-    FIXME("(%p %p): stub!\n", This, source_array);
++    TRACE("(%p %p)\n", This, source_array);
+ 
+-    return E_NOTIMPL;
++    if (!source_array) return E_INVALIDARG;
++    if (FAILED(hr = IObjectArray_GetCount(source_array, &count))) return hr;
++    for (i = 0; i < count; i++)
++    {
++        if (FAILED(hr = IObjectArray_GetAt(source_array, i, &IID_IUnknown, (void **)&obj))) return hr;
++        hr = IObjectCollection_AddObject(iface, obj);
++        IUnknown_Release(obj);
++        if (FAILED(hr)) return hr;
++    }
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI object_collection_RemoveObjectAt(IObjectCollection *iface, UINT index)
+ {
+     struct enum_objects *This = impl_from_IObjectCollection(iface);
+-
+-    FIXME("(%p %u): stub!\n", This, index);
+-
+-    return E_NOTIMPL;
++    TRACE("(%p %u)\n", This, index);
++
++    if (index >= This->count) return E_INVALIDARG;
++    IUnknown_Release(This->objects[index]);
++    This->count--;
++    memmove(&This->objects[index], &This->objects[index + 1], (This->count - index) * sizeof(*This->objects));
++    if (This->position > index) This->position--;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI object_collection_Clear(IObjectCollection *iface)
+ {
+     struct enum_objects *This = impl_from_IObjectCollection(iface);
++    TRACE("(%p)\n", This);
+ 
+-    FIXME("(%p): stub!\n", This);
+-
+-    return E_NOTIMPL;
++    while (This->count)
++    {
++        This->count--;
++        IUnknown_Release(This->objects[This->count]);
++    }
++    This->position = 0;
++    return S_OK;
+ }
+ 
+ static const IObjectCollectionVtbl object_collection_vtbl =
+@@ -249,7 +328,7 @@ HRESULT WINAPI EnumerableObjectCollection_Constructor(IUnknown *outer, REFIID ri
+     if (outer)
+         return CLASS_E_NOAGGREGATION;
+ 
+-    if (!(This = malloc(sizeof(*This))))
++    if (!(This = calloc(1, sizeof(*This))))
+         return E_OUTOFMEMORY;
+ 
+     This->ref = 1;
+--- /dev/null
++++ b/dlls/shell32/jumplist.c
+@@ -0,0 +1,1234 @@
++/*
++ * Jump lists and recent documents of programs
++ *
++ * Copyright 2026 FavorOS contributors
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#define COBJMACROS
++
++#include <stdarg.h>
++#include <stdio.h>
++
++#include "windef.h"
++#include "winbase.h"
++#include "winreg.h"
++#include "winuser.h"
++#include "shlobj.h"
++#include "shlwapi.h"
++
++#include "pidl.h"
++#include "shell32_main.h"
++
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(shell);
++
++HRESULT WINAPI GetCurrentProcessExplicitAppUserModelID(WCHAR **appid);
++
++/* The custom lists have the file format of Windows: categories of serialized shortcuts. */
++#define CATEGORY_CUSTOM  0
++#define CATEGORY_KNOWN   1
++#define CATEGORY_TASKS   2
++#define CATEGORY_FOOTER  0xbabffbab
++
++/* The lists of documents have a format of our own; Windows has a compound file there. */
++#define DOCUMENTS_MAGIC   0x4c444146  /* "FADL" */
++#define DOCUMENTS_VERSION 1
++#define DOCUMENT_ITEM     0
++#define DOCUMENT_LINK     1
++#define MAX_DOCUMENTS     50
++#define MAX_RECENT        150
++
++struct document
++{
++    DWORD    kind;
++    FILETIME used;
++    DWORD    count;
++    IShellLinkW *link;
++};
++
++struct documents
++{
++    struct document entries[MAX_DOCUMENTS];
++    unsigned int count;
++};
++
++struct app_list
++{
++    ICustomDestinationList    ICustomDestinationList_iface;
++    IApplicationDestinations  IApplicationDestinations_iface;
++    IApplicationDocumentLists IApplicationDocumentLists_iface;
++    LONG  ref;
++    WCHAR *appid;
++    /* the list that is being made */
++    CRITICAL_SECTION cs;
++    IStream *pending;
++    DWORD categories;
++};
++
++/* The program that a list belongs to: the given id, the id of the process or its file. */
++static WCHAR *get_app_id(const WCHAR *appid, BOOL *is_explicit)
++{
++    WCHAR path[MAX_PATH], *id, *ret;
++
++    if (is_explicit) *is_explicit = TRUE;
++    if (appid && *appid) return wcsdup(appid);
++    if (SUCCEEDED(GetCurrentProcessExplicitAppUserModelID(&id)) && id)
++    {
++        ret = *id ? wcsdup(id) : NULL;
++        CoTaskMemFree(id);
++        if (ret) return ret;
++    }
++    if (is_explicit) *is_explicit = FALSE;
++    if (!GetModuleFileNameW(NULL, path, ARRAY_SIZE(path))) return NULL;
++    return wcsdup(path);
++}
++
++/* Files are named by a CRC-64 of the id in upper case. */
++static ULONGLONG hash_app_id(const WCHAR *appid)
++{
++    ULONGLONG crc = ~(ULONGLONG)0;
++    unsigned int i, bit;
++    WCHAR c;
++
++    for (; *appid; appid++)
++    {
++        c = towupper(*appid);
++        for (i = 0; i < sizeof(c); i++)
++        {
++            crc ^= (BYTE)(c >> (8 * i));
++            for (bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ ((crc & 1) ? 0x92c64265d32139a4ull : 0);
++        }
++    }
++    return crc;
++}
++
++static HRESULT get_list_path(const WCHAR *appid, const WCHAR *kind, const WCHAR *ext, BOOL create, WCHAR path[MAX_PATH])
++{
++    WCHAR recent[MAX_PATH], *id;
++    HRESULT hr;
++
++    if (!(id = get_app_id(appid, NULL))) return E_FAIL;
++    hr = SHGetFolderPathW(NULL, CSIDL_RECENT | (create ? CSIDL_FLAG_CREATE : 0), NULL, SHGFP_TYPE_CURRENT, recent);
++    if (SUCCEEDED(hr) && wcslen(recent) > MAX_PATH - 70) hr = HRESULT_FROM_WIN32(ERROR_FILENAME_EXCED_RANGE);
++    if (SUCCEEDED(hr))
++    {
++        swprintf(path, MAX_PATH, L"%s\\%s", recent, kind);
++        if (create) CreateDirectoryW(path, NULL);
++        swprintf(path, MAX_PATH, L"%s\\%s\\%I64x.%s", recent, kind, hash_app_id(id), ext);
++    }
++    free(id);
++    return hr;
++}
++
++/* The hash cannot be turned back into a program, so the desktop reads the id and the program here. */
++static void write_owner(const WCHAR *appid, const WCHAR *list_path)
++{
++    WCHAR path[MAX_PATH], exe[MAX_PATH], *id;
++    char buffer[3 * (2 * MAX_PATH + 16)];
++    WCHAR text[2 * MAX_PATH + 16];
++    DWORD len, written;
++    HANDLE file;
++
++    if (!(id = get_app_id(appid, NULL))) return;
++    if (GetModuleFileNameW(NULL, exe, ARRAY_SIZE(exe)) && wcslen(id) < MAX_PATH)
++    {
++        lstrcpynW(path, list_path, ARRAY_SIZE(path));
++        PathRenameExtensionW(path, L".owner");
++        swprintf(text, ARRAY_SIZE(text), L"id=%s\nexe=%s\n", id, exe);
++        len = WideCharToMultiByte(CP_UTF8, 0, text, -1, buffer, sizeof(buffer), NULL, NULL);
++        file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
++        if (file != INVALID_HANDLE_VALUE)
++        {
++            if (len) WriteFile(file, buffer, len - 1, &written, NULL);
++            CloseHandle(file);
++        }
++    }
++    free(id);
++}
++
++/* Written aside first: the desktop may read the list at any time. */
++static HRESULT write_file(const WCHAR *path, IStream *data)
++{
++    WCHAR temp[MAX_PATH];
++    HGLOBAL global;
++    DWORD written;
++    HANDLE file;
++    STATSTG stat;
++    HRESULT hr;
++    void *ptr;
++
++    if (FAILED(hr = GetHGlobalFromStream(data, &global)) || FAILED(hr = IStream_Stat(data, &stat, STATFLAG_NONAME))) return hr;
++    lstrcpynW(temp, path, ARRAY_SIZE(temp));
++    PathRenameExtensionW(temp, L".tmp");
++    file = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
++    if (file == INVALID_HANDLE_VALUE) return HRESULT_FROM_WIN32(GetLastError());
++    ptr = GlobalLock(global);
++    if (!WriteFile(file, ptr, stat.cbSize.u.LowPart, &written, NULL)) hr = HRESULT_FROM_WIN32(GetLastError());
++    GlobalUnlock(global);
++    CloseHandle(file);
++    if (SUCCEEDED(hr) && !MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING)) hr = HRESULT_FROM_WIN32(GetLastError());
++    if (FAILED(hr)) DeleteFileW(temp);
++    return hr;
++}
++
++static HRESULT write_dword(IStream *stream, DWORD value)
++{
++    return IStream_Write(stream, &value, sizeof(value), NULL);
++}
++
++static BOOL read_data(IStream *stream, void *data, ULONG size)
++{
++    ULONG count;
++    return SUCCEEDED(IStream_Read(stream, data, size, &count)) && count == size;
++}
++
++/* Everything in the lists is kept as a shortcut, items too. */
++static HRESULT link_from_object(IUnknown *object, IShellLinkW **link, DWORD *kind)
++{
++    ITEMIDLIST *pidl;
++    HRESULT hr;
++
++    if (kind) *kind = DOCUMENT_LINK;
++    if (SUCCEEDED(IUnknown_QueryInterface(object, &IID_IShellLinkW, (void **)link))) return S_OK;
++    if (kind) *kind = DOCUMENT_ITEM;
++    if (FAILED(SHGetIDListFromObject(object, &pidl))) return E_INVALIDARG;
++    if (SUCCEEDED(hr = IShellLink_Constructor(NULL, &IID_IShellLinkW, (void **)link)))
++    {
++        if (FAILED(hr = IShellLinkW_SetIDList(*link, pidl))) IShellLinkW_Release(*link);
++    }
++    ILFree(pidl);
++    return hr;
++}
++
++static HRESULT save_link(IShellLinkW *link, IStream *stream)
++{
++    IPersistStream *persist;
++    HRESULT hr;
++
++    if (FAILED(hr = IShellLinkW_QueryInterface(link, &IID_IPersistStream, (void **)&persist))) return hr;
++    hr = IPersistStream_Save(persist, stream, FALSE);
++    IPersistStream_Release(persist);
++    return hr;
++}
++
++static ULONG release_app_list(struct app_list *list)
++{
++    ULONG ref = InterlockedDecrement(&list->ref);
++
++    if (!ref)
++    {
++        if (list->pending) IStream_Release(list->pending);
++        DeleteCriticalSection(&list->cs);
++        free(list->appid);
++        free(list);
++    }
++    return ref;
++}
++
++static HRESULT set_app_id(struct app_list *list, const WCHAR *appid)
++{
++    HRESULT hr = S_OK;
++    WCHAR *copy;
++
++    TRACE("%p, %s\n", list, debugstr_w(appid));
++
++    if (!appid || !*appid) return E_INVALIDARG;
++    if (!(copy = wcsdup(appid))) return E_OUTOFMEMORY;
++    EnterCriticalSection(&list->cs);
++    if (list->pending)
++    {
++        free(copy);
++        hr = E_UNEXPECTED;
++    }
++    else
++    {
++        free(list->appid);
++        list->appid = copy;
++    }
++    LeaveCriticalSection(&list->cs);
++    return hr;
++}
++
++/***********************************************************************
++ *      ICustomDestinationList
++ */
++
++static HRESULT WINAPI custom_QueryInterface(ICustomDestinationList *iface, REFIID riid, void **obj)
++{
++    TRACE("%p, %s, %p\n", iface, debugstr_guid(riid), obj);
++
++    if (!obj) return E_POINTER;
++    if (IsEqualGUID(&IID_IUnknown, riid) || IsEqualGUID(&IID_ICustomDestinationList, riid))
++    {
++        *obj = iface;
++        ICustomDestinationList_AddRef(iface);
++        return S_OK;
++    }
++    *obj = NULL;
++    WARN("Unsupported interface %s.\n", debugstr_guid(riid));
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI custom_AddRef(ICustomDestinationList *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++    return InterlockedIncrement(&list->ref);
++}
++
++static ULONG WINAPI custom_Release(ICustomDestinationList *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++    return release_app_list(list);
++}
++
++static HRESULT WINAPI custom_SetAppID(ICustomDestinationList *iface, const WCHAR *appid)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++    return set_app_id(list, appid);
++}
++
++static HRESULT WINAPI custom_BeginList(ICustomDestinationList *iface, UINT *min_slots, REFIID riid, void **obj)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++    DWORD slots = 10, size = sizeof(slots);
++    IStream *stream;
++    HRESULT hr;
++
++    TRACE("%p, %p, %s, %p\n", iface, min_slots, debugstr_guid(riid), obj);
++
++    if (!min_slots || !obj) return E_POINTER;
++    *obj = NULL;
++    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
++                     L"JumpListItems_Maximum", RRF_RT_REG_DWORD, NULL, &slots, &size))
++        slots = 10;
++    if (FAILED(hr = CreateStreamOnHGlobal(NULL, TRUE, &stream))) return hr;
++    /* nothing can be removed from the lists by the user yet */
++    if (FAILED(hr = EnumerableObjectCollection_Constructor(NULL, riid, obj)))
++    {
++        IStream_Release(stream);
++        return hr;
++    }
++
++    EnterCriticalSection(&list->cs);
++    if (list->pending) IStream_Release(list->pending);
++    list->pending = stream;
++    list->categories = 0;
++    LeaveCriticalSection(&list->cs);
++    *min_slots = slots;
++    return S_OK;
++}
++
++static HRESULT append_category(struct app_list *list, DWORD type, const WCHAR *name, DWORD known, IObjectArray *array)
++{
++    static const LARGE_INTEGER zero;
++    IShellLinkW **links = NULL;
++    ULARGE_INTEGER start;
++    UINT count = 0, i;
++    IUnknown *object;
++    HRESULT hr = S_OK;
++    WORD len;
++
++    if (array && FAILED(hr = IObjectArray_GetCount(array, &count))) return hr;
++    if (count && !(links = calloc(count, sizeof(*links)))) return E_OUTOFMEMORY;
++    for (i = 0; i < count && SUCCEEDED(hr); i++)
++    {
++        if (FAILED(hr = IObjectArray_GetAt(array, i, &IID_IUnknown, (void **)&object))) break;
++        hr = link_from_object(object, &links[i], NULL);
++        IUnknown_Release(object);
++    }
++
++    EnterCriticalSection(&list->cs);
++    if (SUCCEEDED(hr) && !list->pending) hr = E_UNEXPECTED;
++    if (SUCCEEDED(hr) && SUCCEEDED(hr = IStream_Seek(list->pending, zero, STREAM_SEEK_CUR, &start)))
++    {
++        hr = write_dword(list->pending, type);
++        if (SUCCEEDED(hr) && type == CATEGORY_CUSTOM)
++        {
++            len = min(wcslen(name), 0xffff);
++            hr = IStream_Write(list->pending, &len, sizeof(len), NULL);
++            if (SUCCEEDED(hr)) hr = IStream_Write(list->pending, name, len * sizeof(WCHAR), NULL);
++        }
++        if (SUCCEEDED(hr)) hr = write_dword(list->pending, type == CATEGORY_KNOWN ? known : count);
++        for (i = 0; i < count && SUCCEEDED(hr); i++)
++        {
++            hr = IStream_Write(list->pending, &CLSID_ShellLink, sizeof(CLSID), NULL);
++            if (SUCCEEDED(hr)) hr = save_link(links[i], list->pending);
++        }
++        if (SUCCEEDED(hr)) hr = write_dword(list->pending, CATEGORY_FOOTER);
++        if (SUCCEEDED(hr)) list->categories++;
++        else
++        {
++            LARGE_INTEGER back;
++
++            back.QuadPart = start.QuadPart;
++            IStream_Seek(list->pending, back, STREAM_SEEK_SET, NULL);
++            IStream_SetSize(list->pending, start);
++        }
++    }
++    LeaveCriticalSection(&list->cs);
++
++    for (i = 0; i < count; i++) if (links[i]) IShellLinkW_Release(links[i]);
++    free(links);
++    return hr;
++}
++
++static HRESULT WINAPI custom_AppendCategory(ICustomDestinationList *iface, const WCHAR *category, IObjectArray *array)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++
++    TRACE("%p, %s, %p\n", iface, debugstr_w(category), array);
++
++    if (!category || !*category || !array) return E_INVALIDARG;
++    return append_category(list, CATEGORY_CUSTOM, category, 0, array);
++}
++
++static HRESULT WINAPI custom_AppendKnownCategory(ICustomDestinationList *iface, KNOWNDESTCATEGORY category)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++
++    TRACE("%p, %d\n", iface, category);
++
++    if (category != KDC_FREQUENT && category != KDC_RECENT) return E_INVALIDARG;
++    return append_category(list, CATEGORY_KNOWN, NULL, category, NULL);
++}
++
++static HRESULT WINAPI custom_AddUserTasks(ICustomDestinationList *iface, IObjectArray *tasks)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++
++    TRACE("%p, %p\n", iface, tasks);
++
++    if (!tasks) return E_INVALIDARG;
++    return append_category(list, CATEGORY_TASKS, NULL, 0, tasks);
++}
++
++static HRESULT WINAPI custom_CommitList(ICustomDestinationList *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++    static const LARGE_INTEGER zero;
++    WCHAR path[MAX_PATH];
++    ULARGE_INTEGER all;
++    IStream *stream;
++    HRESULT hr;
++
++    TRACE("%p\n", iface);
++
++    if (FAILED(hr = CreateStreamOnHGlobal(NULL, TRUE, &stream))) return hr;
++    all.QuadPart = ~(ULONGLONG)0;
++    EnterCriticalSection(&list->cs);
++    if (!list->pending) hr = E_UNEXPECTED;
++    if (SUCCEEDED(hr)) hr = write_dword(stream, 2);
++    if (SUCCEEDED(hr)) hr = write_dword(stream, list->categories);
++    if (SUCCEEDED(hr)) hr = write_dword(stream, 0);
++    if (SUCCEEDED(hr)) hr = IStream_Seek(list->pending, zero, STREAM_SEEK_SET, NULL);
++    if (SUCCEEDED(hr)) hr = IStream_CopyTo(list->pending, stream, all, NULL, NULL);
++    if (SUCCEEDED(hr)) hr = get_list_path(list->appid, L"CustomDestinations", L"customDestinations-ms", TRUE, path);
++    if (SUCCEEDED(hr)) hr = write_file(path, stream);
++    if (SUCCEEDED(hr))
++    {
++        write_owner(list->appid, path);
++        IStream_Release(list->pending);
++        list->pending = NULL;
++    }
++    LeaveCriticalSection(&list->cs);
++    IStream_Release(stream);
++    return hr;
++}
++
++static HRESULT WINAPI custom_GetRemovedDestinations(ICustomDestinationList *iface, REFIID riid, void **obj)
++{
++    TRACE("%p, %s, %p\n", iface, debugstr_guid(riid), obj);
++
++    if (!obj) return E_POINTER;
++    *obj = NULL;
++    return EnumerableObjectCollection_Constructor(NULL, riid, obj);
++}
++
++static HRESULT delete_list(const WCHAR *appid, const WCHAR *kind, const WCHAR *ext)
++{
++    WCHAR path[MAX_PATH];
++    HRESULT hr;
++
++    if (FAILED(hr = get_list_path(appid, kind, ext, FALSE, path))) return hr;
++    if (!DeleteFileW(path) && GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)
++        return HRESULT_FROM_WIN32(GetLastError());
++    PathRenameExtensionW(path, L".owner");
++    DeleteFileW(path);
++    return S_OK;
++}
++
++static HRESULT WINAPI custom_DeleteList(ICustomDestinationList *iface, const WCHAR *appid)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++
++    TRACE("%p, %s\n", iface, debugstr_w(appid));
++
++    return delete_list(appid && *appid ? appid : list->appid, L"CustomDestinations", L"customDestinations-ms");
++}
++
++static HRESULT WINAPI custom_AbortList(ICustomDestinationList *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, ICustomDestinationList_iface);
++
++    TRACE("%p\n", iface);
++
++    EnterCriticalSection(&list->cs);
++    if (list->pending) IStream_Release(list->pending);
++    list->pending = NULL;
++    LeaveCriticalSection(&list->cs);
++    return S_OK;
++}
++
++static const ICustomDestinationListVtbl custom_vtbl =
++{
++    custom_QueryInterface,
++    custom_AddRef,
++    custom_Release,
++    custom_SetAppID,
++    custom_BeginList,
++    custom_AppendCategory,
++    custom_AppendKnownCategory,
++    custom_AddUserTasks,
++    custom_CommitList,
++    custom_GetRemovedDestinations,
++    custom_DeleteList,
++    custom_AbortList
++};
++
++/***********************************************************************
++ *      Documents of a program
++ */
++
++static void free_documents(struct documents *docs)
++{
++    while (docs->count)
++    {
++        docs->count--;
++        IShellLinkW_Release(docs->entries[docs->count].link);
++    }
++    free(docs);
++}
++
++static HANDLE lock_documents(void)
++{
++    HANDLE mutex = CreateMutexW(NULL, FALSE, L"Local\\FavorOSRecentDocuments");
++
++    if (mutex) WaitForSingleObject(mutex, 5000);
++    return mutex;
++}
++
++static void unlock_documents(HANDLE mutex)
++{
++    if (!mutex) return;
++    ReleaseMutex(mutex);
++    CloseHandle(mutex);
++}
++
++static HRESULT load_documents(const WCHAR *appid, struct documents **ret)
++{
++    static const LARGE_INTEGER zero;
++    DWORD header[3], info[5], i;
++    struct documents *docs;
++    IPersistStream *persist;
++    IStream *file, *data;
++    WCHAR path[MAX_PATH];
++    HRESULT hr;
++    void *buffer;
++
++    if (FAILED(hr = get_list_path(appid, L"AutomaticDestinations", L"automaticDestinations-ms", FALSE, path))) return hr;
++    if (!(docs = calloc(1, sizeof(*docs)))) return E_OUTOFMEMORY;
++    *ret = docs;
++    if (FAILED(SHCreateStreamOnFileEx(path, STGM_READ | STGM_SHARE_DENY_NONE, 0, FALSE, NULL, &file))) return S_OK;
++    if (read_data(file, header, sizeof(header)) && header[0] == DOCUMENTS_MAGIC && header[1] == DOCUMENTS_VERSION)
++    {
++        for (i = 0; i < header[2] && docs->count < MAX_DOCUMENTS; i++)
++        {
++            struct document *doc = &docs->entries[docs->count];
++
++            if (!read_data(file, info, sizeof(info)) || info[4] > 0x100000 || !(buffer = malloc(info[4]))) break;
++            if (!read_data(file, buffer, info[4]) || FAILED(CreateStreamOnHGlobal(NULL, TRUE, &data)))
++            {
++                free(buffer);
++                break;
++            }
++            IStream_Write(data, buffer, info[4], NULL);
++            IStream_Seek(data, zero, STREAM_SEEK_SET, NULL);
++            free(buffer);
++            if (SUCCEEDED(IShellLink_Constructor(NULL, &IID_IShellLinkW, (void **)&doc->link)))
++            {
++                if (SUCCEEDED(IShellLinkW_QueryInterface(doc->link, &IID_IPersistStream, (void **)&persist)))
++                {
++                    if (SUCCEEDED(IPersistStream_Load(persist, data)))
++                    {
++                        doc->kind = info[0];
++                        doc->used.dwLowDateTime = info[1];
++                        doc->used.dwHighDateTime = info[2];
++                        doc->count = info[3];
++                        docs->count++;
++                    }
++                    else IShellLinkW_Release(doc->link);
++                    IPersistStream_Release(persist);
++                }
++                else IShellLinkW_Release(doc->link);
++            }
++            IStream_Release(data);
++        }
++    }
++    IStream_Release(file);
++    return S_OK;
++}
++
++static HRESULT save_documents(const WCHAR *appid, const struct documents *docs)
++{
++    static const LARGE_INTEGER zero;
++    DWORD header[3] = { DOCUMENTS_MAGIC, DOCUMENTS_VERSION, docs->count }, info[5];
++    WCHAR path[MAX_PATH];
++    ULARGE_INTEGER end;
++    LARGE_INTEGER pos;
++    IStream *stream;
++    unsigned int i;
++    HRESULT hr;
++
++    if (FAILED(hr = get_list_path(appid, L"AutomaticDestinations", L"automaticDestinations-ms", TRUE, path))) return hr;
++    if (FAILED(hr = CreateStreamOnHGlobal(NULL, TRUE, &stream))) return hr;
++    hr = IStream_Write(stream, header, sizeof(header), NULL);
++    for (i = 0; i < docs->count && SUCCEEDED(hr); i++)
++    {
++        const struct document *doc = &docs->entries[i];
++        ULARGE_INTEGER start;
++
++        info[0] = doc->kind;
++        info[1] = doc->used.dwLowDateTime;
++        info[2] = doc->used.dwHighDateTime;
++        info[3] = doc->count;
++        info[4] = 0;
++        IStream_Seek(stream, zero, STREAM_SEEK_CUR, &start);
++        hr = IStream_Write(stream, info, sizeof(info), NULL);
++        if (SUCCEEDED(hr)) hr = save_link(doc->link, stream);
++        if (FAILED(hr)) break;
++        /* the size is known only now */
++        IStream_Seek(stream, zero, STREAM_SEEK_CUR, &end);
++        info[4] = end.QuadPart - start.QuadPart - sizeof(info);
++        pos.QuadPart = start.QuadPart;
++        IStream_Seek(stream, pos, STREAM_SEEK_SET, NULL);
++        IStream_Write(stream, info, sizeof(info), NULL);
++        pos.QuadPart = end.QuadPart;
++        IStream_Seek(stream, pos, STREAM_SEEK_SET, NULL);
++    }
++    if (SUCCEEDED(hr)) hr = write_file(path, stream);
++    if (SUCCEEDED(hr)) write_owner(appid, path);
++    IStream_Release(stream);
++    return hr;
++}
++
++static BOOL same_link(IShellLinkW *first, IShellLinkW *second)
++{
++    WCHAR path1[MAX_PATH] = L"", path2[MAX_PATH] = L"", args1[1024] = L"", args2[1024] = L"";
++    ITEMIDLIST *pidl1 = NULL, *pidl2 = NULL;
++    BOOL ret;
++
++    IShellLinkW_GetArguments(first, args1, ARRAY_SIZE(args1));
++    IShellLinkW_GetArguments(second, args2, ARRAY_SIZE(args2));
++    if (wcscmp(args1, args2)) return FALSE;
++    IShellLinkW_GetPath(first, path1, ARRAY_SIZE(path1), NULL, 0);
++    IShellLinkW_GetPath(second, path2, ARRAY_SIZE(path2), NULL, 0);
++    if (*path1 || *path2) return !wcsicmp(path1, path2);
++    ret = IShellLinkW_GetIDList(first, &pidl1) == S_OK && IShellLinkW_GetIDList(second, &pidl2) == S_OK
++          && ILIsEqual(pidl1, pidl2);
++    ILFree(pidl1);
++    ILFree(pidl2);
++    return ret;
++}
++
++static int find_document(const struct documents *docs, IShellLinkW *link)
++{
++    unsigned int i;
++
++    for (i = 0; i < docs->count; i++) if (same_link(docs->entries[i].link, link)) return i;
++    return -1;
++}
++
++static BOOL prog_id_belongs_to(const WCHAR *prog_id, const WCHAR *appid, BOOL is_explicit)
++{
++    WCHAR value[MAX_PATH];
++    DWORD size;
++
++    if (is_explicit)
++    {
++        size = sizeof(value);
++        return !RegGetValueW(HKEY_CLASSES_ROOT, prog_id, L"AppUserModelID", RRF_RT_REG_SZ, NULL, value, &size)
++               && !wcsicmp(value, appid);
++    }
++    size = ARRAY_SIZE(value);
++    return SUCCEEDED(AssocQueryStringW(ASSOCF_NOTRUNCATE, ASSOCSTR_EXECUTABLE, prog_id, NULL, value, &size))
++           && !wcsicmp(value, appid);
++}
++
++/* As in Windows, only documents of a type that the program is registered for get into its list. */
++static BOOL is_handler_of(const WCHAR *path, const WCHAR *appid, BOOL is_explicit)
++{
++    const WCHAR *ext = PathFindExtensionW(path);
++    WCHAR prog_id[MAX_PATH], key_name[MAX_PATH];
++    DWORD size = sizeof(prog_id), i;
++    BOOL ret = FALSE;
++    HKEY key;
++
++    if (!*ext || wcslen(ext) > 64) return FALSE;
++    if (!RegGetValueW(HKEY_CLASSES_ROOT, ext, NULL, RRF_RT_REG_SZ, NULL, prog_id, &size)
++            && prog_id_belongs_to(prog_id, appid, is_explicit))
++        return TRUE;
++    swprintf(key_name, ARRAY_SIZE(key_name), L"%s\\OpenWithProgids", ext);
++    if (!RegOpenKeyExW(HKEY_CLASSES_ROOT, key_name, 0, KEY_READ, &key))
++    {
++        for (i = 0; !ret; i++)
++        {
++            size = ARRAY_SIZE(prog_id);
++            if (RegEnumValueW(key, i, prog_id, &size, NULL, NULL, NULL, NULL)) break;
++            ret = prog_id_belongs_to(prog_id, appid, is_explicit);
++        }
++        RegCloseKey(key);
++    }
++    if (ret || is_explicit) return ret;
++    swprintf(key_name, ARRAY_SIZE(key_name), L"Applications\\%s\\SupportedTypes", PathFindFileNameW(appid));
++    return !RegGetValueW(HKEY_CLASSES_ROOT, key_name, ext, RRF_RT_ANY, NULL, NULL, NULL);
++}
++
++static void add_document(const WCHAR *appid, IShellLinkW *link, DWORD kind)
++{
++    struct documents *docs;
++    struct document doc;
++    WCHAR path[MAX_PATH], *id;
++    BOOL is_explicit;
++    unsigned int i;
++    HANDLE mutex;
++    int index;
++
++    if (!(id = get_app_id(appid, &is_explicit))) return;
++    if (kind == DOCUMENT_ITEM && (IShellLinkW_GetPath(link, path, ARRAY_SIZE(path), NULL, 0) != S_OK
++            || !is_handler_of(path, id, is_explicit)))
++    {
++        free(id);
++        return;
++    }
++    mutex = lock_documents();
++    if (SUCCEEDED(load_documents(id, &docs)))
++    {
++        if ((index = find_document(docs, link)) < 0 && docs->count == MAX_DOCUMENTS)
++        {
++            /* the one that was not used for the longest time leaves */
++            for (index = 0, i = 1; i < docs->count; i++)
++                if (CompareFileTime(&docs->entries[i].used, &docs->entries[index].used) < 0) index = i;
++            docs->entries[index].count = 0;
++        }
++        doc.kind = kind;
++        doc.count = 1;
++        doc.link = link;
++        IShellLinkW_AddRef(link);
++        GetSystemTimeAsFileTime(&doc.used);
++        if (index >= 0)
++        {
++            doc.count = docs->entries[index].count + 1;
++            IShellLinkW_Release(docs->entries[index].link);
++            docs->entries[index] = doc;
++        }
++        else docs->entries[docs->count++] = doc;
++        save_documents(id, docs);
++        free_documents(docs);
++    }
++    unlock_documents(mutex);
++    free(id);
++}
++
++/***********************************************************************
++ *      IApplicationDestinations
++ */
++
++static HRESULT WINAPI destinations_QueryInterface(IApplicationDestinations *iface, REFIID riid, void **obj)
++{
++    TRACE("%p, %s, %p\n", iface, debugstr_guid(riid), obj);
++
++    if (!obj) return E_POINTER;
++    if (IsEqualGUID(&IID_IUnknown, riid) || IsEqualGUID(&IID_IApplicationDestinations, riid))
++    {
++        *obj = iface;
++        IApplicationDestinations_AddRef(iface);
++        return S_OK;
++    }
++    *obj = NULL;
++    WARN("Unsupported interface %s.\n", debugstr_guid(riid));
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI destinations_AddRef(IApplicationDestinations *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDestinations_iface);
++    return InterlockedIncrement(&list->ref);
++}
++
++static ULONG WINAPI destinations_Release(IApplicationDestinations *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDestinations_iface);
++    return release_app_list(list);
++}
++
++static HRESULT WINAPI destinations_SetAppID(IApplicationDestinations *iface, const WCHAR *appid)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDestinations_iface);
++    return set_app_id(list, appid);
++}
++
++static HRESULT WINAPI destinations_RemoveDestination(IApplicationDestinations *iface, IUnknown *object)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDestinations_iface);
++    struct documents *docs;
++    IShellLinkW *link;
++    HANDLE mutex;
++    HRESULT hr;
++    int index;
++
++    TRACE("%p, %p\n", iface, object);
++
++    if (!object) return E_INVALIDARG;
++    if (FAILED(hr = link_from_object(object, &link, NULL))) return hr;
++    mutex = lock_documents();
++    if (SUCCEEDED(hr = load_documents(list->appid, &docs)))
++    {
++        if ((index = find_document(docs, link)) < 0) hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
++        else
++        {
++            IShellLinkW_Release(docs->entries[index].link);
++            docs->count--;
++            memmove(&docs->entries[index], &docs->entries[index + 1], (docs->count - index) * sizeof(docs->entries[0]));
++            hr = save_documents(list->appid, docs);
++        }
++        free_documents(docs);
++    }
++    unlock_documents(mutex);
++    IShellLinkW_Release(link);
++    return hr;
++}
++
++static HRESULT WINAPI destinations_RemoveAllDestinations(IApplicationDestinations *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDestinations_iface);
++
++    TRACE("%p\n", iface);
++
++    return delete_list(list->appid, L"AutomaticDestinations", L"automaticDestinations-ms");
++}
++
++static const IApplicationDestinationsVtbl destinations_vtbl =
++{
++    destinations_QueryInterface,
++    destinations_AddRef,
++    destinations_Release,
++    destinations_SetAppID,
++    destinations_RemoveDestination,
++    destinations_RemoveAllDestinations
++};
++
++/***********************************************************************
++ *      IApplicationDocumentLists
++ */
++
++static HRESULT WINAPI document_lists_QueryInterface(IApplicationDocumentLists *iface, REFIID riid, void **obj)
++{
++    TRACE("%p, %s, %p\n", iface, debugstr_guid(riid), obj);
++
++    if (!obj) return E_POINTER;
++    if (IsEqualGUID(&IID_IUnknown, riid) || IsEqualGUID(&IID_IApplicationDocumentLists, riid))
++    {
++        *obj = iface;
++        IApplicationDocumentLists_AddRef(iface);
++        return S_OK;
++    }
++    *obj = NULL;
++    WARN("Unsupported interface %s.\n", debugstr_guid(riid));
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI document_lists_AddRef(IApplicationDocumentLists *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDocumentLists_iface);
++    return InterlockedIncrement(&list->ref);
++}
++
++static ULONG WINAPI document_lists_Release(IApplicationDocumentLists *iface)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDocumentLists_iface);
++    return release_app_list(list);
++}
++
++static HRESULT WINAPI document_lists_SetAppID(IApplicationDocumentLists *iface, const WCHAR *appid)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDocumentLists_iface);
++    return set_app_id(list, appid);
++}
++
++static int __cdecl compare_recent(const void *a, const void *b)
++{
++    const struct document *first = a, *second = b;
++    return CompareFileTime(&second->used, &first->used);
++}
++
++static int __cdecl compare_frequent(const void *a, const void *b)
++{
++    const struct document *first = a, *second = b;
++
++    if (first->count != second->count) return first->count < second->count ? 1 : -1;
++    return CompareFileTime(&second->used, &first->used);
++}
++
++static HRESULT WINAPI document_lists_GetList(IApplicationDocumentLists *iface, APPDOCLISTTYPE type, UINT wanted,
++                                             REFIID riid, void **obj)
++{
++    struct app_list *list = CONTAINING_RECORD(iface, struct app_list, IApplicationDocumentLists_iface);
++    IObjectCollection *collection;
++    struct documents *docs;
++    ITEMIDLIST *pidl;
++    IShellItem *item;
++    unsigned int i;
++    HANDLE mutex;
++    HRESULT hr;
++
++    TRACE("%p, %d, %u, %s, %p\n", iface, type, wanted, debugstr_guid(riid), obj);
++
++    if (!obj) return E_POINTER;
++    *obj = NULL;
++    if (type != ADLT_RECENT && type != ADLT_FREQUENT) return E_INVALIDARG;
++    if (FAILED(hr = EnumerableObjectCollection_Constructor(NULL, &IID_IObjectCollection, (void **)&collection))) return hr;
++
++    mutex = lock_documents();
++    hr = load_documents(list->appid, &docs);
++    unlock_documents(mutex);
++    if (SUCCEEDED(hr))
++    {
++        qsort(docs->entries, docs->count, sizeof(docs->entries[0]), type == ADLT_RECENT ? compare_recent : compare_frequent);
++        for (i = 0; i < docs->count && (!wanted || i < wanted); i++)
++        {
++            if (docs->entries[i].kind == DOCUMENT_LINK)
++                IObjectCollection_AddObject(collection, (IUnknown *)docs->entries[i].link);
++            else if (IShellLinkW_GetIDList(docs->entries[i].link, &pidl) == S_OK)
++            {
++                if (SUCCEEDED(SHCreateItemFromIDList(pidl, &IID_IShellItem, (void **)&item)))
++                {
++                    IObjectCollection_AddObject(collection, (IUnknown *)item);
++                    IShellItem_Release(item);
++                }
++                ILFree(pidl);
++            }
++        }
++        free_documents(docs);
++        hr = IObjectCollection_QueryInterface(collection, riid, obj);
++    }
++    IObjectCollection_Release(collection);
++    return hr;
++}
++
++static const IApplicationDocumentListsVtbl document_lists_vtbl =
++{
++    document_lists_QueryInterface,
++    document_lists_AddRef,
++    document_lists_Release,
++    document_lists_SetAppID,
++    document_lists_GetList
++};
++
++static struct app_list *create_app_list(void)
++{
++    struct app_list *list;
++
++    if (!(list = calloc(1, sizeof(*list)))) return NULL;
++    list->ICustomDestinationList_iface.lpVtbl = &custom_vtbl;
++    list->IApplicationDestinations_iface.lpVtbl = &destinations_vtbl;
++    list->IApplicationDocumentLists_iface.lpVtbl = &document_lists_vtbl;
++    list->ref = 1;
++    InitializeCriticalSection(&list->cs);
++    return list;
++}
++
++HRESULT WINAPI CustomDestinationList_Constructor(IUnknown *outer, REFIID riid, void **obj)
++{
++    struct app_list *list;
++    HRESULT hr;
++
++    TRACE("%p, %s, %p\n", outer, debugstr_guid(riid), obj);
++
++    if (outer) return CLASS_E_NOAGGREGATION;
++    if (!(list = create_app_list())) return E_OUTOFMEMORY;
++    hr = ICustomDestinationList_QueryInterface(&list->ICustomDestinationList_iface, riid, obj);
++    release_app_list(list);
++    return hr;
++}
++
++HRESULT WINAPI ApplicationDestinations_Constructor(IUnknown *outer, REFIID riid, void **obj)
++{
++    struct app_list *list;
++    HRESULT hr;
++
++    TRACE("%p, %s, %p\n", outer, debugstr_guid(riid), obj);
++
++    if (outer) return CLASS_E_NOAGGREGATION;
++    if (!(list = create_app_list())) return E_OUTOFMEMORY;
++    hr = IApplicationDestinations_QueryInterface(&list->IApplicationDestinations_iface, riid, obj);
++    release_app_list(list);
++    return hr;
++}
++
++HRESULT WINAPI ApplicationDocumentLists_Constructor(IUnknown *outer, REFIID riid, void **obj)
++{
++    struct app_list *list;
++    HRESULT hr;
++
++    TRACE("%p, %s, %p\n", outer, debugstr_guid(riid), obj);
++
++    if (outer) return CLASS_E_NOAGGREGATION;
++    if (!(list = create_app_list())) return E_OUTOFMEMORY;
++    hr = IApplicationDocumentLists_QueryInterface(&list->IApplicationDocumentLists_iface, riid, obj);
++    release_app_list(list);
++    return hr;
++}
++
++/***********************************************************************
++ *      Recent documents
++ */
++
++static const WCHAR explorer_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer";
++static const WCHAR policy_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer";
++
++static BOOL is_history_off(void)
++{
++    DWORD value, size = sizeof(value);
++
++    if (!RegGetValueW(HKEY_LOCAL_MACHINE, policy_key, L"NoRecentDocsHistory", RRF_RT_DWORD, NULL, &value, &size) && value)
++        return TRUE;
++    size = sizeof(value);
++    if (!RegGetValueW(HKEY_CURRENT_USER, policy_key, L"NoRecentDocsHistory", RRF_RT_DWORD, NULL, &value, &size) && value)
++        return TRUE;
++    size = sizeof(value);
++    return !RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
++                         L"Start_TrackDocs", RRF_RT_DWORD, NULL, &value, &size) && !value;
++}
++
++static void delete_files(const WCHAR *folder, const WCHAR *mask)
++{
++    WCHAR path[MAX_PATH];
++    WIN32_FIND_DATAW data;
++    HANDLE find;
++
++    if (wcslen(folder) + wcslen(mask) + 2 > MAX_PATH) return;
++    swprintf(path, ARRAY_SIZE(path), L"%s\\%s", folder, mask);
++    if ((find = FindFirstFileW(path, &data)) == INVALID_HANDLE_VALUE) return;
++    do
++    {
++        if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
++        if (wcslen(folder) + wcslen(data.cFileName) + 2 > MAX_PATH) continue;
++        swprintf(path, ARRAY_SIZE(path), L"%s\\%s", folder, data.cFileName);
++        DeleteFileW(path);
++    } while (FindNextFileW(find, &data));
++    FindClose(find);
++}
++
++static void clear_recent_documents(const WCHAR *recent)
++{
++    WCHAR path[MAX_PATH];
++    HKEY key;
++
++    delete_files(recent, L"*.lnk");
++    swprintf(path, ARRAY_SIZE(path), L"%s\\AutomaticDestinations", recent);
++    delete_files(path, L"*.automaticDestinations-ms");
++    delete_files(path, L"*.owner");
++    if (!RegOpenKeyExW(HKEY_CURRENT_USER, explorer_key, 0, KEY_ALL_ACCESS, &key))
++    {
++        RegDeleteTreeW(key, L"RecentDocs");
++        RegCloseKey(key);
++    }
++}
++
++/* The list in the registry: names of the documents and of their shortcuts, the newest first in MRUListEx. */
++static void add_to_registry(const WCHAR *name, const WCHAR *link_name, const WCHAR *recent)
++{
++    DWORD order[MAX_RECENT + 2], count = 0, size = sizeof(order), len, i, slot, used;
++    WCHAR value[16], path[MAX_PATH], data[2 * MAX_PATH + 2], old[2 * MAX_PATH + 2];
++    HKEY key;
++
++    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs",
++                        0, NULL, 0, KEY_ALL_ACCESS, NULL, &key, NULL))
++        return;
++    if (!RegQueryValueExW(key, L"MRUListEx", NULL, NULL, (BYTE *)order, &size))
++        while (count < size / sizeof(DWORD) && count < MAX_RECENT && order[count] != ~0u) count++;
++
++    len = swprintf(data, ARRAY_SIZE(data), L"%s%c%s", name, 0, link_name) + 1;
++    slot = count;
++    for (i = 0; i < count; i++)
++    {
++        swprintf(value, ARRAY_SIZE(value), L"%u", order[i]);
++        used = sizeof(old);
++        if (!RegQueryValueExW(key, value, NULL, NULL, (BYTE *)old, &used) && used == len * sizeof(WCHAR)
++                && !memcmp(old, data, used))
++            break;
++    }
++    if (i < count) slot = order[i];
++    else if (count == MAX_RECENT)
++    {
++        /* the oldest one leaves with its shortcut */
++        i = count - 1;
++        slot = order[i];
++        swprintf(value, ARRAY_SIZE(value), L"%u", slot);
++        used = sizeof(old) - sizeof(WCHAR);
++        if (!RegQueryValueExW(key, value, NULL, NULL, (BYTE *)old, &used))
++        {
++            const WCHAR *link;
++
++            old[used / sizeof(WCHAR)] = 0;
++            link = old + wcslen(old) + 1;
++            if (link < old + used / sizeof(WCHAR) && *link && !wcspbrk(link, L"\\/")
++                    && wcslen(recent) + wcslen(link) + 2 <= MAX_PATH)
++            {
++                swprintf(path, ARRAY_SIZE(path), L"%s\\%s", recent, link);
++                DeleteFileW(path);
++            }
++        }
++    }
++    else count++;
++    memmove(order + 1, order, i * sizeof(DWORD));
++    order[0] = slot;
++    order[count] = ~0u;
++    swprintf(value, ARRAY_SIZE(value), L"%u", slot);
++    RegSetValueExW(key, value, 0, REG_BINARY, (BYTE *)data, len * sizeof(WCHAR));
++    RegSetValueExW(key, L"MRUListEx", 0, REG_BINARY, (BYTE *)order, (count + 1) * sizeof(DWORD));
++    RegCloseKey(key);
++}
++
++static void add_recent_link(IShellLinkW *link, const WCHAR *recent)
++{
++    WCHAR target[MAX_PATH], path[MAX_PATH], link_name[MAX_PATH];
++    const WCHAR *name;
++    IPersistFile *file;
++    IShellLinkW *other;
++    unsigned int i;
++    BOOL same;
++
++    if (IShellLinkW_GetPath(link, target, ARRAY_SIZE(target), NULL, 0) != S_OK || !*target) return;
++    name = PathFindFileNameW(target);
++    if (wcslen(recent) + wcslen(name) + 12 > MAX_PATH) return;
++    for (i = 1; i < 100; i++)
++    {
++        if (i == 1) swprintf(link_name, ARRAY_SIZE(link_name), L"%s.lnk", name);
++        else swprintf(link_name, ARRAY_SIZE(link_name), L"%s (%u).lnk", name, i);
++        swprintf(path, ARRAY_SIZE(path), L"%s\\%s", recent, link_name);
++        if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) break;
++        /* a document of the same name in another folder has a shortcut of its own */
++        same = TRUE;
++        if (SUCCEEDED(IShellLink_Constructor(NULL, &IID_IShellLinkW, (void **)&other)))
++        {
++            if (SUCCEEDED(IShellLinkW_QueryInterface(other, &IID_IPersistFile, (void **)&file)))
++            {
++                if (SUCCEEDED(IPersistFile_Load(file, path, STGM_READ))) same = same_link(other, link);
++                IPersistFile_Release(file);
++            }
++            IShellLinkW_Release(other);
++        }
++        if (same) break;
++    }
++    if (SUCCEEDED(IShellLinkW_QueryInterface(link, &IID_IPersistFile, (void **)&file)))
++    {
++        if (SUCCEEDED(IPersistFile_Save(file, path, FALSE))) add_to_registry(name, link_name, recent);
++        IPersistFile_Release(file);
++    }
++}
++
++/*************************************************************************
++ * SHAddToRecentDocs				[SHELL32.@]
++ *
++ * Add a document to the recent ones of the user and of the program, or clear
++ * them when there is no document.
++ */
++void WINAPI SHAddToRecentDocs(UINT flags, const void *data)
++{
++    const WCHAR *appid = NULL;
++    IUnknown *object = NULL;
++    const ITEMIDLIST *pidl = NULL;
++    WCHAR path[MAX_PATH], recent[MAX_PATH];
++    IShellLinkW *link = NULL;
++    DWORD kind = DOCUMENT_ITEM;
++    HRESULT hr, init;
++
++    TRACE("%#x, %p\n", flags, data);
++
++    if (FAILED(SHGetFolderPathW(NULL, CSIDL_RECENT | CSIDL_FLAG_CREATE, NULL, SHGFP_TYPE_CURRENT, recent))) return;
++    if (!data)
++    {
++        clear_recent_documents(recent);
++        return;
++    }
++    if (is_history_off()) return;
++
++    init = CoInitialize(NULL);
++    path[0] = 0;
++    switch (flags)
++    {
++    case SHARD_PIDL:
++        pidl = data;
++        break;
++    case SHARD_PATHA:
++        MultiByteToWideChar(CP_ACP, 0, data, -1, path, ARRAY_SIZE(path));
++        break;
++    case SHARD_PATHW:
++        lstrcpynW(path, data, ARRAY_SIZE(path));
++        break;
++    case SHARD_APPIDINFO:
++        object = (IUnknown *)((const SHARDAPPIDINFO *)data)->psi;
++        appid = ((const SHARDAPPIDINFO *)data)->pszAppID;
++        break;
++    case SHARD_APPIDINFOIDLIST:
++        pidl = ((const SHARDAPPIDINFOIDLIST *)data)->pidl;
++        appid = ((const SHARDAPPIDINFOIDLIST *)data)->pszAppID;
++        break;
++    case SHARD_LINK:
++        object = (IUnknown *)data;
++        break;
++    case SHARD_APPIDINFOLINK:
++        object = (IUnknown *)((const SHARDAPPIDINFOLINK *)data)->psl;
++        appid = ((const SHARDAPPIDINFOLINK *)data)->pszAppID;
++        break;
++    case SHARD_SHELLITEM:
++        object = (IUnknown *)data;
++        break;
++    default:
++        FIXME("Unsupported flags %#x.\n", flags);
++        break;
++    }
++
++    if (object) hr = link_from_object(object, &link, &kind);
++    else if (pidl || *path)
++    {
++        if (SUCCEEDED(hr = IShellLink_Constructor(NULL, &IID_IShellLinkW, (void **)&link)))
++            hr = pidl ? IShellLinkW_SetIDList(link, pidl) : IShellLinkW_SetPath(link, path);
++    }
++    else hr = E_INVALIDARG;
++
++    if (SUCCEEDED(hr))
++    {
++        /* a link is a destination of the program, not a document of the user */
++        if (kind == DOCUMENT_ITEM) add_recent_link(link, recent);
++        add_document(appid, link, kind);
++    }
++    if (link) IShellLinkW_Release(link);
++    if (SUCCEEDED(init)) CoUninitialize();
++}
+--- a/dlls/shell32/shellitem.c
++++ b/dlls/shell32/shellitem.c
+@@ -41,11 +41,6 @@ struct shell_item {
+     IShellItemImageFactory  IShellItemImageFactory_iface;
+ };
+ 
+-typedef struct _CustomDestinationList {
+-    ICustomDestinationList ICustomDestinationList_iface;
+-    LONG ref;
+-} CustomDestinationList;
+-
+ static struct shell_item *impl_from_IShellItem2(IShellItem2 *iface)
+ {
+     return CONTAINING_RECORD(iface, struct shell_item, IShellItem2_iface);
+@@ -61,11 +56,6 @@ static struct shell_item *impl_from_IShellItemImageFactory(IShellItemImageFactor
+     return CONTAINING_RECORD(iface, struct shell_item, IShellItemImageFactory_iface);
+ }
+ 
+-static inline CustomDestinationList *impl_from_ICustomDestinationList( ICustomDestinationList *iface )
+-{
+-    return CONTAINING_RECORD(iface, CustomDestinationList, ICustomDestinationList_iface);
+-}
+-
+ static HRESULT WINAPI ShellItem_QueryInterface(IShellItem2 *iface, REFIID riid,
+     void **ppv)
+ {
+@@ -240,7 +230,11 @@ static HRESULT ShellItem_enum_items(struct shell_item *This, IBindCtx *pbc, REFI
+     if (SUCCEEDED(hr)) hr = create_shellitemarray(items, count, &array);
+     if (FAILED(hr))
+     {
+-        while (count) IShellItem_Release(items[--count]);
++        while (count)
++        {
++            count--;
++            IShellItem_Release(items[count]);
++        }
+         free(items);
+         return hr;
+     }
+@@ -1717,167 +1711,6 @@ HRESULT WINAPI SHGetPropertyStoreFromParsingName(const WCHAR *path, IBindCtx *pb
+     return hr;
+ }
+ 
+-static HRESULT WINAPI CustomDestinationList_QueryInterface(ICustomDestinationList *iface, REFIID riid, void **obj)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    TRACE("(%p, %s, %p)\n", This, debugstr_guid(riid), obj);
+-
+-    if (IsEqualIID(&IID_ICustomDestinationList, riid) || IsEqualIID(&IID_IUnknown, riid))
+-    {
+-        *obj = &This->ICustomDestinationList_iface;
+-    }
+-    else {
+-        WARN("Unsupported interface %s.\n", shdebugstr_guid(riid));
+-        *obj = NULL;
+-        return E_NOINTERFACE;
+-    }
+-
+-    IUnknown_AddRef((IUnknown*)*obj);
+-    return S_OK;
+-}
+-
+-static ULONG WINAPI CustomDestinationList_AddRef(ICustomDestinationList *iface)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-    ULONG ref = InterlockedIncrement(&This->ref);
+-
+-    TRACE("(%p), new refcount=%li\n", This, ref);
+-
+-    return ref;
+-}
+-
+-static ULONG WINAPI CustomDestinationList_Release(ICustomDestinationList *iface)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-    ULONG ref = InterlockedDecrement(&This->ref);
+-
+-    TRACE("(%p), new refcount=%li\n", This, ref);
+-
+-    if (ref == 0)
+-        free(This);
+-
+-    return ref;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_SetAppID(ICustomDestinationList *iface, const WCHAR *appid)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p (%s): stub\n", This, debugstr_w(appid));
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_BeginList(ICustomDestinationList *iface, UINT *min_slots, REFIID riid, void **obj)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p (%p %s %p): stub\n", This, min_slots, debugstr_guid(riid), obj);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_AppendCategory(ICustomDestinationList *iface, const WCHAR *category, IObjectArray *array)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p (%s %p): stub\n", This, debugstr_w(category), array);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_AppendKnownCategory(ICustomDestinationList *iface, KNOWNDESTCATEGORY category)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p (%d): stub\n", This, category);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_AddUserTasks(ICustomDestinationList *iface, IObjectArray *tasks)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p (%p): stub\n", This, tasks);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_CommitList(ICustomDestinationList *iface)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p: stub\n", This);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_GetRemovedDestinations(ICustomDestinationList *iface, REFIID riid, void **obj)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p (%s %p): stub\n", This, debugstr_guid(riid), obj);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_DeleteList(ICustomDestinationList *iface, const WCHAR *appid)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p (%s): stub\n", This, debugstr_w(appid));
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI CustomDestinationList_AbortList(ICustomDestinationList *iface)
+-{
+-    CustomDestinationList *This = impl_from_ICustomDestinationList(iface);
+-
+-    FIXME("%p: stub\n", This);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static const ICustomDestinationListVtbl CustomDestinationListVtbl =
+-{
+-    CustomDestinationList_QueryInterface,
+-    CustomDestinationList_AddRef,
+-    CustomDestinationList_Release,
+-    CustomDestinationList_SetAppID,
+-    CustomDestinationList_BeginList,
+-    CustomDestinationList_AppendCategory,
+-    CustomDestinationList_AppendKnownCategory,
+-    CustomDestinationList_AddUserTasks,
+-    CustomDestinationList_CommitList,
+-    CustomDestinationList_GetRemovedDestinations,
+-    CustomDestinationList_DeleteList,
+-    CustomDestinationList_AbortList
+-};
+-
+-HRESULT WINAPI CustomDestinationList_Constructor(IUnknown *outer, REFIID riid, void **obj)
+-{
+-    CustomDestinationList *list;
+-    HRESULT hr;
+-
+-    TRACE("%p %s %p\n", outer, debugstr_guid(riid), obj);
+-
+-    if (outer)
+-        return CLASS_E_NOAGGREGATION;
+-
+-    if(!(list = malloc(sizeof(*list))))
+-        return E_OUTOFMEMORY;
+-
+-    list->ICustomDestinationList_iface.lpVtbl = &CustomDestinationListVtbl;
+-    list->ref = 1;
+-
+-    hr = ICustomDestinationList_QueryInterface(&list->ICustomDestinationList_iface, riid, obj);
+-    ICustomDestinationList_Release(&list->ICustomDestinationList_iface);
+-    return hr;
+-}
+-
+ HRESULT WINAPI SHSetTemporaryPropertyForItem(IShellItem *psi, REFPROPERTYKEY propkey, REFPROPVARIANT propvar)
+ {
+     FIXME("%p %p %p: stub\n", psi, propkey, propvar);
+--- a/dlls/shell32/shellord.c
++++ b/dlls/shell32/shellord.c
+@@ -580,487 +580,6 @@ SignalFileOpen (PCIDLIST_ABSOLUTE pidl)
+     return FALSE;
+ }
+ 
+-/*************************************************************************
+- * SHADD_get_policy - helper function for SHAddToRecentDocs
+- *
+- * PARAMETERS
+- *   policy    [IN]  policy name (null termed string) to find
+- *   type      [OUT] ptr to DWORD to receive type
+- *   buffer    [OUT] ptr to area to hold data retrieved
+- *   len       [IN/OUT] ptr to DWORD holding size of buffer and getting
+- *                      length filled
+- *
+- * RETURNS
+- *   result of the SHQueryValueEx call
+- */
+-static INT SHADD_get_policy(LPCSTR policy, LPDWORD type, LPVOID buffer, LPDWORD len)
+-{
+-    HKEY Policy_basekey;
+-    INT ret;
+-
+-    /* Get the key for the policies location in the registry
+-     */
+-    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE,
+-		      "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+-		      0, KEY_READ, &Policy_basekey)) {
+-
+-	if (RegOpenKeyExA(HKEY_CURRENT_USER,
+-			  "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+-			  0, KEY_READ, &Policy_basekey)) {
+-	    TRACE("No Explorer Policies location exists. Policy wanted=%s\n",
+-		  policy);
+-	    *len = 0;
+-	    return ERROR_FILE_NOT_FOUND;
+-	}
+-    }
+-
+-    /* Retrieve the data if it exists
+-     */
+-    ret = SHQueryValueExA(Policy_basekey, policy, 0, type, buffer, len);
+-    RegCloseKey(Policy_basekey);
+-    return ret;
+-}
+-
+-
+-/*************************************************************************
+- * SHADD_compare_mru - helper function for SHAddToRecentDocs
+- *
+- * PARAMETERS
+- *   data1     [IN] data being looked for
+- *   data2     [IN] data in MRU
+- *   cbdata    [IN] length from FindMRUData call (not used)
+- *
+- * RETURNS
+- *   position within MRU list that data was added.
+- */
+-static INT CALLBACK SHADD_compare_mru(LPCVOID data1, LPCVOID data2, DWORD cbData)
+-{
+-    return lstrcmpiA(data1, data2);
+-}
+-
+-/*************************************************************************
+- * SHADD_create_add_mru_data - helper function for SHAddToRecentDocs
+- *
+- * PARAMETERS
+- *   mruhandle    [IN] handle for created MRU list
+- *   doc_name     [IN] null termed pure doc name
+- *   new_lnk_name [IN] null termed path and file name for .lnk file
+- *   buffer       [IN/OUT] 2048 byte area to construct MRU data
+- *   len          [OUT] ptr to int to receive space used in buffer
+- *
+- * RETURNS
+- *   position within MRU list that data was added.
+- */
+-static INT SHADD_create_add_mru_data(HANDLE mruhandle, LPCSTR doc_name, LPCSTR new_lnk_name,
+-                                     LPSTR buffer, INT *len)
+-{
+-    LPSTR ptr;
+-    INT wlen;
+-
+-    /*FIXME: Document:
+-     *  RecentDocs MRU data structure seems to be:
+-     *    +0h   document file name w/ terminating 0h
+-     *    +nh   short int w/ size of remaining
+-     *    +n+2h 02h 30h, or 01h 30h, or 00h 30h  -  unknown
+-     *    +n+4h 10 bytes zeros  -   unknown
+-     *    +n+eh shortcut file name w/ terminating 0h
+-     *    +n+e+nh 3 zero bytes  -  unknown
+-     */
+-
+-    /* Create the MRU data structure for "RecentDocs"
+-	 */
+-    ptr = buffer;
+-    lstrcpyA(ptr, doc_name);
+-    ptr += (lstrlenA(buffer) + 1);
+-    wlen= lstrlenA(new_lnk_name) + 1 + 12;
+-    *((short int*)ptr) = wlen;
+-    ptr += 2;   /* step past the length */
+-    *(ptr++) = 0x30;  /* unknown reason */
+-    *(ptr++) = 0;     /* unknown, but can be 0x00, 0x01, 0x02 */
+-    memset(ptr, 0, 10);
+-    ptr += 10;
+-    lstrcpyA(ptr, new_lnk_name);
+-    ptr += (lstrlenA(new_lnk_name) + 1);
+-    memset(ptr, 0, 3);
+-    ptr += 3;
+-    *len = ptr - buffer;
+-
+-    /* Add the new entry into the MRU list
+-     */
+-    return AddMRUData(mruhandle, buffer, *len);
+-}
+-
+-/*************************************************************************
+- * SHAddToRecentDocs				[SHELL32.@]
+- *
+- * Modify (add/clear) Shell's list of recently used documents.
+- *
+- * PARAMETERS
+- *   uFlags  [IN] SHARD_PATHA, SHARD_PATHW or SHARD_PIDL
+- *   pv      [IN] string or pidl, NULL clears the list
+- *
+- * NOTES
+- *     exported by name
+- *
+- * FIXME
+- *  convert to unicode
+- */
+-void WINAPI SHAddToRecentDocs (UINT uFlags,LPCVOID pv)
+-{
+-/* If list is a string list lpfnCompare has the following prototype
+- * int CALLBACK MRUCompareString(LPCSTR s1, LPCSTR s2)
+- * for binary lists the prototype is
+- * int CALLBACK MRUCompareBinary(LPCVOID data1, LPCVOID data2, DWORD cbData)
+- * where cbData is the no. of bytes to compare.
+- * Need to check what return value means identical - 0?
+- */
+-
+-
+-    UINT olderrormode;
+-    HKEY HCUbasekey;
+-    CHAR doc_name[MAX_PATH];
+-    CHAR link_dir[MAX_PATH];
+-    CHAR new_lnk_filepath[MAX_PATH];
+-    CHAR new_lnk_name[MAX_PATH];
+-    LPITEMIDLIST pidl;
+-    HWND hwnd = 0;       /* FIXME:  get real window handle */
+-    INT ret;
+-    DWORD data[64], datalen, type;
+-
+-    TRACE("%04x %p\n", uFlags, pv);
+-
+-    /*FIXME: Document:
+-     *  RecentDocs MRU data structure seems to be:
+-     *    +0h   document file name w/ terminating 0h
+-     *    +nh   short int w/ size of remaining
+-     *    +n+2h 02h 30h, or 01h 30h, or 00h 30h  -  unknown
+-     *    +n+4h 10 bytes zeros  -   unknown
+-     *    +n+eh shortcut file name w/ terminating 0h
+-     *    +n+e+nh 3 zero bytes  -  unknown
+-     */
+-
+-    /* See if we need to do anything.
+-     */
+-    datalen = 64;
+-    ret=SHADD_get_policy( "NoRecentDocsHistory", &type, data, &datalen);
+-    if ((ret > 0) && (ret != ERROR_FILE_NOT_FOUND)) {
+-	ERR("Error %d getting policy \"NoRecentDocsHistory\"\n", ret);
+-	return;
+-    }
+-    if (ret == ERROR_SUCCESS) {
+-	if (!( (type == REG_DWORD) ||
+-	       ((type == REG_BINARY) && (datalen == 4)) )) {
+-	    ERR("Error policy data for \"NoRecentDocsHistory\" not formatted correctly, type=%ld, len=%ld\n",
+-		type, datalen);
+-	    return;
+-	}
+-
+-	TRACE("policy value for NoRecentDocsHistory = %08lx\n", data[0]);
+-	/* now test the actual policy value */
+-	if ( data[0] != 0)
+-	    return;
+-    }
+-
+-    /* Open key to where the necessary info is
+-     */
+-    /* FIXME: This should be done during DLL PROCESS_ATTACH (or THREAD_ATTACH)
+-     *        and the close should be done during the _DETACH. The resulting
+-     *        key is stored in the DLL global data.
+-     */
+-    if (RegCreateKeyExA(HKEY_CURRENT_USER,
+-			"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+-			0, 0, 0, KEY_READ, 0, &HCUbasekey, 0)) {
+-	ERR("Failed to create 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer'\n");
+-	return;
+-    }
+-
+-    /* Get path to user's "Recent" directory
+-     */
+-    if (SUCCEEDED(SHGetSpecialFolderLocation(hwnd, CSIDL_RECENT, &pidl)))
+-    {
+-        SHGetPathFromIDListA(pidl, link_dir);
+-        ILFree(pidl);
+-    }
+-    else
+-    {
+-        /* serious issues */
+-        link_dir[0] = 0;
+-        ERR("serious issues 1\n");
+-    }
+-
+-    TRACE("Users Recent dir %s\n", link_dir);
+-
+-    /* If no input, then go clear the lists */
+-    if (!pv) {
+-	/* clear user's Recent dir
+-	 */
+-
+-	/* FIXME: delete all files in "link_dir"
+-	 *
+-	 * while( more files ) {
+-	 *    lstrcpyA(old_lnk_name, link_dir);
+-	 *    PathAppendA(old_lnk_name, filenam);
+-	 *    DeleteFileA(old_lnk_name);
+-	 * }
+-	 */
+-	FIXME("should delete all files in %s\\\n", link_dir);
+-
+-	/* clear MRU list
+-	 */
+-	/* MS Bug ?? v4.72.3612.1700 of shell32 does the delete against
+-	 *  HKEY_LOCAL_MACHINE version of ...CurrentVersion\Explorer
+-	 *  and naturally it fails w/ rc=2. It should do it against
+-	 *  HKEY_CURRENT_USER which is where it is stored, and where
+-	 *  the MRU routines expect it!!!!
+-	 */
+-	RegDeleteKeyA(HCUbasekey, "RecentDocs");
+-	RegCloseKey(HCUbasekey);
+-	return;
+-    }
+-
+-    /* Have data to add, the jobs to be done:
+-     *   1. Add document to MRU list in registry "HKCU\Software\
+-     *      Microsoft\Windows\CurrentVersion\Explorer\RecentDocs".
+-     *   2. Add shortcut to document in the user's Recent directory
+-     *      (CSIDL_RECENT).
+-     *   3. Add shortcut to Start menu's Documents submenu.
+-     */
+-
+-    /* Get the pure document name from the input
+-     */
+-    switch (uFlags)
+-    {
+-    case SHARD_PIDL:
+-        if (!SHGetPathFromIDListA(pv, doc_name))
+-        {
+-            WARN("can't get path from PIDL\n");
+-            return;
+-        }
+-        break;
+-
+-    case SHARD_PATHA:
+-        lstrcpynA(doc_name, pv, MAX_PATH);
+-        break;
+-
+-    case SHARD_PATHW:
+-        WideCharToMultiByte(CP_ACP, 0, pv, -1, doc_name, MAX_PATH, NULL, NULL);
+-        break;
+-
+-    default:
+-        FIXME("Unsupported flags: %u\n", uFlags);
+-        return;
+-    }
+-
+-    TRACE("full document name %s\n", debugstr_a(doc_name));
+-    PathStripPathA(doc_name);
+-    TRACE("stripped document name %s\n", debugstr_a(doc_name));
+-
+-
+-    /* ***  JOB 1: Update registry for ...\Explorer\RecentDocs list  *** */
+-
+-    {  /* on input needs:
+-	*      doc_name    -  pure file-spec, no path
+-	*      link_dir    -  path to the user's Recent directory
+-	*      HCUbasekey  -  key of ...Windows\CurrentVersion\Explorer" node
+-	* creates:
+-	*      new_lnk_name-  pure file-spec, no path for new .lnk file
+-	*      new_lnk_filepath
+-	*                  -  path and file name of new .lnk file
+-	*/
+-	CREATEMRULISTA mymru;
+-	HANDLE mruhandle;
+-	INT len, pos, bufused, err;
+-	INT i;
+-	DWORD attr;
+-	CHAR buffer[2048];
+-	CHAR *ptr;
+-	CHAR old_lnk_name[MAX_PATH];
+-	short int slen;
+-
+-	mymru.cbSize = sizeof(CREATEMRULISTA);
+-	mymru.nMaxItems = 15;
+-	mymru.dwFlags = MRUF_BINARY_LIST | MRUF_DELAYED_SAVE;
+-	mymru.hKey = HCUbasekey;
+-	mymru.lpszSubKey = "RecentDocs";
+-        mymru.lpfnCompare = SHADD_compare_mru;
+-	mruhandle = CreateMRUListA(&mymru);
+-	if (!mruhandle) {
+-	    /* MRU failed */
+-	    ERR("MRU processing failed, handle zero\n");
+-	    RegCloseKey(HCUbasekey);
+-	    return;
+-	}
+-	len = lstrlenA(doc_name);
+-	pos = FindMRUData(mruhandle, doc_name, len, 0);
+-
+-	/* Now get the MRU entry that will be replaced
+-	 * and delete the .lnk file for it
+-	 */
+-	if ((bufused = EnumMRUListA(mruhandle, (pos == -1) ? 14 : pos,
+-                                    buffer, 2048)) != -1) {
+-	    ptr = buffer;
+-	    ptr += (lstrlenA(buffer) + 1);
+-	    slen = *((short int*)ptr);
+-	    ptr += 2;  /* skip the length area */
+-	    if (bufused >= slen + (ptr-buffer)) {
+-		/* buffer size looks good */
+-		ptr += 12; /* get to string */
+-		len = bufused - (ptr-buffer);  /* get length of buf remaining */
+-                if (ptr[0] && (lstrlenA(ptr) <= len-1)) {
+-		    /* appears to be good string */
+-		    lstrcpyA(old_lnk_name, link_dir);
+-		    PathAppendA(old_lnk_name, ptr);
+-		    if (!DeleteFileA(old_lnk_name)) {
+-			if ((attr = GetFileAttributesA(old_lnk_name)) == INVALID_FILE_ATTRIBUTES) {
+-			    if ((err = GetLastError()) != ERROR_FILE_NOT_FOUND) {
+-				ERR("Delete for %s failed, err=%d, attr=%08lx\n",
+-				    old_lnk_name, err, attr);
+-			    }
+-			    else {
+-				TRACE("old .lnk file %s did not exist\n",
+-				      old_lnk_name);
+-			    }
+-			}
+-			else {
+-			    ERR("Delete for %s failed, attr=%08lx\n",
+-				old_lnk_name, attr);
+-			}
+-		    }
+-		    else {
+-			TRACE("deleted old .lnk file %s\n", old_lnk_name);
+-		    }
+-		}
+-	    }
+-	}
+-
+-	/* Create usable .lnk file name for the "Recent" directory
+-	 */
+-	wsprintfA(new_lnk_name, "%s.lnk", doc_name);
+-	lstrcpyA(new_lnk_filepath, link_dir);
+-	PathAppendA(new_lnk_filepath, new_lnk_name);
+-	i = 1;
+-	olderrormode = SetErrorMode(SEM_FAILCRITICALERRORS);
+-	while (GetFileAttributesA(new_lnk_filepath) != INVALID_FILE_ATTRIBUTES) {
+-	    i++;
+-	    wsprintfA(new_lnk_name, "%s (%u).lnk", doc_name, i);
+-	    lstrcpyA(new_lnk_filepath, link_dir);
+-	    PathAppendA(new_lnk_filepath, new_lnk_name);
+-	}
+-	SetErrorMode(olderrormode);
+-	TRACE("new shortcut will be %s\n", new_lnk_filepath);
+-
+-	/* Now add the new MRU entry and data
+-	 */
+-	pos = SHADD_create_add_mru_data(mruhandle, doc_name, new_lnk_name,
+-					buffer, &len);
+-	FreeMRUList(mruhandle);
+-	TRACE("Updated MRU list, new doc is position %d\n", pos);
+-    }
+-
+-    /* ***  JOB 2: Create shortcut in user's "Recent" directory  *** */
+-
+-    {  /* on input needs:
+-	*      doc_name    -  pure file-spec, no path
+-	*      new_lnk_filepath
+-	*                  -  path and file name of new .lnk file
+- 	*      uFlags[in]  -  flags on call to SHAddToRecentDocs
+-	*      pv[in]      -  document path/pidl on call to SHAddToRecentDocs
+-	*/
+-	IShellLinkW *psl = NULL;
+-	IPersistFile *pPf = NULL;
+-	HRESULT hres;
+-	WCHAR desc[MAX_PATH], *path, *widelink, *doc_nameW;
+-
+-	CoInitialize(0);
+-
+-	hres = CoCreateInstance( &CLSID_ShellLink,
+-				 NULL,
+-				 CLSCTX_INPROC_SERVER,
+-				 &IID_IShellLinkW,
+-				 (LPVOID )&psl);
+-	if(SUCCEEDED(hres)) {
+-
+-	    hres = IShellLinkW_QueryInterface(psl, &IID_IPersistFile,
+-					     (LPVOID *)&pPf);
+-	    if(FAILED(hres)) {
+-		/* bombed */
+-		ERR("failed QueryInterface for IPersistFile %08lx\n", hres);
+-		goto fail;
+-	    }
+-
+-	    /* Set the document path or pidl */
+-        if (uFlags == SHARD_PIDL) hres = IShellLinkW_SetIDList(psl, pv);
+-        else if (uFlags == SHARD_PATHW) hres = IShellLinkW_SetPath(psl, pv);
+-        else if (uFlags == SHARD_PATHA)
+-        {
+-            if (!(path = strdupAtoW(pv)))
+-            {
+-                IPersistFile_Release(pPf);
+-                IShellLinkW_Release(psl);
+-                goto fail;
+-            }
+-            hres = IShellLinkW_SetPath(psl, path);
+-            free(path);
+-        }
+-        else FIXME("unsupported flags %08x\n", uFlags);
+-
+-	    if(FAILED(hres)) {
+-		/* bombed */
+-		ERR("failed Set{IDList|Path} %08lx\n", hres);
+-		goto fail;
+-	    }
+-
+-        wcscpy(desc, L"Shortcut to ");
+-        if (!(doc_nameW = strdupAtoW(doc_name)))
+-        {
+-            IPersistFile_Release(pPf);
+-            IShellLinkW_Release(psl);
+-            goto fail;
+-        }
+-        wcscat(desc, doc_nameW);
+-        free(doc_nameW);
+-        hres = IShellLinkW_SetDescription(psl, desc);
+-	    if(FAILED(hres)) {
+-		/* bombed */
+-		ERR("failed SetDescription %08lx\n", hres);
+-		goto fail;
+-	    }
+-
+-        if (!(widelink = strdupAtoW(new_lnk_filepath)))
+-        {
+-            IPersistFile_Release(pPf);
+-            IShellLinkW_Release(psl);
+-            goto fail;
+-        }
+-	    /* create the short cut */
+-	    hres = IPersistFile_Save(pPf, widelink, TRUE);
+-	    if(FAILED(hres)) {
+-		/* bombed */
+-		ERR("failed IPersistFile::Save %08lx\n", hres);
+-		IPersistFile_Release(pPf);
+-		IShellLinkW_Release(psl);
+-        free(widelink);
+-		goto fail;
+-	    }
+-	    hres = IPersistFile_SaveCompleted(pPf, widelink);
+-	    IPersistFile_Release(pPf);
+-	    IShellLinkW_Release(psl);
+-        free(widelink);
+-	    TRACE("shortcut %s has been created, result=%08lx\n", new_lnk_filepath, hres);
+-	}
+-	else {
+-	    ERR("CoCreateInstance failed, hres=%08lx\n", hres);
+-	}
+-    }
+-
+- fail:
+-    CoUninitialize();
+-
+-    /* all done */
+-    RegCloseKey(HCUbasekey);
+-    return;
+-}
+-
+ /*************************************************************************
+  *  SHWinHelp					[SHELL32.127]
+  *
+--- a/dlls/shell32/shellpath.c
++++ b/dlls/shell32/shellpath.c
+@@ -840,237 +840,6 @@ typedef enum _CSIDL_Type {
+ #define CSIDL_SAVED_GAMES      0x0062
+ #define CSIDL_SEARCHES         0x0063
+ 
+-typedef struct
+-{
+-    IApplicationDestinations IApplicationDestinations_iface;
+-    LONG ref;
+-} IApplicationDestinationsImpl;
+-
+-static inline IApplicationDestinationsImpl *impl_from_IApplicationDestinations( IApplicationDestinations *iface )
+-{
+-    return CONTAINING_RECORD(iface, IApplicationDestinationsImpl, IApplicationDestinations_iface);
+-}
+-
+-static HRESULT WINAPI ApplicationDestinations_QueryInterface(IApplicationDestinations *iface, REFIID riid,
+-                                                             LPVOID *ppv)
+-{
+-    IApplicationDestinationsImpl *This = impl_from_IApplicationDestinations(iface);
+-
+-    TRACE("(%p, %s, %p)\n", This, debugstr_guid(riid), ppv);
+-
+-    if (ppv == NULL)
+-        return E_POINTER;
+-
+-    if (IsEqualGUID(&IID_IUnknown, riid) || IsEqualGUID(&IID_IApplicationDestinations, riid))
+-    {
+-        *ppv = &This->IApplicationDestinations_iface;
+-        IUnknown_AddRef((IUnknown*)*ppv);
+-
+-        TRACE("Returning IApplicationDestinations: %p\n", *ppv);
+-        return S_OK;
+-    }
+-
+-    *ppv = NULL;
+-    FIXME("(%p)->(%s, %p) interface not supported.\n", This, debugstr_guid(riid), ppv);
+-
+-    return E_NOINTERFACE;
+-}
+-
+-static ULONG WINAPI ApplicationDestinations_AddRef(IApplicationDestinations *iface)
+-{
+-    IApplicationDestinationsImpl *This = impl_from_IApplicationDestinations(iface);
+-    ULONG ref = InterlockedIncrement(&This->ref);
+-
+-    TRACE("(%p), new refcount=%li\n", This, ref);
+-
+-    return ref;
+-}
+-
+-static ULONG WINAPI ApplicationDestinations_Release(IApplicationDestinations *iface)
+-{
+-    IApplicationDestinationsImpl *This = impl_from_IApplicationDestinations(iface);
+-    ULONG ref = InterlockedDecrement(&This->ref);
+-
+-    TRACE("(%p), new refcount=%li\n", This, ref);
+-
+-    if (ref == 0)
+-        free(This);
+-
+-    return ref;
+-}
+-
+-static HRESULT WINAPI ApplicationDestinations_SetAppID(IApplicationDestinations *iface, const WCHAR *appid)
+-{
+-    IApplicationDestinationsImpl *This = impl_from_IApplicationDestinations(iface);
+-
+-    FIXME("(%p, %s) stub!\n", This, debugstr_w(appid));
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI ApplicationDestinations_RemoveDestination(IApplicationDestinations *iface, IUnknown *punk)
+-{
+-    IApplicationDestinationsImpl *This = impl_from_IApplicationDestinations(iface);
+-
+-    FIXME("(%p, %p) stub!\n", This, punk);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI ApplicationDestinations_RemoveAllDestinations(IApplicationDestinations *iface)
+-{
+-    IApplicationDestinationsImpl *This = impl_from_IApplicationDestinations(iface);
+-
+-    FIXME("(%p) stub!\n", This);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static const IApplicationDestinationsVtbl ApplicationDestinationsVtbl =
+-{
+-    ApplicationDestinations_QueryInterface,
+-    ApplicationDestinations_AddRef,
+-    ApplicationDestinations_Release,
+-    ApplicationDestinations_SetAppID,
+-    ApplicationDestinations_RemoveDestination,
+-    ApplicationDestinations_RemoveAllDestinations
+-};
+-
+-HRESULT WINAPI ApplicationDestinations_Constructor(IUnknown *outer, REFIID riid, LPVOID *ppv)
+-{
+-    IApplicationDestinationsImpl *This;
+-    HRESULT hr;
+-
+-    TRACE("(%p, %s, %p)\n", outer, debugstr_guid(riid), ppv);
+-
+-    if (outer)
+-        return CLASS_E_NOAGGREGATION;
+-
+-    if (!(This = SHAlloc(sizeof(*This))))
+-        return E_OUTOFMEMORY;
+-
+-    This->IApplicationDestinations_iface.lpVtbl = &ApplicationDestinationsVtbl;
+-    This->ref = 0;
+-
+-    hr = IUnknown_QueryInterface(&This->IApplicationDestinations_iface, riid, ppv);
+-    if (FAILED(hr))
+-        SHFree(This);
+-
+-    return hr;
+-}
+-
+-typedef struct
+-{
+-    IApplicationDocumentLists IApplicationDocumentLists_iface;
+-    LONG ref;
+-} IApplicationDocumentListsImpl;
+-
+-static inline IApplicationDocumentListsImpl *impl_from_IApplicationDocumentLists( IApplicationDocumentLists *iface )
+-{
+-    return CONTAINING_RECORD(iface, IApplicationDocumentListsImpl, IApplicationDocumentLists_iface);
+-}
+-
+-static HRESULT WINAPI ApplicationDocumentLists_QueryInterface(IApplicationDocumentLists *iface,
+-                                                              REFIID riid, LPVOID *ppv)
+-{
+-    IApplicationDocumentListsImpl *This = impl_from_IApplicationDocumentLists(iface);
+-
+-    TRACE("(%p, %s, %p)\n", This, debugstr_guid(riid), ppv);
+-
+-    if (ppv == NULL)
+-        return E_POINTER;
+-
+-    if (IsEqualGUID(&IID_IUnknown, riid) || IsEqualGUID(&IID_IApplicationDocumentLists, riid))
+-    {
+-        *ppv = &This->IApplicationDocumentLists_iface;
+-        IUnknown_AddRef((IUnknown*)*ppv);
+-
+-        TRACE("Returning IApplicationDocumentLists: %p\n", *ppv);
+-        return S_OK;
+-    }
+-
+-    *ppv = NULL;
+-    FIXME("(%p)->(%s, %p) interface not supported.\n", This, debugstr_guid(riid), ppv);
+-
+-    return E_NOINTERFACE;
+-}
+-
+-static ULONG WINAPI ApplicationDocumentLists_AddRef(IApplicationDocumentLists *iface)
+-{
+-    IApplicationDocumentListsImpl *This = impl_from_IApplicationDocumentLists(iface);
+-    ULONG ref = InterlockedIncrement(&This->ref);
+-
+-    TRACE("(%p), new refcount=%li\n", This, ref);
+-
+-    return ref;
+-}
+-
+-static ULONG WINAPI ApplicationDocumentLists_Release(IApplicationDocumentLists *iface)
+-{
+-    IApplicationDocumentListsImpl *This = impl_from_IApplicationDocumentLists(iface);
+-    ULONG ref = InterlockedDecrement(&This->ref);
+-
+-    TRACE("(%p), new refcount=%li\n", This, ref);
+-
+-    if (ref == 0)
+-        free(This);
+-
+-    return ref;
+-}
+-
+-static HRESULT WINAPI ApplicationDocumentLists_SetAppID(IApplicationDocumentLists *iface,
+-                                                        const WCHAR *appid)
+-{
+-    IApplicationDocumentListsImpl *This = impl_from_IApplicationDocumentLists(iface);
+-
+-    FIXME("(%p, %s) stub!\n", This, debugstr_w(appid));
+-
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI ApplicationDocumentLists_GetList(IApplicationDocumentLists *iface,
+-                                                       APPDOCLISTTYPE list_type, UINT item_count,
+-                                                       REFIID riid, void **obj)
+-{
+-    IApplicationDocumentListsImpl *This = impl_from_IApplicationDocumentLists(iface);
+-
+-    FIXME("(%p, %u, %u, %s, %p): stub\n", This, list_type, item_count, debugstr_guid(riid), obj);
+-
+-    return E_NOTIMPL;
+-}
+-
+-static const IApplicationDocumentListsVtbl ApplicationDocumentListsVtbl =
+-{
+-    ApplicationDocumentLists_QueryInterface,
+-    ApplicationDocumentLists_AddRef,
+-    ApplicationDocumentLists_Release,
+-    ApplicationDocumentLists_SetAppID,
+-    ApplicationDocumentLists_GetList
+-};
+-
+-HRESULT WINAPI ApplicationDocumentLists_Constructor(IUnknown *outer, REFIID riid, LPVOID *ppv)
+-{
+-    IApplicationDocumentListsImpl *This;
+-    HRESULT hr;
+-
+-    TRACE("(%p, %s, %p)\n", outer, debugstr_guid(riid), ppv);
+-
+-    if (outer)
+-        return CLASS_E_NOAGGREGATION;
+-
+-    if (!(This = SHAlloc(sizeof(*This))))
+-        return E_OUTOFMEMORY;
+-
+-    This->IApplicationDocumentLists_iface.lpVtbl = &ApplicationDocumentListsVtbl;
+-    This->ref = 0;
+-
+-    hr = IUnknown_QueryInterface(&This->IApplicationDocumentLists_iface, riid, ppv);
+-    if (FAILED(hr))
+-        SHFree(This);
+-
+-    return hr;
+-}
+-
+ typedef struct
+ {
+     const KNOWNFOLDERID *id;

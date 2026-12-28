@@ -1,0 +1,27 @@
+[package]
+name = "favor-oobe"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS: the window a new account sees once, at its first sign-in"
+
+[lib]
+name = "favor_oobe"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-oobe"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-fileops.workspace = true
+png = "0.17"
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

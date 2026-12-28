@@ -1,0 +1,70 @@
+// Settings → Device Link: a phone on a cable as the camera of this computer.
+import { Theme, Icons, PreferencesGroup, Row, Button } from "@favor";
+
+component Step inherits HorizontalLayout {
+    in property <int> number;
+    in property <string> text;
+    in property <bool> last;
+    padding: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 14px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 28px;
+            height: 28px;
+            border-radius: 14px;
+            background: Theme.accent-soft;
+            Text { text: root.number; color: Theme.accent; font-size: Theme.font-m; font-weight: 700; }
+        }
+    }
+    Text { text: root.text; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+}
+
+export global CamUi {
+    in-out property <[string]> cameras;
+    // Connected, but not as a camera.
+    in-out property <string> phone;
+    in-out property <bool> apple;
+    in-out property <bool> blocked;
+}
+
+export component PhoneCamera inherits VerticalLayout {
+    callback open-privacy();
+    property <bool> found: CamUi.cameras.length > 0;
+    spacing: 12px;
+    alignment: start;
+
+    PreferencesGroup {
+        title: @tr("Phone as camera");
+        Row {
+            icon: root.found ? Icons.camera : Icons.phone;
+            title: CamUi.blocked ? @tr("Cameras are turned off") : root.found ? @tr("A camera is connected") : CamUi.phone != "" ? @tr("The phone is connected") : @tr("Connect the phone by cable");
+            subtitle: CamUi.blocked ? @tr("The privacy settings keep every USB camera off.")
+                : root.found ? @tr("Every program with a camera can use it: calls, the browser, recording.")
+                : CamUi.phone != "" ? @tr("{}: now choose Webcam on it, as in step 2.", CamUi.phone)
+                : @tr("A phone with Android 14 or later becomes an ordinary camera of this computer.");
+            if CamUi.blocked: VerticalLayout { alignment: center; Button { text: @tr("Open privacy"); clicked => { root.open-privacy(); } } }
+        }
+        for c in CamUi.cameras: Row { title: c; icon: Icons.camera; }
+        Step { number: 1; text: @tr("Connect the phone with a USB cable and unlock it."); }
+        Rectangle { height: 1px; background: Theme.border; }
+        Step { number: 2; text: @tr("Pull down its notifications, tap the one about USB and choose Webcam."); }
+        Rectangle { height: 1px; background: Theme.border; }
+        Step { number: 3; text: @tr("Choose the phone as the camera in your program."); }
+    }
+
+    if CamUi.apple: Text {
+        text: @tr("An iPhone or iPad is connected. It has no such mode and cannot be a camera here.");
+        color: Theme.warn;
+        font-size: Theme.font-m;
+        wrap: word-wrap;
+    }
+    Text {
+        text: @tr("No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet.");
+        color: Theme.text-dim;
+        font-size: Theme.font-s;
+        wrap: word-wrap;
+    }
+}

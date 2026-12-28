@@ -1,0 +1,23 @@
+[package]
+name = "favor-phone"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS Phone and Messages: numbers, people, calls gone by and SMS"
+
+[[bin]]
+name = "favor-phone"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-sys.workspace = true
+favor-cell.workspace = true
+libc = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[build-dependencies]
+slint-build.workspace = true
+

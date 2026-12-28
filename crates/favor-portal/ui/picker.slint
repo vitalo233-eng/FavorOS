@@ -1,0 +1,621 @@
+// The file dialog of every program that asks the desktop for files (Flatpak, browsers).
+import { Theme, Icons, GlassBackdrop, Button, ButtonKind, IconButton, SearchField, Segmented, ScrollBar, Toggle } from "@favor";
+import { AskWindow, AskChoice } from "ask.slint";
+export { Theme, Icons }
+export { AskWindow, AskChoice }
+export { EyedropperWindow } from "eyedropper.slint";
+export { ShortcutsWindow, KeyRow } from "shortcuts.slint";
+
+export struct Place {
+    title: string,
+    path: string,
+    icon: image,
+}
+
+export struct Crumb {
+    title: string,
+    path: string,
+}
+
+export struct FileRow {
+    name: string,
+    is-dir: bool,
+    size: string,
+    date: string,
+    icon: image,
+    thumb: image,
+    marked: bool,
+}
+
+component PlaceRow inherits Rectangle {
+    in property <Place> place;
+    in property <bool> here;
+    callback clicked();
+    height: Theme.tall(36px, 48px);
+    border-radius: Theme.radius-m;
+    background: root.here ? Theme.accent-soft : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    // Mark of the place shown, growing from its middle.
+    Rectangle {
+        x: 0;
+        width: 3px;
+        height: root.here ? 18px : 0px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+        animate height { duration: Theme.normal; easing: ease-out; }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 10px;
+        Image { y: (parent.height - self.height) / 2; source: root.place.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: root.here ? Theme.accent : Theme.text-dim; }
+        Text { text: root.place.title; color: Theme.text; font-weight: root.here ? 600 : 400; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component HeaderCell inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    in property <bool> descending;
+    in property <bool> right;
+    callback clicked();
+    height: Theme.tall(26px, 44px);
+    HorizontalLayout {
+        alignment: root.right ? end : start;
+        spacing: 4px;
+        Text { text: root.text; font-size: Theme.font-s; font-weight: root.current ? 650 : 400; color: root.current ? Theme.text : ta.has-hover ? Theme.text-dim : Theme.text-faint; vertical-alignment: center; }
+        Image {
+            y: (parent.height - self.height) / 2;
+            source: Icons.chevron-down;
+            width: 12px;
+            height: 12px;
+            colorize: Theme.accent;
+            opacity: root.current ? 1 : 0;
+            transform-rotation: root.descending ? 0deg : 180deg;
+            animate opacity, transform-rotation { duration: Theme.normal; easing: ease-out; }
+        }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Which files are shown («Images», «All files»): a menu that opens upwards.
+component FilterButton inherits Rectangle {
+    in property <[string]> items;
+    in property <int> current;
+    callback picked(int);
+    width: min(230px, line.preferred-width);
+    border-radius: Theme.radius-s;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+    animate background { duration: Theme.fast; }
+    line := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+        Image { y: (parent.height - self.height) / 2; source: Icons.filter; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-dim; }
+        Text { text: root.items[root.current]; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Image { y: (parent.height - self.height) / 2; source: Icons.chevron-up; width: Theme.icon-xs; height: Theme.icon-xs; colorize: Theme.text-dim; }
+    }
+    ta := TouchArea { clicked => { menu.show(); } }
+    menu := PopupWindow {
+        x: 0;
+        y: -self.height - 6px;
+        width: 260px;
+        height: min(320px, root.items.length * 36px + 12px);
+        close-policy: PopupClosePolicy.close-on-click;
+        property <bool> up;
+        init => { self.up = true; }
+        Rectangle {
+            opacity: menu.up ? 1 : 0;
+            y: menu.up ? 0px : 10px;
+            animate opacity, y { duration: Theme.normal; easing: ease-out; }
+            border-radius: Theme.radius-m;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            clip: true;
+            Flickable {
+                content-width: self.width;
+                content-height: rows.preferred-height;
+                rows := VerticalLayout {
+                    padding: 6px;
+                    for t[i] in root.items: Rectangle {
+                        height: Theme.tall(36px, 48px);
+                        border-radius: Theme.radius-s;
+                        background: ita.has-hover ? Theme.surface-hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Text { text: t; color: Theme.text; font-weight: i == root.current ? 650 : 400; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            if i == root.current: Image { y: (parent.height - self.height) / 2; source: Icons.check; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.accent; }
+                        }
+                        ita := TouchArea { clicked => { root.picked(i); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component PickerWindow inherits Window {
+    title: root.heading;
+    preferred-width: 960px;
+    preferred-height: 640px;
+    min-width: 320px;
+    min-height: 420px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+
+    in property <string> heading;
+    in property <string> ok-label;
+    in property <bool> save-mode;
+    in property <bool> folder-mode;
+    in property <bool> multiple;
+    in-out property <string> file-name;
+    in property <[Place]> places;
+    in property <[Crumb]> crumbs;
+    in property <[FileRow]> rows;
+    in property <string> current;
+    in property <bool> can-up;
+    // Row the arrow keys stand on; -1 before the first one.
+    in-out property <int> cursor: -1;
+    in property <int> marked-count;
+    in property <string> marked-text;
+    in-out property <string> query;
+    in property <int> sort;
+    in property <bool> descending;
+    in property <bool> hidden-shown;
+    in property <[string]> filters;
+    in-out property <int> filter;
+    in-out property <[AskChoice]> choices;
+    in property <string> preview-name;
+    in property <string> preview-info;
+    in property <image> preview;
+    // Text of the question about a file that is there already, and what went wrong.
+    in-out property <string> replace-text;
+    in-out property <string> error;
+
+    callback go(string);
+    callback up();
+    callback row-clicked(int, bool, bool);
+    callback row-activated(int);
+    callback move-cursor(int, bool);
+    callback mark-all();
+    callback searched(string);
+    // Rows that came into sight: their pictures are wanted.
+    callback in-sight(int, int);
+    callback sorted(int);
+    callback filter-picked(int);
+    callback toggle-hidden();
+    // The way is typed instead of clicked: Enter goes there, Tab ends the name.
+    callback path-entered(string);
+    callback path-ended(string) -> string;
+    callback make-folder(string);
+    callback answer();
+    callback replace();
+    callback cancel();
+
+    out property <string> t-open: @tr("Open");
+    out property <string> t-save: @tr("Save");
+    out property <string> t-select-folder: @tr("Select folder");
+    out property <string> t-home: @tr("Home");
+    out property <string> t-desktop: @tr("Desktop");
+    out property <string> t-documents: @tr("Documents");
+    out property <string> t-downloads: @tr("Downloads");
+    out property <string> t-pictures: @tr("Pictures");
+    out property <string> t-music: @tr("Music");
+    out property <string> t-videos: @tr("Videos");
+
+    private property <length> row-h: Theme.sized(40px, 52px);
+    private property <bool> naming;
+    in-out property <bool> typing-path;
+    private property <bool> has-preview: root.preview-name != "" && root.width > 780px;
+    // Another folder comes in from below, fading in.
+    private property <bool> fresh;
+    changed current => {
+        root.query = "";
+        root.naming = false;
+        root.typing-path = false;
+        list.content-y = 0;
+        root.fresh = true;
+        settle.running = true;
+    }
+    settle := Timer { interval: 16ms; running: false; triggered => { root.fresh = false; self.running = false; } }
+
+    changed query => { list.content-y = 0; }
+    changed cursor => {
+        if root.cursor >= 0 {
+            let top = root.cursor * root.row-h;
+            if top + list.content-y < 0 {
+                list.content-y = -top;
+            } else if top + root.row-h + list.content-y > list.height {
+                list.content-y = list.height - top - root.row-h;
+            }
+        }
+    }
+    public function focus-list() { keys.focus(); }
+    public function type-path(from: string) {
+        path.text = from;
+        root.typing-path = true;
+        path.go-on();
+    }
+    function leave-path() { root.typing-path = false; keys.focus(); }
+    public function focus-name() { if root.save-mode { name.focus-input(); name.select-all(); } else { keys.focus(); } }
+
+    GlassBackdrop { width: parent.width; height: parent.height; }
+
+    keys := FocusScope {
+        capture-key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Back) {
+                if root.replace-text != "" { root.replace-text = ""; }
+                else if root.typing-path { root.leave-path(); }
+                else if root.naming { root.naming = false; keys.focus(); }
+                else if root.query != "" { root.query = ""; root.searched(""); keys.focus(); }
+                else { root.cancel(); }
+                return accept;
+            }
+            if e.text == Key.Tab && root.typing-path {
+                path.text = root.path-ended(path.text);
+                path.go-on();
+                return accept;
+            }
+            reject
+        }
+        key-pressed(e) => {
+            if root.replace-text != "" {
+                if e.text == Key.Return { root.replace(); }
+                return accept;
+            }
+            if e.text == Key.UpArrow && e.modifiers.alt { root.up(); return accept; }
+            if e.text == Key.UpArrow { root.move-cursor(root.cursor - 1, e.modifiers.shift); return accept; }
+            if e.text == Key.DownArrow { root.move-cursor(root.cursor + 1, e.modifiers.shift); return accept; }
+            if e.text == Key.PageUp { root.move-cursor(root.cursor - floor(list.height / root.row-h), e.modifiers.shift); return accept; }
+            if e.text == Key.PageDown { root.move-cursor(root.cursor + floor(list.height / root.row-h), e.modifiers.shift); return accept; }
+            if e.text == Key.Home { root.move-cursor(0, e.modifiers.shift); return accept; }
+            if e.text == Key.End { root.move-cursor(root.rows.length - 1, e.modifiers.shift); return accept; }
+            if e.text == Key.Backspace { root.up(); return accept; }
+            if e.text == Key.Return { root.answer(); return accept; }
+            if e.modifiers.control {
+                if e.text == "a" { root.mark-all(); return accept; }
+                if e.text == "h" { root.toggle-hidden(); return accept; }
+                if e.text == "l" { root.type-path(root.current == "/" ? "/" : root.current + "/"); return accept; }
+                if e.text == "v" { root.type-path(""); path.paste(); return accept; }
+                if e.text == "f" { find.focus-input(); return accept; }
+                return reject;
+            }
+            if e.text == Key.Tab || e.text == Key.Backtab || e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.Delete || e.modifiers.alt || e.modifiers.meta { return reject; }
+            // The beginning of a way, as in a terminal.
+            if e.text == "/" || e.text == "~" { root.type-path(e.text); return accept; }
+            // Typing looks for the name.
+            if e.text != "" && e.text != Key.Shift && e.text != Key.Control && e.text != Key.Alt && e.text != Key.Meta {
+                root.query += e.text;
+                root.searched(root.query);
+                find.focus-input();
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            if !Theme.narrow: Rectangle {
+                width: 204px;
+                background: Theme.surface;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 2px;
+                    alignment: start;
+                    for p in root.places: PlaceRow {
+                        place: p;
+                        here: p.path == root.current;
+                        clicked => { root.go(p.path); keys.focus(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    IconButton { icon: Icons.up; opacity: root.can-up ? 1 : 0.35; clicked => { if root.can-up { root.up(); } } }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: path.height;
+                        clip: true;
+                        // Beside the names of the way, as in other file managers.
+                        TouchArea { enabled: !root.typing-path; mouse-cursor: text; clicked => { root.type-path(root.current == "/" ? "/" : root.current + "/"); } }
+                        path := SearchField {
+                            visible: root.typing-path;
+                            opacity: root.typing-path ? 1 : 0;
+                            animate opacity { duration: Theme.normal; easing: ease-out; }
+                            placeholder: root.current;
+                            accepted(t) => { root.path-entered(t); }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            visible: !root.typing-path;
+                            for c[i] in root.crumbs: Rectangle {
+                                property <bool> last: i == root.crumbs.length - 1;
+                                max-width: 200px;
+                                HorizontalLayout {
+                                    Rectangle {
+                                        border-radius: Theme.radius-s;
+                                        background: cta.has-hover && !last ? Theme.surface-hover : transparent;
+                                        animate background { duration: Theme.fast; }
+                                        HorizontalLayout {
+                                            padding-left: 7px;
+                                            padding-right: 7px;
+                                            Text { text: c.title; color: last ? Theme.text : Theme.text-dim; font-weight: last ? 650 : 400; vertical-alignment: center; overflow: elide; }
+                                        }
+                                        cta := TouchArea { enabled: !last && !root.typing-path; clicked => { root.go(c.path); keys.focus(); } }
+                                    }
+                                    if !last: Image { y: (parent.height - self.height) / 2; source: Icons.chevron-right; width: Theme.icon-xs; height: Theme.icon-xs; colorize: Theme.text-faint; }
+                                }
+                            }
+                        }
+                    }
+                    if !Theme.narrow: IconButton {
+                        icon: Icons.edit;
+                        size: 36px;
+                        active: root.typing-path;
+                        clicked => { if root.typing-path { root.leave-path(); } else { root.type-path(root.current == "/" ? "/" : root.current + "/"); } }
+                    }
+                    IconButton {
+                        icon: root.hidden-shown ? Icons.eye : Icons.eye-off;
+                        size: 36px;
+                        active: root.hidden-shown;
+                        clicked => { root.toggle-hidden(); keys.focus(); }
+                    }
+                    if root.save-mode || root.folder-mode: IconButton {
+                        icon: Icons.folder-plus;
+                        size: 36px;
+                        active: root.naming;
+                        clicked => { root.naming = !root.naming; }
+                    }
+                    find := SearchField {
+                        width: Theme.narrow ? 130px : self.text != "" ? 230px : 170px;
+                        animate width { duration: Theme.normal; easing: ease-out; }
+                        placeholder: @tr("Search");
+                        text <=> root.query;
+                        edited(t) => { root.searched(t); }
+                        accepted => { root.answer(); }
+                    }
+                }
+                // The places in one line that slides sideways.
+                if Theme.narrow: Flickable {
+                    height: Theme.tall(34px, 48px);
+                    mouse-drag-pan-enabled: Theme.touch;
+                    content-width: chips.preferred-width;
+                    content-height: self.height;
+                    chips := HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for p in root.places: Rectangle {
+                            border-radius: self.height / 2;
+                            background: p.path == root.current ? Theme.accent-soft : Theme.surface-2;
+                            animate background { duration: Theme.fast; }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 14px;
+                                spacing: 8px;
+                                Image { y: (parent.height - self.height) / 2; source: p.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: p.path == root.current ? Theme.accent : Theme.text-dim; }
+                                Text { text: p.title; color: Theme.text; vertical-alignment: center; }
+                            }
+                            TouchArea { clicked => { root.go(p.path); keys.focus(); } }
+                        }
+                    }
+                }
+                // Name of a new folder: the row slides open.
+                Rectangle {
+                    height: root.naming ? 40px : 0px;
+                    animate height { duration: Theme.normal; easing: ease-out; }
+                    clip: true;
+                    if root.naming: HorizontalLayout {
+                        padding-top: 2px;
+                        padding-bottom: 2px;
+                        spacing: 8px;
+                        folder := SearchField {
+                            horizontal-stretch: 1;
+                            placeholder: @tr("New folder");
+                            init => { self.focus-input(); }
+                            accepted(t) => { root.make-folder(t); }
+                        }
+                        Button { text: @tr("Create"); enabled: folder.text != ""; clicked => { root.make-folder(folder.text); } }
+                    }
+                }
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            padding-left: 48px;
+                            padding-right: 18px;
+                            spacing: 12px;
+                            HeaderCell { horizontal-stretch: 1; text: @tr("Name"); current: root.sort == 0; descending: root.descending; clicked => { root.sorted(0); } }
+                            if !Theme.narrow: HeaderCell { width: 120px; text: @tr("Modified"); current: root.sort == 1; descending: root.descending; clicked => { root.sorted(1); } }
+                            HeaderCell { width: 76px; right: true; text: @tr("Size"); current: root.sort == 2; descending: root.descending; clicked => { root.sorted(2); } }
+                        }
+                        Rectangle {
+                            vertical-stretch: 1;
+                            clip: true;
+                            list := Flickable {
+                                y: root.fresh ? 10px : 0px;
+                                opacity: root.fresh ? 0 : 1;
+                                animate y, opacity { duration: root.fresh ? 0ms : Theme.normal; easing: ease-out; }
+                                width: parent.width;
+                                height: parent.height;
+                                mouse-drag-pan-enabled: Theme.touch;
+                                content-width: self.width;
+                                content-height: root.rows.length * root.row-h;
+                                changed content-y => { root.in-sight(floor(-self.content-y / root.row-h), ceil((self.height - self.content-y) / root.row-h)); }
+                                changed height => { root.in-sight(floor(-self.content-y / root.row-h), ceil((self.height - self.content-y) / root.row-h)); }
+                                for e[i] in root.rows: row := Rectangle {
+                                    // Only the rows in sight are drawn: a folder may hold thousands.
+                                    y: i * root.row-h;
+                                    height: root.row-h;
+                                    visible: self.y + self.height + list.content-y > 0 && self.y + list.content-y < list.height;
+                                    if row.visible: Rectangle {
+                                        x: 0;
+                                        y: 1px;
+                                        width: parent.width - 14px;
+                                        height: parent.height - 2px;
+                                        border-radius: Theme.radius-m;
+                                        background: e.marked ? Theme.accent-soft : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+                                        border-width: root.cursor == i && keys.has-focus ? 1px : 0px;
+                                        border-color: Theme.accent.with-alpha(0.55);
+                                        animate background { duration: Theme.fast; }
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 12px;
+                                            Rectangle {
+                                                width: 28px;
+                                                if e.thumb.width == 0: Image { source: e.icon; width: Theme.icon-l; height: Theme.icon-l; colorize: e.is-dir ? Theme.accent : Theme.text-dim; }
+                                                if e.thumb.width > 0: Rectangle {
+                                                    width: 28px;
+                                                    height: 28px;
+                                                    border-radius: 6px;
+                                                    clip: true;
+                                                    Image { source: e.thumb; width: 100%; height: 100%; image-fit: cover; }
+                                                }
+                                            }
+                                            Text { text: e.name; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                            if !Theme.narrow: Text { width: 120px; text: e.date; color: Theme.text-faint; font-size: Theme.font-s; vertical-alignment: center; overflow: elide; }
+                                            Text { width: 76px; text: e.size; color: Theme.text-faint; font-size: Theme.font-s; vertical-alignment: center; horizontal-alignment: right; }
+                                        }
+                                        ta := TouchArea {
+                                            property <bool> ctrl;
+                                            property <bool> shift;
+                                            pointer-event(ev) => {
+                                                self.ctrl = ev.modifiers.control;
+                                                self.shift = ev.modifiers.shift;
+                                            }
+                                            clicked => {
+                                                keys.focus();
+                                                if Theme.touch && e.is-dir { root.row-activated(i); } else { root.row-clicked(i, self.ctrl, self.shift); }
+                                            }
+                                            double-clicked => { if !(Theme.touch && e.is-dir) { root.row-activated(i); } }
+                                        }
+                                    }
+                                }
+                            }
+                            ScrollBar {
+                                x: parent.width - self.width;
+                                height: parent.height;
+                                viewport-y <=> list.content-y;
+                                content-height: list.content-height;
+                                visible-height: list.height;
+                            }
+                            if root.rows.length == 0: VerticalLayout {
+                                alignment: center;
+                                spacing: 10px;
+                                HorizontalLayout { alignment: center; Image { source: root.query != "" ? Icons.search : Icons.folder-open; width: 40px; height: 40px; colorize: Theme.text-faint; } }
+                                Text { text: root.query != "" ? @tr("Nothing found") : @tr("This folder is empty"); color: Theme.text-dim; horizontal-alignment: center; }
+                            }
+                        }
+                    }
+                    // The chosen file from up close: slides in beside the list.
+                    Rectangle {
+                        width: root.has-preview ? 210px : 0px;
+                        opacity: root.has-preview ? 1 : 0;
+                        animate width, opacity { duration: Theme.normal; easing: ease-out; }
+                        clip: true;
+                        VerticalLayout {
+                            width: 210px;
+                            alignment: center;
+                            spacing: 10px;
+                            Rectangle {
+                                height: 210px;
+                                border-radius: Theme.radius-l;
+                                background: Theme.surface;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                clip: true;
+                                Image { source: root.preview; width: parent.width - 16px; height: parent.height - 16px; image-fit: contain; }
+                            }
+                            Text { text: root.preview-name; color: Theme.text; font-weight: 600; wrap: word-wrap; max-height: 54px; overflow: elide; horizontal-alignment: center; }
+                            Text { text: root.preview-info; color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; }
+                        }
+                    }
+                }
+                for c[i] in root.choices: HorizontalLayout {
+                    height: Theme.tall(36px, 50px);
+                    spacing: 12px;
+                    Text { text: c.label; vertical-alignment: center; color: Theme.text; overflow: elide; horizontal-stretch: 1; }
+                    if c.options.length == 0: VerticalLayout { alignment: center; Toggle { checked: c.on; toggled(v) => { root.choices[i].on = v; } } }
+                    if c.options.length > 0: Segmented { width: min(420px, 110px * c.options.length); items: c.options; current: c.current; selected(n) => { root.choices[i].current = n; } }
+                }
+                HorizontalLayout {
+                    visible: root.save-mode;
+                    height: root.save-mode ? Theme.sized(36px, 48px) : 0px;
+                    spacing: 10px;
+                    Text { text: @tr("Name"); color: Theme.text-dim; vertical-alignment: center; }
+                    name := SearchField { horizontal-stretch: 1; text <=> root.file-name; accepted => { root.answer(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    if root.filters.length > 1: FilterButton {
+                        items: root.filters;
+                        current: root.filter;
+                        picked(n) => { root.filter = n; root.filter-picked(n); }
+                    }
+                    Text { text: root.error != "" ? root.error : root.marked-text; color: root.error != "" ? Theme.danger : Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    Button { text: @tr("Cancel"); clicked => { root.cancel(); } }
+                    Button {
+                        text: root.ok-label;
+                        kind: ButtonKind.primary;
+                        enabled: root.save-mode ? root.file-name != "" : root.folder-mode || root.marked-count > 0;
+                        clicked => { root.answer(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // «The file is there already»: a card rises over the dimmed window.
+    sheet := Rectangle {
+        property <bool> up: root.replace-text != "";
+        // Kept while the card leaves.
+        property <string> said;
+        changed up => { if self.up { self.said = root.replace-text; keys.focus(); } }
+        visible: self.opacity > 0.01;
+        opacity: self.up ? 1 : 0;
+        animate opacity { duration: Theme.normal; easing: ease-out; }
+        background: Theme.scrim;
+        TouchArea { clicked => { root.replace-text = ""; } }
+        Rectangle {
+            width: min(440px, parent.width - 40px);
+            height: card.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 + (parent.up ? 0px : 26px);
+            animate y { duration: Theme.slow; easing: cubic-bezier(0.2, 0.9, 0.25, 1.15); }
+            border-radius: Theme.radius-l;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 34px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000066;
+            TouchArea { }
+            card := VerticalLayout {
+                padding: 22px;
+                spacing: 16px;
+                Text { text: @tr("File already exists"); font-size: Theme.font-l; font-weight: 700; color: Theme.text; }
+                Text { text: sheet.said; wrap: word-wrap; color: Theme.text-dim; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: @tr("Cancel"); clicked => { root.replace-text = ""; } }
+                    Button { text: @tr("Replace"); kind: ButtonKind.primary; clicked => { root.replace(); } }
+                }
+            }
+        }
+    }
+}

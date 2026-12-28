@@ -1,0 +1,1082 @@
+Downloads keep no page hashes in memory (1 GB for a 90 GB game); packages of the older kind go
+on after an interruption; unencrypted .appx packages of the store can be installed.
+
+diff -urN -x '*.orig' a/crates/msixvc/src/xvd.rs b/crates/msixvc/src/xvd.rs
+--- a/crates/msixvc/src/xvd.rs	2026-12-17 00:00:29.516832195 +0200
++++ b/crates/msixvc/src/xvd.rs	2026-12-17 00:00:29.529122634 +0200
+@@ -346,6 +346,13 @@
+         prefix_len
+     }
+ 
++    /// Frees the page hashes (20 bytes for each 4 KB of the package) once the files are compared.
++    pub fn drop_hashes(&mut self) {
++        for section in &mut self.encrypted_section_infos {
++            section.data_hashs = Vec::new();
++        }
++    }
++
+     pub async fn parse_file(path: String) -> Result<Self, Box<dyn std::error::Error>> {
+         let mut file = OpenOptions::new().read(true).open(path.clone()).await?;
+         Self::parse(&mut file).await
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/check_update.rs b/crates/xodus-cli/src/commands/check_update.rs
+--- a/crates/xodus-cli/src/commands/check_update.rs	2026-12-17 00:00:29.518193489 +0200
++++ b/crates/xodus-cli/src/commands/check_update.rs	2026-12-17 00:00:29.529520933 +0200
+@@ -76,7 +76,7 @@
+ }
+ 
+ /// The version inside `Name_1.2.3.4_x64__publisher`.
+-fn version_of(full_name: &str) -> Option<[u32; 4]> {
++pub(super) fn version_of(full_name: &str) -> Option<[u32; 4]> {
+     parse_version(full_name.split('_').nth(1)?)
+ }
+ 
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/eappx_streaming.rs b/crates/xodus-cli/src/commands/eappx_streaming.rs
+--- a/crates/xodus-cli/src/commands/eappx_streaming.rs	2026-12-17 00:00:29.517575552 +0200
++++ b/crates/xodus-cli/src/commands/eappx_streaming.rs	2026-12-17 00:00:29.529397082 +0200
+@@ -27,6 +27,7 @@
+ use xodus::tokens::TokenManager;
+ 
+ use crate::commands::fe3::{Fe3File, extract_framework_appx_dlls};
++use crate::commands::plain_appx;
+ use crate::license::get_license;
+ 
+ pub const EAPPX_MANIFEST_FILENAME: &str = ".xodus-eappx.json";
+@@ -222,7 +223,7 @@
+ /// Source abstraction supporting both HTTP Range URLs and local files, with an optional
+ /// base offset for inner packages inside an `.eappxbundle`.
+ #[derive(Clone)]
+-enum RangeSource {
++pub(super) enum RangeSource {
+     Http {
+         client: reqwest::Client,
+         url: String,
+@@ -235,6 +236,37 @@
+ }
+ 
+ impl RangeSource {
++    /// Size of the whole package.
++    pub(super) async fn total_size(&self) -> Result<u64, String> {
++        match self {
++            Self::File { path, .. } => std::fs::metadata(path)
++                .map(|m| m.len())
++                .map_err(|e| format!("{path}: {e}")),
++            Self::Http { client, url, .. } => {
++                let mut last = String::new();
++                for attempt in 0..MAX_HTTP_RETRIES {
++                    let request = client.get(url).header(RANGE, "bytes=0-0").send();
++                    match timeout(HTTP_STALL_TIMEOUT, request).await {
++                        Ok(Ok(resp)) => {
++                            let size = resp
++                                .headers()
++                                .get("content-range")
++                                .and_then(|v| v.to_str().ok()?.rsplit('/').next()?.parse().ok());
++                            match size {
++                                Some(size) => return Ok(size),
++                                None => last = format!("HTTP {} without a size", resp.status()),
++                            }
++                        }
++                        Ok(Err(e)) => last = format!("HTTP request error: {e}"),
++                        Err(_) => last = "HTTP request timeout".to_string(),
++                    }
++                    sleep(Duration::from_millis(300 * (attempt as u64 + 1))).await;
++                }
++                Err(format!("cannot read the size of the package: {last}"))
++            }
++        }
++    }
++
+     fn sub_slice(&self, rel_offset: u64) -> Self {
+         match self {
+             Self::Http {
+@@ -253,7 +285,7 @@
+         }
+     }
+ 
+-    async fn read_range(&self, offset: u64, len: u64) -> Result<Vec<u8>, String> {
++    pub(super) async fn read_range(&self, offset: u64, len: u64) -> Result<Vec<u8>, String> {
+         if len == 0 {
+             return Ok(Vec::new());
+         }
+@@ -616,15 +648,87 @@
+     SetTotal { total: u64 },
+ }
+ 
+-struct ExtractJob {
++pub(super) struct ExtractJob {
+     /// Original Windows-style path inside the package
+-    name: String,
+-    source: RangeSource,
+-    file_info: FileInfo,
+-    app_name: String,
+-    publisher_id: String,
+-    key_id: Option<KeyId>,
+-    keep_encrypted: bool,
++    pub(super) name: String,
++    pub(super) source: RangeSource,
++    pub(super) file_info: FileInfo,
++    pub(super) app_name: String,
++    pub(super) publisher_id: String,
++    pub(super) key_id: Option<KeyId>,
++    pub(super) keep_encrypted: bool,
++    /// File of an unencrypted .appx (ZIP): the offset is that of its local header and the block
++    /// hashes are of the plain data.
++    pub(super) zip: bool,
++}
++
++impl ExtractJob {
++    /// Whether the file is already here, whole and good, after an interrupted download.
++    fn is_done(&self, path: &Path) -> bool {
++        let info = &self.file_info;
++        if self.keep_encrypted
++            || std::fs::metadata(path).map(|m| m.len()).ok() != Some(info.uncompressed_length)
++        {
++            return false;
++        }
++        if info.uncompressed_length == 0 {
++            return true;
++        }
++        let Ok(mut file) = std::fs::File::open(path) else { return false };
++        if let Some(expected) = &info.filehash {
++            let mut hasher = Sha256::new();
++            return io::copy(&mut file, &mut hasher).is_ok()
++                && hasher.finalize().as_slice() == expected.as_slice();
++        }
++        match &info.block_hashes {
++            Some(hashes) if self.zip => {
++                let mut check = BlockCheck::new(io::sink(), hashes);
++                let mut buf = vec![0u8; BLOCK_SIZE];
++                let mut left = info.uncompressed_length;
++                while left > 0 {
++                    let n = left.min(BLOCK_SIZE as u64) as usize;
++                    if file.read_exact(&mut buf[..n]).is_err() || check.write_all(&buf[..n]).is_err() {
++                        return false;
++                    }
++                    left -= n as u64;
++                }
++                check.finished()
++            }
++            _ => false,
++        }
++    }
++}
++
++/// Compares each block (one write is one block) with the block map before passing it on.
++struct BlockCheck<'a, W: Write> {
++    inner: W,
++    hashes: &'a [Vec<u8>],
++    next: usize,
++}
++
++impl<'a, W: Write> BlockCheck<'a, W> {
++    fn new(inner: W, hashes: &'a [Vec<u8>]) -> Self {
++        Self { inner, hashes, next: 0 }
++    }
++
++    fn finished(&self) -> bool {
++        self.next == self.hashes.len()
++    }
++}
++
++impl<W: Write> Write for BlockCheck<'_, W> {
++    fn write(&mut self, block: &[u8]) -> io::Result<usize> {
++        if self.hashes.get(self.next).map(Vec::as_slice) != Some(Sha256::digest(block).as_slice()) {
++            return Err(io::Error::other(format!("block {} hash mismatch", self.next)));
++        }
++        self.next += 1;
++        self.inner.write_all(block)?;
++        Ok(block.len())
++    }
++
++    fn flush(&mut self) -> io::Result<()> {
++        self.inner.flush()
++    }
+ }
+ 
+ fn select_bundle_packages(bundle_manifest: &AppxBundleManifest) -> Vec<(usize, String, u64, u64)> {
+@@ -918,13 +1022,23 @@
+         }
+     };
+ 
+-    let parsed = match parse_remote_eappx(&source).await {
++    let plain = match plain_appx::open(&source).await {
+         Ok(p) => p,
+         Err(e) => {
+-            eprintln!("Failed to parse EAppx metadata: {e}");
++            eprintln!("Failed to read the package: {e}");
+             return ExitCode::FAILURE;
+         }
+     };
++    let mut parsed = None;
++    if plain.is_none() {
++        parsed = match parse_remote_eappx(&source).await {
++            Ok(p) => Some(p),
++            Err(e) => {
++                eprintln!("Failed to parse EAppx metadata: {e}");
++                return ExitCode::FAILURE;
++            }
++        };
++    }
+ 
+     // Always obtain a genuine Microsoft account SPLicense for this ContentId.
+     let (device_key, game_splicense) = match get_license(
+@@ -950,8 +1064,8 @@
+         }
+     };
+ 
+-    if std::env::var_os("XODUS_EAPPX_PROBE").is_some() {
+-        return run_probe(&source, &parsed, &device_key, &game_splicense, &key_collection).await;
++    if let (Some(parsed), true) = (&parsed, std::env::var_os("XODUS_EAPPX_PROBE").is_some()) {
++        return run_probe(&source, parsed, &device_key, &game_splicense, &key_collection).await;
+     }
+ 
+     // Collect extraction jobs (supporting both single EXPH and EXBH bundles).
+@@ -959,10 +1073,23 @@
+     let mut manifest_key_ids: Vec<(String, String)> = Vec::new();
+     let mut manifest_key_index_map: HashMap<KeyId, u16> = HashMap::new();
+     let mut encrypted_manifest_files: Vec<EAppxEncryptedFile> = Vec::new();
+-    let mut primary_full_name = parsed.header.package_full_name();
+-    let mut primary_app_name = parsed.header.app_name();
+-    let mut primary_publisher_id = parsed.header.publisher_id();
+-    let mut raw_blockmap_to_write = parsed.raw_blockmap.clone();
++    let mut primary_full_name = String::new();
++    let mut primary_app_name = String::new();
++    let mut primary_publisher_id = String::new();
++    let mut raw_blockmap_to_write = Vec::new();
++    if let Some(parsed) = parsed.as_mut() {
++        primary_full_name = parsed.header.package_full_name();
++        primary_app_name = parsed.header.app_name();
++        primary_publisher_id = parsed.header.publisher_id();
++        raw_blockmap_to_write = std::mem::take(&mut parsed.raw_blockmap);
++    }
++    if let Some(plain) = plain {
++        primary_full_name = plain.full_name;
++        primary_app_name = plain.name;
++        primary_publisher_id = plain.publisher_id;
++        raw_blockmap_to_write = plain.raw_blockmap;
++        jobs = plain.jobs;
++    }
+ 
+     let mut register_key_id = |kid: &KeyId| -> Result<u16, String> {
+         if let Some(&idx) = manifest_key_index_map.get(kid) {
+@@ -977,80 +1104,100 @@
+         Ok(idx)
+     };
+ 
+-    if parsed.header.magic == EAppxMagic::EXBH {
+-        // Parse AppxBundleManifest.xml (first file in bundle blockmap)
+-        let Some(first) = parsed.blockmap.files.first() else {
+-            eprintln!("Bundle AppxBlockMap has no files");
+-            return ExitCode::FAILURE;
+-        };
+-        let Some(ft) = parsed.find_footer(first.id()) else {
+-            eprintln!("Bundle manifest footer missing");
+-            return ExitCode::FAILURE;
+-        };
+-        let raw_mf = match source.read_range(ft.offset_to_file, ft.compressed_length).await {
+-            Ok(b) => b,
+-            Err(e) => {
+-                eprintln!("Failed to read AppxBundleManifest.xml: {e}");
++    if let Some(parsed) = parsed {
++        if parsed.header.magic == EAppxMagic::EXBH {
++            // Parse AppxBundleManifest.xml (first file in bundle blockmap)
++            let Some(first) = parsed.blockmap.files.first() else {
++                eprintln!("Bundle AppxBlockMap has no files");
+                 return ExitCode::FAILURE;
+-            }
+-        };
+-        let mut decoded_mf = Vec::new();
+-        if let Err(e) = decrypt_eappx_stream(
+-            Cursor::new(&raw_mf),
+-            &mut decoded_mf,
+-            ft.compression_type,
+-            ft.uncompressed_length,
+-            None,
+-            first.filehash_bytes().as_deref(),
+-        ) {
+-            eprintln!("Failed to decode AppxBundleManifest.xml: {e}");
+-            return ExitCode::FAILURE;
+-        }
+-        let bundle_manifest: AppxBundleManifest =
+-            match xml_deserialize_from_reader(Cursor::new(&decoded_mf)) {
+-                Ok(m) => m,
++            };
++            let Some(ft) = parsed.find_footer(first.id()) else {
++                eprintln!("Bundle manifest footer missing");
++                return ExitCode::FAILURE;
++            };
++            let raw_mf = match source.read_range(ft.offset_to_file, ft.compressed_length).await {
++                Ok(b) => b,
+                 Err(e) => {
+-                    eprintln!("Failed to parse AppxBundleManifest.xml: {e}");
++                    eprintln!("Failed to read AppxBundleManifest.xml: {e}");
+                     return ExitCode::FAILURE;
+                 }
+             };
++            let mut decoded_mf = Vec::new();
++            if let Err(e) = decrypt_eappx_stream(
++                Cursor::new(&raw_mf),
++                &mut decoded_mf,
++                ft.compression_type,
++                ft.uncompressed_length,
++                None,
++                first.filehash_bytes().as_deref(),
++            ) {
++                eprintln!("Failed to decode AppxBundleManifest.xml: {e}");
++                return ExitCode::FAILURE;
++            }
++            let bundle_manifest: AppxBundleManifest =
++                match xml_deserialize_from_reader(Cursor::new(&decoded_mf)) {
++                    Ok(m) => m,
++                    Err(e) => {
++                        eprintln!("Failed to parse AppxBundleManifest.xml: {e}");
++                        return ExitCode::FAILURE;
++                    }
++                };
+ 
+-        let selected = select_bundle_packages(&bundle_manifest);
+-        if selected.is_empty() {
+-            eprintln!("No compatible x64/neutral package found in EAppx bundle");
+-            return ExitCode::FAILURE;
+-        }
++            let selected = select_bundle_packages(&bundle_manifest);
++            if selected.is_empty() {
++                eprintln!("No compatible x64/neutral package found in EAppx bundle");
++                return ExitCode::FAILURE;
++            }
+ 
+-        for (pkg_order, (bundle_idx, pkg_name, pkg_offset, _pkg_size)) in
+-            selected.into_iter().enumerate()
+-        {
+-            let offset = parsed
+-                .find_footer(bundle_idx as u64)
+-                .map(|f| f.offset_to_file)
+-                .unwrap_or(pkg_offset);
+-            let inner_source = source.sub_slice(offset);
+-            let inner = match parse_remote_eappx(&inner_source).await {
+-                Ok(p) => p,
+-                Err(e) => {
+-                    eprintln!("Failed to parse inner bundle package {pkg_name}: {e}");
++            for (pkg_order, (bundle_idx, pkg_name, pkg_offset, _pkg_size)) in
++                selected.into_iter().enumerate()
++            {
++                let offset = parsed
++                    .find_footer(bundle_idx as u64)
++                    .map(|f| f.offset_to_file)
++                    .unwrap_or(pkg_offset);
++                let inner_source = source.sub_slice(offset);
++                let mut inner = match parse_remote_eappx(&inner_source).await {
++                    Ok(p) => p,
++                    Err(e) => {
++                        eprintln!("Failed to parse inner bundle package {pkg_name}: {e}");
++                        return ExitCode::FAILURE;
++                    }
++                };
++                if !key_collection.has_required_keys(&inner.header.key_ids) {
++                    eprintln!(
++                        "Account license does not contain required decryption keys for inner package {pkg_name}"
++                    );
+                     return ExitCode::FAILURE;
+                 }
+-            };
+-            if !key_collection.has_required_keys(&inner.header.key_ids) {
++                if pkg_order == 0 {
++                    primary_full_name = inner.header.package_full_name();
++                    primary_app_name = inner.header.app_name();
++                    primary_publisher_id = inner.header.publisher_id();
++                    raw_blockmap_to_write = std::mem::take(&mut inner.raw_blockmap);
++                }
++                if let Err(e) = collect_jobs_from_eappx(
++                    &inner_source,
++                    &inner,
++                    &mut jobs,
++                    &mut register_key_id,
++                    &mut encrypted_manifest_files,
++                ) {
++                    eprintln!("{e}");
++                    return ExitCode::FAILURE;
++                }
++            }
++        } else {
++            if !key_collection.has_required_keys(&parsed.header.key_ids) {
+                 eprintln!(
+-                    "Account license does not contain required decryption keys for inner package {pkg_name}"
++                    "Account license does not contain required decryption keys for {}",
++                    parsed.header.package_full_name()
+                 );
+                 return ExitCode::FAILURE;
+             }
+-            if pkg_order == 0 {
+-                primary_full_name = inner.header.package_full_name();
+-                primary_app_name = inner.header.app_name();
+-                primary_publisher_id = inner.header.publisher_id();
+-                raw_blockmap_to_write = inner.raw_blockmap.clone();
+-            }
+             if let Err(e) = collect_jobs_from_eappx(
+-                &inner_source,
+-                &inner,
++                &source,
++                &parsed,
+                 &mut jobs,
+                 &mut register_key_id,
+                 &mut encrypted_manifest_files,
+@@ -1059,24 +1206,6 @@
+                 return ExitCode::FAILURE;
+             }
+         }
+-    } else {
+-        if !key_collection.has_required_keys(&parsed.header.key_ids) {
+-            eprintln!(
+-                "Account license does not contain required decryption keys for {}",
+-                parsed.header.package_full_name()
+-            );
+-            return ExitCode::FAILURE;
+-        }
+-        if let Err(e) = collect_jobs_from_eappx(
+-            &source,
+-            &parsed,
+-            &mut jobs,
+-            &mut register_key_id,
+-            &mut encrypted_manifest_files,
+-        ) {
+-            eprintln!("{e}");
+-            return ExitCode::FAILURE;
+-        }
+     }
+ 
+     let out = Path::new(&destination);
+@@ -1088,12 +1217,23 @@
+     let total_uncompressed: u64 = jobs.iter().map(|j| j.file_info.uncompressed_length).sum();
+     let total_download: u64 = jobs.iter().map(|j| j.file_info.compressed_length).sum();
+ 
++    // Files left by an interrupted download already have their space.
++    let here: u64 = jobs
++        .iter()
++        .filter(|j| {
++            std::fs::metadata(out.join(j.name.replace('\\', "/"))).map(|m| m.len()).ok()
++                == Some(j.file_info.uncompressed_length)
++        })
++        .map(|j| j.file_info.uncompressed_length)
++        .sum();
++    let required = total_uncompressed - here;
++
+     match available_space(out) {
+-        Ok(avail) if avail < total_uncompressed => {
++        Ok(avail) if avail < required => {
+             eprintln!(
+                 "Not enough free disk space on {}: need {} bytes, have {} bytes",
+                 out.display(),
+-                total_uncompressed,
++                required,
+                 avail
+             );
+             return ExitCode::FAILURE;
+@@ -1110,6 +1250,8 @@
+ 
+     // Write AppxBlockMap.xml footprint file
+     let _ = std::fs::write(out.join("AppxBlockMap.xml"), &raw_blockmap_to_write);
++    drop(raw_blockmap_to_write);
++    super::streaming::free_unused_memory();
+ 
+     let (tx, mut rx) = mpsc::channel::<ProgressEvent>(256);
+     let progress_task = tokio::spawn(async move {
+@@ -1214,7 +1356,26 @@
+                     })
+                     .await;
+ 
+-                let res = extract_single_job(&job, &target_file, &keys_map, &tx, id).await;
++                let size = job.file_info.compressed_length;
++                let check_file = target_file.clone();
++                let (job, done) = match tokio::task::spawn_blocking(move || {
++                    let done = job.is_done(&check_file);
++                    (job, done)
++                })
++                .await
++                {
++                    Ok(r) => r,
++                    Err(_) => {
++                        failed.store(true, std::sync::atomic::Ordering::Relaxed);
++                        return;
++                    }
++                };
++                let res = if done {
++                    let _ = tx.send(ProgressEvent::Advanced { id, delta: size }).await;
++                    Ok(())
++                } else {
++                    extract_single_job(&job, &target_file, &keys_map, &tx, id).await
++                };
+                 let _ = tx.send(ProgressEvent::Finished { id }).await;
+ 
+                 if let Err(err) = res {
+@@ -1334,7 +1495,6 @@
+         let is_encrypted = file_info.key_id_index != 0xFFFF;
+         file_info.compressed_length = payload_byte_len(footer, is_encrypted);
+         file_info.filehash = bm_file.filehash_bytes();
+-        file_info.block_hashes = Some(bm_file.block_hashes());
+         let key_id = if is_encrypted {
+             let kid = parsed
+                 .header
+@@ -1353,6 +1513,8 @@
+         };
+ 
+         let keep_encrypted = should_keep_encrypted(&bm_file.name, is_encrypted);
++        // Only these are checked by blocks; for a big game the hashes of all take much memory.
++        file_info.block_hashes = keep_encrypted.then(|| bm_file.block_hashes());
+         if keep_encrypted {
+             let kid = key_id.as_ref().unwrap();
+             let manifest_key_idx = register_key_id(kid)?;
+@@ -1374,6 +1536,7 @@
+             publisher_id: publisher_id.clone(),
+             key_id,
+             keep_encrypted,
++            zip: false,
+         });
+     }
+ 
+@@ -1402,6 +1565,12 @@
+     let filehash = job.file_info.filehash.clone();
+     let block_hashes = job.file_info.block_hashes.clone();
+     let is_encrypted = job.key_id.is_some();
++    let zip = job.zip;
++    let offset = if zip {
++        plain_appx::data_offset(&job.source, job.file_info.offset_to_file).await?
++    } else {
++        job.file_info.offset_to_file
++    };
+ 
+     let key_arr: Option<[u8; 32]> = if !keep_encrypted {
+         if let Some(kid) = &job.key_id {
+@@ -1483,6 +1652,11 @@
+                 }
+             }
+             Ok(())
++        } else if zip {
++            let hashes = block_hashes.unwrap_or_default();
++            let mut out = BlockCheck::new(&mut fout, &hashes);
++            decrypt_eappx_stream(reader, &mut out, compression_type, uncompressed_length, None, None)?;
++            if out.finished() { Ok(()) } else { Err("the block map does not match".to_string()) }
+         } else {
+             let crypto = key_arr.map(|k| CryptoFileContext {
+                 cipher: create_cipher(&k),
+@@ -1502,7 +1676,7 @@
+     let tx_prog = tx.clone();
+     let producer_res = pump_range_to_channel(
+         job.source.clone(),
+-        job.file_info.offset_to_file,
++        offset,
+         job.file_info.compressed_length,
+         chunk_tx,
+         move |delta| {
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/fe3.rs b/crates/xodus-cli/src/commands/fe3.rs
+--- a/crates/xodus-cli/src/commands/fe3.rs	2026-12-17 00:00:29.517815789 +0200
++++ b/crates/xodus-cli/src/commands/fe3.rs	2026-12-17 00:00:29.529448149 +0200
+@@ -99,7 +99,7 @@
+     Some(xml[start..start + end].to_string())
+ }
+ 
+-fn extract_attr(tag_body: &str, attr: &str) -> Option<String> {
++pub(super) fn extract_attr(tag_body: &str, attr: &str) -> Option<String> {
+     let pat = format!("{attr}=\"");
+     let pos = tag_body.find(&pat)? + pat.len();
+     let end = tag_body[pos..].find('"')?;
+@@ -191,6 +191,8 @@
+         return Ok(None);
+     };
+ 
++    // The newest package for this computer; games made before Windows 10 name other platforms.
++    let mut best: Option<((u8, bool, Option<[u32; 4]>), DisplayCatalogEAppxInfo)> = None;
+     for dsa in dsas {
+         let Some(props) = dsa.pointer("/Sku/Properties") else {
+             continue;
+@@ -205,19 +207,29 @@
+                 if pf.eq_ignore_ascii_case("XVC") {
+                     continue;
+                 }
+-                let desktop = pkg
++                let platform = pkg
+                     .get("PlatformDependencies")
+                     .and_then(|v| v.as_array())
+-                    .map(|arr| {
+-                        arr.iter().any(|p| {
+-                            p.get("PlatformName")
+-                                .and_then(|n| n.as_str())
+-                                .map(|n| n.eq_ignore_ascii_case("Windows.Desktop"))
+-                                .unwrap_or(false)
+-                        })
++                    .into_iter()
++                    .flatten()
++                    .filter_map(|p| p.get("PlatformName")?.as_str())
++                    .map(|n| match n.to_ascii_lowercase().as_str() {
++                        "windows.desktop" => 3,
++                        "windows.universal" => 2,
++                        "windows.windows8x" => 1,
++                        _ => 0,
+                     })
+-                    .unwrap_or(false);
+-                if !desktop {
++                    .max()
++                    .unwrap_or(0);
++                let archs: Vec<String> = pkg
++                    .get("Architectures")
++                    .and_then(|v| v.as_array())
++                    .into_iter()
++                    .flatten()
++                    .filter_map(|a| Some(a.as_str()?.to_ascii_lowercase()))
++                    .collect();
++                let x64 = archs.is_empty() || archs.iter().any(|a| a == "x64" || a == "neutral");
++                if platform == 0 || !(x64 || archs.iter().any(|a| a == "x86")) {
+                     continue;
+                 }
+                 let wu_cat = extract_wu_category_from_fulfillment(pkg.get("FulfillmentData"))
+@@ -231,19 +243,22 @@
+                     .get("PackageFullName")
+                     .and_then(|v| v.as_str())
+                     .map(|s| s.to_string());
+-                if !cid.is_empty() && wu_cat.is_some() {
+-                    return Ok(Some(DisplayCatalogEAppxInfo {
+-                        content_id: cid,
+-                        wu_category_id: wu_cat.unwrap(),
+-                        package_full_name: full_name,
+-                        package_format: pf.to_string(),
+-                    }));
++                if let (false, Some(wu_category_id)) = (cid.is_empty(), wu_cat) {
++                    let rank = (platform, x64, full_name.as_deref().and_then(super::check_update::version_of));
++                    if best.as_ref().is_none_or(|(b, _)| rank > *b) {
++                        best = Some((rank, DisplayCatalogEAppxInfo {
++                            content_id: cid,
++                            wu_category_id,
++                            package_full_name: full_name,
++                            package_format: pf.to_string(),
++                        }));
++                    }
+                 }
+             }
+         }
+     }
+ 
+-    Ok(None)
++    Ok(best.map(|(_, info)| info))
+ }
+ 
+ fn extract_wu_category_from_fulfillment(val: Option<&serde_json::Value>) -> Option<String> {
+@@ -311,6 +326,18 @@
+     l.contains("_x64_") || l.contains("_neutral_")
+ }
+ 
++/// Runtime libraries that come beside a game.
++fn is_framework(pfn: &str) -> bool {
++    let l = pfn.to_ascii_lowercase();
++    ["vclibs", "net.native", "ui.xaml", "winjs", "services.store", "advertising", "media.playready"]
++        .iter()
++        .any(|f| l.starts_with(&format!("microsoft.{f}")))
++}
++
++fn is_x86(pfn: &str) -> bool {
++    pfn.to_ascii_lowercase().contains("_x86_")
++}
++
+ /// Resolves the official Microsoft CDN download URLs for an EAppx package and its x64 UWP
+ /// framework dependencies via `fe3.delivery.mp.microsoft.com`.
+ pub async fn resolve_fe3_delivery(
+@@ -463,18 +490,20 @@
+     let primary_idx = candidates
+         .iter()
+         .enumerate()
++        .filter(|(_, c)| is_x64_or_neutral(&c.package_full_name) || is_x86(&c.package_full_name))
+         .max_by_key(|(_, c)| {
+             let exact_pfn = preferred_full_name
+                 .map(|p| c.package_full_name.eq_ignore_ascii_case(p))
+                 .unwrap_or(false);
+             let enc = is_encrypted_pkg(&c.file_name);
+             let arch_ok = is_x64_or_neutral(&c.package_full_name);
+-            (exact_pfn, enc, arch_ok, c.size)
++            (exact_pfn, enc, !is_framework(&c.package_full_name), arch_ok, c.size)
+         })
+         .map(|(i, _)| i)
+-        .unwrap();
++        .ok_or("the Store has no package for x64 or x86")?;
+ 
+     let primary_cand = candidates[primary_idx].clone();
++    let x86 = is_x86(&primary_cand.package_full_name);
+ 
+     // Select x64/neutral unencrypted framework dependencies (VCLibs, .NET Native, etc.)
+     let mut selected: Vec<(bool, Candidate)> = vec![(true, primary_cand.clone())];
+@@ -483,7 +512,7 @@
+             continue;
+         }
+         if !is_encrypted_pkg(&c.file_name)
+-            && is_x64_or_neutral(&c.package_full_name)
++            && if x86 { is_x86(&c.package_full_name) } else { is_x64_or_neutral(&c.package_full_name) }
+             && c.package_full_name
+                 .to_ascii_lowercase()
+                 .starts_with("microsoft.")
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/plain_appx.rs b/crates/xodus-cli/src/commands/plain_appx.rs
+--- a/crates/xodus-cli/src/commands/plain_appx.rs	1970-01-01 03:00:00.000000000 +0300
++++ b/crates/xodus-cli/src/commands/plain_appx.rs	2026-12-17 00:00:29.529614073 +0200
+@@ -0,0 +1,262 @@
++//! Unencrypted .appx/.msix packages of the Store: a ZIP whose files are read by range requests.
++//! The license of the account is still asked for, at the installation and at every start.
++
++use std::collections::HashMap;
++use std::io::Cursor;
++
++use eappx::FileInfo;
++use sha2::{Digest, Sha256};
++
++use super::eappx_streaming::{ExtractJob, RangeSource, decrypt_eappx_stream};
++use super::fe3::extract_attr;
++
++pub(super) struct PlainPackage {
++    pub(super) name: String,
++    pub(super) full_name: String,
++    pub(super) publisher_id: String,
++    pub(super) raw_blockmap: Vec<u8>,
++    pub(super) jobs: Vec<ExtractJob>,
++}
++
++struct Entry {
++    name: String,
++    method: u16,
++    compressed: u64,
++    size: u64,
++    header: u64,
++}
++
++fn u16_at(b: &[u8], at: usize) -> u64 {
++    b.get(at..at + 2).map_or(0, |v| u16::from_le_bytes([v[0], v[1]]) as u64)
++}
++
++fn u32_at(b: &[u8], at: usize) -> u64 {
++    b.get(at..at + 4).map_or(0, |v| u32::from_le_bytes(v.try_into().unwrap()) as u64)
++}
++
++fn u64_at(b: &[u8], at: usize) -> u64 {
++    b.get(at..at + 8).map_or(0, |v| u64::from_le_bytes(v.try_into().unwrap()))
++}
++
++/// Part names of a package are percent-encoded and use '/'.
++fn part_name(raw: &[u8]) -> String {
++    let mut out = Vec::with_capacity(raw.len());
++    let mut i = 0;
++    while i < raw.len() {
++        let code = (raw[i] == b'%')
++            .then(|| std::str::from_utf8(raw.get(i + 1..i + 3)?).ok())
++            .flatten()
++            .and_then(|h| u8::from_str_radix(h, 16).ok());
++        match code {
++            Some(c) => {
++                out.push(c);
++                i += 3;
++            }
++            None => {
++                out.push(if raw[i] == b'/' { b'\\' } else { raw[i] });
++                i += 1;
++            }
++        }
++    }
++    String::from_utf8_lossy(&out).into_owned()
++}
++
++fn read_directory(dir: &[u8], count: u64) -> Result<Vec<Entry>, String> {
++    let mut entries = Vec::new();
++    let mut at = 0usize;
++    for _ in 0..count {
++        if dir.get(at..at + 4) != Some(b"PK\x01\x02") {
++            return Err("the list of files is damaged".to_string());
++        }
++        let (name_len, extra_len, comment_len) =
++            (u16_at(dir, at + 28) as usize, u16_at(dir, at + 30) as usize, u16_at(dir, at + 32) as usize);
++        let name_at = at + 46;
++        let extra_at = name_at + name_len;
++        let (Some(name), Some(extra)) = (dir.get(name_at..extra_at), dir.get(extra_at..extra_at + extra_len)) else {
++            return Err("the list of files is cut short".to_string());
++        };
++        let (mut compressed, mut size, mut header) = (u32_at(dir, at + 20), u32_at(dir, at + 24), u32_at(dir, at + 42));
++        // ZIP64: only the fields that do not fit are there, in this order.
++        let mut e = 0;
++        while e + 4 <= extra.len() {
++            let (id, len) = (u16_at(extra, e), u16_at(extra, e + 2) as usize);
++            if id == 1 {
++                let mut v = e + 4;
++                for field in [&mut size, &mut compressed, &mut header] {
++                    if *field == 0xFFFF_FFFF {
++                        *field = u64_at(extra, v);
++                        v += 8;
++                    }
++                }
++            }
++            e += 4 + len;
++        }
++        entries.push(Entry { name: part_name(name), method: u16_at(dir, at + 10) as u16, compressed, size, header });
++        at = extra_at + extra_len + comment_len;
++    }
++    Ok(entries)
++}
++
++/// Where the data of a file begins; its local header has its own length.
++pub(super) async fn data_offset(source: &RangeSource, header: u64) -> Result<u64, String> {
++    let h = source.read_range(header, 30).await?;
++    if h.get(..4) != Some(b"PK\x03\x04") {
++        return Err("no file at the place named in the package".to_string());
++    }
++    Ok(header + 30 + u16_at(&h, 26) + u16_at(&h, 28))
++}
++
++fn compression(method: u16) -> Result<u16, String> {
++    match method {
++        0 => Ok(0),
++        8 => Ok(1),
++        m => Err(format!("unsupported ZIP compression method {m}")),
++    }
++}
++
++async fn read_entry(source: &RangeSource, entry: &Entry) -> Result<Vec<u8>, String> {
++    let at = data_offset(source, entry.header).await?;
++    let raw = source.read_range(at, entry.compressed).await?;
++    let mut out = Vec::new();
++    decrypt_eappx_stream(Cursor::new(&raw), &mut out, compression(entry.method)?, entry.size, None, None)
++        .map_err(|e| format!("{}: {e}", entry.name))?;
++    Ok(out)
++}
++
++/// Names and hashes of the 64 KB blocks of every file in AppxBlockMap.xml.
++fn read_blockmap(xml: &str) -> Result<HashMap<String, Vec<Vec<u8>>>, String> {
++    use base64::Engine;
++    let mut files = HashMap::new();
++    for part in xml.split("<File ").skip(1) {
++        let name = extract_attr(part, "Name").ok_or("a file without a name in the block map")?;
++        let mut hashes = Vec::new();
++        for block in part.split("<Block ").skip(1) {
++            let hash = extract_attr(block, "Hash").ok_or("a block without a hash in the block map")?;
++            hashes.push(
++                base64::engine::general_purpose::STANDARD
++                    .decode(hash)
++                    .map_err(|e| format!("block map: {e}"))?,
++            );
++        }
++        files.insert(name, hashes);
++    }
++    Ok(files)
++}
++
++/// The end of a package family name, made from the publisher.
++fn publisher_id(publisher: &str) -> String {
++    let utf16: Vec<u8> = publisher.encode_utf16().flat_map(u16::to_le_bytes).collect();
++    let hash = Sha256::digest(&utf16);
++    // 13 digits of 5 bits: 64 bits of the hash and one zero bit.
++    let bits = (u64::from_be_bytes(hash[..8].try_into().unwrap()) as u128) << 1;
++    (0..13)
++        .map(|i| b"0123456789abcdefghjkmnpqrstvwxyz"[(bits >> (60 - 5 * i)) as usize & 31] as char)
++        .collect()
++}
++
++fn identity(manifest: &str) -> Option<(String, String, String)> {
++    let start = manifest.find("<Identity ")?;
++    let tag = &manifest[start..start + manifest[start..].find('>')?];
++    let name = extract_attr(tag, " Name")?;
++    let id = publisher_id(&extract_attr(tag, " Publisher")?);
++    let full = format!(
++        "{name}_{}_{}_{}_{id}",
++        extract_attr(tag, " Version")?,
++        extract_attr(tag, " ProcessorArchitecture").unwrap_or_else(|| "neutral".to_string()),
++        extract_attr(tag, " ResourceId").unwrap_or_default(),
++    );
++    Some((name, full, id))
++}
++
++/// None when the package is not a plain ZIP.
++pub(super) async fn open(source: &RangeSource) -> Result<Option<PlainPackage>, String> {
++    if source.read_range(0, 4).await? != b"PK\x03\x04" {
++        return Ok(None);
++    }
++    let total = source.total_size().await?;
++    let tail_at = total.saturating_sub(65_535 + 22 + 20);
++    let tail = source.read_range(tail_at, total - tail_at).await?;
++    let end = tail
++        .windows(4)
++        .rposition(|w| w == b"PK\x05\x06")
++        .ok_or("the end of the package is missing")?;
++    let (mut count, mut dir_len, mut dir_at) = (u16_at(&tail, end + 10), u32_at(&tail, end + 12), u32_at(&tail, end + 16));
++    if end >= 20 && &tail[end - 20..end - 16] == b"PK\x06\x07" {
++        let z = source.read_range(u64_at(&tail, end - 12), 56).await?;
++        if z[..4] != *b"PK\x06\x06" {
++            return Err("the end of the package is damaged".to_string());
++        }
++        (count, dir_len, dir_at) = (u64_at(&z, 32), u64_at(&z, 40), u64_at(&z, 48));
++    }
++    if dir_at.checked_add(dir_len).is_none_or(|e| e > total) {
++        return Err("the end of the package is damaged".to_string());
++    }
++    let entries = read_directory(&source.read_range(dir_at, dir_len).await?, count)?;
++
++    let find = |name: &str| entries.iter().find(|e| e.name.eq_ignore_ascii_case(name));
++    if find("AppxMetadata\\AppxBundleManifest.xml").is_some() {
++        return Err("unencrypted bundles are not supported".to_string());
++    }
++    let raw_blockmap = read_entry(source, find("AppxBlockMap.xml").ok_or("no AppxBlockMap.xml")?).await?;
++    let mut blocks = read_blockmap(&String::from_utf8_lossy(&raw_blockmap))?;
++    let manifest = read_entry(source, find("AppxManifest.xml").ok_or("no AppxManifest.xml")?).await?;
++    let (name, full_name, publisher_id) =
++        identity(&String::from_utf8_lossy(&manifest)).ok_or("no identity in AppxManifest.xml")?;
++
++    let mut jobs = Vec::new();
++    for e in entries {
++        // Signature, content types and the like are not in the block map.
++        let Some(hashes) = blocks.remove(&e.name) else { continue };
++        if e.name.split('\\').any(|p| p == "..") || e.name.starts_with('\\') || e.name.contains(':') {
++            return Err(format!("unsafe file name {}", e.name));
++        }
++        jobs.push(ExtractJob {
++            source: source.clone(),
++            file_info: FileInfo {
++                key_id_index: 0xFFFF,
++                compression_type: compression(e.method)?,
++                offset_to_file: e.header,
++                uncompressed_length: e.size,
++                compressed_length: e.compressed,
++                filehash: None,
++                block_hashes: Some(hashes),
++            },
++            app_name: name.clone(),
++            publisher_id: publisher_id.clone(),
++            key_id: None,
++            keep_encrypted: false,
++            zip: true,
++            name: e.name,
++        });
++    }
++    if let Some(missing) = blocks.keys().next() {
++        return Err(format!("{} files of the block map are missing, such as {missing}", blocks.len()));
++    }
++    Ok(Some(PlainPackage { name, full_name, publisher_id, raw_blockmap, jobs }))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn names() {
++        assert_eq!(part_name(b"Assets/My%20File%2B.png"), "Assets\\My File+.png");
++        assert_eq!(part_name(b"100%.txt"), "100%.txt");
++    }
++
++    #[test]
++    fn publisher() {
++        assert_eq!(
++            publisher_id("CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"),
++            "8wekyb3d8bbwe"
++        );
++    }
++
++    #[test]
++    fn block_map() {
++        let m = read_blockmap(r#"<BlockMap><File Name="a&amp;b.txt" Size="1" LfhSize="3"><Block Hash="AAE=" Size="3"/><Block Hash="Ag=="/></File><File Name="e" Size="0" LfhSize="3"/></BlockMap>"#).unwrap();
++        assert_eq!(m["a&b.txt"], vec![vec![0, 1], vec![2]]);
++        assert!(m["e"].is_empty());
++    }
++}
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/streaming.rs b/crates/xodus-cli/src/commands/streaming.rs
+--- a/crates/xodus-cli/src/commands/streaming.rs	2026-12-17 00:00:29.518316137 +0200
++++ b/crates/xodus-cli/src/commands/streaming.rs	2026-12-17 00:00:29.529578012 +0200
+@@ -419,7 +419,7 @@
+     let mut remote_file = streaming::PrefixCacheFile::new(reader, l, cache_path.clone())
+         .await
+         .expect("no err");
+-    let remote_xvd = XvdFile::parse(&mut remote_file).await.expect("no err");
++    let mut remote_xvd = XvdFile::parse(&mut remote_file).await.expect("no err");
+     let mut rfiles: HashMap<String, SegmentFile> = HashMap::new();
+     let mut lfiles: HashMap<String, SegmentFile> = HashMap::new();
+ 
+@@ -592,24 +592,31 @@
+     .await
+     .ok();
+ 
++    let jobs: Vec<Job> = rfiles
++        .iter()
++        .filter(|(k, v1)| needed(k, v1))
++        .map(|(n, v)| Job {
++            name: n.clone(),
++            content: SegmentFile {
++                offset: v.offset,
++                length: v.length,
++                data_hashs: vec![],
++                keep_encrypted: v.keep_encrypted,
++            },
++        })
++        .collect();
++    // The hashes are only for the comparison above; for a big game they take about 1 GB.
++    drop(rfiles);
++    drop(lfiles);
++    remote_xvd.drop_hashes();
++    free_unused_memory();
++
+     let remote_xvd_ref = &remote_xvd;
+     let progress_ref = &progress_log;
+     let failed = std::sync::atomic::AtomicBool::new(false);
+     let failed_ref = &failed;
+     stream::iter(
+-        rfiles
+-            .iter()
+-            .filter(|(k, v1)| needed(k, v1))
+-            .map(|(n, v)| Job {
+-                name: n.clone(),
+-                content: SegmentFile {
+-                    offset: v.offset,
+-                    length: v.length,
+-                    data_hashs: vec![],
+-                    keep_encrypted: v.keep_encrypted,
+-                },
+-            })
+-            .enumerate(),
++        jobs.into_iter().enumerate(),
+     )
+     .for_each_concurrent(parallel.unwrap_or(4), |(id, job)| {
+         let tx = tx.clone();
+@@ -642,6 +649,17 @@
+     true
+ }
+ 
++/// Returns freed heap memory to the system; a download runs for hours.
++pub(super) fn free_unused_memory() {
++    #[cfg(all(target_os = "linux", target_env = "gnu"))]
++    {
++        unsafe extern "C" {
++            fn malloc_trim(pad: usize) -> i32;
++        }
++        unsafe { malloc_trim(0) };
++    }
++}
++
+ fn check_files<'a>(
+     xvd: &XvdFile,
+     base: &Path,
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands.rs b/crates/xodus-cli/src/commands.rs
+--- a/crates/xodus-cli/src/commands.rs	2026-12-17 00:00:29.518727532 +0200
++++ b/crates/xodus-cli/src/commands.rs	2026-12-17 00:00:29.529780422 +0200
+@@ -12,3 +12,4 @@
+ pub mod run;
+ pub mod splicense;
+ pub mod streaming;
++mod plain_appx;
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+--- a/crates/xodus-service/src/connection/games.rs	2026-12-17 00:00:29.520224796 +0200
++++ b/crates/xodus-service/src/connection/games.rs	2026-12-17 00:00:29.530273800 +0200
+@@ -1058,7 +1058,6 @@
+         });
+     }
+ 
+-    let source_arg = if !content_id.is_empty() { content_id.clone() } else { store_id.clone() };
+     let total_bytes = if prod.total_size > 0 { prod.total_size } else { 1024 * 1024 * 1024 };
+ 
+     {
+@@ -1108,6 +1107,10 @@
+     } else {
+         None
+     };
++    // For old unencrypted packages the app names the update category instead of the content, and
++    // there is no license for that: the store knows the right id.
++    let named = !content_id.is_empty() && (wu_category.as_deref() != Some(content_id.as_str()) || store_id.is_empty());
++    let source_arg = if named { content_id.clone() } else { store_id.clone() };
+     let spec = InstallSpec {
+         key: key.clone(),
+         source: source_arg,

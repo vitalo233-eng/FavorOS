@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: hu\n"
+
+msgid "Allow"
+msgstr "Engedélyezés"
+
+msgid "Block"
+msgstr "Tiltás"
+
+msgid "Reject"
+msgstr "Elutasítás"
+
+msgid "Home network"
+msgstr "Otthoni hálózat"
+
+msgid "Public network"
+msgstr "Nyilvános hálózat"
+
+msgid "Strict"
+msgstr "Szigorú"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "A bejövő kapcsolatok zártak; a ping és a helyi hálózati felderítés működik."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "Láthatatlan a hálózaton: nincs válasz pingre, védelem a portszkennelés és SYN-elárasztás ellen."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "Maximális elszigeteltség: rejtett mód, és minden tiltott csomag naplózásra kerül."
+
+msgid "SSH server (remote terminal)"
+msgstr "SSH-kiszolgáló (távoli terminál)"
+
+msgid "RDP server (remote desktop)"
+msgstr "RDP-kiszolgáló (távoli asztal)"
+
+msgid "VNC server (screen sharing)"
+msgstr "VNC-kiszolgáló (képernyőmegosztás)"
+
+msgid "Device Link"
+msgstr "Eszközkapcsolat"
+
+msgid "Firewall"
+msgstr "Tűzfal"
+
+msgid "Overview"
+msgstr "Áttekintés"
+
+msgid "Rules"
+msgstr "Szabályok"
+
+msgid "Open ports"
+msgstr "Nyitott portok"
+
+msgid "Log"
+msgstr "Napló"
+
+msgid "Your computer is protected"
+msgstr "A számítógép védett"
+
+msgid "Protection is off"
+msgstr "A védelem ki van kapcsolva"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "Minden bejövő kapcsolat engedélyezve van. Kapcsolja be a védelmet a tiltásukhoz."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "Az nftables itt nem érhető el; a szabályok elmentésre kerülnek, és a FavorOS-ben lépnek életbe."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "A szabályok aktívak a kernelben. Profil: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "A szabályok el vannak mentve, de még nem aktívak. Kattintson az Alkalmazás gombra."
+
+msgid "Packets allowed"
+msgstr "Engedélyezett csomagok"
+
+msgid "Packets blocked"
+msgstr "Tiltott csomagok"
+
+msgid "Listening ports"
+msgstr "Figyelő portok"
+
+msgid "Network profile"
+msgstr "Hálózati profil"
+
+msgid "Protection"
+msgstr "Védelem"
+
+msgid "Answer ping"
+msgstr "Válasz pingre"
+
+msgid "Other computers can check that this one is online."
+msgstr "Más számítógépek ellenőrizhetik, hogy ez a gép elérhető-e."
+
+msgid "Local network discovery"
+msgstr "Helyi hálózati felderítés"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS, nyomtatók és fájlmegosztás az otthoni hálózaton."
+
+msgid "Stealth mode"
+msgstr "Rejtett mód"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "A nem kívánt csomagok csendes eldobása elutasítás helyett."
+
+msgid "SYN flood protection"
+msgstr "SYN-elárasztás elleni védelem"
+
+msgid "Limit the rate of new connections."
+msgstr "Új kapcsolatok gyakoriságának korlátozása."
+
+msgid "Log blocked packets"
+msgstr "Tiltott csomagok naplózása"
+
+msgid "Shown on the Log page."
+msgstr "A Napló oldalon látható."
+
+msgid "Block outgoing by default"
+msgstr "Kimenő kapcsolatok tiltása alapértelmezésben"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "Csak a szabályok által engedélyezett programok csatlakozhatnak kifelé. Haladóknak."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "A szabályok fentről lefelé érvényesülnek; ami nincs engedélyezve, az tiltva van."
+
+msgid "Cancel"
+msgstr "Mégse"
+
+msgid "Add rule"
+msgstr "Szabály hozzáadása"
+
+msgid "New rule"
+msgstr "Új szabály"
+
+msgid "Name"
+msgstr "Név"
+
+msgid "For example, Game server"
+msgstr "Például: Játékszerver"
+
+msgid "Port or range"
+msgstr "Port vagy tartomány"
+
+msgid "Source address"
+msgstr "Forráscím"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any vagy 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "Bejövő"
+
+msgid "Outgoing"
+msgstr "Kimenő"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "A portnak 1–65535 közötti számnak, tartománynak (pl. 6000-6010) vagy listának kell lennie."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "A forrás lehet any, IP-cím vagy hálózat, például 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "Adjon meg nevet a szabálynak."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "Az ICMP nem használ portokat; hagyja üresen a port mezőt."
+
+msgid "Add"
+msgstr "Hozzáadás"
+
+msgid "No rules yet."
+msgstr "Még nincsenek szabályok."
+
+msgid "port {}"
+msgstr "{} port"
+
+msgid "from {}"
+msgstr "innen: {}"
+
+msgid "system"
+msgstr "rendszer"
+
+msgid "Delete"
+msgstr "Törlés"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "A számítógépen futó, hálózati kapcsolatokra várakozó programok. Egy port csak akkor érhető el kívülről, ha egy szabály engedélyezi."
+
+msgid "No programs are listening for connections."
+msgstr "Egyetlen program sem várakozik kapcsolatokra."
+
+msgid "Unknown program"
+msgstr "Ismeretlen program"
+
+msgid "Allowed"
+msgstr "Engedélyezve"
+
+msgid "Recently blocked connections."
+msgstr "Nemrég tiltott kapcsolatok."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "A tiltott csomagok naplózása ki van kapcsolva (Áttekintés → Védelem)."
+
+msgid "Nothing was blocked recently."
+msgstr "Mostanában semmi sem lett tiltva."
+
+msgid "There are unsaved changes."
+msgstr "Nem mentett módosítások vannak."
+
+msgid "Rules applied."
+msgstr "A szabályok alkalmazva."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "A szabályok elmentve. A FavorOS indításakor lépnek életbe (jelenleg nincs jogosultság a módosításukhoz)."
+
+msgid "Could not apply the rules: {}"
+msgstr "Nem sikerült alkalmazni a szabályokat: {}"
+
+msgid "Firewall turned off."
+msgstr "A tűzfal ki van kapcsolva."
+
+msgid "Revert"
+msgstr "Visszaállítás"
+
+msgid "Applying…"
+msgstr "Alkalmazás…"
+
+msgid "Apply"
+msgstr "Alkalmazás"

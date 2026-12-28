@@ -1,0 +1,322 @@
+// Settings → Always-on display (page 32): the clock and news on the resting screen.
+import { Theme, Icons, AppIcons, PreferencesGroup, Row, SwitchRow, SliderRow, ComboRow, SearchField, AmbientScene, AmbientFace, AmbientNote } from "@favor";
+import { PageHeader } from "header.slint";
+
+export global AlwaysOnUi {
+    in-out property <bool> on;
+    // 0 always, 1 only while charging.
+    in-out property <int> when;
+    // Minutes; 0 always.
+    in-out property <int> battery-min: 10;
+    in-out property <int> mains-min;
+    in-out property <bool> on-tap: true;
+    in-out property <bool> on-lift: true;
+    in-out property <bool> on-mouse;
+    in-out property <bool> night-off;
+    in-out property <string> night-from: "23:00";
+    in-out property <string> night-to: "07:00";
+    in-out property <int> face;
+    in-out property <bool> tinted: true;
+    in-out property <float> brightness: 40;
+    in-out property <bool> adapt: true;
+    in property <bool> has-light-sensor;
+    in-out property <bool> date: true;
+    in-out property <bool> battery: true;
+    in-out property <bool> notifications: true;
+    in-out property <bool> weather;
+    in-out property <string> city;
+    in-out property <bool> fahrenheit;
+    // This computer: has a battery, a light sensor and so on.
+    in property <bool> has-battery;
+    // A finger is felt and a lift noticed while the screen is off.
+    in property <bool> can-tap;
+    in-out property <bool> can-lift;
+    in property <bool> has-mouse;
+    // The time and date now, for the preview.
+    in property <string> hh: "20";
+    in property <string> mm: "44";
+    in property <string> suffix;
+    in property <int> minutes: 1244;
+    in property <string> today;
+}
+
+component FaceTile inherits Rectangle {
+    in property <int> face;
+    callback picked();
+    property <bool> chosen: AlwaysOnUi.face == root.face;
+    border-radius: Theme.radius-l;
+    background: #000000;
+    border-width: root.chosen ? 3px : 1px;
+    border-color: root.chosen ? Theme.accent : Theme.border;
+    animate border-color { duration: Theme.normal; }
+    accessible-role: radio-button;
+    accessible-checked: root.chosen;
+    AmbientFace {
+        width: parent.width;
+        height: parent.height;
+        property <float> grown: ta.pressed ? 0.94 : ta.has-hover || root.chosen ? 1.0 : 0.9;
+        animate grown { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1.2); }
+        face: root.face;
+        hh: AlwaysOnUi.hh;
+        mm: AlwaysOnUi.mm;
+        suffix: AlwaysOnUi.suffix;
+        minutes: AlwaysOnUi.minutes;
+        tint: AlwaysOnUi.tinted ? Theme.accent.mix(#FFFFFF, 0.72) : #FFFFFF;
+        unit: min(root.width * 0.92, root.height * 1.12) * self.grown;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+}
+
+// Minutes from a list, or any number of them.
+component TimeRow inherits VerticalLayout {
+    in property <string> title;
+    in property <int> minutes;
+    callback changed-to(int);
+    // "Other" was picked with a number that is in the list.
+    property <bool> other;
+    pure function place(m: int) -> int { m == 0 ? 5 : m == 1 ? 0 : m == 5 ? 1 : m == 10 ? 2 : m == 30 ? 3 : 4 }
+    property <int> at: root.other ? 4 : root.place(root.minutes);
+    ComboRow {
+        title: root.title;
+        enabled: AlwaysOnUi.on;
+        items: [@tr("1 min"), @tr("5 min"), @tr("10 min"), @tr("30 min"), @tr("Other"), @tr("Always")];
+        current: root.at;
+        popup-width: 200px;
+        selected(i) => {
+            root.other = i == 4;
+            if i != 4 { root.changed-to(i == 0 ? 1 : i == 1 ? 5 : i == 2 ? 10 : i == 3 ? 30 : 0); }
+            else if root.minutes == 0 { root.changed-to(15); }
+        }
+    }
+    if root.at == 4: SliderRow {
+        title: "";
+        enabled: AlwaysOnUi.on;
+        minimum: 1;
+        maximum: 120;
+        value: root.minutes;
+        value-label: @tr("{} min", root.minutes);
+        changed(v) => { root.changed-to(round(v)); }
+    }
+}
+
+export component AlwaysOnPage inherits VerticalLayout {
+    in-out property <int> screen-off;
+    callback changed();
+    in property <bool> narrow;
+    property <int> columns: root.narrow ? 2 : 4;
+
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader {
+        title: @tr("Always-on display");
+        subtitle: @tr("The clock and what is new stay on the screen while it rests");
+    }
+
+    // What the screen will look like.
+    Rectangle {
+        height: root.narrow ? 380px : 270px;
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: root.narrow ? 190px : 440px;
+            height: parent.height;
+            border-radius: root.narrow ? 30px : 20px;
+            background: #000000;
+            border-width: 5px;
+            border-color: Theme.dark ? #2A3142 : #1B2030;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: Theme.accent.with-alpha(AlwaysOnUi.on ? 0.34 : 0.0);
+            animate drop-shadow-color { duration: Theme.slow; }
+            AmbientScene {
+                x: 6px;
+                y: 6px;
+                width: parent.width - 12px;
+                height: parent.height - 12px;
+                border-radius: parent.border-radius - 6px;
+                face: AlwaysOnUi.face;
+                hh: AlwaysOnUi.hh;
+                mm: AlwaysOnUi.mm;
+                suffix: AlwaysOnUi.suffix;
+                minutes: AlwaysOnUi.minutes;
+                tinted: AlwaysOnUi.tinted;
+                date: AlwaysOnUi.date ? AlwaysOnUi.today : "";
+                weather: AlwaysOnUi.weather ? 2 : -1;
+                temperature: AlwaysOnUi.fahrenheit ? "64°" : "18°";
+                battery: AlwaysOnUi.battery && AlwaysOnUi.has-battery ? 78 : -1;
+                notes: AlwaysOnUi.notifications ? [
+                    { icon: AppIcons.browser, letter: "", count: 2 },
+                    { icon: AppIcons.store, letter: "", count: 1 },
+                ] : [];
+                shown: AlwaysOnUi.on;
+                opacity: 0.3 + 0.7 * AlwaysOnUi.brightness / 100;
+            }
+        }
+    }
+
+    PreferencesGroup {
+        description: @tr("Best on OLED screens, where black gives no light. On others the backlight stays on.") + " " + @tr("In deep sleep the screen is off, with no clock.");
+        SwitchRow {
+            icon: Icons.time;
+            title: @tr("Always-on display");
+            checked <=> AlwaysOnUi.on;
+            toggled => { root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Screen blank");
+            subtitle: @tr("Turn the screen off after inactivity");
+            enabled: AlwaysOnUi.on;
+            items: [@tr("1 min"), @tr("2 min"), @tr("5 min"), @tr("10 min"), @tr("15 min"), @tr("30 min"), @tr("Never")];
+            current <=> root.screen-off;
+            popup-width: 200px;
+            selected => { root.changed(); }
+        }
+    }
+
+    // How long, and what brings it back.
+    PreferencesGroup {
+        title: @tr("How long the clock stays");
+        description: @tr("Then the screen fades out. A notification brings the clock back for a few seconds.");
+        if AlwaysOnUi.has-battery: TimeRow {
+            title: @tr("On battery");
+            minutes: AlwaysOnUi.battery-min;
+            changed-to(m) => { AlwaysOnUi.battery-min = m; root.changed(); }
+        }
+        TimeRow {
+            title: AlwaysOnUi.has-battery ? @tr("Plugged in") : @tr("Show");
+            minutes: AlwaysOnUi.mains-min;
+            changed-to(m) => { AlwaysOnUi.mains-min = m; root.changed(); }
+        }
+        if AlwaysOnUi.has-battery: SwitchRow {
+            title: @tr("Only while charging");
+            enabled: AlwaysOnUi.on;
+            checked: AlwaysOnUi.when == 1;
+            toggled(v) => { AlwaysOnUi.when = v ? 1 : 0; root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Off at night");
+            subtitle: AlwaysOnUi.night-off ? AlwaysOnUi.night-from + " – " + AlwaysOnUi.night-to : "";
+            enabled: AlwaysOnUi.on;
+            divider: AlwaysOnUi.night-off;
+            checked <=> AlwaysOnUi.night-off;
+            toggled => { root.changed(); }
+        }
+        if AlwaysOnUi.night-off: Row {
+            title: @tr("From");
+            enabled: AlwaysOnUi.on;
+            divider: false;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                SearchField { width: 90px; text <=> AlwaysOnUi.night-from; accepted(t) => { root.changed(); } edited(t) => { if t.character-count == 5 { root.changed(); } } }
+                Text { text: @tr("to"); color: Theme.text-dim; vertical-alignment: center; }
+                SearchField { width: 90px; text <=> AlwaysOnUi.night-to; accepted(t) => { root.changed(); } edited(t) => { if t.character-count == 5 { root.changed(); } } }
+            }
+        }
+    }
+
+    if AlwaysOnUi.can-tap || AlwaysOnUi.can-lift || AlwaysOnUi.has-mouse: PreferencesGroup {
+        title: @tr("Show the clock again");
+        description: @tr("When the screen is dark. A second touch, a click or a key opens the lock screen.");
+        if AlwaysOnUi.can-tap: SwitchRow {
+            title: @tr("On a tap");
+            enabled: AlwaysOnUi.on;
+            divider: AlwaysOnUi.can-lift || AlwaysOnUi.has-mouse;
+            checked <=> AlwaysOnUi.on-tap;
+            toggled => { root.changed(); }
+        }
+        if AlwaysOnUi.can-lift: SwitchRow {
+            title: @tr("When picked up");
+            enabled: AlwaysOnUi.on;
+            divider: AlwaysOnUi.has-mouse;
+            checked <=> AlwaysOnUi.on-lift;
+            toggled => { root.changed(); }
+        }
+        if AlwaysOnUi.has-mouse: SwitchRow {
+            title: @tr("When the mouse moves");
+            enabled: AlwaysOnUi.on;
+            divider: false;
+            checked <=> AlwaysOnUi.on-mouse;
+            toggled => { root.changed(); }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 10px;
+        opacity: AlwaysOnUi.on ? 1 : 0.5;
+        animate opacity { duration: Theme.normal; }
+        Text { text: @tr("Style"); color: Theme.text; font-size: Theme.font-m; font-weight: 650; }
+        Rectangle {
+            property <length> gap: 12px;
+            property <length> tile: (self.width - self.gap * (root.columns - 1)) / root.columns;
+            property <length> tile-h: 140px;
+            height: self.tile-h * (4 / root.columns) + self.gap * (4 / root.columns - 1);
+            for i in 4: FaceTile {
+                face: i;
+                x: Math.mod(i, root.columns) * (parent.tile + parent.gap);
+                y: floor(i / root.columns) * (parent.tile-h + parent.gap);
+                width: parent.tile;
+                height: parent.tile-h;
+                picked => { AlwaysOnUi.face = i; root.changed(); }
+            }
+        }
+    }
+
+    PreferencesGroup {
+        SwitchRow {
+            icon: Icons.palette;
+            title: @tr("Accent colour");
+            enabled: AlwaysOnUi.on;
+            checked <=> AlwaysOnUi.tinted;
+            toggled => { root.changed(); }
+        }
+        SliderRow {
+            icon: Icons.brightness;
+            title: @tr("Brightness");
+            enabled: AlwaysOnUi.on;
+            minimum: 5;
+            maximum: 100;
+            value: AlwaysOnUi.brightness;
+            value-label: round(AlwaysOnUi.brightness) + "%";
+            divider: AlwaysOnUi.has-light-sensor;
+            changed(v) => { AlwaysOnUi.brightness = v; root.changed(); }
+        }
+        if AlwaysOnUi.has-light-sensor: SwitchRow {
+            title: @tr("Auto brightness");
+            subtitle: @tr("The screen follows the light around you");
+            enabled: AlwaysOnUi.on;
+            divider: false;
+            checked <=> AlwaysOnUi.adapt;
+            toggled => { root.changed(); }
+        }
+    }
+
+    PreferencesGroup {
+        title: @tr("Show");
+        SwitchRow { icon: Icons.calendar; title: @tr("Date"); enabled: AlwaysOnUi.on; checked <=> AlwaysOnUi.date; toggled => { root.changed(); } }
+        if AlwaysOnUi.has-battery: SwitchRow { icon: Icons.battery; title: @tr("Battery"); enabled: AlwaysOnUi.on; checked <=> AlwaysOnUi.battery; toggled => { root.changed(); } }
+        SwitchRow { icon: Icons.bell; title: @tr("Notifications"); enabled: AlwaysOnUi.on; checked <=> AlwaysOnUi.notifications; toggled => { root.changed(); } }
+        SwitchRow { icon: Icons.weather-partly; title: @tr("Weather"); enabled: AlwaysOnUi.on; divider: AlwaysOnUi.weather; checked <=> AlwaysOnUi.weather; toggled => { root.changed(); } }
+        if AlwaysOnUi.weather: Row {
+            title: @tr("Place");
+            subtitle: @tr("Empty: the city of your time zone. The place is sent to open-meteo.com.");
+            enabled: AlwaysOnUi.on;
+            HorizontalLayout {
+                alignment: end;
+                VerticalLayout {
+                    alignment: center;
+                    SearchField { width: 170px; text <=> AlwaysOnUi.city; accepted(t) => { root.changed(); } edited(t) => { root.changed(); } }
+                }
+            }
+        }
+        if AlwaysOnUi.weather: ComboRow {
+            title: @tr("Temperature");
+            enabled: AlwaysOnUi.on;
+            items: ["°C", "°F"];
+            current: AlwaysOnUi.fahrenheit ? 1 : 0;
+            popup-width: 140px;
+            divider: false;
+            selected(i) => { AlwaysOnUi.fahrenheit = i == 1; root.changed(); }
+        }
+    }
+}

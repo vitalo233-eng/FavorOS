@@ -1,0 +1,169 @@
+// Settings → Dock: the parts of the area at the end of the dock, each with its switch, carried to
+// another place by the handle at its left; and the docks of the other monitors.
+import { Theme, Icons, PreferencesGroup, SwitchRow, Toggle } from "@favor";
+
+export struct DockPart {
+    id: string,
+    shown: bool,
+}
+
+export global DockPartsUi {
+    in-out property <[DockPart]> parts;
+    in-out property <bool> other-monitors;
+    // The switch of the player on its own: the top bar has it too.
+    in-out property <bool> player;
+    callback player-shown(bool);
+    callback moved(int, int);
+    callback shown(int, bool);
+
+    public pure function title(id: string) -> string {
+        return id == "player" ? @tr("Player")
+            : id == "tray" ? @tr("Icons of running programs")
+            : id == "layout" ? @tr("Keyboard layout")
+            : id == "indicators" ? @tr("Network, sound and battery")
+            : id == "clock" ? @tr("Date and time")
+            : @tr("Power button");
+    }
+    public pure function icon(id: string) -> image {
+        return id == "player" ? Icons.music
+            : id == "tray" ? Icons.apps
+            : id == "layout" ? Icons.keyboard
+            : id == "indicators" ? Icons.wifi
+            : id == "clock" ? Icons.time
+            : Icons.power;
+    }
+}
+
+component PartRow inherits Rectangle {
+    in property <DockPart> part;
+    in property <bool> used: true;
+    in property <bool> lifted;
+    in property <bool> divider;
+    callback toggled(bool);
+    callback pressed();
+    callback dragged(length);
+    callback released();
+
+    border-radius: lifted ? 12px : 0px;
+    background: lifted ? Theme.surface-press : grip.has-hover ? Theme.surface-hover : transparent;
+    drop-shadow-blur: lifted ? 18px : 0px;
+    drop-shadow-offset-y: lifted ? 6px : 0px;
+    drop-shadow-color: lifted ? #00000050 : transparent;
+    animate background, drop-shadow-blur, border-radius { duration: Theme.fast; }
+    opacity: used ? 1 : 0.48;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 16px;
+        spacing: 12px;
+        grip := TouchArea {
+            width: 34px;
+            mouse-cursor: root.lifted ? grabbing : grab;
+            property <length> from;
+            pointer-event(e) => {
+                if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                    self.from = self.mouse-y;
+                    root.pressed();
+                }
+                if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                    root.released();
+                }
+            }
+            moved => { if self.pressed { root.dragged(self.mouse-y - self.from); } }
+            Image {
+                source: Icons.grip;
+                width: 18px;
+                height: 18px;
+                colorize: grip.has-hover || root.lifted ? Theme.text : Theme.text-faint;
+                animate colorize { duration: Theme.fast; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Image { source: DockPartsUi.icon(root.part.id); width: 20px; height: 20px; colorize: root.part.shown && root.used ? Theme.accent : Theme.text-faint; animate colorize { duration: Theme.normal; } }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: DockPartsUi.title(root.part.id); font-size: Theme.font-m; font-weight: 500; color: Theme.text; overflow: elide; }
+            if root.part.id == "player": Text { text: @tr("What plays now, with buttons. Seen only while something plays."); font-size: Theme.font-s; color: Theme.text-dim; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle { checked: root.part.shown; enabled: root.used; toggled(v) => { root.toggled(v); } }
+        }
+    }
+    if root.divider && !root.lifted: Rectangle { x: 16px; y: parent.height - 1px; width: max(0px, parent.width - 32px); height: 1px; background: Theme.border; }
+}
+
+export component DockPartsGroup inherits VerticalLayout {
+    in property <bool> top-bar;
+    // A part is in the hand: the page under it stays.
+    in-out property <bool> held;
+    callback changed();
+    spacing: Theme.gap-l;
+
+    PreferencesGroup {
+        title: @tr("Other monitors");
+        SwitchRow {
+            title: @tr("Dock on every monitor");
+            subtitle: @tr("The other monitors get the same programs, the player and the clock");
+            checked <=> DockPartsUi.other-monitors;
+            divider: false;
+            toggled => { root.changed(); }
+        }
+    }
+
+    // With the top bar the main dock has no such area: the docks of the other monitors have it.
+    if !root.top-bar || DockPartsUi.other-monitors: PreferencesGroup {
+        title: @tr("End of the dock");
+        description: root.top-bar ? @tr("What the docks of the other monitors show after the programs") : @tr("Drag to change the order, turn off what you do not need");
+        list := Rectangle {
+            property <length> step: Theme.tall(56px, 66px);
+            // The part in the hand, how far it was carried, and the place it is over.
+            property <int> carried: -1;
+            property <length> by;
+            property <int> over: place-of(self.carried, self.by);
+            pure function place-of(from: int, by: length) -> int {
+                return from < 0 ? -1 : max(0, min(DockPartsUi.parts.length - 1, from + round(by / self.step)));
+            }
+            height: DockPartsUi.parts.length * self.step;
+            for part[i] in DockPartsUi.parts: PartRow {
+                property <bool> mine: list.carried == i;
+                // The others make room for it.
+                property <length> aside: list.carried < 0 || self.mine ? 0px
+                    : i > list.carried && i <= list.over ? -list.step
+                    : i < list.carried && i >= list.over ? list.step : 0px;
+                animate aside { duration: list.carried >= 0 ? Theme.normal : 0ms; easing: ease-out; }
+                x: 0px;
+                y: i * list.step + (self.mine ? list.by : self.aside);
+                z: self.mine ? 1 : 0;
+                width: list.width;
+                height: list.step;
+                part: part;
+                used: !root.top-bar || part.id == "player" || part.id == "clock";
+                lifted: self.mine;
+                divider: i < DockPartsUi.parts.length - 1;
+                toggled(on) => { DockPartsUi.shown(i, on); root.changed(); }
+                pressed => { list.by = 0px; list.carried = i; root.held = true; }
+                dragged(by) => {
+                    // The row moves with the hand: what comes is how far the hand went from it.
+                    list.by = max(-i * list.step, min((DockPartsUi.parts.length - 1 - i) * list.step, list.by + by));
+                }
+                released => {
+                    root.held = false;
+                    if list.carried >= 0 {
+                        let from = list.carried;
+                        let to = list.over;
+                        list.carried = -1;
+                        list.by = 0px;
+                        if from != to {
+                            DockPartsUi.moved(from, to);
+                            root.changed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

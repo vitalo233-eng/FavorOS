@@ -1,0 +1,90 @@
+// Component gallery: used for screenshots and visual review of the library.
+import { LiveAvatar } from "live-avatars.slint";
+import { Theme, Button, ButtonKind, Toggle, Slider, Card, SectionTitle, Caption, ListRow, SearchField, Segmented, Spinner } from "lib.slint";
+export { Theme }
+
+export component Gallery inherits Window {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <bool> animations <=> Theme.animations;
+    width: 760px;
+    height: 560px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-m;
+
+    HorizontalLayout {
+        padding: 24px;
+        spacing: 20px;
+        VerticalLayout {
+            spacing: 16px;
+            alignment: start;
+            Card {
+                SectionTitle { text: @tr("Appearance"); }
+                Segmented {
+                    items: [@tr("Dark"), @tr("Light"), @tr("Auto")];
+                    current: Theme.dark ? 0 : 1;
+                }
+                ListRow {
+                    title: @tr("Animations");
+                    subtitle: @tr("Smooth transitions in windows and menus");
+                    Toggle { checked: true; }
+                }
+                ListRow {
+                    title: @tr("Blur behind panels");
+                    Toggle { checked: false; }
+                }
+            }
+            Card {
+                SectionTitle { text: @tr("Sound"); }
+                Caption { text: @tr("Output volume"); }
+                Slider { value: 64; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Button { text: @tr("Cancel"); }
+                    Button { text: @tr("Apply"); kind: ButtonKind.primary; }
+                    Button { text: @tr("Delete"); kind: ButtonKind.danger; }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 16px;
+            alignment: start;
+            Card {
+                SectionTitle { text: @tr("Search"); }
+                SearchField { placeholder: @tr("Find apps and files"); }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Spinner { }
+                    Caption { text: @tr("Updating the package list…"); vertical-alignment: center; }
+                }
+            }
+            Card {
+                SectionTitle { text: @tr("Network"); }
+                ListRow { title: "Home-5G"; subtitle: @tr("Connected"); clickable: true; }
+                ListRow { title: "Office"; subtitle: @tr("Saved"); clickable: true; }
+                Button { text: @tr("Other networks"); kind: ButtonKind.flat; }
+            }
+        }
+    }
+}
+
+// The ten live account pictures, large and at the installer size.
+export component LiveAvatarGallery inherits Window {
+    in-out property <bool> animations <=> Theme.animations;
+    width: 760px;
+    height: 360px;
+    background: #0B1220;
+    for k in 10: LiveAvatar {
+        kind: k;
+        x: 20px + Math.mod(k, 5) * 148px;
+        y: 16px + floor(k / 5) * 140px;
+        width: 128px;
+        height: 128px;
+    }
+    for k in 10: LiveAvatar {
+        kind: k;
+        x: 20px + k * 64px;
+        y: 298px;
+        width: 50px;
+        height: 50px;
+    }
+}

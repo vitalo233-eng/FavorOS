@@ -1,0 +1,96 @@
+REGEDIT4
+
+; Windows fonts → metric-compatible free fonts shipped with FavorOS, so dialogs and documents
+; keep their layout (no clipped buttons or overflowing labels).
+[HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements]
+"Arial"="Liberation Sans"
+"Arial Narrow"="Liberation Sans Narrow"
+"Helvetica"="Liberation Sans"
+"Times New Roman"="Liberation Serif"
+"Times"="Liberation Serif"
+"Courier New"="Liberation Mono"
+"Courier"="Liberation Mono"
+"Calibri"="Carlito"
+"Cambria"="Caladea"
+"Segoe UI"="Noto Sans"
+"Segoe UI Light"="Noto Sans Light"
+"Segoe UI Semilight"="Noto Sans"
+"Segoe UI Semibold"="Noto Sans SemiBold"
+"Segoe UI Bold"="Noto Sans Bold"
+"Segoe UI Black"="Noto Sans Black"
+"Segoe UI Variable"="Noto Sans"
+"Segoe UI Variable Text"="Noto Sans"
+"Segoe UI Variable Display"="Noto Sans"
+"Segoe UI Symbol"="DejaVu Sans"
+"Segoe UI Emoji"="Noto Color Emoji"
+"Segoe MDL2 Assets"="DejaVu Sans"
+"Segoe Fluent Icons"="DejaVu Sans"
+"Tahoma"="Liberation Sans"
+"Trebuchet MS"="Liberation Sans"
+"Georgia"="Liberation Serif"
+"Verdana"="DejaVu Sans"
+"Consolas"="Cascadia Mono"
+"Lucida Console"="Cascadia Mono"
+"Microsoft Sans Serif"="Liberation Sans"
+"MS Sans Serif"="Liberation Sans"
+"MS Shell Dlg"="Liberation Sans"
+"MS Shell Dlg 2"="Noto Sans"
+"Microsoft YaHei"="Noto Sans CJK SC"
+"SimSun"="Noto Sans CJK SC"
+"MS Gothic"="Noto Sans CJK JP"
+"Meiryo"="Noto Sans CJK JP"
+"Malgun Gothic"="Noto Sans CJK KR"
+
+; Prefer XWayland (winex11.drv) over winewayland.drv for the session desktop so
+; cross-process child-HWND embedding (Edge WebView2 / Xbox) and XEmbed systray work
+; reliably regardless of which Wine helper starts explorer.exe first.
+[HKEY_CURRENT_USER\Software\Wine\Drivers]
+"Graphics"="x11,wayland"
+
+; Safe graphics fallback: keep Wine builtin Direct3D active when launched outside favor-win
+; (or on VMs without hardware Vulkan). favor-win enables native DXVK / vkd3d-proton via
+; WINEDLLOVERRIDES whenever a hardware Vulkan GPU is present.
+[HKEY_CURRENT_USER\Software\Wine\DllOverrides]
+"d3d8"="builtin"
+"d3d9"="builtin"
+"d3d10core"="builtin"
+"d3d11"="builtin"
+"d3d12"="builtin"
+"d3d12core"="builtin"
+"dxgi"="builtin"
+; Wine's own menu entries and file types (wine/Programs/*.desktop, wine-extension-*.desktop)
+; duplicated the programs FavorOS puts in the menu itself (favorwin-*.desktop, favor-exec).
+"winemenubuilder.exe"=""
+
+; Smooth greyscale font rendering, as in every other FavorOS program (ClearType's coloured
+; subpixel edges look sharper than the text around them).
+[HKEY_CURRENT_USER\Control Panel\Desktop]
+"FontSmoothing"="2"
+"FontSmoothingType"=dword:00000001
+"FontSmoothingGamma"=dword:00000578
+"FontSmoothingOrientation"=dword:00000001
+
+; WineASIO (ASIO -> PipeWire JACK low-latency audio driver for FL Studio / Ableton / REAPER).
+[HKEY_LOCAL_MACHINE\Software\ASIO\WineASIO]
+"CLSID"="{48D0C522-BFCC-45CC-8B84-17F25F33E6E8}"
+"Description"="WineASIO Driver"
+
+[HKEY_CLASSES_ROOT\CLSID\{48D0C522-BFCC-45CC-8B84-17F25F33E6E8}]
+@="WineASIO Object"
+
+[HKEY_CLASSES_ROOT\CLSID\{48D0C522-BFCC-45CC-8B84-17F25F33E6E8}\InprocServer32]
+@="wineasio64.dll"
+"ThreadingModel"="Apartment"
+
+[HKEY_CURRENT_USER\Software\Wine\WineASIO]
+"Autostart server"=dword:00000000
+"Connect to hardware"=dword:00000001
+"Fixed buffersize"=dword:00000000
+"Number of inputs"=dword:00000002
+"Number of outputs"=dword:00000002
+"Preferred buffersize"=dword:00000100
+
+; A crashing Windows program ends quietly, as with Windows error reporting off: no Wine
+; "program error" window and no debugger console (the backtrace still goes to the log).
+[HKEY_CURRENT_USER\Software\Wine\WineDbg]
+"ShowCrashDialog"=dword:00000000

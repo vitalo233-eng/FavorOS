@@ -1,0 +1,33 @@
+[package]
+name = "favor-captions"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS: captions of whatever this computer plays, recognized on the computer itself"
+
+[lib]
+name = "favor_captions"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-captions"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+serde = { workspace = true }
+serde_json = "1"
+toml = { workspace = true }
+libc.workspace = true
+sha2 = "0.10"
+png = "0.17"
+smithay-client-toolkit = { version = "0.19.2", default-features = false, features = ["xkbcommon"] }
+wayland-client = "0.31"
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

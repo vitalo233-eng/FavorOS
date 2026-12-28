@@ -1,0 +1,2598 @@
+From: FavorOS
+Subject: windows.applicationmodel: implement Windows.Gaming.XboxLive.Storage game saves
+
+GameSaveProvider, GameSaveContainer, container and blob info queries and their
+results. Containers are stored as files under
+%LOCALAPPDATA%\Packages\<PFN>\SystemAppData\wgs-favor\<xuid>_<scid>.
+GetForUserAsync syncs that folder with Xbox Live Connected Storage through
+xodus-service (SAVE_SYNC_REQUEST): saves changed on this device and in the
+cloud since the last sync ask the user which copy to keep, and a failed sync
+offers to retry or play offline. SubmitUpdatesAsync and DeleteContainerAsync
+queue a background upload.
+
+diff -ruN a/dlls/combase/roapi.c b/dlls/combase/roapi.c
+--- a/dlls/combase/roapi.c	2026-12-15 00:00:47.892147614 +0200
++++ b/dlls/combase/roapi.c	2026-12-15 00:00:47.894147616 +0200
+@@ -306,6 +306,7 @@
+         !wcscmp(classid, L"Windows.Foundation.Diagnostics.LoggingOptions") ||
+         !wcscmp(classid, L"Windows.Foundation.Diagnostics.LoggingFields") ||
+         !wcscmp(classid, L"Windows.Networking.PushNotifications.PushNotificationChannelManager") ||
++        !wcscmp(classid, L"Windows.Gaming.XboxLive.Storage.GameSaveProvider") ||
+         !wcscmp(classid, L"Windows.Foundation.Diagnostics.FileLoggingSession"))
+         return wcsdup(L"windows.applicationmodel.dll");
+ 
+diff -ruN a/dlls/windows.applicationmodel/gamesave.c b/dlls/windows.applicationmodel/gamesave.c
+--- a/dlls/windows.applicationmodel/gamesave.c	1970-01-01 03:00:00.000000000 +0300
++++ b/dlls/windows.applicationmodel/gamesave.c	2026-12-15 00:00:47.848147587 +0200
+@@ -0,0 +1,2534 @@
++/* Windows.Gaming.XboxLive.Storage (Connected Storage game saves)
++ *
++ * Copyright 2026 FavorOS
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++/* Containers live as plain files under
++ *   %LOCALAPPDATA%\Packages\<PFN>\SystemAppData\wgs-favor\<xuid>_<scid>\<container>\<blob>
++ * (names percent-encoded like xodus-service does). xodus-service syncs that folder with
++ * Xbox Live Connected Storage: when the game opens its provider (with the conflict choice
++ * shown to the user, as Gaming Services does on Windows) and in the background after every
++ * SubmitUpdatesAsync / DeleteContainerAsync. */
++
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++
++#define COBJMACROS
++#include "windef.h"
++#include "winbase.h"
++#include "winuser.h"
++#include "winnls.h"
++#include "winstring.h"
++#include "roapi.h"
++#include "activation.h"
++
++#define WIDL_using_Windows_Foundation
++#define WIDL_using_Windows_Foundation_Collections
++#include "windows.foundation.h"
++#define WIDL_using_Windows_Storage_Streams
++#include "windows.storage.streams.h"
++#include "robuffer.h"
++
++#include "wine/debug.h"
++
++LONG WINAPI GetCurrentPackageFamilyName( UINT32 *length, WCHAR *name );
++
++WINE_DEFAULT_DEBUG_CHANNEL(gamesave);
++
++#include "initguid.h"
++
++#define XODUS_MSG_XBL_USER_REQ  5
++#define XODUS_MSG_SAVE_SYNC_REQ 27
++
++#define GS_OK                       ((HRESULT)0)
++#define GS_ABORT                    ((HRESULT)0x80004004)
++#define GS_INVALID_CONTAINER_NAME   ((HRESULT)0x80830001)
++#define GS_NO_ACCESS                ((HRESULT)0x80830002)
++#define GS_OUT_OF_LOCAL_STORAGE     ((HRESULT)0x80830003)
++#define GS_UPDATE_TOO_BIG           ((HRESULT)0x80830005)
++#define GS_PROVIDED_BUFFER_TOO_SMALL ((HRESULT)0x80830007)
++#define GS_BLOB_NOT_FOUND           ((HRESULT)0x80830008)
++#define GS_USER_HAS_NO_XBL_INFO     ((HRESULT)0x8083000C)
++
++#define GS_QUOTA_BYTES (256 * 1024 * 1024LL)
++#define GS_MAX_BLOB    (16 * 1024 * 1024)
++
++DEFINE_GUID( IID_IGameSaveProviderStatics,     0xd01d3ed0, 0x7b03, 0x449d, 0x8c, 0xbd, 0x34, 0x02, 0x84, 0x2a, 0x10, 0x48 );
++DEFINE_GUID( IID_IGameSaveProvider,            0x90a60394, 0x80fe, 0x4211, 0x97, 0xf8, 0xa5, 0xde, 0x14, 0xdd, 0x95, 0xd2 );
++DEFINE_GUID( IID_IGameSaveProviderGetResult,   0x3ab90816, 0xd393, 0x4d65, 0xac, 0x16, 0x41, 0xc3, 0xe6, 0x7a, 0xb9, 0x45 );
++DEFINE_GUID( IID_IGameSaveContainer,           0xc3c08f89, 0x563f, 0x4ecd, 0x9c, 0x6f, 0x33, 0xfd, 0x0e, 0x32, 0x3d, 0x10 );
++DEFINE_GUID( IID_IGameSaveContainerInfo,       0xb7e27300, 0x155d, 0x4bb4, 0xb2, 0xba, 0x93, 0x03, 0x06, 0xf3, 0x91, 0xb5 );
++DEFINE_GUID( IID_IGameSaveContainerInfoGetResult, 0xffc50d74, 0xc581, 0x4f9d, 0x9e, 0x39, 0x30, 0xa1, 0x0c, 0x1e, 0x4c, 0x50 );
++DEFINE_GUID( IID_IGameSaveContainerInfoQuery,  0x3c94e863, 0x6f80, 0x4327, 0x93, 0x27, 0xff, 0xc1, 0x1a, 0xfd, 0x42, 0xb3 );
++DEFINE_GUID( IID_IGameSaveBlobInfo,            0xadd38034, 0xbaf0, 0x4645, 0xb6, 0xd0, 0x46, 0xed, 0xaf, 0xfb, 0x3c, 0x2b );
++DEFINE_GUID( IID_IGameSaveBlobInfoGetResult,   0xc7578582, 0x3697, 0x42bf, 0x98, 0x9c, 0x66, 0x5d, 0x92, 0x3b, 0x52, 0x31 );
++DEFINE_GUID( IID_IGameSaveBlobInfoQuery,       0x9fdd74b2, 0xeeee, 0x447b, 0xa9, 0xd2, 0x7f, 0x96, 0xc0, 0xf8, 0x32, 0x08 );
++DEFINE_GUID( IID_IGameSaveBlobGetResult,       0x917281e0, 0x7201, 0x4953, 0xaa, 0x2c, 0x40, 0x08, 0xf0, 0x3a, 0xef, 0x45 );
++DEFINE_GUID( IID_IGameSaveOperationResult,     0xcf0f1a05, 0x24a0, 0x4582, 0x9a, 0x55, 0xb1, 0xbb, 0xbb, 0x93, 0x88, 0xd8 );
++
++DEFINE_GUID( IID_IAsyncOp_ProviderGetResult,   0x3dc36085, 0x5fec, 0x541b, 0x96, 0xcf, 0x62, 0x7b, 0x2a, 0xd8, 0x0d, 0x36 );
++DEFINE_GUID( IID_IAsyncOp_OperationResult,     0x1c27fb97, 0x1e1a, 0x516f, 0xab, 0xb2, 0x12, 0xc1, 0x8e, 0x18, 0x21, 0x8d );
++DEFINE_GUID( IID_IAsyncOp_BlobGetResult,       0x7023b023, 0x7aed, 0x526c, 0xb3, 0xbc, 0xbe, 0x12, 0xe3, 0x5c, 0xe1, 0xcf );
++DEFINE_GUID( IID_IAsyncOp_ContainerInfoGetResult, 0xcff8afeb, 0x5a18, 0x5f51, 0xb6, 0x1b, 0x94, 0x38, 0x87, 0xf7, 0x29, 0xee );
++DEFINE_GUID( IID_IAsyncOp_BlobInfoGetResult,   0xd7b7f3b4, 0x6028, 0x522f, 0x84, 0x9d, 0xa6, 0x94, 0x95, 0xe4, 0xdc, 0xd0 );
++DEFINE_GUID( IID_IAsyncOp_UInt32,              0xef60385f, 0xbe78, 0x584b, 0xaa, 0xef, 0x78, 0x29, 0xad, 0xa2, 0xb0, 0xde );
++DEFINE_GUID( IID_IAsyncOp_Int64,               0xcc468085, 0x4bef, 0x5584, 0x90, 0x7c, 0x92, 0x23, 0xd2, 0x67, 0x90, 0x19 );
++
++DEFINE_GUID( IID_IVectorView_ContainerInfo,    0x9c490594, 0x0846, 0x50f5, 0xb2, 0xef, 0xc6, 0xf0, 0x3e, 0xe6, 0x86, 0x8a );
++DEFINE_GUID( IID_IIterable_ContainerInfo,      0x55e4d98f, 0x0889, 0x5c06, 0xa8, 0x57, 0x7d, 0xd1, 0x68, 0xc2, 0xd8, 0x52 );
++DEFINE_GUID( IID_IIterator_ContainerInfo,      0x0ecd9756, 0x3e0d, 0x523f, 0xa5, 0x49, 0x2b, 0x65, 0x04, 0xdb, 0x52, 0x02 );
++DEFINE_GUID( IID_IVectorView_BlobInfo,         0xb9c466a0, 0x2a3f, 0x5f28, 0xa1, 0xc1, 0x9c, 0xb1, 0x92, 0xf6, 0xc7, 0x86 );
++DEFINE_GUID( IID_IIterable_BlobInfo,           0xa7c456d7, 0xfa9f, 0x536f, 0x8e, 0xd2, 0x45, 0x95, 0x45, 0x81, 0x1e, 0xd4 );
++DEFINE_GUID( IID_IIterator_BlobInfo,           0xaaaf545b, 0xf5e9, 0x5da6, 0xaf, 0x70, 0x9d, 0x90, 0x4c, 0x7a, 0x4d, 0x37 );
++DEFINE_GUID( IID_IVectorView_String_gs,        0x2f13c006, 0xa03a, 0x5f69, 0xb0, 0x90, 0x75, 0xa4, 0x3e, 0x33, 0x42, 0x3e );
++DEFINE_GUID( IID_IIterable_String_gs,          0xe2fcc7c1, 0x3bfc, 0x5a0b, 0xb2, 0xb0, 0x72, 0xe7, 0x69, 0xd1, 0xcb, 0x7e );
++DEFINE_GUID( IID_IIterator_String_gs,          0x8c304ebb, 0x6615, 0x50a4, 0x88, 0x29, 0x87, 0x9e, 0xcd, 0x44, 0x32, 0x36 );
++DEFINE_GUID( IID_IMapView_String_IBuffer,      0x2cfeec4f, 0xe261, 0x5f4c, 0xae, 0xe1, 0xc7, 0x85, 0x18, 0xe9, 0xd5, 0xb9 );
++DEFINE_GUID( IID_IKeyValuePair_String_IBuffer, 0x9114f794, 0x2ceb, 0x5b03, 0x9b, 0x22, 0x36, 0x88, 0x4e, 0x1f, 0x58, 0xb3 );
++DEFINE_GUID( IID_IIterable_KVP_String_IBuffer, 0x3c9ffa92, 0x5123, 0x5ac4, 0xb1, 0x11, 0x03, 0xc2, 0x15, 0xf0, 0xc5, 0x1c );
++DEFINE_GUID( IID_IIterator_KVP_String_IBuffer, 0x790acb62, 0xc4b3, 0x57ea, 0xa1, 0x52, 0x9e, 0x21, 0x93, 0x71, 0xc6, 0xdc );
++DEFINE_GUID( IID_IBufferByteAccess_gs,         0x905a0fef, 0xbc53, 0x11df, 0x8c, 0x49, 0x00, 0x1e, 0x4f, 0xc6, 0x86, 0xda );
++DEFINE_GUID( IID_IAsyncInfo_gs,                0x00000036, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 );
++
++/* Common IInspectable prefix; every object below starts with a pointer to such a vtable. */
++#define GS_INSPECTABLE_METHODS                                         \
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);         \
++    ULONG (WINAPI *AddRef)(void *);                                    \
++    ULONG (WINAPI *Release)(void *);                                   \
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);                \
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);          \
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++
++struct gs_unknown_vtbl { GS_INSPECTABLE_METHODS };
++#define GS_CALL(obj, type, method, ...) (((const type *)*(void **)(obj))->method((obj), ##__VA_ARGS__))
++
++static HRESULT WINAPI gs_GetIids( void *iface, ULONG *count, IID **iids ) { *count = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI gs_GetTrustLevel( void *iface, TrustLevel *level ) { *level = BaseTrust; return S_OK; }
++
++static void gs_release( void *obj ) { if (obj) GS_CALL( obj, struct gs_unknown_vtbl, Release ); }
++static void gs_addref( void *obj ) { if (obj) GS_CALL( obj, struct gs_unknown_vtbl, AddRef ); }
++
++/* ==================== strings, names, paths ==================== */
++
++static char *gs_hstring_to_utf8( HSTRING s )
++{
++    UINT32 len;
++    const WCHAR *w = WindowsGetStringRawBuffer( s, &len );
++    int n = WideCharToMultiByte( CP_UTF8, 0, w, len, NULL, 0, NULL, NULL );
++    char *out = malloc( n + 1 );
++    if (!out) return NULL;
++    WideCharToMultiByte( CP_UTF8, 0, w, len, out, n, NULL, NULL );
++    out[n] = 0;
++    return out;
++}
++
++static WCHAR *gs_utf8_to_wide( const char *s )
++{
++    int n = MultiByteToWideChar( CP_UTF8, 0, s, -1, NULL, 0 );
++    WCHAR *out = malloc( n * sizeof(WCHAR) );
++    if (out) MultiByteToWideChar( CP_UTF8, 0, s, -1, out, n );
++    return out;
++}
++
++/* Same rules as xodus-service encode_name(). */
++static WCHAR *gs_encode_name( HSTRING name )
++{
++    char *u = gs_hstring_to_utf8( name );
++    size_t i, len;
++    WCHAR *out, *p;
++    if (!u) return NULL;
++    len = strlen( u );
++    if (!(out = malloc( (len * 3 + 1) * sizeof(WCHAR) ))) { free( u ); return NULL; }
++    for (i = 0, p = out; i < len; i++)
++    {
++        unsigned char c = u[i];
++        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
++            c == '_' || c == '-' || (c == '.' && i > 0))
++            *p++ = c;
++        else
++        {
++            static const char hex[] = "0123456789ABCDEF";
++            *p++ = '%'; *p++ = hex[c >> 4]; *p++ = hex[c & 15];
++        }
++    }
++    *p = 0;
++    free( u );
++    return out;
++}
++
++static HRESULT gs_decode_name( const WCHAR *enc, HSTRING *out )
++{
++    size_t len = wcslen( enc ), i, n = 0;
++    char *u = malloc( len + 1 );
++    WCHAR *w;
++    HRESULT hr;
++    if (!u) return E_OUTOFMEMORY;
++    for (i = 0; i < len; i++)
++    {
++        if (enc[i] == '%' && i + 2 < len && iswxdigit( enc[i + 1] ) && iswxdigit( enc[i + 2] ))
++        {
++            WCHAR hex[3] = { enc[i + 1], enc[i + 2], 0 };
++            u[n++] = (char)wcstoul( hex, NULL, 16 );
++            i += 2;
++        }
++        else if (enc[i] < 0x80) u[n++] = (char)enc[i];
++        else { free( u ); return E_INVALIDARG; }
++    }
++    u[n] = 0;
++    w = gs_utf8_to_wide( u );
++    free( u );
++    if (!w) return E_OUTOFMEMORY;
++    hr = WindowsCreateString( w, wcslen( w ), out );
++    free( w );
++    return hr;
++}
++
++static BOOL gs_valid_name( HSTRING name )
++{
++    UINT32 len;
++    WindowsGetStringRawBuffer( name, &len );
++    return len > 0 && len <= 256;
++}
++
++static WCHAR *gs_path_join( const WCHAR *a, const WCHAR *b )
++{
++    size_t n = wcslen( a ) + wcslen( b ) + 2;
++    WCHAR *out = malloc( n * sizeof(WCHAR) );
++    if (out) swprintf( out, n, L"%s\\%s", a, b );
++    return out;
++}
++
++static WCHAR *gs_child_path( const WCHAR *dir, HSTRING name )
++{
++    WCHAR *enc = gs_encode_name( name ), *out;
++    if (!enc) return NULL;
++    out = gs_path_join( dir, enc );
++    free( enc );
++    return out;
++}
++
++static void gs_create_dirs( const WCHAR *path )
++{
++    WCHAR *copy = wcsdup( path ), *p;
++    if (!copy) return;
++    for (p = copy + 3; *p; p++)
++    {
++        if (*p != '\\') continue;
++        *p = 0;
++        CreateDirectoryW( copy, NULL );
++        *p = '\\';
++    }
++    CreateDirectoryW( copy, NULL );
++    free( copy );
++}
++
++static BOOL gs_is_internal( const WCHAR *name )
++{
++    return name[0] == '.' || name[0] == '~';
++}
++
++static void gs_xml_escape( char *dst, size_t size, const char *src )
++{
++    size_t n = 0;
++    for (; *src && n + 7 < size; src++)
++    {
++        const char *rep = NULL;
++        switch (*src)
++        {
++        case '&': rep = "&amp;"; break;
++        case '<': rep = "&lt;"; break;
++        case '>': rep = "&gt;"; break;
++        case '"': rep = "&quot;"; break;
++        case '\'': rep = "&apos;"; break;
++        }
++        if (rep) { strcpy( dst + n, rep ); n += strlen( rep ); }
++        else dst[n++] = *src;
++    }
++    dst[n] = 0;
++}
++
++static char *gs_xml_tag( const char *xml, const char *tag )
++{
++    char open[64], close[64], empty[64];
++    const char *start, *end;
++    char *out, *d;
++    if (!xml) return NULL;
++    snprintf( open, sizeof(open), "<%s>", tag );
++    snprintf( close, sizeof(close), "</%s>", tag );
++    snprintf( empty, sizeof(empty), "<%s/>", tag );
++    if (strstr( xml, empty )) return strdup( "" );
++    if (!(start = strstr( xml, open ))) return NULL;
++    start += strlen( open );
++    if (!(end = strstr( start, close ))) return NULL;
++    if (!(out = malloc( end - start + 1 ))) return NULL;
++    for (d = out; start < end; )
++    {
++        if (!strncmp( start, "&amp;", 5 )) { *d++ = '&'; start += 5; }
++        else if (!strncmp( start, "&lt;", 4 )) { *d++ = '<'; start += 4; }
++        else if (!strncmp( start, "&gt;", 4 )) { *d++ = '>'; start += 4; }
++        else if (!strncmp( start, "&quot;", 6 )) { *d++ = '"'; start += 6; }
++        else if (!strncmp( start, "&apos;", 6 )) { *d++ = '\''; start += 6; }
++        else *d++ = *start++;
++    }
++    *d = 0;
++    return out;
++}
++
++static HRESULT gs_xodus_request( UINT32 type, const char *req, char **resp )
++{
++    typedef HRESULT (WINAPI *fn_req_t)(UINT32, const char *, char **);
++    typedef void (WINAPI *fn_free_t)(void *);
++    static fn_req_t p_req;
++    static fn_free_t p_free;
++    char *raw = NULL;
++    HRESULT hr;
++
++    *resp = NULL;
++    if (!p_req)
++    {
++        HMODULE mod = LoadLibraryW( L"windows.security.authentication.web.core.dll" );
++        if (mod)
++        {
++            p_free = (fn_free_t)GetProcAddress( mod, "FavorXodusFree" );
++            p_req = (fn_req_t)GetProcAddress( mod, "FavorXodusRequest" );
++        }
++    }
++    if (!p_req) return E_FAIL;
++    hr = p_req( type, req, &raw );
++    if (SUCCEEDED(hr) && raw)
++    {
++        *resp = strdup( raw );
++        if (p_free) p_free( raw );
++    }
++    return hr;
++}
++
++/* ==================== async operations ==================== */
++
++enum gs_result_kind { GS_RESULT_OBJECT, GS_RESULT_UINT32, GS_RESULT_INT64 };
++
++struct gs_op;
++typedef HRESULT (*gs_work_fn)( struct gs_op *op );
++
++struct gs_op_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *put_Completed)(void *, IUnknown *);
++    HRESULT (WINAPI *get_Completed)(void *, IUnknown **);
++    HRESULT (WINAPI *GetResults)(void *, void *);
++};
++
++struct gs_info_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *get_Id)(void *, UINT32 *);
++    HRESULT (WINAPI *get_Status)(void *, AsyncStatus *);
++    HRESULT (WINAPI *get_ErrorCode)(void *, HRESULT *);
++    HRESULT (WINAPI *Cancel)(void *);
++    HRESULT (WINAPI *Close)(void *);
++};
++
++struct gs_handler_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *Invoke)(void *, void *, AsyncStatus);
++};
++
++struct gs_op
++{
++    const struct gs_op_vtbl *vtbl;
++    const struct gs_info_vtbl *info_vtbl;
++    LONG ref;
++    const GUID *iid;
++    enum gs_result_kind kind;
++    CRITICAL_SECTION cs;
++    AsyncStatus status;
++    HRESULT error;
++    IUnknown *handler;
++    BOOL handler_set;
++    void *result;          /* GS_RESULT_OBJECT, owned reference */
++    UINT32 result_u32;
++    INT64 result_i64;
++    gs_work_fn work;
++    void *arg[4];          /* owned references / allocations, released by arg_free */
++    HSTRING str[2];
++    void (*arg_free)( struct gs_op *op );
++};
++
++static inline struct gs_op *gs_op_from_info( void *iface ) { return CONTAINING_RECORD( iface, struct gs_op, info_vtbl ); }
++
++static HRESULT WINAPI gs_op_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_op *op = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, op->iid ))
++    {
++        InterlockedIncrement( &op->ref );
++        *out = op;
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IAsyncInfo_gs ))
++    {
++        InterlockedIncrement( &op->ref );
++        *out = &op->info_vtbl;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++
++static ULONG WINAPI gs_op_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_op *)iface)->ref ); }
++
++static ULONG WINAPI gs_op_Release( void *iface )
++{
++    struct gs_op *op = iface;
++    ULONG ref = InterlockedDecrement( &op->ref );
++    if (!ref)
++    {
++        if (op->handler) IUnknown_Release( op->handler );
++        if (op->kind == GS_RESULT_OBJECT) gs_release( op->result );
++        if (op->arg_free) op->arg_free( op );
++        WindowsDeleteString( op->str[0] );
++        WindowsDeleteString( op->str[1] );
++        DeleteCriticalSection( &op->cs );
++        free( op );
++    }
++    return ref;
++}
++
++static HRESULT WINAPI gs_op_GetRuntimeClassName( void *iface, HSTRING *name ) { *name = NULL; return S_OK; }
++
++static HRESULT WINAPI gs_op_put_Completed( void *iface, IUnknown *handler )
++{
++    struct gs_op *op = iface;
++    AsyncStatus status;
++
++    if (!handler) return E_POINTER;
++    EnterCriticalSection( &op->cs );
++    if (op->handler_set)
++    {
++        LeaveCriticalSection( &op->cs );
++        return E_ILLEGAL_DELEGATE_ASSIGNMENT;
++    }
++    op->handler_set = TRUE;
++    status = op->status;
++    if (status == Started)
++    {
++        op->handler = handler;
++        IUnknown_AddRef( handler );
++    }
++    LeaveCriticalSection( &op->cs );
++
++    if (status != Started)
++        ((const struct gs_handler_vtbl *)*(void **)handler)->Invoke( handler, op, status );
++    return S_OK;
++}
++
++static HRESULT WINAPI gs_op_get_Completed( void *iface, IUnknown **handler )
++{
++    struct gs_op *op = iface;
++    EnterCriticalSection( &op->cs );
++    if ((*handler = op->handler)) IUnknown_AddRef( op->handler );
++    LeaveCriticalSection( &op->cs );
++    return S_OK;
++}
++
++static HRESULT WINAPI gs_op_GetResults( void *iface, void *out )
++{
++    struct gs_op *op = iface;
++    HRESULT hr = S_OK;
++
++    EnterCriticalSection( &op->cs );
++    if (op->status == Started) hr = E_ILLEGAL_METHOD_CALL;
++    else if (op->status == Error) hr = op->error;
++    else if (op->kind == GS_RESULT_OBJECT)
++    {
++        *(void **)out = op->result;
++        gs_addref( op->result );
++    }
++    else if (op->kind == GS_RESULT_UINT32) *(UINT32 *)out = op->result_u32;
++    else *(INT64 *)out = op->result_i64;
++    LeaveCriticalSection( &op->cs );
++    return hr;
++}
++
++static const struct gs_op_vtbl gs_op_vtbl =
++{
++    gs_op_QueryInterface, gs_op_AddRef, gs_op_Release, gs_GetIids, gs_op_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_op_put_Completed, gs_op_get_Completed, gs_op_GetResults,
++};
++
++static HRESULT WINAPI gs_info_QueryInterface( void *iface, REFIID iid, void **out ) { return gs_op_QueryInterface( gs_op_from_info( iface ), iid, out ); }
++static ULONG WINAPI gs_info_AddRef( void *iface ) { return gs_op_AddRef( gs_op_from_info( iface ) ); }
++static ULONG WINAPI gs_info_Release( void *iface ) { return gs_op_Release( gs_op_from_info( iface ) ); }
++static HRESULT WINAPI gs_info_get_Id( void *iface, UINT32 *id ) { *id = 1; return S_OK; }
++static HRESULT WINAPI gs_info_get_Status( void *iface, AsyncStatus *status )
++{
++    struct gs_op *op = gs_op_from_info( iface );
++    EnterCriticalSection( &op->cs );
++    *status = op->status;
++    LeaveCriticalSection( &op->cs );
++    return S_OK;
++}
++static HRESULT WINAPI gs_info_get_ErrorCode( void *iface, HRESULT *code )
++{
++    struct gs_op *op = gs_op_from_info( iface );
++    EnterCriticalSection( &op->cs );
++    *code = op->status == Error ? op->error : S_OK;
++    LeaveCriticalSection( &op->cs );
++    return S_OK;
++}
++static HRESULT WINAPI gs_info_Cancel( void *iface ) { return S_OK; }
++static HRESULT WINAPI gs_info_Close( void *iface ) { return S_OK; }
++
++static const struct gs_info_vtbl gs_info_vtbl =
++{
++    gs_info_QueryInterface, gs_info_AddRef, gs_info_Release, gs_GetIids, gs_op_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_info_get_Id, gs_info_get_Status, gs_info_get_ErrorCode, gs_info_Cancel, gs_info_Close,
++};
++
++static void CALLBACK gs_op_run( TP_CALLBACK_INSTANCE *instance, void *context )
++{
++    struct gs_op *op = context;
++    IUnknown *handler;
++    AsyncStatus status;
++    HRESULT hr = op->work( op );
++
++    EnterCriticalSection( &op->cs );
++    op->status = status = FAILED(hr) ? Error : Completed;
++    op->error = hr;
++    handler = op->handler;
++    op->handler = NULL;
++    LeaveCriticalSection( &op->cs );
++
++    if (handler)
++    {
++        ((const struct gs_handler_vtbl *)*(void **)handler)->Invoke( handler, op, status );
++        IUnknown_Release( handler );
++    }
++    gs_op_Release( op );
++}
++
++static struct gs_op *gs_op_alloc( const GUID *iid, enum gs_result_kind kind, gs_work_fn work )
++{
++    struct gs_op *op = calloc( 1, sizeof(*op) );
++    if (!op) return NULL;
++    op->vtbl = &gs_op_vtbl;
++    op->info_vtbl = &gs_info_vtbl;
++    op->ref = 1;
++    op->iid = iid;
++    op->kind = kind;
++    op->work = work;
++    op->status = Started;
++    InitializeCriticalSection( &op->cs );
++    return op;
++}
++
++static HRESULT gs_op_start( struct gs_op *op, void **out )
++{
++    gs_op_AddRef( op );   /* held by the worker */
++    if (!TrySubmitThreadpoolCallback( gs_op_run, op, NULL ))
++    {
++        gs_op_Release( op );
++        gs_op_Release( op );
++        return HRESULT_FROM_WIN32( GetLastError() );
++    }
++    *out = op;
++    return S_OK;
++}
++
++/* ==================== results ==================== */
++
++struct gs_result_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *get_Status)(void *, HRESULT *);
++    HRESULT (WINAPI *get_Value)(void *, void **);
++};
++
++struct gs_result
++{
++    const struct gs_result_vtbl *vtbl;
++    LONG ref;
++    const GUID *iid;
++    const WCHAR *class_name;
++    HRESULT status;
++    void *value;
++};
++
++static HRESULT WINAPI gs_result_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_result *r = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, r->iid ))
++    {
++        InterlockedIncrement( &r->ref );
++        *out = r;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_result_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_result *)iface)->ref ); }
++static ULONG WINAPI gs_result_Release( void *iface )
++{
++    struct gs_result *r = iface;
++    ULONG ref = InterlockedDecrement( &r->ref );
++    if (!ref) { gs_release( r->value ); free( r ); }
++    return ref;
++}
++static HRESULT WINAPI gs_result_GetRuntimeClassName( void *iface, HSTRING *name )
++{
++    struct gs_result *r = iface;
++    return WindowsCreateString( r->class_name, wcslen( r->class_name ), name );
++}
++static HRESULT WINAPI gs_result_get_Status( void *iface, HRESULT *status ) { *status = ((struct gs_result *)iface)->status; return S_OK; }
++static HRESULT WINAPI gs_result_get_Value( void *iface, void **value )
++{
++    struct gs_result *r = iface;
++    *value = r->value;
++    gs_addref( r->value );
++    return S_OK;
++}
++static const struct gs_result_vtbl gs_result_vtbl =
++{
++    gs_result_QueryInterface, gs_result_AddRef, gs_result_Release, gs_GetIids, gs_result_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_result_get_Status, gs_result_get_Value,
++};
++
++/* takes ownership of value */
++static void *gs_result_create( const GUID *iid, const WCHAR *class_name, HRESULT status, void *value )
++{
++    struct gs_result *r = calloc( 1, sizeof(*r) );
++    if (!r) { gs_release( value ); return NULL; }
++    r->vtbl = &gs_result_vtbl;
++    r->ref = 1;
++    r->iid = iid;
++    r->class_name = class_name;
++    r->status = status;
++    r->value = value;
++    return r;
++}
++
++/* ==================== vector view of objects or strings ==================== */
++
++struct gs_vector_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *GetAt)(void *, UINT32, void **);
++    HRESULT (WINAPI *get_Size)(void *, UINT32 *);
++    HRESULT (WINAPI *IndexOf)(void *, void *, UINT32 *, boolean *);
++    HRESULT (WINAPI *GetMany)(void *, UINT32, UINT32, void **, UINT32 *);
++};
++struct gs_iterable_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *First)(void *, void **);
++};
++struct gs_iterator_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *get_Current)(void *, void **);
++    HRESULT (WINAPI *get_HasCurrent)(void *, boolean *);
++    HRESULT (WINAPI *MoveNext)(void *, boolean *);
++    HRESULT (WINAPI *GetMany)(void *, UINT32, void **, UINT32 *);
++};
++
++struct gs_vector
++{
++    const struct gs_vector_vtbl *vtbl;
++    const struct gs_iterable_vtbl *iterable_vtbl;
++    LONG ref;
++    const GUID *iid_view, *iid_iterable, *iid_iterator;
++    BOOL strings;
++    UINT32 count;
++    void **items;   /* object references or HSTRINGs */
++};
++
++struct gs_vector_iter
++{
++    const struct gs_iterator_vtbl *vtbl;
++    LONG ref;
++    struct gs_vector *vector;
++    UINT32 index;
++};
++
++static inline struct gs_vector *gs_vector_from_iterable( void *iface ) { return CONTAINING_RECORD( iface, struct gs_vector, iterable_vtbl ); }
++
++static HRESULT gs_vector_item( struct gs_vector *v, UINT32 i, void **out )
++{
++    if (v->strings) return WindowsDuplicateString( v->items[i], (HSTRING *)out );
++    *out = v->items[i];
++    gs_addref( *out );
++    return S_OK;
++}
++
++static HRESULT WINAPI gs_vector_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_vector *v = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, v->iid_view ))
++    {
++        InterlockedIncrement( &v->ref );
++        *out = v;
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, v->iid_iterable ))
++    {
++        InterlockedIncrement( &v->ref );
++        *out = &v->iterable_vtbl;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_vector_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_vector *)iface)->ref ); }
++static ULONG WINAPI gs_vector_Release( void *iface )
++{
++    struct gs_vector *v = iface;
++    ULONG ref = InterlockedDecrement( &v->ref ), i;
++    if (!ref)
++    {
++        for (i = 0; i < v->count; i++)
++            if (v->strings) WindowsDeleteString( v->items[i] ); else gs_release( v->items[i] );
++        free( v->items );
++        free( v );
++    }
++    return ref;
++}
++static HRESULT WINAPI gs_vector_GetRuntimeClassName( void *iface, HSTRING *name ) { *name = NULL; return S_OK; }
++static HRESULT WINAPI gs_vector_GetAt( void *iface, UINT32 index, void **out )
++{
++    struct gs_vector *v = iface;
++    *out = NULL;
++    if (index >= v->count) return E_BOUNDS;
++    return gs_vector_item( v, index, out );
++}
++static HRESULT WINAPI gs_vector_get_Size( void *iface, UINT32 *size ) { *size = ((struct gs_vector *)iface)->count; return S_OK; }
++static HRESULT WINAPI gs_vector_IndexOf( void *iface, void *value, UINT32 *index, boolean *found )
++{
++    struct gs_vector *v = iface;
++    UINT32 i;
++    INT32 cmp;
++    for (i = 0; i < v->count; i++)
++    {
++        if (v->strings ? (SUCCEEDED(WindowsCompareStringOrdinal( v->items[i], value, &cmp )) && !cmp) : v->items[i] == value)
++        {
++            *index = i;
++            *found = TRUE;
++            return S_OK;
++        }
++    }
++    *index = 0;
++    *found = FALSE;
++    return S_OK;
++}
++static HRESULT WINAPI gs_vector_GetMany( void *iface, UINT32 start, UINT32 size, void **items, UINT32 *count )
++{
++    struct gs_vector *v = iface;
++    UINT32 i;
++    *count = 0;
++    for (i = start; i < v->count && *count < size; i++)
++        gs_vector_item( v, i, &items[(*count)++] );
++    return S_OK;
++}
++static const struct gs_vector_vtbl gs_vector_vtbl =
++{
++    gs_vector_QueryInterface, gs_vector_AddRef, gs_vector_Release, gs_GetIids, gs_vector_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_vector_GetAt, gs_vector_get_Size, gs_vector_IndexOf, gs_vector_GetMany,
++};
++
++static HRESULT WINAPI gs_iter_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_vector_iter *it = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, it->vector->iid_iterator ))
++    {
++        InterlockedIncrement( &it->ref );
++        *out = it;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_iter_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_vector_iter *)iface)->ref ); }
++static ULONG WINAPI gs_iter_Release( void *iface )
++{
++    struct gs_vector_iter *it = iface;
++    ULONG ref = InterlockedDecrement( &it->ref );
++    if (!ref) { gs_vector_Release( it->vector ); free( it ); }
++    return ref;
++}
++static HRESULT WINAPI gs_iter_get_Current( void *iface, void **out )
++{
++    struct gs_vector_iter *it = iface;
++    *out = NULL;
++    if (it->index >= it->vector->count) return E_BOUNDS;
++    return gs_vector_item( it->vector, it->index, out );
++}
++static HRESULT WINAPI gs_iter_get_HasCurrent( void *iface, boolean *has )
++{
++    struct gs_vector_iter *it = iface;
++    *has = it->index < it->vector->count;
++    return S_OK;
++}
++static HRESULT WINAPI gs_iter_MoveNext( void *iface, boolean *has )
++{
++    struct gs_vector_iter *it = iface;
++    if (it->index < it->vector->count) it->index++;
++    *has = it->index < it->vector->count;
++    return S_OK;
++}
++static HRESULT WINAPI gs_iter_GetMany( void *iface, UINT32 size, void **items, UINT32 *count )
++{
++    struct gs_vector_iter *it = iface;
++    HRESULT hr = gs_vector_GetMany( it->vector, it->index, size, items, count );
++    it->index += *count;
++    return hr;
++}
++static const struct gs_iterator_vtbl gs_iter_vtbl =
++{
++    gs_iter_QueryInterface, gs_iter_AddRef, gs_iter_Release, gs_GetIids, gs_vector_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_iter_get_Current, gs_iter_get_HasCurrent, gs_iter_MoveNext, gs_iter_GetMany,
++};
++
++static HRESULT WINAPI gs_iterable_QueryInterface( void *iface, REFIID iid, void **out ) { return gs_vector_QueryInterface( gs_vector_from_iterable( iface ), iid, out ); }
++static ULONG WINAPI gs_iterable_AddRef( void *iface ) { return gs_vector_AddRef( gs_vector_from_iterable( iface ) ); }
++static ULONG WINAPI gs_iterable_Release( void *iface ) { return gs_vector_Release( gs_vector_from_iterable( iface ) ); }
++static HRESULT WINAPI gs_iterable_First( void *iface, void **out )
++{
++    struct gs_vector *v = gs_vector_from_iterable( iface );
++    struct gs_vector_iter *it = calloc( 1, sizeof(*it) );
++    if (!it) return E_OUTOFMEMORY;
++    it->vtbl = &gs_iter_vtbl;
++    it->ref = 1;
++    it->vector = v;
++    gs_vector_AddRef( v );
++    *out = it;
++    return S_OK;
++}
++static const struct gs_iterable_vtbl gs_iterable_vtbl =
++{
++    gs_iterable_QueryInterface, gs_iterable_AddRef, gs_iterable_Release, gs_GetIids, gs_vector_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_iterable_First,
++};
++
++/* takes ownership of items */
++static struct gs_vector *gs_vector_create( const GUID *view, const GUID *iterable, const GUID *iterator,
++                                           BOOL strings, void **items, UINT32 count )
++{
++    struct gs_vector *v = calloc( 1, sizeof(*v) );
++    if (!v) return NULL;
++    v->vtbl = &gs_vector_vtbl;
++    v->iterable_vtbl = &gs_iterable_vtbl;
++    v->ref = 1;
++    v->iid_view = view;
++    v->iid_iterable = iterable;
++    v->iid_iterator = iterator;
++    v->strings = strings;
++    v->items = items;
++    v->count = count;
++    return v;
++}
++
++/* ==================== IMapView<String, IBuffer> ==================== */
++
++struct gs_map_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *Lookup)(void *, HSTRING, IBuffer **);
++    HRESULT (WINAPI *get_Size)(void *, UINT32 *);
++    HRESULT (WINAPI *HasKey)(void *, HSTRING, boolean *);
++    HRESULT (WINAPI *Split)(void *, void **, void **);
++};
++struct gs_kvp_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *get_Key)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Value)(void *, IBuffer **);
++};
++
++struct gs_map
++{
++    const struct gs_map_vtbl *vtbl;
++    const struct gs_iterable_vtbl *iterable_vtbl;
++    LONG ref;
++    UINT32 count;
++    HSTRING *keys;
++    IBuffer **values;
++};
++
++struct gs_kvp
++{
++    const struct gs_kvp_vtbl *vtbl;
++    LONG ref;
++    HSTRING key;
++    IBuffer *value;
++};
++
++struct gs_map_iter
++{
++    const struct gs_iterator_vtbl *vtbl;
++    LONG ref;
++    struct gs_map *map;
++    UINT32 index;
++};
++
++static inline struct gs_map *gs_map_from_iterable( void *iface ) { return CONTAINING_RECORD( iface, struct gs_map, iterable_vtbl ); }
++
++static HRESULT WINAPI gs_kvp_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_kvp *k = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IKeyValuePair_String_IBuffer ))
++    {
++        InterlockedIncrement( &k->ref );
++        *out = k;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_kvp_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_kvp *)iface)->ref ); }
++static ULONG WINAPI gs_kvp_Release( void *iface )
++{
++    struct gs_kvp *k = iface;
++    ULONG ref = InterlockedDecrement( &k->ref );
++    if (!ref) { WindowsDeleteString( k->key ); if (k->value) IBuffer_Release( k->value ); free( k ); }
++    return ref;
++}
++static HRESULT WINAPI gs_kvp_get_Key( void *iface, HSTRING *key ) { return WindowsDuplicateString( ((struct gs_kvp *)iface)->key, key ); }
++static HRESULT WINAPI gs_kvp_get_Value( void *iface, IBuffer **value )
++{
++    struct gs_kvp *k = iface;
++    if ((*value = k->value)) IBuffer_AddRef( k->value );
++    return S_OK;
++}
++static const struct gs_kvp_vtbl gs_kvp_vtbl =
++{
++    gs_kvp_QueryInterface, gs_kvp_AddRef, gs_kvp_Release, gs_GetIids, gs_vector_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_kvp_get_Key, gs_kvp_get_Value,
++};
++
++static HRESULT WINAPI gs_map_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_map *m = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IMapView_String_IBuffer ))
++    {
++        InterlockedIncrement( &m->ref );
++        *out = m;
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IIterable_KVP_String_IBuffer ))
++    {
++        InterlockedIncrement( &m->ref );
++        *out = &m->iterable_vtbl;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_map_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_map *)iface)->ref ); }
++static ULONG WINAPI gs_map_Release( void *iface )
++{
++    struct gs_map *m = iface;
++    ULONG ref = InterlockedDecrement( &m->ref ), i;
++    if (!ref)
++    {
++        for (i = 0; i < m->count; i++)
++        {
++            WindowsDeleteString( m->keys[i] );
++            if (m->values[i]) IBuffer_Release( m->values[i] );
++        }
++        free( m->keys );
++        free( m->values );
++        free( m );
++    }
++    return ref;
++}
++static BOOL gs_map_find( struct gs_map *m, HSTRING key, UINT32 *index )
++{
++    UINT32 i;
++    INT32 cmp;
++    for (i = 0; i < m->count; i++)
++        if (SUCCEEDED(WindowsCompareStringOrdinal( m->keys[i], key, &cmp )) && !cmp) { *index = i; return TRUE; }
++    return FALSE;
++}
++static HRESULT WINAPI gs_map_Lookup( void *iface, HSTRING key, IBuffer **value )
++{
++    struct gs_map *m = iface;
++    UINT32 i;
++    *value = NULL;
++    if (!gs_map_find( m, key, &i )) return E_BOUNDS;
++    if ((*value = m->values[i])) IBuffer_AddRef( *value );
++    return S_OK;
++}
++static HRESULT WINAPI gs_map_get_Size( void *iface, UINT32 *size ) { *size = ((struct gs_map *)iface)->count; return S_OK; }
++static HRESULT WINAPI gs_map_HasKey( void *iface, HSTRING key, boolean *found )
++{
++    UINT32 i;
++    *found = gs_map_find( iface, key, &i );
++    return S_OK;
++}
++static HRESULT WINAPI gs_map_Split( void *iface, void **first, void **second ) { *first = *second = NULL; return S_OK; }
++static const struct gs_map_vtbl gs_map_vtbl =
++{
++    gs_map_QueryInterface, gs_map_AddRef, gs_map_Release, gs_GetIids, gs_vector_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_map_Lookup, gs_map_get_Size, gs_map_HasKey, gs_map_Split,
++};
++
++static HRESULT gs_map_item( struct gs_map *m, UINT32 i, void **out )
++{
++    struct gs_kvp *k = calloc( 1, sizeof(*k) );
++    if (!k) return E_OUTOFMEMORY;
++    k->vtbl = &gs_kvp_vtbl;
++    k->ref = 1;
++    WindowsDuplicateString( m->keys[i], &k->key );
++    if ((k->value = m->values[i])) IBuffer_AddRef( k->value );
++    *out = k;
++    return S_OK;
++}
++
++static HRESULT WINAPI gs_map_iter_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_map_iter *it = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IIterator_KVP_String_IBuffer ))
++    {
++        InterlockedIncrement( &it->ref );
++        *out = it;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_map_iter_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_map_iter *)iface)->ref ); }
++static ULONG WINAPI gs_map_iter_Release( void *iface )
++{
++    struct gs_map_iter *it = iface;
++    ULONG ref = InterlockedDecrement( &it->ref );
++    if (!ref) { gs_map_Release( it->map ); free( it ); }
++    return ref;
++}
++static HRESULT WINAPI gs_map_iter_get_Current( void *iface, void **out )
++{
++    struct gs_map_iter *it = iface;
++    *out = NULL;
++    if (it->index >= it->map->count) return E_BOUNDS;
++    return gs_map_item( it->map, it->index, out );
++}
++static HRESULT WINAPI gs_map_iter_get_HasCurrent( void *iface, boolean *has )
++{
++    struct gs_map_iter *it = iface;
++    *has = it->index < it->map->count;
++    return S_OK;
++}
++static HRESULT WINAPI gs_map_iter_MoveNext( void *iface, boolean *has )
++{
++    struct gs_map_iter *it = iface;
++    if (it->index < it->map->count) it->index++;
++    *has = it->index < it->map->count;
++    return S_OK;
++}
++static HRESULT WINAPI gs_map_iter_GetMany( void *iface, UINT32 size, void **items, UINT32 *count )
++{
++    struct gs_map_iter *it = iface;
++    *count = 0;
++    while (it->index < it->map->count && *count < size)
++        gs_map_item( it->map, it->index++, &items[(*count)++] );
++    return S_OK;
++}
++static const struct gs_iterator_vtbl gs_map_iter_vtbl =
++{
++    gs_map_iter_QueryInterface, gs_map_iter_AddRef, gs_map_iter_Release, gs_GetIids, gs_vector_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_map_iter_get_Current, gs_map_iter_get_HasCurrent, gs_map_iter_MoveNext, gs_map_iter_GetMany,
++};
++
++static HRESULT WINAPI gs_map_iterable_QueryInterface( void *iface, REFIID iid, void **out ) { return gs_map_QueryInterface( gs_map_from_iterable( iface ), iid, out ); }
++static ULONG WINAPI gs_map_iterable_AddRef( void *iface ) { return gs_map_AddRef( gs_map_from_iterable( iface ) ); }
++static ULONG WINAPI gs_map_iterable_Release( void *iface ) { return gs_map_Release( gs_map_from_iterable( iface ) ); }
++static HRESULT WINAPI gs_map_iterable_First( void *iface, void **out )
++{
++    struct gs_map *m = gs_map_from_iterable( iface );
++    struct gs_map_iter *it = calloc( 1, sizeof(*it) );
++    if (!it) return E_OUTOFMEMORY;
++    it->vtbl = &gs_map_iter_vtbl;
++    it->ref = 1;
++    it->map = m;
++    gs_map_AddRef( m );
++    *out = it;
++    return S_OK;
++}
++static const struct gs_iterable_vtbl gs_map_iterable_vtbl =
++{
++    gs_map_iterable_QueryInterface, gs_map_iterable_AddRef, gs_map_iterable_Release, gs_GetIids, gs_vector_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_map_iterable_First,
++};
++
++/* ==================== game-provided collections ==================== */
++
++struct gs_in_iterable_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *First)(void *, void **);
++};
++struct gs_in_iterator_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *get_Current)(void *, void *);
++    HRESULT (WINAPI *get_HasCurrent)(void *, boolean *);
++    HRESULT (WINAPI *MoveNext)(void *, boolean *);
++};
++
++/* Collects the strings of an IIterable<String>. */
++static HRESULT gs_collect_strings( IInspectable *iterable, HSTRING **out, UINT32 *count )
++{
++    void *list = NULL, *it = NULL;
++    HSTRING *items = NULL;
++    UINT32 n = 0, cap = 0;
++    boolean has = FALSE;
++    HRESULT hr;
++
++    *out = NULL;
++    *count = 0;
++    if (!iterable) return S_OK;
++    if (FAILED(hr = IInspectable_QueryInterface( iterable, &IID_IIterable_String_gs, &list ))) return hr;
++    hr = GS_CALL( list, struct gs_in_iterable_vtbl, First, &it );
++    gs_release( list );
++    if (FAILED(hr)) return hr;
++    hr = GS_CALL( it, struct gs_in_iterator_vtbl, get_HasCurrent, &has );
++    while (SUCCEEDED(hr) && has)
++    {
++        HSTRING s = NULL;
++        if (FAILED(hr = GS_CALL( it, struct gs_in_iterator_vtbl, get_Current, &s ))) break;
++        if (n == cap)
++        {
++            HSTRING *tmp = realloc( items, (cap = cap ? cap * 2 : 8) * sizeof(*items) );
++            if (!tmp) { WindowsDeleteString( s ); hr = E_OUTOFMEMORY; break; }
++            items = tmp;
++        }
++        items[n++] = s;
++        hr = GS_CALL( it, struct gs_in_iterator_vtbl, MoveNext, &has );
++    }
++    gs_release( it );
++    if (FAILED(hr))
++    {
++        while (n) WindowsDeleteString( items[--n] );
++        free( items );
++        return hr;
++    }
++    *out = items;
++    *count = n;
++    return S_OK;
++}
++
++/* Collects the pairs of an IMapView<String, IBuffer> (references are owned by the caller). */
++static HRESULT gs_collect_buffers( IInspectable *map, HSTRING **keys_out, IBuffer ***values_out, UINT32 *count )
++{
++    void *list = NULL, *it = NULL;
++    HSTRING *keys = NULL;
++    IBuffer **values = NULL;
++    UINT32 n = 0, cap = 0;
++    boolean has = FALSE;
++    HRESULT hr;
++
++    *keys_out = NULL;
++    *values_out = NULL;
++    *count = 0;
++    if (!map) return S_OK;
++    if (FAILED(hr = IInspectable_QueryInterface( map, &IID_IIterable_KVP_String_IBuffer, &list )))
++    {
++        WARN( "map %p has no IIterable<IKeyValuePair<String, IBuffer>>: %#lx\n", map, hr );
++        return hr;
++    }
++    hr = GS_CALL( list, struct gs_in_iterable_vtbl, First, &it );
++    gs_release( list );
++    if (FAILED(hr)) return hr;
++    hr = GS_CALL( it, struct gs_in_iterator_vtbl, get_HasCurrent, &has );
++    while (SUCCEEDED(hr) && has)
++    {
++        void *kvp = NULL;
++        HSTRING key = NULL;
++        IBuffer *value = NULL;
++        if (FAILED(hr = GS_CALL( it, struct gs_in_iterator_vtbl, get_Current, &kvp ))) break;
++        hr = GS_CALL( kvp, struct gs_kvp_vtbl, get_Key, &key );
++        if (SUCCEEDED(hr)) hr = GS_CALL( kvp, struct gs_kvp_vtbl, get_Value, &value );
++        gs_release( kvp );
++        if (FAILED(hr)) { WindowsDeleteString( key ); break; }
++        if (n == cap)
++        {
++            HSTRING *tk = realloc( keys, (cap = cap ? cap * 2 : 8) * sizeof(*keys) );
++            IBuffer **tv = tk ? realloc( values, cap * sizeof(*values) ) : NULL;
++            if (tk) keys = tk;
++            if (!tv) { WindowsDeleteString( key ); if (value) IBuffer_Release( value ); hr = E_OUTOFMEMORY; break; }
++            values = tv;
++        }
++        keys[n] = key;
++        values[n++] = value;
++        hr = GS_CALL( it, struct gs_in_iterator_vtbl, MoveNext, &has );
++    }
++    gs_release( it );
++    if (FAILED(hr))
++    {
++        while (n) { n--; WindowsDeleteString( keys[n] ); if (values[n]) IBuffer_Release( values[n] ); }
++        free( keys );
++        free( values );
++        return hr;
++    }
++    *keys_out = keys;
++    *values_out = values;
++    *count = n;
++    return S_OK;
++}
++
++static HRESULT gs_buffer_bytes( IBuffer *buffer, BYTE **bytes )
++{
++    IBufferByteAccess *access;
++    HRESULT hr;
++    if (FAILED(hr = IBuffer_QueryInterface( buffer, &IID_IBufferByteAccess_gs, (void **)&access ))) return hr;
++    hr = IBufferByteAccess_Buffer( access, bytes );
++    IBufferByteAccess_Release( access );
++    return hr;
++}
++
++static HRESULT gs_buffer_create( const BYTE *data, UINT32 size, IBuffer **out )
++{
++    static const WCHAR name[] = L"Windows.Storage.Streams.Buffer";
++    IBufferFactory *factory;
++    HSTRING str;
++    BYTE *bytes;
++    HRESULT hr;
++
++    *out = NULL;
++    if (FAILED(hr = WindowsCreateString( name, wcslen( name ), &str ))) return hr;
++    hr = RoGetActivationFactory( str, &IID_IBufferFactory, (void **)&factory );
++    WindowsDeleteString( str );
++    if (FAILED(hr)) return hr;
++    hr = IBufferFactory_Create( factory, size ? size : 1, out );
++    IBufferFactory_Release( factory );
++    if (FAILED(hr)) return hr;
++    if (SUCCEEDED(hr = gs_buffer_bytes( *out, &bytes )))
++    {
++        if (size) memcpy( bytes, data, size );
++        hr = IBuffer_put_Length( *out, size );
++    }
++    if (FAILED(hr)) { IBuffer_Release( *out ); *out = NULL; }
++    return hr;
++}
++
++/* ==================== local file helpers ==================== */
++
++static BOOL gs_read_file( const WCHAR *path, BYTE **data, UINT32 *size )
++{
++    HANDLE file = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL );
++    LARGE_INTEGER len;
++    DWORD read;
++    BOOL ok = FALSE;
++
++    *data = NULL;
++    *size = 0;
++    if (file == INVALID_HANDLE_VALUE) return FALSE;
++    if (GetFileSizeEx( file, &len ) && len.QuadPart <= GS_MAX_BLOB &&
++        (*data = malloc( len.QuadPart ? len.QuadPart : 1 )))
++    {
++        ok = ReadFile( file, *data, (DWORD)len.QuadPart, &read, NULL ) && read == len.QuadPart;
++        if (ok) *size = read;
++        else { free( *data ); *data = NULL; }
++    }
++    CloseHandle( file );
++    return ok;
++}
++
++static BOOL gs_write_file( const WCHAR *path, const BYTE *data, UINT32 size )
++{
++    size_t n = wcslen( path ) + 8;
++    WCHAR *tmp = malloc( n * sizeof(WCHAR) ), *slash;
++    HANDLE file;
++    DWORD written;
++    BOOL ok;
++
++    if (!tmp) return FALSE;
++    wcscpy( tmp, path );
++    slash = wcsrchr( tmp, '\\' );
++    /* "~" names are skipped by xodus-service while syncing */
++    memmove( slash + 2, slash + 1, (wcslen( slash + 1 ) + 1) * sizeof(WCHAR) );
++    slash[1] = '~';
++    file = CreateFileW( tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
++    if (file == INVALID_HANDLE_VALUE) { free( tmp ); return FALSE; }
++    ok = WriteFile( file, data, size, &written, NULL ) && written == size && FlushFileBuffers( file );
++    CloseHandle( file );
++    if (ok) ok = MoveFileExW( tmp, path, MOVEFILE_REPLACE_EXISTING );
++    if (!ok) DeleteFileW( tmp );
++    free( tmp );
++    return ok;
++}
++
++static void gs_remove_tree( const WCHAR *dir )
++{
++    WIN32_FIND_DATAW fd;
++    WCHAR *pattern = gs_path_join( dir, L"*" );
++    HANDLE find;
++    if (!pattern) return;
++    if ((find = FindFirstFileW( pattern, &fd )) != INVALID_HANDLE_VALUE)
++    {
++        do
++        {
++            WCHAR *child;
++            if (!wcscmp( fd.cFileName, L"." ) || !wcscmp( fd.cFileName, L".." )) continue;
++            if (!(child = gs_path_join( dir, fd.cFileName ))) continue;
++            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) gs_remove_tree( child );
++            else DeleteFileW( child );
++            free( child );
++        } while (FindNextFileW( find, &fd ));
++        FindClose( find );
++    }
++    free( pattern );
++    RemoveDirectoryW( dir );
++}
++
++struct gs_entry
++{
++    HSTRING name;
++    UINT64 size;
++    FILETIME modified;
++    BOOL is_dir;
++    WCHAR file[MAX_PATH];
++};
++
++static int __cdecl gs_entry_cmp( const void *a, const void *b )
++{
++    INT32 cmp = 0;
++    WindowsCompareStringOrdinal( ((const struct gs_entry *)a)->name, ((const struct gs_entry *)b)->name, &cmp );
++    return cmp;
++}
++
++static BOOL gs_has_prefix( HSTRING name, HSTRING prefix )
++{
++    UINT32 nlen, plen;
++    const WCHAR *n = WindowsGetStringRawBuffer( name, &nlen ), *p = WindowsGetStringRawBuffer( prefix, &plen );
++    return plen <= nlen && !memcmp( n, p, plen * sizeof(WCHAR) );
++}
++
++/* Lists sub-directories (containers) or files (blobs) of dir whose decoded names start with prefix. */
++static HRESULT gs_list( const WCHAR *dir, BOOL dirs, HSTRING prefix, struct gs_entry **out, UINT32 *count )
++{
++    WIN32_FIND_DATAW fd;
++    WCHAR *pattern = gs_path_join( dir, L"*" );
++    struct gs_entry *items = NULL;
++    UINT32 n = 0, cap = 0;
++    HANDLE find;
++
++    *out = NULL;
++    *count = 0;
++    if (!pattern) return E_OUTOFMEMORY;
++    find = FindFirstFileW( pattern, &fd );
++    free( pattern );
++    if (find == INVALID_HANDLE_VALUE) return S_OK;
++    do
++    {
++        HSTRING name;
++        BOOL is_dir = !!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
++        if (is_dir != dirs || gs_is_internal( fd.cFileName ) || wcslen( fd.cFileName ) >= MAX_PATH) continue;
++        if (FAILED(gs_decode_name( fd.cFileName, &name ))) continue;
++        if (prefix && !gs_has_prefix( name, prefix )) { WindowsDeleteString( name ); continue; }
++        if (n == cap)
++        {
++            struct gs_entry *tmp = realloc( items, (cap = cap ? cap * 2 : 16) * sizeof(*items) );
++            if (!tmp) { WindowsDeleteString( name ); break; }
++            items = tmp;
++        }
++        items[n].name = name;
++        items[n].size = ((UINT64)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
++        items[n].modified = fd.ftLastWriteTime;
++        items[n].is_dir = is_dir;
++        wcscpy( items[n].file, fd.cFileName );
++        n++;
++    } while (FindNextFileW( find, &fd ));
++    FindClose( find );
++    if (n) qsort( items, n, sizeof(*items), gs_entry_cmp );
++    *out = items;
++    *count = n;
++    return S_OK;
++}
++
++static void gs_free_entries( struct gs_entry *items, UINT32 count )
++{
++    while (count) WindowsDeleteString( items[--count].name );
++    free( items );
++}
++
++/* size and newest write time of a container directory */
++static void gs_container_stats( const WCHAR *dir, UINT64 *size, FILETIME *newest )
++{
++    struct gs_entry *blobs;
++    UINT32 count, i;
++    *size = 0;
++    if (FAILED(gs_list( dir, FALSE, NULL, &blobs, &count ))) return;
++    for (i = 0; i < count; i++)
++    {
++        *size += blobs[i].size;
++        if (CompareFileTime( &blobs[i].modified, newest ) > 0) *newest = blobs[i].modified;
++    }
++    gs_free_entries( blobs, count );
++}
++
++static UINT64 gs_used_bytes( const WCHAR *root )
++{
++    struct gs_entry *dirs;
++    UINT32 count, i;
++    UINT64 total = 0;
++    if (FAILED(gs_list( root, TRUE, NULL, &dirs, &count ))) return 0;
++    for (i = 0; i < count; i++)
++    {
++        WCHAR *dir = gs_path_join( root, dirs[i].file );
++        UINT64 size;
++        FILETIME t = { 0 };
++        if (!dir) continue;
++        gs_container_stats( dir, &size, &t );
++        total += size;
++        free( dir );
++    }
++    gs_free_entries( dirs, count );
++    return total;
++}
++
++/* ==================== provider state ==================== */
++
++struct gs_provider
++{
++    const struct gs_provider_vtbl *vtbl;
++    LONG ref;
++    IInspectable *user;
++    WCHAR *root;          /* Windows path of the save root */
++    char *sync_request;   /* SaveSyncRequest XML body without Op */
++    HSTRING *changed;     /* containers changed by the last sync */
++    UINT32 changed_count;
++};
++
++static void gs_request_upload( struct gs_provider *p )
++{
++    char *req, *resp = NULL;
++    size_t len;
++    if (!p->sync_request) return;
++    len = strlen( p->sync_request ) + 64;
++    if (!(req = malloc( len ))) return;
++    snprintf( req, len, "<SaveSyncRequest><Op>upload</Op>%s</SaveSyncRequest>", p->sync_request );
++    if (FAILED(gs_xodus_request( XODUS_MSG_SAVE_SYNC_REQ, req, &resp ))) WARN( "cloud upload request failed\n" );
++    free( resp );
++    free( req );
++}
++
++/* ==================== GameSaveBlobInfo / GameSaveContainerInfo ==================== */
++
++struct gs_info_obj_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *get_Name)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Size)(void *, void *);   /* UINT32 for blobs, UINT64 TotalSize for containers */
++    HRESULT (WINAPI *get_DisplayName)(void *, HSTRING *);
++    HRESULT (WINAPI *get_LastModifiedTime)(void *, DateTime *);
++    HRESULT (WINAPI *get_NeedsSync)(void *, boolean *);
++};
++
++struct gs_info_obj
++{
++    const struct gs_info_obj_vtbl *vtbl;
++    LONG ref;
++    BOOL container;
++    HSTRING name, display_name;
++    UINT64 size;
++    FILETIME modified;
++};
++
++static HRESULT WINAPI gs_info_obj_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_info_obj *o = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) || IsEqualGUID( iid, &IID_IAgileObject ) ||
++        IsEqualGUID( iid, o->container ? &IID_IGameSaveContainerInfo : &IID_IGameSaveBlobInfo ))
++    {
++        InterlockedIncrement( &o->ref );
++        *out = o;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_info_obj_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_info_obj *)iface)->ref ); }
++static ULONG WINAPI gs_info_obj_Release( void *iface )
++{
++    struct gs_info_obj *o = iface;
++    ULONG ref = InterlockedDecrement( &o->ref );
++    if (!ref) { WindowsDeleteString( o->name ); WindowsDeleteString( o->display_name ); free( o ); }
++    return ref;
++}
++static HRESULT WINAPI gs_info_obj_GetRuntimeClassName( void *iface, HSTRING *name )
++{
++    const WCHAR *cls = ((struct gs_info_obj *)iface)->container ? L"Windows.Gaming.XboxLive.Storage.GameSaveContainerInfo"
++                                                                : L"Windows.Gaming.XboxLive.Storage.GameSaveBlobInfo";
++    return WindowsCreateString( cls, wcslen( cls ), name );
++}
++static HRESULT WINAPI gs_info_obj_get_Name( void *iface, HSTRING *name ) { return WindowsDuplicateString( ((struct gs_info_obj *)iface)->name, name ); }
++static HRESULT WINAPI gs_info_obj_get_Size( void *iface, void *size )
++{
++    struct gs_info_obj *o = iface;
++    if (o->container) *(UINT64 *)size = o->size;
++    else *(UINT32 *)size = (UINT32)o->size;
++    return S_OK;
++}
++static HRESULT WINAPI gs_info_obj_get_DisplayName( void *iface, HSTRING *name ) { return WindowsDuplicateString( ((struct gs_info_obj *)iface)->display_name, name ); }
++static HRESULT WINAPI gs_info_obj_get_LastModifiedTime( void *iface, DateTime *time )
++{
++    struct gs_info_obj *o = iface;
++    time->UniversalTime = ((INT64)o->modified.dwHighDateTime << 32) | o->modified.dwLowDateTime;
++    return S_OK;
++}
++static HRESULT WINAPI gs_info_obj_get_NeedsSync( void *iface, boolean *value ) { *value = FALSE; return S_OK; }
++static const struct gs_info_obj_vtbl gs_info_obj_vtbl =
++{
++    gs_info_obj_QueryInterface, gs_info_obj_AddRef, gs_info_obj_Release, gs_GetIids, gs_info_obj_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_info_obj_get_Name, gs_info_obj_get_Size, gs_info_obj_get_DisplayName, gs_info_obj_get_LastModifiedTime, gs_info_obj_get_NeedsSync,
++};
++
++static struct gs_info_obj *gs_info_obj_create( BOOL container, HSTRING name, HSTRING display_name, UINT64 size, FILETIME modified )
++{
++    struct gs_info_obj *o = calloc( 1, sizeof(*o) );
++    if (!o) return NULL;
++    o->vtbl = &gs_info_obj_vtbl;
++    o->ref = 1;
++    o->container = container;
++    WindowsDuplicateString( name, &o->name );
++    WindowsDuplicateString( display_name ? display_name : name, &o->display_name );
++    o->size = size;
++    o->modified = modified;
++    return o;
++}
++
++static HSTRING gs_read_display_name( const WCHAR *dir )
++{
++    WCHAR *path = gs_path_join( dir, L".displayname" ), *w;
++    BYTE *data;
++    UINT32 size;
++    HSTRING out = NULL;
++    char *s;
++    if (!path) return NULL;
++    if (gs_read_file( path, &data, &size ))
++    {
++        if ((s = malloc( size + 1 )))
++        {
++            memcpy( s, data, size );
++            s[size] = 0;
++            if ((w = gs_utf8_to_wide( s ))) { WindowsCreateString( w, wcslen( w ), &out ); free( w ); }
++            free( s );
++        }
++        free( data );
++    }
++    free( path );
++    return out;
++}
++
++/* ==================== info queries ==================== */
++
++struct gs_query_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *GetInfoAsync)(void *, void **);
++    HRESULT (WINAPI *GetInfoWithIndexAndMaxAsync)(void *, UINT32, UINT32, void **);
++    HRESULT (WINAPI *GetItemCountAsync)(void *, void **);
++};
++
++struct gs_query
++{
++    const struct gs_query_vtbl *vtbl;
++    LONG ref;
++    BOOL containers;
++    WCHAR *dir;       /* root for containers, container directory for blobs */
++    HSTRING prefix;
++};
++
++static HRESULT WINAPI gs_query_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_query *q = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) || IsEqualGUID( iid, &IID_IAgileObject ) ||
++        IsEqualGUID( iid, q->containers ? &IID_IGameSaveContainerInfoQuery : &IID_IGameSaveBlobInfoQuery ))
++    {
++        InterlockedIncrement( &q->ref );
++        *out = q;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_query_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_query *)iface)->ref ); }
++static ULONG WINAPI gs_query_Release( void *iface )
++{
++    struct gs_query *q = iface;
++    ULONG ref = InterlockedDecrement( &q->ref );
++    if (!ref) { free( q->dir ); WindowsDeleteString( q->prefix ); free( q ); }
++    return ref;
++}
++static HRESULT WINAPI gs_query_GetRuntimeClassName( void *iface, HSTRING *name )
++{
++    const WCHAR *cls = ((struct gs_query *)iface)->containers ? L"Windows.Gaming.XboxLive.Storage.GameSaveContainerInfoQuery"
++                                                              : L"Windows.Gaming.XboxLive.Storage.GameSaveBlobInfoQuery";
++    return WindowsCreateString( cls, wcslen( cls ), name );
++}
++
++/* arg[0] = query; result_u32 = start index on input, max count in result_i64 (0 = all) */
++static HRESULT gs_query_work( struct gs_op *op )
++{
++    struct gs_query *q = op->arg[0];
++    struct gs_entry *entries;
++    UINT32 count, i, start = op->result_u32, max = (UINT32)op->result_i64, n = 0;
++    void **items = NULL;
++    struct gs_vector *vector;
++    HRESULT hr;
++
++    if (FAILED(hr = gs_list( q->dir, q->containers, q->prefix, &entries, &count ))) return hr;
++    if (op->kind == GS_RESULT_UINT32)
++    {
++        op->result_u32 = count;
++        gs_free_entries( entries, count );
++        return S_OK;
++    }
++    if (start < count && (items = calloc( count - start, sizeof(*items) )))
++    {
++        for (i = start; i < count && (!max || n < max); i++)
++        {
++            struct gs_info_obj *info;
++            if (q->containers)
++            {
++                WCHAR *dir = gs_path_join( q->dir, entries[i].file );
++                HSTRING display;
++                UINT64 size = 0;
++                FILETIME newest = entries[i].modified;
++                if (!dir) continue;
++                gs_container_stats( dir, &size, &newest );
++                display = gs_read_display_name( dir );
++                info = gs_info_obj_create( TRUE, entries[i].name, display, size, newest );
++                WindowsDeleteString( display );
++                free( dir );
++            }
++            else info = gs_info_obj_create( FALSE, entries[i].name, NULL, entries[i].size, entries[i].modified );
++            if (info) items[n++] = info;
++        }
++    }
++    gs_free_entries( entries, count );
++    if (q->containers)
++    {
++        vector = gs_vector_create( &IID_IVectorView_ContainerInfo, &IID_IIterable_ContainerInfo, &IID_IIterator_ContainerInfo, FALSE, items, n );
++        op->result = gs_result_create( &IID_IGameSaveContainerInfoGetResult, L"Windows.Gaming.XboxLive.Storage.GameSaveContainerInfoGetResult", GS_OK, vector );
++    }
++    else
++    {
++        vector = gs_vector_create( &IID_IVectorView_BlobInfo, &IID_IIterable_BlobInfo, &IID_IIterator_BlobInfo, FALSE, items, n );
++        op->result = gs_result_create( &IID_IGameSaveBlobInfoGetResult, L"Windows.Gaming.XboxLive.Storage.GameSaveBlobInfoGetResult", GS_OK, vector );
++    }
++    return op->result ? S_OK : E_OUTOFMEMORY;
++}
++
++static void gs_free_arg0( struct gs_op *op ) { gs_release( op->arg[0] ); }
++
++static HRESULT gs_query_start( struct gs_query *q, BOOL count_only, UINT32 start, UINT32 max, void **out )
++{
++    const GUID *iid = count_only ? &IID_IAsyncOp_UInt32 : q->containers ? &IID_IAsyncOp_ContainerInfoGetResult : &IID_IAsyncOp_BlobInfoGetResult;
++    struct gs_op *op = gs_op_alloc( iid, count_only ? GS_RESULT_UINT32 : GS_RESULT_OBJECT, gs_query_work );
++    if (!op) return E_OUTOFMEMORY;
++    op->arg[0] = q;
++    gs_query_AddRef( q );
++    op->arg_free = gs_free_arg0;
++    op->result_u32 = start;
++    op->result_i64 = max;
++    return gs_op_start( op, out );
++}
++
++static HRESULT WINAPI gs_query_GetInfoAsync( void *iface, void **out ) { return gs_query_start( iface, FALSE, 0, 0, out ); }
++static HRESULT WINAPI gs_query_GetInfoWithIndexAndMaxAsync( void *iface, UINT32 start, UINT32 max, void **out )
++{
++    return gs_query_start( iface, FALSE, start, max, out );
++}
++static HRESULT WINAPI gs_query_GetItemCountAsync( void *iface, void **out ) { return gs_query_start( iface, TRUE, 0, 0, out ); }
++
++static const struct gs_query_vtbl gs_query_vtbl =
++{
++    gs_query_QueryInterface, gs_query_AddRef, gs_query_Release, gs_GetIids, gs_query_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_query_GetInfoAsync, gs_query_GetInfoWithIndexAndMaxAsync, gs_query_GetItemCountAsync,
++};
++
++static HRESULT gs_query_create( BOOL containers, const WCHAR *dir, HSTRING prefix, void **out )
++{
++    struct gs_query *q = calloc( 1, sizeof(*q) );
++    if (!q) return E_OUTOFMEMORY;
++    q->vtbl = &gs_query_vtbl;
++    q->ref = 1;
++    q->containers = containers;
++    q->dir = wcsdup( dir );
++    if (prefix) WindowsDuplicateString( prefix, &q->prefix );
++    *out = q;
++    return S_OK;
++}
++
++/* ==================== GameSaveContainer ==================== */
++
++struct gs_container_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *get_Name)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Provider)(void *, void **);
++    HRESULT (WINAPI *SubmitUpdatesAsync)(void *, IInspectable *, IInspectable *, HSTRING, void **);
++    HRESULT (WINAPI *ReadAsync)(void *, IInspectable *, void **);
++    HRESULT (WINAPI *GetAsync)(void *, IInspectable *, void **);
++    HRESULT (WINAPI *SubmitPropertySetUpdatesAsync)(void *, IInspectable *, IInspectable *, HSTRING, void **);
++    HRESULT (WINAPI *CreateBlobInfoQuery)(void *, HSTRING, void **);
++};
++
++struct gs_container
++{
++    const struct gs_container_vtbl *vtbl;
++    LONG ref;
++    struct gs_provider *provider;
++    HSTRING name;
++    WCHAR *dir;
++};
++
++static ULONG WINAPI gs_provider_AddRef( void *iface );
++static ULONG WINAPI gs_provider_Release( void *iface );
++
++static HRESULT WINAPI gs_container_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_container *c = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IGameSaveContainer ))
++    {
++        InterlockedIncrement( &c->ref );
++        *out = c;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_container_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_container *)iface)->ref ); }
++static ULONG WINAPI gs_container_Release( void *iface )
++{
++    struct gs_container *c = iface;
++    ULONG ref = InterlockedDecrement( &c->ref );
++    if (!ref) { gs_provider_Release( c->provider ); WindowsDeleteString( c->name ); free( c->dir ); free( c ); }
++    return ref;
++}
++static HRESULT WINAPI gs_container_GetRuntimeClassName( void *iface, HSTRING *name )
++{
++    static const WCHAR cls[] = L"Windows.Gaming.XboxLive.Storage.GameSaveContainer";
++    return WindowsCreateString( cls, wcslen( cls ), name );
++}
++static HRESULT WINAPI gs_container_get_Name( void *iface, HSTRING *name ) { return WindowsDuplicateString( ((struct gs_container *)iface)->name, name ); }
++static HRESULT WINAPI gs_container_get_Provider( void *iface, void **provider )
++{
++    struct gs_container *c = iface;
++    *provider = c->provider;
++    gs_provider_AddRef( c->provider );
++    return S_OK;
++}
++
++static void gs_free_container_args( struct gs_op *op )
++{
++    gs_release( op->arg[0] );
++    gs_release( op->arg[1] );
++    gs_release( op->arg[2] );
++}
++
++static void *gs_operation_result( HRESULT status )
++{
++    return gs_result_create( &IID_IGameSaveOperationResult, L"Windows.Gaming.XboxLive.Storage.GameSaveOperationResult", status, NULL );
++}
++
++/* arg[0] = container, arg[1] = IMapView<String, IBuffer> updates, arg[2] = IIterable<String> deletes, str[0] = display name */
++static HRESULT gs_submit_work( struct gs_op *op )
++{
++    struct gs_container *c = op->arg[0];
++    HSTRING *keys = NULL, *deletes = NULL;
++    IBuffer **values = NULL;
++    UINT32 count = 0, delete_count = 0, i;
++    HRESULT status = GS_OK, hr;
++
++    if (FAILED(hr = gs_collect_buffers( op->arg[1], &keys, &values, &count )) ||
++        FAILED(hr = gs_collect_strings( op->arg[2], &deletes, &delete_count )))
++    {
++        status = GS_ABORT;
++        goto done;
++    }
++    for (i = 0; i < count; i++)
++    {
++        UINT32 len = 0;
++        if (!gs_valid_name( keys[i] ) || !values[i]) { status = GS_INVALID_CONTAINER_NAME; goto done; }
++        IBuffer_get_Length( values[i], &len );
++        if (len > GS_MAX_BLOB) { status = GS_UPDATE_TOO_BIG; goto done; }
++    }
++    gs_create_dirs( c->dir );
++    for (i = 0; i < count && status == GS_OK; i++)
++    {
++        WCHAR *path = gs_child_path( c->dir, keys[i] );
++        UINT32 len = 0;
++        BYTE *bytes = NULL;
++        IBuffer_get_Length( values[i], &len );
++        if (!path || FAILED(gs_buffer_bytes( values[i], &bytes )) || !gs_write_file( path, bytes, len ))
++            status = GetLastError() == ERROR_DISK_FULL ? GS_OUT_OF_LOCAL_STORAGE : GS_NO_ACCESS;
++        free( path );
++    }
++    for (i = 0; i < delete_count && status == GS_OK; i++)
++    {
++        WCHAR *path = gs_child_path( c->dir, deletes[i] );
++        if (path) DeleteFileW( path );
++        free( path );
++    }
++    if (status == GS_OK && op->str[0] && WindowsGetStringLen( op->str[0] ))
++    {
++        WCHAR *path = gs_path_join( c->dir, L".displayname" );
++        char *name = gs_hstring_to_utf8( op->str[0] );
++        if (path && name) gs_write_file( path, (const BYTE *)name, strlen( name ) );
++        free( path );
++        free( name );
++    }
++    if (status == GS_OK) gs_request_upload( c->provider );
++    TRACE( "container %s: %u updates, %u deletes -> %#lx\n", debugstr_hstring( c->name ), count, delete_count, status );
++
++done:
++    for (i = 0; i < count; i++) { WindowsDeleteString( keys[i] ); if (values[i]) IBuffer_Release( values[i] ); }
++    for (i = 0; i < delete_count; i++) WindowsDeleteString( deletes[i] );
++    free( keys );
++    free( values );
++    free( deletes );
++    op->result = gs_operation_result( status );
++    return op->result ? S_OK : E_OUTOFMEMORY;
++}
++
++static HRESULT gs_container_op( struct gs_container *c, const GUID *iid, gs_work_fn work, IInspectable *a1, IInspectable *a2, HSTRING s, void **out )
++{
++    struct gs_op *op = gs_op_alloc( iid, GS_RESULT_OBJECT, work );
++    if (!op) return E_OUTOFMEMORY;
++    op->arg[0] = c;
++    gs_container_AddRef( c );
++    if ((op->arg[1] = a1)) IInspectable_AddRef( a1 );
++    if ((op->arg[2] = a2)) IInspectable_AddRef( a2 );
++    if (s) WindowsDuplicateString( s, &op->str[0] );
++    op->arg_free = gs_free_container_args;
++    return gs_op_start( op, out );
++}
++
++static HRESULT WINAPI gs_container_SubmitUpdatesAsync( void *iface, IInspectable *updates, IInspectable *deletes, HSTRING display_name, void **out )
++{
++    return gs_container_op( iface, &IID_IAsyncOp_OperationResult, gs_submit_work, updates, deletes, display_name, out );
++}
++
++/* arg[1] = IMapView<String, IBuffer> to fill */
++static HRESULT gs_read_work( struct gs_op *op )
++{
++    struct gs_container *c = op->arg[0];
++    HSTRING *keys = NULL;
++    IBuffer **values = NULL;
++    UINT32 count = 0, i;
++    HRESULT status = GS_OK;
++
++    if (FAILED(gs_collect_buffers( op->arg[1], &keys, &values, &count ))) status = GS_ABORT;
++    for (i = 0; i < count && status == GS_OK; i++)
++    {
++        WCHAR *path = gs_child_path( c->dir, keys[i] );
++        UINT32 size = 0, capacity = 0;
++        BYTE *data = NULL, *bytes;
++        if (!path || !gs_read_file( path, &data, &size )) status = GS_BLOB_NOT_FOUND;
++        else if (!values[i] || FAILED(IBuffer_get_Capacity( values[i], &capacity )) || capacity < size)
++            status = GS_PROVIDED_BUFFER_TOO_SMALL;
++        else if (FAILED(gs_buffer_bytes( values[i], &bytes ))) status = GS_ABORT;
++        else
++        {
++            memcpy( bytes, data, size );
++            IBuffer_put_Length( values[i], size );
++        }
++        free( data );
++        free( path );
++    }
++    for (i = 0; i < count; i++) { WindowsDeleteString( keys[i] ); if (values[i]) IBuffer_Release( values[i] ); }
++    free( keys );
++    free( values );
++    op->result = gs_operation_result( status );
++    return op->result ? S_OK : E_OUTOFMEMORY;
++}
++
++static HRESULT WINAPI gs_container_ReadAsync( void *iface, IInspectable *map, void **out )
++{
++    return gs_container_op( iface, &IID_IAsyncOp_OperationResult, gs_read_work, map, NULL, NULL, out );
++}
++
++/* arg[1] = IIterable<String> blob names, or NULL for all blobs */
++static HRESULT gs_get_work( struct gs_op *op )
++{
++    struct gs_container *c = op->arg[0];
++    HSTRING *names = NULL;
++    UINT32 count = 0, i;
++    struct gs_map *map;
++    HRESULT status = GS_OK;
++
++    if (op->arg[1])
++    {
++        if (FAILED(gs_collect_strings( op->arg[1], &names, &count ))) status = GS_ABORT;
++    }
++    else
++    {
++        struct gs_entry *entries;
++        if (SUCCEEDED(gs_list( c->dir, FALSE, NULL, &entries, &count )) && count && (names = calloc( count, sizeof(*names) )))
++        {
++            for (i = 0; i < count; i++) { names[i] = entries[i].name; entries[i].name = NULL; }
++        }
++        else count = 0;
++        free( entries );
++    }
++
++    if (!(map = calloc( 1, sizeof(*map) ))) return E_OUTOFMEMORY;
++    map->vtbl = &gs_map_vtbl;
++    map->iterable_vtbl = &gs_map_iterable_vtbl;
++    map->ref = 1;
++    map->keys = calloc( count ? count : 1, sizeof(*map->keys) );
++    map->values = calloc( count ? count : 1, sizeof(*map->values) );
++    for (i = 0; i < count && status == GS_OK; i++)
++    {
++        WCHAR *path = gs_child_path( c->dir, names[i] );
++        BYTE *data = NULL;
++        UINT32 size = 0;
++        IBuffer *buffer;
++        if (!path || !gs_read_file( path, &data, &size )) status = GS_BLOB_NOT_FOUND;
++        else if (FAILED(gs_buffer_create( data, size, &buffer ))) status = GS_ABORT;
++        else
++        {
++            WindowsDuplicateString( names[i], &map->keys[map->count] );
++            map->values[map->count++] = buffer;
++        }
++        free( data );
++        free( path );
++    }
++    for (i = 0; i < count; i++) WindowsDeleteString( names[i] );
++    free( names );
++    TRACE( "container %s: %u blobs -> %#lx\n", debugstr_hstring( c->name ), map->count, status );
++    op->result = gs_result_create( &IID_IGameSaveBlobGetResult, L"Windows.Gaming.XboxLive.Storage.GameSaveBlobGetResult", status, map );
++    return op->result ? S_OK : E_OUTOFMEMORY;
++}
++
++static HRESULT WINAPI gs_container_GetAsync( void *iface, IInspectable *names, void **out )
++{
++    return gs_container_op( iface, &IID_IAsyncOp_BlobGetResult, gs_get_work, names, NULL, NULL, out );
++}
++
++static HRESULT gs_property_set_work( struct gs_op *op )
++{
++    FIXME( "SubmitPropertySetUpdatesAsync not implemented\n" );
++    op->result = gs_operation_result( GS_ABORT );
++    return op->result ? S_OK : E_OUTOFMEMORY;
++}
++
++static HRESULT WINAPI gs_container_SubmitPropertySetUpdatesAsync( void *iface, IInspectable *updates, IInspectable *deletes, HSTRING display_name, void **out )
++{
++    return gs_container_op( iface, &IID_IAsyncOp_OperationResult, gs_property_set_work, NULL, NULL, NULL, out );
++}
++
++static HRESULT WINAPI gs_container_CreateBlobInfoQuery( void *iface, HSTRING prefix, void **out )
++{
++    return gs_query_create( FALSE, ((struct gs_container *)iface)->dir, prefix, out );
++}
++
++static const struct gs_container_vtbl gs_container_vtbl =
++{
++    gs_container_QueryInterface, gs_container_AddRef, gs_container_Release, gs_GetIids, gs_container_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_container_get_Name, gs_container_get_Provider, gs_container_SubmitUpdatesAsync, gs_container_ReadAsync,
++    gs_container_GetAsync, gs_container_SubmitPropertySetUpdatesAsync, gs_container_CreateBlobInfoQuery,
++};
++
++/* ==================== GameSaveProvider ==================== */
++
++struct gs_provider_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *get_User)(void *, IInspectable **);
++    HRESULT (WINAPI *CreateContainer)(void *, HSTRING, void **);
++    HRESULT (WINAPI *DeleteContainerAsync)(void *, HSTRING, void **);
++    HRESULT (WINAPI *CreateContainerInfoQuery)(void *, void **);
++    HRESULT (WINAPI *CreateContainerInfoQueryWithName)(void *, HSTRING, void **);
++    HRESULT (WINAPI *GetRemainingBytesInQuotaAsync)(void *, void **);
++    HRESULT (WINAPI *get_ContainersChangedSinceLastSync)(void *, void **);
++};
++
++static HRESULT WINAPI gs_provider_QueryInterface( void *iface, REFIID iid, void **out )
++{
++    struct gs_provider *p = iface;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IGameSaveProvider ))
++    {
++        InterlockedIncrement( &p->ref );
++        *out = p;
++        return S_OK;
++    }
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_provider_AddRef( void *iface ) { return InterlockedIncrement( &((struct gs_provider *)iface)->ref ); }
++static ULONG WINAPI gs_provider_Release( void *iface )
++{
++    struct gs_provider *p = iface;
++    ULONG ref = InterlockedDecrement( &p->ref ), i;
++    if (!ref)
++    {
++        if (p->user) IInspectable_Release( p->user );
++        for (i = 0; i < p->changed_count; i++) WindowsDeleteString( p->changed[i] );
++        free( p->changed );
++        free( p->root );
++        free( p->sync_request );
++        free( p );
++    }
++    return ref;
++}
++static HRESULT WINAPI gs_provider_GetRuntimeClassName( void *iface, HSTRING *name )
++{
++    static const WCHAR cls[] = L"Windows.Gaming.XboxLive.Storage.GameSaveProvider";
++    return WindowsCreateString( cls, wcslen( cls ), name );
++}
++static HRESULT WINAPI gs_provider_get_User( void *iface, IInspectable **user )
++{
++    struct gs_provider *p = iface;
++    if ((*user = p->user)) IInspectable_AddRef( p->user );
++    return S_OK;
++}
++static HRESULT WINAPI gs_provider_CreateContainer( void *iface, HSTRING name, void **out )
++{
++    struct gs_provider *p = iface;
++    struct gs_container *c;
++
++    *out = NULL;
++    if (!gs_valid_name( name )) return E_INVALIDARG;
++    if (!(c = calloc( 1, sizeof(*c) ))) return E_OUTOFMEMORY;
++    c->vtbl = &gs_container_vtbl;
++    c->ref = 1;
++    c->provider = p;
++    gs_provider_AddRef( p );
++    WindowsDuplicateString( name, &c->name );
++    if (!(c->dir = gs_child_path( p->root, name ))) { gs_container_Release( c ); return E_OUTOFMEMORY; }
++    TRACE( "container %s -> %s\n", debugstr_hstring( name ), debugstr_w( c->dir ) );
++    *out = c;
++    return S_OK;
++}
++
++/* arg[0] = provider, str[0] = container name */
++static HRESULT gs_delete_work( struct gs_op *op )
++{
++    struct gs_provider *p = op->arg[0];
++    WCHAR *dir = gs_child_path( p->root, op->str[0] );
++    HRESULT status = GS_OK;
++    if (!dir) return E_OUTOFMEMORY;
++    if (GetFileAttributesW( dir ) == INVALID_FILE_ATTRIBUTES) status = GS_BLOB_NOT_FOUND;
++    else
++    {
++        gs_remove_tree( dir );
++        gs_request_upload( p );
++    }
++    free( dir );
++    op->result = gs_operation_result( status );
++    return op->result ? S_OK : E_OUTOFMEMORY;
++}
++
++static HRESULT WINAPI gs_provider_DeleteContainerAsync( void *iface, HSTRING name, void **out )
++{
++    struct gs_op *op = gs_op_alloc( &IID_IAsyncOp_OperationResult, GS_RESULT_OBJECT, gs_delete_work );
++    if (!op) return E_OUTOFMEMORY;
++    op->arg[0] = iface;
++    gs_provider_AddRef( iface );
++    op->arg_free = gs_free_arg0;
++    WindowsDuplicateString( name, &op->str[0] );
++    return gs_op_start( op, out );
++}
++
++static HRESULT WINAPI gs_provider_CreateContainerInfoQuery( void *iface, void **out )
++{
++    return gs_query_create( TRUE, ((struct gs_provider *)iface)->root, NULL, out );
++}
++static HRESULT WINAPI gs_provider_CreateContainerInfoQueryWithName( void *iface, HSTRING prefix, void **out )
++{
++    return gs_query_create( TRUE, ((struct gs_provider *)iface)->root, prefix, out );
++}
++
++static HRESULT gs_quota_work( struct gs_op *op )
++{
++    struct gs_provider *p = op->arg[0];
++    op->result_i64 = GS_QUOTA_BYTES - (INT64)gs_used_bytes( p->root );
++    return S_OK;
++}
++
++static HRESULT WINAPI gs_provider_GetRemainingBytesInQuotaAsync( void *iface, void **out )
++{
++    struct gs_op *op = gs_op_alloc( &IID_IAsyncOp_Int64, GS_RESULT_INT64, gs_quota_work );
++    if (!op) return E_OUTOFMEMORY;
++    op->arg[0] = iface;
++    gs_provider_AddRef( iface );
++    op->arg_free = gs_free_arg0;
++    return gs_op_start( op, out );
++}
++
++static HRESULT WINAPI gs_provider_get_ContainersChangedSinceLastSync( void *iface, void **out )
++{
++    struct gs_provider *p = iface;
++    void **items = calloc( p->changed_count ? p->changed_count : 1, sizeof(*items) );
++    UINT32 i;
++    if (!items) return E_OUTOFMEMORY;
++    for (i = 0; i < p->changed_count; i++) WindowsDuplicateString( p->changed[i], (HSTRING *)&items[i] );
++    if (!(*out = gs_vector_create( &IID_IVectorView_String_gs, &IID_IIterable_String_gs, &IID_IIterator_String_gs, TRUE, items, p->changed_count )))
++        return E_OUTOFMEMORY;
++    return S_OK;
++}
++
++static const struct gs_provider_vtbl gs_provider_vtbl =
++{
++    gs_provider_QueryInterface, gs_provider_AddRef, gs_provider_Release, gs_GetIids, gs_provider_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_provider_get_User, gs_provider_CreateContainer, gs_provider_DeleteContainerAsync, gs_provider_CreateContainerInfoQuery,
++    gs_provider_CreateContainerInfoQueryWithName, gs_provider_GetRemainingBytesInQuotaAsync, gs_provider_get_ContainersChangedSinceLastSync,
++};
++
++/* ==================== sync dialogs ==================== */
++
++enum gs_lang { GS_LANG_EN, GS_LANG_RU, GS_LANG_UK };
++
++static enum gs_lang gs_language(void)
++{
++    switch (PRIMARYLANGID( GetUserDefaultUILanguage() ))
++    {
++    case LANG_RUSSIAN: return GS_LANG_RU;
++    case LANG_UKRAINIAN: return GS_LANG_UK;
++    default: return GS_LANG_EN;
++    }
++}
++
++static const WCHAR *gs_text( int id )
++{
++    static const WCHAR *const strings[][3] =
++    {
++        /* 0 conflict title */
++        { L"Saved data conflict", L"Конфликт сохранений", L"Конфлікт збережень" },
++        /* 1 conflict text */
++        { L"The saved data on this device is different from the saved data in the cloud. Which saved data do you want to use? "
++          L"The other copy will be replaced.",
++          L"Сохранения на этом устройстве отличаются от сохранений в облаке. Какие сохранения использовать? "
++          L"Другая копия будет заменена.",
++          L"Збереження на цьому пристрої відрізняються від збережень у хмарі. Які збереження використати? "
++          L"Інша копія буде замінена." },
++        /* 2 this device */
++        { L"This device", L"Это устройство", L"Цей пристрій" },
++        /* 3 cloud */
++        { L"Cloud", L"Облако", L"Хмара" },
++        /* 4 saved */
++        { L"Saved %s", L"Сохранено %s", L"Збережено %s" },
++        /* 5 offline title */
++        { L"Couldn't sync saved data", L"Не удалось синхронизировать сохранения", L"Не вдалося синхронізувати збереження" },
++        /* 6 offline text */
++        { L"Your saved data couldn't be synced with the cloud. Try again, or play with the saved data on this device; "
++          L"it will be uploaded when the connection is back.",
++          L"Не удалось синхронизировать сохранения с облаком. Повторите попытку или играйте с сохранениями на этом "
++          L"устройстве: они будут выгружены, когда связь восстановится.",
++          L"Не вдалося синхронізувати збереження з хмарою. Спробуйте ще раз або грайте зі збереженнями на цьому "
++          L"пристрої: їх буде вивантажено, коли зв'язок відновиться." },
++        /* 7 try again */
++        { L"Try again", L"Повторить", L"Спробувати ще раз" },
++        /* 8 play offline */
++        { L"Play offline", L"Играть офлайн", L"Грати офлайн" },
++        /* 9 unknown time */
++        { L"time unknown", L"время неизвестно", L"час невідомий" },
++    };
++    return strings[id][gs_language()];
++}
++
++struct gs_dialog
++{
++    const WCHAR *title, *text, *button[2];
++    int choice;
++    HFONT font, title_font;
++};
++
++#define GS_DLG_WIDTH  600
++#define GS_DLG_HEIGHT 300
++
++static LRESULT CALLBACK gs_dialog_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
++{
++    struct gs_dialog *dlg = (struct gs_dialog *)GetWindowLongPtrW( hwnd, GWLP_USERDATA );
++
++    switch (msg)
++    {
++    case WM_CREATE:
++    {
++        CREATESTRUCTW *cs = (CREATESTRUCTW *)lparam;
++        HWND child;
++        int i;
++        dlg = cs->lpCreateParams;
++        SetWindowLongPtrW( hwnd, GWLP_USERDATA, (LONG_PTR)dlg );
++        child = CreateWindowExW( 0, L"STATIC", dlg->title, WS_CHILD | WS_VISIBLE, 24, 18, GS_DLG_WIDTH - 48, 34, hwnd, NULL, NULL, NULL );
++        SendMessageW( child, WM_SETFONT, (WPARAM)dlg->title_font, FALSE );
++        child = CreateWindowExW( 0, L"STATIC", dlg->text, WS_CHILD | WS_VISIBLE, 24, 60, GS_DLG_WIDTH - 48, 90, hwnd, NULL, NULL, NULL );
++        SendMessageW( child, WM_SETFONT, (WPARAM)dlg->font, FALSE );
++        for (i = 0; i < 2; i++)
++        {
++            int w = (GS_DLG_WIDTH - 48 - 16) / 2;
++            child = CreateWindowExW( 0, L"BUTTON", dlg->button[i],
++                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON | BS_MULTILINE | (i ? 0 : BS_DEFPUSHBUTTON),
++                                     24 + i * (w + 16), 160, w, 84, hwnd, (HMENU)(INT_PTR)(100 + i), NULL, NULL );
++            SendMessageW( child, WM_SETFONT, (WPARAM)dlg->font, FALSE );
++            if (!i) SetFocus( child );
++        }
++        return 0;
++    }
++    case WM_COMMAND:
++        if (LOWORD(wparam) == 100 || LOWORD(wparam) == 101)
++        {
++            dlg->choice = LOWORD(wparam) - 100;
++            DestroyWindow( hwnd );
++        }
++        return 0;
++    case WM_CLOSE:
++        return 0;   /* a choice is required */
++    case WM_CTLCOLORSTATIC:
++        SetBkMode( (HDC)wparam, TRANSPARENT );
++        return (LRESULT)GetSysColorBrush( COLOR_WINDOW );
++    }
++    return DefWindowProcW( hwnd, msg, wparam, lparam );
++}
++
++/* returns 0 or 1 for the chosen button */
++static int gs_show_dialog( const WCHAR *title, const WCHAR *text, const WCHAR *button0, const WCHAR *button1 )
++{
++    static const WCHAR class_name[] = L"FavorGameSaveDialog";
++    struct gs_dialog dlg = { title, text, { button0, button1 }, -1 };
++    WNDCLASSW wc = { 0 };
++    MSG msg;
++    HWND hwnd;
++    RECT work;
++    int x, y;
++
++    wc.lpfnWndProc = gs_dialog_proc;
++    wc.hInstance = GetModuleHandleW( NULL );
++    wc.hCursor = LoadCursorW( NULL, (const WCHAR *)IDC_ARROW );
++    wc.hbrBackground = GetSysColorBrush( COLOR_WINDOW );
++    wc.lpszClassName = class_name;
++    RegisterClassW( &wc );
++
++    dlg.font = CreateFontW( -17, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI" );
++    dlg.title_font = CreateFontW( -24, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI" );
++    SystemParametersInfoW( SPI_GETWORKAREA, 0, &work, 0 );
++    x = work.left + (work.right - work.left - GS_DLG_WIDTH) / 2;
++    y = work.top + (work.bottom - work.top - GS_DLG_HEIGHT) / 2;
++    hwnd = CreateWindowExW( WS_EX_TOPMOST | WS_EX_DLGMODALFRAME, class_name, title, WS_POPUP | WS_CAPTION | WS_VISIBLE,
++                            x, y, GS_DLG_WIDTH, GS_DLG_HEIGHT, NULL, NULL, wc.hInstance, &dlg );
++    if (!hwnd)
++    {
++        ERR( "failed to create the save sync dialog: %lu\n", GetLastError() );
++        DeleteObject( dlg.font );
++        DeleteObject( dlg.title_font );
++        return 0;
++    }
++    SetForegroundWindow( hwnd );
++    while (dlg.choice < 0 && IsWindow( hwnd ) && GetMessageW( &msg, NULL, 0, 0 ) > 0)
++    {
++        if (IsDialogMessageW( hwnd, &msg )) continue;
++        TranslateMessage( &msg );
++        DispatchMessageW( &msg );
++    }
++    DeleteObject( dlg.font );
++    DeleteObject( dlg.title_font );
++    return dlg.choice < 0 ? 0 : dlg.choice;
++}
++
++static void gs_format_time( INT64 filetime, WCHAR *out, size_t size )
++{
++    FILETIME ft, local;
++    SYSTEMTIME st;
++    WCHAR date[64], time[32];
++
++    if (!filetime) { lstrcpynW( out, gs_text( 9 ), size ); return; }
++    ft.dwLowDateTime = (DWORD)filetime;
++    ft.dwHighDateTime = (DWORD)(filetime >> 32);
++    FileTimeToLocalFileTime( &ft, &local );
++    FileTimeToSystemTime( &local, &st );
++    GetDateFormatW( LOCALE_USER_DEFAULT, DATE_LONGDATE, &st, NULL, date, ARRAY_SIZE(date) );
++    GetTimeFormatW( LOCALE_USER_DEFAULT, TIME_NOSECONDS, &st, NULL, time, ARRAY_SIZE(time) );
++    swprintf( out, size, L"%s, %s", date, time );
++}
++
++/* TRUE: use the cloud copy */
++static BOOL gs_ask_conflict( INT64 local_time, INT64 cloud_time )
++{
++    WCHAR when[128], saved[192], local_button[256], cloud_button[256];
++
++    gs_format_time( local_time, when, ARRAY_SIZE(when) );
++    swprintf( saved, ARRAY_SIZE(saved), gs_text( 4 ), when );
++    swprintf( local_button, ARRAY_SIZE(local_button), L"%s\n%s", gs_text( 2 ), saved );
++    gs_format_time( cloud_time, when, ARRAY_SIZE(when) );
++    swprintf( saved, ARRAY_SIZE(saved), gs_text( 4 ), when );
++    swprintf( cloud_button, ARRAY_SIZE(cloud_button), L"%s\n%s", gs_text( 3 ), saved );
++    /* newer copy first, as the Xbox app suggests it */
++    if (cloud_time >= local_time)
++        return gs_show_dialog( gs_text( 0 ), gs_text( 1 ), cloud_button, local_button ) == 0;
++    return gs_show_dialog( gs_text( 0 ), gs_text( 1 ), local_button, cloud_button ) == 1;
++}
++
++/* ==================== GameSaveProviderStatics ==================== */
++
++static char *gs_sync( const char *body, const char *op, const char *choice )
++{
++    size_t len = strlen( body ) + 128;
++    char *req = malloc( len ), *resp = NULL;
++    if (!req) return NULL;
++    snprintf( req, len, "<SaveSyncRequest><Op>%s</Op><Choice>%s</Choice>%s</SaveSyncRequest>", op, choice, body );
++    if (FAILED(gs_xodus_request( XODUS_MSG_SAVE_SYNC_REQ, req, &resp ))) resp = NULL;
++    free( req );
++    return resp;
++}
++
++static void gs_set_changed( struct gs_provider *p, const char *list )
++{
++    const char *s = list;
++    while (s && *s)
++    {
++        const char *end = strchr( s, '\n' );
++        size_t n = end ? (size_t)(end - s) : strlen( s );
++        char *name = malloc( n + 1 );
++        WCHAR *w;
++        HSTRING *tmp;
++        if (!name) break;
++        memcpy( name, s, n );
++        name[n] = 0;
++        if (n && (w = gs_utf8_to_wide( name )) && (tmp = realloc( p->changed, (p->changed_count + 1) * sizeof(*tmp) )))
++        {
++            p->changed = tmp;
++            WindowsCreateString( w, wcslen( w ), &p->changed[p->changed_count++] );
++            free( w );
++        }
++        free( name );
++        s = end ? end + 1 : NULL;
++    }
++}
++
++/* Syncs with the cloud the way Gaming Services does before the game gets its saves. */
++static void gs_initial_sync( struct gs_provider *p )
++{
++    const char *op = "sync", *choice = "";
++
++    for (;;)
++    {
++        char *resp = gs_sync( p->sync_request, op, choice ), *status, *changed;
++        if (!resp)
++        {
++            WARN( "xodus-service unavailable, using local saves\n" );
++            return;
++        }
++        status = gs_xml_tag( resp, "Status" );
++        if ((changed = gs_xml_tag( resp, "Changed" ))) gs_set_changed( p, changed );
++        free( changed );
++        TRACE( "cloud save %s -> %s\n", op, debugstr_a( status ) );
++
++        if (status && !strcmp( status, "conflict" ))
++        {
++            char *lt = gs_xml_tag( resp, "LocalTime" ), *ct = gs_xml_tag( resp, "CloudTime" );
++            INT64 local_time = lt ? _strtoi64( lt, NULL, 10 ) : 0, cloud_time = ct ? _strtoi64( ct, NULL, 10 ) : 0;
++            free( lt );
++            free( ct );
++            op = "resolve";
++            choice = gs_ask_conflict( local_time, cloud_time ) ? "cloud" : "local";
++        }
++        else if (status && !strcmp( status, "offline" ))
++        {
++            char *message = gs_xml_tag( resp, "Message" );
++            WARN( "cloud save sync failed: %s\n", debugstr_a( message ) );
++            free( message );
++            if (gs_show_dialog( gs_text( 5 ), gs_text( 6 ), gs_text( 7 ), gs_text( 8 ) ) == 1)
++            {
++                free( status );
++                free( resp );
++                return;
++            }
++        }
++        else
++        {
++            if (status && strcmp( status, "ok" ))
++            {
++                char *message = gs_xml_tag( resp, "Message" );
++                ERR( "cloud save sync: %s %s\n", debugstr_a( status ), debugstr_a( message ) );
++                free( message );
++            }
++            free( status );
++            free( resp );
++            return;
++        }
++        free( status );
++        free( resp );
++    }
++}
++
++/* arg[0] = user, str[0] = SCID */
++static HRESULT gs_get_provider_work( struct gs_op *op )
++{
++    typedef char *(CDECL *unix_name_fn)( const WCHAR * );
++    static const WCHAR result_class[] = L"Windows.Gaming.XboxLive.Storage.GameSaveProviderGetResult";
++    char *resp = NULL, *xuid = NULL, *unix_root = NULL, *scid = gs_hstring_to_utf8( op->str[0] ), *pfn_utf8 = NULL;
++    char esc_root[2048], esc_pfn[512], esc_scid[256];
++    WCHAR pfn[256] = { 0 }, local[MAX_PATH], *root = NULL, *wxuid = NULL, *wscid = NULL;
++    UINT32 pfn_len = ARRAY_SIZE(pfn);
++    struct gs_provider *p = NULL;
++    unix_name_fn unix_name;
++    HRESULT status = GS_OK;
++    size_t len;
++
++    if (SUCCEEDED(gs_xodus_request( XODUS_MSG_XBL_USER_REQ, "", &resp ))) xuid = gs_xml_tag( resp, "Xuid" );
++    free( resp );
++    if (!xuid || !*xuid || !scid)
++    {
++        WARN( "no Xbox Live user for game saves\n" );
++        status = GS_USER_HAS_NO_XBL_INFO;
++        goto done;
++    }
++    if (GetCurrentPackageFamilyName( &pfn_len, pfn )) pfn[0] = 0;
++    if (!GetEnvironmentVariableW( L"LOCALAPPDATA", local, ARRAY_SIZE(local) )) wcscpy( local, L"C:\\users\\Public\\AppData\\Local" );
++    wxuid = gs_utf8_to_wide( xuid );
++    CharLowerA( scid );
++    wscid = gs_utf8_to_wide( scid );
++    len = wcslen( local ) + wcslen( pfn ) + (wxuid ? wcslen( wxuid ) : 0) + (wscid ? wcslen( wscid ) : 0) + 64;
++    if (!wxuid || !wscid || !(root = malloc( len * sizeof(WCHAR) ))) { status = GS_ABORT; goto done; }
++    swprintf( root, len, L"%s\\Packages\\%s\\SystemAppData\\wgs-favor\\%s_%s", local, pfn[0] ? pfn : L"Game", wxuid, wscid );
++    gs_create_dirs( root );
++
++    if (!(p = calloc( 1, sizeof(*p) ))) { status = GS_ABORT; goto done; }
++    p->vtbl = &gs_provider_vtbl;
++    p->ref = 1;
++    if ((p->user = op->arg[0])) IInspectable_AddRef( p->user );
++    p->root = root;
++    root = NULL;
++
++    unix_name = (unix_name_fn)GetProcAddress( GetModuleHandleW( L"kernel32.dll" ), "wine_get_unix_file_name" );
++    if (unix_name && (unix_root = unix_name( p->root )))
++    {
++        int n = WideCharToMultiByte( CP_UTF8, 0, pfn, -1, NULL, 0, NULL, NULL );
++        if ((pfn_utf8 = malloc( n ))) WideCharToMultiByte( CP_UTF8, 0, pfn, -1, pfn_utf8, n, NULL, NULL );
++        gs_xml_escape( esc_root, sizeof(esc_root), unix_root );
++        gs_xml_escape( esc_pfn, sizeof(esc_pfn), pfn_utf8 ? pfn_utf8 : "" );
++        gs_xml_escape( esc_scid, sizeof(esc_scid), scid );
++        len = strlen( esc_root ) + strlen( esc_pfn ) + strlen( esc_scid ) + 64;
++        if ((p->sync_request = malloc( len )))
++            snprintf( p->sync_request, len, "<Scid>%s</Scid><Pfn>%s</Pfn><Root>%s</Root>", esc_scid, esc_pfn, esc_root );
++        HeapFree( GetProcessHeap(), 0, unix_root );
++    }
++    TRACE( "game saves for %s in %s\n", debugstr_a( scid ), debugstr_w( p->root ) );
++    if (p->sync_request) gs_initial_sync( p );
++
++done:
++    op->result = gs_result_create( &IID_IGameSaveProviderGetResult, result_class, status, p );
++    free( root );
++    free( wxuid );
++    free( wscid );
++    free( pfn_utf8 );
++    free( xuid );
++    free( scid );
++    return op->result ? S_OK : E_OUTOFMEMORY;
++}
++
++struct gs_statics_vtbl
++{
++    GS_INSPECTABLE_METHODS
++    HRESULT (WINAPI *GetForUserAsync)(void *, IInspectable *, HSTRING, void **);
++    HRESULT (WINAPI *GetSyncOnDemandForUserAsync)(void *, IInspectable *, HSTRING, void **);
++};
++
++struct gs_factory
++{
++    IActivationFactory IActivationFactory_iface;
++    const struct gs_statics_vtbl *statics_vtbl;
++};
++
++static struct gs_factory gs_factory;
++
++static HRESULT WINAPI gs_factory_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
++    {
++        *out = &gs_factory.IActivationFactory_iface;
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IGameSaveProviderStatics ))
++    {
++        *out = &gs_factory.statics_vtbl;
++        return S_OK;
++    }
++    FIXME( "%s not implemented\n", debugstr_guid( iid ) );
++    FIXME( "%s: unhandled iid %s\n", __func__, debugstr_guid( iid ) );
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI gs_factory_AddRef( IActivationFactory *iface ) { return 2; }
++static ULONG WINAPI gs_factory_Release( IActivationFactory *iface ) { return 1; }
++static HRESULT WINAPI gs_factory_GetIids( IActivationFactory *iface, ULONG *count, IID **iids ) { *count = 0; *iids = NULL; return S_OK; }
++static HRESULT WINAPI gs_factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *name )
++{
++    static const WCHAR cls[] = L"Windows.Gaming.XboxLive.Storage.GameSaveProvider";
++    return WindowsCreateString( cls, wcslen( cls ), name );
++}
++static HRESULT WINAPI gs_factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *level ) { *level = BaseTrust; return S_OK; }
++static HRESULT WINAPI gs_factory_ActivateInstance( IActivationFactory *iface, IInspectable **out ) { return E_NOTIMPL; }
++
++static const IActivationFactoryVtbl gs_factory_vtbl =
++{
++    gs_factory_QueryInterface, gs_factory_AddRef, gs_factory_Release, gs_factory_GetIids,
++    gs_factory_GetRuntimeClassName, gs_factory_GetTrustLevel, gs_factory_ActivateInstance,
++};
++
++static HRESULT WINAPI gs_statics_QueryInterface( void *iface, REFIID iid, void **out ) { return gs_factory_QueryInterface( &gs_factory.IActivationFactory_iface, iid, out ); }
++static ULONG WINAPI gs_statics_AddRef( void *iface ) { return 2; }
++static ULONG WINAPI gs_statics_Release( void *iface ) { return 1; }
++static HRESULT WINAPI gs_statics_GetRuntimeClassName( void *iface, HSTRING *name ) { return gs_factory_GetRuntimeClassName( NULL, name ); }
++
++static HRESULT WINAPI gs_statics_GetForUserAsync( void *iface, IInspectable *user, HSTRING scid, void **out )
++{
++    struct gs_op *op;
++    TRACE( "user %p, scid %s\n", user, debugstr_hstring( scid ) );
++    if (!(op = gs_op_alloc( &IID_IAsyncOp_ProviderGetResult, GS_RESULT_OBJECT, gs_get_provider_work ))) return E_OUTOFMEMORY;
++    if ((op->arg[0] = user)) IInspectable_AddRef( user );
++    op->arg_free = gs_free_arg0;
++    WindowsDuplicateString( scid, &op->str[0] );
++    return gs_op_start( op, out );
++}
++
++static const struct gs_statics_vtbl gs_statics_vtbl =
++{
++    gs_statics_QueryInterface, gs_statics_AddRef, gs_statics_Release, gs_GetIids, gs_statics_GetRuntimeClassName, gs_GetTrustLevel,
++    gs_statics_GetForUserAsync, gs_statics_GetForUserAsync,
++};
++
++static struct gs_factory gs_factory = { { &gs_factory_vtbl }, &gs_statics_vtbl };
++
++IActivationFactory *game_save_provider_factory = &gs_factory.IActivationFactory_iface;
+diff -ruN a/dlls/windows.applicationmodel/main.c b/dlls/windows.applicationmodel/main.c
+--- a/dlls/windows.applicationmodel/main.c	2026-12-15 00:00:47.858147594 +0200
++++ b/dlls/windows.applicationmodel/main.c	2026-12-15 00:00:47.860147595 +0200
+@@ -7969,6 +7969,8 @@
+         IActivationFactory_QueryInterface( package_factory, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_DesignMode ))
+         IActivationFactory_QueryInterface( design_mode_factory, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Windows.Gaming.XboxLive.Storage.GameSaveProvider" ))
++        IActivationFactory_QueryInterface( game_save_provider_factory, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Windows.ApplicationModel.AppInstance" ))
+         IActivationFactory_QueryInterface( &app_inst_factory.IActivationFactory_iface, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, L"Windows.System.Launcher" ))
+diff -ruN a/dlls/windows.applicationmodel/Makefile.in b/dlls/windows.applicationmodel/Makefile.in
+--- a/dlls/windows.applicationmodel/Makefile.in	2026-12-15 00:00:47.881147608 +0200
++++ b/dlls/windows.applicationmodel/Makefile.in	2026-12-15 00:00:47.883147609 +0200
+@@ -1,8 +1,9 @@
+ MODULE  = windows.applicationmodel.dll
+-IMPORTS = combase kernelbase
++IMPORTS = combase kernelbase user32 gdi32
+ 
+ SOURCES = \
+ 	classes.idl \
+ 	designmode.c \
++	gamesave.c \
+ 	main.c \
+ 	package.c
+diff -ruN a/dlls/windows.applicationmodel/private.h b/dlls/windows.applicationmodel/private.h
+--- a/dlls/windows.applicationmodel/private.h	2026-12-15 00:00:47.870147601 +0200
++++ b/dlls/windows.applicationmodel/private.h	2026-12-15 00:00:47.872147602 +0200
+@@ -39,6 +39,7 @@
+ 
+ extern IActivationFactory *package_factory;
+ extern IActivationFactory *design_mode_factory;
++extern IActivationFactory *game_save_provider_factory;
+ 
+ #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
+     static inline impl_type *impl_from( iface_type *iface )                                        \

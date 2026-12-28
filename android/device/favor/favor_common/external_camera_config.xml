@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Webcams. Without this file AOSP takes 720p only up to 7.5 frames a second and nothing above 1080p. -->
+<ExternalCamera>
+    <Provider>
+        <!-- Many programs open camera "0" without looking what there is. -->
+        <CameraIdOffset>0</CameraIdOffset>
+        <ignore></ignore>
+    </Provider>
+    <Device>
+        <MaxJpegBufferSize bytes="16777216"/>
+        <NumVideoBuffers count="4"/>
+        <NumStillBuffers count="2"/>
+        <FpsList>
+            <Limit width="640" height="480" fpsBound="30.0"/>
+            <Limit width="1280" height="720" fpsBound="30.0"/>
+            <Limit width="1920" height="1080" fpsBound="30.0"/>
+            <Limit width="2560" height="1440" fpsBound="30.0"/>
+            <Limit width="3840" height="2160" fpsBound="30.0"/>
+        </FpsList>
+    </Device>
+</ExternalCamera>

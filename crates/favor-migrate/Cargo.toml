@@ -1,0 +1,30 @@
+[package]
+name = "favor-migrate"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "FavorOS: brings files, bookmarks and fonts over from a disk with Windows, macOS or Linux, which is only read"
+
+[lib]
+name = "favor_migrate"
+path = "src/lib.rs"
+
+[[bin]]
+name = "favor-migrate"
+path = "src/main.rs"
+
+[dependencies]
+slint = { workspace = true, features = ["renderer-software"] }
+favor-ui.workspace = true
+favor-config.workspace = true
+favor-fileops.workspace = true
+serde_json = "1"
+libc.workspace = true
+png = "0.17"
+rusqlite = { version = "0.37", features = ["bundled"] }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

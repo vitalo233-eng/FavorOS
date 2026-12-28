@@ -1,0 +1,133 @@
+accel/amdxdna: time that the jobs of a program spend on the device
+
+drm-engine-npu of the fdinfo, as the drivers of graphics cards tell it. The
+driver had no measure of its load that is not behind the power management of
+the platform (amd_pmf). Not told for devices whose jobs the driver does not
+see (user mode queues of the NPU 3).
+
+--- a/drivers/accel/amdxdna/aie2_ctx.c
++++ b/drivers/accel/amdxdna/aie2_ctx.c
+@@ -220,6 +220,20 @@
+ 	return amdxdna_hwctx_walk(client, NULL, aie2_hwctx_resume_cb);
+ }
+ 
++static void aie2_job_busy_end(struct amdxdna_sched_job *job)
++{
++	struct amdxdna_client *client = job->hwctx->client;
++
++	guard(spinlock_irqsave)(&client->busy_lock);
++	if (!job->job_busy)
++		return;
++
++	job->job_busy = false;
++	if (!--client->busy_jobs)
++		client->busy_time = ktime_add(client->busy_time,
++					      ktime_sub(ktime_get(), client->busy_since));
++}
++
+ static void
+ aie2_sched_notify(struct amdxdna_sched_job *job)
+ {
+@@ -230,6 +244,7 @@
+ 
+ 	aie2_tdr_signal(job->hwctx->client->xdna);
+ 	job->hwctx->priv->completed++;
++	aie2_job_busy_end(job);
+ 	dma_fence_signal(fence);
+ 
+ 	up(&job->hwctx->priv->job_sem);
+@@ -384,6 +399,17 @@
+ 	return ret;
+ }
+ 
++static void aie2_job_busy_start(struct amdxdna_sched_job *job)
++{
++	struct amdxdna_client *client = job->hwctx->client;
++
++	guard(spinlock_irqsave)(&client->busy_lock);
++	job->job_busy = true;
++	client->busy_known = true;
++	if (!client->busy_jobs++)
++		client->busy_since = ktime_get();
++}
++
+ static struct dma_fence *
+ aie2_sched_job_run(struct drm_sched_job *sched_job)
+ {
+@@ -404,6 +430,7 @@
+ 
+ 	kref_get(&job->refcnt);
+ 	fence = dma_fence_get(job->fence);
++	aie2_job_busy_start(job);
+ 
+ 	if (job->drv_cmd) {
+ 		switch (job->drv_cmd->opcode) {
+@@ -432,6 +459,7 @@
+ 
+ out:
+ 	if (ret) {
++		aie2_job_busy_end(job);
+ 		dma_fence_put(job->fence);
+ 		aie2_job_put(job);
+ 		mmput(job->mm);
+--- a/drivers/accel/amdxdna/amdxdna_ctx.h
++++ b/drivers/accel/amdxdna/amdxdna_ctx.h
+@@ -151,6 +151,7 @@
+ 	struct dma_fence	*out_fence;
+ 	bool			job_done;
+ 	bool			job_timeout;
++	bool			job_busy;
+ 	u64			seq;
+ 	struct amdxdna_drv_cmd	*drv_cmd;
+ 	struct amdxdna_gem_obj	*cmd_bo;
+--- a/drivers/accel/amdxdna/amdxdna_pci_drv.c
++++ b/drivers/accel/amdxdna/amdxdna_pci_drv.c
+@@ -141,6 +141,7 @@
+ 	drm_mm_init(&client->dev_heap_mm, xdna->dev_info->dev_mem_base,
+ 		    xdna->dev_info->dev_heap_max_size);
+ 	mutex_init(&client->mm_lock);
++	spin_lock_init(&client->busy_lock);
+ 
+ 	mutex_lock(&xdna->client_lock);
+ 	mutex_lock(&xdna->dev_lock);
+@@ -286,6 +287,8 @@
+ 	struct amdxdna_client *client = filp->driver_priv;
+ 	size_t heap_usage, external_usage, internal_usage;
+ 	char *drv_name = filp->minor->dev->driver->name;
++	bool busy_known;
++	ktime_t busy;
+ 
+ 	mutex_lock(&client->mm_lock);
+ 
+@@ -310,6 +313,16 @@
+ 	 * drm-shared-memory counts BO shared with other processes/devices.
+ 	 */
+ 	drm_show_memory_stats(p, filp);
++
++	/* Time during which at least one job of the client is on the device */
++	scoped_guard(spinlock_irqsave, &client->busy_lock) {
++		busy_known = client->busy_known;
++		busy = client->busy_time;
++		if (client->busy_jobs)
++			busy = ktime_add(busy, ktime_sub(ktime_get(), client->busy_since));
++	}
++	if (busy_known)
++		drm_printf(p, "drm-engine-npu:\t%lld ns\n", ktime_to_ns(busy));
+ }
+ 
+ static const struct file_operations amdxdna_fops = {
+--- a/drivers/accel/amdxdna/amdxdna_pci_drv.h
++++ b/drivers/accel/amdxdna/amdxdna_pci_drv.h
+@@ -169,6 +169,12 @@
+ 	size_t				heap_usage;
+ 	size_t				total_bo_usage;
+ 	size_t				total_int_bo_usage;
++
++	spinlock_t			busy_lock; /* protect the fields below */
++	u32				busy_jobs;
++	ktime_t				busy_since;
++	ktime_t				busy_time;
++	bool				busy_known;
+ };
+ 
+ #define amdxdna_for_each_hwctx(client, hwctx_id, entry)		\

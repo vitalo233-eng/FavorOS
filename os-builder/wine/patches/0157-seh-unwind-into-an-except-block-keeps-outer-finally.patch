@@ -1,0 +1,108 @@
+ntdll, msvcrt: an unwind that ends in an __except block does not leave the blocks around it
+
+The scope table is searched for __finally blocks up to the target of the unwind, but the target
+was only recognised when it lies inside the range of an outer block. Clang puts the body of
+__except outside those ranges, so __finally of the enclosing block ran while its body was still
+running, and once more when it was left. In the CRT this unlinked the record of a caught C++
+exception twice: a program that rethrows from a catch block crashed (the Xbox app on arm64).
+
+--- a/dlls/msvcrt/except.c
++++ b/dlls/msvcrt/except.c
+@@ -1126,7 +1126,14 @@
+         {
+             if (pc < base + table->ScopeRecord[i].BeginAddress) continue;
+             if (pc >= base + table->ScopeRecord[i].EndAddress) continue;
+-            if (table->ScopeRecord[i].JumpTarget) continue;
++            if (table->ScopeRecord[i].JumpTarget)
++            {
++                /* the unwind ends in this __except block, the blocks around it are not left */
++                if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
++                    dispatch->TargetPc == base + table->ScopeRecord[i].JumpTarget)
++                    break;
++                continue;
++            }
+ 
+             if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
+                 dispatch->TargetPc >= base + table->ScopeRecord[i].BeginAddress &&
+@@ -1204,7 +1211,14 @@
+         {
+             if (pc < base + table->ScopeRecord[i].BeginAddress) continue;
+             if (pc >= base + table->ScopeRecord[i].EndAddress) continue;
+-            if (table->ScopeRecord[i].JumpTarget) continue;
++            if (table->ScopeRecord[i].JumpTarget)
++            {
++                /* the unwind ends in this __except block, the blocks around it are not left */
++                if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
++                    dispatch->TargetPc == base + table->ScopeRecord[i].JumpTarget)
++                    break;
++                continue;
++            }
+ 
+             if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
+                 dispatch->TargetPc >= base + table->ScopeRecord[i].BeginAddress &&
+@@ -1281,7 +1295,14 @@
+         {
+             if (pc < base + table->ScopeRecord[i].BeginAddress) continue;
+             if (pc >= base + table->ScopeRecord[i].EndAddress) continue;
+-            if (table->ScopeRecord[i].JumpTarget) continue;
++            if (table->ScopeRecord[i].JumpTarget)
++            {
++                /* the unwind ends in this __except block, the blocks around it are not left */
++                if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
++                    dispatch->TargetIp == base + table->ScopeRecord[i].JumpTarget)
++                    break;
++                continue;
++            }
+ 
+             if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
+                 dispatch->TargetIp >= base + table->ScopeRecord[i].BeginAddress &&
+--- a/dlls/ntdll/unwind.c
++++ b/dlls/ntdll/unwind.c
+@@ -881,7 +881,14 @@
+         {
+             if (pc < base + table->ScopeRecord[i].BeginAddress) continue;
+             if (pc >= base + table->ScopeRecord[i].EndAddress) continue;
+-            if (table->ScopeRecord[i].JumpTarget) continue;
++            if (table->ScopeRecord[i].JumpTarget)
++            {
++                /* the unwind ends in this __except block, the blocks around it are not left */
++                if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
++                    dispatch->TargetPc == base + table->ScopeRecord[i].JumpTarget)
++                    break;
++                continue;
++            }
+ 
+             if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
+                 dispatch->TargetPc >= base + table->ScopeRecord[i].BeginAddress &&
+@@ -1573,7 +1580,14 @@
+         {
+             if (pc < base + table->ScopeRecord[i].BeginAddress) continue;
+             if (pc >= base + table->ScopeRecord[i].EndAddress) continue;
+-            if (table->ScopeRecord[i].JumpTarget) continue;
++            if (table->ScopeRecord[i].JumpTarget)
++            {
++                /* the unwind ends in this __except block, the blocks around it are not left */
++                if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
++                    dispatch->TargetPc == base + table->ScopeRecord[i].JumpTarget)
++                    break;
++                continue;
++            }
+ 
+             if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
+                 dispatch->TargetPc >= base + table->ScopeRecord[i].BeginAddress &&
+@@ -2265,7 +2279,14 @@
+         {
+             if (pc < base + table->ScopeRecord[i].BeginAddress) continue;
+             if (pc >= base + table->ScopeRecord[i].EndAddress) continue;
+-            if (table->ScopeRecord[i].JumpTarget) continue;
++            if (table->ScopeRecord[i].JumpTarget)
++            {
++                /* the unwind ends in this __except block, the blocks around it are not left */
++                if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
++                    dispatch->TargetIp == base + table->ScopeRecord[i].JumpTarget)
++                    break;
++                continue;
++            }
+ 
+             if (rec->ExceptionFlags & EXCEPTION_TARGET_UNWIND &&
+                 dispatch->TargetIp >= base + table->ScopeRecord[i].BeginAddress &&

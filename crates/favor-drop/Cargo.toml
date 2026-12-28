@@ -1,0 +1,15 @@
+[package]
+name = "favor-drop"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "Files dragged onto a window of a FavorOS program from any other program"
+
+[dependencies]
+slint = { workspace = true, features = ["unstable-winit-030"] }
+wayland-client = { version = "0.31", features = ["system"] }
+favor-fileops.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

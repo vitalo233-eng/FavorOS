@@ -1,0 +1,922 @@
+ASoC: qcom: q6apm: sound of phone calls
+
+On these chips the voice of a call does not pass through Linux: the modem and the sound processor
+exchange it themselves. Linux opens the voice graphs, gives them their parameters and starts them
+beside its own streams for the speaker and the microphone. "Voice Call Path" N does so with the
+sequence from the Nth file in firmware-name of the q6apm node (earpiece, speaker), 0 ends it.
+"Voice Call Volume" is the volume of the far end, also during the call. debugfs: q6apm_raw,
+q6apm_raw_shm.
+
+From https://github.com/PerQ4/cupid-linux (0040-0042, Toemmsen96), fitted to this kernel.
+
+--- a/sound/soc/qcom/qdsp6/q6apm.c
++++ b/sound/soc/qcom/qdsp6/q6apm.c
+@@ -2,14 +2,21 @@
+ // Copyright (c) 2020, Linaro Limited
+ 
+ #include <dt-bindings/soc/qcom,gpr.h>
++#include <linux/debugfs.h>
+ #include <linux/delay.h>
++#include <linux/dma-mapping.h>
++#include <linux/firmware.h>
++#include <linux/unaligned.h>
++#include <linux/xarray.h>
+ #include <linux/jiffies.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/of_platform.h>
+ #include <linux/sched.h>
++#include <linux/sizes.h>
+ #include <linux/slab.h>
++#include <linux/uaccess.h>
+ #include <linux/soc/qcom/apr.h>
+ #include <linux/wait.h>
+ #include <sound/soc.h>
+@@ -826,6 +833,10 @@
+ }
+ EXPORT_SYMBOL_GPL(q6apm_graph_prepare);
+ 
++static void q6apm_voice_graph_started(struct q6apm *apm, struct audioreach_graph_info *info);
++static void q6apm_voice_graph_stopping(struct q6apm *apm, struct audioreach_graph_info *info);
++static int q6apm_voice_add_controls(struct snd_soc_component *component);
++
+ int q6apm_graph_start(struct q6apm_graph *graph)
+ {
+ 	struct audioreach_graph *ar_graph = graph->ar_graph;
+@@ -835,6 +846,7 @@
+ 		ret = audioreach_graph_mgmt_cmd(ar_graph, APM_CMD_GRAPH_START);
+ 		if (ret)
+ 			return ret;
++		q6apm_voice_graph_started(graph->apm, graph->info);
+ 	}
+ 
+ 	ar_graph->start_count++;
+@@ -853,6 +865,8 @@
+ 	if (--ar_graph->start_count > 0)
+ 		return 0;
+ 
++	q6apm_voice_graph_stopping(graph->apm, graph->info);
++
+ 	return audioreach_graph_mgmt_cmd(ar_graph, APM_CMD_GRAPH_STOP);
+ }
+ EXPORT_SYMBOL_GPL(q6apm_graph_stop);
+@@ -865,7 +879,13 @@
+ 
+ static int q6apm_audio_probe(struct snd_soc_component *component)
+ {
+-	return audioreach_tplg_init(component);
++	int ret;
++
++	ret = audioreach_tplg_init(component);
++	if (ret)
++		return ret;
++
++	return q6apm_voice_add_controls(component);
+ }
+ 
+ static void q6apm_audio_remove(struct snd_soc_component *component)
+@@ -898,6 +918,733 @@
+ 	.remove_order   = SND_SOC_COMP_ORDER_LAST,
+ };
+ 
++/*
++ * Raw APM commands for bring-up work (e.g. voice graphs that the topology
++ * cannot describe yet). A write of [u32 opcode][payload] sends one command
++ * to the APM and waits for its response; a read returns
++ * [u32 response opcode][response payload]. Responses are matched by a token
++ * the driver's own commands never use.
++ */
++#define Q6APM_RAW_TOKEN		0x52415721
++
++/*
++ * Send [u32 opcode][payload] to the APM and wait for the response, which is
++ * left in raw_rsp*. Caller holds raw_lock.
++ */
++static int q6apm_raw_send(struct q6apm *apm, const void *buf, size_t len)
++{
++	struct gpr_pkt *pkt;
++	int ret;
++
++	lockdep_assert_held(&apm->raw_lock);
++
++	if (len < sizeof(u32))
++		return -EINVAL;
++
++	pkt = audioreach_alloc_apm_pkt(len - sizeof(u32), get_unaligned_le32(buf),
++				       Q6APM_RAW_TOKEN, GPR_APM_MODULE_IID);
++	if (IS_ERR(pkt))
++		return PTR_ERR(pkt);
++	memcpy((void *)pkt + GPR_HDR_SIZE, buf + sizeof(u32), len - sizeof(u32));
++
++	apm->raw_done = false;
++	apm->raw_rsp_len = 0;
++	apm->raw_rsp_opcode = 0;
++	ret = gpr_send_pkt(apm->gdev, pkt);
++	if (ret >= 0)
++		ret = wait_event_timeout(apm->raw_wait, apm->raw_done, 5 * HZ) ?
++		      0 : -ETIMEDOUT;
++	kfree(pkt);
++
++	return ret;
++}
++
++static ssize_t q6apm_raw_write(struct file *file, const char __user *ubuf,
++			       size_t count, loff_t *ppos)
++{
++	struct q6apm *apm = file->private_data;
++	void *buf;
++	int ret;
++
++	if (count < sizeof(u32) || count > SZ_64K)
++		return -EINVAL;
++
++	buf = memdup_user(ubuf, count);
++	if (IS_ERR(buf))
++		return PTR_ERR(buf);
++
++	mutex_lock(&apm->raw_lock);
++	ret = q6apm_raw_send(apm, buf, count);
++	mutex_unlock(&apm->raw_lock);
++	kfree(buf);
++
++	return ret ? ret : count;
++}
++
++static ssize_t q6apm_raw_read(struct file *file, char __user *ubuf,
++			      size_t count, loff_t *ppos)
++{
++	struct q6apm *apm = file->private_data;
++	u8 *out;
++	size_t len;
++	ssize_t ret;
++
++	out = kmalloc(sizeof(u32) + sizeof(apm->raw_rsp), GFP_KERNEL);
++	if (!out)
++		return -ENOMEM;
++
++	mutex_lock(&apm->raw_lock);
++	memcpy(out, &apm->raw_rsp_opcode, sizeof(u32));
++	memcpy(out + sizeof(u32), apm->raw_rsp, apm->raw_rsp_len);
++	len = sizeof(u32) + apm->raw_rsp_len;
++	mutex_unlock(&apm->raw_lock);
++
++	ret = simple_read_from_buffer(ubuf, count, ppos, out, len);
++	kfree(out);
++	return ret;
++}
++
++static const struct file_operations q6apm_raw_fops = {
++	.open = simple_open,
++	.write = q6apm_raw_write,
++	.read = q6apm_raw_read,
++	.llseek = default_llseek,
++};
++
++/*
++ * A buffer the ADSP can read, for raw commands with out-of-band payloads:
++ * the ADSP takes in-band packets only up to its 4 KiB receive buffers (it
++ * acknowledges glink requests for larger ones without providing them), so
++ * e.g. persistent calibration goes through shared memory, as GSL does on
++ * Android. Reading q6apm_raw_shm returns [u64 DSP address][u32 size];
++ * writing [u32 offset][data] copies data into the buffer. Userspace maps it
++ * with APM_CMD_SHARED_MEM_MAP_REGIONS through q6apm_raw and points
++ * APM_CMD_REGISTER_CFG etc. at it. The DSP address is the IOVA of the
++ * q6apm-dais device with its SMMU stream ID in bits 32+, as q6apm-dai uses.
++ */
++#define Q6APM_RAW_SHM_SIZE	SZ_64K
++#define Q6APM_RAW_SID_MASK	0xF
++
++static int q6apm_raw_shm_alloc(struct q6apm *apm)
++{
++	struct of_phandle_args args;
++	struct platform_device *pdev;
++	struct device_node *np;
++	u64 sid = 0;
++
++	if (apm->raw_shm)
++		return 0;
++
++	np = of_get_compatible_child(apm->dev->of_node, "qcom,q6apm-dais");
++	if (!np)
++		return -ENODEV;
++
++	if (!of_parse_phandle_with_fixed_args(np, "iommus", 1, 0, &args)) {
++		sid = args.args[0] & Q6APM_RAW_SID_MASK;
++		of_node_put(args.np);
++	}
++
++	pdev = of_find_device_by_node(np);
++	of_node_put(np);
++	if (!pdev)
++		return -ENODEV;
++
++	apm->raw_shm = dma_alloc_coherent(&pdev->dev, Q6APM_RAW_SHM_SIZE,
++					  &apm->raw_shm_dma, GFP_KERNEL);
++	if (!apm->raw_shm) {
++		put_device(&pdev->dev);
++		return -ENOMEM;
++	}
++
++	apm->raw_shm_dev = &pdev->dev;
++	apm->raw_shm_addr = apm->raw_shm_dma | (sid << 32);
++
++	return 0;
++}
++
++static ssize_t q6apm_raw_shm_write(struct file *file, const char __user *ubuf,
++				   size_t count, loff_t *ppos)
++{
++	struct q6apm *apm = file->private_data;
++	size_t len;
++	u32 offset;
++	int ret;
++
++	if (count < sizeof(offset))
++		return -EINVAL;
++
++	if (copy_from_user(&offset, ubuf, sizeof(offset)))
++		return -EFAULT;
++
++	len = count - sizeof(offset);
++	if (offset > Q6APM_RAW_SHM_SIZE || len > Q6APM_RAW_SHM_SIZE - offset)
++		return -EINVAL;
++
++	mutex_lock(&apm->raw_lock);
++	ret = q6apm_raw_shm_alloc(apm);
++	if (!ret && copy_from_user(apm->raw_shm + offset, ubuf + sizeof(offset), len))
++		ret = -EFAULT;
++	mutex_unlock(&apm->raw_lock);
++
++	return ret ? ret : count;
++}
++
++static ssize_t q6apm_raw_shm_read(struct file *file, char __user *ubuf,
++				  size_t count, loff_t *ppos)
++{
++	struct q6apm *apm = file->private_data;
++	struct {
++		__le64 addr;
++		__le32 size;
++	} __packed info;
++	int ret;
++
++	mutex_lock(&apm->raw_lock);
++	ret = q6apm_raw_shm_alloc(apm);
++	info.addr = cpu_to_le64(apm->raw_shm_addr);
++	info.size = cpu_to_le32(Q6APM_RAW_SHM_SIZE);
++	mutex_unlock(&apm->raw_lock);
++	if (ret)
++		return ret;
++
++	return simple_read_from_buffer(ubuf, count, ppos, &info, sizeof(info));
++}
++
++static const struct file_operations q6apm_raw_shm_fops = {
++	.open = simple_open,
++	.write = q6apm_raw_shm_write,
++	.read = q6apm_raw_shm_read,
++	.llseek = default_llseek,
++};
++
++/*
++ * Voice call front end. The voice call graphs run entirely on the ADSP
++ * (the modem exchanges voice packets with it directly); Linux opens them,
++ * hands VCPM its parameters and calibration, and starts them. The topology
++ * cannot describe them (VSID subgraph property, control links, arbitrary
++ * ports, VCPM parameters at open), so the DSP command sequence comes from a
++ * firmware file named by the q6apm node's firmware-name (one for each way of
++ * the sound: earpiece, speaker), built from the device's calibration database:
++ *
++ *   char magic[8] = "QAPMVC01", then records of
++ *   { __le32 type; __le32 len; u8 data[len]; padded to 4 bytes }:
++ *   NEED_SG    __le32 subgraph: a Linux backend subgraph the voice graphs
++ *              connect to; it must be running before they open
++ *   BLOB       payload copied to shared memory (64-byte aligned, in order)
++ *   START/STOP __le32 opcode, in-band payload
++ *   START_OOB/STOP_OOB __le32 opcode, __le32 blob index: the command with
++ *              the blob as out-of-band payload (e.g. calibration tables
++ *              over the ADSP's 4 KiB in-band limit)
++ *   LEVEL      as START, one for each step of "Voice Call Volume", the
++ *              quietest first: sent after the start and at every change
++ *
++ * "Voice Call Path" 1..n, the file by its number: the START commands run once all NEED_SG
++ * subgraphs run (a Linux playback and capture keep them up during a call).
++ * 0, or a NEED_SG subgraph about to stop: the STOP commands run.
++ */
++#define QVC_MAGIC		"QAPMVC01"
++#define QVC_NEED_SG		1
++#define QVC_BLOB		2
++#define QVC_START		3
++#define QVC_START_OOB		4
++#define QVC_STOP		5
++#define QVC_STOP_OOB		6
++#define QVC_LEVEL		7
++#define QVC_LEVELS		11
++#define QVC_BLOB_ALIGN		64
++
++struct qvc_rec {
++	__le32 type;
++	__le32 len;
++	u8 data[];
++} __packed;
++
++static const struct qvc_rec *qvc_next(const struct firmware *fw, size_t *pos)
++{
++	const struct qvc_rec *rec;
++
++	if (*pos + sizeof(*rec) > fw->size)
++		return NULL;
++	rec = (const void *)fw->data + *pos;
++	*pos += sizeof(*rec) + ALIGN(le32_to_cpu(rec->len), 4);
++	return rec;
++}
++
++/* Offset in shared memory and record of blob @idx */
++static const struct qvc_rec *qvc_blob(const struct firmware *fw, u32 idx, size_t *off)
++{
++	const struct qvc_rec *rec;
++	size_t pos = sizeof(QVC_MAGIC) - 1;
++	u32 n = 0;
++
++	*off = 0;
++	while ((rec = qvc_next(fw, &pos))) {
++		if (le32_to_cpu(rec->type) != QVC_BLOB)
++			continue;
++		if (n++ == idx)
++			return rec;
++		*off += ALIGN(le32_to_cpu(rec->len), QVC_BLOB_ALIGN);
++	}
++	return NULL;
++}
++
++static int qvc_validate(struct device *dev, const struct firmware *fw)
++{
++	size_t pos = sizeof(QVC_MAGIC) - 1, shm = 0;
++	const struct qvc_rec *rec;
++	u32 blobs = 0, type, len;
++
++	if (fw->size < pos || memcmp(fw->data, QVC_MAGIC, pos))
++		goto bad;
++
++	while (pos < fw->size) {
++		if (pos + sizeof(*rec) > fw->size)
++			goto bad;
++		rec = (const void *)fw->data + pos;
++		type = le32_to_cpu(rec->type);
++		len = le32_to_cpu(rec->len);
++		if (len > fw->size - pos - sizeof(*rec))
++			goto bad;
++		switch (type) {
++		case QVC_NEED_SG:
++			if (len != sizeof(u32))
++				goto bad;
++			break;
++		case QVC_BLOB:
++			shm += ALIGN(len, QVC_BLOB_ALIGN);
++			blobs++;
++			break;
++		case QVC_START:
++		case QVC_STOP:
++		case QVC_LEVEL:
++			if (len < sizeof(u32) || len > SZ_4K)
++				goto bad;
++			break;
++		case QVC_START_OOB:
++		case QVC_STOP_OOB:
++			if (len != 2 * sizeof(u32))
++				goto bad;
++			break;
++		default:
++			goto bad;
++		}
++		qvc_next(fw, &pos);
++	}
++
++	/* blob indices refer to earlier or later blobs: check once all are known */
++	pos = sizeof(QVC_MAGIC) - 1;
++	while ((rec = qvc_next(fw, &pos))) {
++		type = le32_to_cpu(rec->type);
++		if ((type == QVC_START_OOB || type == QVC_STOP_OOB) &&
++		    get_unaligned_le32(rec->data + 4) >= blobs)
++			goto bad;
++	}
++
++	if (shm > Q6APM_RAW_SHM_SIZE) {
++		dev_err(dev, "voice firmware: %zu bytes of blobs, shared memory has %u\n",
++			shm, Q6APM_RAW_SHM_SIZE);
++		return -EFBIG;
++	}
++	return 0;
++bad:
++	dev_err(dev, "voice firmware: invalid at offset %zu\n", pos);
++	return -EINVAL;
++}
++
++/* Send one command through the raw path (raw_lock held); 0 if the APM accepted it */
++static int q6apm_voice_cmd(struct q6apm *apm, const void *buf, size_t len)
++{
++	u32 opcode = get_unaligned_le32(buf);
++	int ret;
++
++	ret = q6apm_raw_send(apm, buf, len);
++	if (ret)
++		return ret;
++
++	if (apm->raw_rsp_opcode != GPR_BASIC_RSP_RESULT || apm->raw_rsp_len < 8) {
++		dev_err(apm->dev, "voice: 0x%08x: response 0x%08x\n", opcode,
++			apm->raw_rsp_opcode);
++		return -EIO;
++	}
++	ret = get_unaligned_le32(apm->raw_rsp + 4);
++	if (ret) {
++		dev_err(apm->dev, "voice: 0x%08x failed: status 0x%x\n", opcode, ret);
++		return -EIO;
++	}
++	return 0;
++}
++
++static int q6apm_voice_run(struct q6apm *apm, u32 inband, u32 oob, bool stop_on_error)
++{
++	const struct firmware *fw = apm->voice_fw;
++	size_t pos = sizeof(QVC_MAGIC) - 1, off;
++	const struct qvc_rec *rec, *blob;
++	int ret, err = 0;
++	__le32 hdr[5];
++	u32 type;
++
++	while ((rec = qvc_next(fw, &pos))) {
++		type = le32_to_cpu(rec->type);
++		if (type == inband) {
++			ret = q6apm_voice_cmd(apm, rec->data, le32_to_cpu(rec->len));
++		} else if (type == oob) {
++			blob = qvc_blob(fw, get_unaligned_le32(rec->data + 4), &off);
++			hdr[0] = cpu_to_le32(get_unaligned_le32(rec->data));
++			hdr[1] = cpu_to_le32(lower_32_bits(apm->raw_shm_addr + off));
++			hdr[2] = cpu_to_le32(upper_32_bits(apm->raw_shm_addr + off));
++			hdr[3] = cpu_to_le32(apm->voice_shm_handle);
++			hdr[4] = blob->len;
++			ret = q6apm_voice_cmd(apm, hdr, sizeof(hdr));
++		} else {
++			continue;
++		}
++		if (ret && stop_on_error)
++			return ret;
++		err = err ?: ret;
++	}
++	return err;
++}
++
++/* The file may have fewer steps, or none (raw_lock held) */
++static int q6apm_voice_set_level(struct q6apm *apm)
++{
++	size_t pos = sizeof(QVC_MAGIC) - 1;
++	const struct qvc_rec *rec, *level = NULL;
++	int n = 0;
++
++	while ((rec = qvc_next(apm->voice_fw, &pos))) {
++		if (le32_to_cpu(rec->type) != QVC_LEVEL)
++			continue;
++		level = rec;
++		if (n++ == apm->voice_level)
++			break;
++	}
++	return level ? q6apm_voice_cmd(apm, level->data, le32_to_cpu(level->len)) : 0;
++}
++
++static int q6apm_voice_shm_map(struct q6apm *apm)
++{
++	struct {
++		__le32 opcode;
++		struct apm_cmd_shared_mem_map_regions cmd;
++		struct apm_shared_map_region_payload region;
++	} __packed map = {
++		.opcode = cpu_to_le32(APM_CMD_SHARED_MEM_MAP_REGIONS),
++		.cmd.mem_pool_id = APM_MEMORY_MAP_SHMEM8_4K_POOL,
++		.cmd.num_regions = 1,
++		.region.mem_size_bytes = Q6APM_RAW_SHM_SIZE,
++	};
++	int ret;
++
++	if (apm->voice_shm_handle)
++		return 0;
++
++	ret = q6apm_raw_shm_alloc(apm);
++	if (ret)
++		return ret;
++
++	map.region.shm_addr_lsw = lower_32_bits(apm->raw_shm_addr);
++	map.region.shm_addr_msw = upper_32_bits(apm->raw_shm_addr);
++	ret = q6apm_raw_send(apm, &map, sizeof(map));
++	if (ret)
++		return ret;
++	if (apm->raw_rsp_opcode != APM_CMD_RSP_SHARED_MEM_MAP_REGIONS ||
++	    apm->raw_rsp_len < 4) {
++		dev_err(apm->dev, "voice: shared memory map failed (0x%08x)\n",
++			apm->raw_rsp_opcode);
++		return -EIO;
++	}
++	apm->voice_shm_handle = get_unaligned_le32(apm->raw_rsp);
++	return 0;
++}
++
++static void q6apm_voice_shm_unmap(struct q6apm *apm)
++{
++	__le32 cmd[2] = {
++		cpu_to_le32(APM_CMD_SHARED_MEM_UNMAP_REGIONS),
++		cpu_to_le32(apm->voice_shm_handle),
++	};
++
++	if (!apm->voice_shm_handle)
++		return;
++	mutex_lock(&apm->raw_lock);
++	q6apm_voice_cmd(apm, cmd, sizeof(cmd));
++	mutex_unlock(&apm->raw_lock);
++	apm->voice_shm_handle = 0;
++}
++
++static bool q6apm_voice_ready(struct q6apm *apm)
++{
++	size_t pos = sizeof(QVC_MAGIC) - 1;
++	const struct qvc_rec *rec;
++
++	while ((rec = qvc_next(apm->voice_fw, &pos)))
++		if (le32_to_cpu(rec->type) == QVC_NEED_SG &&
++		    !xa_load(&apm->started_sgs, get_unaligned_le32(rec->data)))
++			return false;
++	return true;
++}
++
++/* voice_lock held */
++static void q6apm_voice_stop(struct q6apm *apm)
++{
++	if (!apm->voice_running)
++		return;
++
++	mutex_lock(&apm->raw_lock);
++	if (q6apm_voice_run(apm, QVC_STOP, QVC_STOP_OOB, false))
++		dev_warn(apm->dev, "voice: stop sequence had errors\n");
++	mutex_unlock(&apm->raw_lock);
++	apm->voice_running = false;
++	dev_info(apm->dev, "voice call graphs stopped\n");
++}
++
++/* voice_lock held */
++static void q6apm_voice_start(struct q6apm *apm)
++{
++	size_t pos = sizeof(QVC_MAGIC) - 1, off = 0;
++	const struct qvc_rec *rec;
++	int ret;
++
++	if (!apm->voice_path || apm->voice_running || !apm->voice_fw ||
++	    !q6apm_voice_ready(apm))
++		return;
++
++	mutex_lock(&apm->raw_lock);
++	ret = q6apm_voice_shm_map(apm);
++	if (!ret) {
++		while ((rec = qvc_next(apm->voice_fw, &pos))) {
++			if (le32_to_cpu(rec->type) != QVC_BLOB)
++				continue;
++			memcpy(apm->raw_shm + off, rec->data, le32_to_cpu(rec->len));
++			off += ALIGN(le32_to_cpu(rec->len), QVC_BLOB_ALIGN);
++		}
++		ret = q6apm_voice_run(apm, QVC_START, QVC_START_OOB, true);
++		if (ret)
++			q6apm_voice_run(apm, QVC_STOP, QVC_STOP_OOB, false);
++		else if (q6apm_voice_set_level(apm))
++			dev_warn(apm->dev, "voice: the volume was not taken\n");
++	}
++	mutex_unlock(&apm->raw_lock);
++
++	if (ret) {
++		dev_err(apm->dev, "voice: starting the call graphs failed (%d)\n", ret);
++		return;
++	}
++	apm->voice_running = true;
++	dev_info(apm->dev, "voice call graphs started\n");
++}
++
++static void q6apm_voice_work(struct work_struct *work)
++{
++	struct q6apm *apm = container_of(work, struct q6apm, voice_work);
++
++	mutex_lock(&apm->voice_lock);
++	q6apm_voice_start(apm);
++	mutex_unlock(&apm->voice_lock);
++}
++
++/* A graph started (start count 0 -> 1): count its subgraphs as running */
++static void q6apm_voice_graph_started(struct q6apm *apm, struct audioreach_graph_info *info)
++{
++	struct audioreach_sub_graph *sg;
++	unsigned long n;
++
++	if (!apm || !info)
++		return;
++
++	mutex_lock(&apm->voice_lock);
++	list_for_each_entry(sg, &info->sg_list, node) {
++		n = xa_to_value(xa_load(&apm->started_sgs, sg->sub_graph_id) ?: xa_mk_value(0));
++		xa_store(&apm->started_sgs, sg->sub_graph_id, xa_mk_value(n + 1), GFP_KERNEL);
++	}
++	if (apm->voice_path && !apm->voice_running)
++		schedule_work(&apm->voice_work);
++	mutex_unlock(&apm->voice_lock);
++}
++
++/* A graph is about to stop: the voice graphs go first if they need it */
++static void q6apm_voice_graph_stopping(struct q6apm *apm, struct audioreach_graph_info *info)
++{
++	struct audioreach_sub_graph *sg;
++	unsigned long n;
++
++	if (!apm || !info)
++		return;
++
++	mutex_lock(&apm->voice_lock);
++	list_for_each_entry(sg, &info->sg_list, node) {
++		n = xa_to_value(xa_load(&apm->started_sgs, sg->sub_graph_id) ?: xa_mk_value(1));
++		if (n > 1)
++			xa_store(&apm->started_sgs, sg->sub_graph_id, xa_mk_value(n - 1), GFP_KERNEL);
++		else
++			xa_erase(&apm->started_sgs, sg->sub_graph_id);
++	}
++	if (apm->voice_running && !q6apm_voice_ready(apm))
++		q6apm_voice_stop(apm);
++	mutex_unlock(&apm->voice_lock);
++}
++
++static int q6apm_voice_info(struct snd_kcontrol *kcontrol, struct snd_ctl_elem_info *uinfo)
++{
++	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
++	struct q6apm *apm = dev_get_drvdata(c->dev);
++
++	uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
++	uinfo->count = 1;
++	uinfo->value.integer.min = 0;
++	uinfo->value.integer.max = apm->voice_paths;
++	return 0;
++}
++
++static int q6apm_voice_get(struct snd_kcontrol *kcontrol, struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
++	struct q6apm *apm = dev_get_drvdata(c->dev);
++
++	ucontrol->value.integer.value[0] = apm->voice_path;
++	return 0;
++}
++
++/* voice_lock held */
++static void q6apm_voice_off(struct q6apm *apm)
++{
++	apm->voice_path = 0;
++	q6apm_voice_stop(apm);
++	release_firmware(apm->voice_fw);
++	apm->voice_fw = NULL;
++}
++
++static int q6apm_voice_put(struct snd_kcontrol *kcontrol, struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
++	struct q6apm *apm = dev_get_drvdata(c->dev);
++	long path = ucontrol->value.integer.value[0];
++	const char *name;
++	int ret = 0;
++
++	if (path < 0 || path > apm->voice_paths)
++		return -EINVAL;
++
++	mutex_lock(&apm->voice_lock);
++	if (path == apm->voice_path)
++		goto out;
++
++	q6apm_voice_off(apm);
++	if (path) {
++		ret = of_property_read_string_index(apm->dev->of_node, "firmware-name",
++						    path - 1, &name);
++		if (!ret)
++			ret = request_firmware(&apm->voice_fw, name, apm->dev);
++		if (!ret) {
++			ret = qvc_validate(apm->dev, apm->voice_fw);
++			if (ret) {
++				release_firmware(apm->voice_fw);
++				apm->voice_fw = NULL;
++			}
++		}
++		if (ret)
++			goto out;
++		apm->voice_path = path;
++		schedule_work(&apm->voice_work);
++	}
++	ret = 1;
++out:
++	mutex_unlock(&apm->voice_lock);
++	return ret;
++}
++
++static int q6apm_voice_level_info(struct snd_kcontrol *kcontrol, struct snd_ctl_elem_info *uinfo)
++{
++	uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
++	uinfo->count = 1;
++	uinfo->value.integer.min = 0;
++	uinfo->value.integer.max = QVC_LEVELS - 1;
++	return 0;
++}
++
++static int q6apm_voice_level_get(struct snd_kcontrol *kcontrol, struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
++	struct q6apm *apm = dev_get_drvdata(c->dev);
++
++	ucontrol->value.integer.value[0] = apm->voice_level;
++	return 0;
++}
++
++static int q6apm_voice_level_put(struct snd_kcontrol *kcontrol, struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
++	struct q6apm *apm = dev_get_drvdata(c->dev);
++	long level = ucontrol->value.integer.value[0];
++	int ret = 0;
++
++	if (level < 0 || level >= QVC_LEVELS)
++		return -EINVAL;
++
++	mutex_lock(&apm->voice_lock);
++	if (level != apm->voice_level) {
++		apm->voice_level = level;
++		if (apm->voice_running) {
++			mutex_lock(&apm->raw_lock);
++			ret = q6apm_voice_set_level(apm);
++			mutex_unlock(&apm->raw_lock);
++		}
++		ret = ret ?: 1;
++	}
++	mutex_unlock(&apm->voice_lock);
++	return ret;
++}
++
++static const struct snd_kcontrol_new q6apm_voice_controls[] = {
++	{
++		.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
++		.name = "Voice Call Path",
++		.info = q6apm_voice_info,
++		.get = q6apm_voice_get,
++		.put = q6apm_voice_put,
++	},
++	{
++		.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
++		.name = "Voice Call Volume",
++		.info = q6apm_voice_level_info,
++		.get = q6apm_voice_level_get,
++		.put = q6apm_voice_level_put,
++	},
++};
++
++static void q6apm_voice_init(struct q6apm *apm)
++{
++	int n = of_property_count_strings(apm->dev->of_node, "firmware-name");
++
++	mutex_init(&apm->voice_lock);
++	INIT_WORK(&apm->voice_work, q6apm_voice_work);
++	xa_init(&apm->started_sgs);
++	apm->voice_paths = max(n, 0);
++	apm->voice_level = QVC_LEVELS - 3;
++}
++
++static void q6apm_voice_exit(struct q6apm *apm)
++{
++	cancel_work_sync(&apm->voice_work);
++	mutex_lock(&apm->voice_lock);
++	q6apm_voice_off(apm);
++	q6apm_voice_shm_unmap(apm);
++	mutex_unlock(&apm->voice_lock);
++	xa_destroy(&apm->started_sgs);
++}
++
++static int q6apm_voice_add_controls(struct snd_soc_component *component)
++{
++	struct q6apm *apm = dev_get_drvdata(component->dev);
++
++	if (!apm->voice_paths)
++		return 0;
++
++	return snd_soc_add_component_controls(component, q6apm_voice_controls,
++					      ARRAY_SIZE(q6apm_voice_controls));
++}
++
+ static int apm_probe(gpr_device_t *gdev)
+ {
+ 	struct device *dev = &gdev->dev;
+@@ -921,29 +1668,55 @@
+ 
+ 	idr_init(&apm->modules_idr);
+ 
++	mutex_init(&apm->raw_lock);
++	init_waitqueue_head(&apm->raw_wait);
++	q6apm_voice_init(apm);
++
+ 	dev_set_drvdata(dev, apm);
+ 	g_apm = apm;
+ 
+ 	q6apm_get_apm_state(apm);
+ 
++	apm->raw_dentry = debugfs_create_file("q6apm_raw", 0600, NULL, apm,
++					      &q6apm_raw_fops);
++	apm->raw_shm_dentry = debugfs_create_file("q6apm_raw_shm", 0600, NULL,
++						  apm, &q6apm_raw_shm_fops);
++
+ 	ret = snd_soc_register_component(dev, &q6apm_audio_component, NULL, 0);
+ 	if (ret < 0) {
+ 		dev_err(dev, "failed to register q6apm: %d\n", ret);
+-		return ret;
++		goto err;
+ 	}
+ 
+ 	ret = of_platform_populate(dev->of_node, NULL, NULL, dev);
+-	if (ret)
++	if (ret) {
+ 		snd_soc_unregister_component(dev);
++		goto err;
++	}
+ 
++	return 0;
++err:
++	debugfs_remove(apm->raw_shm_dentry);
++	debugfs_remove(apm->raw_dentry);
++	q6apm_voice_exit(apm);
+ 	return ret;
+ }
+ 
+ static void apm_remove(gpr_device_t *gdev)
+ {
++	struct q6apm *apm = dev_get_drvdata(&gdev->dev);
++
++	debugfs_remove(apm->raw_shm_dentry);
++	debugfs_remove(apm->raw_dentry);
+ 	g_apm = NULL;
+ 	of_platform_depopulate(&gdev->dev);
+ 	snd_soc_unregister_component(&gdev->dev);
++	q6apm_voice_exit(apm);
++	if (apm->raw_shm) {
++		dma_free_coherent(apm->raw_shm_dev, Q6APM_RAW_SHM_SIZE,
++				  apm->raw_shm, apm->raw_shm_dma);
++		put_device(apm->raw_shm_dev);
++	}
+ }
+ 
+ struct audioreach_module *q6apm_find_module_by_mid(struct q6apm_graph *graph, uint32_t mid)
+@@ -971,6 +1744,17 @@
+ 
+ 	result = data->payload;
+ 
++	if (hdr->token == Q6APM_RAW_TOKEN) {
++		size_t len = min_t(size_t, data->payload_size, sizeof(apm->raw_rsp));
++
++		apm->raw_rsp_opcode = hdr->opcode;
++		memcpy(apm->raw_rsp, data->payload, len);
++		apm->raw_rsp_len = len;
++		apm->raw_done = true;
++		wake_up(&apm->raw_wait);
++		return 0;
++	}
++
+ 	switch (hdr->opcode) {
+ 	case APM_CMD_RSP_GET_SPF_STATE:
+ 		apm->result.opcode = hdr->opcode;
+--- a/sound/soc/qcom/qdsp6/q6apm.h
++++ b/sound/soc/qcom/qdsp6/q6apm.h
+@@ -68,6 +68,31 @@
+ 	struct idr sub_graphs_idr;
+ 	struct idr containers_idr;
+ 	struct idr modules_idr;
++
++	/* Raw APM commands from debugfs (q6apm_raw), for bring-up work */
++	struct mutex raw_lock;
++	wait_queue_head_t raw_wait;
++	bool raw_done;
++	u32 raw_rsp_opcode;
++	size_t raw_rsp_len;
++	u8 raw_rsp[4096];
++	struct dentry *raw_dentry;
++	/* q6apm_raw_shm: out-of-band payloads for raw commands */
++	struct device *raw_shm_dev;
++	void *raw_shm;
++	dma_addr_t raw_shm_dma;
++	u64 raw_shm_addr;
++	struct dentry *raw_shm_dentry;
++	/* Voice call front end */
++	struct mutex voice_lock;
++	struct work_struct voice_work;
++	int voice_paths;	/* how many files the node names */
++	int voice_path;		/* 0: none */
++	int voice_level;	/* of the far end, up to QVC_LEVELS - 1 */
++	const struct firmware *voice_fw;
++	bool voice_running;
++	u32 voice_shm_handle;
++	struct xarray started_sgs;	/* running subgraph id -> start count */
+ };
+ 
+ struct audio_buffer {

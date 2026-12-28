@@ -1,0 +1,210 @@
+Tells the Xbox app which installed games are outdated.
+
+diff -urN -x '*.orig' a/crates/xodus/src/models/xgameruntime/xuser.rs b/crates/xodus/src/models/xgameruntime/xuser.rs
+--- a/crates/xodus/src/models/xgameruntime/xuser.rs	2026-12-16 19:41:52.263582500 +0200
++++ b/crates/xodus/src/models/xgameruntime/xuser.rs	2026-12-16 19:41:52.271684346 +0200
+@@ -160,6 +160,8 @@
+ #[serde(rename_all = "PascalCase")]
+ pub struct GameQueueControlResponse {
+     pub ok: bool,
++    /// Answer to `check-update`: `<instance id>:<size>` of the outdated games, separated by spaces.
++    pub updates: String,
+ }
+ 
+ #[derive(Deserialize, Default)]
+diff -urN -x '*.orig' a/crates/xodus-cli/src/commands/check_update.rs b/crates/xodus-cli/src/commands/check_update.rs
+--- a/crates/xodus-cli/src/commands/check_update.rs	2026-12-16 19:41:52.261082179 +0200
++++ b/crates/xodus-cli/src/commands/check_update.rs	2026-12-16 19:41:52.269202950 +0200
+@@ -10,15 +10,21 @@
+ use crate::package::get_packages;
+ 
+ pub async fn run(client: &reqwest::Client, tokens: &TokenManager, dirs: Vec<String>, market: Option<String>) -> ExitCode {
+-    for dir in dirs {
+-        let answer = match check(client, tokens, Path::new(&dir), market.as_deref()).await {
++    let one = async |dir: &String| {
++        match check(client, tokens, Path::new(dir), market.as_deref()).await {
+             Ok(mut v) => {
+                 v["dir"] = json!(dir);
+-                v
++                println!("{v}");
+             }
+-            Err(e) => json!({ "dir": dir, "error": e }),
+-        };
+-        println!("{answer}");
++            Err(e) => println!("{}", json!({ "dir": dir, "error": e })),
++        }
++    };
++    // The first one renews the tokens if they are too old; the others then go together.
++    if let Some((first, rest)) = dirs.split_first() {
++        one(first).await;
++        for some in rest.chunks(8) {
++            futures_util::future::join_all(some.iter().map(&one)).await;
++        }
+     }
+     ExitCode::SUCCESS
+ }
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/games.rs b/crates/xodus-service/src/connection/games.rs
+--- a/crates/xodus-service/src/connection/games.rs	2026-12-16 19:41:52.261833245 +0200
++++ b/crates/xodus-service/src/connection/games.rs	2026-12-16 19:41:52.269949055 +0200
+@@ -352,13 +352,13 @@
+     }
+ }
+ 
+-fn unregister_windowsapps_package(full_name: &str) {
+-    if full_name.is_empty() {
+-        return;
+-    }
+-    let link_path = PathBuf::from("/var/lib/favoros/drive_c/Program Files/WindowsApps").join(full_name);
+-    if link_path.symlink_metadata().is_ok() {
+-        let _ = std::fs::remove_file(&link_path);
++/// Removes the links to the game's folder, also those of its older versions; `keep` is a full name.
++fn unregister_windowsapps_package(dir: &Path, keep: &str) {
++    for e in std::fs::read_dir("/var/lib/favoros/drive_c/Program Files/WindowsApps").into_iter().flatten().flatten() {
++        let is_old = |name: std::ffi::OsString| keep.is_empty() || !name.to_string_lossy().eq_ignore_ascii_case(keep);
++        if std::fs::read_link(e.path()).is_ok_and(|to| to == dir) && is_old(e.file_name()) {
++            let _ = std::fs::remove_file(e.path());
++        }
+     }
+ }
+ 
+@@ -699,7 +699,7 @@
+         tracing::error!("uninstall: {} is not a game folder", real.display());
+         return false;
+     }
+-    unregister_windowsapps_package(&g.package_full_name);
++    unregister_windowsapps_package(&dir, "");
+     if let Err(e) = std::fs::remove_dir_all(&real) {
+         tracing::error!("uninstall {}: {e}", g.store_id);
+         return false;
+@@ -1352,6 +1352,15 @@
+         meta["total_size"] = json!(dir_size_bytes(&game));
+         let _ = std::fs::write(&meta_path, meta.to_string());
+     }
++    // Windows programs find the package by its full name, which holds the version.
++    if let Some(new) = parse_installed_game_dir(&game, &HashMap::new()).filter(|g| !g.package_full_name.is_empty()) {
++        unregister_windowsapps_package(&game, &new.package_full_name);
++        let ini = game.join(".favor-package.ini");
++        if !std::fs::read_to_string(&ini).is_ok_and(|t| t.contains(&format!("FullName={}\r\n", new.package_full_name))) {
++            let _ = std::fs::remove_file(ini);
++            parse_installed_game_dir(&game, &HashMap::new());
++        }
++    }
+     run_installers_once(&game).await;
+     games_changed();
+     if main_package(&manifest_of(&game)).is_none() {
+@@ -1365,6 +1374,27 @@
+     scan_installed_games(&running).iter().any(|g| g.running_pid != 0 || !game_processes(Path::new(&g.unix_path)).is_empty())
+ }
+ 
++/// The outdated games that are not being updated yet, for the Xbox app; false if there is no such game.
++async fn available_updates(xbl_state: &Arc<crate::simple_context::SharedXblState>, only: Option<&String>) -> (bool, String) {
++    let store_id = only.map(|id| store_id_of(id).unwrap_or_else(|| id.clone()));
++    let busy: Vec<String> = {
++        let installs = xbl_state.games.installs.lock().await;
++        installs.values().filter(|j| matches!(j.item.state, 1 | 2)).map(|j| j.item.instance_id.clone()).collect()
++    };
++    let mut games = scan_installed_games(&HashMap::new());
++    games.retain(|g| store_id.as_ref().is_none_or(|id| g.store_id.eq_ignore_ascii_case(id)));
++    let known = only.is_none() || !games.is_empty();
++    games.retain(|g| !busy.contains(&g.instance_id));
++    let dirs: Vec<PathBuf> = games.iter().map(|g| PathBuf::from(&g.unix_path)).collect();
++    let list = updates::check(&dirs).await;
++    let list: Vec<String> = list
++        .iter()
++        .filter_map(|u| games.iter().find(|g| Path::new(&g.unix_path) == u.dir).map(|g| format!("{}:{}", g.instance_id, u.size)))
++        .collect();
++    tracing::info!("updates for the Xbox app: {} checked, {} available", dirs.len(), list.len());
++    (known, list.join(" "))
++}
++
+ /// Looks for newer versions of all games, or of one, and starts to download them.
+ /// By itself (`automatic`) it leaves alone the games that are updated only when they are started.
+ pub async fn update_games(xbl_state: &Arc<crate::simple_context::SharedXblState>, only: Option<&String>, automatic: bool) -> usize {
+@@ -1441,7 +1471,8 @@
+         wu_category: update.wu_category.clone(),
+         family_name: game.package_family_name.clone(),
+         display_name: game.display_name.clone(),
+-        total_size: 0,
++        // Packages of the older kind come whole, and nothing else tells their size.
++        total_size: if update.wu_category.is_some() { update.size.max(game.total_size) } else { 0 },
+         paused: false,
+         installation_id: new_installation_id(&game.store_id),
+     };
+@@ -1453,7 +1484,7 @@
+         store_id: game.store_id,
+         state: 2,
+         streamed_bytes: 0,
+-        total_bytes: 1,
++        total_bytes: spec.total_size.max(1),
+         data_rate: 0,
+         error: 0,
+     };
+@@ -1524,15 +1555,15 @@
+         };
+         let Some(game) = games.iter().find(wanted) else {
+             tracing::warn!("{action}: no installed game matches '{}'", req.instance_id);
+-            return Ok(GameQueueControlResponse { ok: false });
++            return Ok(GameQueueControlResponse { ok: false, ..Default::default() });
+         };
+         let dir = PathBuf::from(&game.unix_path);
+         if action == "shortcut" {
+-            return Ok(GameQueueControlResponse { ok: super::shortcuts::to_desktop(game) });
++            return Ok(GameQueueControlResponse { ok: super::shortcuts::to_desktop(game), ..Default::default() });
+         }
+         let stopped = stop_game(&dir).await;
+         if action == "terminate" || !stopped {
+-            return Ok(GameQueueControlResponse { ok: stopped });
++            return Ok(GameQueueControlResponse { ok: stopped, ..Default::default() });
+         }
+         // Windows removes the DLC together with the game.
+         let name = extract_xml_attr(&manifest_of(&dir), "Identity", "Name").unwrap_or_default();
+@@ -1562,12 +1593,18 @@
+             settings::forget(&game.store_id);
+         }
+         games_changed();
+-        return Ok(GameQueueControlResponse { ok });
++        return Ok(GameQueueControlResponse { ok, ..Default::default() });
++    }
++
++    if action == "check-update" {
++        let only = Some(&req.instance_id).filter(|i| !i.is_empty());
++        let (known, updates) = available_updates(&context.xbl_state, only).await;
++        return Ok(GameQueueControlResponse { ok: known, updates });
+     }
+ 
+     if action == "update" {
+         let found = update_games(&context.xbl_state, Some(&req.instance_id).filter(|i| !i.is_empty()), false).await;
+-        return Ok(GameQueueControlResponse { ok: found > 0 });
++        return Ok(GameQueueControlResponse { ok: found > 0, ..Default::default() });
+     }
+ 
+     let mut installs = context.xbl_state.games.installs.lock().await;
+@@ -1629,7 +1666,7 @@
+     for (id, dir, spec) in restart {
+         run_install(Arc::clone(&context.xbl_state), id, dir, spec, 0);
+     }
+-    Ok(GameQueueControlResponse { ok: matched })
++    Ok(GameQueueControlResponse { ok: matched, ..Default::default() })
+ }
+ 
+ /// Which downloads an action touches: 1 paused, 2 running, 3 installed, 4 failed, 5 cancelled.
+diff -urN -x '*.orig' a/crates/xodus-service/src/connection/updates.rs b/crates/xodus-service/src/connection/updates.rs
+--- a/crates/xodus-service/src/connection/updates.rs	2026-12-16 19:41:52.261920572 +0200
++++ b/crates/xodus-service/src/connection/updates.rs	2026-12-16 19:41:52.270007539 +0200
+@@ -25,6 +25,8 @@
+     pub source: String,
+     pub wu_category: Option<String>,
+     pub version: String,
++    /// Of the whole new package; 0 when the store does not say it.
++    pub size: u64,
+ }
+ 
+ pub fn is_stage(dir: &Path) -> bool {
+@@ -123,6 +125,7 @@
+                 source: get("source"),
+                 wu_category: Some(get("wu_category")).filter(|w| !w.is_empty()),
+                 version: get("version"),
++                size: v["size"].as_u64().unwrap_or(0),
+             });
+         }
+     }

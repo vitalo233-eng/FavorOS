@@ -1,0 +1,347 @@
+--- a/dlls/dxgi/dxgi_private.h
++++ b/dlls/dxgi/dxgi_private.h
+@@ -178,6 +178,7 @@
+     LONG refcount;
+     struct wined3d_private_store private_store;
+     struct wined3d_swapchain *wined3d_swapchain;
++    struct wined3d_device *wined3d_device;
+     struct wined3d_swapchain_state_parent state_parent;
+     IWineDXGIDevice *device;
+     IWineDXGIFactory *factory;
+--- a/dlls/dxgi/factory.c
++++ b/dlls/dxgi/factory.c
+@@ -390,10 +390,13 @@
+ static HRESULT STDMETHODCALLTYPE dxgi_factory_CreateSwapChainForComposition(IWineDXGIFactory *iface,
+         IUnknown *device, const DXGI_SWAP_CHAIN_DESC1 *desc, IDXGIOutput *output, IDXGISwapChain1 **swapchain)
+ {
++    HWND hwnd;
++
+     FIXME("iface %p, device %p, desc %p, output %p, swapchain %p stub!\n",
+             iface, device, desc, output, swapchain);
+ 
+-    return E_NOTIMPL;
++    hwnd = CreateWindowA("static", NULL, WS_POPUP, 0, 0, desc->Width, desc->Height, 0, 0, 0, NULL);
++    return dxgi_factory_CreateSwapChainForHwnd(iface, device, hwnd, desc, NULL, output, swapchain);
+ }
+ 
+ static UINT STDMETHODCALLTYPE dxgi_factory_GetCreationFlags(IWineDXGIFactory *iface)
+--- a/dlls/dxgi/swapchain.c
++++ b/dlls/dxgi/swapchain.c
+@@ -323,9 +323,16 @@
+ 
+ /* IDXGISwapChain1 methods */
+ 
++static const GUID FAVOR_GUID_DCOMP_TARGET_HWND =
++{
++    0x9f7e1c2a, 0x4b8d, 0x4e31, {0xa1, 0x5c, 0x72, 0x8e, 0x3b, 0x94, 0xd0, 0x6f}
++};
++
+ static HRESULT d3d11_swapchain_present(struct d3d11_swapchain *swapchain,
+         unsigned int sync_interval, unsigned int flags)
+ {
++    HWND dcomp_hwnd = NULL;
++    UINT dcomp_hwnd_size = sizeof(dcomp_hwnd);
+     HRESULT hr;
+ 
+     if (sync_interval > 4)
+@@ -344,7 +351,13 @@
+         return S_OK;
+     }
+ 
+-    hr = wined3d_swapchain_present(swapchain->wined3d_swapchain, NULL, NULL, NULL, sync_interval, 0);
++    if (FAILED(dxgi_get_private_data(&swapchain->private_store,
++            &FAVOR_GUID_DCOMP_TARGET_HWND, &dcomp_hwnd_size, &dcomp_hwnd))
++            || dcomp_hwnd_size != sizeof(dcomp_hwnd)
++            || !dcomp_hwnd || !IsWindow(dcomp_hwnd))
++        dcomp_hwnd = NULL;
++
++    hr = wined3d_swapchain_present(swapchain->wined3d_swapchain, NULL, NULL, dcomp_hwnd, sync_interval, 0);
+     if (hr == WINED3DOK_PRESENT_OCCLUDED)
+         return DXGI_STATUS_OCCLUDED;
+     if (SUCCEEDED(hr))
+@@ -751,8 +764,56 @@
+     TRACE("iface %p, sync_interval %u, flags %#x, present_parameters %p.\n",
+             iface, sync_interval, flags, present_parameters);
+ 
+-    if (present_parameters)
+-        FIXME("Ignored present parameters %p.\n", present_parameters);
++    if (present_parameters && present_parameters->pScrollRect)
++        FIXME("Ignored scroll rect %p.\n", present_parameters->pScrollRect);
++
++    if (present_parameters && present_parameters->DirtyRectsCount && present_parameters->pDirtyRects
++            && !(flags & DXGI_PRESENT_TEST) && swapchain->wined3d_device)
++    {
++        struct wined3d_swapchain_desc desc;
++
++        wined3d_mutex_lock();
++        wined3d_swapchain_get_desc(swapchain->wined3d_swapchain, &desc);
++        if (desc.backbuffer_count >= 2 && swapchain->present_count > 0
++                && (desc.swap_effect == WINED3D_SWAP_EFFECT_FLIP_SEQUENTIAL
++                    || desc.swap_effect == WINED3D_SWAP_EFFECT_FLIP_DISCARD))
++        {
++            struct wined3d_texture *curr = wined3d_swapchain_get_back_buffer(swapchain->wined3d_swapchain, 0);
++            struct wined3d_texture *prev = wined3d_swapchain_get_back_buffer(swapchain->wined3d_swapchain,
++                    desc.backbuffer_count - 1);
++            struct wined3d_device_context *ctx = wined3d_device_get_immediate_context(swapchain->wined3d_device);
++            if (curr && prev && ctx)
++            {
++                struct wined3d_resource *curr_res = wined3d_texture_get_resource(curr);
++                struct wined3d_resource *prev_res = wined3d_texture_get_resource(prev);
++                UINT i;
++
++                for (i = 0; i < present_parameters->DirtyRectsCount; ++i)
++                {
++                    RECT r = present_parameters->pDirtyRects[i];
++                    struct wined3d_box box;
++
++                    if (r.left < 0) r.left = 0;
++                    if (r.top < 0) r.top = 0;
++                    if (r.right > (LONG)desc.backbuffer_width) r.right = desc.backbuffer_width;
++                    if (r.bottom > (LONG)desc.backbuffer_height) r.bottom = desc.backbuffer_height;
++                    if (r.right <= r.left || r.bottom <= r.top)
++                        continue;
++
++                    box.left = r.left;
++                    box.top = r.top;
++                    box.front = 0;
++                    box.right = r.right;
++                    box.bottom = r.bottom;
++                    box.back = 1;
++                    wined3d_device_context_copy_sub_resource_region(ctx, prev_res, 0,
++                            r.left, r.top, 0, curr_res, 0, &box, 0);
++                }
++                wined3d_device_context_copy_resource(ctx, curr_res, prev_res);
++            }
++        }
++        wined3d_mutex_unlock();
++    }
+ 
+     return d3d11_swapchain_present(swapchain, sync_interval, flags);
+ }
+@@ -1062,6 +1123,7 @@
+         return hr;
+     }
+     IWineDXGIDevice_AddRef(swapchain->device = &device->IWineDXGIDevice_iface);
++    swapchain->wined3d_device = device->wined3d_device;
+ 
+     swapchain->IDXGISwapChain4_iface.lpVtbl = &d3d11_swapchain_vtbl;
+     swapchain->state_parent.ops = &d3d11_swapchain_state_parent_ops;
+--- a/dlls/wined3d/swapchain.c
++++ b/dlls/wined3d/swapchain.c
+@@ -134,6 +134,7 @@
+     swapchain_vk->image_count = 0;
+     swapchain_vk->vk_swapchain = VK_NULL_HANDLE;
+     swapchain_vk->vk_surface = VK_NULL_HANDLE;
++    swapchain_vk->vk_surface_hwnd = NULL;
+ }
+ 
+ static void wined3d_swapchain_vk_destroy_object(void *object)
+@@ -262,7 +263,7 @@
+         if (!desc->windowed)
+             SetRect(&d, 0, 0, desc->backbuffer_width, desc->backbuffer_height);
+         else
+-            GetClientRect(swapchain->win_handle, &d);
++            GetClientRect(dst_window_override ? dst_window_override : swapchain->win_handle, &d);
+         dst_rect = &d;
+     }
+ 
+@@ -948,6 +949,7 @@
+         return E_FAIL;
+     }
+     swapchain_vk->vk_surface = vk_surface;
++    swapchain_vk->vk_surface_hwnd = swapchain_vk->s.win_handle;
+ 
+     if ((vr = VK_CALL(vkGetPhysicalDeviceSurfaceSupportKHR(adapter_vk->physical_device,
+             device_vk->graphics_queue.vk_queue_family_index, vk_surface, &supported))) < 0 || !supported)
+@@ -1289,6 +1291,9 @@
+ 
+     context_vk = wined3d_context_vk(context_acquire(swapchain->device, back_buffer, 0));
+ 
++    if (swapchain_vk->vk_surface_hwnd != swapchain->win_handle)
++        wined3d_swapchain_vk_recreate(swapchain_vk);
++
+     if (!swapchain_vk->vk_swapchain || swapchain_present_is_partial_copy(swapchain, dst_rect))
+     {
+         swapchain_blit_gdi(swapchain, &context_vk->c, src_rect, dst_rect);
+--- a/dlls/wined3d/wined3d_vk.h
++++ b/dlls/wined3d/wined3d_vk.h
+@@ -1192,6 +1192,7 @@
+ 
+     VkSwapchainKHR vk_swapchain;
+     VkSurfaceKHR vk_surface;
++    HWND vk_surface_hwnd;
+     VkImage *vk_images;
+     struct
+     {
+--- a/server/d3dkmt.c
++++ b/server/d3dkmt.c
+@@ -829,3 +829,121 @@
+ 
+     release_object( sync );
+ }
++
++#define COMPOSITION_QUERY_STATE  0x1
++#define COMPOSITION_MODIFY_STATE 0x2
++
++static const WCHAR composition_name[] = {'C','o','m','p','o','s','i','t','i','o','n',0};
++
++struct type_descr composition_type =
++{
++    { composition_name, sizeof(composition_name) },                     /* name */
++    COMPOSITION_QUERY_STATE,                                            /* valid_access */
++    {                                                                   /* mapping */
++        STANDARD_RIGHTS_READ | COMPOSITION_QUERY_STATE,
++        STANDARD_RIGHTS_READ | COMPOSITION_MODIFY_STATE,
++        STANDARD_RIGHTS_READ,
++        STANDARD_RIGHTS_REQUIRED | COMPOSITION_QUERY_STATE | COMPOSITION_MODIFY_STATE,
++    },
++};
++
++struct composition
++{
++    struct object obj;                      /* object header */
++    struct process *process;                /* owner process */
++    client_ptr_t target_root;               /* root IDCompositionVisual pointer for the target created from this shared visual */
++};
++
++static void composition_dump( struct object *obj, int verbose );
++static void composition_destroy( struct object *obj );
++
++static const struct object_ops composition_ops =
++{
++    .size = sizeof(struct composition),             /* size */
++    .type = &composition_type,                      /* type */
++    .dump = composition_dump,                       /* dump */
++    .destroy = composition_destroy,                /* destroy */
++};
++
++static void composition_dump( struct object *obj, int verbose )
++{
++    assert( obj->ops == &composition_ops );
++    fprintf( stderr, "Compositon\n" );
++}
++
++static void composition_destroy( struct object *obj )
++{
++    struct composition *composition = (struct composition *)obj;
++
++    release_object( composition->process );
++}
++
++static struct composition *get_composition_obj( struct process *process, obj_handle_t handle, unsigned int access )
++{
++    return (struct composition *)get_handle_obj( process, handle, access, &composition_ops );
++}
++
++static struct composition *create_composition(void)
++{
++    struct composition *composition;
++
++    if ((composition = alloc_object( &composition_ops )))
++    {
++        composition->target_root = 0;
++        composition->process = (struct process *)grab_object( current->process );
++    }
++
++    return composition;
++}
++
++/* Create a DirectComposition shared visual handle */
++DECL_HANDLER(dcomp_create_shared_visual)
++{
++    struct composition *composition;
++
++    if ((composition = create_composition()))
++    {
++        reply->handle = alloc_handle_no_access_check( current->process, composition, 0, 0 );
++        release_object( composition );
++    }
++}
++
++
++/* Set info for a DirectComposition shared visual object */
++DECL_HANDLER(dcomp_set_shared_visual_info)
++{
++    struct composition *composition;
++
++    composition = get_composition_obj( current->process, req->handle, 0);
++    if (!composition) return;
++
++    if (composition->process != current->process)
++    {
++        release_object( composition );
++        set_error(STATUS_NOT_IMPLEMENTED);
++        return;
++    }
++
++    composition->target_root = req->target_root;
++    release_object( composition );
++}
++
++
++/* Get info for a DirectComposition shared visual */
++DECL_HANDLER(dcomp_get_shared_visual_info)
++{
++    struct composition *composition;
++
++    composition = get_composition_obj( current->process, req->handle, 0);
++    if (!composition) return;
++
++    if (composition->process != current->process)
++    {
++        release_object( composition );
++        set_error(STATUS_NOT_IMPLEMENTED);
++        return;
++    }
++
++    reply->target_root = composition->target_root;
++    release_object( composition );
++}
+--- a/server/directory.c
++++ b/server/directory.c
+@@ -138,6 +138,7 @@
+     &apc_reserve_type,
+     &completion_reserve_type,
+     &alpc_port_type,
++    &composition_type,
+ };
+ 
+ static void object_type_dump( struct object *obj, int verbose )
+--- a/server/object.h
++++ b/server/object.h
+@@ -387,6 +387,7 @@
+ extern struct type_descr apc_reserve_type;
+ extern struct type_descr completion_reserve_type;
+ extern struct type_descr alpc_port_type;
++extern struct type_descr composition_type;
+ 
+ #define KEYEDEVENT_WAIT       0x0001
+ #define KEYEDEVENT_WAKE       0x0002
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -4383,3 +4383,25 @@
+ @REPLY
+     obj_handle_t        handle;         /* handle to the ALPC port */
+ @END
++
++
++/* Create a DirectComposition shared visual handle */
++@REQ(dcomp_create_shared_visual)
++@REPLY
++    obj_handle_t  handle;                     /* created shared visual handle */
++@END
++
++
++/* Set info for a DirectComposition shared visual object */
++@REQ(dcomp_set_shared_visual_info)
++    obj_handle_t  handle;                    /* shared visual handle */
++    client_ptr_t  target_root;               /* root IDCompositionVisual pointer for the target created from this shared visual */
++@END
++
++
++/* Get info for a DirectComposition shared visual */
++@REQ(dcomp_get_shared_visual_info)
++    obj_handle_t  handle;                     /* shared visual handle */
++@REPLY
++    client_ptr_t  target_root;                /* root IDCompositionVisual pointer for the target created from this shared visual */
++@END

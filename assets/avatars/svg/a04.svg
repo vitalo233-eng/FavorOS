@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="24" y1="0" x2="232" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#065F46"/>
+      <stop offset="52%" stop-color="#064E3B"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="126" cy="124" r="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.30"/>
+      <stop offset="60%" stop-color="#10B981" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="56" cy="50" r="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="leaf-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#022C22" stop-opacity="0.56"/>
+      <stop offset="62%" stop-color="#022C22" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#022C22" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leaf-light" x1="128" y1="48" x2="88" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D1FAE5"/>
+      <stop offset="32%" stop-color="#6EE7B7"/>
+      <stop offset="72%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="leaf-shade" x1="128" y1="48" x2="176" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="48%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="vein" x1="128" y1="74" x2="128" y2="212" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#A7F3D0" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg)"/>
+  <circle cx="126" cy="124" r="102" fill="url(#aura)"/>
+  <ellipse cx="132" cy="138" rx="64" ry="74" transform="rotate(36 132 138)" fill="url(#leaf-shadow)"/>
+  <g transform="rotate(36 128 128)">
+    <path d="M 128 48 C 70 80, 62 154, 128 192 Z" fill="url(#leaf-light)"/>
+    <path d="M 128 48 C 186 80, 194 154, 128 192 Z" fill="url(#leaf-shade)"/>
+    <path d="M 128 74 L 128 190 Q 128 204 118 212" fill="none" stroke="url(#vein)" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M 128 110 Q 112 100 100 92" fill="none" stroke="#ECFDF5" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.44"/>
+    <path d="M 128 144 Q 108 134 94 126" fill="none" stroke="#ECFDF5" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.38"/>
+    <path d="M 128 124 Q 146 114 158 106" fill="none" stroke="#A7F3D0" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.32"/>
+    <path d="M 128 158 Q 144 148 156 140" fill="none" stroke="#A7F3D0" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.26"/>
+  </g>
+  <rect width="256" height="256" fill="url(#sheen)"/>
+</svg>

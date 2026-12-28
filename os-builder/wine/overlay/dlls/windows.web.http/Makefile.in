@@ -1,0 +1,12 @@
+MODULE  = windows.web.http.dll
+IMPORTS = combase winhttp
+
+SOURCES = \
+	async.c \
+	async_private.idl \
+	classes.idl \
+	client.c \
+	filter.c \
+	headers.c \
+	main.c \
+	message.c

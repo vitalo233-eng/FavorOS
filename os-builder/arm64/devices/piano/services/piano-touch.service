@@ -1,0 +1,14 @@
+# The touch controller sends raw frames; this program turns them into touches.
+# The calibration is each tablet's own, from its factory partition.
+[Unit]
+Description=Touch screen (Xiaomi Pad 8 Pro)
+ConditionPathExists=/dev/piano-touch
+
+[Service]
+ExecStartPre=/usr/bin/favor-device thp /sys/bus/spi/devices/spi1.0/panel_vendor /var/lib/favoros/device/thp-calibration.json
+ExecStart=/usr/libexec/piano/piano-thp-live /var/lib/favoros/device/thp-calibration.json /dev/piano-touch
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=favor-device.target

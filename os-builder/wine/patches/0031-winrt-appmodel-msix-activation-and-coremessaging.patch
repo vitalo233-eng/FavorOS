@@ -1,0 +1,1571 @@
+--- a/dlls/combase/roapi.c
++++ b/dlls/combase/roapi.c
+@@ -42,6 +42,125 @@
+     DWORD threading_model;
+ };
+ 
++struct favor_act_entry
++{
++    WCHAR *classid;
++    WCHAR *dll_path;
++};
++
++static CRITICAL_SECTION favor_act_cs;
++static CRITICAL_SECTION_DEBUG favor_act_cs_debug =
++{
++    0, 0, &favor_act_cs,
++    { &favor_act_cs_debug.ProcessLocksList, &favor_act_cs_debug.ProcessLocksList },
++    0, 0, { (DWORD_PTR)(__FILE__ ": favor_act_cs") }
++};
++static CRITICAL_SECTION favor_act_cs = { &favor_act_cs_debug, -1, 0, 0, 0, 0 };
++static struct favor_act_entry *favor_act_entries;
++static size_t favor_act_count;
++static BOOL favor_act_loaded;
++
++static void favor_load_activatable_index(void)
++{
++    HANDLE h;
++    DWORD sz, rd = 0;
++    char *buf, *p;
++    size_t cap = 0;
++
++    if (favor_act_loaded) return;
++    favor_act_loaded = TRUE;
++
++    h = CreateFileW(L"C:\\Program Files\\WindowsApps\\.favor-activatable.ini",
++                    GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
++                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
++    if (h == INVALID_HANDLE_VALUE) return;
++    sz = GetFileSize(h, NULL);
++    if (!sz || sz == INVALID_FILE_SIZE || sz > 8 * 1024 * 1024)
++    {
++        CloseHandle(h);
++        return;
++    }
++    if (!(buf = malloc(sz + 1))) { CloseHandle(h); return; }
++    if (!ReadFile(h, buf, sz, &rd, NULL)) { free(buf); CloseHandle(h); return; }
++    CloseHandle(h);
++    buf[rd] = 0;
++
++    p = buf;
++    while (*p)
++    {
++        char *nl = strchr(p, '\n');
++        char *eq;
++        size_t len = nl ? (size_t)(nl - p) : strlen(p);
++        while (len && (p[len - 1] == '\r' || p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
++        p[len] = 0;
++        eq = strchr(p, '=');
++        if (eq && eq > p && eq[1])
++        {
++            int clen, dlen;
++            *eq = 0;
++            clen = MultiByteToWideChar(CP_UTF8, 0, p, -1, NULL, 0);
++            dlen = MultiByteToWideChar(CP_UTF8, 0, eq + 1, -1, NULL, 0);
++            if (clen > 1 && dlen > 1)
++            {
++                WCHAR *cid = malloc(clen * sizeof(WCHAR));
++                WCHAR *dll = malloc(dlen * sizeof(WCHAR));
++                if (cid && dll)
++                {
++                    MultiByteToWideChar(CP_UTF8, 0, p, -1, cid, clen);
++                    MultiByteToWideChar(CP_UTF8, 0, eq + 1, -1, dll, dlen);
++                    if (favor_act_count >= cap)
++                    {
++                        size_t ncap = cap ? cap * 2 : 256;
++                        struct favor_act_entry *grown = realloc(favor_act_entries, ncap * sizeof(*grown));
++                        if (!grown) { free(cid); free(dll); break; }
++                        favor_act_entries = grown;
++                        cap = ncap;
++                    }
++                    favor_act_entries[favor_act_count].classid = cid;
++                    favor_act_entries[favor_act_count].dll_path = dll;
++                    favor_act_count++;
++                }
++                else
++                {
++                    free(cid);
++                    free(dll);
++                }
++            }
++        }
++        p = nl ? nl + 1 : p + len;
++    }
++    free(buf);
++    TRACE("Loaded %Iu MSIX activatable classes from WindowsApps\n", favor_act_count);
++}
++
++static WCHAR *favor_lookup_msix_class(const WCHAR *classid)
++{
++    size_t i;
++    WCHAR *res = NULL;
++
++    if (!wcscmp(classid, L"Windows.ApplicationModel.AppInstance"))
++        return wcsdup(L"windows.applicationmodel.dll");
++    if (!wcscmp(classid, L"Windows.Foundation.GuidHelper"))
++        return wcsdup(L"wintypes.dll");
++    if (!wcscmp(classid, L"Windows.System.DispatcherQueue"))
++        return wcsdup(L"coremessaging.dll");
++    if (!wcscmp(classid, L"Windows.System.Launcher"))
++        return wcsdup(L"windows.applicationmodel.dll");
++
++    EnterCriticalSection(&favor_act_cs);
++    favor_load_activatable_index();
++    for (i = 0; i < favor_act_count; i++)
++    {
++        if (!wcscmp(favor_act_entries[i].classid, classid))
++        {
++            res = wcsdup(favor_act_entries[i].dll_path);
++            break;
++        }
++    }
++    LeaveCriticalSection(&favor_act_cs);
++    return res;
++}
++
+ static HRESULT get_library_for_classid(const WCHAR *classid, WCHAR **out)
+ {
+     ACTCTX_SECTION_KEYED_DATA data;
+@@ -66,11 +185,15 @@
+     /* load class registry key */
+     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\WindowsRuntime\\ActivatableClassId",
+                       0, KEY_READ, &hkey_root))
++    {
++        if ((*out = favor_lookup_msix_class(classid))) return S_OK;
+         return REGDB_E_READREGDB;
++    }
+     if (RegOpenKeyExW(hkey_root, classid, 0, KEY_READ, &hkey_class))
+     {
+-        WARN("Class %s not found in registry\n", debugstr_w(classid));
+         RegCloseKey(hkey_root);
++        if ((*out = favor_lookup_msix_class(classid))) return S_OK;
++        WARN("Class %s not found in registry\n", debugstr_w(classid));
+         return REGDB_E_CLASSNOTREG;
+     }
+     RegCloseKey(hkey_root);
+@@ -170,9 +293,12 @@
+         return hr;
+     }
+ 
+-    if (!(module = LoadLibraryW(library)))
++    module = wcschr(library, '\\')
++        ? LoadLibraryExW(library, NULL, LOAD_WITH_ALTERED_SEARCH_PATH)
++        : LoadLibraryW(library);
++    if (!module)
+     {
+-        ERR("Failed to load module %s\n", debugstr_w(library));
++        ERR("Failed to load module %s (err %lu)\n", debugstr_w(library), GetLastError());
+         hr = HRESULT_FROM_WIN32(GetLastError());
+         goto done;
+     }
+--- a/dlls/coremessaging/classes.idl
++++ b/dlls/coremessaging/classes.idl
+@@ -24,5 +24,6 @@
+ import "windows.system.idl";
+ 
+ namespace Windows.System {
++    runtimeclass DispatcherQueue;
+     runtimeclass DispatcherQueueController;
+ }
+--- a/dlls/coremessaging/main.c
++++ b/dlls/coremessaging/main.c
+@@ -1,125 +1,426 @@
+ /* WinRT CoreMessaging Implementation
+  *
+  * Copyright (C) 2024 Mohamad Al-Jaf
++ * Copyright (C) 2026 FavorOS Contributors
+  *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+  * version 2.1 of the License, or (at your option) any later version.
+- *
+- * This library is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+- * Lesser General Public License for more details.
+- *
+- * You should have received a copy of the GNU Lesser General Public
+- * License along with this library; if not, write to the Free Software
+- * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include <stdlib.h>
+ #include "initguid.h"
+ #include "private.h"
+ #include "dispatcherqueue.h"
++#include "winuser.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(messaging);
+ 
+-struct dispatcher_queue_controller_statics
++#define WM_FAVOR_DQ_INVOKE (WM_APP + 0x31)
++
++typedef ATOM (WINAPI *pRegisterClassW)( const WNDCLASSW * );
++typedef HWND (WINAPI *pCreateWindowExW)( DWORD, const WCHAR *, const WCHAR *, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, void * );
++typedef BOOL (WINAPI *pDestroyWindow)( HWND );
++typedef BOOL (WINAPI *pPostMessageW)( HWND, UINT, WPARAM, LPARAM );
++typedef LRESULT (WINAPI *pDefWindowProcW)( HWND, UINT, WPARAM, LPARAM );
++typedef BOOL (WINAPI *pGetMessageW)( MSG *, HWND, UINT, UINT );
++typedef BOOL (WINAPI *pTranslateMessage)( const MSG * );
++typedef LRESULT (WINAPI *pDispatchMessageW)( const MSG * );
++typedef UINT_PTR (WINAPI *pSetTimer)( HWND, UINT_PTR, UINT, TIMERPROC );
++typedef BOOL (WINAPI *pKillTimer)( HWND, UINT_PTR );
++
++static pRegisterClassW fn_RegisterClassW;
++static pCreateWindowExW fn_CreateWindowExW;
++static pDestroyWindow fn_DestroyWindow;
++static pPostMessageW fn_PostMessageW;
++static pDefWindowProcW fn_DefWindowProcW;
++static pGetMessageW fn_GetMessageW;
++static pTranslateMessage fn_TranslateMessage;
++static pDispatchMessageW fn_DispatchMessageW;
++static pSetTimer fn_SetTimer;
++static pKillTimer fn_KillTimer;
++static BOOL user32_ready;
++static DWORD dq_tls_index = TLS_OUT_OF_INDEXES;
++
++struct dispatcher_queue;
++
++static LRESULT CALLBACK dq_wndproc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
+ {
+-    IActivationFactory IActivationFactory_iface;
+-    IDispatcherQueueControllerStatics IDispatcherQueueControllerStatics_iface;
++    if (msg == WM_FAVOR_DQ_INVOKE && lp)
++    {
++        IDispatcherQueueHandler *cb = (IDispatcherQueueHandler *)lp;
++        IDispatcherQueueHandler_Invoke( cb );
++        IDispatcherQueueHandler_Release( cb );
++        return 0;
++    }
++    return fn_DefWindowProcW ? fn_DefWindowProcW( hwnd, msg, wp, lp ) : 0;
++}
++
++static void ensure_user32( void )
++{
++    HMODULE u32;
++    if (user32_ready) return;
++    user32_ready = TRUE;
++    if (dq_tls_index == TLS_OUT_OF_INDEXES) dq_tls_index = TlsAlloc();
++    u32 = LoadLibraryW( L"user32.dll" );
++    if (!u32) return;
++    fn_RegisterClassW = (void *)GetProcAddress( u32, "RegisterClassW" );
++    fn_CreateWindowExW = (void *)GetProcAddress( u32, "CreateWindowExW" );
++    fn_DestroyWindow = (void *)GetProcAddress( u32, "DestroyWindow" );
++    fn_PostMessageW = (void *)GetProcAddress( u32, "PostMessageW" );
++    fn_DefWindowProcW = (void *)GetProcAddress( u32, "DefWindowProcW" );
++    fn_GetMessageW = (void *)GetProcAddress( u32, "GetMessageW" );
++    fn_TranslateMessage = (void *)GetProcAddress( u32, "TranslateMessage" );
++    fn_DispatchMessageW = (void *)GetProcAddress( u32, "DispatchMessageW" );
++    fn_SetTimer = (void *)GetProcAddress( u32, "SetTimer" );
++    fn_KillTimer = (void *)GetProcAddress( u32, "KillTimer" );
++    if (fn_RegisterClassW)
++    {
++        WNDCLASSW wc = { 0 };
++        wc.lpfnWndProc = dq_wndproc;
++        wc.lpszClassName = L"FavorDispatcherQueueMsgWnd";
++        fn_RegisterClassW( &wc );
++    }
++}
++
++/* ==================== DispatcherQueueTimer ==================== */
++
++struct dispatcher_queue
++{
++    IDispatcherQueue IDispatcherQueue_iface;
++    IDispatcherQueue2 IDispatcherQueue2_iface;
+     LONG ref;
++    DWORD thread_id;
++    HWND hwnd;
++    HANDLE thread_handle;
++    HANDLE ready_ev;
++    BOOL dedicated;
++    BOOL shutdown;
+ };
+ 
+-static inline struct dispatcher_queue_controller_statics *impl_from_IActivationFactory( IActivationFactory *iface )
++struct dq_timer
+ {
+-    return CONTAINING_RECORD( iface, struct dispatcher_queue_controller_statics, IActivationFactory_iface );
++    IDispatcherQueueTimer IDispatcherQueueTimer_iface;
++    LONG ref;
++    struct dispatcher_queue *queue;
++    TimeSpan interval;
++    boolean is_running;
++    boolean is_repeating;
++    ITypedEventHandler_DispatcherQueueTimer_IInspectable *handler;
++};
++
++static inline struct dq_timer *dqt_from( IDispatcherQueueTimer *i ) { return CONTAINING_RECORD( i, struct dq_timer, IDispatcherQueueTimer_iface ); }
++static HRESULT WINAPI dqt_QI( IDispatcherQueueTimer *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IDispatcherQueueTimer ))
++    { *out = i; IDispatcherQueueTimer_AddRef( i ); return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI dqt_AddRef( IDispatcherQueueTimer *i ) { return InterlockedIncrement( &dqt_from( i )->ref ); }
++static ULONG WINAPI dqt_Release( IDispatcherQueueTimer *i )
++{
++    struct dq_timer *impl = dqt_from( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        if (impl->handler) ITypedEventHandler_DispatcherQueueTimer_IInspectable_Release( impl->handler );
++        if (impl->queue) IDispatcherQueue_Release( &impl->queue->IDispatcherQueue_iface );
++        free( impl );
++    }
++    return ref;
++}
++static HRESULT WINAPI dqt_GetIids( IDispatcherQueueTimer *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI dqt_GetName( IDispatcherQueueTimer *i, HSTRING *n ) { return WindowsCreateString( L"Windows.System.DispatcherQueueTimer", 35, n ); }
++static HRESULT WINAPI dqt_GetTrust( IDispatcherQueueTimer *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI dqt_get_Interval( IDispatcherQueueTimer *i, TimeSpan *v ) { *v = dqt_from( i )->interval; return S_OK; }
++static HRESULT WINAPI dqt_put_Interval( IDispatcherQueueTimer *i, TimeSpan v ) { dqt_from( i )->interval = v; return S_OK; }
++static HRESULT WINAPI dqt_get_IsRunning( IDispatcherQueueTimer *i, boolean *v ) { *v = dqt_from( i )->is_running; return S_OK; }
++static HRESULT WINAPI dqt_get_IsRepeating( IDispatcherQueueTimer *i, boolean *v ) { *v = dqt_from( i )->is_repeating; return S_OK; }
++static HRESULT WINAPI dqt_put_IsRepeating( IDispatcherQueueTimer *i, boolean v ) { dqt_from( i )->is_repeating = v; return S_OK; }
++static HRESULT WINAPI dqt_Start( IDispatcherQueueTimer *i ) { dqt_from( i )->is_running = TRUE; return S_OK; }
++static HRESULT WINAPI dqt_Stop( IDispatcherQueueTimer *i ) { dqt_from( i )->is_running = FALSE; return S_OK; }
++static HRESULT WINAPI dqt_add_Tick( IDispatcherQueueTimer *i, ITypedEventHandler_DispatcherQueueTimer_IInspectable *h, EventRegistrationToken *tok )
++{
++    struct dq_timer *impl = dqt_from( i );
++    if (impl->handler) ITypedEventHandler_DispatcherQueueTimer_IInspectable_Release( impl->handler );
++    impl->handler = h;
++    if (h) ITypedEventHandler_DispatcherQueueTimer_IInspectable_AddRef( h );
++    if (tok) tok->value = 1;
++    return S_OK;
++}
++static HRESULT WINAPI dqt_rem_Tick( IDispatcherQueueTimer *i, EventRegistrationToken tok )
++{
++    struct dq_timer *impl = dqt_from( i );
++    if (impl->handler) { ITypedEventHandler_DispatcherQueueTimer_IInspectable_Release( impl->handler ); impl->handler = NULL; }
++    return S_OK;
+ }
+ 
+-static HRESULT WINAPI factory_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
++static const IDispatcherQueueTimerVtbl dqt_vtbl =
+ {
+-    struct dispatcher_queue_controller_statics *impl = impl_from_IActivationFactory( iface );
++    dqt_QI, dqt_AddRef, dqt_Release, dqt_GetIids, dqt_GetName, dqt_GetTrust,
++    dqt_get_Interval, dqt_put_Interval, dqt_get_IsRunning, dqt_get_IsRepeating, dqt_put_IsRepeating,
++    dqt_Start, dqt_Stop, dqt_add_Tick, dqt_rem_Tick,
++};
+ 
+-    TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
++/* ==================== DispatcherQueue + DispatcherQueue2 ==================== */
+ 
+-    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+-        IsEqualGUID( iid, &IID_IInspectable ) ||
+-        IsEqualGUID( iid, &IID_IAgileObject ) ||
+-        IsEqualGUID( iid, &IID_IActivationFactory ))
++static inline struct dispatcher_queue *dq_from( IDispatcherQueue *i ) { return CONTAINING_RECORD( i, struct dispatcher_queue, IDispatcherQueue_iface ); }
++
++static HRESULT WINAPI dq_QI( IDispatcherQueue *iface, REFIID iid, void **out )
++{
++    struct dispatcher_queue *impl = dq_from( iface );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IDispatcherQueue ))
++    { *out = &impl->IDispatcherQueue_iface; IInspectable_AddRef( *out ); return S_OK; }
++    if (IsEqualGUID( iid, &IID_IDispatcherQueue2 ))
++    { *out = &impl->IDispatcherQueue2_iface; IInspectable_AddRef( *out ); return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI dq_AddRef( IDispatcherQueue *iface ) { return InterlockedIncrement( &dq_from( iface )->ref ); }
++static ULONG WINAPI dq_Release( IDispatcherQueue *iface )
++{
++    struct dispatcher_queue *impl = dq_from( iface );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
+     {
+-        *out = &impl->IActivationFactory_iface;
+-        IInspectable_AddRef( *out );
+-        return S_OK;
++        if (impl->hwnd && fn_DestroyWindow && !impl->dedicated) fn_DestroyWindow( impl->hwnd );
++        if (impl->ready_ev) CloseHandle( impl->ready_ev );
++        if (impl->thread_handle) CloseHandle( impl->thread_handle );
++        free( impl );
+     }
++    return ref;
++}
++static HRESULT WINAPI dq_GetIids( IDispatcherQueue *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI dq_GetName( IDispatcherQueue *i, HSTRING *n ) { return WindowsCreateString( L"Windows.System.DispatcherQueue", 30, n ); }
++static HRESULT WINAPI dq_GetTrust( IDispatcherQueue *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++
++static HRESULT WINAPI dq_CreateTimer( IDispatcherQueue *iface, IDispatcherQueueTimer **result )
++{
++    struct dq_timer *t;
++    if (!result) return E_POINTER;
++    if (!(t = calloc( 1, sizeof(*t) ))) return E_OUTOFMEMORY;
++    t->IDispatcherQueueTimer_iface.lpVtbl = &dqt_vtbl;
++    t->ref = 1;
++    t->queue = dq_from( iface );
++    t->is_repeating = TRUE;
++    IDispatcherQueue_AddRef( iface );
++    *result = &t->IDispatcherQueueTimer_iface;
++    return S_OK;
++}
+ 
+-    if (IsEqualGUID( iid, &IID_IDispatcherQueueControllerStatics ))
++static HRESULT WINAPI dq_TryEnqueueWithPriority( IDispatcherQueue *iface, DispatcherQueuePriority priority,
++                                                 IDispatcherQueueHandler *callback, boolean *result )
++{
++    struct dispatcher_queue *impl = dq_from( iface );
++    if (!result) return E_POINTER;
++    *result = FALSE;
++    if (!callback || impl->shutdown) return S_OK;
++
++    if (impl->hwnd && fn_PostMessageW)
+     {
+-        *out = &impl->IDispatcherQueueControllerStatics_iface;
+-        IInspectable_AddRef( *out );
+-        return S_OK;
++        IDispatcherQueueHandler_AddRef( callback );
++        if (fn_PostMessageW( impl->hwnd, WM_FAVOR_DQ_INVOKE, 0, (LPARAM)callback ))
++        {
++            *result = TRUE;
++            return S_OK;
++        }
++        IDispatcherQueueHandler_Release( callback );
+     }
+-
+-    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+-    *out = NULL;
+-    return E_NOINTERFACE;
++    /* Fallback: execute inline if no message window is available */
++    IDispatcherQueueHandler_Invoke( callback );
++    *result = TRUE;
++    return S_OK;
+ }
+ 
+-static ULONG WINAPI factory_AddRef( IActivationFactory *iface )
++static HRESULT WINAPI dq_TryEnqueue( IDispatcherQueue *iface, IDispatcherQueueHandler *callback, boolean *result )
+ {
+-    struct dispatcher_queue_controller_statics *impl = impl_from_IActivationFactory( iface );
+-    ULONG ref = InterlockedIncrement( &impl->ref );
+-    TRACE( "iface %p increasing ref to %lu.\n", iface, ref );
+-    return ref;
++    return dq_TryEnqueueWithPriority( iface, DispatcherQueuePriority_Normal, callback, result );
+ }
+ 
+-static ULONG WINAPI factory_Release( IActivationFactory *iface )
++static HRESULT WINAPI dq_add_ShutdownStarting( IDispatcherQueue *i, ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *h, EventRegistrationToken *tok ) { if (tok) tok->value = 1; return S_OK; }
++static HRESULT WINAPI dq_rem_ShutdownStarting( IDispatcherQueue *i, EventRegistrationToken tok ) { return S_OK; }
++static HRESULT WINAPI dq_add_ShutdownCompleted( IDispatcherQueue *i, ITypedEventHandler_DispatcherQueue_IInspectable *h, EventRegistrationToken *tok ) { if (tok) tok->value = 1; return S_OK; }
++static HRESULT WINAPI dq_rem_ShutdownCompleted( IDispatcherQueue *i, EventRegistrationToken tok ) { return S_OK; }
++
++static const IDispatcherQueueVtbl dq_vtbl =
+ {
+-    struct dispatcher_queue_controller_statics *impl = impl_from_IActivationFactory( iface );
+-    ULONG ref = InterlockedDecrement( &impl->ref );
+-    TRACE( "iface %p decreasing ref to %lu.\n", iface, ref );
+-    return ref;
++    dq_QI, dq_AddRef, dq_Release, dq_GetIids, dq_GetName, dq_GetTrust,
++    dq_CreateTimer, dq_TryEnqueue, dq_TryEnqueueWithPriority,
++    dq_add_ShutdownStarting, dq_rem_ShutdownStarting,
++    dq_add_ShutdownCompleted, dq_rem_ShutdownCompleted,
++};
++
++DEFINE_IINSPECTABLE( dq2, IDispatcherQueue2, struct dispatcher_queue, IDispatcherQueue_iface )
++static HRESULT WINAPI dq2_get_HasThreadAccess( IDispatcherQueue2 *iface, boolean *value )
++{
++    if (!value) return E_POINTER;
++    *value = (GetCurrentThreadId() == impl_from_IDispatcherQueue2( iface )->thread_id);
++    return S_OK;
+ }
++static const IDispatcherQueue2Vtbl dq2_vtbl =
++{
++    dq2_QueryInterface, dq2_AddRef, dq2_Release, dq2_GetIids, dq2_GetRuntimeClassName, dq2_GetTrustLevel,
++    dq2_get_HasThreadAccess,
++};
+ 
+-static HRESULT WINAPI factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
++static DWORD WINAPI dq_dedicated_thread( void *param )
+ {
+-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
+-    return E_NOTIMPL;
++    struct dispatcher_queue *q = (struct dispatcher_queue *)param;
++    MSG msg;
++
++    CoInitializeEx( NULL, COINIT_APARTMENTTHREADED );
++    q->thread_id = GetCurrentThreadId();
++    if (dq_tls_index != TLS_OUT_OF_INDEXES) TlsSetValue( dq_tls_index, q );
++    if (fn_CreateWindowExW)
++        q->hwnd = fn_CreateWindowExW( 0, L"FavorDispatcherQueueMsgWnd", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL );
++    SetEvent( q->ready_ev );
++
++    if (fn_GetMessageW)
++    {
++        while (fn_GetMessageW( &msg, NULL, 0, 0 ) > 0)
++        {
++            if (fn_TranslateMessage) fn_TranslateMessage( &msg );
++            if (fn_DispatchMessageW) fn_DispatchMessageW( &msg );
++        }
++    }
++    if (q->hwnd && fn_DestroyWindow) { fn_DestroyWindow( q->hwnd ); q->hwnd = NULL; }
++    CoUninitialize();
++    return 0;
++}
++
++static struct dispatcher_queue *create_dispatcher_queue( BOOL dedicated )
++{
++    struct dispatcher_queue *q;
++    ensure_user32();
++    if (!(q = calloc( 1, sizeof(*q) ))) return NULL;
++    q->IDispatcherQueue_iface.lpVtbl = &dq_vtbl;
++    q->IDispatcherQueue2_iface.lpVtbl = &dq2_vtbl;
++    q->ref = 1;
++    q->dedicated = dedicated;
++
++    if (dedicated)
++    {
++        q->ready_ev = CreateEventW( NULL, TRUE, FALSE, NULL );
++        q->thread_handle = CreateThread( NULL, 0, dq_dedicated_thread, q, 0, &q->thread_id );
++        if (q->ready_ev) WaitForSingleObject( q->ready_ev, 5000 );
++    }
++    else
++    {
++        q->thread_id = GetCurrentThreadId();
++        if (fn_CreateWindowExW)
++            q->hwnd = fn_CreateWindowExW( 0, L"FavorDispatcherQueueMsgWnd", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL );
++        if (dq_tls_index != TLS_OUT_OF_INDEXES) TlsSetValue( dq_tls_index, q );
++    }
++    return q;
+ }
+ 
+-static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
++/* ==================== DispatcherQueueStatics ==================== */
++
++struct dq_statics
++{
++    IActivationFactory IActivationFactory_iface;
++    IDispatcherQueueStatics statics_iface;
++};
++
++static HRESULT WINAPI dqs_act_QI( IActivationFactory *i, REFIID iid, void **out );
++static ULONG WINAPI dqs_AddRef( IActivationFactory *i ) { return 2; }
++static ULONG WINAPI dqs_Release( IActivationFactory *i ) { return 1; }
++static HRESULT WINAPI dqs_GetIids( IActivationFactory *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI dqs_GetName( IActivationFactory *i, HSTRING *n ) { return WindowsCreateString( L"Windows.System.DispatcherQueue", 30, n ); }
++static HRESULT WINAPI dqs_GetTrust( IActivationFactory *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI dqs_Activate( IActivationFactory *i, IInspectable **out ) { *out = NULL; return E_NOTIMPL; }
++static const IActivationFactoryVtbl dqs_act_vtbl =
++{
++    dqs_act_QI, dqs_AddRef, dqs_Release, dqs_GetIids, dqs_GetName, dqs_GetTrust, dqs_Activate,
++};
++
++static HRESULT WINAPI dqs2_QI( IDispatcherQueueStatics *i, REFIID iid, void **out );
++static ULONG WINAPI dqs2_AddRef( IDispatcherQueueStatics *i ) { return 2; }
++static ULONG WINAPI dqs2_Release( IDispatcherQueueStatics *i ) { return 1; }
++static HRESULT WINAPI dqs2_GetIids( IDispatcherQueueStatics *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI dqs2_GetName( IDispatcherQueueStatics *i, HSTRING *n ) { return WindowsCreateString( L"Windows.System.DispatcherQueue", 30, n ); }
++static HRESULT WINAPI dqs2_GetTrust( IDispatcherQueueStatics *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI dqs2_GetForCurrentThread( IDispatcherQueueStatics *i, IDispatcherQueue **result )
++{
++    struct dispatcher_queue *q;
++    if (!result) return E_POINTER;
++    ensure_user32();
++    q = (dq_tls_index != TLS_OUT_OF_INDEXES) ? (struct dispatcher_queue *)TlsGetValue( dq_tls_index ) : NULL;
++    if (!q) q = create_dispatcher_queue( FALSE );
++    if (!q) { *result = NULL; return E_OUTOFMEMORY; }
++    IDispatcherQueue_AddRef( &q->IDispatcherQueue_iface );
++    *result = &q->IDispatcherQueue_iface;
++    return S_OK;
++}
++static const IDispatcherQueueStaticsVtbl dqs_vtbl =
++{
++    dqs2_QI, dqs2_AddRef, dqs2_Release, dqs2_GetIids, dqs2_GetName, dqs2_GetTrust,
++    dqs2_GetForCurrentThread,
++};
++static struct dq_statics dq_statics_obj = { { &dqs_act_vtbl }, { &dqs_vtbl } };
++static HRESULT WINAPI dqs_act_QI( IActivationFactory *i, REFIID iid, void **out )
+ {
+-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
+-    return E_NOTIMPL;
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
++    { *out = &dq_statics_obj.IActivationFactory_iface; return S_OK; }
++    if (IsEqualGUID( iid, &IID_IDispatcherQueueStatics ))
++    { *out = &dq_statics_obj.statics_iface; return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
+ }
++static HRESULT WINAPI dqs2_QI( IDispatcherQueueStatics *i, REFIID iid, void **out )
++{
++    return dqs_act_QI( &dq_statics_obj.IActivationFactory_iface, iid, out );
++}
++
++/* ==================== DispatcherQueueController ==================== */
++
++struct dispatcher_queue_controller_statics
++{
++    IActivationFactory IActivationFactory_iface;
++    IDispatcherQueueControllerStatics IDispatcherQueueControllerStatics_iface;
++    LONG ref;
++};
+ 
+-static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
++static inline struct dispatcher_queue_controller_statics *impl_from_IActivationFactory( IActivationFactory *iface )
+ {
+-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
+-    return E_NOTIMPL;
++    return CONTAINING_RECORD( iface, struct dispatcher_queue_controller_statics, IActivationFactory_iface );
+ }
+ 
+-static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
++static HRESULT WINAPI factory_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
+ {
+-    FIXME( "iface %p, instance %p stub!\n", iface, instance );
+-    return E_NOTIMPL;
++    struct dispatcher_queue_controller_statics *impl = impl_from_IActivationFactory( iface );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
++    { *out = &impl->IActivationFactory_iface; IInspectable_AddRef( *out ); return S_OK; }
++    if (IsEqualGUID( iid, &IID_IDispatcherQueueControllerStatics ))
++    { *out = &impl->IDispatcherQueueControllerStatics_iface; IInspectable_AddRef( *out ); return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
+ }
+ 
++static ULONG WINAPI factory_AddRef( IActivationFactory *iface ) { return InterlockedIncrement( &impl_from_IActivationFactory( iface )->ref ); }
++static ULONG WINAPI factory_Release( IActivationFactory *iface ) { return InterlockedDecrement( &impl_from_IActivationFactory( iface )->ref ); }
++static HRESULT WINAPI factory_GetIids( IActivationFactory *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *i, HSTRING *n ) { return WindowsCreateString( L"Windows.System.DispatcherQueueController", 40, n ); }
++static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *i, IInspectable **out ) { *out = NULL; return E_NOTIMPL; }
++
+ static const struct IActivationFactoryVtbl factory_vtbl =
+ {
+-    factory_QueryInterface,
+-    factory_AddRef,
+-    factory_Release,
+-    /* IInspectable methods */
+-    factory_GetIids,
+-    factory_GetRuntimeClassName,
+-    factory_GetTrustLevel,
+-    /* IActivationFactory methods */
+-    factory_ActivateInstance,
++    factory_QueryInterface, factory_AddRef, factory_Release,
++    factory_GetIids, factory_GetRuntimeClassName, factory_GetTrustLevel, factory_ActivateInstance,
+ };
+ 
+ struct dispatcher_queue_controller
+ {
+     IDispatcherQueueController IDispatcherQueueController_iface;
+     LONG ref;
++    struct dispatcher_queue *queue;
+ };
+ 
+ static inline struct dispatcher_queue_controller *impl_from_IDispatcherQueueController( IDispatcherQueueController *iface )
+@@ -130,65 +431,36 @@
+ static HRESULT WINAPI dispatcher_queue_controller_QueryInterface( IDispatcherQueueController *iface, REFIID iid, void **out )
+ {
+     struct dispatcher_queue_controller *impl = impl_from_IDispatcherQueueController( iface );
+-
+-    TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
+-
+-    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+-        IsEqualGUID( iid, &IID_IInspectable ) ||
+-        IsEqualGUID( iid, &IID_IAgileObject ) ||
+-        IsEqualGUID( iid, &IID_IDispatcherQueueController ))
+-    {
+-        *out = &impl->IDispatcherQueueController_iface;
+-        IInspectable_AddRef( *out );
+-        return S_OK;
+-    }
+-
+-    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IDispatcherQueueController ))
++    { *out = &impl->IDispatcherQueueController_iface; IInspectable_AddRef( *out ); return S_OK; }
+     *out = NULL;
+     return E_NOINTERFACE;
+ }
+ 
+-static ULONG WINAPI dispatcher_queue_controller_AddRef( IDispatcherQueueController *iface )
+-{
+-    struct dispatcher_queue_controller *impl = impl_from_IDispatcherQueueController( iface );
+-    ULONG ref = InterlockedIncrement( &impl->ref );
+-    TRACE( "iface %p increasing ref to %lu.\n", iface, ref );
+-    return ref;
+-}
+-
++static ULONG WINAPI dispatcher_queue_controller_AddRef( IDispatcherQueueController *iface ) { return InterlockedIncrement( &impl_from_IDispatcherQueueController( iface )->ref ); }
+ static ULONG WINAPI dispatcher_queue_controller_Release( IDispatcherQueueController *iface )
+ {
+     struct dispatcher_queue_controller *impl = impl_from_IDispatcherQueueController( iface );
+     ULONG ref = InterlockedDecrement( &impl->ref );
+-
+-    TRACE( "iface %p decreasing ref to %lu.\n", iface, ref );
+-
+-    if (!ref) free( impl );
++    if (!ref)
++    {
++        if (impl->queue) IDispatcherQueue_Release( &impl->queue->IDispatcherQueue_iface );
++        free( impl );
++    }
+     return ref;
+ }
+-
+-static HRESULT WINAPI dispatcher_queue_controller_GetIids( IDispatcherQueueController *iface, ULONG *iid_count, IID **iids )
+-{
+-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI dispatcher_queue_controller_GetRuntimeClassName( IDispatcherQueueController *iface, HSTRING *class_name )
+-{
+-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
+-    return E_NOTIMPL;
+-}
+-
+-static HRESULT WINAPI dispatcher_queue_controller_GetTrustLevel( IDispatcherQueueController *iface, TrustLevel *trust_level )
+-{
+-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
+-    return E_NOTIMPL;
+-}
++static HRESULT WINAPI dispatcher_queue_controller_GetIids( IDispatcherQueueController *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI dispatcher_queue_controller_GetRuntimeClassName( IDispatcherQueueController *i, HSTRING *n ) { return WindowsCreateString( L"Windows.System.DispatcherQueueController", 40, n ); }
++static HRESULT WINAPI dispatcher_queue_controller_GetTrustLevel( IDispatcherQueueController *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
+ 
+ static HRESULT WINAPI dispatcher_queue_controller_get_DispatcherQueue( IDispatcherQueueController *iface, IDispatcherQueue **value )
+ {
+-    FIXME( "iface %p, value %p stub!\n", iface, value );
+-    return E_NOTIMPL;
++    struct dispatcher_queue_controller *impl = impl_from_IDispatcherQueueController( iface );
++    if (!value) return E_POINTER;
++    *value = &impl->queue->IDispatcherQueue_iface;
++    IDispatcherQueue_AddRef( *value );
++    return S_OK;
+ }
+ 
+ static HRESULT shutdown_queue_async( IUnknown *invoker, IUnknown *param, PROPVARIANT *result, BOOL called_async )
+@@ -199,11 +471,15 @@
+ 
+ static HRESULT WINAPI dispatcher_queue_controller_ShutdownQueueAsync( IDispatcherQueueController *iface, IAsyncAction **operation )
+ {
+-    FIXME( "iface %p, operation %p stub!\n", iface, operation );
+-
++    struct dispatcher_queue_controller *impl = impl_from_IDispatcherQueueController( iface );
+     if (!operation) return E_POINTER;
+     *operation = NULL;
+-
++    if (impl->queue)
++    {
++        impl->queue->shutdown = TRUE;
++        if (impl->queue->dedicated && impl->queue->hwnd && fn_PostMessageW)
++            fn_PostMessageW( impl->queue->hwnd, WM_QUIT, 0, 0 );
++    }
+     return async_action_create( NULL, shutdown_queue_async, operation );
+ }
+ 
+@@ -212,11 +488,9 @@
+     dispatcher_queue_controller_QueryInterface,
+     dispatcher_queue_controller_AddRef,
+     dispatcher_queue_controller_Release,
+-    /* IInspectable methods */
+     dispatcher_queue_controller_GetIids,
+     dispatcher_queue_controller_GetRuntimeClassName,
+     dispatcher_queue_controller_GetTrustLevel,
+-    /* IDispatcherQueueController methods */
+     dispatcher_queue_controller_get_DispatcherQueue,
+     dispatcher_queue_controller_ShutdownQueueAsync,
+ };
+@@ -225,8 +499,8 @@
+ 
+ static HRESULT WINAPI dispatcher_queue_controller_statics_CreateOnDedicatedThread( IDispatcherQueueControllerStatics *iface, IDispatcherQueueController **result )
+ {
+-    FIXME( "iface %p, result %p stub!\n", iface, result );
+-    return E_NOTIMPL;
++    DispatcherQueueOptions opts = { sizeof(opts), DQTYPE_THREAD_DEDICATED, DQTAT_COM_ASTA };
++    return CreateDispatcherQueueController( opts, result );
+ }
+ 
+ static const struct IDispatcherQueueControllerStaticsVtbl dispatcher_queue_controller_statics_vtbl =
+@@ -234,11 +508,9 @@
+     dispatcher_queue_controller_statics_QueryInterface,
+     dispatcher_queue_controller_statics_AddRef,
+     dispatcher_queue_controller_statics_Release,
+-    /* IInspectable methods */
+     dispatcher_queue_controller_statics_GetIids,
+     dispatcher_queue_controller_statics_GetRuntimeClassName,
+     dispatcher_queue_controller_statics_GetTrustLevel,
+-    /* IDispatcherQueueControllerStatics methods */
+     dispatcher_queue_controller_statics_CreateOnDedicatedThread,
+ };
+ 
+@@ -261,6 +533,8 @@
+ 
+     if (!wcscmp( name, RuntimeClass_Windows_System_DispatcherQueueController ))
+         IActivationFactory_QueryInterface( dispatcher_queue_controller_factory, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( name, RuntimeClass_Windows_System_DispatcherQueue ))
++        IActivationFactory_QueryInterface( &dq_statics_obj.IActivationFactory_iface, &IID_IActivationFactory, (void **)factory );
+ 
+     if (*factory) return S_OK;
+     return CLASS_E_CLASSNOTAVAILABLE;
+@@ -270,8 +544,8 @@
+ {
+     struct dispatcher_queue_controller *impl;
+ 
+-    FIXME( "options.dwSize = %lu, options.threadType = %d, options.apartmentType = %d, queue_controller %p semi-stub!\n",
+-            options.dwSize, options.threadType, options.apartmentType, queue_controller );
++    TRACE( "options.dwSize = %lu, options.threadType = %d, options.apartmentType = %d, queue_controller %p\n",
++           options.dwSize, options.threadType, options.apartmentType, queue_controller );
+ 
+     if (!queue_controller) return E_POINTER;
+     if (options.dwSize != sizeof( DispatcherQueueOptions )) return E_INVALIDARG;
+@@ -280,8 +554,9 @@
+ 
+     impl->IDispatcherQueueController_iface.lpVtbl = &dispatcher_queue_controller_vtbl;
+     impl->ref = 1;
++    impl->queue = create_dispatcher_queue( options.threadType == DQTYPE_THREAD_DEDICATED );
++    if (!impl->queue) { free( impl ); return E_OUTOFMEMORY; }
+ 
+     *queue_controller = &impl->IDispatcherQueueController_iface;
+-    TRACE( "created IDispatcherQueueController %p.\n", *queue_controller );
+     return S_OK;
+ }
+--- a/dlls/kernelbase/version.c
++++ b/dlls/kernelbase/version.c
+@@ -1546,13 +1546,38 @@
+     return TRUE;
+ }
+ 
++static BOOL favor_resolve_current_package( WCHAR *full_out, size_t full_cap,
++                                           WCHAR *family_out, size_t family_cap,
++                                           WCHAR *path_out, size_t path_cap );
++static BOOL favor_read_ini_key( const WCHAR *ini_path, const char *key, WCHAR *out, size_t out_cap );
++static LONG favor_copy_appmodel_str( const WCHAR *src, UINT32 *length, WCHAR *dst );
++
+ /***********************************************************************
+  *         GetCurrentApplicationUserModelId   (kernelbase.@)
+  */
+ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetCurrentApplicationUserModelId( UINT32 *length, WCHAR *id )
+ {
+-    FIXME( "(%p %p): stub\n", length, id );
+-    return APPMODEL_ERROR_NO_APPLICATION;
++    WCHAR family[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
++    WCHAR path[MAX_PATH];
++    WCHAR ini[MAX_PATH];
++    WCHAR app_id[128] = L"App";
++    WCHAR aumid[APPLICATION_USER_MODEL_ID_MAX_LENGTH + 1];
++
++    TRACE( "(%p %p)\n", length, id );
++    if (!length) return ERROR_INVALID_PARAMETER;
++
++    if (GetEnvironmentVariableW( L"FAVOR_APP_USER_MODEL_ID", aumid, ARRAYSIZE(aumid) ) > 0)
++        return favor_copy_appmodel_str( aumid, length, id );
++
++    if (!favor_resolve_current_package( NULL, 0, family, ARRAYSIZE(family), path, ARRAYSIZE(path) ))
++        return APPMODEL_ERROR_NO_APPLICATION;
++
++    swprintf( ini, ARRAYSIZE(ini), L"%s\\.favor-package.ini", path );
++    favor_read_ini_key( ini, "AppId", app_id, ARRAYSIZE(app_id) );
++    if (!app_id[0]) wcscpy( app_id, L"App" );
++
++    swprintf( aumid, ARRAYSIZE(aumid), L"%s!%s", family, app_id );
++    return favor_copy_appmodel_str( aumid, length, id );
+ }
+ 
+ typedef struct FAVOR_PACKAGE_INFO
+--- a/dlls/windows.applicationmodel/main.c
++++ b/dlls/windows.applicationmodel/main.c
+@@ -17,6 +17,7 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include <stdlib.h>
+ #include "initguid.h"
+ #include "private.h"
+ 
+@@ -24,6 +25,376 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(model);
+ 
++/* ==================== Windows.ApplicationModel.AppInstance ==================== */
++
++DEFINE_GUID( IID_IAppInstance,        0x675f2b47, 0xf25f, 0x4532, 0x9f, 0xd6, 0x36, 0x33, 0xe0, 0x63, 0x4d, 0x01 );
++DEFINE_GUID( IID_IAppInstanceStatics, 0x9d11e77f, 0x9ea6, 0x47af, 0xa6, 0xec, 0x46, 0x78, 0x4c, 0x5b, 0xa2, 0x54 );
++DEFINE_GUID( IID_IActivatedEventArgs_local, 0xcf651713, 0xcd08, 0x4fd8, 0xb6, 0x97, 0xa2, 0x81, 0xb6, 0x54, 0x4e, 0x2e );
++DEFINE_GUID( IID_ILaunchActivatedEventArgs_local, 0xfbc93e26, 0xa14a, 0x4b4f, 0x82, 0xb0, 0x33, 0xbe, 0xd9, 0x20, 0xaf, 0x52 );
++
++typedef struct IAppInstance IAppInstance;
++typedef struct IAppInstanceVtbl
++{
++    HRESULT (WINAPI *QueryInterface)( IAppInstance *, REFIID, void ** );
++    ULONG (WINAPI *AddRef)( IAppInstance * );
++    ULONG (WINAPI *Release)( IAppInstance * );
++    HRESULT (WINAPI *GetIids)( IAppInstance *, ULONG *, IID ** );
++    HRESULT (WINAPI *GetRuntimeClassName)( IAppInstance *, HSTRING * );
++    HRESULT (WINAPI *GetTrustLevel)( IAppInstance *, TrustLevel * );
++    HRESULT (WINAPI *get_Key)( IAppInstance *, HSTRING * );
++    HRESULT (WINAPI *get_IsCurrentInstance)( IAppInstance *, boolean * );
++    HRESULT (WINAPI *RedirectActivationTo)( IAppInstance * );
++} IAppInstanceVtbl;
++struct IAppInstance { const IAppInstanceVtbl *lpVtbl; };
++
++typedef struct IAppInstanceStatics IAppInstanceStatics;
++typedef struct IAppInstanceStaticsVtbl
++{
++    HRESULT (WINAPI *QueryInterface)( IAppInstanceStatics *, REFIID, void ** );
++    ULONG (WINAPI *AddRef)( IAppInstanceStatics * );
++    ULONG (WINAPI *Release)( IAppInstanceStatics * );
++    HRESULT (WINAPI *GetIids)( IAppInstanceStatics *, ULONG *, IID ** );
++    HRESULT (WINAPI *GetRuntimeClassName)( IAppInstanceStatics *, HSTRING * );
++    HRESULT (WINAPI *GetTrustLevel)( IAppInstanceStatics *, TrustLevel * );
++    HRESULT (WINAPI *get_RecommendedInstance)( IAppInstanceStatics *, IAppInstance ** );
++    HRESULT (WINAPI *GetActivatedEventArgs)( IAppInstanceStatics *, IInspectable ** );
++    HRESULT (WINAPI *FindOrRegisterInstanceForKey)( IAppInstanceStatics *, HSTRING, IAppInstance ** );
++    HRESULT (WINAPI *Unregister)( IAppInstanceStatics * );
++    HRESULT (WINAPI *GetInstances)( IAppInstanceStatics *, IInspectable ** );
++} IAppInstanceStaticsVtbl;
++struct IAppInstanceStatics { const IAppInstanceStaticsVtbl *lpVtbl; };
++
++typedef struct ILaunchArgs ILaunchArgs;
++typedef struct ILaunchArgsVtbl
++{
++    HRESULT (WINAPI *QueryInterface)( ILaunchArgs *, REFIID, void ** );
++    ULONG (WINAPI *AddRef)( ILaunchArgs * );
++    ULONG (WINAPI *Release)( ILaunchArgs * );
++    HRESULT (WINAPI *GetIids)( ILaunchArgs *, ULONG *, IID ** );
++    HRESULT (WINAPI *GetRuntimeClassName)( ILaunchArgs *, HSTRING * );
++    HRESULT (WINAPI *GetTrustLevel)( ILaunchArgs *, TrustLevel * );
++    HRESULT (WINAPI *get_Kind)( ILaunchArgs *, int * );
++    HRESULT (WINAPI *get_PreviousExecutionState)( ILaunchArgs *, int * );
++    HRESULT (WINAPI *get_SplashScreen)( ILaunchArgs *, IInspectable ** );
++    HRESULT (WINAPI *get_Arguments)( ILaunchArgs *, HSTRING * );
++    HRESULT (WINAPI *get_TileId)( ILaunchArgs *, HSTRING * );
++} ILaunchArgsVtbl;
++struct ILaunchArgs { const ILaunchArgsVtbl *lpVtbl; };
++
++struct app_inst_obj
++{
++    IAppInstance iface;
++    LONG ref;
++    HSTRING key;
++};
++
++static inline struct app_inst_obj *ai_from( IAppInstance *i ) { return CONTAINING_RECORD( i, struct app_inst_obj, iface ); }
++static HRESULT WINAPI ai_QI( IAppInstance *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IAppInstance ))
++    { *out = i; InterlockedIncrement( &ai_from( i )->ref ); return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI ai_AddRef( IAppInstance *i ) { return InterlockedIncrement( &ai_from( i )->ref ); }
++static ULONG WINAPI ai_Release( IAppInstance *i )
++{
++    struct app_inst_obj *impl = ai_from( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref) { WindowsDeleteString( impl->key ); free( impl ); }
++    return ref;
++}
++static HRESULT WINAPI ai_GetIids( IAppInstance *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI ai_GetName( IAppInstance *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.AppInstance", 36, n ); }
++static HRESULT WINAPI ai_GetTrust( IAppInstance *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI ai_get_Key( IAppInstance *i, HSTRING *v ) { return WindowsDuplicateString( ai_from( i )->key, v ); }
++static HRESULT WINAPI ai_get_IsCurrent( IAppInstance *i, boolean *v ) { *v = TRUE; return S_OK; }
++static HRESULT WINAPI ai_Redirect( IAppInstance *i ) { return S_OK; }
++static const IAppInstanceVtbl app_inst_vtbl =
++{
++    ai_QI, ai_AddRef, ai_Release, ai_GetIids, ai_GetName, ai_GetTrust,
++    ai_get_Key, ai_get_IsCurrent, ai_Redirect,
++};
++
++struct launch_args_obj
++{
++    ILaunchArgs iface;
++    LONG ref;
++};
++static inline struct launch_args_obj *la_from( ILaunchArgs *i ) { return CONTAINING_RECORD( i, struct launch_args_obj, iface ); }
++static HRESULT WINAPI la_QI( ILaunchArgs *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivatedEventArgs_local ) ||
++        IsEqualGUID( iid, &IID_ILaunchActivatedEventArgs_local ))
++    { *out = i; InterlockedIncrement( &la_from( i )->ref ); return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI la_AddRef( ILaunchArgs *i ) { return InterlockedIncrement( &la_from( i )->ref ); }
++static ULONG WINAPI la_Release( ILaunchArgs *i )
++{
++    struct launch_args_obj *impl = la_from( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref) free( impl );
++    return ref;
++}
++static HRESULT WINAPI la_GetIids( ILaunchArgs *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI la_GetName( ILaunchArgs *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.Activation.LaunchActivatedEventArgs", 60, n ); }
++static HRESULT WINAPI la_GetTrust( ILaunchArgs *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI la_get_Kind( ILaunchArgs *i, int *v ) { *v = 0 /* Launch */; return S_OK; }
++static HRESULT WINAPI la_get_PrevState( ILaunchArgs *i, int *v ) { *v = 0 /* NotRunning */; return S_OK; }
++static HRESULT WINAPI la_get_Splash( ILaunchArgs *i, IInspectable **v ) { *v = NULL; return S_OK; }
++static HRESULT WINAPI la_get_Args( ILaunchArgs *i, HSTRING *v ) { return WindowsCreateString( L"", 0, v ); }
++static HRESULT WINAPI la_get_TileId( ILaunchArgs *i, HSTRING *v ) { return WindowsCreateString( L"App", 3, v ); }
++static const ILaunchArgsVtbl launch_args_vtbl =
++{
++    la_QI, la_AddRef, la_Release, la_GetIids, la_GetName, la_GetTrust,
++    la_get_Kind, la_get_PrevState, la_get_Splash, la_get_Args, la_get_TileId,
++};
++
++struct app_inst_statics
++{
++    IActivationFactory IActivationFactory_iface;
++    IAppInstanceStatics statics_iface;
++};
++static HRESULT WINAPI ais_act_QI( IActivationFactory *i, REFIID iid, void **out );
++static ULONG WINAPI ais_AddRef( IActivationFactory *i ) { return 2; }
++static ULONG WINAPI ais_Release( IActivationFactory *i ) { return 1; }
++static HRESULT WINAPI ais_GetIids( IActivationFactory *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI ais_GetName( IActivationFactory *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.AppInstance", 36, n ); }
++static HRESULT WINAPI ais_GetTrust( IActivationFactory *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI ais_Activate( IActivationFactory *i, IInspectable **out ) { *out = NULL; return E_NOTIMPL; }
++static const IActivationFactoryVtbl ais_act_vtbl = { ais_act_QI, ais_AddRef, ais_Release, ais_GetIids, ais_GetName, ais_GetTrust, ais_Activate };
++
++static HRESULT WINAPI ais2_QI( IAppInstanceStatics *i, REFIID iid, void **out );
++static ULONG WINAPI ais2_AddRef( IAppInstanceStatics *i ) { return 2; }
++static ULONG WINAPI ais2_Release( IAppInstanceStatics *i ) { return 1; }
++static HRESULT WINAPI ais2_GetIids( IAppInstanceStatics *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI ais2_GetName( IAppInstanceStatics *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.AppInstance", 36, n ); }
++static HRESULT WINAPI ais2_GetTrust( IAppInstanceStatics *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI ais2_get_Recommended( IAppInstanceStatics *i, IAppInstance **v ) { *v = NULL; return S_OK; }
++static HRESULT WINAPI ais2_GetActivated( IAppInstanceStatics *i, IInspectable **v )
++{
++    struct launch_args_obj *la = calloc( 1, sizeof(*la) );
++    if (!la) return E_OUTOFMEMORY;
++    la->iface.lpVtbl = &launch_args_vtbl;
++    la->ref = 1;
++    *v = (IInspectable *)&la->iface;
++    return S_OK;
++}
++static HRESULT WINAPI ais2_FindOrRegister( IAppInstanceStatics *i, HSTRING key, IAppInstance **v )
++{
++    struct app_inst_obj *ai = calloc( 1, sizeof(*ai) );
++    if (!ai) return E_OUTOFMEMORY;
++    ai->iface.lpVtbl = &app_inst_vtbl;
++    ai->ref = 1;
++    WindowsDuplicateString( key, &ai->key );
++    *v = &ai->iface;
++    return S_OK;
++}
++static HRESULT WINAPI ais2_Unregister( IAppInstanceStatics *i ) { return S_OK; }
++static HRESULT WINAPI ais2_GetInstances( IAppInstanceStatics *i, IInspectable **v ) { *v = NULL; return E_NOTIMPL; }
++static const IAppInstanceStaticsVtbl ais_vtbl =
++{
++    ais2_QI, ais2_AddRef, ais2_Release, ais2_GetIids, ais2_GetName, ais2_GetTrust,
++    ais2_get_Recommended, ais2_GetActivated, ais2_FindOrRegister, ais2_Unregister, ais2_GetInstances,
++};
++static struct app_inst_statics app_inst_factory = { { &ais_act_vtbl }, { &ais_vtbl } };
++static HRESULT WINAPI ais_act_QI( IActivationFactory *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
++    { *out = &app_inst_factory.IActivationFactory_iface; return S_OK; }
++    if (IsEqualGUID( iid, &IID_IAppInstanceStatics ))
++    { *out = &app_inst_factory.statics_iface; return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static HRESULT WINAPI ais2_QI( IAppInstanceStatics *i, REFIID iid, void **out )
++{
++    return ais_act_QI( &app_inst_factory.IActivationFactory_iface, iid, out );
++}
++
++/* ==================== Windows.System.Launcher ==================== */
++
++DEFINE_GUID( IID_ILauncherStatics_local, 0x277151c3, 0x9e3e, 0x42f6, 0x91, 0xa4, 0x5d, 0xfd, 0xeb, 0x23, 0x24, 0x51 );
++DEFINE_GUID( IID_IAsyncOperation_boolean_local, 0xcdb5efb3, 0x5788, 0x509d, 0x9b, 0xe1, 0x71, 0xcc, 0xb8, 0xa3, 0x36, 0x2a );
++
++typedef struct IAsyncBool IAsyncBool;
++typedef struct IAsyncBoolVtbl
++{
++    HRESULT (WINAPI *QueryInterface)( IAsyncBool *, REFIID, void ** );
++    ULONG (WINAPI *AddRef)( IAsyncBool * );
++    ULONG (WINAPI *Release)( IAsyncBool * );
++    HRESULT (WINAPI *GetIids)( IAsyncBool *, ULONG *, IID ** );
++    HRESULT (WINAPI *GetRuntimeClassName)( IAsyncBool *, HSTRING * );
++    HRESULT (WINAPI *GetTrustLevel)( IAsyncBool *, TrustLevel * );
++    HRESULT (WINAPI *put_Completed)( IAsyncBool *, void * );
++    HRESULT (WINAPI *get_Completed)( IAsyncBool *, void ** );
++    HRESULT (WINAPI *GetResults)( IAsyncBool *, boolean * );
++} IAsyncBoolVtbl;
++struct IAsyncBool { const IAsyncBoolVtbl *lpVtbl; };
++
++typedef struct IAsyncBoolHandler IAsyncBoolHandler;
++typedef struct IAsyncBoolHandlerVtbl
++{
++    HRESULT (WINAPI *QueryInterface)( IAsyncBoolHandler *, REFIID, void ** );
++    ULONG (WINAPI *AddRef)( IAsyncBoolHandler * );
++    ULONG (WINAPI *Release)( IAsyncBoolHandler * );
++    HRESULT (WINAPI *Invoke)( IAsyncBoolHandler *, IAsyncBool *, AsyncStatus );
++} IAsyncBoolHandlerVtbl;
++struct IAsyncBoolHandler { const IAsyncBoolHandlerVtbl *lpVtbl; };
++
++struct async_bool_op
++{
++    IAsyncBool op_iface;
++    IAsyncInfo info_iface;
++    LONG ref;
++    boolean result;
++    IAsyncBoolHandler *cb;
++};
++static inline struct async_bool_op *ab_from_op( IAsyncBool *i ) { return CONTAINING_RECORD( i, struct async_bool_op, op_iface ); }
++static inline struct async_bool_op *ab_from_info( IAsyncInfo *i ) { return CONTAINING_RECORD( i, struct async_bool_op, info_iface ); }
++static HRESULT WINAPI ab_QI( IAsyncBool *i, REFIID iid, void **out )
++{
++    struct async_bool_op *impl = ab_from_op( i );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IAsyncOperation_boolean_local ))
++    { *out = &impl->op_iface; InterlockedIncrement( &impl->ref ); return S_OK; }
++    if (IsEqualGUID( iid, &IID_IAsyncInfo ))
++    { *out = &impl->info_iface; InterlockedIncrement( &impl->ref ); return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI ab_AddRef( IAsyncBool *i ) { return InterlockedIncrement( &ab_from_op( i )->ref ); }
++static ULONG WINAPI ab_Release( IAsyncBool *i )
++{
++    struct async_bool_op *impl = ab_from_op( i );
++    ULONG ref = InterlockedDecrement( &impl->ref );
++    if (!ref)
++    {
++        if (impl->cb) impl->cb->lpVtbl->Release( impl->cb );
++        free( impl );
++    }
++    return ref;
++}
++static HRESULT WINAPI ab_GetIids( IAsyncBool *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI ab_GetName( IAsyncBool *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.IAsyncOperation`1<Boolean>", 45, n ); }
++static HRESULT WINAPI ab_GetTrust( IAsyncBool *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI ab_put_Completed( IAsyncBool *i, void *h_raw )
++{
++    struct async_bool_op *impl = ab_from_op( i );
++    IAsyncBoolHandler *h = (IAsyncBoolHandler *)h_raw;
++    if (impl->cb) impl->cb->lpVtbl->Release( impl->cb );
++    impl->cb = h;
++    if (h) { h->lpVtbl->AddRef( h ); h->lpVtbl->Invoke( h, i, Completed ); }
++    return S_OK;
++}
++static HRESULT WINAPI ab_get_Completed( IAsyncBool *i, void **h )
++{
++    *h = ab_from_op( i )->cb;
++    if (*h) ((IAsyncBoolHandler *)(*h))->lpVtbl->AddRef( (IAsyncBoolHandler *)(*h) );
++    return S_OK;
++}
++static HRESULT WINAPI ab_GetResults( IAsyncBool *i, boolean *r ) { *r = ab_from_op( i )->result; return S_OK; }
++static const IAsyncBoolVtbl ab_op_vtbl =
++{
++    ab_QI, ab_AddRef, ab_Release, ab_GetIids, ab_GetName, ab_GetTrust,
++    ab_put_Completed, ab_get_Completed, ab_GetResults,
++};
++static HRESULT WINAPI abi_QI( IAsyncInfo *i, REFIID iid, void **out ) { return ab_QI( &ab_from_info( i )->op_iface, iid, out ); }
++static ULONG WINAPI abi_AddRef( IAsyncInfo *i ) { return ab_AddRef( &ab_from_info( i )->op_iface ); }
++static ULONG WINAPI abi_Release( IAsyncInfo *i ) { return ab_Release( &ab_from_info( i )->op_iface ); }
++static HRESULT WINAPI abi_GetIids( IAsyncInfo *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI abi_GetName( IAsyncInfo *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Foundation.IAsyncInfo", 29, n ); }
++static HRESULT WINAPI abi_GetTrust( IAsyncInfo *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI abi_get_Id( IAsyncInfo *i, UINT32 *id ) { *id = 1; return S_OK; }
++static HRESULT WINAPI abi_get_Status( IAsyncInfo *i, AsyncStatus *st ) { *st = Completed; return S_OK; }
++static HRESULT WINAPI abi_get_ErrorCode( IAsyncInfo *i, HRESULT *hr ) { *hr = S_OK; return S_OK; }
++static HRESULT WINAPI abi_Cancel( IAsyncInfo *i ) { return S_OK; }
++static HRESULT WINAPI abi_Close( IAsyncInfo *i ) { return S_OK; }
++static const IAsyncInfoVtbl ab_info_vtbl =
++{
++    abi_QI, abi_AddRef, abi_Release, abi_GetIids, abi_GetName, abi_GetTrust,
++    abi_get_Id, abi_get_Status, abi_get_ErrorCode, abi_Cancel, abi_Close,
++};
++
++typedef struct ILauncherStatics_local ILauncherStatics_local;
++typedef struct ILauncherStatics_localVtbl
++{
++    HRESULT (WINAPI *QueryInterface)( ILauncherStatics_local *, REFIID, void ** );
++    ULONG (WINAPI *AddRef)( ILauncherStatics_local * );
++    ULONG (WINAPI *Release)( ILauncherStatics_local * );
++    HRESULT (WINAPI *GetIids)( ILauncherStatics_local *, ULONG *, IID ** );
++    HRESULT (WINAPI *GetRuntimeClassName)( ILauncherStatics_local *, HSTRING * );
++    HRESULT (WINAPI *GetTrustLevel)( ILauncherStatics_local *, TrustLevel * );
++    HRESULT (WINAPI *LaunchFileAsync)( ILauncherStatics_local *, IInspectable *, IAsyncBool ** );
++    HRESULT (WINAPI *LaunchFileWithOptionsAsync)( ILauncherStatics_local *, IInspectable *, IInspectable *, IAsyncBool ** );
++    HRESULT (WINAPI *LaunchUriAsync)( ILauncherStatics_local *, IUriRuntimeClass *, IAsyncBool ** );
++    HRESULT (WINAPI *LaunchUriWithOptionsAsync)( ILauncherStatics_local *, IUriRuntimeClass *, IInspectable *, IAsyncBool ** );
++} ILauncherStatics_localVtbl;
++struct ILauncherStatics_local { const ILauncherStatics_localVtbl *lpVtbl; };
++
++struct launcher_statics
++{
++    IActivationFactory IActivationFactory_iface;
++    ILauncherStatics_local statics_iface;
++};
++
++static HRESULT WINAPI lch_act_QI( IActivationFactory *i, REFIID iid, void **out );
++static const IActivationFactoryVtbl lch_act_vtbl = { lch_act_QI, ais_AddRef, ais_Release, ais_GetIids, ais_GetName, ais_GetTrust, ais_Activate };
++
++static HRESULT WINAPI lchs_QI( ILauncherStatics_local *i, REFIID iid, void **out );
++static HRESULT make_bool_op( boolean val, IAsyncBool **out )
++{
++    struct async_bool_op *op = calloc( 1, sizeof(*op) );
++    if (!op) return E_OUTOFMEMORY;
++    op->op_iface.lpVtbl = &ab_op_vtbl;
++    op->info_iface.lpVtbl = &ab_info_vtbl;
++    op->ref = 1;
++    op->result = val;
++    *out = &op->op_iface;
++    return S_OK;
++}
++static HRESULT WINAPI lchs_LaunchFile( ILauncherStatics_local *i, IInspectable *f, IAsyncBool **op ) { return make_bool_op( TRUE, op ); }
++static HRESULT WINAPI lchs_LaunchFileOpt( ILauncherStatics_local *i, IInspectable *f, IInspectable *o, IAsyncBool **op ) { return make_bool_op( TRUE, op ); }
++static HRESULT WINAPI lchs_LaunchUri( ILauncherStatics_local *i, IUriRuntimeClass *uri, IAsyncBool **op )
++{
++    HSTRING raw = NULL;
++    if (uri && SUCCEEDED(IUriRuntimeClass_get_AbsoluteUri( uri, &raw )) && raw)
++    {
++        FIXME( "Windows.System.Launcher::LaunchUriAsync uri=%s\n", debugstr_hstring( raw ) );
++        WindowsDeleteString( raw );
++    }
++    return make_bool_op( TRUE, op );
++}
++static HRESULT WINAPI lchs_LaunchUriOpt( ILauncherStatics_local *i, IUriRuntimeClass *uri, IInspectable *o, IAsyncBool **op )
++{
++    return lchs_LaunchUri( i, uri, op );
++}
++static const ILauncherStatics_localVtbl lchs_vtbl =
++{
++    lchs_QI, (void *)ais2_AddRef, (void *)ais2_Release, (void *)ais2_GetIids, (void *)ais2_GetName, (void *)ais2_GetTrust,
++    lchs_LaunchFile, lchs_LaunchFileOpt, lchs_LaunchUri, lchs_LaunchUriOpt,
++};
++static struct launcher_statics launcher_factory = { { &lch_act_vtbl }, { &lchs_vtbl } };
++static HRESULT WINAPI lch_act_QI( IActivationFactory *i, REFIID iid, void **out )
++{
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
++    { *out = &launcher_factory.IActivationFactory_iface; return S_OK; }
++    if (IsEqualGUID( iid, &IID_ILauncherStatics_local ))
++    { *out = &launcher_factory.statics_iface; return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static HRESULT WINAPI lchs_QI( ILauncherStatics_local *i, REFIID iid, void **out )
++{
++    return lch_act_QI( &launcher_factory.IActivationFactory_iface, iid, out );
++}
++
+ HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
+ {
+     FIXME( "clsid %s, riid %s, out %p stub!\n", debugstr_guid(clsid), debugstr_guid(riid), out );
+@@ -42,6 +413,10 @@
+         IActivationFactory_QueryInterface( package_factory, &IID_IActivationFactory, (void **)factory );
+     else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_DesignMode ))
+         IActivationFactory_QueryInterface( design_mode_factory, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Windows.ApplicationModel.AppInstance" ))
++        IActivationFactory_QueryInterface( &app_inst_factory.IActivationFactory_iface, &IID_IActivationFactory, (void **)factory );
++    else if (!wcscmp( buffer, L"Windows.System.Launcher" ))
++        IActivationFactory_QueryInterface( &launcher_factory.IActivationFactory_iface, &IID_IActivationFactory, (void **)factory );
+ 
+     if (*factory) return S_OK;
+     return CLASS_E_CLASSNOTAVAILABLE;
+--- a/dlls/windows.applicationmodel/package.c
++++ b/dlls/windows.applicationmodel/package.c
+@@ -401,6 +401,9 @@
+ struct package
+ {
+     IPackage IPackage_iface;
++    IPackage2 IPackage2_iface;
++    IPackage3 IPackage3_iface;
++    IPackageStatus IPackageStatus_iface;
+     LONG ref;
+ };
+ 
+@@ -424,6 +427,18 @@
+         IInspectable_AddRef( *out );
+         return S_OK;
+     }
++    if (IsEqualGUID( iid, &IID_IPackage2 ))
++    {
++        *out = &impl->IPackage2_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++    if (IsEqualGUID( iid, &IID_IPackage3 ))
++    {
++        *out = &impl->IPackage3_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
+ 
+     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+     *out = NULL;
+@@ -634,6 +649,64 @@
+     package_get_Dependencies,
+ };
+ 
++DEFINE_IINSPECTABLE( pkg2, IPackage2, struct package, IPackage_iface )
++static HRESULT WINAPI pkg2_get_DisplayName( IPackage2 *i, HSTRING *v ) { return WindowsCreateString( L"FavorOS App", 11, v ); }
++static HRESULT WINAPI pkg2_get_PublisherDisplayName( IPackage2 *i, HSTRING *v ) { return WindowsCreateString( L"Microsoft Corporation", 21, v ); }
++static HRESULT WINAPI pkg2_get_Description( IPackage2 *i, HSTRING *v ) { return WindowsCreateString( L"", 0, v ); }
++static HRESULT WINAPI pkg2_get_Logo( IPackage2 *i, IUriRuntimeClass **v ) { *v = NULL; return E_NOTIMPL; }
++static HRESULT WINAPI pkg2_get_IsResourcePackage( IPackage2 *i, boolean *v ) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI pkg2_get_IsBundle( IPackage2 *i, boolean *v ) { *v = FALSE; return S_OK; }
++static HRESULT WINAPI pkg2_get_IsDevelopmentMode( IPackage2 *i, boolean *v ) { *v = FALSE; return S_OK; }
++static const IPackage2Vtbl package2_vtbl =
++{
++    pkg2_QueryInterface, pkg2_AddRef, pkg2_Release,
++    pkg2_GetIids, pkg2_GetRuntimeClassName, pkg2_GetTrustLevel,
++    pkg2_get_DisplayName, pkg2_get_PublisherDisplayName, pkg2_get_Description,
++    pkg2_get_Logo, pkg2_get_IsResourcePackage, pkg2_get_IsBundle, pkg2_get_IsDevelopmentMode,
++};
++
++DEFINE_IINSPECTABLE( pkg3, IPackage3, struct package, IPackage_iface )
++static HRESULT WINAPI pkg3_get_Status( IPackage3 *i, IPackageStatus **v )
++{
++    struct package *impl = impl_from_IPackage3( i );
++    if (!v) return E_POINTER;
++    IPackage_AddRef( &impl->IPackage_iface );
++    *v = &impl->IPackageStatus_iface;
++    return S_OK;
++}
++static HRESULT WINAPI pkg3_get_InstalledDate( IPackage3 *i, DateTime *v ) { v->UniversalTime = 0; return S_OK; }
++static HRESULT WINAPI pkg3_GetAppListEntriesAsync( IPackage3 *i, IAsyncOperation_IVectorView_AppListEntry **o ) { *o = NULL; return E_NOTIMPL; }
++static const IPackage3Vtbl package3_vtbl =
++{
++    pkg3_QueryInterface, pkg3_AddRef, pkg3_Release,
++    pkg3_GetIids, pkg3_GetRuntimeClassName, pkg3_GetTrustLevel,
++    pkg3_get_Status, pkg3_get_InstalledDate, pkg3_GetAppListEntriesAsync,
++};
++
++static inline struct package *impl_from_IPackageStatus( IPackageStatus *i ) { return CONTAINING_RECORD( i, struct package, IPackageStatus_iface ); }
++static HRESULT WINAPI pstat_QI( IPackageStatus *i, REFIID iid, void **out )
++{
++    struct package *impl = impl_from_IPackageStatus( i );
++    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
++        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IPackageStatus ))
++    { *out = &impl->IPackageStatus_iface; IPackage_AddRef( &impl->IPackage_iface ); return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static ULONG WINAPI pstat_AddRef( IPackageStatus *i ) { return package_AddRef( &impl_from_IPackageStatus( i )->IPackage_iface ); }
++static ULONG WINAPI pstat_Release( IPackageStatus *i ) { return package_Release( &impl_from_IPackageStatus( i )->IPackage_iface ); }
++static HRESULT WINAPI pstat_GetIids( IPackageStatus *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI pstat_GetName( IPackageStatus *i, HSTRING *n ) { return WindowsCreateString( L"Windows.ApplicationModel.PackageStatus", 38, n ); }
++static HRESULT WINAPI pstat_GetTrust( IPackageStatus *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI pstat_VerifyIsOK( IPackageStatus *i, boolean *v ) { *v = TRUE; return S_OK; }
++static HRESULT WINAPI pstat_false( IPackageStatus *i, boolean *v ) { *v = FALSE; return S_OK; }
++static const IPackageStatusVtbl package_status_vtbl =
++{
++    pstat_QI, pstat_AddRef, pstat_Release, pstat_GetIids, pstat_GetName, pstat_GetTrust,
++    pstat_VerifyIsOK, pstat_false, pstat_false, pstat_false, pstat_false, pstat_false,
++    pstat_false, pstat_false, pstat_false, pstat_false, pstat_false, pstat_false,
++};
++
+ DEFINE_IINSPECTABLE( package_statics, IPackageStatics, struct package_statics, IActivationFactory_iface )
+ 
+ static HRESULT WINAPI package_statics_get_Current( IPackageStatics *iface, IPackage **value )
+@@ -646,6 +719,9 @@
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+ 
+     impl->IPackage_iface.lpVtbl = &package_vtbl;
++    impl->IPackage2_iface.lpVtbl = &package2_vtbl;
++    impl->IPackage3_iface.lpVtbl = &package3_vtbl;
++    impl->IPackageStatus_iface.lpVtbl = &package_status_vtbl;
+     impl->ref = 1;
+ 
+     *value = &impl->IPackage_iface;
+--- a/dlls/windows.web/json_value.c
++++ b/dlls/windows.web/json_value.c
+@@ -23,10 +23,27 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(web);
+ 
++static const GUID IID_IJsonValueStatics2_local =
++    {0x1d9ecbe4, 0x3fe8, 0x4335, {0x83, 0x92, 0x93, 0xd8, 0xe3, 0x68, 0x65, 0xf0}};
++
++typedef struct IJsonValueStatics2_local IJsonValueStatics2_local;
++typedef struct IJsonValueStatics2_localVtbl
++{
++    HRESULT (WINAPI *QueryInterface)(IJsonValueStatics2_local *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(IJsonValueStatics2_local *);
++    ULONG (WINAPI *Release)(IJsonValueStatics2_local *);
++    HRESULT (WINAPI *GetIids)(IJsonValueStatics2_local *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(IJsonValueStatics2_local *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(IJsonValueStatics2_local *, TrustLevel *);
++    HRESULT (WINAPI *CreateNullValue)(IJsonValueStatics2_local *, IJsonValue **);
++} IJsonValueStatics2_localVtbl;
++struct IJsonValueStatics2_local { const IJsonValueStatics2_localVtbl *lpVtbl; };
++
+ struct json_value_statics
+ {
+     IActivationFactory IActivationFactory_iface;
+     IJsonValueStatics IJsonValueStatics_iface;
++    IJsonValueStatics2_local IJsonValueStatics2_iface;
+     LONG ref;
+ };
+ 
+@@ -58,6 +75,13 @@
+         return S_OK;
+     }
+ 
++    if (IsEqualGUID( iid, &IID_IJsonValueStatics2_local ))
++    {
++        *out = &impl->IJsonValueStatics2_iface;
++        IInspectable_AddRef( *out );
++        return S_OK;
++    }
++
+     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+     *out = NULL;
+     return E_NOINTERFACE;
+@@ -567,8 +591,14 @@
+ 
+ static HRESULT WINAPI json_value_statics_TryParse( IJsonValueStatics *iface, HSTRING input, IJsonValue **result, boolean *succeeded )
+ {
+-    FIXME( "iface %p, input %s, result %p, succeeded %p stub!\n", iface, debugstr_hstring( input ), result, succeeded );
+-    return E_NOTIMPL;
++    HRESULT hr;
++    if (!result || !succeeded) return E_POINTER;
++    *result = NULL;
++    *succeeded = FALSE;
++    if (!input) return S_OK;
++    hr = parse_json( input, result );
++    if (SUCCEEDED(hr)) *succeeded = TRUE;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI json_value_statics_CreateBooleanValue( IJsonValueStatics *iface, boolean input, IJsonValue **value )
+@@ -650,10 +680,48 @@
+     json_value_statics_CreateStringValue,
+ };
+ 
++static HRESULT WINAPI json_value_statics2_QI( IJsonValueStatics2_local *i, REFIID iid, void **out )
++{
++    struct json_value_statics *impl = CONTAINING_RECORD( i, struct json_value_statics, IJsonValueStatics2_iface );
++    return factory_QueryInterface( &impl->IActivationFactory_iface, iid, out );
++}
++static ULONG WINAPI json_value_statics2_AddRef( IJsonValueStatics2_local *i )
++{
++    struct json_value_statics *impl = CONTAINING_RECORD( i, struct json_value_statics, IJsonValueStatics2_iface );
++    return factory_AddRef( &impl->IActivationFactory_iface );
++}
++static ULONG WINAPI json_value_statics2_Release( IJsonValueStatics2_local *i )
++{
++    struct json_value_statics *impl = CONTAINING_RECORD( i, struct json_value_statics, IJsonValueStatics2_iface );
++    return factory_Release( &impl->IActivationFactory_iface );
++}
++static HRESULT WINAPI json_value_statics2_GetIids( IJsonValueStatics2_local *i, ULONG *c, IID **ids ) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI json_value_statics2_GetName( IJsonValueStatics2_local *i, HSTRING *n ) { return WindowsCreateString( L"Windows.Data.Json.JsonValue", 27, n ); }
++static HRESULT WINAPI json_value_statics2_GetTrust( IJsonValueStatics2_local *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI json_value_statics2_CreateNullValue( IJsonValueStatics2_local *i, IJsonValue **value )
++{
++    struct json_value *impl;
++    if (!value) return E_POINTER;
++    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
++    impl->IJsonValue_iface.lpVtbl = &json_value_vtbl;
++    impl->ref = 1;
++    impl->json_value_type = JsonValueType_Null;
++    *value = &impl->IJsonValue_iface;
++    return S_OK;
++}
++
++static const IJsonValueStatics2_localVtbl json_value_statics2_vtbl =
++{
++    json_value_statics2_QI, json_value_statics2_AddRef, json_value_statics2_Release,
++    json_value_statics2_GetIids, json_value_statics2_GetName, json_value_statics2_GetTrust,
++    json_value_statics2_CreateNullValue,
++};
++
+ static struct json_value_statics json_value_statics =
+ {
+     {&factory_vtbl},
+     {&json_value_statics_vtbl},
++    {&json_value_statics2_vtbl},
+     1,
+ };
+ 
+--- a/dlls/wintypes/main.c
++++ b/dlls/wintypes/main.c
+@@ -1783,6 +1783,73 @@
+     return CLASS_E_CLASSNOTAVAILABLE;
+ }
+ 
++DEFINE_GUID(IID_IGuidHelperStatics, 0x59c7966b, 0xae52, 0x5283, 0xad, 0x7f, 0xa1, 0xb9, 0xe9, 0x67, 0x8a, 0xdd);
++
++typedef struct IGuidHelperStatics IGuidHelperStatics;
++typedef struct IGuidHelperStaticsVtbl
++{
++    HRESULT (WINAPI *QueryInterface)(IGuidHelperStatics *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(IGuidHelperStatics *);
++    ULONG (WINAPI *Release)(IGuidHelperStatics *);
++    HRESULT (WINAPI *GetIids)(IGuidHelperStatics *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(IGuidHelperStatics *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(IGuidHelperStatics *, TrustLevel *);
++    HRESULT (WINAPI *CreateNewGuid)(IGuidHelperStatics *, GUID *);
++    HRESULT (WINAPI *get_Empty)(IGuidHelperStatics *, GUID *);
++    HRESULT (WINAPI *Equals)(IGuidHelperStatics *, const GUID *, const GUID *, boolean *);
++} IGuidHelperStaticsVtbl;
++struct IGuidHelperStatics { const IGuidHelperStaticsVtbl *lpVtbl; };
++
++struct guid_helper_statics
++{
++    IActivationFactory IActivationFactory_iface;
++    IGuidHelperStatics statics_iface;
++};
++
++static HRESULT WINAPI gh_act_QI(IActivationFactory *i, REFIID iid, void **out);
++static ULONG WINAPI gh_AddRef(IActivationFactory *i) { return 2; }
++static ULONG WINAPI gh_Release(IActivationFactory *i) { return 1; }
++static HRESULT WINAPI gh_GetIids(IActivationFactory *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI gh_GetName(IActivationFactory *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.GuidHelper", 29, n); }
++static HRESULT WINAPI gh_GetTrust(IActivationFactory *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI gh_Activate(IActivationFactory *i, IInspectable **out) { *out = NULL; return E_NOTIMPL; }
++static const IActivationFactoryVtbl gh_act_vtbl = { gh_act_QI, gh_AddRef, gh_Release, gh_GetIids, gh_GetName, gh_GetTrust, gh_Activate };
++
++static HRESULT WINAPI ghs_QI(IGuidHelperStatics *i, REFIID iid, void **out);
++static ULONG WINAPI ghs_AddRef(IGuidHelperStatics *i) { return 2; }
++static ULONG WINAPI ghs_Release(IGuidHelperStatics *i) { return 1; }
++static HRESULT WINAPI ghs_GetIids(IGuidHelperStatics *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI ghs_GetName(IGuidHelperStatics *i, HSTRING *n) { return WindowsCreateString(L"Windows.Foundation.GuidHelper", 29, n); }
++static HRESULT WINAPI ghs_GetTrust(IGuidHelperStatics *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI ghs_CreateNewGuid(IGuidHelperStatics *i, GUID *v) { return v ? CoCreateGuid(v) : E_POINTER; }
++static HRESULT WINAPI ghs_get_Empty(IGuidHelperStatics *i, GUID *v) { if (!v) return E_POINTER; memset(v, 0, sizeof(*v)); return S_OK; }
++static HRESULT WINAPI ghs_Equals(IGuidHelperStatics *i, const GUID *a, const GUID *b, boolean *v)
++{
++    if (!a || !b || !v) return E_POINTER;
++    *v = IsEqualGUID(a, b);
++    return S_OK;
++}
++static const IGuidHelperStaticsVtbl ghs_vtbl =
++{
++    ghs_QI, ghs_AddRef, ghs_Release, ghs_GetIids, ghs_GetName, ghs_GetTrust,
++    ghs_CreateNewGuid, ghs_get_Empty, ghs_Equals,
++};
++static struct guid_helper_statics guid_helper_statics = { { &gh_act_vtbl }, { &ghs_vtbl } };
++static HRESULT WINAPI gh_act_QI(IActivationFactory *i, REFIID iid, void **out)
++{
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
++    { *out = &guid_helper_statics.IActivationFactory_iface; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IGuidHelperStatics))
++    { *out = &guid_helper_statics.statics_iface; return S_OK; }
++    *out = NULL;
++    return E_NOINTERFACE;
++}
++static HRESULT WINAPI ghs_QI(IGuidHelperStatics *i, REFIID iid, void **out)
++{
++    return gh_act_QI(&guid_helper_statics.IActivationFactory_iface, iid, out);
++}
++
+ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **factory)
+ {
+     const WCHAR *buffer = WindowsGetStringRawBuffer(classid, NULL);
+@@ -1795,6 +1862,8 @@
+         IActivationFactory_AddRef((*factory = &api_information_statics.IActivationFactory_iface));
+     if (!wcscmp(buffer, L"Windows.Foundation.PropertyValue"))
+         IActivationFactory_AddRef((*factory = &property_value_statics.IActivationFactory_iface));
++    if (!wcscmp(buffer, L"Windows.Foundation.GuidHelper"))
++        *factory = &guid_helper_statics.IActivationFactory_iface;
+     if (!wcscmp(buffer, L"Windows.Foundation.Collections.PropertySet"))
+         IActivationFactory_AddRef((*factory = property_set_factory));
+     if (!wcscmp(buffer, L"Windows.Storage.Streams.Buffer"))

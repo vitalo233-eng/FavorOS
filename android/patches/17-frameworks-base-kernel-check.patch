@@ -1,0 +1,20 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/core/java/android/os/Build.java b/core/java/android/os/Build.java
+index 8cf1a5782..9c4a4c172 100644
+--- a/core/java/android/os/Build.java
++++ b/core/java/android/os/Build.java
+@@ -1774,12 +1774,8 @@ public class Build {
+         // Don't care on eng builds.  Incremental build may trigger false negative.
+         if (IS_ENG) return true;
+ 
+-        int result = VintfObject.verifyBuildAtBoot();
+-        if (result != 0) {
+-            Slog.e(TAG, "Vendor interface is incompatible, error=" + result);
+-           return false;
+-        }
+-
++        // FavorOS: the kernel belongs to the computer and shows a container no SELinux policy, so the
++        // check fails on every start and people would be told about an internal error.
+         return true;
+     }
+ 

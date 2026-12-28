@@ -1,0 +1,17 @@
+#pragma makedep register
+#pragma winrt ns_prefix
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windows.foundation.idl";
+import "windowscontracts.idl";
+import "windows.data.xml.dom.idl";
+import "windows.ui.notifications.idl";
+
+namespace Windows.UI.Notifications {
+    runtimeclass ToastNotificationManager;
+    runtimeclass ToastNotification;
+    runtimeclass ToastNotifier;
+    runtimeclass ToastNotificationHistory;
+}

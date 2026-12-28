@@ -1,0 +1,522 @@
+// AIDL Hardware Composer 3 of FavorOS (`IComposer/default`).
+//
+// SurfaceFlinger composes every display itself and hands over the finished picture; `Windows` shows
+// it in the display's window on the desktop. Display 0 is Android's own and is not shown.
+
+#define LOG_TAG "FavorHWC3"
+
+#include <aidl/android/hardware/graphics/composer3/BnComposer.h>
+#include <aidl/android/hardware/graphics/composer3/BnComposerClient.h>
+#include <aidl/android/hardware/graphics/composer3/IComposerCallback.h>
+#include <aidlcommonsupport/NativeHandle.h>
+#include <android/binder_manager.h>
+#include <android/binder_process.h>
+#include <cutils/sockets.h>
+#include <log/log.h>
+#include <string.h>
+#include <time.h>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "windows.h"
+
+namespace favor::hwc {
+
+namespace hwc3 = ::aidl::android::hardware::graphics::composer3;
+namespace common = ::aidl::android::hardware::graphics::common;
+using ::ndk::ScopedAStatus;
+
+static constexpr int64_t kPrimary = 0;
+static constexpr int32_t kDpi = 160;
+
+static int64_t monotonic_ns() {
+    struct timespec ts {};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<int64_t>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+}
+
+// SurfaceFlinger keeps several displays apart by their EDID.
+static std::vector<uint8_t> edid(int port) {
+    std::vector<uint8_t> e(128, 0);
+    const uint8_t magic[8] = {0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0};
+    memcpy(e.data(), magic, 8);
+    // «FVR», five bits a letter.
+    const uint16_t maker = ('F' - 64) << 10 | ('V' - 64) << 5 | ('R' - 64);
+    e[8] = maker >> 8;
+    e[9] = maker & 0xff;
+    e[10] = static_cast<uint8_t>(port);
+    e[12] = static_cast<uint8_t>(port);
+    e[16] = 1;
+    e[17] = 36;  // 2026
+    e[18] = 1;
+    e[19] = 4;
+    e[20] = 0x80;
+    // Four descriptors; the first names the display.
+    for (int d = 0; d < 4; d++) e[54 + d * 18 + 3] = 0x10;
+    e[54 + 3] = 0xfc;
+    char name[14];
+    snprintf(name, sizeof(name), "FavorOS %d\n", port);
+    memset(&e[59], ' ', 13);
+    memcpy(&e[59], name, strlen(name));
+    uint8_t sum = 0;
+    for (int i = 0; i < 127; i++) sum += e[i];
+    e[127] = static_cast<uint8_t>(256 - sum);
+    return e;
+}
+
+class FavorComposerClient final : public hwc3::BnComposerClient {
+  public:
+    explicit FavorComposerClient(std::shared_ptr<Windows> windows) : windows_(std::move(windows)) {
+        vsync_thread_ = std::thread([this]() { vsync_loop(); });
+    }
+
+    ~FavorComposerClient() override {
+        windows_->set_hotplug(nullptr);
+        stop_vsync_.store(true);
+        if (vsync_thread_.joinable()) vsync_thread_.join();
+    }
+
+    ScopedAStatus createLayer(int64_t display, int32_t, int64_t* out_layer) override {
+        std::lock_guard<std::mutex> lock(mu_);
+        int64_t id = next_layer_id_++;
+        displays_[display].layers[id] = {};
+        *out_layer = id;
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus destroyLayer(int64_t display, int64_t layer) override {
+        std::lock_guard<std::mutex> lock(mu_);
+        displays_[display].layers.erase(layer);
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus createVirtualDisplay(
+        int32_t, int32_t, common::PixelFormat, int32_t, hwc3::VirtualDisplay*) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_NO_RESOURCES);
+    }
+
+    ScopedAStatus destroyVirtualDisplay(int64_t) override { return ScopedAStatus::ok(); }
+
+    ScopedAStatus executeCommands(
+        const std::vector<hwc3::DisplayCommand>& commands,
+        std::vector<hwc3::CommandResultPayload>* results) override {
+        using Result = hwc3::CommandResultPayload;
+        std::lock_guard<std::mutex> lock(mu_);
+        results->clear();
+        {
+            std::lock_guard<std::mutex> cb_lock(cb_mu_);
+            for (int64_t d : gone_) displays_.erase(d);
+            gone_.clear();
+        }
+        for (const auto& cmd : commands) {
+            Display& d = displays_[cmd.display];
+            for (const auto& lc : cmd.layers) {
+                if (lc.layerLifecycleBatchCommandType ==
+                    hwc3::LayerLifecycleBatchCommandType::DESTROY) {
+                    d.layers.erase(lc.layer);
+                    continue;
+                }
+                Layer& l = d.layers[lc.layer];
+                if (lc.composition) l.type = lc.composition->composition;
+                if (lc.displayFrame) l.frame = *lc.displayFrame;
+            }
+            if (cmd.clientTarget) {
+                const auto& b = cmd.clientTarget->buffer;
+                if (b.handle && !b.handle->fds.empty()) {
+                    // Kept until the picture is shown; the window layer takes it over.
+                    d.handle.reset(::android::dupFromAidl(*b.handle), [](native_handle_t* h) {
+                        native_handle_close(h);
+                        native_handle_delete(h);
+                    });
+                }
+                d.slot = b.slot;
+                d.fence.reset(b.fence.get() >= 0 ? dup(b.fence.get()) : -1);
+            }
+            if (cmd.validateDisplay || cmd.presentOrValidateDisplay) {
+                if (cmd.presentOrValidateDisplay) {
+                    hwc3::PresentOrValidate pov{};
+                    pov.display = cmd.display;
+                    pov.result = hwc3::PresentOrValidate::Result::Validated;
+                    results->push_back(Result::make<Result::presentOrValidateResult>(pov));
+                }
+                // All of it is composed by SurfaceFlinger.
+                hwc3::ChangedCompositionTypes changed{};
+                changed.display = cmd.display;
+                for (const auto& [id, l] : d.layers) {
+                    if (l.type == hwc3::Composition::CLIENT) continue;
+                    hwc3::ChangedCompositionLayer cl{};
+                    cl.layer = id;
+                    cl.composition = hwc3::Composition::CLIENT;
+                    changed.layers.push_back(cl);
+                }
+                if (!changed.layers.empty()) {
+                    results->push_back(
+                        Result::make<Result::changedCompositionTypes>(std::move(changed)));
+                }
+            }
+            if (cmd.presentDisplay) {
+                // Shown as soon as it is drawn: that moment paces the programs. Without a fence the
+                // picture is ready already.
+                if (d.fence.get() >= 0) {
+                    hwc3::PresentFence shown{};
+                    shown.display = cmd.display;
+                    shown.fence = ndk::ScopedFileDescriptor(dup(d.fence.get()));
+                    results->push_back(Result::make<Result::presentFence>(std::move(shown)));
+                }
+                if (cmd.display != kPrimary && d.slot >= 0) {
+                    windows_->present(static_cast<int>(cmd.display), d.slot, std::move(d.handle),
+                                      std::move(d.fence), filled(cmd.display, d));
+                }
+                d.handle.reset();
+                d.fence.reset();
+                hwc3::ReleaseFences rf{};
+                rf.display = cmd.display;
+                results->push_back(Result::make<Result::releaseFences>(std::move(rf)));
+            }
+        }
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getActiveConfig(int64_t display, int32_t* out) override {
+        *out = windows_->mode(display).id;
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getColorModes(int64_t, std::vector<hwc3::ColorMode>* out) override {
+        *out = {hwc3::ColorMode::NATIVE};
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDataspaceSaturationMatrix(common::Dataspace, std::vector<float>* out) override {
+        *out = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayAttribute(
+        int64_t display, int32_t, hwc3::DisplayAttribute attr, int32_t* out) override {
+        DisplayMode m = windows_->mode(display);
+        switch (attr) {
+            case hwc3::DisplayAttribute::WIDTH: *out = m.width; break;
+            case hwc3::DisplayAttribute::HEIGHT: *out = m.height; break;
+            case hwc3::DisplayAttribute::VSYNC_PERIOD: *out = m.period_ns; break;
+            case hwc3::DisplayAttribute::DPI_X:
+            case hwc3::DisplayAttribute::DPI_Y: *out = kDpi * 1000; break;
+            default: *out = 0; break;
+        }
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayCapabilities(
+        int64_t, std::vector<hwc3::DisplayCapability>* out) override {
+        out->clear();
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayConfigs(int64_t display, std::vector<int32_t>* out) override {
+        *out = {windows_->mode(display).id};
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayConfigurations(
+        int64_t display, int32_t, std::vector<hwc3::DisplayConfiguration>* out) override {
+        DisplayMode m = windows_->mode(display);
+        hwc3::DisplayConfiguration cfg{};
+        cfg.configId = m.id;
+        cfg.width = m.width;
+        cfg.height = m.height;
+        cfg.vsyncPeriod = m.period_ns;
+        cfg.dpi = hwc3::DisplayConfiguration::Dpi{.x = kDpi, .y = kDpi};
+        *out = {cfg};
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayConnectionType(int64_t, hwc3::DisplayConnectionType* out) override {
+        *out = hwc3::DisplayConnectionType::INTERNAL;
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayIdentificationData(
+        int64_t display, hwc3::DisplayIdentification* out) override {
+        out->port = static_cast<int8_t>(display);
+        out->data = edid(static_cast<int>(display));
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayName(int64_t display, std::string* out) override {
+        *out = "FavorOS " + std::to_string(display);
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayVsyncPeriod(int64_t display, int32_t* out) override {
+        *out = windows_->mode(display).period_ns;
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayedContentSample(
+        int64_t, int64_t, int64_t, hwc3::DisplayContentSample*) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+
+    ScopedAStatus getDisplayedContentSamplingAttributes(
+        int64_t, hwc3::DisplayContentSamplingAttributes*) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+
+    ScopedAStatus getDisplayPhysicalOrientation(int64_t, common::Transform* out) override {
+        *out = common::Transform::NONE;
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getHdrCapabilities(int64_t, hwc3::HdrCapabilities* out) override {
+        out->types.clear();
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getMaxVirtualDisplayCount(int32_t* out) override {
+        *out = 0;
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getPerFrameMetadataKeys(
+        int64_t, std::vector<hwc3::PerFrameMetadataKey>* out) override {
+        out->clear();
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getReadbackBufferAttributes(int64_t, hwc3::ReadbackBufferAttributes*) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+
+    ScopedAStatus getReadbackBufferFence(int64_t, ::ndk::ScopedFileDescriptor*) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+
+    ScopedAStatus getRenderIntents(
+        int64_t, hwc3::ColorMode, std::vector<hwc3::RenderIntent>* out) override {
+        *out = {hwc3::RenderIntent::COLORIMETRIC};
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getSupportedContentTypes(int64_t, std::vector<hwc3::ContentType>* out) override {
+        out->clear();
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getDisplayDecorationSupport(
+        int64_t, std::optional<common::DisplayDecorationSupport>* out) override {
+        *out = std::nullopt;
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus registerCallback(const std::shared_ptr<hwc3::IComposerCallback>& cb) override {
+        {
+            std::lock_guard<std::mutex> lock(cb_mu_);
+            callback_ = cb;
+        }
+        if (!cb) {
+            windows_->set_hotplug(nullptr);
+            return ScopedAStatus::ok();
+        }
+        cb->onHotplug(kPrimary, true);
+        windows_->set_hotplug([this, cb](int port, bool connected) {
+            if (!connected) {
+                // `mu_` is not taken here: this comes from inside `Windows`, which it calls.
+                std::lock_guard<std::mutex> lock(cb_mu_);
+                vsync_.erase(port);
+                gone_.insert(port);
+            }
+            cb->onHotplug(port, connected);
+        });
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus setActiveConfig(int64_t, int32_t) override { return ScopedAStatus::ok(); }
+
+    ScopedAStatus setActiveConfigWithConstraints(
+        int64_t, int32_t, const hwc3::VsyncPeriodChangeConstraints&,
+        hwc3::VsyncPeriodChangeTimeline* out) override {
+        out->newVsyncAppliedTimeNanos = monotonic_ns();
+        out->refreshRequired = false;
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus setBootDisplayConfig(int64_t, int32_t) override { return ScopedAStatus::ok(); }
+    ScopedAStatus clearBootDisplayConfig(int64_t) override { return ScopedAStatus::ok(); }
+    ScopedAStatus getPreferredBootDisplayConfig(int64_t display, int32_t* out) override {
+        *out = windows_->mode(display).id;
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus setAutoLowLatencyMode(int64_t, bool) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+    ScopedAStatus setClientTargetSlotCount(int64_t, int32_t) override { return ScopedAStatus::ok(); }
+    ScopedAStatus setColorMode(int64_t, hwc3::ColorMode, hwc3::RenderIntent) override {
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus setContentType(int64_t, hwc3::ContentType) override { return ScopedAStatus::ok(); }
+    ScopedAStatus setDisplayedContentSamplingEnabled(
+        int64_t, bool, hwc3::FormatColorComponent, int64_t) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+    ScopedAStatus setPowerMode(int64_t, hwc3::PowerMode) override { return ScopedAStatus::ok(); }
+    ScopedAStatus setReadbackBuffer(
+        int64_t, const ::aidl::android::hardware::common::NativeHandle&,
+        const ::ndk::ScopedFileDescriptor&) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+    ScopedAStatus setVsyncEnabled(int64_t display, bool enabled) override {
+        std::lock_guard<std::mutex> lock(cb_mu_);
+        if (enabled) {
+            vsync_.insert(display);
+        } else {
+            vsync_.erase(display);
+        }
+        vsync_cv_.notify_all();
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus setIdleTimerEnabled(int64_t, int32_t) override { return ScopedAStatus::ok(); }
+    ScopedAStatus getOverlaySupport(hwc3::OverlayProperties*) override {
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus getHdrConversionCapabilities(
+        std::vector<common::HdrConversionCapability>* out) override {
+        out->clear();
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus setHdrConversionStrategy(
+        const common::HdrConversionStrategy&, common::Hdr* out) override {
+        *out = common::Hdr::INVALID;
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus setRefreshRateChangedCallbackDebugEnabled(int64_t, bool) override {
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus notifyExpectedPresent(
+        int64_t, const hwc3::ClockMonotonicTimestamp&, int32_t) override {
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus getMaxLayerPictureProfiles(int64_t, int32_t* out) override {
+        *out = 0;
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus startHdcpNegotiation(
+        int64_t, const ::aidl::android::hardware::drm::HdcpLevels&) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+    ScopedAStatus getLuts(
+        int64_t, const std::vector<hwc3::Buffer>&, std::vector<hwc3::Luts>* out) override {
+        out->clear();
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus getDisplayKnownVsyncSample(int64_t, hwc3::VsyncSample*) override {
+        return ScopedAStatus::fromServiceSpecificError(hwc3::IComposerClient::EX_UNSUPPORTED);
+    }
+
+  private:
+    struct Layer {
+        hwc3::Composition type = hwc3::Composition::DEVICE;
+        common::Rect frame;
+    };
+
+    struct Display {
+        std::map<int64_t, Layer> layers;
+        std::shared_ptr<native_handle_t> handle;
+        ::android::base::unique_fd fence;
+        int slot = -1;
+    };
+
+    // Plain colours fill the display whatever the program behind them does.
+    bool filled(int64_t display, const Display& d) {
+        DisplayMode m = windows_->mode(static_cast<int>(display));
+        for (const auto& [id, l] : d.layers) {
+            if (l.type != hwc3::Composition::SOLID_COLOR && l.frame.left <= 0 && l.frame.top <= 0 &&
+                l.frame.right >= m.width && l.frame.bottom >= m.height) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void vsync_loop() {
+        std::unique_lock<std::mutex> lock(cb_mu_);
+        int64_t next = monotonic_ns();
+        while (!stop_vsync_.load()) {
+            if (vsync_.empty() || !callback_) {
+                // Asleep while nothing moves.
+                vsync_cv_.wait_for(lock, std::chrono::seconds(1));
+                next = std::max(next, monotonic_ns());
+                continue;
+            }
+            auto cb = callback_;
+            auto displays = vsync_;
+            lock.unlock();
+            int32_t period = windows_->mode(kPrimary).period_ns;
+            int64_t now = monotonic_ns();
+            // The same beat all the time, whether somebody listens or not.
+            if (next <= now) next += ((now - next) / period + 1) * period;
+            timespec at{.tv_sec = next / 1000000000LL, .tv_nsec = next % 1000000000LL};
+            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, nullptr);
+            for (int64_t d : displays) cb->onVsync(d, next, period);
+            lock.lock();
+        }
+    }
+
+    std::shared_ptr<Windows> windows_;
+    std::mutex mu_;
+    std::map<int64_t, Display> displays_;
+    int64_t next_layer_id_ = 1;
+    std::mutex cb_mu_;
+    std::condition_variable vsync_cv_;
+    std::shared_ptr<hwc3::IComposerCallback> callback_;
+    std::set<int64_t> vsync_;
+    std::set<int64_t> gone_;  // displays that went away, to be forgotten
+    std::atomic<bool> stop_vsync_{false};
+    std::thread vsync_thread_;
+};
+
+class FavorComposer final : public hwc3::BnComposer {
+  public:
+    explicit FavorComposer(std::shared_ptr<Windows> windows) : windows_(std::move(windows)) {}
+
+    ScopedAStatus createClient(std::shared_ptr<hwc3::IComposerClient>* out_client) override {
+        *out_client = ::ndk::SharedRefBase::make<FavorComposerClient>(windows_);
+        return ScopedAStatus::ok();
+    }
+
+    ScopedAStatus getCapabilities(std::vector<hwc3::Capability>* out_caps) override {
+        out_caps->clear();
+        return ScopedAStatus::ok();
+    }
+
+  private:
+    std::shared_ptr<Windows> windows_;
+};
+
+}  // namespace favor::hwc
+
+int main() {
+    const char* desktop = getenv("WAYLAND_DISPLAY");
+    if (!desktop || !desktop[0]) desktop = "/run/favor-host/wayland-0";
+    auto windows = std::make_shared<favor::hwc::Windows>();
+    windows->start(desktop, android_get_control_socket("favor_windows"));
+
+    ABinderProcess_setThreadPoolMaxThreadCount(4);
+    ABinderProcess_startThreadPool();
+    auto composer = ::ndk::SharedRefBase::make<favor::hwc::FavorComposer>(windows);
+    const std::string name = std::string(favor::hwc::hwc3::IComposer::descriptor) + "/default";
+    if (AServiceManager_addService(composer->asBinder().get(), name.c_str()) != STATUS_OK) {
+        ALOGE("cannot register %s", name.c_str());
+        return 1;
+    }
+    ABinderProcess_joinThreadPool();
+    return 0;
+}

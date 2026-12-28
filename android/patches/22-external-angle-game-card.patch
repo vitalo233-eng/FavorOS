@@ -1,0 +1,122 @@
+# Target AOSP sub-repo: external/angle
+diff --git a/src/libANGLE/Context.cpp b/src/libANGLE/Context.cpp
+index 511c080..835d476 100644
+--- a/src/libANGLE/Context.cpp
++++ b/src/libANGLE/Context.cpp
+@@ -17,6 +17,9 @@
+ #include <stdarg.h>
+ #include <stdio.h>
+ #include <string.h>
++#if defined(ANGLE_PLATFORM_ANDROID)
++#    include <unistd.h>
++#endif
+ 
+ #include <iterator>
+ #include <sstream>
+@@ -3666,6 +3669,25 @@ const char *Context::makeStaticString(const std::string &str)
+     return mStaticStrings.insert(str).first->c_str();
+ }
+ 
++namespace
++{
++// FavorOS: games know phones and close their settings to the cards of a PC. The desktop sets
++// `favor.gl.u<uid>` to "vendor,renderer" for them; other programs see the real card.
++std::pair<std::string, std::string> GetFavorCardName()
++{
++#if defined(ANGLE_PLATFORM_ANDROID)
++    const std::string property = "favor.gl.u" + std::to_string(getuid());
++    const std::string name = angle::GetEnvironmentVarOrAndroidProperty("FAVOR_GL", property.c_str());
++    const size_t comma     = name.find(',');
++    if (comma != std::string::npos)
++    {
++        return {name.substr(0, comma), name.substr(comma + 1)};
++    }
++#endif
++    return {};
++}
++}  // anonymous namespace
++
+ void Context::initRendererString()
+ {
+     std::ostringstream frontendRendererString;
+@@ -3675,11 +3697,12 @@ void Context::initRendererString()
+ 
+     std::string overrideRenderer =
+         angle::GetEnvironmentVarOrAndroidProperty(kRendererString, kAndroidRendererString);
+-    if (!overrideRenderer.empty())
++    if (overrideRenderer.empty())
+     {
+-        frontendRendererString << overrideRenderer;
++        overrideRenderer = GetFavorCardName().second;
+     }
+-    else
++
++    // Built even when the name is overridden: saved programs belong to the real card.
+     {
+         std::string vendorString(mDisplay->getBackendVendorString());
+         std::string rendererString(mDisplay->getBackendRendererDescription());
+@@ -3701,7 +3724,9 @@ void Context::initRendererString()
+         frontendRendererString << ")";
+     }
+ 
+-    mRendererString = makeStaticString(frontendRendererString.str());
++    mBackendRendererString = makeStaticString(frontendRendererString.str());
++    mRendererString =
++        overrideRenderer.empty() ? mBackendRendererString : makeStaticString(overrideRenderer);
+ }
+ 
+ void Context::initVendorString()
+@@ -3713,6 +3738,10 @@ void Context::initVendorString()
+ 
+     std::string overrideVendor =
+         angle::GetEnvironmentVarOrAndroidProperty(kVendorString, kAndroidVendorString);
++    if (overrideVendor.empty())
++    {
++        overrideVendor = GetFavorCardName().first;
++    }
+ 
+     if (!overrideVendor.empty())
+     {
+diff --git a/src/libANGLE/Context.h b/src/libANGLE/Context.h
+index e921de3..26f0030 100644
+--- a/src/libANGLE/Context.h
++++ b/src/libANGLE/Context.h
+@@ -838,6 +838,8 @@ class Context final : public egl::LabeledObject, angle::NonCopyable, public angl
+     bool isWebGL1() const { return mState.isWebGL1(); }
+     bool isHardenedContext() const { return mHardenedContext; }
+     const char *getRendererString() const { return mRendererString; }
++    // The real card, whatever name the program sees.
++    const char *getBackendRendererString() const { return mBackendRendererString; }
+ 
+     bool isValidBufferBinding(BufferBinding binding) const { return mValidBufferBindings[binding]; }
+ 
+@@ -1114,6 +1116,7 @@ class Context final : public egl::LabeledObject, angle::NonCopyable, public angl
+     const char *mVersionString;
+     const char *mShadingLanguageString;
+     const char *mRendererString;
++    const char *mBackendRendererString;
+     const char *mExtensionString;
+     std::vector<const char *> mExtensionStrings;
+     const char *mRequestableExtensionString;
+diff --git a/src/libANGLE/Program.cpp b/src/libANGLE/Program.cpp
+index 57d5c43..846dc3c 100644
+--- a/src/libANGLE/Program.cpp
++++ b/src/libANGLE/Program.cpp
+@@ -2298,7 +2298,7 @@ angle::Result Program::serialize(const Context *context)
+ 
+     stream.writeInt(angle::GetANGLESHVersion());
+ 
+-    stream.writeString(context->getRendererString());
++    stream.writeString(context->getBackendRendererString());
+ 
+     // nullptr context is supported when computing binary length.
+     if (context)
+@@ -2454,7 +2454,7 @@ bool Program::deserialize(const Context *context, BinaryInputStream &stream)
+     }
+ 
+     std::string rendererString = stream.readString();
+-    if (rendererString != context->getRendererString())
++    if (rendererString != context->getBackendRendererString())
+     {
+         mState.mInfoLog << "Cannot load program binary due to changed renderer string.";
+         return false;

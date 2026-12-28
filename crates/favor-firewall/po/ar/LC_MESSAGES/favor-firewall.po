@@ -1,0 +1,235 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar\n"
+
+msgid "Allow"
+msgstr "سماح"
+
+msgid "Block"
+msgstr "حظر"
+
+msgid "Reject"
+msgstr "رفض"
+
+msgid "Home network"
+msgstr "شبكة منزلية"
+
+msgid "Public network"
+msgstr "شبكة عامة"
+
+msgid "Strict"
+msgstr "صارم"
+
+msgid "Incoming connections are closed; ping and discovery in the local network work."
+msgstr "الاتصالات الواردة مغلقة؛ ويعمل ping والاكتشاف في الشبكة المحلية."
+
+msgid "Invisible on the network: no ping replies, protection against scans and SYN floods."
+msgstr "مخفي على الشبكة: لا ردود على ping، وحماية من الفحص وهجمات SYN."
+
+msgid "Maximum isolation: stealth mode and every blocked packet is logged."
+msgstr "أقصى عزلة: وضع التخفي وتسجيل كل حزمة محظورة."
+
+msgid "SSH server (remote terminal)"
+msgstr "خادم SSH (طرفية عن بُعد)"
+
+msgid "RDP server (remote desktop)"
+msgstr "خادم RDP (سطح المكتب البعيد)"
+
+msgid "VNC server (screen sharing)"
+msgstr "خادم VNC (مشاركة الشاشة)"
+
+msgid "Device Link"
+msgstr "ربط الأجهزة"
+
+msgid "Firewall"
+msgstr "جدار الحماية"
+
+msgid "Overview"
+msgstr "نظرة عامة"
+
+msgid "Rules"
+msgstr "القواعد"
+
+msgid "Open ports"
+msgstr "المنافذ المفتوحة"
+
+msgid "Log"
+msgstr "السجل"
+
+msgid "Your computer is protected"
+msgstr "جهاز الكمبيوتر محمي"
+
+msgid "Protection is off"
+msgstr "الحماية متوقفة"
+
+msgid "All incoming connections are allowed. Turn protection on to block them."
+msgstr "جميع الاتصالات الواردة مسموحة. فعّل الحماية لحظرها."
+
+msgid "nftables is not available here; rules are saved and applied in FavorOS."
+msgstr "nftables غير متوفر هنا؛ تُحفظ القواعد وتُطبّق في FavorOS."
+
+msgid "Rules are active in the kernel. Profile: {}"
+msgstr "القواعد نشطة في النواة. الملف الشخصي: {}"
+
+msgid "Rules are saved but not active yet. Press Apply."
+msgstr "تم حفظ القواعد لكنها غير نشطة بعد. اضغط «تطبيق»."
+
+msgid "Packets allowed"
+msgstr "الحزم المسموحة"
+
+msgid "Packets blocked"
+msgstr "الحزم المحظورة"
+
+msgid "Listening ports"
+msgstr "المنافذ المستمعة"
+
+msgid "Network profile"
+msgstr "ملف تعريف الشبكة"
+
+msgid "Protection"
+msgstr "الحماية"
+
+msgid "Answer ping"
+msgstr "الرد على ping"
+
+msgid "Other computers can check that this one is online."
+msgstr "يمكن لأجهزة الكمبيوتر الأخرى التحقق من اتصال هذا الجهاز بالشبكة."
+
+msgid "Local network discovery"
+msgstr "الاكتشاف في الشبكة المحلية"
+
+msgid "mDNS, printers and file sharing in the home network."
+msgstr "mDNS والطابعات ومشاركة الملفات في الشبكة المنزلية."
+
+msgid "Stealth mode"
+msgstr "وضع التخفي"
+
+msgid "Silently drop unwanted packets instead of refusing them."
+msgstr "إسقاط الحزم غير المرغوب فيها بصمت بدلاً من رفضها."
+
+msgid "SYN flood protection"
+msgstr "الحماية من هجمات SYN"
+
+msgid "Limit the rate of new connections."
+msgstr "تحديد معدل الاتصالات الجديدة."
+
+msgid "Log blocked packets"
+msgstr "تسجيل الحزم المحظورة"
+
+msgid "Shown on the Log page."
+msgstr "تظهر في صفحة السجل."
+
+msgid "Block outgoing by default"
+msgstr "حظر الاتصالات الصادرة افتراضياً"
+
+msgid "Only programs allowed by rules can connect out. For experts."
+msgstr "يمكن فقط للبرامج المسموح بها في القواعد الاتصال للخارج. للخبراء."
+
+msgid "Rules are checked from top to bottom; anything not allowed is blocked."
+msgstr "تُفحص القواعد من الأعلى إلى الأسفل؛ ويُحظر كل ما ليس مسموحاً به."
+
+msgid "Cancel"
+msgstr "إلغاء"
+
+msgid "Add rule"
+msgstr "إضافة قاعدة"
+
+msgid "New rule"
+msgstr "قاعدة جديدة"
+
+msgid "Name"
+msgstr "الاسم"
+
+msgid "For example, Game server"
+msgstr "مثلاً، خادم ألعاب"
+
+msgid "Port or range"
+msgstr "المنفذ أو النطاق"
+
+msgid "Source address"
+msgstr "عنوان المصدر"
+
+msgid "any or 192.168.1.0/24"
+msgstr "any أو 192.168.1.0/24"
+
+msgid "Incoming"
+msgstr "الوارد"
+
+msgid "Outgoing"
+msgstr "الصادر"
+
+msgid "Port must be a number 1–65535, a range like 6000-6010 or a list."
+msgstr "يجب أن يكون المنفذ رقماً بين 1–65535، أو نطاقاً مثل 6000-6010 أو قائمة."
+
+msgid "Source must be any, an IP address or a network like 192.168.1.0/24."
+msgstr "يجب أن يكون المصدر any أو عنوان IP أو شبكة مثل 192.168.1.0/24."
+
+msgid "Enter a name for the rule."
+msgstr "أدخل اسماً للقاعدة."
+
+msgid "ICMP has no ports; leave the port empty."
+msgstr "بروتوكول ICMP لا يستخدم منافذ؛ اترك حقل المنفذ فارغاً."
+
+msgid "Add"
+msgstr "إضافة"
+
+msgid "No rules yet."
+msgstr "لا توجد قواعد بعد."
+
+msgid "port {}"
+msgstr "المنفذ {}"
+
+msgid "from {}"
+msgstr "من {}"
+
+msgid "system"
+msgstr "النظام"
+
+msgid "Delete"
+msgstr "حذف"
+
+msgid "Programs on this computer that wait for network connections. A port is reachable from outside only if a rule allows it."
+msgstr "البرامج على هذا الكمبيوتر التي تنتظر اتصالات الشبكة. لا يمكن الوصول إلى المنفذ من الخارج إلا إذا سمحت قاعدة بذلك."
+
+msgid "No programs are listening for connections."
+msgstr "لا توجد برامج تستمع للاتصالات."
+
+msgid "Unknown program"
+msgstr "برنامج غير معروف"
+
+msgid "Allowed"
+msgstr "مسموح"
+
+msgid "Recently blocked connections."
+msgstr "الاتصالات المحظورة مؤخراً."
+
+msgid "Logging of blocked packets is off (Overview → Protection)."
+msgstr "تسجيل الحزم المحظورة متوقف (نظرة عامة → الحماية)."
+
+msgid "Nothing was blocked recently."
+msgstr "لم يُحظر شيء مؤخراً."
+
+msgid "There are unsaved changes."
+msgstr "توجد تغييرات غير محفوظة."
+
+msgid "Rules applied."
+msgstr "تم تطبيق القواعد."
+
+msgid "Rules saved. They will be applied when FavorOS starts (no permission to change them now)."
+msgstr "تم حفظ القواعد وستُطبّق عند بدء تشغيل FavorOS (لا تتوفر صلاحيات لتغييرها الآن)."
+
+msgid "Could not apply the rules: {}"
+msgstr "تعذّر تطبيق القواعد: {}"
+
+msgid "Firewall turned off."
+msgstr "جدار الحماية متوقف."
+
+msgid "Revert"
+msgstr "تراجع"
+
+msgid "Applying…"
+msgstr "جارٍ التطبيق…"
+
+msgid "Apply"
+msgstr "تطبيق"

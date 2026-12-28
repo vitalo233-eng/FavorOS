@@ -1,0 +1,280 @@
+// Entering a PIN or drawing a pattern, as on phones: the lock screen and Settings. What was
+// entered is kept by the program; these only show how much of it there is.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+
+component PadKey inherits Rectangle {
+    in property <string> digit;
+    in property <image> icon;
+    in property <color> ink;
+    in property <bool> filled: true;
+    in property <bool> enabled: true;
+    callback pressed();
+    callback held();
+    property <bool> down: ta.pressed && root.enabled;
+    // Lit at once, and goes out slowly.
+    property <float> lit: root.down ? 1 : 0;
+    animate lit { duration: root.down || !Theme.animations ? 0ms : 320ms; easing: ease-out; }
+    // A circle that becomes a rounded square under the finger.
+    property <float> soft: root.down ? 1 : 0;
+    animate soft { duration: Theme.animations ? (root.down ? 90ms : 300ms) : 0ms; easing: cubic-bezier(0.3, 1.4, 0.5, 1.0); }
+    Rectangle {
+        border-radius: self.width / 2 * (1 - 0.42 * root.soft);
+        background: root.ink.with-alpha((root.filled ? 0.13 : 0) + (ta.has-hover ? 0.06 : 0) + 0.24 * root.lit);
+        border-width: root.filled ? 1px : 0px;
+        border-color: root.ink.with-alpha(0.14 + 0.2 * root.lit);
+        opacity: root.enabled ? 1 : 0.4;
+        animate opacity { duration: Theme.normal; }
+        if root.digit != "": Text {
+            text: root.digit;
+            color: root.ink;
+            font-family: "Inter Display";
+            font-size: root.height * 0.42;
+            font-weight: 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.digit == "": Image {
+            width: root.height * 0.38;
+            height: self.width;
+            source: root.icon;
+            colorize: root.ink;
+        }
+    }
+    wait := Timer { interval: 500ms; running: root.down; triggered => { self.running = false; root.held(); } }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        // At the press, not at the release: fast typing with two thumbs loses nothing.
+        pointer-event(e) => { if e.kind == PointerEventKind.down && root.enabled { root.pressed(); } }
+    }
+}
+
+// One dot for each digit; the newest one jumps in.
+export component PinDots inherits Rectangle {
+    in property <int> count;
+    in property <color> ink;
+    in property <bool> bad;
+    in property <color> bad-ink: Theme.danger;
+    in property <string> hint;
+    property <length> step: min(22px, (root.width - 14px) / max(1, root.count));
+    height: 26px;
+    Text {
+        text: root.hint;
+        color: root.ink.with-alpha(0.65);
+        font-size: Theme.font-m;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        opacity: root.count == 0 ? 1 : 0;
+        animate opacity { duration: Theme.fast; }
+    }
+    for i in 16: Rectangle {
+        property <bool> on: i < root.count;
+        property <float> size: self.on ? 1 : 0;
+        animate size { duration: Theme.animations ? (self.on ? 260ms : 120ms) : 0ms; easing: cubic-bezier(0.3, 1.7, 0.5, 1.0); }
+        x: (parent.width - (root.count - 1) * root.step) / 2 + i * root.step - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        animate x { duration: Theme.normal; easing: ease-out; }
+        width: 13px * self.size;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.bad ? root.bad-ink : root.ink;
+        animate background { duration: Theme.fast; }
+    }
+}
+
+export component PinPad inherits Rectangle {
+    in property <color> ink: Theme.text;
+    in property <length> size: 72px;
+    in property <length> gap: 14px;
+    in property <bool> enabled: true;
+    in property <int> count;
+    // 0 to 9 a digit, 10 one back, 11 all back.
+    callback key(int);
+    width: 3 * root.size + 2 * root.gap;
+    height: 4 * root.size + 3 * root.gap;
+    for d in 9: PadKey {
+        x: Math.mod(d, 3) * (root.size + root.gap);
+        y: Math.floor(d / 3) * (root.size + root.gap);
+        width: root.size;
+        height: root.size;
+        ink: root.ink;
+        digit: d + 1;
+        enabled: root.enabled;
+        pressed => { root.key(d + 1); }
+    }
+    PadKey {
+        x: root.size + root.gap;
+        y: 3 * (root.size + root.gap);
+        width: root.size;
+        height: root.size;
+        ink: root.ink;
+        digit: "0";
+        enabled: root.enabled;
+        pressed => { root.key(0); }
+    }
+    PadKey {
+        x: 2 * (root.size + root.gap);
+        y: 3 * (root.size + root.gap);
+        width: root.size;
+        height: root.size;
+        ink: root.ink;
+        icon: Icons.key-backspace;
+        filled: false;
+        enabled: root.enabled && root.count > 0;
+        pressed => { root.key(10); }
+        held => { root.key(11); }
+    }
+}
+
+component PatternLine inherits Path {
+    in property <length> x1;
+    in property <length> y1;
+    in property <length> x2;
+    in property <length> y2;
+    x: 0;
+    y: 0;
+    viewbox-width: self.width / 1px;
+    viewbox-height: self.height / 1px;
+    fill: transparent;
+    stroke-line-cap: round;
+    MoveTo { x: root.x1 / 1px; y: root.y1 / 1px; }
+    LineTo { x: root.x2 / 1px; y: root.y2 / 1px; }
+}
+
+export component PatternPad inherits Rectangle {
+    in property <color> ink: Theme.text;
+    in property <color> bad-ink: Theme.danger;
+    in property <bool> bad;
+    in property <bool> enabled: true;
+    // The dots 1 to 9 in the order they were joined.
+    callback drawn(string);
+    // A dot was reached.
+    callback reached();
+    property <length> cell: root.width / 3;
+    // By dot: its place in the drawing from 1, or 0. By place: the dot.
+    property <[int]> place: [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    property <[int]> order: [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    out property <int> count;
+    property <string> text;
+    property <bool> drawing;
+    property <length> at-x;
+    property <length> at-y;
+    property <color> line: root.bad ? root.bad-ink : Theme.accent.mix(root.ink, 0.55);
+    animate line { duration: Theme.fast; }
+    height: self.width;
+
+    pure function dot-x(i: int) -> length { return (Math.mod(i, 3) + 0.5) * root.cell; }
+    pure function dot-y(i: int) -> length { return (Math.floor(i / 3) + 0.5) * root.cell; }
+    public function clear() {
+        root.count = 0;
+        root.text = "";
+        root.drawing = false;
+        root.place[0] = 0; root.place[1] = 0; root.place[2] = 0;
+        root.place[3] = 0; root.place[4] = 0; root.place[5] = 0;
+        root.place[6] = 0; root.place[7] = 0; root.place[8] = 0;
+    }
+    // Goes away: at once, or a wrong one after it was seen.
+    public function away() {
+        if root.bad && root.count > 0 { seen.running = true; } else { root.clear(); }
+    }
+    seen := Timer { interval: 650ms; running: false; triggered => { self.running = false; root.clear(); } }
+    function put(i: int) {
+        root.order[root.count] = i;
+        root.count += 1;
+        root.place[i] = root.count;
+        root.text += (i + 1);
+        root.reached();
+    }
+    function join(i: int) {
+        if root.place[i] > 0 { return; }
+        if root.count > 0 {
+            // The dot passed over on the way belongs to the drawing too.
+            if Math.mod(root.order[root.count - 1] + i, 2) == 0
+                && Math.mod(Math.mod(root.order[root.count - 1], 3) + Math.mod(i, 3), 2) == 0
+                && root.place[(root.order[root.count - 1] + i) / 2] == 0 {
+                root.put((root.order[root.count - 1] + i) / 2);
+            }
+        }
+        root.put(i);
+    }
+    function look(px: length, py: length) {
+        if px < 0px || py < 0px || px >= root.width || py >= root.height { return; }
+        if abs(px - (Math.floor(px / root.cell) + 0.5) * root.cell) < root.cell * 0.34
+            && abs(py - (Math.floor(py / root.cell) + 0.5) * root.cell) < root.cell * 0.34 {
+            root.join(Math.floor(px / root.cell) + 3 * Math.floor(py / root.cell));
+        }
+    }
+
+    for i in 8: PatternLine {
+        width: root.width;
+        height: root.height;
+        visible: i + 1 < root.count;
+        x1: root.dot-x(root.order[i]);
+        y1: root.dot-y(root.order[i]);
+        x2: root.dot-x(root.order[min(8, i + 1)]);
+        y2: root.dot-y(root.order[min(8, i + 1)]);
+        stroke: root.line.with-alpha(0.75);
+        stroke-width: root.cell * 0.075;
+    }
+    if root.drawing && root.count > 0 && root.count < 9: PatternLine {
+        width: root.width;
+        height: root.height;
+        x1: root.dot-x(root.order[root.count - 1]);
+        y1: root.dot-y(root.order[root.count - 1]);
+        x2: root.at-x;
+        y2: root.at-y;
+        stroke: root.line.with-alpha(0.45);
+        stroke-width: root.cell * 0.075;
+    }
+    for i in 9: Rectangle {
+        property <bool> on: root.place[i] > 0;
+        property <float> t: self.on ? 1 : 0;
+        animate t { duration: Theme.animations ? 260ms : 0ms; easing: cubic-bezier(0.3, 1.7, 0.5, 1.0); }
+        x: root.dot-x(i) - self.width / 2;
+        y: root.dot-y(i) - self.height / 2;
+        width: root.cell * 0.62;
+        height: self.width;
+        // The halo of a dot that is joined.
+        Rectangle {
+            width: parent.width * parent.t;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.line.with-alpha(0.22);
+        }
+        Rectangle {
+            width: root.cell * (0.15 + 0.07 * parent.t);
+            height: self.width;
+            border-radius: self.width / 2;
+            background: parent.on ? root.line : root.ink.with-alpha(root.enabled ? 0.85 : 0.4);
+            animate background { duration: Theme.fast; }
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        moved => {
+            if !root.drawing { return; }
+            // Half way too: a fast finger is told of seldom.
+            root.look((root.at-x + self.mouse-x) / 2, (root.at-y + self.mouse-y) / 2);
+            root.at-x = self.mouse-x;
+            root.at-y = self.mouse-y;
+            root.look(self.mouse-x, self.mouse-y);
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                seen.running = false;
+                root.clear();
+                root.at-x = self.mouse-x;
+                root.at-y = self.mouse-y;
+                root.drawing = true;
+                root.look(self.mouse-x, self.mouse-y);
+            } else if e.kind == PointerEventKind.up && root.drawing {
+                root.drawing = false;
+                if root.count > 0 { root.drawn(root.text); }
+            } else if e.kind == PointerEventKind.cancel {
+                root.clear();
+            }
+        }
+    }
+}

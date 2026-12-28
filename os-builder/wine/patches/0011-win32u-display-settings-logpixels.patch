@@ -1,0 +1,32 @@
+From e5be143ecd27894506e50ed3e776f2f71645b7e8 Mon Sep 17 00:00:00 2001
+From: FavorOS <build@favoros>
+Date: Sat, 12 Dec 2026 00:49:12 +0200
+Subject: [PATCH] win32u: report the system DPI in dmLogPixels of the current
+ display settings
+
+---
+ dlls/win32u/sysparams.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+index a79d7ad..89d01f8 100644
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -4640,6 +4640,14 @@ BOOL WINAPI NtUserEnumDisplaySettings( UNICODE_STRING *device, DWORD index, DEVM
+     else ret = source_enum_display_settings( source, index, devmode, flags );
+     source_release( source );
+ 
++    /* FavorOS: Windows reports the system DPI here; programs that compare it with the
++     * monitor DPI (Bloody) otherwise think the scaling changed and refuse to start. */
++    if (ret && (index == ENUM_CURRENT_SETTINGS || index == ENUM_REGISTRY_SETTINGS))
++    {
++        devmode->dmLogPixels = get_system_dpi();
++        devmode->dmFields |= DM_LOGPIXELS;
++    }
++
+     if (!ret) WARN( "Failed to query %s display settings.\n", debugstr_us(device) );
+     else TRACE( "position %dx%d, resolution %ux%u, frequency %u, depth %u, orientation %#x.\n",
+                 devmode->dmPosition.x, devmode->dmPosition.y, devmode->dmPelsWidth,
+-- 
+2.55.0
+

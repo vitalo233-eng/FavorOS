@@ -1,0 +1,452 @@
+// Phone: calls gone by, people, the keypad. The call itself is shown by the desktop, over
+// everything and over the lock too.
+import { Theme, Icons, Button, ButtonKind, IconButton, GlassBackdrop, SearchField, Segmented, BottomBar } from "@favor";
+import { Avatar, Field, Scrolled, Nothing, Line, RoundButton, Banner, Note, SheetBox } from "common.slint";
+
+export enum PhoneSheet { none, person, edit, delete, help, code, pin, clear, take }
+
+export struct Recent {
+    letters: string,
+    tone: int,
+    title: string,
+    line: string,
+    time: string,
+    // "in", "out", "missed", "refused"
+    kind: string,
+    fresh: bool,
+    // The day, over the first one of it.
+    head: string,
+}
+
+export struct Person {
+    id: string,
+    letters: string,
+    tone: int,
+    name: string,
+    line: string,
+    starred: bool,
+    head: string,
+}
+
+export struct Number { number: string, kind: string }
+
+component Head inherits Text {
+    font-size: Theme.font-s;
+    font-weight: 650;
+    color: Theme.text-faint;
+    height: 30px;
+    vertical-alignment: bottom;
+    x: 12px;
+    overflow: elide;
+}
+
+component Key inherits Rectangle {
+    in property <string> digit;
+    in property <string> letters;
+    callback press();
+    callback hold();
+    property <bool> held;
+    accessible-role: button;
+    accessible-label: root.digit;
+    accessible-action-default => { root.press(); }
+    Rectangle {
+        width: min(parent.width, parent.height * 1.35) * (ta.pressed ? 0.95 : 1);
+        height: parent.height * (ta.pressed ? 0.95 : 1);
+        border-radius: self.height / 2;
+        background: ta.pressed ? Theme.accent-soft : ta.has-hover ? Theme.surface-hover : Theme.surface;
+        border-width: 1px;
+        border-color: ta.pressed ? Theme.accent : Theme.border;
+        animate width, height, background, border-color { duration: Theme.fast; easing: ease-out; }
+        VerticalLayout {
+            alignment: center;
+            Text { text: root.digit; font-size: root.height * 0.42; font-weight: 500; color: Theme.text; horizontal-alignment: center; }
+            if root.letters != "": Text { text: root.letters; font-size: root.height * 0.15; font-weight: 600; letter-spacing: 1.5px; color: Theme.text-faint; horizontal-alignment: center; }
+        }
+    }
+    long := Timer { interval: 450ms; running: ta.pressed && !root.held; triggered => { root.held = true; Theme.feel("hold"); root.hold(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => { if e.kind == PointerEventKind.down { root.held = false; } }
+        clicked => { if !root.held { Theme.feel("tap"); root.press(); } }
+    }
+}
+
+export component PhoneWindow inherits Window {
+    in-out property <int> page;
+    in property <[Recent]> recents;
+    in property <[Person]> people;
+    in-out property <string> looked-for;
+    in property <int> missed;
+    in-out property <string> typed;
+    in property <string> typed-shown;
+    // Who that may be.
+    in property <[Person]> guesses;
+    in property <bool> can-call;
+    in property <bool> calling;
+
+    in property <string> trouble;
+    in property <string> trouble-action;
+    in-out property <string> note;
+    in-out property <bool> note-bad;
+
+    in-out property <PhoneSheet> sheet;
+    in property <Person> person;
+    in property <[Number]> numbers;
+    in property <string> mail;
+    in property <string> about;
+    // It is in the contacts.
+    in property <bool> known;
+    in-out property <string> edit-name;
+    in-out property <string> edit-mail;
+    in-out property <string> edit-note;
+    in-out property <[Number]> edit-numbers;
+    in property <string> help-number;
+    in property <string> code-text;
+    in property <bool> code-waits;
+    in property <bool> code-asks;
+    in-out property <string> code-answer;
+    in property <bool> puk;
+    in property <string> pin-line;
+    in property <string> pin-bad;
+    in-out property <string> pin;
+    in-out property <string> puk-text;
+    in property <int> take-count;
+
+    callback trouble-act();
+    callback picked-page(int);
+    callback open-recent(int);
+    callback call-recent(int);
+    callback clear-recents();
+    callback search(string);
+    callback open-person(string);
+    callback new-person(string);
+    callback edited-number();
+    callback key(string);
+    callback back-key();
+    callback clear-keys();
+    callback dial();
+    callback call-number(string);
+    callback write-number(string);
+    callback star();
+    callback edit();
+    callback save-person();
+    callback add-number();
+    callback set-number(int, string);
+    callback next-kind(int);
+    callback delete-person();
+    callback help-yes();
+    callback answer-code();
+    callback send-pin();
+    callback take-people();
+    callback close-sheet();
+    callback leave();
+
+    title: @tr("Phone");
+    icon: @image-url("../../favor-ui/ui/apps/phone.svg");
+    background: Theme.window-bg;
+    preferred-width: 460px;
+    preferred-height: 760px;
+    min-width: 320px;
+    min-height: 480px;
+
+    GlassBackdrop { width: parent.width; height: parent.height; }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back {
+                if root.sheet != PhoneSheet.none { root.close-sheet(); } else { root.leave(); }
+                return accept;
+            }
+            if root.page == 2 && root.sheet == PhoneSheet.none {
+                if e.text == Key.Backspace { root.back-key(); return accept; }
+                if e.text == Key.Return { root.dial(); return accept; }
+                root.key(e.text);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        y: 0;
+        width: root.width;
+        height: root.height - bar.room;
+        if !Theme.narrow: HorizontalLayout {
+            alignment: center;
+            padding-top: 16px;
+            padding-bottom: 12px;
+            Segmented { items: [@tr("Calls"), @tr("People"), @tr("Keypad")]; current <=> root.page; selected(i) => { root.picked-page(i); } }
+        }
+        if Theme.narrow && root.page != 2: HorizontalLayout {
+            padding: 18px;
+            padding-right: 12px;
+            padding-bottom: 8px;
+            Text { horizontal-stretch: 1; text: root.page == 0 ? @tr("Calls") : @tr("People"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; overflow: elide; vertical-alignment: center; }
+            if root.page == 0 && root.recents.length > 0: IconButton { icon: Icons.trash; clicked => { root.sheet = PhoneSheet.clear; } }
+            if root.page == 1: IconButton { icon: Icons.plus; clicked => { root.new-person(""); } }
+        }
+        Banner { icon: Icons.sim; text: root.trouble; action: root.trouble-action; act => { root.trouble-act(); } }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            if root.page == 0 && root.recents.length > 0: Scrolled {
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 2px;
+                    for r[i] in root.recents: VerticalLayout {
+                        if r.head != "": Head { text: r.head; }
+                        Line {
+                            letters: r.letters;
+                            tone: r.tone;
+                            title: r.title;
+                            line: r.line;
+                            side: r.time;
+                            mark: r.kind == "out" ? Icons.call-out : r.kind == "in" ? Icons.call-in : Icons.call-missed;
+                            bad: r.kind == "missed";
+                            strong: r.fresh;
+                            open => { root.open-recent(i); }
+                            VerticalLayout { alignment: center; IconButton { icon: Icons.call; active: true; clicked => { root.call-recent(i); } } }
+                        }
+                    }
+                    if !Theme.narrow: HorizontalLayout { alignment: center; padding-top: 8px; Button { text: @tr("Clear the list"); icon: Icons.trash; kind: ButtonKind.flat; clicked => { root.sheet = PhoneSheet.clear; } } }
+                }
+            }
+            if root.page == 0 && root.recents.length == 0: Nothing { icon: Icons.call; title: @tr("No calls yet"); line: @tr("Calls you make and get will be listed here, on this device only."); }
+
+            if root.page == 1: VerticalLayout {
+                HorizontalLayout {
+                    padding-left: max(16px, (root.width - 640px) / 2);
+                    padding-right: self.padding-left;
+                    padding-bottom: 6px;
+                    spacing: 8px;
+                    SearchField { horizontal-stretch: 1; placeholder: @tr("Name or number"); text <=> root.looked-for; edited(t) => { root.search(t); } }
+                    if !Theme.narrow: Button { text: @tr("New"); icon: Icons.plus; clicked => { root.new-person(""); } }
+                }
+                if root.people.length > 0: Scrolled {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 2px;
+                        for p in root.people: VerticalLayout {
+                            if p.head != "": Head { text: p.head; }
+                            Line { letters: p.letters; tone: p.tone; title: p.name; line: p.line; open => { root.open-person(p.id); } }
+                        }
+                    }
+                }
+                if root.people.length == 0: Nothing {
+                    vertical-stretch: 1;
+                    icon: Icons.users;
+                    title: root.looked-for == "" ? @tr("Nobody here yet") : @tr("Nobody found");
+                    line: root.looked-for == "" ? @tr("Add a person, or open a contacts file (.vcf) from another phone.") : "";
+                }
+            }
+
+            if root.page == 2: pad := VerticalLayout {
+                property <length> side: max(20px, (root.width - 340px) / 2);
+                property <length> cell: Theme.narrow ? 74px : 66px;
+                padding-left: self.side;
+                padding-right: self.side;
+                padding-bottom: 14px;
+                spacing: 8px;
+                Rectangle {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: end;
+                        spacing: 6px;
+                        for g in root.guesses: Line { height: 56px; letters: g.letters; tone: g.tone; title: g.name; line: g.line; open => { root.call-number(g.line); } }
+                    }
+                }
+                HorizontalLayout {
+                    height: 58px;
+                    spacing: 4px;
+                    Rectangle { width: Theme.sized(32px, 48px); }
+                    shown := Text {
+                        horizontal-stretch: 1;
+                        text: root.typed-shown;
+                        font-size: root.typed-shown.character-count > 18 ? 18px : root.typed-shown.character-count > 13 ? 23px : root.typed-shown.character-count > 10 ? 28px : 36px;
+                        animate font-size { duration: Theme.fast; }
+                        font-weight: 500;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        accessible-label: root.typed;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        erase := Rectangle {
+                            width: Theme.sized(32px, 48px);
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            opacity: root.typed == "" ? 0 : 1;
+                            animate opacity, background { duration: Theme.fast; }
+                            background: et.pressed ? Theme.surface-press : et.has-hover ? Theme.surface-hover : transparent;
+                            property <bool> all;
+                            Image { width: Theme.icon-xl; height: Theme.icon-xl; source: Icons.key-backspace; colorize: Theme.text-dim; }
+                            Timer { interval: 600ms; running: et.pressed && !erase.all; triggered => { erase.all = true; Theme.feel("hold"); root.clear-keys(); } }
+                            et := TouchArea {
+                                enabled: root.typed != "";
+                                pointer-event(e) => { if e.kind == PointerEventKind.down { erase.all = false; } }
+                                clicked => { if !erase.all { Theme.feel("tap"); root.back-key(); } }
+                            }
+                        }
+                    }
+                }
+                for row in [[{ d: "1", l: "" }, { d: "2", l: "ABC" }, { d: "3", l: "DEF" }], [{ d: "4", l: "GHI" }, { d: "5", l: "JKL" }, { d: "6", l: "MNO" }], [{ d: "7", l: "PQRS" }, { d: "8", l: "TUV" }, { d: "9", l: "WXYZ" }], [{ d: "*", l: "" }, { d: "0", l: "+" }, { d: "#", l: "" }]]: HorizontalLayout {
+                    height: pad.cell;
+                    spacing: 10px;
+                    for k in row: Key { width: (root.width - 2 * pad.side - 20px) / 3; digit: k.d; letters: k.l; press => { root.key(k.d); } hold => { if k.d == "0" { root.key("+"); } else { root.key(k.d); } } }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 26px;
+                    padding-top: 4px;
+                    VerticalLayout { alignment: center; RoundButton { size: 48px; icon: Icons.message; label: @tr("Message"); enabled: root.typed != ""; clicked => { root.write-number(root.typed); } } }
+                    RoundButton { size: pad.cell; icon: Icons.call; label: @tr("Call"); tone: #22C55E; ink: #FFFFFF; enabled: root.can-call && !root.calling; clicked => { root.dial(); } }
+                    VerticalLayout { alignment: center; RoundButton { size: 48px; icon: Icons.plus; label: @tr("New contact"); enabled: root.typed != ""; clicked => { root.new-person(root.typed); } } }
+                }
+            }
+        }
+        Note { text <=> root.note; bad: root.note-bad; }
+    }
+
+    bar := BottomBar {
+        y: root.height - self.height;
+        width: root.width;
+        items: [{ icon: Icons.time, title: @tr("Calls") }, { icon: Icons.users, title: @tr("People") }, { icon: Icons.dialpad, title: @tr("Keypad") }];
+        current <=> root.page;
+        picked(i) => { root.picked-page(i); }
+    }
+    if root.missed > 0 && Theme.narrow && root.page != 0: Rectangle {
+        x: root.width / 6 + 10px;
+        y: root.height - bar.room + 8px;
+        width: max(18px, mt.preferred-width + 10px);
+        height: 18px;
+        border-radius: 9px;
+        background: Theme.danger;
+        mt := Text { text: root.missed; font-size: Theme.font-xs; font-weight: 700; color: Theme.dark ? #2A0810 : #FFFFFF; }
+    }
+
+    box := SheetBox {
+        width: root.width;
+        height: root.height;
+        open: root.sheet != PhoneSheet.none;
+        tall: inside.preferred-height;
+        outside => { if root.sheet != PhoneSheet.edit { root.close-sheet(); } }
+        inside := VerticalLayout {
+            y: 0;
+            width: box.panel-width;
+            padding: 22px;
+            spacing: 14px;
+            alignment: start;
+
+            if root.sheet == PhoneSheet.person: VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    if root.known: VerticalLayout { alignment: start; IconButton { icon: root.person.starred ? Icons.star-full : Icons.star; active: root.person.starred; clicked => { root.star(); } } }
+                    Rectangle { horizontal-stretch: 1; height: 92px; Avatar { size: 88px; letters: root.person.letters; tone: root.person.tone; } }
+                    if root.known: VerticalLayout { alignment: start; IconButton { icon: Icons.edit; clicked => { root.edit(); } } }
+                }
+                Text { text: root.person.name; font-size: Theme.font-xl; font-weight: 700; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+                if root.person.line != "": Text { text: root.person.line; font-size: Theme.font-s; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                for n in root.numbers: Rectangle {
+                    border-radius: 16px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 16px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: n.number; font-size: min(Theme.font-l, max(14px, (root.width - 220px) / (n.number.character-count * 0.6))); font-weight: 600; color: Theme.text; overflow: elide; }
+                            if n.kind != "": Text { text: n.kind; font-size: Theme.font-s; color: Theme.text-dim; }
+                        }
+                        VerticalLayout { alignment: center; RoundButton { size: 46px; icon: Icons.message; label: @tr("Message"); clicked => { root.write-number(n.number); } } }
+                        VerticalLayout { alignment: center; RoundButton { size: 46px; icon: Icons.call; label: @tr("Call"); tone: #22C55E; ink: #FFFFFF; enabled: root.can-call && !root.calling; clicked => { root.call-number(n.number); } } }
+                    }
+                }
+                if root.mail != "": Text { text: root.mail; font-size: Theme.font-m; color: Theme.text; horizontal-alignment: center; overflow: elide; }
+                if root.about != "": Text { text: root.about; font-size: Theme.font-m; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                if !root.known && root.numbers.length > 0: HorizontalLayout { alignment: center; Button { text: @tr("New contact"); icon: Icons.plus; kind: ButtonKind.primary; clicked => { root.new-person(root.numbers[0].number); } } }
+            }
+
+            if root.sheet == PhoneSheet.edit: VerticalLayout {
+                spacing: 12px;
+                Text { text: root.known ? @tr("Edit the contact") : @tr("New contact"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
+                Field { label: @tr("Name"); takes-keys: true; text <=> root.edit-name; }
+                for n[i] in root.edit-numbers: HorizontalLayout {
+                    spacing: 8px;
+                    nf := Field { horizontal-stretch: 1; label: i == 0 ? @tr("Phone number") : @tr("One more number"); placeholder: "+380"; text: n.number; edited => { root.set-number(i, nf.text); } }
+                    VerticalLayout { alignment: end; Button { text: n.kind; clicked => { root.next-kind(i); } } }
+                }
+                if root.edit-numbers.length < 5: HorizontalLayout { alignment: start; Button { text: @tr("One more number"); icon: Icons.plus; kind: ButtonKind.flat; clicked => { root.add-number(); } } }
+                Field { label: @tr("E-mail"); text <=> root.edit-mail; }
+                Field { label: @tr("Note"); text <=> root.edit-note; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    if root.known: Button { text: @tr("Delete"); kind: ButtonKind.flat; clicked => { root.sheet = PhoneSheet.delete; } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: @tr("Cancel"); clicked => { root.close-sheet(); } }
+                    Button { text: @tr("Save"); kind: ButtonKind.primary; enabled: root.edit-name != ""; clicked => { root.save-person(); } }
+                }
+            }
+
+            if root.sheet == PhoneSheet.pin: VerticalLayout {
+                spacing: 12px;
+                Text { text: root.puk ? @tr("The SIM card is locked") : @tr("PIN of the SIM card"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                Text { text: root.pin-line; font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+                if root.puk: Field { label: @tr("PUK code of the operator"); takes-keys: true; text <=> root.puk-text; }
+                Field { label: root.puk ? @tr("New PIN") : "PIN"; password: true; takes-keys: !root.puk; text <=> root.pin; }
+                if root.pin-bad != "": Text { text: root.pin-bad; font-size: Theme.font-m; color: Theme.danger; wrap: word-wrap; }
+                HorizontalLayout { alignment: end; spacing: 10px; Button { text: @tr("Cancel"); clicked => { root.close-sheet(); } } Button { text: @tr("Unlock"); kind: ButtonKind.primary; enabled: root.pin.character-count >= 4; clicked => { root.send-pin(); } } }
+            }
+
+            if root.sheet == PhoneSheet.code: VerticalLayout {
+                spacing: 12px;
+                Text { text: @tr("Answer of the network"); font-size: Theme.font-xl; font-weight: 700; color: Theme.text; }
+                Text { text: root.code-waits ? @tr("Waiting for the network…") : root.code-text; font-size: Theme.font-m; color: root.code-waits ? Theme.text-dim : Theme.text; wrap: word-wrap; }
+                if root.code-asks && !root.code-waits: Field { label: @tr("Your answer"); takes-keys: true; text <=> root.code-answer; }
+                HorizontalLayout { alignment: end; spacing: 10px; Button { text: @tr("Close"); clicked => { root.close-sheet(); } } if root.code-asks && !root.code-waits: Button { text: @tr("Send"); kind: ButtonKind.primary; enabled: root.code-answer != ""; clicked => { root.answer-code(); } } }
+            }
+
+            if root.sheet == PhoneSheet.help || root.sheet == PhoneSheet.delete || root.sheet == PhoneSheet.clear || root.sheet == PhoneSheet.take: VerticalLayout {
+                spacing: 12px;
+                Text {
+                    text: root.sheet == PhoneSheet.help ? @tr("Call the emergency service?") : root.sheet == PhoneSheet.delete ? @tr("Delete this contact?") : root.sheet == PhoneSheet.take ? @tr("Add contacts from the file?") : @tr("Clear the list of calls?");
+                    font-size: Theme.font-xl;
+                    font-weight: 700;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.sheet == PhoneSheet.help ? @tr("{0} is an emergency number. Call it only if help is needed.", root.help-number)
+                        : root.sheet == PhoneSheet.delete ? root.edit-name
+                        : root.sheet == PhoneSheet.take ? @tr("People in the file: {0}. Those you already have stay as they are.", root.take-count)
+                        : @tr("The contacts stay.");
+                    font-size: Theme.font-m;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    Button { text: @tr("Cancel"); clicked => { root.close-sheet(); } }
+                    Button {
+                        text: root.sheet == PhoneSheet.help ? @tr("Call") : root.sheet == PhoneSheet.delete ? @tr("Delete") : root.sheet == PhoneSheet.take ? @tr("Add") : @tr("Clear");
+                        kind: root.sheet == PhoneSheet.take ? ButtonKind.primary : ButtonKind.danger;
+                        clicked => {
+                            if root.sheet == PhoneSheet.help { root.help-yes(); } else if root.sheet == PhoneSheet.delete { root.delete-person(); } else if root.sheet == PhoneSheet.take { root.take-people(); } else { root.clear-recents(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

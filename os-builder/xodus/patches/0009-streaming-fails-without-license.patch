@@ -1,0 +1,118 @@
+From: FavorOS
+Subject: xodus-cli: streaming fails when the download cannot start
+
+`xodus-cli streaming` printed the error and still exited with success when
+licensing.mp.microsoft.com refused the content license (for example a Game Pass
+title after the subscription ended), when the key count was unexpected or the
+disk was full. xodus-service then reported the install as completed and wrote
+the game's metadata into an empty folder. Exit with failure instead, so the
+install shows as failed.
+
+--- a/crates/xodus-cli/src/commands/streaming.rs
++++ b/crates/xodus-cli/src/commands/streaming.rs
+@@ -57,7 +57,7 @@
+                 return ExitCode::FAILURE;
+             }
+         };
+-        run_cli_reader(
++        if !run_cli_reader(
+             client,
+             tokens,
+             destination,
+@@ -70,7 +70,10 @@
+             &tx,
+             rx,
+         )
+-        .await;
++        .await
++        {
++            return ExitCode::FAILURE;
++        }
+     } else {
+         let vurl = if source.starts_with("http://") || source.starts_with("https://") {
+             if let Ok(cid) = std::env::var("XODUS_EAPPX_CONTENT_ID") {
+@@ -220,7 +223,7 @@
+         .expect("ok");
+         let l = http_file.len();
+ 
+-        run_cli_reader(
++        if !run_cli_reader(
+             client,
+             tokens,
+             destination,
+@@ -233,7 +236,10 @@
+             &tx,
+             rx,
+         )
+-        .await;
++        .await
++        {
++            return ExitCode::FAILURE;
++        }
+     }
+ 
+     ExitCode::SUCCESS
+@@ -251,7 +257,7 @@
+     url: &str,
+     tx: &Sender<ProgressEvent>,
+     mut rx: Receiver<ProgressEvent>,
+-) -> ()
++) -> bool
+ where
+     Reader: AsyncRead + Unpin,
+ {
+@@ -324,7 +330,7 @@
+     l: u64,
+     url: &str,
+     tx: &Sender<ProgressEvent>,
+-) -> ()
++) -> bool
+ where
+     Reader: AsyncRead + Unpin,
+ {
+@@ -403,7 +409,7 @@
+     .await;
+     if let Err(err) = license {
+         eprintln!("{}", err);
+-        return;
++        return false;
+     }
+     let (key, game_splicense) = license.unwrap();
+     if game_splicense.content_keys.len() != 1 {
+@@ -411,10 +417,10 @@
+             "unexpected number of content keys {}",
+             game_splicense.content_keys.len()
+         );
+-        return;
++        return false;
+     }
+     let Some((_, content_key)) = game_splicense.content_keys.into_iter().next() else {
+-        return;
++        return false;
+     };
+ 
+     let full_key = content_key.unpack(&key).expect("failed to unpack");
+@@ -440,7 +446,7 @@
+                 out.display(),
+                 err
+             );
+-            return;
++            return false;
+         }
+     };
+ 
+@@ -452,7 +458,7 @@
+             available_free_space,
+             total_size
+         );
+-        return;
++        return false;
+     }
+ 
+     tx.send(ProgressEvent::UpdateRemaining {
+@@ -546,4 +552,5 @@
+ 
+     std::fs::remove_file(&final_path).ok();
+     std::fs::rename(&cache_path, &final_path).expect("ok");
++    true
+ }

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: CC0-1.0
+# Sony IMX766, main camera of the Xiaomi 12: libcamera 0.7, simple IPA.
+# Black level 0x40 at 10 bits. Colour matrices from https://github.com/PerQ4/cupid-linux (CC0).
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+  - Ccm:
+      ccms:
+        - ct: 3000
+          ccm: [  1.88618, -0.85821, -0.02797,
+                 -0.24348,  1.25176, -0.00829,
+                  0.04482, -1.21129,  2.16646 ]
+        - ct: 4000
+          ccm: [  1.65503, -0.70312,  0.04809,
+                 -0.29538,  1.35093, -0.05556,
+                  0.09489, -1.00273,  1.90785 ]
+        - ct: 5000
+          ccm: [  1.70963, -0.80000,  0.09036,
+                 -0.13757,  1.10658,  0.03099,
+                  0.11995, -1.02020,  1.90025 ]
+        - ct: 6500
+          ccm: [  1.52145, -0.59698,  0.07553,
+                 -0.11390,  1.16495, -0.05105,
+                  0.09225, -0.71046,  1.61821 ]
+  - Adjust:
+  - Agc:
+...

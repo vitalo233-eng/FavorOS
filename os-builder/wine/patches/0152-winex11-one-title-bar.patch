@@ -1,0 +1,20 @@
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -506,7 +506,17 @@
+  */
+ static unsigned long get_mwm_decorations( struct x11drv_win_data *data, DWORD style, DWORD ex_style )
+ {
++    const struct window_rects *rects = &data->rects;
++
+     if (EqualRect( &data->rects.window, &data->rects.visible )) return 0;
++
++    /* Programs that draw their own title bar (Electron, Chromium, custom frames) keep WS_CAPTION
++     * and take its place in WM_NCCALCSIZE: no room is left above the client area. A title bar
++     * of the window manager would be a second one. */
++    if ((style & WS_CAPTION) == WS_CAPTION && !IsRectEmpty( &rects->client ) &&
++        (rects->client.top - rects->window.top) * 2 < NtUserGetSystemMetrics( SM_CYCAPTION ))
++        return 0;
++
+     return get_mwm_decorations_for_style( style, ex_style );
+ }
+ 

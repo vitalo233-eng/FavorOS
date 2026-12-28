@@ -1,0 +1,513 @@
+--- a/dlls/cryptowinrt/main.c
++++ b/dlls/cryptowinrt/main.c
+@@ -234,10 +234,10 @@
+     if (!data)
+         return E_FAIL;
+ 
+-    if (!CryptBinaryToStringW(data, length, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, NULL, &ret_length))
++    if (!CryptBinaryToStringW(data, length, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, NULL, &ret_length) || !ret_length)
+         return E_FAIL;
+ 
+-    if (FAILED(hr = WindowsPreallocateStringBuffer(ret_length, &str, &str_buffer)))
++    if (FAILED(hr = WindowsPreallocateStringBuffer(ret_length - 1, &str, &str_buffer)))
+         return hr;
+ 
+     if (!CryptBinaryToStringW(data, length, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, str, &ret_length))
+--- a/dlls/windows.applicationmodel/main.c
++++ b/dlls/windows.applicationmodel/main.c
+@@ -1224,8 +1224,30 @@
+ 
+ /* ==================== Windows.ApplicationModel.Store.Preview.StoreConfiguration ==================== */
+ 
++DEFINE_GUID( IID_IStoreConfigurationStatics_local,  0x728f7fc0, 0x8628, 0x42ec, 0x84, 0xa2, 0x07, 0x78, 0x0e, 0xb4, 0x4d, 0x8b );
+ DEFINE_GUID( IID_IStoreConfigurationStatics4_local, 0x20ff56d2, 0x4ee3, 0x4cf0, 0x9b, 0x12, 0x55, 0x2c, 0x03, 0x31, 0x0f, 0x75 );
+ 
++static HSTRING g_store_web_account_id = NULL;
++static HRESULT appm_get_default_web_account_id(HSTRING *out);
++
++typedef struct IStoreConfigurationStatics_local IStoreConfigurationStatics_local;
++typedef struct IStoreConfigurationStatics_localVtbl
++{
++    HRESULT (WINAPI *QueryInterface)(IStoreConfigurationStatics_local *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(IStoreConfigurationStatics_local *);
++    ULONG (WINAPI *Release)(IStoreConfigurationStatics_local *);
++    HRESULT (WINAPI *GetIids)(IStoreConfigurationStatics_local *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(IStoreConfigurationStatics_local *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(IStoreConfigurationStatics_local *, TrustLevel *);
++    HRESULT (WINAPI *SetSystemConfiguration)(IStoreConfigurationStatics_local *, HSTRING, HSTRING, INT64, HSTRING);
++    HRESULT (WINAPI *SetMobileOperatorConfiguration)(IStoreConfigurationStatics_local *, HSTRING, UINT32, UINT32);
++    HRESULT (WINAPI *SetStoreWebAccountId)(IStoreConfigurationStatics_local *, HSTRING);
++    HRESULT (WINAPI *IsStoreWebAccountId)(IStoreConfigurationStatics_local *, HSTRING, boolean *);
++    HRESULT (WINAPI *get_HardwareManufacturerInfo)(IStoreConfigurationStatics_local *, IInspectable **);
++    HRESULT (WINAPI *FilterUnsupportedSystemFeaturesAsync)(IStoreConfigurationStatics_local *, IInspectable *, IInspectable **);
++} IStoreConfigurationStatics_localVtbl;
++struct IStoreConfigurationStatics_local { const IStoreConfigurationStatics_localVtbl *lpVtbl; };
++
+ typedef struct IStoreConfigurationStatics4_local IStoreConfigurationStatics4_local;
+ typedef struct IStoreConfigurationStatics4_localVtbl
+ {
+@@ -1249,6 +1271,7 @@
+ struct store_cfg_factory_obj
+ {
+     IActivationFactory IActivationFactory_iface;
++    IStoreConfigurationStatics_local statics1_iface;
+     IStoreConfigurationStatics4_local statics4_iface;
+ };
+ 
+@@ -1263,6 +1286,44 @@
+ static const IActivationFactoryVtbl scfg_af_vtbl =
+ { scfg_af_QI, scfg_af_AddRef, scfg_af_Release, scfg_af_GetIids, scfg_af_GetName, scfg_af_GetTrust, scfg_af_Activate };
+ 
++static HRESULT WINAPI scfg1_QI(IStoreConfigurationStatics_local *i, REFIID iid, void **out);
++static ULONG WINAPI scfg1_AddRef(IStoreConfigurationStatics_local *i) { return 2; }
++static ULONG WINAPI scfg1_Release(IStoreConfigurationStatics_local *i) { return 1; }
++static HRESULT WINAPI scfg1_GetIids(IStoreConfigurationStatics_local *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
++static HRESULT WINAPI scfg1_GetName(IStoreConfigurationStatics_local *i, HSTRING *n) { return scfg_af_GetName(NULL, n); }
++static HRESULT WINAPI scfg1_GetTrust(IStoreConfigurationStatics_local *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
++static HRESULT WINAPI scfg1_SetSysCfg(IStoreConfigurationStatics_local *i, HSTRING a, HSTRING b, INT64 c, HSTRING d) { return S_OK; }
++static HRESULT WINAPI scfg1_SetMobCfg(IStoreConfigurationStatics_local *i, HSTRING a, UINT32 b, UINT32 c) { return S_OK; }
++static HRESULT WINAPI scfg1_SetStoreWebAccountId(IStoreConfigurationStatics_local *i, HSTRING id)
++{
++    TRACE("SetStoreWebAccountId id=%s\n", debugstr_hstring(id));
++    if (g_store_web_account_id) { WindowsDeleteString(g_store_web_account_id); g_store_web_account_id = NULL; }
++    if (id) WindowsDuplicateString(id, &g_store_web_account_id);
++    return S_OK;
++}
++static HRESULT WINAPI scfg1_IsStoreWebAccountId(IStoreConfigurationStatics_local *i, HSTRING id, boolean *res)
++{
++    HSTRING cur = NULL;
++    INT32 cmp = 1;
++    if (!res) return E_POINTER;
++    *res = FALSE;
++    if (SUCCEEDED(appm_get_default_web_account_id(&cur)) && cur && id)
++    {
++        WindowsCompareStringOrdinal(cur, id, &cmp);
++        *res = (cmp == 0) ? TRUE : FALSE;
++    }
++    WindowsDeleteString(cur);
++    return S_OK;
++}
++static HRESULT WINAPI scfg1_HwInfo(IStoreConfigurationStatics_local *i, IInspectable **res) { if (res) *res = NULL; return E_NOTIMPL; }
++static HRESULT WINAPI scfg1_FilterFeatures(IStoreConfigurationStatics_local *i, IInspectable *f, IInspectable **op) { if (op) *op = NULL; return E_NOTIMPL; }
++static const IStoreConfigurationStatics_localVtbl scfg1_vtbl =
++{
++    scfg1_QI, scfg1_AddRef, scfg1_Release, scfg1_GetIids, scfg1_GetName, scfg1_GetTrust,
++    scfg1_SetSysCfg, scfg1_SetMobCfg, scfg1_SetStoreWebAccountId, scfg1_IsStoreWebAccountId,
++    scfg1_HwInfo, scfg1_FilterFeatures,
++};
++
+ static HRESULT WINAPI scfg4_QI(IStoreConfigurationStatics4_local *i, REFIID iid, void **out);
+ static ULONG WINAPI scfg4_AddRef(IStoreConfigurationStatics4_local *i) { return 2; }
+ static ULONG WINAPI scfg4_Release(IStoreConfigurationStatics4_local *i) { return 1; }
+@@ -1270,9 +1331,17 @@
+ static HRESULT WINAPI scfg4_GetName(IStoreConfigurationStatics4_local *i, HSTRING *n) { return scfg_af_GetName(NULL, n); }
+ static HRESULT WINAPI scfg4_GetTrust(IStoreConfigurationStatics4_local *i, TrustLevel *l) { *l = BaseTrust; return S_OK; }
+ static HRESULT WINAPI scfg4_GetStoreWebAccountId(IStoreConfigurationStatics4_local *i, HSTRING *res)
+-{ TRACE("GetStoreWebAccountId -> empty\n"); *res = NULL; return S_OK; }
++{
++    HRESULT hr = appm_get_default_web_account_id(res);
++    TRACE("GetStoreWebAccountId -> %s\n", debugstr_hstring(res ? *res : NULL));
++    return hr;
++}
+ static HRESULT WINAPI scfg4_GetStoreWebAccountIdForUser(IStoreConfigurationStatics4_local *i, IInspectable *u, HSTRING *res)
+-{ TRACE("GetStoreWebAccountIdForUser user=%p -> empty\n", u); *res = NULL; return S_OK; }
++{
++    HRESULT hr = appm_get_default_web_account_id(res);
++    TRACE("GetStoreWebAccountIdForUser user=%p -> %s\n", u, debugstr_hstring(res ? *res : NULL));
++    return hr;
++}
+ static HRESULT WINAPI scfg4_SetEnterpriseId(IStoreConfigurationStatics4_local *i, HSTRING id) { return S_OK; }
+ static HRESULT WINAPI scfg4_SetEnterpriseIdForUser(IStoreConfigurationStatics4_local *i, IInspectable *u, HSTRING id) { return S_OK; }
+ static HRESULT WINAPI scfg4_GetEnterpriseId(IStoreConfigurationStatics4_local *i, HSTRING *res) { *res = NULL; return S_OK; }
+@@ -1288,17 +1357,21 @@
+     scfg4_ShouldRestrict, scfg4_ShouldRestrictForUser,
+ };
+ 
+-static struct store_cfg_factory_obj store_cfg_factory = { { &scfg_af_vtbl }, { &scfg4_vtbl } };
++static struct store_cfg_factory_obj store_cfg_factory = { { &scfg_af_vtbl }, { &scfg1_vtbl }, { &scfg4_vtbl } };
+ static HRESULT WINAPI scfg_af_QI(IActivationFactory *i, REFIID iid, void **out)
+ {
+     if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+         IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
+     { *out = &store_cfg_factory.IActivationFactory_iface; return S_OK; }
++    if (IsEqualGUID(iid, &IID_IStoreConfigurationStatics_local))
++    { *out = &store_cfg_factory.statics1_iface; return S_OK; }
+     if (IsEqualGUID(iid, &IID_IStoreConfigurationStatics4_local))
+     { *out = &store_cfg_factory.statics4_iface; return S_OK; }
+     FIXME("StoreConfiguration unhandled iid %s\n", debugstr_guid(iid));
+     *out = NULL; return E_NOINTERFACE;
+ }
++static HRESULT WINAPI scfg1_QI(IStoreConfigurationStatics_local *i, REFIID iid, void **out)
++{ return scfg_af_QI(&store_cfg_factory.IActivationFactory_iface, iid, out); }
+ static HRESULT WINAPI scfg4_QI(IStoreConfigurationStatics4_local *i, REFIID iid, void **out)
+ { return scfg_af_QI(&store_cfg_factory.IActivationFactory_iface, iid, out); }
+ 
+@@ -1982,8 +2055,143 @@
+ static HRESULT WINAPI gpsca_af_QI(IActivationFactory *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpsca_s_QI(void *i, REFIID iid, void **out);
+ static HRESULT WINAPI gpsca_GetName(void *i, HSTRING *n) { return WindowsCreateString(L"Microsoft.GamePlatform.Services.ContentAccess", 45, n); }
++DEFINE_GUID( IID_IRawContentAccessDataResult_gps, 0xd84407df, 0xb7e6, 0x58a2, 0xa1, 0xe8, 0x2d, 0xb3, 0x66, 0xc4, 0xff, 0x11 );
++
++typedef struct gps_raw_ca_vtbl
++{
++    HRESULT (WINAPI *QueryInterface)(void *, REFIID, void **);
++    ULONG (WINAPI *AddRef)(void *);
++    ULONG (WINAPI *Release)(void *);
++    HRESULT (WINAPI *GetIids)(void *, ULONG *, IID **);
++    HRESULT (WINAPI *GetRuntimeClassName)(void *, HSTRING *);
++    HRESULT (WINAPI *GetTrustLevel)(void *, TrustLevel *);
++    HRESULT (WINAPI *get_Cv)(void *, HSTRING *);
++    HRESULT (WINAPI *get_Size)(void *, UINT64 *);
++    HRESULT (WINAPI *GetData)(void *, UINT32, BYTE *, UINT64);
++} gps_raw_ca_vtbl;
++
++static HRESULT appm_xodus_request(UINT32 type, const char *req_xml, char **resp_out);
++static char *appm_xml_tag(const char *xml, const char *tag);
++static HRESULT appm_utf8_to_hstring(const char *s, HSTRING *out);
++
++struct gps_raw_ca_obj { const gps_raw_ca_vtbl *vtbl; LONG ref; char *data; UINT64 size; HSTRING cv; };
++static HRESULT WINAPI gps_rca_QI(void *i, REFIID iid, void **out)
++{
++    struct gps_raw_ca_obj *o = i;
++    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
++        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IRawContentAccessDataResult_gps))
++    { InterlockedIncrement(&o->ref); *out = o; return S_OK; }
++    *out = NULL; return E_NOINTERFACE;
++}
++static ULONG WINAPI gps_rca_AddRef(void *i) { return InterlockedIncrement(&((struct gps_raw_ca_obj *)i)->ref); }
++static ULONG WINAPI gps_rca_Release(void *i)
++{
++    struct gps_raw_ca_obj *o = i;
++    ULONG r = InterlockedDecrement(&o->ref);
++    if (!r) { WindowsDeleteString(o->cv); free(o->data); free(o); }
++    return r;
++}
++static HRESULT WINAPI gps_rca_GetName(void *i, HSTRING *n)
++{ return WindowsCreateString(L"Microsoft.GamePlatform.Services.RawContentAccessDataResult", 58, n); }
++static HRESULT WINAPI gps_rca_get_Cv(void *i, HSTRING *v)
++{
++    struct gps_raw_ca_obj *o = i;
++    if (o->cv) return WindowsDuplicateString(o->cv, v);
++    return WindowsCreateString(L"FavorOS.1", 9, v);
++}
++static HRESULT WINAPI gps_rca_get_Size(void *i, UINT64 *v)
++{ *v = ((struct gps_raw_ca_obj *)i)->size; return S_OK; }
++static HRESULT WINAPI gps_rca_GetData(void *i, UINT32 buf_len, BYTE *buf, UINT64 req_size)
++{
++    struct gps_raw_ca_obj *o = i;
++    UINT64 n = o->size;
++    if (!buf) return E_POINTER;
++    if (n > buf_len) n = buf_len;
++    if (req_size && n > req_size) n = req_size;
++    if (n && o->data) memcpy(buf, o->data, (size_t)n);
++    return S_OK;
++}
++static const gps_raw_ca_vtbl gps_rca_vtbl =
++{
++    gps_rca_QI, gps_rca_AddRef, gps_rca_Release, gpsi_GetIids, gps_rca_GetName, gpsi_GetTrust,
++    gps_rca_get_Cv, gps_rca_get_Size, gps_rca_GetData,
++};
++
++static char *appm_read_unix_file(const char *unix_path, UINT64 *out_size)
++{
++    typedef HRESULT (WINAPI *fn_read_t)(const char *, BYTE **, UINT32 *);
++    typedef void (WINAPI *fn_free_t)(void *);
++    static HMODULE wam_mod;
++    static fn_read_t p_read;
++    static fn_free_t p_free;
++    BYTE *raw = NULL;
++    UINT32 raw_sz = 0;
++    char *buf;
++
++    *out_size = 0;
++    if (!unix_path || unix_path[0] != '/') return NULL;
++    if (!p_read)
++    {
++        wam_mod = LoadLibraryW(L"windows.security.authentication.web.core.dll");
++        if (wam_mod)
++        {
++            p_read = (fn_read_t)GetProcAddress(wam_mod, "FavorXodusReadFile");
++            p_free = (fn_free_t)GetProcAddress(wam_mod, "FavorXodusFree");
++        }
++    }
++    if (!p_read) return NULL;
++    if (FAILED(p_read(unix_path, &raw, &raw_sz)) || !raw || !raw_sz)
++    {
++        if (raw && p_free) p_free(raw);
++        return NULL;
++    }
++    buf = malloc(raw_sz);
++    if (buf)
++    {
++        memcpy(buf, raw, raw_sz);
++        *out_size = raw_sz;
++    }
++    if (p_free) p_free(raw);
++    return buf;
++}
++
+ static HRESULT WINAPI gpsca_Raw(void *i, void **op)
+-{ return gps_create_async_op(&IID_IAsyncOp_RawContentAccess_gps, NULL, E_FAIL, op); }
++{
++    char *resp = NULL, *path = NULL, *cv = NULL, *data = NULL;
++    UINT64 sz = 0;
++    struct gps_raw_ca_obj *o;
++    HRESULT hr;
++
++    if (SUCCEEDED(appm_xodus_request(13, "<ContentAccessRequest><Market>US</Market><ForceRefresh>false</ForceRefresh></ContentAccessRequest>", &resp)) && resp)
++    {
++        path = appm_xml_tag(resp, "Path");
++        cv = appm_xml_tag(resp, "Cv");
++        if (path && *path)
++            data = appm_read_unix_file(path, &sz);
++    }
++    free(resp);
++    free(path);
++
++    if (!data || !sz)
++    {
++        free(cv);
++        free(data);
++        return gps_create_async_op(&IID_IAsyncOp_RawContentAccess_gps, NULL, E_FAIL, op);
++    }
++
++    o = calloc(1, sizeof(*o));
++    if (!o) { free(cv); free(data); return E_OUTOFMEMORY; }
++    o->vtbl = &gps_rca_vtbl;
++    o->ref = 1;
++    o->data = data;
++    o->size = sz;
++    if (cv && *cv) appm_utf8_to_hstring(cv, &o->cv);
++    free(cv);
++
++    hr = gps_create_async_op(&IID_IAsyncOp_RawContentAccess_gps, (IUnknown *)o, S_OK, op);
++    gps_rca_Release(o);
++    return hr;
++}
+ static HRESULT WINAPI gpsca_Phys(void *i, void **op)
+ {
+     void *vv = NULL;
+@@ -2022,7 +2230,13 @@
+     IUnknown_Release((IUnknown *)mv);
+     return hr;
+ }
+-static HRESULT WINAPI gpsca_Force(void *i) { return S_OK; }
++static HRESULT WINAPI gpsca_Force(void *i)
++{
++    char *resp = NULL;
++    appm_xodus_request(13, "<ContentAccessRequest><Market>US</Market><ForceRefresh>true</ForceRefresh></ContentAccessRequest>", &resp);
++    free(resp);
++    return S_OK;
++}
+ static const IActivationFactoryVtbl gpsca_af_vtbl =
+ { gpsca_af_QI, pstat_af_AddRef, pstat_af_Release, pstat_af_GetIids, (void *)gpsca_GetName, pstat_af_GetTrust, pstat_af_Activate };
+ static const gps_ca_statics_vtbl gpsca_s_vtbl =
+@@ -3004,12 +3218,41 @@
+ static HRESULT WINAPI xu_get_IsStore(void *i, boolean *v) { *v = TRUE; return S_OK; }
+ static HRESULT WINAPI xu_get_WebAccId(void *i, HSTRING *v) { return WindowsDuplicateString(((struct xauth_user_obj *)i)->xuid_str, v); }
+ static HRESULT WINAPI xu_CheckPriv(void *i, INT32 p, UserPrivilegeResult_local *res) { res->HasPrivilege = TRUE; res->DenyReason = 0; return S_OK; }
+-static HRESULT WINAPI xu_GetTokenAndSig(void *i, IInspectable *args, IInspectable **op)
++static char *appm_b64_encode(const BYTE *in, UINT32 len)
+ {
+-    HSTRING h_url = NULL, h_tok = NULL, h_sig = NULL;
++    static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    UINT32 i, j, out_len;
++    char *out;
++    if (!in || !len) return NULL;
++    if (len > 8192) len = 8192;
++    out_len = ((len + 2) / 3) * 4;
++    out = malloc(out_len + 1);
++    if (!out) return NULL;
++    for (i = 0, j = 0; i < len; i += 3)
++    {
++        UINT32 a = in[i];
++        UINT32 b = (i + 1 < len) ? in[i + 1] : 0;
++        UINT32 c = (i + 2 < len) ? in[i + 2] : 0;
++        UINT32 triple = (a << 16) | (b << 8) | c;
++        out[j++] = tbl[(triple >> 18) & 0x3f];
++        out[j++] = tbl[(triple >> 12) & 0x3f];
++        out[j++] = (i + 1 < len) ? tbl[(triple >> 6) & 0x3f] : '=';
++        out[j++] = (i + 2 < len) ? tbl[triple & 0x3f] : '=';
++    }
++    out[j] = 0;
++    return out;
++}
++
++static HRESULT xauth_get_token_and_sig(IInspectable *args, IInspectable **op)
++{
++    HSTRING h_method = NULL, h_url = NULL, h_tok = NULL, h_sig = NULL;
+     boolean force = FALSE;
+-    char *url_u8, *esc_url, *resp = NULL, *tok = NULL, *sig = NULL;
+-    char req_xml[2048];
++    UINT32 body_len = 0;
++    BYTE *body = NULL;
++    char *method_u8 = NULL, *esc_method = NULL;
++    char *url_u8 = NULL, *esc_url = NULL, *body_b64 = NULL;
++    char *req_xml = NULL, *resp = NULL, *tok = NULL, *sig = NULL;
++    size_t req_cap;
+     HRESULT hr;
+ 
+     if (args)
+@@ -3017,29 +3260,52 @@
+         IUnknown *tr = NULL;
+         if (SUCCEEDED(IInspectable_QueryInterface(args, &IID_ITokenRequest_local, (void **)&tr)) && tr)
+         {
++            HRESULT (WINAPI *p_get_method)(void *, HSTRING *) = (*(void ***)tr)[6];
+             HRESULT (WINAPI *p_get_url)(void *, HSTRING *) = (*(void ***)tr)[8];
++            HRESULT (WINAPI *p_get_body)(void *, UINT32 *, BYTE **) = (*(void ***)tr)[12];
+             HRESULT (WINAPI *p_get_fr)(void *, boolean *) = (*(void ***)tr)[14];
++            p_get_method(tr, &h_method);
+             p_get_url(tr, &h_url);
++            p_get_body(tr, &body_len, &body);
+             p_get_fr(tr, &force);
+             IUnknown_Release(tr);
+         }
+     }
++    method_u8 = appm_hstring_to_utf8(h_method);
+     url_u8 = appm_hstring_to_utf8(h_url);
++    esc_method = appm_xml_escape((method_u8 && *method_u8) ? method_u8 : "GET");
+     esc_url = appm_xml_escape(url_u8);
+-    TRACE("Identity.User::GetTokenAndSignatureAsync url=%s force=%d\n", debugstr_a(url_u8), force);
+-    snprintf(req_xml, sizeof(req_xml),
+-             "<XblTokenRequest><Url>%s</Url><TitleId>0</TitleId><ForceRefresh>%s</ForceRefresh></XblTokenRequest>",
+-             esc_url ? esc_url : "", force ? "true" : "false");
+-    free(esc_url);
+-    free(url_u8);
+-    WindowsDeleteString(h_url);
+-
+-    if (SUCCEEDED(appm_xodus_request(7, req_xml, &resp)) && resp)
++    body_b64 = appm_b64_encode(body, body_len);
++    if (body) CoTaskMemFree(body);
++    TRACE("Identity.User::GetTokenAndSignatureAsync method=%s url=%s body_len=%u force=%d\n",
++          debugstr_a(method_u8), debugstr_a(url_u8), body_len, force);
++
++    req_cap = 256 + (esc_method ? strlen(esc_method) : 0) + (esc_url ? strlen(esc_url) : 0) +
++              (body_b64 ? strlen(body_b64) : 0);
++    req_xml = malloc(req_cap);
++    if (req_xml)
+     {
+-        tok = appm_xml_tag(resp, "Token");
+-        sig = appm_xml_tag(resp, "Signature");
++        snprintf(req_xml, req_cap,
++                 "<XblTokenRequest><Method>%s</Method><Url>%s</Url><TitleId>0</TitleId><ForceRefresh>%s</ForceRefresh><BodyB64>%s</BodyB64></XblTokenRequest>",
++                 esc_method ? esc_method : "GET",
++                 esc_url ? esc_url : "",
++                 force ? "true" : "false",
++                 body_b64 ? body_b64 : "");
++        if (SUCCEEDED(appm_xodus_request(7, req_xml, &resp)) && resp)
++        {
++            tok = appm_xml_tag(resp, "Token");
++            sig = appm_xml_tag(resp, "Signature");
++        }
+     }
++    free(req_xml);
+     free(resp);
++    free(esc_method);
++    free(method_u8);
++    free(esc_url);
++    free(url_u8);
++    free(body_b64);
++    WindowsDeleteString(h_method);
++    WindowsDeleteString(h_url);
+ 
+     if (tok && *tok) appm_utf8_to_hstring(tok, &h_tok);
+     if (sig && *sig) appm_utf8_to_hstring(sig, &h_sig);
+@@ -3050,6 +3316,11 @@
+     free(sig);
+     return hr;
+ }
++
++static HRESULT WINAPI xu_GetTokenAndSig(void *i, IInspectable *args, IInspectable **op)
++{
++    return xauth_get_token_and_sig(args, op);
++}
+ static HRESULT WINAPI xu_GetMsa1(void *i, HSTRING s, IInspectable **op) { return xauth_request_msa_ticket(s, op); }
+ static HRESULT WINAPI xu_GetMsa2(void *i, HSTRING s, boolean f, IInspectable **op) { return xauth_request_msa_ticket(s, op); }
+ static HRESULT WINAPI xu_GetPic(void *i, INT32 sz, IInspectable **op) { return xauth_create_op(&IID_IAsyncOp_IBuffer_xauth, XA_RES_PTR, NULL, E_FAIL, op); }
+@@ -3107,6 +3378,23 @@
+     return u;
+ }
+ 
++static HRESULT appm_get_default_web_account_id(HSTRING *out)
++{
++    struct xauth_user_obj *u;
++    if (!out) return E_POINTER;
++    *out = NULL;
++    if (g_store_web_account_id)
++        return WindowsDuplicateString(g_store_web_account_id, out);
++    u = xauth_fetch_xodus_user();
++    if (u)
++    {
++        WindowsDuplicateString(u->xuid_str, out);
++        WindowsDuplicateString(u->xuid_str, &g_store_web_account_id);
++        xu_Release(u);
++    }
++    return S_OK;
++}
++
+ /* --- DeviceUser --- */
+ typedef struct IDeviceUserVtbl
+ {
+@@ -3141,7 +3429,7 @@
+ static HRESULT WINAPI du_GetToken(void *i, IInspectable *args, IInspectable **op)
+ {
+     TRACE("DeviceUser::GetTokenAndSignatureAsync\n");
+-    return xauth_create_op(&IID_IAsyncOp_TokenReqRes, XA_RES_TWO_HSTRINGS, NULL, S_OK, op);
++    return xauth_get_token_and_sig(args, op);
+ }
+ static const IDeviceUserVtbl du_vtbl = { du_QI, du_AddRef, du_Release, du_GetIids, du_GetName, du_GetTrust, du_GetToken };
+ 
+@@ -3167,7 +3455,7 @@
+     HRESULT (WINAPI *get_IgnoreTitleIdentity)(void *, boolean *);
+     HRESULT (WINAPI *put_IgnoreTitleIdentity)(void *, boolean);
+ } ITokenRequestVtbl;
+-struct token_req_obj { const ITokenRequestVtbl *vtbl; LONG ref; HSTRING method; HSTRING url; boolean force_refresh; boolean ignore_title; };
++struct token_req_obj { const ITokenRequestVtbl *vtbl; LONG ref; HSTRING method; HSTRING url; BYTE *body; UINT32 body_len; boolean force_refresh; boolean ignore_title; };
+ static HRESULT WINAPI tr_QI(void *i, REFIID iid, void **out)
+ {
+     struct token_req_obj *o = i;
+@@ -3181,7 +3469,7 @@
+ {
+     struct token_req_obj *o = i;
+     ULONG r = InterlockedDecrement(&o->ref);
+-    if (!r) { WindowsDeleteString(o->method); WindowsDeleteString(o->url); free(o); }
++    if (!r) { WindowsDeleteString(o->method); WindowsDeleteString(o->url); free(o->body); free(o); }
+     return r;
+ }
+ static HRESULT WINAPI tr_GetIids(void *i, ULONG *c, IID **ids) { *c = 0; *ids = NULL; return S_OK; }
+@@ -3193,8 +3481,33 @@
+ static HRESULT WINAPI tr_put_Url(void *i, HSTRING v) { struct token_req_obj *o = i; WindowsDeleteString(o->url); return WindowsDuplicateString(v, &o->url); }
+ static HRESULT WINAPI tr_get_Headers(void *i, UINT32 *c, void **v) { *c = 0; *v = NULL; return S_OK; }
+ static HRESULT WINAPI tr_put_Headers(void *i, UINT32 c, void *v) { return S_OK; }
+-static HRESULT WINAPI tr_get_Body(void *i, UINT32 *c, BYTE **v) { *c = 0; *v = NULL; return S_OK; }
+-static HRESULT WINAPI tr_put_Body(void *i, UINT32 c, BYTE *v) { return S_OK; }
++static HRESULT WINAPI tr_get_Body(void *i, UINT32 *c, BYTE **v)
++{
++    struct token_req_obj *o = i;
++    if (!c || !v) return E_POINTER;
++    if (!o->body || !o->body_len) { *c = 0; *v = NULL; return S_OK; }
++    *v = CoTaskMemAlloc(o->body_len);
++    if (!*v) { *c = 0; return E_OUTOFMEMORY; }
++    memcpy(*v, o->body, o->body_len);
++    *c = o->body_len;
++    return S_OK;
++}
++static HRESULT WINAPI tr_put_Body(void *i, UINT32 c, BYTE *v)
++{
++    struct token_req_obj *o = i;
++    free(o->body);
++    o->body = NULL;
++    o->body_len = 0;
++    if (c && v)
++    {
++        UINT32 cap = c > 16384 ? 16384 : c;
++        o->body = malloc(cap);
++        if (!o->body) return E_OUTOFMEMORY;
++        memcpy(o->body, v, cap);
++        o->body_len = cap;
++    }
++    return S_OK;
++}
+ static HRESULT WINAPI tr_get_FR(void *i, boolean *v) { *v = ((struct token_req_obj *)i)->force_refresh; return S_OK; }
+ static HRESULT WINAPI tr_put_FR(void *i, boolean v) { ((struct token_req_obj *)i)->force_refresh = v; return S_OK; }
+ static HRESULT WINAPI tr_get_ITI(void *i, boolean *v) { *v = ((struct token_req_obj *)i)->ignore_title; return S_OK; }

@@ -1,0 +1,166 @@
+# Target AOSP sub-repo: bionic
+diff --git a/libc/SYSCALLS.TXT b/libc/SYSCALLS.TXT
+index c6da86d..f8cf081 100644
+--- a/libc/SYSCALLS.TXT
++++ b/libc/SYSCALLS.TXT
+@@ -307,7 +307,7 @@ sched_getattr(pid_t, sched_attr*, unsigned, unsigned) all
+ sched_getparam(pid_t, sched_param*) all
+ sched_getscheduler(pid_t) all
+ sched_rr_get_interval(pid_t, timespec*) all
+-sched_setaffinity(pid_t, size_t, const cpu_set_t*) all
++__sched_setaffinity:sched_setaffinity(pid_t, size_t, const cpu_set_t*) all
+ sched_setattr(pid_t, sched_attr*, unsigned) all
+ sched_setparam(pid_t, const sched_param*) all
+ sched_setscheduler(pid_t, int, const sched_param*)  all
+diff --git a/libc/bionic/sched_getaffinity.cpp b/libc/bionic/sched_getaffinity.cpp
+index 0c869e4..1edbda2 100644
+--- a/libc/bionic/sched_getaffinity.cpp
++++ b/libc/bionic/sched_getaffinity.cpp
+@@ -28,10 +28,69 @@
+ 
+ #define _GNU_SOURCE 1
+ #include <sched.h>
++#include <stdatomic.h>
++#include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
++#include <sys/system_properties.h>
++#include <unistd.h>
+ 
+ extern "C" int __sched_getaffinity(pid_t, size_t, cpu_set_t*);
+ 
++extern "C" int __sched_setaffinity(pid_t, size_t, const cpu_set_t*);
++
++// FavorOS: the desktop can let a program see fewer cores, in favor.cpu.u<uid>; the files that list
++// them are replaced by the zygote. A visible core stands for every real one with the same
++// remainder, so its threads still run on all cores. 0: all are seen.
++__attribute__((__visibility__("hidden"))) int __favor_visible_cores() {
++  static atomic_int cached = -1;
++  int cores = atomic_load_explicit(&cached, memory_order_relaxed);
++  if (cores >= 0) {
++    return cores;
++  }
++  const uid_t uid = getuid();
++  if (uid < 10000) {
++    return 0;
++  }
++  char name[PROP_NAME_MAX];
++  char value[PROP_VALUE_MAX];
++  snprintf(name, sizeof(name), "favor.cpu.u%u", uid);
++  cores = __system_property_get(name, value) > 0 ? atoi(value) : 0;
++  if (cores < 0) {
++    cores = 0;
++  }
++  atomic_store_explicit(&cached, cores, memory_order_relaxed);
++  return cores;
++}
++
++static void keep_visible_cores(size_t set_size, cpu_set_t* set) {
++  const size_t cores = __favor_visible_cores();
++  if (cores == 0) {
++    return;
++  }
++  for (size_t cpu = cores; cpu < set_size * 8; ++cpu) {
++    if (CPU_ISSET_S(cpu, set_size, set)) {
++      CPU_CLR_S(cpu, set_size, set);
++      CPU_SET_S(cpu % cores, set_size, set);
++    }
++  }
++}
++
++int sched_setaffinity(pid_t pid, size_t set_size, const cpu_set_t* set) {
++  const size_t cores = __favor_visible_cores();
++  if (cores == 0 || set == nullptr) {
++    return __sched_setaffinity(pid, set_size, set);
++  }
++  cpu_set_t real;
++  CPU_ZERO(&real);
++  for (size_t cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
++    if (CPU_ISSET_S(cpu % cores, set_size, set)) {
++      CPU_SET(cpu, &real);
++    }
++  }
++  return __sched_setaffinity(pid, sizeof(real), &real);
++}
++
+ int sched_getaffinity(pid_t pid, size_t set_size, cpu_set_t* set) {
+   int rc = __sched_getaffinity(pid, set_size, set);
+   if (rc == -1) {
+@@ -41,5 +100,6 @@ int sched_getaffinity(pid_t pid, size_t set_size, cpu_set_t* set) {
+   // Clear any bytes the kernel didn't touch.
+   // (The kernel returns the number of bytes written on success.)
+   memset(reinterpret_cast<char*>(set) + rc, 0, set_size - rc);
++  keep_visible_cores(set_size, set);
+   return 0;
+ }
+diff --git a/libc/bionic/sched_getcpu.cpp b/libc/bionic/sched_getcpu.cpp
+index f245fba..3f02377 100644
+--- a/libc/bionic/sched_getcpu.cpp
++++ b/libc/bionic/sched_getcpu.cpp
+@@ -30,6 +30,7 @@
+ #include <sched.h>
+ 
+ extern "C" int __getcpu(unsigned*, unsigned*, void*);
++int __favor_visible_cores();
+ 
+ int sched_getcpu() {
+   unsigned cpu;
+@@ -37,5 +38,7 @@ int sched_getcpu() {
+   if (rc == -1) {
+     return -1; // errno is already set.
+   }
+-  return cpu;
++  // FavorOS: a program that sees fewer cores is never on one it does not see.
++  const int cores = __favor_visible_cores();
++  return cores == 0 ? cpu : cpu % cores;
+ }
+diff --git a/libc/system_properties/system_properties.cpp b/libc/system_properties/system_properties.cpp
+index 7f92c64..620fcb3 100644
+--- a/libc/system_properties/system_properties.cpp
++++ b/libc/system_properties/system_properties.cpp
+@@ -169,6 +169,34 @@ static bool is_appcompat_override(const char* name) {
+   return strncmp(name, APPCOMPAT_PREFIX, strlen(APPCOMPAT_PREFIX)) == 0;
+ }
+ 
++// FavorOS: the desktop can name another device for a program, in favor.dev.u<uid>.<property>.
++// Other programs and Android itself see the real one.
++static const prop_info* FindOfProgram(Contexts* contexts, const char* name) {
++  static constexpr const char* kPrefixes[] = {"ro.product.", "ro.soc.", "ro.board.platform",
++                                              "ro.chipname"};
++  bool of_device = false;
++  for (const char* prefix : kPrefixes) {
++    of_device |= strncmp(name, prefix, strlen(prefix)) == 0;
++  }
++  const uid_t uid = of_device ? getuid() : 0;
++  if (uid < 10000) {
++    return nullptr;
++  }
++
++  char own_name[PROP_VALUE_MAX * 2];
++  const int length = snprintf(own_name, sizeof(own_name), "favor.dev.u%u.%s", uid, name);
++  if (length < 0 || static_cast<size_t>(length) >= sizeof(own_name)) {
++    return nullptr;
++  }
++  prop_area* pa = contexts->GetPropAreaForName(own_name);
++  const prop_info* pi = pa != nullptr ? pa->find(own_name) : nullptr;
++  // An empty one is a name that was taken back.
++  if (pi == nullptr || SERIAL_VALUE_LEN(atomic_load(&pi->serial)) == 0) {
++    return nullptr;
++  }
++  return pi;
++}
++
+ const prop_info* SystemProperties::Find(const char* name) {
+   if (!initialized_) {
+     return nullptr;
+@@ -180,6 +208,10 @@ const prop_info* SystemProperties::Find(const char* name) {
+     return nullptr;
+   }
+ 
++  if (const prop_info* own_pi = FindOfProgram(contexts_, name)) {
++    return own_pi;
++  }
++
+   // find the real property
+   const prop_info* real_pi = pa->find(name);
+ 

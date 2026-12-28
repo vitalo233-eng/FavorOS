@@ -1,0 +1,91 @@
+kernelbase: LoadPackagedLibrary and QueryOptionalDelayLoadedAPI.
+
+diff -urN -x '*.orig' -x '*.rej' a/dlls/kernelbase/kernelbase.spec b/dlls/kernelbase/kernelbase.spec
+--- a/dlls/kernelbase/kernelbase.spec
++++ b/dlls/kernelbase/kernelbase.spec
+@@ -1247,7 +1247,7 @@
+ @ stdcall QueryInterruptTime(ptr)
+ @ stdcall QueryInterruptTimePrecise(ptr)
+ @ stdcall QueryMemoryResourceNotification(ptr ptr)
+-# @ stub QueryOptionalDelayLoadedAPI
++@ stdcall QueryOptionalDelayLoadedAPI(ptr str str long)
+ @ stdcall QueryPerformanceCounter(ptr) ntdll.RtlQueryPerformanceCounter
+ @ stdcall QueryPerformanceFrequency(ptr) ntdll.RtlQueryPerformanceFrequency
+ @ stub QueryProcessAffinityUpdateMode
+diff -urN -x '*.orig' -x '*.rej' a/dlls/kernelbase/loader.c b/dlls/kernelbase/loader.c
+--- a/dlls/kernelbase/loader.c
++++ b/dlls/kernelbase/loader.c
+@@ -34,6 +34,8 @@
+ #include "wine/debug.h"
+ #include "wine/exception.h"
+ 
++LONG WINAPI GetCurrentPackagePath( UINT32 *length, WCHAR *path );
++
+ WINE_DEFAULT_DEBUG_CHANNEL(module);
+ 
+ 
+@@ -589,9 +591,29 @@
+  */
+ HMODULE WINAPI /* DECLSPEC_HOTPATCH */ LoadPackagedLibrary( LPCWSTR name, DWORD reserved )
+ {
+-    FIXME( "semi-stub, name %s, reserved %#lx.\n", debugstr_w(name), reserved );
+-    SetLastError( APPMODEL_ERROR_NO_PACKAGE );
+-    return NULL;
++    WCHAR path[MAX_PATH];
++    UINT32 len = ARRAY_SIZE(path);
++    HMODULE module;
++
++    TRACE( "name %s, reserved %#lx.\n", debugstr_w(name), reserved );
++
++    /* only names relative to the package are allowed */
++    if (!name || !name[0] || reserved || name[0] == '\\' || name[0] == '/' || name[1] == ':' || wcsstr( name, L".." ))
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return NULL;
++    }
++    if (GetCurrentPackagePath( &len, path ) || len + 1 + wcslen( name ) > ARRAY_SIZE(path))
++    {
++        SetLastError( APPMODEL_ERROR_NO_PACKAGE );
++        return NULL;
++    }
++    wcscat( path, L"\\" );
++    wcscat( path, name );
++    if ((module = LoadLibraryExW( path, 0, LOAD_WITH_ALTERED_SEARCH_PATH ))) return module;
++    if (GetLastError() != ERROR_MOD_NOT_FOUND) return NULL;
++    /* the frameworks the package depends on are on the normal search path */
++    return LoadLibraryExW( name, 0, 0 );
+ }
+ 
+ 
+@@ -1155,6 +1177,31 @@
+ }
+ 
+ 
++/***********************************************************************
++ *          QueryOptionalDelayLoadedAPI    (kernelbase.@)
++ */
++BOOL WINAPI DECLSPEC_HOTPATCH QueryOptionalDelayLoadedAPI( HMODULE parent, const char *dll, const char *proc,
++                                                           DWORD reserved )
++{
++    HMODULE module;
++    BOOL ret;
++
++    TRACE( "parent %p, dll %s, proc %s, reserved %#lx\n", parent, debugstr_a(dll),
++           IS_INTRESOURCE(proc) ? wine_dbg_sprintf( "#%u", LOWORD(proc) ) : debugstr_a(proc), reserved );
++
++    if (!parent || !dll || !proc || reserved)
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return FALSE;
++    }
++    /* Like on Windows, an available function keeps its DLL loaded: the caller uses it next. */
++    if (!(module = LoadLibraryExA( dll, 0, 0 ))) return FALSE;
++    ret = GetProcAddress( module, proc ) != NULL;
++    if (!ret) FreeLibrary( module );
++    return ret;
++}
++
++
+ /***********************************************************************
+  * Activation contexts
+  ***********************************************************************/

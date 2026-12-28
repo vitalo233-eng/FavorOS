@@ -1,0 +1,22 @@
+# Target AOSP sub-repo: system/core
+diff --git a/healthd/BatteryMonitor.cpp b/healthd/BatteryMonitor.cpp
+index dabe48c..3d51555 100644
+--- a/healthd/BatteryMonitor.cpp
++++ b/healthd/BatteryMonitor.cpp
+@@ -606,6 +606,16 @@ void BatteryMonitor::updateValues(void) {
+             }
+         }
+     }
++
++    // FavorOS: a computer without a battery works from the mains. At "0 %, not charging" programs
++    // turn their graphics down and refuse long downloads.
++    if (!mBatteryDevicePresent && !mBatteryFixedCapacity) {
++        mHealthInfo->chargerAcOnline = true;
++        mHealthInfo->batteryLevel = 100;
++        mHealthInfo->batteryStatus = BatteryStatus::FULL;
++        mHealthInfo->batteryHealth = BatteryHealth::GOOD;
++        mHealthInfo->batteryTemperatureTenthsCelsius = 250;
++    }
+ }
+ 
+ static void doLogTemperature(const HealthInfo& props, const char* devPath) {

@@ -1,0 +1,18 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/services/core/java/com/android/server/wm/RootWindowContainer.java b/services/core/java/com/android/server/wm/RootWindowContainer.java
+index b99cc416c..352688ae0 100644
+--- a/services/core/java/com/android/server/wm/RootWindowContainer.java
++++ b/services/core/java/com/android/server/wm/RootWindowContainer.java
+@@ -2538,6 +2538,12 @@ class RootWindowContainer extends WindowContainer<DisplayContent>
+         if (idealMatchActivity != null) {
+             return idealMatchActivity;
+         }
++        if (candidateActivity == null) {
++            // FavorOS: every window has a display of its own, so a program that is returned to at
++            // another page than its first one (from a browser, say) is found by its affinity on
++            // the other displays too, as on the single display of a phone.
++            candidateActivity = mTmpFindTaskResult.mCandidateRecord;
++        }
+ 
+         if (WM_DEBUG_TASKS.isEnabled() && candidateActivity == null) {
+             ProtoLog.d(WM_DEBUG_TASKS, "No task found");
