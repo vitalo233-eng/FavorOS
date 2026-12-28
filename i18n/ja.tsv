@@ -5116,6 +5116,48 @@ What you have deleted already	すでに削除したもの
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	{} はプログラムに必要な権限とリンクを保存できません。ext4、Btrfs、XFS、F2FS のディスクをお使いください
 {} of {} used	{} / {} 使用中
 Checking what was written	書き込んだ内容を確認中
+Added to the GPU clock	GPU クロックへの加算
+Added to the memory clock	メモリクロックへの加算
+Added to the voltage	電圧への加算
+Always the highest	常に最高
+Always the lowest	常に最低
+By the load	負荷に応じて
+Connection	接続
+Constant	一定
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	点をドラッグします。カードが熱くなりすぎると、ファンは必ず全速で回ります。
+Factory settings	工場出荷時の設定
+GPU, step {}	GPU、段階 {}
+Held back by heat	温度で抑えられています
+Held back by the power limit	電力制限で抑えられています
+Highest GPU clock	GPU クロックの上限
+Highest memory clock	メモリクロックの上限
+Hot spot	ホットスポット
+How the clocks behave	クロックの動き方
+It wakes up when a program needs it.	プログラムが必要とすると起動します。
+Keep these settings?	この設定を残しますか？
+Last two minutes	直近の 2 分間
+Load	負荷
+Lowest GPU clock	GPU クロックの下限
+Lowest memory clock	メモリクロックの下限
+Memory, step {}	メモリ、段階 {}
+mV	mV
+My settings	自分の設定
+Not set yet	まだ適用されていません
+One speed	固定速度
+Otherwise the former ones come back by themselves.	残さなければ、以前の設定に自動で戻ります。
+Power limit	電力制限
+Set again after every start	起動のたびに再適用する
+The card does not take such settings.	カードはこの設定を受け付けません。
+The card is asleep	カードはスリープ中です
+The card or the computer failed while they were in force.	設定の適用中に、カードまたはコンピューターに障害が発生しました。
+The driver of this card lets nothing be changed.	このカードのドライバーでは何も変更できません。
+The driver refused: {}	ドライバーが拒否しました: {}
+The fan may stop while the card is cool	カードが冷えている間はファンを止めてよい
+The mark on the line is the factory value.	線上の印は工場出荷時の値です。
+Voltage curve, point {}	電圧カーブ、点 {}
+What the card is prepared for	カードの想定用途
+Your settings of the card are left out	カードの設定は適用されていません
+{} rpm	{} rpm
 What was written differs	書き込んだ内容が一致しません
 Desktop smoothness	デスクトップの滑らかさ
 Screen redraws	画面の再描画
@@ -5125,3 +5167,140 @@ No driver	ドライバーなし
 Programs on this neural module	このニューラルモジュールを使用中のプログラム
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	デスクトップは画面に変化があったときだけ描画されます。画像が静止している間はフレームが少ないか、まったくありません。これは正常な動作です。
 NPU	NPU
+Case fan	ケースファン
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	水冷のポンプの場合は「ポンプ」を選んでください。選ばないとポンプが減速し、プロセッサが過熱するおそれがあります。
+Not a pump	ポンプではない
+Say what is connected	接続されているものを指定
+Until you choose, the computer runs this fan itself.	選択するまでは、コンピューター自身がこのファンを制御します。
+{}: what is connected here?	{}: ここには何が接続されていますか？
+It may be a pump: never slower than {}% until you say what it is.	ポンプの可能性があります。種類を指定するまで {}% より遅くはなりません。
+Favor Cut	Favor Cut
+%1 of %2	%2 個中 %1 個
+%1 · takes neural effects, the graphics cards stay free	%1 · ニューラルエフェクトを引き受け、グラフィックスカードの負荷を空けます
+All cards are switched off: neural effects will only be drawn when the film is exported.	すべてのグラフィックスカードがオフです。ニューラルエフェクトは書き出したムービーにのみ反映されます。
+All Cores	すべてのコア
+All Settings…	すべての設定…
+Automatic,Light,Fast,Fine	自動,軽量,高速,高品質
+Best	最高
+Built into the processor	プロセッサーに内蔵
+Clean Up	ノイズ除去と補正
+Color Wheels	カラーホイール
+Composite	合成
+Corner Radius	角の丸み
+Crop Bottom	下
+Crop Left	左
+Crop Right	右
+Crop Top	上
+Cropping	クロップ
+Custom	カスタム
+dB	dB
+Draw Missing Frames	フレーム補間
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	スロー再生したクリップやフレームレートの低いクリップの足りないフレームを、ニューラルネットワークで描き足します。
+Economical	高効率
+Economical cores	高効率コア
+Export	書き出し
+Fast	高速
+Fast cores	高速コア
+File Name	ファイル名
+Finished films will be here	完成したムービーがここに表示されます
+Fixed	固定
+For further work	編集用
+For the web	Web 用
+Gamma	ガンマ
+Graphics Card	グラフィックスカード
+Graphics Cards	グラフィックスカード
+Half	半分
+Hardware	ハードウェア
+Horizontal	左右反転
+Inspector	インスペクタ
+Keep Pitch	ピッチを維持
+Left / Right	左 / 右
+Lift	リフト
+Looking for graphics cards…	グラフィックスカードを検索中…
+Made from Kdenlive	Kdenlive がベース
+Marked Part	マークした範囲
+Measure Speed	速度を測定
+Measuring…	測定中…
+Mixer	ミキサー
+Neural	ニューラル
+Neural effects run on this card.	ニューラルエフェクトはこのカードで動作します。
+Neural Module	ニューラルモジュール
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	演算に使えるグラフィックスカードが見つかりません。ニューラルエフェクトは書き出したムービーにのみ反映されます。
+Not found in this device: neural effects run on the graphics cards.	このデバイスには見つかりません。ニューラルエフェクトはグラフィックスカードで動作します。
+Opacity	不透明度
+Pan	パン
+Plays everywhere	どこでも再生可能
+px	px
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	小さいクリップやぼやけたクリップを高解像度で描き直し、足りないディテールをニューラルネットワークで補います。
+Remove from the list	リストから削除
+Render Queue	レンダーキュー
+Reverse	逆再生
+Roll	ロール
+Roll Tool	ロールツール
+Rotation	回転
+Save zone	ゾーンを保存
+Scopes	スコープ
+Select a clip to change it	変更するクリップを選択してください
+Separate card · %1 GB of its own memory	独立したカード · 専用メモリー %1 GB
+Short loop	短いループ
+Show in Folder	フォルダーに表示
+Slide	スライド
+Slide Tool	スライドツール
+Small File	小さいファイル
+Smaller file	ファイルが小さい
+Smooth Motion	滑らかな動き
+Sound only	音声のみ
+Start Export	書き出しを開始
+Super Scale	スーパースケール
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	360p から 1440p へのスーパースケール: 毎秒 %1 フレーム · 処理の %2% を担当
+The video editor of FavorOS, made from Kdenlive.	FavorOS のビデオエディター。Kdenlive をベースにしています。
+The work is shared by itself: every card gets as many frames as it can finish in time.	処理は自動で分担されます。各カードは、時間内に処理できる数のフレームを受け持ちます。
+This kind of file cannot be made here: the encoder is missing	この種類のファイルはここでは作成できません: エンコーダーがありません
+Transform	変形
+Vertical	上下反転
+What to Export	書き出す範囲
+What went wrong	発生した問題
+Whole Film	ムービー全体
+Quality	品質
+Encoder	エンコーダー
+Flip	反転
+Speed Change	速度の変更
+Direction	方向
+Transitions	トランジション
+Subtitles	字幕
+Color	カラー
+Open Project…	プロジェクトを開く…
+Open Recent	最近のプロジェクトを開く
+Clear History of Recent Projects	最近のプロジェクトの履歴を消去
+Remove file from list	リストからファイルを削除
+New Project…	新しいプロジェクト…
+New From Profile	プロファイルから新規作成
+Clear History of Recent Profiles	最近のプロファイルの履歴を消去
+Remove profile from list	プロファイルをリストから削除
+Show on Startup	起動時に表示
+Favor Cut crashed on last start. Reset config and restart?	最後の起動時に Favor Cut がクラッシュしました。設定をリセットして再起動しますか？
+What's New	新着情報
+Always Use Dark Color Theme	常にダークテーマを使う
+<b>Default Project Profile</b>	<b>デフォルトのプロジェクトのプロファイル</b>
+Frame Rate	フレームレート
+Interlaced	インターレース
+Video Tracks	ビデオトラック
+Audio Tracks	オーディオトラック
+This can always be changed later in the Settings.	後でいつでも設定で変更できます。
+Check Online Documentation	オンラインドキュメントを確認
+Start Editing	編集を開始
+Favor Cut crashed on last start.	最後の起動時に Favor Cut がクラッシュしました。
+Reset Configuration	設定をリセット
+Start Normally	通常起動
+Continue	続行
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>Favor Cut クイック設定へようこそ</h3>
+Help us make Favor Cut even better	Favor Cut の改善にご協力ください
+Contribute…	貢献…
+Donate…	寄付…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	このコンピューターのどのプログラムも使っていません。ディスクを別のコンピューターでも使っている場合や、システムを入れ直した場合は、まだ必要かもしれません。先に中を確認してください
+Folders without a program here	ここにプログラムがないフォルダー
+Copies to look at	確認が必要なコピー
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	移動が中断され、その後フォルダーが変更されました。何も削除されていません。場所を比べてください。ボタンを押すと、すべてのコピーに見える名前が付き、移動が終了します。
+Keep everything	すべて残す
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	「{}」の移動が中断され、その後フォルダーが変更されました。何も削除されていません。コピーの場所: {}。完了するには: 設定 → ストレージ
+From another computer or an earlier system	別のコンピューターまたは以前のシステムのもの

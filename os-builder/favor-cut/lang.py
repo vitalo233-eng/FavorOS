@@ -72,6 +72,15 @@ def catalogues(src):
     ours = {(c[3] if len(c) > 3 else None, c[0]): c[1:3] for c in rows(os.path.join(HERE, "strings.tsv"), 3)}
     strings = used(src)
     done = 0
+    # The languages of FavorOS that Kdenlive does not have: at least our own words.
+    for f in sorted(glob.glob(f"{I18N}/*.tsv")):
+        code = os.path.basename(f)[:-4]
+        path = f"{src}/po/{CODES.get(code, code)}/kdenlive.po"
+        if code not in ("messages", "languages") and not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as out:
+                out.write(f'msgid ""\nmsgstr ""\n"Language: {code}\\n"\n"MIME-Version: 1.0\\n"\n'
+                          '"Content-Type: text/plain; charset=UTF-8\\n"\n"Content-Transfer-Encoding: 8bit\\n"\n')
     for path in sorted(glob.glob(f"{src}/po/*/kdenlive.po")):
         lang = os.path.basename(os.path.dirname(path))
         out = []
@@ -89,6 +98,7 @@ def catalogues(src):
         for context, text in strings:
             row = ours.get((context, text)) or ours.get((None, text))
             mine = row[0] if row and lang == "ru" else row[1] if row and lang == "uk" else None
+            mine = mine or (words.get(text) if row else None)  # our list is above the editor's own translations
             t = mine or words.get(text) or plain.get(text)
             at = there.get((context, text))
             if not t or (at is not None and field(out[at], "msgstr") and not mine and "fuzzy" not in out[at].split("msgid")[0]):

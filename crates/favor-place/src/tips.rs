@@ -34,6 +34,9 @@ pub struct Item {
     pub bytes: u64,
     /// When it was last used, seconds since 1970; 0: nothing to say.
     pub when: u64,
+    /// Left by another computer or an earlier system, as far as can be told.
+    #[serde(default)]
+    pub foreign: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -79,6 +82,7 @@ fn trash(place: &Place) -> Vec<Item> {
             title: t.name,
             bytes: tree_size(&t.stored),
             when: t.deleted.and_then(|d| d.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs()),
+            ..Default::default()
         })
         .collect()
 }
@@ -97,7 +101,7 @@ fn caches(place: &Place) -> Vec<Item> {
             let n = name(&e.path());
             if !worth_keeping(&n) && e.file_type().is_ok_and(|t| t.is_dir()) {
                 let title = if title.is_empty() { n } else { format!("{title}: {n}") };
-                out.push(Item { bytes: tree_size(&e.path()), id: e.path().to_string_lossy().into_owned(), title, when: 0 });
+                out.push(Item { bytes: tree_size(&e.path()), id: e.path().to_string_lossy().into_owned(), title, when: 0, ..Default::default() });
             }
         }
     };
@@ -110,7 +114,7 @@ fn caches(place: &Place) -> Vec<Item> {
         for d in ["var/cache/apt/archives", "var/cache/pacman/pkg", "var/cache/libdnf5"] {
             let dir = place.root.join("boxes").join(b).join("rootfs").join(d);
             if dir.is_dir() {
-                out.push(Item { bytes: tree_size(&dir), id: dir.to_string_lossy().into_owned(), title: favor_config::versions::place_name(b).into(), when: 0 });
+                out.push(Item { bytes: tree_size(&dir), id: dir.to_string_lossy().into_owned(), title: favor_config::versions::place_name(b).into(), when: 0, ..Default::default() });
             }
         }
     }
@@ -137,7 +141,7 @@ fn old_downloads(place: &Place, now: u64) -> Vec<Item> {
         }
         let when = last_used(&m);
         if now.saturating_sub(when) > 90 * DAY {
-            out.push(Item { id: e.path().to_string_lossy().into_owned(), title: n, bytes: m.blocks() * 512, when });
+            out.push(Item { id: e.path().to_string_lossy().into_owned(), title: n, bytes: m.blocks() * 512, when, ..Default::default() });
         }
     }
     out
@@ -187,7 +191,7 @@ fn second_installers(place: &Place) -> Vec<Item> {
         for f in files {
             if kept.iter().any(|k| same_inside(k, &f)) {
                 let bytes = fs::metadata(&f).map(|m| m.blocks() * 512).unwrap_or(0);
-                out.push(Item { title: name(&f), bytes, when: 0, id: f.to_string_lossy().into_owned() });
+                out.push(Item { title: name(&f), bytes, when: 0, id: f.to_string_lossy().into_owned(), ..Default::default() });
             } else {
                 kept.push(f);
             }
@@ -199,14 +203,18 @@ fn second_installers(place: &Place) -> Vec<Item> {
 /// Folders of programs that were removed while they lived on another disk.
 fn left_overs(place: &Place, disks: &[Disk]) -> Vec<Item> {
     let mut out = Vec::new();
+    // A move that is not over yet has its own rules for them.
+    let in_work = moving::in_work(&place.notes(false));
     for d in disks.iter().filter(|d| !d.system) {
         let own = d.mount.join(FOLDER).join(&place.login);
         for class in [crate::person::PROGRAMS, crate::person::GAMES] {
             for e in fs::read_dir(own.join(class)).into_iter().flatten().flatten() {
                 let p = e.path();
-                if !name(&p).starts_with('.') && moving::is_left_over(&p) {
-                    out.push(Item { title: name(&p), bytes: tree_size(&p), when: 0, id: p.to_string_lossy().into_owned() });
+                if name(&p).starts_with('.') || in_work.contains(&p) {
+                    continue;
                 }
+                let Some(foreign) = moving::is_left_over(&p) else { continue };
+                out.push(Item { title: name(&p), bytes: tree_size(&p), when: 0, id: p.to_string_lossy().into_owned(), foreign });
             }
         }
     }
@@ -222,7 +230,7 @@ fn unused(place: &Place, now: u64, sizes: &std::collections::BTreeMap<String, u6
     for g in crate::steam::games(&place.home) {
         let last = g.last_played.max(noted.get(&format!("steam:{}", g.id)).copied().unwrap_or(0));
         if g.last_played > 0 && now.saturating_sub(last) > long {
-            out.push(Item { id: format!("steam:{}", g.id), title: g.name, bytes: g.size, when: last });
+            out.push(Item { id: format!("steam:{}", g.id), title: g.name, bytes: g.size, when: last, ..Default::default() });
         }
     }
     if now.saturating_sub(since) < long {
@@ -240,7 +248,7 @@ fn unused(place: &Place, now: u64, sizes: &std::collections::BTreeMap<String, u6
         let last = noted.get(&id).or_else(|| noted.get(&format!("{id}.desktop"))).copied().unwrap_or(0);
         let made = fs::metadata(&t.home).map(|m| m.ctime().max(0) as u64).unwrap_or(now);
         if now.saturating_sub(last.max(made)) > long {
-            out.push(Item { id, title: t.title, bytes, when: last });
+            out.push(Item { id, title: t.title, bytes, when: last, ..Default::default() });
         }
     }
     out

@@ -591,6 +591,9 @@ msgstr "Փորձել կրկին"
 msgid "rpm"
 msgstr "պտ/ր"
 
+msgid "Say what is connected"
+msgstr "Նշեք, թե ինչ է միացված"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Համակարգիչը ցույց է տալիս այս հովհարի արագությունը, բայց թույլ չի տալիս փոխել այն։"
 
@@ -614,6 +617,9 @@ msgstr "Հաստատուն արագություն"
 
 msgid "By temperature"
 msgstr "Ըստ ջերմաստիճանի"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Սա կարող է պոմպ լինել. երբեք {}%-ից դանդաղ, մինչև նշեք, թե ինչ է։"
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Քաշեք կետերը։ Կրկնակի սեղմումը ավելացնում կամ հեռացնում է կետ։"
@@ -660,6 +666,9 @@ msgstr "Հեղուկային հովացման պոմպ"
 msgid "Computer case"
 msgstr "Համակարգչի իրան"
 
+msgid "Not a pump"
+msgstr "Պոմպ չէ"
+
 msgid "Find this fan"
 msgstr "Գտնել այս հովհարը"
 
@@ -668,6 +677,24 @@ msgstr "Հինգ վայրկյան պտտվում է լրիվ արագությա�
 
 msgid "Find"
 msgstr "Գտնել"
+
+msgid "Pump"
+msgstr "Պոմպ"
+
+msgid "Processor fan"
+msgstr "Պրոցեսորի հովհար"
+
+msgid "Case fan"
+msgstr "Իրանի հովհար"
+
+msgid "{}: what is connected here?"
+msgstr "{}. ի՞նչ է միացված այստեղ"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Եթե սա հեղուկային հովացման պոմպ է, ընտրեք «Պոմպ»։ Հակառակ դեպքում այն կարող է դանդաղել, և պրոցեսորը կգերտաքանա։"
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Քանի դեռ չեք ընտրել, այս հովհարը կառավարում է ինքը՝ համակարգիչը։"
 
 msgid "Fans"
 msgstr "Հովհարներ"
@@ -767,6 +794,90 @@ msgstr "Մի՛ սեղմեք կոճակը. մատը մեկ վայրկյան պա�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Բարձրացրեք և նորից դրեք, ամեն անգամ մի փոքր այլ կերպ"
+
+msgid "The card is asleep"
+msgstr "Քարտը քնած է"
+
+msgid "It wakes up when a program needs it."
+msgstr "Կարթնանա, երբ ծրագրին պետք լինի։"
+
+msgid "Your settings of the card are left out"
+msgstr "Քարտի ձեր կարգավորումները կիրառված չեն"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Դրանց գործելու ժամանակ քարտը կամ համակարգիչը խափանվեց։"
+
+msgid "Factory settings"
+msgstr "Գործարանային կարգավորումներ"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "GPU-ի ընդլայնված կարգավորում (օվերքլոքինգ)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Միջուկի նոր կարգավորումը ուժի մեջ կմտնի համակարգիչը վերագործարկելուց հետո։"
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Բացում է AMD GPU-ների հզորության, հովացուցիչի և լարման լիարժեք կառավարումը (LACT-ի նման հավելվածների համար)։ Միջուկի հրամանային տողին ավելացնում է amdgpu.ppfeaturemask=0xffffffff։"
+
+msgid "Unlock"
+msgstr "Ապակողպում"
+
+msgid "Profiles"
+msgstr "Պրոֆիլներ"
+
+msgid "Set again after every start"
+msgstr "Կրկին կիրառել ամեն մեկնարկից հետո"
+
+msgid "The mark on the line is the factory value."
+msgstr "Գծի նշանը գործարանային արժեքն է։"
+
+msgid "How the clocks behave"
+msgstr "Ինչպես են վարվում հաճախականությունները"
+
+msgid "What the card is prepared for"
+msgstr "Ինչի համար է պատրաստված քարտը"
+
+msgid "Fan"
+msgstr "Օդափոխիչ"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Քաշեք կետերը։ Եթե քարտը գերտաքանա, օդափոխիչը միևնույնն է կաշխատի լրիվ արագությամբ։"
+
+msgid "One speed"
+msgstr "Մեկ արագություն"
+
+msgid "Curve"
+msgstr "Կոր"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Օդափոխիչը կարող է կանգնել, քանի դեռ քարտը սառն է"
+
+msgid "Last two minutes"
+msgstr "Վերջին երկու րոպեն"
+
+msgid "Details"
+msgstr "Մանրամասներ"
+
+msgid "Not set yet"
+msgstr "Դեռ չի կիրառվել"
+
+msgid "Undo"
+msgstr "Հետարկել"
+
+msgid "Apply"
+msgstr "Կիրառել"
+
+msgid "Keep these settings?"
+msgstr "Թողնե՞լ այս կարգավորումները"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Հակառակ դեպքում նախկինները կվերադառնան ինքնուրույն։"
+
+msgid "Revert"
+msgstr "Ետ բերել"
+
+msgid "Keep"
+msgstr "Թողնել"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi գաղտնաբառը 8-ից 63 լատինական տառ, թվանշան և նշան է"
@@ -912,6 +1023,15 @@ msgstr "Պահեստ"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Ինչն է տեղ զբաղեցնում, ինչ կարելի է հեռացնել և որտեղ պահել նորը"
 
+msgid "Copies to look at"
+msgstr "Դիտման ենթակա պատճեններ"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Տեղափոխումն ընդհատվել է, իսկ պանակն այդ ժամանակից փոխվել է։ Ոչինչ չի ջնջվել։ Համեմատեք տեղերը. կոճակը յուրաքանչյուր պատճենին տեսանելի անուն կտա և կավարտի տեղափոխումը։"
+
+msgid "Keep everything"
+msgstr "Պահել ամեն ինչ"
+
 msgid "Refresh"
 msgstr "Թարմացնել"
 
@@ -951,8 +1071,8 @@ msgstr "Հին ներբեռնումներ"
 msgid "Second copies of installers"
 msgstr "Տեղադրիչների կրկնվող պատճեններ"
 
-msgid "Left by removed programs"
-msgstr "Հեռացված ծրագրերի մնացորդներ"
+msgid "Folders without a program here"
+msgstr "Պանակներ, որոնց ծրագիրն այստեղ չկա"
 
 msgid "Programs not opened for long"
 msgstr "Վաղուց չբացված ծրագրեր"
@@ -969,8 +1089,8 @@ msgstr "Երեք ամիս չեն բացվել. կգնան աղբաման"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Նույն ֆայլը ևս մեկ անգամ կա. կգնան աղբաման"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Այլ սկավառակների պանակներ, որոնք ոչ մի ծրագիր չի օգտագործում"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Այս համակարգչի ոչ մի ծրագիր դրանք չի օգտագործում։ Եթե սկավառակը ծառայում է նաև այլ համակարգչի, կամ համակարգը նորից է տեղադրվել, դրանք դեռ կարող են պետք գալ. նախ նայեք ներսը"
 
 msgid "Not opened for two months or longer"
 msgstr "Երկու ամիս կամ ավելի երկար չեն բացվել"
@@ -1158,9 +1278,6 @@ msgstr "Կանոնը, ըստ որի համակարգի միջուկն ընտրո
 msgid "Cache memory"
 msgstr "Քեշ հիշողություն"
 
-msgid "Details"
-msgstr "Մանրամասներ"
-
 msgid "Instruction sets"
 msgstr "Հրահանգների հավաքածուներ"
 
@@ -1175,9 +1292,6 @@ msgstr "Փոխել պրոֆիլը"
 
 msgid "Changes nothing yet"
 msgstr "Առայժմ ոչինչ չի փոխում"
-
-msgid "Profiles"
-msgstr "Պրոֆիլներ"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Պրոֆիլը միանգամից փոխում է մի քանի բան։ Անջատեք այն, և ամեն ինչ կլինի ինչպես առաջ։"
@@ -1623,9 +1737,6 @@ msgstr "Ինչպես HTTP-ի համար"
 msgid "Bypass for"
 msgstr "Առանց պրոքսի՝"
 
-msgid "Apply"
-msgstr "Կիրառել"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Պահպանե՞լ էկրանի այս կարգավորումները"
 
 msgid "The previous settings return in {} s."
 msgstr "Նախորդ կարգավորումները կվերադառնան {} վ-ից։"
-
-msgid "Revert"
-msgstr "Ետ բերել"
-
-msgid "Keep"
-msgstr "Թողնել"
 
 msgid "Display settings are not available"
 msgstr "Էկրանի կարգավորումները հասանելի չեն"
@@ -1832,9 +1937,6 @@ msgstr "Ելք"
 
 msgid "Shut down"
 msgstr "Անջատել"
-
-msgid "Unlock"
-msgstr "Ապակողպում"
 
 msgid "Notification"
 msgstr "Ծանուցում"
@@ -3762,17 +3864,8 @@ msgstr "Պահել ֆայլերի քեշը հիշողության մեջ"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Փակված ծրագրերն ավելի արագ են վերաբացվում, սակայն զբաղված հիշողությունը չի նվազում։ Անջատված վիճակում քեշը մաքրվում է ծրագիրը փակելուց մի քանի վայրկյան անց։"
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "GPU-ի ընդլայնված կարգավորում (օվերքլոքինգ)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Բացում է AMD GPU-ների հզորության, հովացուցիչի և լարման լիարժեք կառավարումը (LACT-ի նման հավելվածների համար)։ Միջուկի հրամանային տողին ավելացնում է amdgpu.ppfeaturemask=0xffffffff։"
-
 msgid "Restart required"
 msgstr "Պահանջվում է վերագործարկում"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Միջուկի նոր կարգավորումը ուժի մեջ կմտնի համակարգիչը վերագործարկելուց հետո։"
 
 msgid "Platform"
 msgstr "Հարթակ"
@@ -4436,9 +4529,6 @@ msgstr "Գրիչը պահեք կամ հպեք պլանշետին՝ ճնշում�
 
 msgid "Clear canvas"
 msgstr "Մաքրել կտավը"
-
-msgid "Curve"
-msgstr "Կոր"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Նկարեք այստեղ՝ ճնշումն ու հարթեցումը ստուգելու համար"

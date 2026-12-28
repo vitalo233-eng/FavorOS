@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use favor_config::tr;
+use serde::{Deserialize, Serialize};
 
 use crate::busy;
 use crate::copy;
@@ -237,7 +238,8 @@ fn save(p: &Path, text: &str) -> io::Result<()> {
     let new = p.with_extension("favor-new");
     fs::write(&new, text)?;
     fs::File::open(&new)?.sync_all()?;
-    fs::rename(new, p)
+    moving::changed();
+    moving::rename(&new, p)
 }
 
 /// The library of the disk, made and told to Steam when there is none.
@@ -298,6 +300,9 @@ pub fn move_game(home: &Path, id: &str, mount: Option<&Path>, w: &busy::Watcher,
     if running(w, home) {
         return Err(close_steam());
     }
+    let notes = home.join(crate::person::NOTES);
+    let _lock = favor_config::create_user_dir(&notes).and_then(|()| moving::lock(&notes));
+    let _lock = _lock.map_err(|_| Fail::Refused(tr!("Уже идёт другой перенос", "Another move is going on", "Уже триває інше перенесення")))?;
     tidy(home);
     let all = games(home);
     let game = all.iter().find(|g| g.id == id).ok_or(Fail::DiskGone)?;
@@ -364,10 +369,13 @@ pub fn move_game(home: &Path, id: &str, mount: Option<&Path>, w: &busy::Watcher,
     let mut placed = Vec::new();
     // From now on until the end an interrupted move is finished or undone by [`tidy`].
     let note = moved_note(&dst, id);
+    let moved = Moved { src: src.clone(), folder: game.folder.clone(), id: moving::new_id() };
     let result = (|| -> Result<(), Fail> {
-        save(&note, &serde_json::to_string(&(&src, &game.folder)).map_err(io::Error::from)?)?;
+        // The library it leaves has the same number: a path alone may lead to another computer's.
+        save(&leaving(&src, id), &moved.id)?;
+        save(&note, &serde_json::to_string(&moved).map_err(io::Error::from)?)?;
         for p in &present {
-            fs::rename(unfinished(&dst.join(p)), dst.join(p))?;
+            moving::rename(&unfinished(&dst.join(p)), &dst.join(p))?;
             placed.push(p);
         }
         let list = Path::new("workshop").join(format!("appworkshop_{}.acf", game.id));
@@ -382,19 +390,18 @@ pub fn move_game(home: &Path, id: &str, mount: Option<&Path>, w: &busy::Watcher,
         Ok(())
     })();
     if let Err(e) = result {
-        let _ = fs::remove_file(manifest(&dst, id));
-        for p in placed {
-            let _ = moving::remove(&dst.join(p));
+        // While the manifest is there the game may be taken for a whole one.
+        if moving::remove(&manifest(&dst, id)).is_ok() {
+            for p in placed {
+                let _ = moving::remove(&dst.join(p));
+            }
+            let _ = moving::remove(&note).and_then(|()| moving::remove(&leaving(&src, id)));
         }
-        let _ = fs::remove_file(&note);
         return Err(undo(e));
     }
     (c.report)(moving::Stage::Cleaning, 0, 0);
-    match drop_old(id, &game.folder, &src) {
-        Ok(()) => {
-            let _ = fs::remove_file(&note);
-        }
-        Err(e) => eprintln!("favor-place: Steam {id}: {e}"),
+    if let Err(e) = finish(&note) {
+        eprintln!("favor-place: Steam {id}: {e}");
     }
     if let Err(e) = note_moved(game, &to) {
         eprintln!("favor-place: Steam {id}: {e}");
@@ -423,25 +430,65 @@ fn moved_note(steamapps: &Path, id: &str) -> PathBuf {
     steamapps.join(format!(".favor-moved-{id}"))
 }
 
+/// In the library the game goes to, until nothing is left of it in the other.
+#[derive(Serialize, Deserialize)]
+struct Moved {
+    src: PathBuf,
+    folder: String,
+    id: String,
+}
+
+fn leaving(steamapps: &Path, id: &str) -> PathBuf {
+    steamapps.join(format!(".favor-leaving-{id}"))
+}
+
+/// The game in `a` has not been played or updated since `then`, and all of it is in `b`.
+fn spare(id: &str, folder: &str, a: &Path, b: &Path, then: std::time::SystemTime) -> bool {
+    parts(id, folder).iter().filter(|p| moving::there(&a.join(p))).all(|p| copy::covers(&a.join(p), &b.join(p)) && copy::quiet_since(&a.join(p), then))
+}
+
 /// A move that was cut short while the game changed its place.
 fn finish(note: &Path) -> io::Result<()> {
     let name = note.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let (Some(id), Some(dst)) = (name.strip_prefix(".favor-moved-"), note.parent()) else { return Ok(()) };
-    let (src, folder): (PathBuf, String) = serde_json::from_str(&fs::read_to_string(note)?)?;
+    let Moved { src, folder, id: number } = serde_json::from_str(&fs::read_to_string(note)?)?;
+    let folder = folder.as_str();
     if !src.is_dir() || folder.contains('/') || folder.starts_with('.') || folder.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
         return Ok(());
     }
-    if manifest(dst, id).exists() {
-        drop_old(id, &folder, &src)?;
-    } else if manifest(&src, id).exists() {
-        for p in parts(id, &folder) {
-            // Still there in the old place: this one is the copy.
-            if src.join(&p).exists() {
-                moving::remove(&dst.join(&p))?;
+    // The other library is not connected, or it is one of another computer under the same name.
+    if fs::read_to_string(leaving(&src, id)).ok().as_deref() != Some(number.as_str()) {
+        return Ok(());
+    }
+    let (old, new) = (manifest(&src, id), manifest(dst, id));
+    match (old.exists(), new.exists()) {
+        // In its new place. What the old one still has is what was being removed.
+        (false, true) => drop_old(id, folder, &src)?,
+        (true, true) => {
+            let then = fs::metadata(note)?.modified()?;
+            if spare(id, folder, &src, dst, then) {
+                drop_old(id, folder, &src)?;
+            } else if spare(id, folder, dst, &src, then) {
+                // It was played in the old place since.
+                drop_old(id, folder, dst)?;
+            } else {
+                // Each has something the other has not. Steam shows both, and the person removes one.
+                eprintln!("favor-place: Steam {id}: {}, {}", src.display(), dst.display());
             }
         }
+        (true, false) => {
+            for p in parts(id, folder) {
+                // Still there in the old place: this one is the copy.
+                if moving::there(&src.join(&p)) {
+                    moving::remove(&dst.join(&p))?;
+                }
+            }
+            moving::remove(&dst.join("workshop").join(format!("appworkshop_{id}.acf")))?;
+        }
+        (false, false) => {}
     }
-    fs::remove_file(note)
+    moving::remove(note)?;
+    moving::remove(&leaving(&src, id))
 }
 
 /// What an interrupted move left.
@@ -451,6 +498,14 @@ pub fn tidy(home: &Path) {
             if e.file_name().to_string_lossy().starts_with(".favor-moved-") {
                 if let Err(err) = finish(&e.path()) {
                     eprintln!("favor-place: {}: {err}", e.path().display());
+                }
+            }
+        }
+        // Files that were not written to the end.
+        for d in ["steamapps", "steamapps/workshop", "config"] {
+            for e in fs::read_dir(l.path.join(d)).into_iter().flatten().flatten() {
+                if e.path().extension().is_some_and(|x| x == "favor-new") {
+                    let _ = moving::remove(&e.path());
                 }
             }
         }
@@ -563,26 +618,151 @@ mod tests {
         assert_eq!(b.at(), b.root());
     }
 
-    #[test]
-    fn a_power_cut_in_the_last_steps() {
-        for told in [false, true] {
-            let b = Bed::new();
-            library_on(&b.root(), &b.disk()).unwrap();
-            let (src, dst) = (b.root().join("steamapps"), b.disk().join("SteamLibrary/steamapps"));
-            fs::remove_dir(dst.join("common")).unwrap();
-            for d in ["common", "compatdata", "workshop"] {
-                assert!(std::process::Command::new("cp").args(["-a".as_ref(), src.join(d).as_os_str(), dst.as_os_str()]).status().unwrap().success());
+    fn age(dir: &Path) {
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(1000);
+        for e in fs::read_dir(dir).unwrap().flatten() {
+            let m = e.metadata().unwrap();
+            if m.is_dir() {
+                age(&e.path());
+            } else if m.is_file() {
+                fs::File::options().write(true).open(e.path()).unwrap().set_modified(old).unwrap();
             }
-            fs::write(moved_note(&dst, "570"), serde_json::to_string(&(&src, "Dota 2")).unwrap()).unwrap();
-            if told {
-                fs::copy(manifest(&src, "570"), manifest(&dst, "570")).unwrap();
-            }
-            tidy(&b.home());
-            assert_eq!(b.at() == b.root(), !told);
-            assert!(!moved_note(&dst, "570").exists());
-            assert_eq!(src.join("common/Dota 2").exists(), !told);
-            assert_eq!(dst.join("common/Dota 2").exists(), told);
         }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Fate {
+        Here,
+        Gone,
+        /// Another computer's disk with the same library and the same game.
+        Foreign,
+    }
+
+    const SAVE: &str = "compatdata/570/pfx/save";
+
+    fn has(s: &Path) -> bool {
+        let file = |p: &str, n| fs::metadata(s.join(p)).is_ok_and(|m| m.len() == n);
+        manifest(s, "570").is_file() && file("common/Dota 2/bin/game", 20_000) && file("common/Dota 2/b", 1) && s.join("compatdata/570/pfx/z:").is_symlink() && s.join("workshop/content/570/1").is_dir()
+    }
+
+    /// Steam starts the game in this library, if it knows of it there, and the game saves.
+    fn play(s: &Path, what: &str) -> bool {
+        let known = manifest(s, "570").is_file() && !s.join("theirs").exists();
+        if known && has(s) {
+            fs::write(s.join(SAVE), what).unwrap();
+            let text = fs::read_to_string(manifest(s, "570")).unwrap();
+            fs::write(manifest(s, "570"), text).unwrap();
+            return true;
+        }
+        false
+    }
+
+    /// The power goes after `first` changes of the move, then after `second` of tidying up.
+    /// `plays`: in the old library, in the new one.
+    fn cut_short(back: bool, first: u32, second: Option<u32>, fate: Fate, plays: [bool; 2]) -> [bool; 2] {
+        let b = Bed { w: busy::Watcher::blind(), ..Bed::new() };
+        let s = b.root().join("steamapps");
+        fs::write(s.join("common/Dota 2/bin/game"), vec![7; 20_000]).unwrap();
+        fs::write(s.join("common/Dota 2/b"), "1").unwrap();
+        fs::write(s.join(SAVE), "first").unwrap();
+        age(&s);
+        if back {
+            b.go(Some(&b.disk()), &|| false).unwrap();
+        }
+        let far = b.disk().join("SteamLibrary/steamapps");
+        let (src, dst) = if back { (far.clone(), s) } else { (s, far.clone()) };
+        let to = (!back).then(|| b.disk());
+        let cut = moving::cut::after(first, || b.go(to.as_deref(), &|| false).unwrap());
+        let aside = b.home().join("aside");
+        let check = |saves: &[&str]| {
+            let all = [src.clone(), dst.clone(), aside.join("SteamLibrary/steamapps")];
+            let good = |save: &&str| all.iter().any(|s| has(s) && fs::read(s.join(SAVE)).is_ok_and(|t| t == save.as_bytes()));
+            assert!(saves.iter().all(good), "{saves:?} are not in a whole game");
+        };
+        check(&["first"]);
+        if fate != Fate::Here {
+            fs::rename(b.disk(), &aside).unwrap();
+        }
+        if fate == Fate::Foreign {
+            fs::create_dir_all(far.join("common/Dota 2")).unwrap();
+            fs::create_dir_all(far.join("compatdata/570")).unwrap();
+            fs::write(far.join("common/Dota 2/theirs"), "1").unwrap();
+            fs::write(far.join("theirs"), "1").unwrap();
+            fs::write(manifest(&far, "570"), "\"AppState\"\n{\n}\n").unwrap();
+        }
+        let mut saves = vec![];
+        for (s, on, what) in [(&src, plays[0], "old one"), (&dst, plays[1], "new one")] {
+            if on && play(s, what) {
+                saves.push(what);
+            }
+        }
+        let both = saves.len() == 2;
+        if saves.is_empty() {
+            saves.push("first");
+        }
+        check(&saves);
+        let again = moving::cut::after(second.unwrap_or(u32::MAX), || tidy(&b.home()));
+        check(&saves);
+        if fate == Fate::Foreign {
+            assert!(far.join("common/Dota 2/theirs").is_file() && manifest(&far, "570").is_file());
+            fs::remove_dir_all(b.disk()).unwrap();
+        }
+        if fate != Fate::Here {
+            fs::rename(&aside, b.disk()).unwrap();
+        }
+        for _ in 0..2 {
+            tidy(&b.home());
+            check(&saves);
+        }
+        if !both {
+            assert!(has(&src) != has(&dst) && manifest(&src, "570").exists() != manifest(&dst, "570").exists());
+            assert!(!src.join("common/Dota 2").exists() || !dst.join("common/Dota 2").exists());
+        }
+        for s in [&src, &dst] {
+            for d in ["", "common", "compatdata", "workshop/content"] {
+                for e in fs::read_dir(s.join(d)).into_iter().flatten().flatten() {
+                    // The number alone, when nothing had been begun by it.
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    assert!(!name.contains("favor") || name == ".favor-leaving-570", "{name} is left");
+                }
+            }
+        }
+        // Once more: it goes, or says why not.
+        let r = b.go(to.as_deref(), &|| false);
+        assert!(r.is_ok() || both, "{r:?}");
+        check(&saves);
+        [cut, again]
+    }
+
+    #[test]
+    fn the_power_goes_anywhere() {
+        let lanes: Vec<_> = [false, true].into_iter().flat_map(|b| [Fate::Here, Fate::Gone, Fate::Foreign].map(|f| (b, f))).collect();
+        let count = std::sync::atomic::AtomicU32::new(0);
+        std::thread::scope(|s| {
+            for (back, fate) in lanes {
+                let count = &count;
+                s.spawn(move || {
+                    for first in 1.. {
+                        let mut more = false;
+                        for plays in [[false; 2], [true, false], [false, true], [true, true]] {
+                            for n in 1.. {
+                                count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let go = || cut_short(back, first, Some(n), fate, plays);
+                                let cut = std::panic::catch_unwind(go).unwrap_or_else(|_| panic!("back {back}, {fate:?}, {first}, {n}, {plays:?}"));
+                                more |= cut[0];
+                                if !cut[1] {
+                                    break;
+                                }
+                            }
+                        }
+                        if !more {
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        eprintln!("Steam: {}", count.into_inner());
     }
 
     #[test]

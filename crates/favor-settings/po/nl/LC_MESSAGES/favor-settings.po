@@ -591,6 +591,9 @@ msgstr "Opnieuw proberen"
 msgid "rpm"
 msgstr "tpm"
 
+msgid "Say what is connected"
+msgstr "Geef aan wat is aangesloten"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "De computer meldt de snelheid van deze ventilator, maar laat die niet wijzigen."
 
@@ -614,6 +617,9 @@ msgstr "Vaste snelheid"
 
 msgid "By temperature"
 msgstr "Op temperatuur"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Het kan een pomp zijn: nooit trager dan {}% tot u aangeeft wat het is."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Sleep de punten. Dubbelklikken voegt een punt toe of verwijdert het."
@@ -660,6 +666,9 @@ msgstr "Pomp van de vloeistofkoeling"
 msgid "Computer case"
 msgstr "Computerkast"
 
+msgid "Not a pump"
+msgstr "Geen pomp"
+
 msgid "Find this fan"
 msgstr "Deze ventilator zoeken"
 
@@ -668,6 +677,24 @@ msgstr "Draait vijf seconden op volle snelheid"
 
 msgid "Find"
 msgstr "Zoeken"
+
+msgid "Pump"
+msgstr "Pomp"
+
+msgid "Processor fan"
+msgstr "Processorventilator"
+
+msgid "Case fan"
+msgstr "Behuizingsventilator"
+
+msgid "{}: what is connected here?"
+msgstr "{}: wat is hier aangesloten?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Is dit de pomp van een vloeistofkoeling, kies dan ‘Pomp’. Anders kan ze vertragen en raakt de processor oververhit."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Tot u kiest, regelt de computer deze ventilator zelf."
 
 msgid "Fans"
 msgstr "Ventilatoren"
@@ -767,6 +794,90 @@ msgstr "Druk niet op de knop: houd de vinger er alleen een seconde op en til hem
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Til hem op en leg hem opnieuw neer, telkens iets anders"
+
+msgid "The card is asleep"
+msgstr "De kaart slaapt"
+
+msgid "It wakes up when a program needs it."
+msgstr "Ze wordt wakker als een programma haar nodig heeft."
+
+msgid "Your settings of the card are left out"
+msgstr "Uw instellingen van de kaart zijn niet toegepast"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "De kaart of de computer viel uit terwijl ze actief waren."
+
+msgid "Factory settings"
+msgstr "Fabrieksinstellingen"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Geavanceerde gpu-afstelling (overklokken)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "De nieuwe kernelinstelling wordt actief nadat je de computer opnieuw hebt opgestart."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Ontgrendelt volledige regeling van vermogen, ventilator en voltage voor AMD-gpu’s (voor apps zoals LACT). Voegt amdgpu.ppfeaturemask=0xffffffff toe aan de kernel-opdrachtregel."
+
+msgid "Unlock"
+msgstr "Ontgrendelen"
+
+msgid "Profiles"
+msgstr "Profielen"
+
+msgid "Set again after every start"
+msgstr "Na elke start opnieuw toepassen"
+
+msgid "The mark on the line is the factory value."
+msgstr "Het streepje op de lijn is de fabriekswaarde."
+
+msgid "How the clocks behave"
+msgstr "Gedrag van de kloksnelheden"
+
+msgid "What the card is prepared for"
+msgstr "Waarvoor de kaart is voorbereid"
+
+msgid "Fan"
+msgstr "Ventilator"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Versleep de punten. Wordt de kaart te heet, dan draait de ventilator toch op volle snelheid."
+
+msgid "One speed"
+msgstr "Vaste snelheid"
+
+msgid "Curve"
+msgstr "Curve"
+
+msgid "The fan may stop while the card is cool"
+msgstr "De ventilator mag stoppen zolang de kaart koel is"
+
+msgid "Last two minutes"
+msgstr "Laatste twee minuten"
+
+msgid "Details"
+msgstr "Details"
+
+msgid "Not set yet"
+msgstr "Nog niet toegepast"
+
+msgid "Undo"
+msgstr "Ongedaan maken"
+
+msgid "Apply"
+msgstr "Toepassen"
+
+msgid "Keep these settings?"
+msgstr "Deze instellingen behouden?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Anders komen de vorige vanzelf terug."
+
+msgid "Revert"
+msgstr "Terugzetten"
+
+msgid "Keep"
+msgstr "Behouden"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Een wifi-wachtwoord bestaat uit 8 tot 63 Latijnse letters, cijfers en symbolen"
@@ -912,6 +1023,15 @@ msgstr "Opslag"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Wat ruimte inneemt, wat weg kan en waar nieuwe dingen worden bewaard"
 
+msgid "Copies to look at"
+msgstr "Kopieën om te bekijken"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Een verplaatsing is onderbroken en de map is sindsdien veranderd. Er is niets verwijderd. Vergelijk de plaatsen; de knop geeft elke kopie een zichtbare naam en beëindigt de verplaatsing."
+
+msgid "Keep everything"
+msgstr "Alles bewaren"
+
 msgid "Refresh"
 msgstr "Vernieuwen"
 
@@ -951,8 +1071,8 @@ msgstr "Oude downloads"
 msgid "Second copies of installers"
 msgstr "Dubbele kopieën van installatieprogramma’s"
 
-msgid "Left by removed programs"
-msgstr "Resten van verwijderde programma’s"
+msgid "Folders without a program here"
+msgstr "Mappen zonder programma hier"
 
 msgid "Programs not opened for long"
 msgstr "Programma’s die lang niet zijn geopend"
@@ -969,8 +1089,8 @@ msgstr "Drie maanden niet geopend; gaan naar de prullenbak"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Hetzelfde bestand is er nog een keer; gaan naar de prullenbak"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Mappen op andere schijven die geen programma gebruikt"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Geen programma op deze computer gebruikt ze. Als de schijf ook voor een andere computer dient of het systeem opnieuw is geïnstalleerd, zijn ze misschien nog nodig: kijk er eerst in"
 
 msgid "Not opened for two months or longer"
 msgstr "Twee maanden of langer niet geopend"
@@ -1158,9 +1278,6 @@ msgstr "De regel waarmee de kernel een frequentie kiest"
 msgid "Cache memory"
 msgstr "Cachegeheugen"
 
-msgid "Details"
-msgstr "Details"
-
 msgid "Instruction sets"
 msgstr "Instructiesets"
 
@@ -1175,9 +1292,6 @@ msgstr "Profiel wijzigen"
 
 msgid "Changes nothing yet"
 msgstr "Wijzigt nog niets"
-
-msgid "Profiles"
-msgstr "Profielen"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Een profiel wijzigt meerdere dingen tegelijk. Schakel het uit en alles is weer zoals het was."
@@ -1623,9 +1737,6 @@ msgstr "Zelfde als HTTP"
 msgid "Bypass for"
 msgstr "Omzeilen voor"
 
-msgid "Apply"
-msgstr "Toepassen"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Deze beeldscherminstellingen behouden?"
 
 msgid "The previous settings return in {} s."
 msgstr "De vorige instellingen keren terug over {} s."
-
-msgid "Revert"
-msgstr "Terugzetten"
-
-msgid "Keep"
-msgstr "Behouden"
 
 msgid "Display settings are not available"
 msgstr "Beeldscherminstellingen zijn niet beschikbaar"
@@ -1832,9 +1937,6 @@ msgstr "Afmelden"
 
 msgid "Shut down"
 msgstr "Uitschakelen"
-
-msgid "Unlock"
-msgstr "Ontgrendelen"
 
 msgid "Notification"
 msgstr "Melding"
@@ -3762,17 +3864,8 @@ msgstr "Bestandscache in geheugen bewaren"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Gesloten programma’s openen weer sneller, maar het gebruikte geheugen neemt niet af. Indien uitgeschakeld wordt de cache enkele seconden na het sluiten van een programma gewist."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Geavanceerde gpu-afstelling (overklokken)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Ontgrendelt volledige regeling van vermogen, ventilator en voltage voor AMD-gpu’s (voor apps zoals LACT). Voegt amdgpu.ppfeaturemask=0xffffffff toe aan de kernel-opdrachtregel."
-
 msgid "Restart required"
 msgstr "Herstart vereist"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "De nieuwe kernelinstelling wordt actief nadat je de computer opnieuw hebt opgestart."
 
 msgid "Platform"
 msgstr "Platform"
@@ -4436,9 +4529,6 @@ msgstr "Houd je pen boven het tekentablet of raak het aan om druk en kanteling t
 
 msgid "Clear canvas"
 msgstr "Canvas wissen"
-
-msgid "Curve"
-msgstr "Curve"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Teken hier om druk en afvlakking te testen"

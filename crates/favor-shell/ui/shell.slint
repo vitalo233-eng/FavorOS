@@ -364,6 +364,7 @@ export component DockWindow inherits Window {
     in property <string> preview-app-id;
     in-out property <string> hovered-app-id <=> dock.hovered-app-id;
     callback launch(string);
+    callback new-window(string);
     callback context(string, length, length);
     callback drag-move(string, length, length);
     callback drag-end(string, length, length);
@@ -444,6 +445,7 @@ export component DockWindow inherits Window {
         pointer-pos: root.pointer-pos;
         preview-app-id: root.preview-app-id;
         launch(id) => { root.launch(id); }
+        new-window(id) => { root.new-window(id); }
         context(id, cx, cy) => { root.context(id, cx, cy); }
         drag-move(id, dx, dy) => { root.drag-move(id, dx, dy); }
         drag-end(id, dx, dy) => { root.drag-end(id, dx, dy); }

@@ -591,6 +591,9 @@ msgstr "Försök igen"
 msgid "rpm"
 msgstr "v/min"
 
+msgid "Say what is connected"
+msgstr "Ange vad som är anslutet"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Datorn visar fläktens hastighet men låter den inte ändras."
 
@@ -614,6 +617,9 @@ msgstr "Konstant hastighet"
 
 msgid "By temperature"
 msgstr "Efter temperatur"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Det kan vara en pump: aldrig långsammare än {} % förrän du anger vad det är."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Dra i punkterna. Ett dubbelklick lägger till eller tar bort en punkt."
@@ -660,6 +666,9 @@ msgstr "Pump för vätskekylning"
 msgid "Computer case"
 msgstr "Datorchassi"
 
+msgid "Not a pump"
+msgstr "Inte en pump"
+
 msgid "Find this fan"
 msgstr "Hitta den här fläkten"
 
@@ -668,6 +677,24 @@ msgstr "Snurrar med full hastighet i fem sekunder"
 
 msgid "Find"
 msgstr "Sök"
+
+msgid "Pump"
+msgstr "Pump"
+
+msgid "Processor fan"
+msgstr "Processorfläkt"
+
+msgid "Case fan"
+msgstr "Chassifläkt"
+
+msgid "{}: what is connected here?"
+msgstr "{}: vad är anslutet här?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Om det här är pumpen i en vätskekylning väljer du ”Pump”. Annars kan den sakta ner och processorn överhettas."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Tills du väljer styr datorn själv den här fläkten."
 
 msgid "Fans"
 msgstr "Fläktar"
@@ -767,6 +794,90 @@ msgstr "Tryck inte på knappen: håll bara fingret på den en sekund och lyft de
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Lyft det och lägg det igen, lite annorlunda varje gång"
+
+msgid "The card is asleep"
+msgstr "Kortet sover"
+
+msgid "It wakes up when a program needs it."
+msgstr "Det vaknar när ett program behöver det."
+
+msgid "Your settings of the card are left out"
+msgstr "Dina inställningar för kortet används inte"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Kortet eller datorn slutade fungera medan de var aktiva."
+
+msgid "Factory settings"
+msgstr "Fabriksinställningar"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Avancerad GPU-justering (överklockning)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Den nya kärninställningen börjar gälla efter att du startat om datorn."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Låser upp full styrning av effekt, fläkt och spänning för AMD GPU:er (för appar som LACT). Lägger till amdgpu.ppfeaturemask=0xffffffff på kärnans kommandorad."
+
+msgid "Unlock"
+msgstr "Lås upp"
+
+msgid "Profiles"
+msgstr "Profiler"
+
+msgid "Set again after every start"
+msgstr "Använd igen efter varje start"
+
+msgid "The mark on the line is the factory value."
+msgstr "Märket på linjen är fabriksvärdet."
+
+msgid "How the clocks behave"
+msgstr "Hur klockfrekvenserna beter sig"
+
+msgid "What the card is prepared for"
+msgstr "Vad kortet är förberett för"
+
+msgid "Fan"
+msgstr "Fläkt"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Dra i punkterna. Blir kortet för varmt går fläkten ändå på full fart."
+
+msgid "One speed"
+msgstr "Fast hastighet"
+
+msgid "Curve"
+msgstr "Kurva"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Fläkten får stanna medan kortet är svalt"
+
+msgid "Last two minutes"
+msgstr "Senaste två minuterna"
+
+msgid "Details"
+msgstr "Detaljer"
+
+msgid "Not set yet"
+msgstr "Inte använt ännu"
+
+msgid "Undo"
+msgstr "Ångra"
+
+msgid "Apply"
+msgstr "Verkställ"
+
+msgid "Keep these settings?"
+msgstr "Behålla de här inställningarna?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Annars kommer de tidigare tillbaka av sig själva."
+
+msgid "Revert"
+msgstr "Återställ"
+
+msgid "Keep"
+msgstr "Behåll"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Ett Wi-Fi-lösenord är 8 till 63 latinska bokstäver, siffror och symboler"
@@ -912,6 +1023,15 @@ msgstr "Lagring"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Vad som tar plats, vad som kan tas bort och var nya saker sparas"
 
+msgid "Copies to look at"
+msgstr "Kopior att titta på"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "En flytt avbröts och mappen har ändrats sedan dess. Inget har tagits bort. Jämför platserna; knappen ger varje kopia ett synligt namn och avslutar flytten."
+
+msgid "Keep everything"
+msgstr "Behåll allt"
+
 msgid "Refresh"
 msgstr "Uppdatera"
 
@@ -951,8 +1071,8 @@ msgstr "Gamla hämtningar"
 msgid "Second copies of installers"
 msgstr "Dubbla kopior av installationsprogram"
 
-msgid "Left by removed programs"
-msgstr "Rester av borttagna program"
+msgid "Folders without a program here"
+msgstr "Mappar utan program här"
 
 msgid "Programs not opened for long"
 msgstr "Program som inte öppnats på länge"
@@ -969,8 +1089,8 @@ msgstr "Inte öppnade på tre månader; hamnar i papperskorgen"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Samma fil finns en gång till; hamnar i papperskorgen"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Mappar på andra diskar som inget program använder"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Inget program på den här datorn använder dem. Om disken också används av en annan dator eller systemet har installerats om kan de fortfarande behövas: titta i dem först"
 
 msgid "Not opened for two months or longer"
 msgstr "Inte öppnade på två månader eller längre"
@@ -1158,9 +1278,6 @@ msgstr "Regeln som kärnan följer när den väljer frekvens"
 msgid "Cache memory"
 msgstr "Cacheminne"
 
-msgid "Details"
-msgstr "Detaljer"
-
 msgid "Instruction sets"
 msgstr "Instruktionsuppsättningar"
 
@@ -1175,9 +1292,6 @@ msgstr "Ändra profilen"
 
 msgid "Changes nothing yet"
 msgstr "Ändrar ingenting ännu"
-
-msgid "Profiles"
-msgstr "Profiler"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "En profil ändrar flera saker på en gång. Stäng av den så blir allt som förut."
@@ -1623,9 +1737,6 @@ msgstr "Samma som HTTP"
 msgid "Bypass for"
 msgstr "Kringgå för"
 
-msgid "Apply"
-msgstr "Verkställ"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Behålla de här skärminställningarna?"
 
 msgid "The previous settings return in {} s."
 msgstr "Föregående inställningar återställs om {} s."
-
-msgid "Revert"
-msgstr "Återställ"
-
-msgid "Keep"
-msgstr "Behåll"
 
 msgid "Display settings are not available"
 msgstr "Skärminställningar är inte tillgängliga"
@@ -1832,9 +1937,6 @@ msgstr "Logga ut"
 
 msgid "Shut down"
 msgstr "Stäng av"
-
-msgid "Unlock"
-msgstr "Lås upp"
 
 msgid "Notification"
 msgstr "Avisering"
@@ -3762,17 +3864,8 @@ msgstr "Behåll filcache i minnet"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Stängda program öppnas snabbare igen, men använt minne minskar inte. När det är avstängt rensas cachen några sekunder efter att ett program stängts."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Avancerad GPU-justering (överklockning)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Låser upp full styrning av effekt, fläkt och spänning för AMD GPU:er (för appar som LACT). Lägger till amdgpu.ppfeaturemask=0xffffffff på kärnans kommandorad."
-
 msgid "Restart required"
 msgstr "Omstart krävs"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Den nya kärninställningen börjar gälla efter att du startat om datorn."
 
 msgid "Platform"
 msgstr "Plattform"
@@ -4436,9 +4529,6 @@ msgstr "Håll pennan över ritplattan eller rör vid den för att testa tryck oc
 
 msgid "Clear canvas"
 msgstr "Rensa ritytan"
-
-msgid "Curve"
-msgstr "Kurva"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Rita här för att testa tryck och utjämning"

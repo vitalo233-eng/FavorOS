@@ -591,6 +591,9 @@ msgstr "Mēģināt vēlreiz"
 msgid "rpm"
 msgstr "apgr./min"
 
+msgid "Say what is connected"
+msgstr "Norādiet, kas ir pievienots"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Dators rāda šī ventilatora ātrumu, bet neļauj to mainīt."
 
@@ -614,6 +617,9 @@ msgstr "Nemainīgs ātrums"
 
 msgid "By temperature"
 msgstr "Pēc temperatūras"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Tas var būt sūknis: nekad lēnāk par {}%, kamēr nenorādāt, kas tas ir."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Velciet punktus. Dubultklikšķis pievieno vai noņem punktu."
@@ -660,6 +666,9 @@ msgstr "Šķidruma dzesēšanas sūknis"
 msgid "Computer case"
 msgstr "Datora korpuss"
 
+msgid "Not a pump"
+msgstr "Nav sūknis"
+
 msgid "Find this fan"
 msgstr "Atrast šo ventilatoru"
 
@@ -668,6 +677,24 @@ msgstr "Piecas sekundes griežas ar pilnu ātrumu"
 
 msgid "Find"
 msgstr "Meklēt"
+
+msgid "Pump"
+msgstr "Sūknis"
+
+msgid "Processor fan"
+msgstr "Procesora ventilators"
+
+msgid "Case fan"
+msgstr "Korpusa ventilators"
+
+msgid "{}: what is connected here?"
+msgstr "{}: kas šeit ir pievienots?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Ja tas ir šķidruma dzesēšanas sūknis, izvēlieties “Sūknis”. Citādi tas var palēnināties, un procesors pārkarsīs."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Kamēr neesat izvēlējies, šo ventilatoru vada pats dators."
 
 msgid "Fans"
 msgstr "Ventilatori"
@@ -767,6 +794,90 @@ msgstr "Nespiediet pogu: tikai sekundi paturiet uz tās pirkstu un tad paceliet"
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Paceliet to un uzlieciet vēlreiz, katru reizi mazliet citādi"
+
+msgid "The card is asleep"
+msgstr "Karte guļ"
+
+msgid "It wakes up when a program needs it."
+msgstr "Tā pamostas, kad vajadzīga programmai."
+
+msgid "Your settings of the card are left out"
+msgstr "Jūsu kartes iestatījumi nav lietoti"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Kamēr tie bija spēkā, karte vai dators avarēja."
+
+msgid "Factory settings"
+msgstr "Rūpnīcas iestatījumi"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Papildu GPU regulēšana (pārtaktēšana)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Jaunais kodola iestatījums stāsies spēkā pēc datora pārstartēšanas."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Atbloķē pilnu jaudas, ventilatora un sprieguma vadību AMD GPU (lietotnēm, piemēram, LACT). Pievieno amdgpu.ppfeaturemask=0xffffffff kodola komandrindai."
+
+msgid "Unlock"
+msgstr "Atbloķēšana"
+
+msgid "Profiles"
+msgstr "Profili"
+
+msgid "Set again after every start"
+msgstr "Lietot atkal pēc katras palaišanas"
+
+msgid "The mark on the line is the factory value."
+msgstr "Atzīme uz līnijas ir rūpnīcas vērtība."
+
+msgid "How the clocks behave"
+msgstr "Kā uzvedas frekvences"
+
+msgid "What the card is prepared for"
+msgstr "Kam karte ir sagatavota"
+
+msgid "Fan"
+msgstr "Ventilators"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Velciet punktus. Ja karte pārkarst, ventilators tik un tā griežas ar pilnu ātrumu."
+
+msgid "One speed"
+msgstr "Viens ātrums"
+
+msgid "Curve"
+msgstr "Līkne"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Ventilators drīkst apstāties, kamēr karte ir vēsa"
+
+msgid "Last two minutes"
+msgstr "Pēdējās divas minūtes"
+
+msgid "Details"
+msgstr "Detalizēta informācija"
+
+msgid "Not set yet"
+msgstr "Vēl nav lietots"
+
+msgid "Undo"
+msgstr "Atsaukt"
+
+msgid "Apply"
+msgstr "Lietot"
+
+msgid "Keep these settings?"
+msgstr "Paturēt šos iestatījumus?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Citādi iepriekšējie atgriezīsies paši."
+
+msgid "Revert"
+msgstr "Atgriezt"
+
+msgid "Keep"
+msgstr "Paturēt"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi parole ir 8 līdz 63 latīņu burti, cipari un simboli"
@@ -912,6 +1023,15 @@ msgstr "Krātuve"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Kas aizņem vietu, ko var noņemt un kur glabāt jauno"
 
+msgid "Copies to look at"
+msgstr "Pārskatāmās kopijas"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Pārvietošana tika pārtraukta, un mape kopš tā laika ir mainījusies. Nekas nav izdzēsts. Salīdziniet vietas; poga katrai kopijai piešķir redzamu nosaukumu un pabeidz pārvietošanu."
+
+msgid "Keep everything"
+msgstr "Paturēt visu"
+
 msgid "Refresh"
 msgstr "Atsvaidzināt"
 
@@ -951,8 +1071,8 @@ msgstr "Vecās lejupielādes"
 msgid "Second copies of installers"
 msgstr "Instalētāju atkārtotas kopijas"
 
-msgid "Left by removed programs"
-msgstr "Noņemto programmu paliekas"
+msgid "Folders without a program here"
+msgstr "Mapes, kurām šeit nav programmas"
 
 msgid "Programs not opened for long"
 msgstr "Sen neatvērtas programmas"
@@ -969,8 +1089,8 @@ msgstr "Nav atvērti trīs mēnešus; nonāks atkritnē"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Tāds pats fails jau ir; nonāks atkritnē"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Mapes citos diskos, kuras neizmanto neviena programma"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Neviena programma šajā datorā tās neizmanto. Ja disks kalpo arī citam datoram vai sistēma ir uzstādīta no jauna, tās vēl var būt vajadzīgas: vispirms ieskatieties iekšā"
 
 msgid "Not opened for two months or longer"
 msgstr "Nav atvērtas divus mēnešus vai ilgāk"
@@ -1158,9 +1278,6 @@ msgstr "Noteikums, pēc kura sistēmas kodols izvēlas frekvenci"
 msgid "Cache memory"
 msgstr "Kešatmiņa"
 
-msgid "Details"
-msgstr "Detalizēta informācija"
-
 msgid "Instruction sets"
 msgstr "Instrukciju kopas"
 
@@ -1175,9 +1292,6 @@ msgstr "Mainīt profilu"
 
 msgid "Changes nothing yet"
 msgstr "Pagaidām neko nemaina"
-
-msgid "Profiles"
-msgstr "Profili"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profils maina vairākas lietas vienlaikus. Izslēdziet to, un viss būs kā iepriekš."
@@ -1623,9 +1737,6 @@ msgstr "Tāpat kā HTTP"
 msgid "Bypass for"
 msgstr "Izņēmumi"
 
-msgid "Apply"
-msgstr "Lietot"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Paturēt šos displeja iestatījumus?"
 
 msgid "The previous settings return in {} s."
 msgstr "Iepriekšējie iestatījumi atgriezīsies pēc {} s."
-
-msgid "Revert"
-msgstr "Atgriezt"
-
-msgid "Keep"
-msgstr "Paturēt"
 
 msgid "Display settings are not available"
 msgstr "Displeja iestatījumi nav pieejami"
@@ -1832,9 +1937,6 @@ msgstr "Atteikšanās"
 
 msgid "Shut down"
 msgstr "Izslēgt"
-
-msgid "Unlock"
-msgstr "Atbloķēšana"
 
 msgid "Notification"
 msgstr "Paziņojums"
@@ -3762,17 +3864,8 @@ msgstr "Glabāt failu kešatmiņu atmiņā"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Aizvērtās programmas atkal atveras ātrāk, bet izmantotā atmiņa nesamazinās. Kad izslēgts, kešatmiņa tiek notīrīta dažas sekundes pēc programmas aizvēršanas."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Papildu GPU regulēšana (pārtaktēšana)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Atbloķē pilnu jaudas, ventilatora un sprieguma vadību AMD GPU (lietotnēm, piemēram, LACT). Pievieno amdgpu.ppfeaturemask=0xffffffff kodola komandrindai."
-
 msgid "Restart required"
 msgstr "Nepieciešama pārstartēšana"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Jaunais kodola iestatījums stāsies spēkā pēc datora pārstartēšanas."
 
 msgid "Platform"
 msgstr "Platforma"
@@ -4436,9 +4529,6 @@ msgstr "Turiet pildspalvu virs planšetes vai pieskarieties tai, lai pārbaudīt
 
 msgid "Clear canvas"
 msgstr "Notīrīt audeklu"
-
-msgid "Curve"
-msgstr "Līkne"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Zīmējiet šeit, lai pārbaudītu spiedienu un izlīdzināšanu"

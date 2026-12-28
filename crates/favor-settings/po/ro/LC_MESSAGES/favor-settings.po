@@ -591,6 +591,9 @@ msgstr "Încearcă din nou"
 msgid "rpm"
 msgstr "rot/min"
 
+msgid "Say what is connected"
+msgstr "Indicați ce este conectat"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Computerul arată viteza acestui ventilator, dar nu permite schimbarea ei."
 
@@ -614,6 +617,9 @@ msgstr "Viteză constantă"
 
 msgid "By temperature"
 msgstr "După temperatură"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Poate fi o pompă: niciodată sub {}% până nu indicați ce este."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Trageți punctele. Un dublu clic adaugă un punct sau îl elimină."
@@ -660,6 +666,9 @@ msgstr "Pompa răcirii cu lichid"
 msgid "Computer case"
 msgstr "Carcasa computerului"
 
+msgid "Not a pump"
+msgstr "Nu este o pompă"
+
 msgid "Find this fan"
 msgstr "Găsește acest ventilator"
 
@@ -668,6 +677,24 @@ msgstr "Se rotește la viteză maximă cinci secunde"
 
 msgid "Find"
 msgstr "Caută"
+
+msgid "Pump"
+msgstr "Pompă"
+
+msgid "Processor fan"
+msgstr "Ventilatorul procesorului"
+
+msgid "Case fan"
+msgstr "Ventilatorul carcasei"
+
+msgid "{}: what is connected here?"
+msgstr "{}: ce este conectat aici?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Dacă este pompa unei răciri cu lichid, alegeți „Pompă”. Altfel poate încetini, iar procesorul se va supraîncălzi."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Până alegeți, computerul controlează singur acest ventilator."
 
 msgid "Fans"
 msgstr "Ventilatoare"
@@ -767,6 +794,90 @@ msgstr "Nu apăsați butonul: țineți doar degetul pe el o secundă, apoi ridic
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Ridicați-l și puneți-l din nou, puțin diferit de fiecare dată"
+
+msgid "The card is asleep"
+msgstr "Placa doarme"
+
+msgid "It wakes up when a program needs it."
+msgstr "Se trezește când un program are nevoie de ea."
+
+msgid "Your settings of the card are left out"
+msgstr "Setările dvs. ale plăcii nu sunt aplicate"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Placa sau computerul a cedat cât timp erau active."
+
+msgid "Factory settings"
+msgstr "Setări din fabrică"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Reglaj avansat al GPU (overclocking)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Noua setare a nucleului intră în vigoare după repornirea calculatorului."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Deblochează controlul complet al puterii, ventilatorului și tensiunii pentru GPU-urile AMD (pentru aplicații precum LACT). Adaugă amdgpu.ppfeaturemask=0xffffffff în linia de comandă a nucleului."
+
+msgid "Unlock"
+msgstr "Deblocare"
+
+msgid "Profiles"
+msgstr "Profiluri"
+
+msgid "Set again after every start"
+msgstr "Aplică din nou după fiecare pornire"
+
+msgid "The mark on the line is the factory value."
+msgstr "Semnul de pe linie este valoarea din fabrică."
+
+msgid "How the clocks behave"
+msgstr "Cum se comportă frecvențele"
+
+msgid "What the card is prepared for"
+msgstr "Pentru ce este pregătită placa"
+
+msgid "Fan"
+msgstr "Ventilator"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Trageți punctele. Dacă placa se încinge prea tare, ventilatorul merge oricum la viteză maximă."
+
+msgid "One speed"
+msgstr "Viteză fixă"
+
+msgid "Curve"
+msgstr "Curbă"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Ventilatorul se poate opri cât timp placa este rece"
+
+msgid "Last two minutes"
+msgstr "Ultimele două minute"
+
+msgid "Details"
+msgstr "Detalii"
+
+msgid "Not set yet"
+msgstr "Încă neaplicat"
+
+msgid "Undo"
+msgstr "Anulează"
+
+msgid "Apply"
+msgstr "Aplică"
+
+msgid "Keep these settings?"
+msgstr "Păstrați aceste setări?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Altfel, cele dinainte revin singure."
+
+msgid "Revert"
+msgstr "Revino"
+
+msgid "Keep"
+msgstr "Păstrează"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "O parolă Wi-Fi are 8 până la 63 de litere latine, cifre și simboluri"
@@ -912,6 +1023,15 @@ msgstr "Stocare"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Ce ocupă spațiul, ce se poate elimina și unde ajung lucrurile noi"
 
+msgid "Copies to look at"
+msgstr "Copii de verificat"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "O mutare a fost întreruptă, iar dosarul s-a schimbat între timp. Nu s-a șters nimic. Comparați locurile; butonul dă fiecărei copii un nume vizibil și încheie mutarea."
+
+msgid "Keep everything"
+msgstr "Păstrează tot"
+
 msgid "Refresh"
 msgstr "Reîmprospătează"
 
@@ -951,8 +1071,8 @@ msgstr "Descărcări vechi"
 msgid "Second copies of installers"
 msgstr "Copii repetate ale programelor de instalare"
 
-msgid "Left by removed programs"
-msgstr "Resturi ale programelor eliminate"
+msgid "Folders without a program here"
+msgstr "Dosare fără program aici"
 
 msgid "Programs not opened for long"
 msgstr "Programe nedeschise de mult timp"
@@ -969,8 +1089,8 @@ msgstr "Nedeschise de trei luni; ajung în coșul de gunoi"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Același fișier există încă o dată; ajung în coșul de gunoi"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Dosare de pe alte discuri pe care nu le folosește niciun program"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Niciun program de pe acest computer nu le folosește. Dacă discul servește și altui computer sau sistemul a fost reinstalat, s-ar putea să mai fie necesare: uitați-vă întâi înăuntru"
 
 msgid "Not opened for two months or longer"
 msgstr "Nedeschise de două luni sau mai mult"
@@ -1158,9 +1278,6 @@ msgstr "Regula după care nucleul sistemului alege o frecvență"
 msgid "Cache memory"
 msgstr "Memorie cache"
 
-msgid "Details"
-msgstr "Detalii"
-
 msgid "Instruction sets"
 msgstr "Seturi de instrucțiuni"
 
@@ -1175,9 +1292,6 @@ msgstr "Schimbă profilul"
 
 msgid "Changes nothing yet"
 msgstr "Încă nu schimbă nimic"
-
-msgid "Profiles"
-msgstr "Profiluri"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Un profil schimbă mai multe lucruri deodată. Oprește-l și totul revine cum era."
@@ -1623,9 +1737,6 @@ msgstr "La fel ca HTTP"
 msgid "Bypass for"
 msgstr "Fără proxy pentru"
 
-msgid "Apply"
-msgstr "Aplică"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Păstrezi aceste setări de afișaj?"
 
 msgid "The previous settings return in {} s."
 msgstr "Setările anterioare revin în {} s."
-
-msgid "Revert"
-msgstr "Revino"
-
-msgid "Keep"
-msgstr "Păstrează"
 
 msgid "Display settings are not available"
 msgstr "Setările afișajului nu sunt disponibile"
@@ -1832,9 +1937,6 @@ msgstr "Deconectare"
 
 msgid "Shut down"
 msgstr "Oprește"
-
-msgid "Unlock"
-msgstr "Deblocare"
 
 msgid "Notification"
 msgstr "Notificare"
@@ -3762,17 +3864,8 @@ msgstr "Păstrează cache-ul de fișiere în memorie"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Programele închise se redeschid mai repede, dar memoria utilizată nu scade. Când este dezactivat, cache-ul este golit la câteva secunde după închiderea unui program."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Reglaj avansat al GPU (overclocking)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Deblochează controlul complet al puterii, ventilatorului și tensiunii pentru GPU-urile AMD (pentru aplicații precum LACT). Adaugă amdgpu.ppfeaturemask=0xffffffff în linia de comandă a nucleului."
-
 msgid "Restart required"
 msgstr "Este necesară repornirea"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Noua setare a nucleului intră în vigoare după repornirea calculatorului."
 
 msgid "Platform"
 msgstr "Platformă"
@@ -4436,9 +4529,6 @@ msgstr "Plimbă stylusul deasupra tabletei sau atinge-o pentru a testa presiunea
 
 msgid "Clear canvas"
 msgstr "Șterge pânza"
-
-msgid "Curve"
-msgstr "Curbă"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Desenează aici pentru a testa presiunea și netezirea"

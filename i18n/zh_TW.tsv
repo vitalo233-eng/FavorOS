@@ -5116,6 +5116,48 @@ What you have deleted already	您已刪除的內容
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	{} 不保存程式所需的權限和連結。請使用 ext4、Btrfs、XFS 或 F2FS 磁碟
 {} of {} used	已使用 {}，共 {}
 Checking what was written	正在檢查寫入的內容
+Added to the GPU clock	GPU 時脈附加值
+Added to the memory clock	顯示記憶體時脈附加值
+Added to the voltage	電壓附加值
+Always the highest	一律最高
+Always the lowest	一律最低
+By the load	依負載
+Connection	連線
+Constant	固定不變
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	拖曳各點。顯示卡過熱時，風扇仍會全速運轉。
+Factory settings	原廠設定
+GPU, step {}	GPU，第 {} 級
+Held back by heat	因溫度受限
+Held back by the power limit	因功耗上限受限
+Highest GPU clock	GPU 最高時脈
+Highest memory clock	顯示記憶體最高時脈
+Hot spot	熱點
+How the clocks behave	時脈的變化方式
+It wakes up when a program needs it.	有程式需要時它會喚醒。
+Keep these settings?	要保留這些設定嗎？
+Last two minutes	最近兩分鐘
+Load	負載
+Lowest GPU clock	GPU 最低時脈
+Lowest memory clock	顯示記憶體最低時脈
+Memory, step {}	顯示記憶體，第 {} 級
+mV	mV
+My settings	我的設定
+Not set yet	尚未套用
+One speed	固定轉速
+Otherwise the former ones come back by themselves.	否則會自動恢復先前的設定。
+Power limit	功耗上限
+Set again after every start	每次開機後重新套用
+The card does not take such settings.	顯示卡不接受這樣的設定。
+The card is asleep	顯示卡正在休眠
+The card or the computer failed while they were in force.	這些設定生效期間，顯示卡或電腦發生了故障。
+The driver of this card lets nothing be changed.	此顯示卡的驅動程式不允許變更任何設定。
+The driver refused: {}	驅動程式拒絕：{}
+The fan may stop while the card is cool	顯示卡溫度低時風扇可以停轉
+The mark on the line is the factory value.	線上的標記是原廠值。
+Voltage curve, point {}	電壓曲線，第 {} 點
+What the card is prepared for	顯示卡針對的用途
+Your settings of the card are left out	您的顯示卡設定未套用
+{} rpm	{} 轉/分
 What was written differs	寫入的內容不一致
 Desktop smoothness	桌面流暢度
 Screen redraws	螢幕重繪
@@ -5125,3 +5167,140 @@ No driver	無驅動程式
 Programs on this neural module	使用此神經模組的程式
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	只有螢幕上的內容變更時才會繪製桌面。畫面靜止時，影格很少或為零，這是正常現象。
 NPU	NPU
+Case fan	機殼風扇
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	如果這是水冷系統的幫浦，請選擇「幫浦」。否則它可能會減速，導致處理器過熱。
+Not a pump	不是幫浦
+Say what is connected	請指明所接裝置
+Until you choose, the computer runs this fan itself.	在您選擇之前，由電腦自行控制這個風扇。
+{}: what is connected here?	{}：這裡接的是什麼？
+It may be a pump: never slower than {}% until you say what it is.	這可能是幫浦：在您指明它是什麼之前，絕不低於 {}%。
+Favor Cut	Favor Cut
+%1 of %2	%1 / 共 %2 個
+%1 · takes neural effects, the graphics cards stay free	%1 · 負責神經網路效果，讓顯示卡保持空閒
+All cards are switched off: neural effects will only be drawn when the film is exported.	所有顯示卡都已關閉：神經網路效果只會在匯出影片時產生。
+All Cores	所有核心
+All Settings…	所有設定…
+Automatic,Light,Fast,Fine	自動,輕量,快速,精細
+Best	最佳
+Built into the processor	處理器內建
+Clean Up	降噪與修復
+Color Wheels	色輪
+Composite	合成
+Corner Radius	圓角
+Crop Bottom	下
+Crop Left	左
+Crop Right	右
+Crop Top	上
+Cropping	裁切
+Custom	自訂
+dB	dB
+Draw Missing Frames	影格內插
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	以神經網路為放慢的片段或影格率較低的片段補畫缺少的影格。
+Economical	省電
+Economical cores	省電核心
+Export	匯出
+Fast	高速
+Fast cores	高速核心
+File Name	檔案名稱
+Finished films will be here	完成的影片會顯示在這裡
+Fixed	固定
+For further work	供後續編輯
+For the web	供網頁使用
+Gamma	中間調
+Graphics Card	顯示卡
+Graphics Cards	顯示卡
+Half	一半
+Hardware	硬體
+Horizontal	水平翻轉
+Inspector	檢閱器
+Keep Pitch	維持音高
+Left / Right	左 / 右
+Lift	陰影
+Looking for graphics cards…	正在尋找顯示卡…
+Made from Kdenlive	以 Kdenlive 為基礎
+Marked Part	標記的部分
+Measure Speed	測量速度
+Measuring…	正在測量…
+Mixer	混音器
+Neural	神經網路
+Neural effects run on this card.	神經網路效果在這張顯示卡上執行。
+Neural Module	神經網路模組
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	找不到可用於運算的顯示卡：神經網路效果只會在匯出影片時產生。
+Not found in this device: neural effects run on the graphics cards.	在此裝置上找不到：神經網路效果會在顯示卡上執行。
+Opacity	不透明度
+Pan	聲道平衡
+Plays everywhere	到處都能播放
+px	px
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	以高解析度重繪較小或模糊的片段，並用神經網路補上缺少的細節。
+Remove from the list	從清單中移除
+Render Queue	算繪佇列
+Reverse	倒轉播放
+Roll	捲動
+Roll Tool	捲動工具
+Rotation	旋轉
+Save zone	儲存區域
+Scopes	示波器
+Select a clip to change it	選取要變更的片段
+Separate card · %1 GB of its own memory	獨立顯示卡 · 自有記憶體 %1 GB
+Short loop	短循環
+Show in Folder	在資料夾中顯示
+Slide	滑動
+Slide Tool	滑動工具
+Small File	小檔案
+Smaller file	檔案較小
+Smooth Motion	流暢動態
+Sound only	僅聲音
+Start Export	開始匯出
+Super Scale	超級放大
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	從 360p 超級放大至 1440p：每秒 %1 個影格 · 負擔 %2% 的工作
+The video editor of FavorOS, made from Kdenlive.	FavorOS 的影片編輯器，以 Kdenlive 為基礎。
+The work is shared by itself: every card gets as many frames as it can finish in time.	工作會自動分配：每張顯示卡負責它能及時完成的影格數。
+This kind of file cannot be made here: the encoder is missing	這裡無法製作這種檔案：缺少編碼器
+Transform	變形
+Vertical	垂直翻轉
+What to Export	匯出內容
+What went wrong	發生的問題
+Whole Film	整部影片
+Quality	品質
+Encoder	編碼器
+Flip	翻轉
+Speed Change	速度變更
+Direction	方向
+Transitions	轉場
+Subtitles	字幕
+Color	色彩
+Open Project…	開啟專案…
+Open Recent	開啟最近的專案
+Clear History of Recent Projects	清除最近的專案記錄
+Remove file from list	從清單中移除檔案
+New Project…	新增專案…
+New From Profile	從設定檔新增
+Clear History of Recent Profiles	清除最近的設定檔記錄
+Remove profile from list	從清單中移除設定檔
+Show on Startup	啟動時顯示
+Favor Cut crashed on last start. Reset config and restart?	Favor Cut 上次啟動時當機。要重設設定並重新啟動嗎？
+What's New	新功能
+Always Use Dark Color Theme	一律使用深色主題
+<b>Default Project Profile</b>	<b>預設專案設定檔</b>
+Frame Rate	影格率
+Interlaced	交錯式
+Video Tracks	視訊軌
+Audio Tracks	音訊軌
+This can always be changed later in the Settings.	之後隨時可以在設定中變更。
+Check Online Documentation	查看線上說明文件
+Start Editing	開始編輯
+Favor Cut crashed on last start.	Favor Cut 上次啟動時當機。
+Reset Configuration	重設設定
+Start Normally	正常啟動
+Continue	繼續
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>歡迎使用 Favor Cut 快速設定</h3>
+Help us make Favor Cut even better	協助我們讓 Favor Cut 變得更好
+Contribute…	參與貢獻…
+Donate…	贊助…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	這部電腦上沒有程式使用它們。如果磁碟也供另一部電腦使用，或系統是重新安裝的，它們可能仍有用：請先查看裡面的內容
+Folders without a program here	此處沒有對應程式的資料夾
+Copies to look at	需要查看的副本
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	一次移動被中斷，之後資料夾又有了變化。沒有刪除任何內容。請比較各個位置；按鈕會給每個副本一個看得見的名稱並結束移動。
+Keep everything	全部保留
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	「{}」的移動被中斷，之後資料夾又有了變化。沒有刪除任何內容；副本在這裡：{}。要完成：設定 → 儲存空間
+From another computer or an earlier system	來自另一部電腦或先前的系統

@@ -1960,17 +1960,21 @@ fn run_stage2() {
             Err(e) => eprintln!("[favor-init] favor-svc: {e}"),
         }
     }
-    // The charge limit and the power mode without the charger (the Battery program).
+    // The charge limit and the power mode without the charger (Settings → Power), and the tuning of
+    // graphics cards (Settings → Graphics): apart, so that a driver's library cannot take the
+    // battery's service with it.
     if Path::new("/usr/bin/favor-power").is_file() {
         let _ = fs::create_dir_all("/var/log/services");
-        std::thread::spawn(|| loop {
-            let log = OpenOptions::new().create(true).append(true).open("/var/log/services/favor-power.out");
-            let mut c = Command::new("/usr/bin/favor-power");
-            c.arg("--service").stdin(Stdio::null()).stdout(Stdio::null());
-            c.stderr(log.map_or_else(|_| Stdio::null(), Stdio::from));
-            let _ = c.status();
-            std::thread::sleep(std::time::Duration::from_secs(10));
-        });
+        for (what, log) in [("--service", "/var/log/services/favor-power.out"), ("--gpu", "/var/log/services/favor-gpu.out")] {
+            std::thread::spawn(move || loop {
+                let log = OpenOptions::new().create(true).append(true).open(log);
+                let mut c = Command::new("/usr/bin/favor-power");
+                c.arg(what).stdin(Stdio::null()).stdout(Stdio::null());
+                c.stderr(log.map_or_else(|_| Stdio::null(), Stdio::from));
+                let _ = c.status();
+                std::thread::sleep(std::time::Duration::from_secs(10));
+            });
+        }
     }
     // The fans: the board keeps them until a person chooses a profile (Settings → Fans).
     if Path::new("/usr/bin/favor-fans").is_file() {

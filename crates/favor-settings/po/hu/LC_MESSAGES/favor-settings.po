@@ -591,6 +591,9 @@ msgstr "Újra"
 msgid "rpm"
 msgstr "ford./perc"
 
+msgid "Say what is connected"
+msgstr "Adja meg, mi csatlakozik"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "A számítógép jelzi ennek a ventilátornak a sebességét, de nem engedi módosítani."
 
@@ -614,6 +617,9 @@ msgstr "Állandó sebesség"
 
 msgid "By temperature"
 msgstr "Hőmérséklet szerint"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Lehet, hogy szivattyú: soha nem lassabb, mint {}%, amíg meg nem adja, mi ez."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Húzza a pontokat. Dupla kattintás hozzáad vagy eltávolít egy pontot."
@@ -660,6 +666,9 @@ msgstr "A folyadékhűtés szivattyúja"
 msgid "Computer case"
 msgstr "Számítógépház"
 
+msgid "Not a pump"
+msgstr "Nem szivattyú"
+
 msgid "Find this fan"
 msgstr "Ventilátor megkeresése"
 
@@ -668,6 +677,24 @@ msgstr "Öt másodpercig teljes sebességgel forog"
 
 msgid "Find"
 msgstr "Keresés"
+
+msgid "Pump"
+msgstr "Szivattyú"
+
+msgid "Processor fan"
+msgstr "Processzorventilátor"
+
+msgid "Case fan"
+msgstr "Házventilátor"
+
+msgid "{}: what is connected here?"
+msgstr "{}: mi csatlakozik ide?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Ha ez egy folyadékhűtés szivattyúja, válassza a „Szivattyú” lehetőséget. Különben lelassulhat, és a processzor túlmelegszik."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Amíg nem választ, ezt a ventilátort maga a számítógép vezérli."
 
 msgid "Fans"
 msgstr "Ventilátorok"
@@ -767,6 +794,90 @@ msgstr "Ne nyomja meg a gombot: csak tartsa rajta az ujját egy másodpercig, ma
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Emelje fel, és helyezze vissza, minden alkalommal kicsit másképp"
+
+msgid "The card is asleep"
+msgstr "A kártya alszik"
+
+msgid "It wakes up when a program needs it."
+msgstr "Felébred, amikor egy programnak szüksége van rá."
+
+msgid "Your settings of the card are left out"
+msgstr "A kártya saját beállításai nincsenek alkalmazva"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "A kártya vagy a számítógép meghibásodott, amíg érvényben voltak."
+
+msgid "Factory settings"
+msgstr "Gyári beállítások"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Speciális GPU-hangolás (túlhajtás)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Az új kernelbeállítás a számítógép újraindítása után lép életbe."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Feloldja az AMD GPU-k teljes teljesítmény-, ventilátor- és feszültségvezérlését (például a LACT-hoz hasonló alkalmazásokhoz). Hozzáadja az amdgpu.ppfeaturemask=0xffffffff paramétert a kernel parancssorához."
+
+msgid "Unlock"
+msgstr "Feloldás"
+
+msgid "Profiles"
+msgstr "Profilok"
+
+msgid "Set again after every start"
+msgstr "Alkalmazás újra minden indítás után"
+
+msgid "The mark on the line is the factory value."
+msgstr "A vonalon lévő jel a gyári érték."
+
+msgid "How the clocks behave"
+msgstr "Hogyan viselkednek az órajelek"
+
+msgid "What the card is prepared for"
+msgstr "Mire van felkészítve a kártya"
+
+msgid "Fan"
+msgstr "Ventilátor"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Húzza a pontokat. Ha a kártya túlmelegszik, a ventilátor mindenképp teljes sebességgel forog."
+
+msgid "One speed"
+msgstr "Állandó sebesség"
+
+msgid "Curve"
+msgstr "Görbe"
+
+msgid "The fan may stop while the card is cool"
+msgstr "A ventilátor megállhat, amíg a kártya hűvös"
+
+msgid "Last two minutes"
+msgstr "Az utolsó két perc"
+
+msgid "Details"
+msgstr "Részletek"
+
+msgid "Not set yet"
+msgstr "Még nincs alkalmazva"
+
+msgid "Undo"
+msgstr "Visszavonás"
+
+msgid "Apply"
+msgstr "Alkalmazás"
+
+msgid "Keep these settings?"
+msgstr "Megtartja ezeket a beállításokat?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Különben az előzők maguktól visszatérnek."
+
+msgid "Revert"
+msgstr "Visszaállítás"
+
+msgid "Keep"
+msgstr "Megtartás"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "A Wi-Fi-jelszó 8–63 latin betűből, számjegyből és szimbólumból áll"
@@ -912,6 +1023,15 @@ msgstr "Tárhely"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Mi foglalja a helyet, mit lehet törölni, és hová kerüljenek az új dolgok"
 
+msgid "Copies to look at"
+msgstr "Átnézendő másolatok"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Egy áthelyezés megszakadt, és a mappa azóta megváltozott. Semmi sem törlődött. Hasonlítsa össze a helyeket; a gomb minden másolatnak látható nevet ad, és lezárja az áthelyezést."
+
+msgid "Keep everything"
+msgstr "Minden megtartása"
+
 msgid "Refresh"
 msgstr "Frissítés"
 
@@ -951,8 +1071,8 @@ msgstr "Régi letöltések"
 msgid "Second copies of installers"
 msgstr "Telepítők ismétlődő másolatai"
 
-msgid "Left by removed programs"
-msgstr "Eltávolított programok maradványai"
+msgid "Folders without a program here"
+msgstr "Mappák, amelyekhez itt nincs program"
 
 msgid "Programs not opened for long"
 msgstr "Régóta nem használt programok"
@@ -969,8 +1089,8 @@ msgstr "Három hónapja nem nyitották meg; a kukába kerülnek"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Ugyanez a fájl még egyszer megvan; a kukába kerülnek"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Mappák más lemezeken, amelyeket egyetlen program sem használ"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Ezen a számítógépen egyetlen program sem használja őket. Ha a lemez másik számítógépet is szolgál, vagy a rendszert újratelepítették, még szükség lehet rájuk: előbb nézzen beléjük"
 
 msgid "Not opened for two months or longer"
 msgstr "Legalább két hónapja nem nyitották meg"
@@ -1158,9 +1278,6 @@ msgstr "A szabály, amely szerint a rendszermag frekvenciát választ"
 msgid "Cache memory"
 msgstr "Gyorsítótár"
 
-msgid "Details"
-msgstr "Részletek"
-
 msgid "Instruction sets"
 msgstr "Utasításkészletek"
 
@@ -1175,9 +1292,6 @@ msgstr "Profil módosítása"
 
 msgid "Changes nothing yet"
 msgstr "Még semmit sem módosít"
-
-msgid "Profiles"
-msgstr "Profilok"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "A profil egyszerre több dolgot módosít. Kapcsolja ki, és minden olyan lesz, mint volt."
@@ -1623,9 +1737,6 @@ msgstr "Azonos a HTTP-vel"
 msgid "Bypass for"
 msgstr "Kivétel ezekhez"
 
-msgid "Apply"
-msgstr "Alkalmazás"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Megtartja ezeket a kijelzőbeállításokat?"
 
 msgid "The previous settings return in {} s."
 msgstr "A korábbi beállítások {} mp múlva visszaállnak."
-
-msgid "Revert"
-msgstr "Visszaállítás"
-
-msgid "Keep"
-msgstr "Megtartás"
 
 msgid "Display settings are not available"
 msgstr "A kijelzőbeállítások nem érhetők el"
@@ -1832,9 +1937,6 @@ msgstr "Kijelentkezés"
 
 msgid "Shut down"
 msgstr "Leállítás"
-
-msgid "Unlock"
-msgstr "Feloldás"
 
 msgid "Notification"
 msgstr "Értesítés"
@@ -3762,17 +3864,8 @@ msgstr "Fájlgyorsítótár megtartása a memóriában"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "A bezárt programok gyorsabban nyílnak meg újra, de a használt memória nem csökken. Kikapcsolva a gyorsítótár néhány másodperccel a program bezárása után kiürül."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Speciális GPU-hangolás (túlhajtás)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Feloldja az AMD GPU-k teljes teljesítmény-, ventilátor- és feszültségvezérlését (például a LACT-hoz hasonló alkalmazásokhoz). Hozzáadja az amdgpu.ppfeaturemask=0xffffffff paramétert a kernel parancssorához."
-
 msgid "Restart required"
 msgstr "Újraindítás szükséges"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Az új kernelbeállítás a számítógép újraindítása után lép életbe."
 
 msgid "Platform"
 msgstr "Platform"
@@ -4436,9 +4529,6 @@ msgstr "Lebegtesse a tollat a rajztábla fölött, vagy érintse meg vele a nyom
 
 msgid "Clear canvas"
 msgstr "Vászon törlése"
-
-msgid "Curve"
-msgstr "Görbe"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Rajzoljon ide a nyomás és a simítás kipróbálásához"

@@ -591,6 +591,9 @@ msgstr "נסה שוב"
 msgid "rpm"
 msgstr "סל״ד"
 
+msgid "Say what is connected"
+msgstr "ציינו מה מחובר"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "המחשב מציג את מהירות המאוורר הזה אך אינו מאפשר לשנות אותה."
 
@@ -614,6 +617,9 @@ msgstr "מהירות קבועה"
 
 msgid "By temperature"
 msgstr "לפי טמפרטורה"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "ייתכן שזו משאבה: לעולם לא פחות מ-{}% עד שתציינו מה זה."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "גררו את הנקודות. לחיצה כפולה מוסיפה נקודה או מסירה אותה."
@@ -660,6 +666,9 @@ msgstr "משאבת קירור נוזלי"
 msgid "Computer case"
 msgstr "מארז המחשב"
 
+msgid "Not a pump"
+msgstr "לא משאבה"
+
 msgid "Find this fan"
 msgstr "איתור המאוורר הזה"
 
@@ -668,6 +677,24 @@ msgstr "מסתובב במהירות מלאה חמש שניות"
 
 msgid "Find"
 msgstr "חפש"
+
+msgid "Pump"
+msgstr "משאבה"
+
+msgid "Processor fan"
+msgstr "מאוורר המעבד"
+
+msgid "Case fan"
+msgstr "מאוורר המארז"
+
+msgid "{}: what is connected here?"
+msgstr "{}: מה מחובר כאן?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "אם זו משאבה של קירור נוזלי, בחרו „משאבה”. אחרת היא עלולה להאט והמעבד יתחמם יתר על המידה."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "עד שתבחרו, המחשב עצמו שולט במאוורר הזה."
 
 msgid "Fans"
 msgstr "מאווררים"
@@ -767,6 +794,90 @@ msgstr "אל תלחצו על הלחצן: רק החזיקו עליו את האצ�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "הרימו והניחו שוב, בכל פעם מעט אחרת"
+
+msgid "The card is asleep"
+msgstr "הכרטיס ישן"
+
+msgid "It wakes up when a program needs it."
+msgstr "הוא מתעורר כשתוכנה זקוקה לו."
+
+msgid "Your settings of the card are left out"
+msgstr "הגדרות הכרטיס שלך אינן מוחלות"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "הכרטיס או המחשב כשלו בזמן שהיו פעילות."
+
+msgid "Factory settings"
+msgstr "הגדרות יצרן"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "כוונון GPU מתקדם (אוברקלוק)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "הגדרת הליבה החדשה נכנסת לתוקף לאחר הפעלה מחדש של המחשב."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "פותח שליטה מלאה בהספק, במאוורר ובמתח של כרטיסי AMD GPU (ליישומים כמו LACT). מוסיף את amdgpu.ppfeaturemask=0xffffffff לשורת הפקודה של הליבה."
+
+msgid "Unlock"
+msgstr "ביטול נעילה"
+
+msgid "Profiles"
+msgstr "פרופילים"
+
+msgid "Set again after every start"
+msgstr "להחיל שוב אחרי כל הפעלה"
+
+msgid "The mark on the line is the factory value."
+msgstr "הסימון על הקו הוא ערך היצרן."
+
+msgid "How the clocks behave"
+msgstr "התנהגות התדרים"
+
+msgid "What the card is prepared for"
+msgstr "למה הכרטיס מוכן"
+
+msgid "Fan"
+msgstr "מאוורר"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "גררו את הנקודות. אם הכרטיס מתחמם מדי, המאוורר פועל בכל מקרה במלוא המהירות."
+
+msgid "One speed"
+msgstr "מהירות אחת"
+
+msgid "Curve"
+msgstr "עקומה"
+
+msgid "The fan may stop while the card is cool"
+msgstr "המאוורר רשאי לעצור כל עוד הכרטיס קריר"
+
+msgid "Last two minutes"
+msgstr "שתי הדקות האחרונות"
+
+msgid "Details"
+msgstr "פרטים"
+
+msgid "Not set yet"
+msgstr "עדיין לא הוחל"
+
+msgid "Undo"
+msgstr "בטל"
+
+msgid "Apply"
+msgstr "החל"
+
+msgid "Keep these settings?"
+msgstr "לשמור את ההגדרות האלה?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "אחרת ההגדרות הקודמות חוזרות מעצמן."
+
+msgid "Revert"
+msgstr "בטל שינויים"
+
+msgid "Keep"
+msgstr "שמור"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "סיסמת Wi-Fi היא 8 עד 63 אותיות לטיניות, ספרות וסמלים"
@@ -912,6 +1023,15 @@ msgstr "אחסון"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "מה תופס מקום, מה אפשר להסיר ואיפה נשמרים דברים חדשים"
 
+msgid "Copies to look at"
+msgstr "עותקים לבדיקה"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "העברה הופסקה, והתיקייה השתנתה מאז. דבר לא נמחק. השוו בין המקומות; הכפתור נותן לכל עותק שם גלוי ומסיים את ההעברה."
+
+msgid "Keep everything"
+msgstr "להשאיר הכול"
+
 msgid "Refresh"
 msgstr "רענן"
 
@@ -951,8 +1071,8 @@ msgstr "הורדות ישנות"
 msgid "Second copies of installers"
 msgstr "עותקים כפולים של תוכניות התקנה"
 
-msgid "Left by removed programs"
-msgstr "שאריות של תוכניות שהוסרו"
+msgid "Folders without a program here"
+msgstr "תיקיות ללא תוכנית כאן"
 
 msgid "Programs not opened for long"
 msgstr "תוכניות שלא נפתחו זמן רב"
@@ -969,8 +1089,8 @@ msgstr "לא נפתחו שלושה חודשים; יעברו לאשפה"
 msgid "The same file is there once more; go to the Trash"
 msgstr "אותו קובץ קיים פעם נוספת; יעברו לאשפה"
 
-msgid "Folders on other disks that no program uses"
-msgstr "תיקיות בכוננים אחרים שאף תוכנית לא משתמשת בהן"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "אף תוכנית במחשב הזה אינה משתמשת בהן. אם הדיסק משרת גם מחשב אחר או שהמערכת הותקנה מחדש, ייתכן שעדיין יידרשו: הציצו פנימה קודם"
 
 msgid "Not opened for two months or longer"
 msgstr "לא נפתחו חודשיים או יותר"
@@ -1158,9 +1278,6 @@ msgstr "הכלל שלפיו ליבת המערכת בוחרת תדר"
 msgid "Cache memory"
 msgstr "זיכרון מטמון"
 
-msgid "Details"
-msgstr "פרטים"
-
 msgid "Instruction sets"
 msgstr "ערכות פקודות"
 
@@ -1175,9 +1292,6 @@ msgstr "שנה את הפרופיל"
 
 msgid "Changes nothing yet"
 msgstr "עדיין לא משנה דבר"
-
-msgid "Profiles"
-msgstr "פרופילים"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "פרופיל משנה כמה דברים בבת אחת. כבה אותו, והכול יחזור כמו שהיה."
@@ -1623,9 +1737,6 @@ msgstr "זהה ל-HTTP"
 msgid "Bypass for"
 msgstr "עקוף עבור"
 
-msgid "Apply"
-msgstr "החל"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "לשמור את הגדרות הצג האלה?"
 
 msgid "The previous settings return in {} s."
 msgstr "ההגדרות הקודמות יחזרו בעוד {} שנ׳."
-
-msgid "Revert"
-msgstr "בטל שינויים"
-
-msgid "Keep"
-msgstr "שמור"
 
 msgid "Display settings are not available"
 msgstr "הגדרות הצג אינן זמינות"
@@ -1832,9 +1937,6 @@ msgstr "יציאה"
 
 msgid "Shut down"
 msgstr "כיבוי"
-
-msgid "Unlock"
-msgstr "ביטול נעילה"
 
 msgid "Notification"
 msgstr "התראה"
@@ -3762,17 +3864,8 @@ msgstr "שמירת מטמון קבצים בזיכרון"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "תוכניות שנסגרו נפתחות שוב מהר יותר, אך הזיכרון שבשימוש אינו פוחת. כשהאפשרות כבויה, המטמון מתנקה כמה שניות לאחר סגירת תוכנית."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "כוונון GPU מתקדם (אוברקלוק)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "פותח שליטה מלאה בהספק, במאוורר ובמתח של כרטיסי AMD GPU (ליישומים כמו LACT). מוסיף את amdgpu.ppfeaturemask=0xffffffff לשורת הפקודה של הליבה."
-
 msgid "Restart required"
 msgstr "נדרשת הפעלה מחדש"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "הגדרת הליבה החדשה נכנסת לתוקף לאחר הפעלה מחדש של המחשב."
 
 msgid "Platform"
 msgstr "פלטפורמה"
@@ -4436,9 +4529,6 @@ msgstr "רחפו מעל הטאבלט או געו בו בעט כדי לבדוק �
 
 msgid "Clear canvas"
 msgstr "נקה בד"
-
-msgid "Curve"
-msgstr "עקומה"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "ציירו כאן כדי לבדוק לחץ והחלקה"

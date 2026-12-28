@@ -1,0 +1,969 @@
+// Settings → Graphics → one card: what it does now and how it is tuned.
+// Filled from `src/gputuning.rs`; the card is set by `favor-power --gpu`.
+import { Theme, Icons, PreferencesGroup, Row, SwitchRow, ComboRow, SearchField, Segmented, Button, ButtonKind, IconButton, Spinner } from "@favor";
+import { Reveal } from "hotspot.slint";
+
+export struct GpuGauge {
+    label: string,
+    value: string,
+    unit: string,
+    // 0..1
+    share: float,
+    // 0 fine, 1 high, 2 too high.
+    alarm: int,
+}
+
+export struct GpuChart {
+    label: string,
+    value: string,
+    // Paths in a box 1000 wide and `1000 * GpuUi.chart-aspect` high.
+    line: string,
+    fill: string,
+    last-x: float,
+    last-y: float,
+    alarm: int,
+}
+
+export struct GpuFact {
+    label: string,
+    value: string,
+}
+
+export struct GpuKnob {
+    title: string,
+    note: string,
+    value: string,
+    // 0..1 between the limits of the driver.
+    share: float,
+    factory-share: float,
+    // Counted from the factory value, not from the lowest one.
+    added: bool,
+    is-set: bool,
+    risky: bool,
+}
+
+export struct GpuProfile {
+    name: string,
+    active: bool,
+}
+
+export struct GpuFanPoint {
+    x: float,
+    y: float,
+    label: string,
+}
+
+export global GpuUi {
+    in-out property <bool> open;
+    in property <bool> loading;
+    in property <string> name;
+    in property <string> detail;
+    // Several cards of one model: their places.
+    in property <[string]> twins;
+    in-out property <int> twin;
+    in property <bool> asleep;
+    in property <[GpuGauge]> gauges;
+    in property <[GpuChart]> charts;
+    in-out property <float> chart-aspect: 0.3;
+    in property <[GpuFact]> now;
+    in property <[GpuFact]> facts;
+    // What holds the card back.
+    in property <[string]> brakes;
+
+    in property <bool> may-change;
+    in property <string> why-not;
+    in property <string> message;
+    in property <bool> busy;
+    in property <[GpuProfile]> profiles;
+    in property <bool> has-profiles;
+    in property <bool> factory;
+    in property <bool> room-for-more;
+    in-out property <bool> at-start;
+    in property <[GpuKnob]> knobs;
+    in property <[string]> modes;
+    in-out property <int> mode;
+    in property <[string]> workloads;
+    in-out property <int> workload;
+    in property <bool> can-tune;
+
+    in property <bool> has-fan;
+    // 0 the card itself, 1 one speed, 2 a curve.
+    in-out property <int> fan-kind;
+    in property <float> fan-share;
+    in property <string> fan-value;
+    in property <[GpuFanPoint]> points;
+    // Where the card is now on the curve; below 0: not known.
+    in property <float> here-x: -1;
+    in property <float> here-y;
+    in property <string> here;
+    in property <string> temp-low;
+    in property <string> temp-high;
+    in property <bool> has-fan-stop;
+    in-out property <bool> fan-stop;
+
+    in property <bool> locked;
+    in property <bool> unlocked;
+    in property <bool> held;
+    // Something is chosen that the card is not set to.
+    in property <bool> changed;
+    // Seconds until the change on trial is undone; 0: none is.
+    in-out property <int> trial;
+    in property <int> trial-of: 20;
+
+    // The dialog with a name: 0 none, 1 a new profile, 2 another name, 3 delete it?
+    in-out property <int> asking;
+    in-out property <string> asked-name;
+    in property <bool> name-good;
+
+    callback back();
+    callback choose-twin(int);
+    callback chart-resized();
+    callback move-knob(int, float);
+    callback step-knob(int, int);
+    callback reset-knob(int);
+    callback choose-mode(int);
+    callback choose-workload(int);
+    callback choose-fan(int);
+    callback move-fan(float);
+    callback move-point(int, float, float);
+    callback choose-fan-stop(bool);
+    callback choose-profile(int);
+    callback ask(int);
+    callback check-name(string);
+    callback answer(string);
+    callback choose-at-start(bool);
+    callback apply();
+    callback discard();
+    callback keep();
+    callback undo();
+    callback resume();
+    callback unlock();
+}
+
+// Comes from below, one after another.
+component Rising inherits Rectangle {
+    in property <int> index;
+    private property <bool> there: !Theme.animations;
+    private property <float> t: root.there ? 1 : 0;
+    init => { root.there = true; }
+    animate t { duration: Theme.slow; delay: root.index * 55ms; easing: ease-out-quart; }
+    height: inner.preferred-height;
+    opacity: root.t;
+    inner := VerticalLayout {
+        y: (1 - root.t) * 18px;
+        width: root.width;
+        height: self.preferred-height;
+        @children
+    }
+}
+
+component Gauge inherits Rectangle {
+    in property <GpuGauge> g;
+    in property <int> index;
+    private property <bool> there: !Theme.animations;
+    init => { root.there = true; }
+    private property <float> s: root.there ? clamp(root.g.share, 0.004, 1) : 0.004;
+    animate s { duration: Theme.animations ? 900ms : 0ms; easing: ease-in-out; }
+    private property <color> tint: root.g.alarm == 2 ? Theme.danger : root.g.alarm == 1 ? Theme.warn : Theme.accent;
+    animate tint { duration: Theme.slow; }
+    private property <length> side: min(self.width, self.height);
+    private property <angle> end: 135deg + 270deg * root.s;
+    min-width: 116px;
+    max-width: 180px;
+    horizontal-stretch: 1;
+    height: Theme.sized(136px, 144px);
+
+    Path {
+        width: root.side + self.stroke-width;
+        height: root.side + self.stroke-width;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Theme.dark ? #FFFFFF14 : #0F172A12;
+        stroke-width: 9px;
+        stroke-line-cap: round;
+        MoveTo { x: 20.3; y: 79.7; }
+        ArcTo { x: 79.7; y: 79.7; radius-x: 42; radius-y: 42; large-arc: true; sweep: true; }
+    }
+    // A glow under the arc.
+    Path {
+        width: root.side + self.stroke-width;
+        height: root.side + self.stroke-width;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: root.tint.transparentize(0.8);
+        stroke-width: 17px;
+        stroke-line-cap: round;
+        MoveTo { x: 20.3; y: 79.7; }
+        ArcTo { x: 50 + 42 * cos(root.end); y: 50 + 42 * sin(root.end); radius-x: 42; radius-y: 42; large-arc: root.s > 0.6667; sweep: true; }
+    }
+    Path {
+        width: root.side + self.stroke-width;
+        height: root.side + self.stroke-width;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: root.tint;
+        stroke-width: 9px;
+        stroke-line-cap: round;
+        MoveTo { x: 20.3; y: 79.7; }
+        ArcTo { x: 50 + 42 * cos(root.end); y: 50 + 42 * sin(root.end); radius-x: 42; radius-y: 42; large-arc: root.s > 0.6667; sweep: true; }
+    }
+    Text {
+        y: root.height / 2 - self.height * 0.72;
+        width: root.side * 0.66;
+        horizontal-alignment: center;
+        text: root.g.value;
+        color: Theme.text;
+        font-size: min(Theme.font-d, root.side * 0.6 / max(2, root.g.value.character-count) * 1.55);
+        font-weight: 700;
+    }
+    Text {
+        y: root.height / 2 + root.side * 0.13;
+        horizontal-alignment: center;
+        text: root.g.unit;
+        color: Theme.text-dim;
+        font-size: Theme.font-s;
+    }
+    Text {
+        y: root.height / 2 + root.side / 2 - self.height;
+        width: root.width;
+        horizontal-alignment: center;
+        text: root.g.label;
+        color: Theme.text-dim;
+        font-size: Theme.font-s;
+        font-weight: 600;
+        overflow: elide;
+    }
+}
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <string> strong;
+    in property <image> icon;
+    in property <color> tint: Theme.text-dim;
+    in property <bool> warns;
+    height: Theme.tall(30px, 34px);
+    border-radius: self.height / 2;
+    background: root.warns ? root.tint.transparentize(0.84) : Theme.dark ? #FFFFFF0E : #0F172A0A;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 13px;
+        spacing: 7px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; width: Theme.icon-s; height: Theme.icon-s; colorize: root.tint; }
+        }
+        Text { text: root.text; color: root.warns ? root.tint : Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; }
+        if root.strong != "": Text { text: root.strong; color: Theme.text; font-size: Theme.font-s; font-weight: 650; vertical-alignment: center; }
+    }
+}
+
+component Hero inherits Rectangle {
+    height: body.preferred-height;
+    border-radius: Theme.radius-l;
+    clip: true;
+    border-width: 1px;
+    border-color: Theme.accent.transparentize(0.65);
+    background: Theme.surface;
+    Rectangle { background: @linear-gradient(130deg, Theme.accent.transparentize(Theme.dark ? 0.7 : 0.76) 0%, Theme.accent.transparentize(0.94) 48%, Theme.accent.transparentize(0.86) 100%); }
+    Rectangle {
+        x: parent.width - self.width * 0.62;
+        y: -self.height * 0.45;
+        width: 380px;
+        height: 380px;
+        background: @radial-gradient(circle, Theme.accent.transparentize(Theme.dark ? 0.72 : 0.78) 0%, Theme.accent.transparentize(1) 70%);
+    }
+    body := VerticalLayout {
+        padding: Theme.sized(20px, 18px);
+        spacing: 16px;
+        if GpuUi.asleep: HorizontalLayout {
+            spacing: 14px;
+            padding: 12px;
+            VerticalLayout {
+                alignment: center;
+                Image { source: Icons.moon; width: 34px; height: 34px; colorize: Theme.accent; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                horizontal-stretch: 1;
+                Text { text: @tr("The card is asleep"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; wrap: word-wrap; }
+                Text { text: @tr("It wakes up when a program needs it."); font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+            }
+        }
+        if GpuUi.loading: HorizontalLayout { alignment: center; padding: 30px; Spinner { } }
+        if GpuUi.gauges.length > 0: FlexboxLayout {
+            spacing: 14px;
+            alignment: space-around;
+            for g[i] in GpuUi.gauges: Gauge { g: g; index: i; }
+        }
+        if GpuUi.now.length + GpuUi.brakes.length > 0: FlexboxLayout {
+            spacing: 8px;
+            alignment: center;
+            for f in GpuUi.now: Pill { text: f.label; strong: f.value; }
+            for b in GpuUi.brakes: Pill { text: b; icon: Icons.warning; tint: Theme.warn; warns: true; }
+        }
+    }
+}
+
+component Chart inherits Rectangle {
+    in property <GpuChart> c;
+    private property <color> tint: root.c.alarm == 2 ? Theme.danger : root.c.alarm == 1 ? Theme.warn : Theme.accent;
+    animate tint { duration: Theme.slow; }
+    min-width: 250px;
+    horizontal-stretch: 1;
+    height: Theme.tall(142px, 150px);
+    border-radius: Theme.radius-l;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    Text { x: 16px; y: 12px; text: root.c.label; color: Theme.text-dim; font-size: Theme.font-s; font-weight: 600; }
+    Text { x: parent.width - self.width - 16px; y: 9px; text: root.c.value; color: Theme.text; font-size: Theme.font-m; font-weight: 700; }
+    plot := Rectangle {
+        x: 0px;
+        y: Theme.tall(42px, 46px);
+        width: parent.width;
+        height: parent.height - self.y - 8px;
+        changed width => { root.measured(); }
+        init => { root.measured(); }
+        for i in 3: Rectangle { x: 0; width: parent.width; height: 1px; y: i * (parent.height - 1px) / 2; background: Theme.border.transparentize(0.35); }
+        Path {
+            viewbox-width: 1000;
+            viewbox-height: 1000 * GpuUi.chart-aspect;
+            commands: root.c.fill;
+            fill: @linear-gradient(180deg, root.tint.transparentize(0.62), root.tint.transparentize(0.97));
+            stroke-width: 0px;
+        }
+        Path {
+            x: -self.stroke-width / 2;
+            y: -self.stroke-width / 2;
+            width: parent.width + self.stroke-width;
+            height: parent.height + self.stroke-width;
+            viewbox-width: 1000;
+            viewbox-height: 1000 * GpuUi.chart-aspect;
+            commands: root.c.line;
+            stroke: root.tint;
+            stroke-width: 2.2px;
+        }
+        Rectangle {
+            x: parent.width * root.c.last-x - self.width / 2;
+            y: parent.height * root.c.last-y - self.height / 2;
+            width: 9px;
+            height: 9px;
+            border-radius: 4.5px;
+            background: root.tint;
+            border-width: 2px;
+            border-color: Theme.window-solid;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: root.tint;
+            animate y { duration: Theme.normal; easing: ease-out; }
+        }
+    }
+    function measured() {
+        let a = plot.height / max(1px, plot.width);
+        if abs(a - GpuUi.chart-aspect) > 0.002 { GpuUi.chart-aspect = a; GpuUi.chart-resized(); }
+    }
+}
+
+// A track with the mark of the factory value; draws only what it is told.
+component Track inherits Rectangle {
+    in property <float> share;
+    in property <float> mark: -1;
+    in property <bool> from-mark;
+    in property <color> tint: Theme.accent;
+    in property <bool> enabled: true;
+    callback moved(float);
+    height: Theme.sized(28px, 48px);
+    horizontal-stretch: 1;
+    min-width: 110px;
+    private property <length> knob: Theme.sized(18px, 26px);
+    private property <length> room: self.width - root.knob;
+    private property <float> at: root.share;
+    animate at { duration: ta.pressed ? 0ms : Theme.normal; easing: ease-out; }
+    Rectangle {
+        height: Theme.sized(7px, 11px);
+        border-radius: self.height / 2;
+        background: Theme.surface-press;
+        Rectangle {
+            property <length> to: root.knob / 2 + root.room * root.at;
+            property <length> from: root.from-mark ? root.knob / 2 + root.room * root.mark : 0px;
+            x: min(self.from, self.to);
+            width: abs(self.to - self.from);
+            border-radius: self.height / 2;
+            background: @linear-gradient(90deg, root.tint.transparentize(self.to < self.from ? 0 : 0.55), root.tint.transparentize(self.to < self.from ? 0.55 : 0));
+        }
+    }
+    if root.mark >= 0: Rectangle {
+        x: root.knob / 2 + root.room * root.mark - 1px;
+        width: 2px;
+        height: Theme.sized(17px, 25px);
+        border-radius: 1px;
+        background: Theme.text-faint;
+    }
+    Rectangle {
+        x: root.room * root.at;
+        width: root.knob;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: white;
+        border-width: ta.pressed ? 5px : 3px;
+        border-color: root.tint;
+        drop-shadow-blur: ta.pressed || ta.has-hover ? 14px : 6px;
+        drop-shadow-color: ta.pressed || ta.has-hover ? root.tint.transparentize(0.3) : #00000050;
+        animate border-width, drop-shadow-blur { duration: Theme.fast; }
+    }
+    function at-x(x: length) { root.moved(clamp((x - root.knob / 2) / root.room, 0, 1)); }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        pointer-event(ev) => { if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left { root.at-x(self.mouse-x); } }
+        moved => { if self.pressed { root.at-x(self.mouse-x); } }
+    }
+}
+
+component KnobRow inherits Rectangle {
+    in property <GpuKnob> k;
+    in property <int> index;
+    in property <bool> divider;
+    private property <color> tint: root.k.is-set && root.k.risky ? Theme.warn : Theme.accent;
+    animate tint { duration: Theme.normal; }
+    height: body.preferred-height;
+    opacity: GpuUi.may-change ? 1 : 0.62;
+    body := VerticalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { text: root.k.title; color: Theme.text; font-size: Theme.font-m; font-weight: 500; wrap: word-wrap; }
+                Text { text: root.k.note; color: Theme.text-faint; font-size: Theme.font-s; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Text { text: root.k.value; color: root.k.is-set ? root.tint : Theme.text; font-size: Theme.font-l; font-weight: 700; horizontal-alignment: right; }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.restart;
+                    opacity: root.k.is-set && GpuUi.may-change ? 1 : 0;
+                    animate opacity { duration: Theme.fast; }
+                    clicked => { if root.k.is-set { GpuUi.reset-knob(root.index); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout { alignment: center; IconButton { icon: Icons.minus; clicked => { GpuUi.step-knob(root.index, -1); } } }
+            Track {
+                share: root.k.share;
+                mark: root.k.factory-share;
+                from-mark: root.k.added;
+                tint: root.tint;
+                enabled: GpuUi.may-change;
+                moved(v) => { GpuUi.move-knob(root.index, v); }
+            }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.plus; clicked => { GpuUi.step-knob(root.index, 1); } } }
+        }
+    }
+    if root.divider: Rectangle { x: 16px; y: parent.height - 1px; width: parent.width - 32px; height: 1px; background: Theme.border; }
+}
+
+component FanGraph inherits Rectangle {
+    private property <length> px: 46px;
+    private property <length> py: 20px;
+    private property <length> pw: self.width - 74px;
+    private property <length> ph: self.height - 54px;
+    private property <int> held: -1;
+    private property <int> over: -1;
+    private property <bool> ready: GpuUi.points.length == 5;
+    height: Theme.tall(250px, 280px);
+    background: Theme.dark ? @linear-gradient(180deg, #0B1022D0.mix(Theme.accent, 0.93), #060914D8) : @linear-gradient(180deg, #FFFFFFD0, #EEF2FAD0.mix(Theme.accent, 0.94));
+    clip: true;
+
+    pure function far(x: length, y: length, i: int) -> float {
+        let dx = (x - root.px) / 1px - root.pw / 1px * GpuUi.points[i].x;
+        let dy = (y - root.py) / 1px - root.ph / 1px * (1 - GpuUi.points[i].y);
+        return dx * dx + dy * dy * 0.3;
+    }
+    pure function nearest(x: length, y: length) -> int {
+        if !root.ready { return -1; }
+        let a = root.far(x, y, 1) < root.far(x, y, 0) ? 1 : 0;
+        let b = root.far(x, y, 2) < root.far(x, y, a) ? 2 : a;
+        let c = root.far(x, y, 3) < root.far(x, y, b) ? 3 : b;
+        return root.far(x, y, 4) < root.far(x, y, c) ? 4 : c;
+    }
+
+    for v in [0, 25, 50, 75, 100]: Rectangle {
+        x: 0;
+        y: root.py + root.ph * (1 - v / 100);
+        width: root.width;
+        height: 1px;
+        Rectangle { x: root.px; width: root.pw; background: Theme.border; }
+        Text { x: 6px; width: root.px - 12px; y: -self.height / 2; text: v + "%"; horizontal-alignment: right; color: Theme.text-faint; font-size: Theme.font-xs; }
+    }
+    Text { x: root.px; y: root.py + root.ph + 11px; text: GpuUi.temp-low; color: Theme.text-faint; font-size: Theme.font-xs; }
+    Text { x: root.px + root.pw - self.width; y: root.py + root.ph + 11px; text: GpuUi.temp-high; color: Theme.text-faint; font-size: Theme.font-xs; }
+
+    if root.ready: lines := Rectangle {
+        x: root.px;
+        y: root.py;
+        width: root.pw;
+        height: root.ph;
+        property <float> h: 1000 * root.ph / max(1px, root.pw);
+        property <float> y0: self.h * (1 - GpuUi.points[0].y);
+        property <float> y1: self.h * (1 - GpuUi.points[1].y);
+        property <float> y2: self.h * (1 - GpuUi.points[2].y);
+        property <float> y3: self.h * (1 - GpuUi.points[3].y);
+        property <float> y4: self.h * (1 - GpuUi.points[4].y);
+        property <float> x0: 1000 * GpuUi.points[0].x;
+        property <float> x1: 1000 * GpuUi.points[1].x;
+        property <float> x2: 1000 * GpuUi.points[2].x;
+        property <float> x3: 1000 * GpuUi.points[3].x;
+        property <float> x4: 1000 * GpuUi.points[4].x;
+        area := Path {
+            viewbox-width: 1000;
+            viewbox-height: lines.h;
+            fill: @linear-gradient(180deg, Theme.accent.transparentize(0.58), Theme.accent.transparentize(0.96));
+            stroke-width: 0px;
+            MoveTo { x: 0; y: lines.h; }
+            LineTo { x: 0; y: lines.y0; }
+            LineTo { x: lines.x0; y: lines.y0; }
+            LineTo { x: lines.x1; y: lines.y1; }
+            LineTo { x: lines.x2; y: lines.y2; }
+            LineTo { x: lines.x3; y: lines.y3; }
+            LineTo { x: lines.x4; y: lines.y4; }
+            LineTo { x: 1000; y: lines.y4; }
+            LineTo { x: 1000; y: lines.h; }
+            Close { }
+        }
+        for thick in [true, false]: Path {
+            x: -self.stroke-width / 2;
+            y: -self.stroke-width / 2;
+            width: parent.width + self.stroke-width;
+            height: parent.height + self.stroke-width;
+            viewbox-width: 1000;
+            viewbox-height: lines.h;
+            stroke: thick ? Theme.accent.transparentize(0.78) : Theme.accent;
+            stroke-width: thick ? 11px : 3px;
+            MoveTo { x: 0; y: lines.y0; }
+            LineTo { x: lines.x0; y: lines.y0; }
+            LineTo { x: lines.x1; y: lines.y1; }
+            LineTo { x: lines.x2; y: lines.y2; }
+            LineTo { x: lines.x3; y: lines.y3; }
+            LineTo { x: lines.x4; y: lines.y4; }
+            LineTo { x: 1000; y: lines.y4; }
+        }
+    }
+    // The card now.
+    if GpuUi.here-x >= 0: Rectangle {
+        x: root.px + root.pw * GpuUi.here-x - self.width / 2;
+        width: 2px;
+        y: root.py;
+        height: root.ph;
+        background: @linear-gradient(180deg, Theme.ok.transparentize(1), Theme.ok.transparentize(0.25));
+        animate x { duration: Theme.slow; easing: ease-out; }
+        Text { x: 7px; y: parent.height - self.height - 5px; text: GpuUi.here; color: Theme.ok; font-size: Theme.font-xs; font-weight: 650; }
+        Rectangle { x: -5px; y: parent.height * (1 - GpuUi.here-y) - 6px; width: 12px; height: 12px; border-radius: 6px; background: Theme.ok; border-width: 2px; border-color: Theme.window-solid; drop-shadow-blur: 10px; drop-shadow-color: Theme.ok; animate y { duration: Theme.slow; easing: ease-out; } }
+    }
+    for p[i] in GpuUi.points: Rectangle {
+        private property <length> size: root.held == i ? 27px : root.over == i ? 23px : 18px;
+        x: root.px + root.pw * p.x - self.size / 2;
+        y: root.py + root.ph * (1 - p.y) - self.size / 2;
+        width: self.size;
+        height: self.size;
+        border-radius: self.size / 2;
+        background: Theme.accent;
+        border-width: 3px;
+        border-color: white;
+        drop-shadow-blur: root.held == i ? 24px : 10px;
+        drop-shadow-color: Theme.accent.transparentize(0.35);
+        animate width, height, drop-shadow-blur { duration: Theme.fast; }
+        if root.held == i || root.over == i: Rectangle {
+            x: clamp((parent.width - self.width) / 2, root.px - parent.x, root.px + root.pw - parent.x - self.width);
+            y: p.y > 0.8 ? parent.height + 6px : -self.height - 6px;
+            width: tip.preferred-width + 18px;
+            height: tip.preferred-height + 10px;
+            border-radius: 9px;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            tip := Text { text: p.label; color: Theme.text; font-size: Theme.font-s; font-weight: 650; }
+        }
+    }
+    TouchArea {
+        enabled: GpuUi.may-change;
+        mouse-cursor: root.held >= 0 ? MouseCursor.grabbing : MouseCursor.pointer;
+        changed has-hover => { if !self.has-hover && root.held < 0 { root.over = -1; } }
+        moved => {
+            if self.pressed && root.held >= 0 {
+                GpuUi.move-point(root.held, clamp((self.mouse-x - root.px) / root.pw, 0, 1), clamp(1 - (self.mouse-y - root.py) / root.ph, 0, 1));
+            } else { root.over = root.nearest(self.mouse-x, self.mouse-y); }
+        }
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.move && !self.pressed { root.over = root.nearest(self.mouse-x, self.mouse-y); }
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left { root.held = root.nearest(self.mouse-x, self.mouse-y); }
+            if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel { root.held = -1; }
+        }
+    }
+}
+
+component ProfileChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    in property <image> icon;
+    callback clicked();
+    height: Theme.sized(38px, 48px);
+    border-radius: self.height / 2;
+    background: root.active ? Theme.accent : ta.has-hover ? Theme.surface-hover : Theme.surface-2;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+    drop-shadow-blur: root.active ? 14px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.6);
+    opacity: GpuUi.may-change ? 1 : 0.62;
+    animate background, border-color, drop-shadow-blur { duration: Theme.normal; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: root.text == "" ? 10px : 14px;
+        padding-right: root.text == "" ? 10px : 16px;
+        spacing: 8px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: root.active ? Theme.text-on-accent : Theme.text-dim; }
+        }
+        if root.text != "": Text { text: root.text; vertical-alignment: center; color: root.active ? Theme.text-on-accent : Theme.text; font-size: Theme.font-m; font-weight: root.active ? 650 : 500; }
+    }
+    ta := TouchArea { enabled: GpuUi.may-change; mouse-cursor: GpuUi.may-change ? pointer : default; clicked => { Theme.feel("tap"); root.clicked(); } }
+}
+
+// Something the person has to know, with what can be done about it.
+component Notice inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <image> icon: Icons.info;
+    in property <color> tint: Theme.accent;
+    in property <string> action;
+    in property <string> other;
+    callback act();
+    callback act-other();
+    height: body.preferred-height;
+    border-radius: Theme.radius-l;
+    background: root.tint.transparentize(Theme.dark ? 0.86 : 0.88);
+    border-width: 1px;
+    border-color: root.tint.transparentize(0.6);
+    body := VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout { alignment: center; Image { source: root.icon; width: 24px; height: 24px; colorize: root.tint; } }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 3px;
+                if root.title != "": Text { text: root.title; color: Theme.text; font-size: Theme.font-m; font-weight: 650; wrap: word-wrap; }
+                if root.text != "": Text { text: root.text; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+            }
+        }
+        if root.action != "": HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            if root.other != "": Button { text: root.other; enabled: !GpuUi.busy; clicked => { root.act-other(); } }
+            Button { text: root.action; kind: ButtonKind.primary; enabled: !GpuUi.busy; clicked => { root.act(); } }
+        }
+    }
+}
+
+export component GpuTuningPage inherits VerticalLayout {
+    width: 100%;
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout { alignment: center; IconButton { icon: Icons.back; clicked => { GpuUi.back(); } } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text { text: GpuUi.name; font-size: Theme.narrow ? Theme.font-h : Theme.font-xl; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+            if GpuUi.detail != "": Text { text: GpuUi.detail; font-size: Theme.font-m; color: Theme.text-dim; wrap: word-wrap; }
+        }
+    }
+    if GpuUi.twins.length > 1: Segmented { items: GpuUi.twins; current <=> GpuUi.twin; selected(i) => { GpuUi.choose-twin(i); } }
+
+    if GpuUi.message != "": Notice { text: GpuUi.message; icon: Icons.error; tint: Theme.danger; }
+    if GpuUi.held: Notice {
+        title: @tr("Your settings of the card are left out");
+        text: @tr("The card or the computer failed while they were in force.");
+        icon: Icons.warning;
+        tint: Theme.warn;
+        action: GpuUi.may-change ? @tr("Try again") : "";
+        other: @tr("Factory settings");
+        act => { GpuUi.resume(); }
+        act-other => { GpuUi.choose-profile(-1); }
+    }
+
+    Rising { index: 0; Hero { } }
+
+    if GpuUi.locked: Rising {
+        index: 1;
+        Notice {
+            title: @tr("Advanced GPU tuning (overclocking)");
+            text: GpuUi.unlocked ? @tr("The new kernel setting takes effect after you restart the computer.") : @tr("Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.");
+            icon: Icons.lock;
+            action: GpuUi.unlocked || !GpuUi.may-change ? "" : @tr("Unlock");
+            act => { GpuUi.unlock(); }
+        }
+    }
+
+    if GpuUi.why-not != "": Notice { text: GpuUi.why-not; }
+
+    if GpuUi.can-tune: Rising {
+        index: 1;
+        VerticalLayout {
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                padding-left: 4px;
+                Text { text: @tr("Profiles"); color: Theme.text; font-size: Theme.font-m; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
+                if GpuUi.busy: VerticalLayout { alignment: center; Spinner { } }
+            }
+            FlexboxLayout {
+                spacing: 8px;
+                ProfileChip { text: @tr("Factory settings"); icon: Icons.restart; active: GpuUi.factory; clicked => { GpuUi.choose-profile(-1); } }
+                for p[i] in GpuUi.profiles: ProfileChip { text: p.name; icon: p.active ? Icons.check : Icons.gpu; active: p.active; clicked => { GpuUi.choose-profile(i); } }
+                if GpuUi.room-for-more && GpuUi.may-change: ProfileChip { icon: Icons.plus; clicked => { GpuUi.ask(1); } }
+                if !GpuUi.factory && GpuUi.has-profiles && GpuUi.may-change: ProfileChip { icon: Icons.edit; clicked => { GpuUi.ask(2); } }
+                if !GpuUi.factory && GpuUi.has-profiles && GpuUi.may-change: ProfileChip { icon: Icons.trash; clicked => { GpuUi.ask(3); } }
+            }
+            if GpuUi.has-profiles: PreferencesGroup {
+                SwitchRow {
+                    title: @tr("Set again after every start");
+                    icon: Icons.power;
+                    enabled: GpuUi.may-change;
+                    checked <=> GpuUi.at-start;
+                    divider: false;
+                    toggled(v) => { GpuUi.choose-at-start(v); }
+                }
+            }
+        }
+    }
+
+    if GpuUi.knobs.length + GpuUi.modes.length + GpuUi.workloads.length > 0: Rising {
+        index: 2;
+        PreferencesGroup {
+            title: @tr("Performance");
+            description: @tr("The mark on the line is the factory value.");
+            for k[i] in GpuUi.knobs: KnobRow { k: k; index: i; divider: i + 1 < GpuUi.knobs.length || GpuUi.modes.length + GpuUi.workloads.length > 0; }
+            if GpuUi.modes.length > 0: ComboRow {
+                title: @tr("How the clocks behave");
+                icon: Icons.activity;
+                enabled: GpuUi.may-change;
+                items: GpuUi.modes;
+                current <=> GpuUi.mode;
+                divider: GpuUi.workloads.length > 0;
+                selected(i) => { GpuUi.choose-mode(i); }
+            }
+            if GpuUi.workloads.length > 0: ComboRow {
+                title: @tr("What the card is prepared for");
+                icon: Icons.gamepad;
+                enabled: GpuUi.may-change;
+                items: GpuUi.workloads;
+                current <=> GpuUi.workload;
+                divider: false;
+                selected(i) => { GpuUi.choose-workload(i); }
+            }
+        }
+    }
+
+    if GpuUi.has-fan: Rising {
+        index: 3;
+        PreferencesGroup {
+            title: @tr("Fan");
+            description: GpuUi.fan-kind == 2 ? @tr("Drag the points. When the card is too hot, the fan runs at full speed anyway.") : "";
+            VerticalLayout {
+                padding: 14px;
+                Segmented {
+                    enabled: GpuUi.may-change;
+                    items: [@tr("Automatic"), @tr("One speed"), @tr("Curve")];
+                    current <=> GpuUi.fan-kind;
+                    selected(i) => { GpuUi.choose-fan(i); }
+                }
+            }
+            Reveal {
+                open: GpuUi.fan-kind == 1;
+                HorizontalLayout {
+                    padding: 16px;
+                    padding-top: 0px;
+                    spacing: 14px;
+                    Track { share: GpuUi.fan-share; enabled: GpuUi.may-change; moved(v) => { GpuUi.move-fan(v); } }
+                    Text { text: GpuUi.fan-value; min-width: 56px; horizontal-alignment: right; vertical-alignment: center; color: Theme.text; font-size: Theme.font-l; font-weight: 700; }
+                }
+            }
+            Reveal { open: GpuUi.fan-kind == 2; FanGraph { } }
+            if GpuUi.has-fan-stop: SwitchRow {
+                title: @tr("The fan may stop while the card is cool");
+                icon: Icons.weather-snow;
+                enabled: GpuUi.may-change;
+                checked <=> GpuUi.fan-stop;
+                divider: false;
+                toggled(v) => { GpuUi.choose-fan-stop(v); }
+            }
+        }
+    }
+
+    if GpuUi.charts.length > 0: Rising {
+        index: 4;
+        VerticalLayout {
+            spacing: 10px;
+            HorizontalLayout { padding-left: 4px; Text { text: @tr("Last two minutes"); color: Theme.text; font-size: Theme.font-m; font-weight: 650; } }
+            FlexboxLayout {
+                spacing: 12px;
+                alignment: stretch;
+                for c in GpuUi.charts: Chart { c: c; }
+            }
+        }
+    }
+
+    if GpuUi.facts.length > 0: Rising {
+        index: 5;
+        PreferencesGroup {
+            title: @tr("Details");
+            for f[i] in GpuUi.facts: Row {
+                title: f.label;
+                divider: i + 1 < GpuUi.facts.length;
+                Text { text: f.value; color: Theme.text-dim; font-size: Theme.font-m; vertical-alignment: center; horizontal-alignment: right; }
+            }
+        }
+    }
+    // The bar with "Apply" must not cover the last row.
+    Rectangle { height: GpuUi.changed ? 76px : 0px; }
+}
+
+// The ring that empties while the change is on trial.
+component Countdown inherits Rectangle {
+    private property <float> s: clamp(GpuUi.trial / max(1, GpuUi.trial-of), 0.003, 0.9995);
+    animate s { duration: Theme.animations ? 1000ms : 0ms; easing: linear; }
+    private property <angle> end: -90deg + 360deg * root.s;
+    private property <color> tint: GpuUi.trial <= 5 ? Theme.danger : Theme.accent;
+    animate tint { duration: Theme.slow; }
+    width: 116px;
+    height: 116px;
+    Path {
+        x: -self.stroke-width / 2;
+        y: -self.stroke-width / 2;
+        width: parent.width + self.stroke-width;
+        height: parent.height + self.stroke-width;
+        viewbox-width: 100; viewbox-height: 100; stroke: Theme.surface-press; stroke-width: 8px;
+        MoveTo { x: 50; y: 6; }
+        ArcTo { x: 50; y: 94; radius-x: 44; radius-y: 44; sweep: true; }
+        ArcTo { x: 50; y: 6; radius-x: 44; radius-y: 44; sweep: true; }
+    }
+    Path {
+        x: -self.stroke-width / 2;
+        y: -self.stroke-width / 2;
+        width: parent.width + self.stroke-width;
+        height: parent.height + self.stroke-width;
+        viewbox-width: 100; viewbox-height: 100; stroke: root.tint; stroke-width: 8px; stroke-line-cap: round;
+        MoveTo { x: 50; y: 6; }
+        ArcTo { x: 50 + 44 * cos(root.end); y: 50 + 44 * sin(root.end); radius-x: 44; radius-y: 44; large-arc: root.s > 0.5; sweep: true; }
+    }
+    Text { text: GpuUi.trial; color: Theme.text; font-size: Theme.font-d; font-weight: 750; }
+}
+
+component Sheet inherits Rectangle {
+    in property <bool> closes;
+    callback close();
+    private property <bool> there: !Theme.animations;
+    init => { root.there = true; }
+    background: Theme.scrim;
+    opacity: root.there ? 1 : 0;
+    animate opacity { duration: Theme.normal; }
+    TouchArea { clicked => { if root.closes { root.close(); } } }
+    Rectangle {
+        width: min(430px, parent.width - 32px);
+        height: inner.preferred-height;
+        y: (parent.height - self.height) / 2 + (root.there ? 0px : 26px);
+        animate y { duration: Theme.slow; easing: ease-out-back; }
+        border-radius: Theme.radius-l;
+        background: Theme.window-solid;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #00000070;
+        TouchArea { }
+        inner := VerticalLayout { padding: 24px; spacing: 16px; @children }
+    }
+}
+
+export component GpuDialogs inherits Rectangle {
+    // The page is in front.
+    in property <bool> shown;
+
+    // What is chosen and not set yet.
+    if root.shown && GpuUi.open: Rectangle {
+        private property <bool> up: GpuUi.changed && GpuUi.trial == 0;
+        private property <float> t: self.up ? 1 : 0;
+        animate t { duration: Theme.slow; easing: ease-out-quart; }
+        visible: self.t > 0;
+        width: min(bar.preferred-width, parent.width - 24px);
+        height: bar.preferred-height;
+        x: Theme.narrow ? (parent.width - self.width) / 2 : parent.width - self.width - 28px;
+        y: parent.height - (self.height + 20px) * self.t;
+        border-radius: Theme.radius-l;
+        background: Theme.window-solid;
+        border-width: 1px;
+        border-color: Theme.accent.transparentize(0.45);
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000066;
+        TouchArea { }
+        bar := HorizontalLayout {
+            padding: 12px;
+            padding-left: 18px;
+            spacing: 10px;
+            Text { text: @tr("Not set yet"); color: Theme.text; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Button { text: @tr("Undo"); enabled: !GpuUi.busy; clicked => { GpuUi.discard(); } }
+            Button { text: @tr("Apply"); kind: ButtonKind.primary; enabled: !GpuUi.busy; clicked => { GpuUi.apply(); } }
+        }
+    }
+
+    if GpuUi.trial > 0: Sheet {
+        Timer { interval: 1s; running: GpuUi.trial > 1; triggered => { GpuUi.trial -= 1; } }
+        HorizontalLayout { alignment: center; Countdown { } }
+        Text { text: @tr("Keep these settings?"); color: Theme.text; font-size: Theme.font-h; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+        Text { text: @tr("Otherwise the former ones come back by themselves."); color: Theme.text-dim; font-size: Theme.font-m; horizontal-alignment: center; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 10px;
+            Button { horizontal-stretch: 1; text: @tr("Revert"); enabled: !GpuUi.busy; clicked => { GpuUi.undo(); } }
+            Button { horizontal-stretch: 1; text: @tr("Keep"); kind: ButtonKind.primary; enabled: !GpuUi.busy; clicked => { GpuUi.keep(); } }
+        }
+    }
+
+    if root.shown && GpuUi.asking > 0: Sheet {
+        closes: true;
+        close => { GpuUi.asking = 0; }
+        Text {
+            text: GpuUi.asking == 1 ? @tr("New profile") : GpuUi.asking == 2 ? @tr("Rename") : @tr("Delete the profile “{}”?", GpuUi.asked-name);
+            color: Theme.text; font-size: Theme.font-l; font-weight: 700; wrap: word-wrap;
+        }
+        if GpuUi.asking < 3: SearchField {
+            takes-keys: true;
+            placeholder: @tr("Name");
+            text <=> GpuUi.asked-name;
+            edited(t) => { GpuUi.check-name(t); }
+            accepted => { if GpuUi.name-good { GpuUi.answer(GpuUi.asked-name); } }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            Button { text: @tr("Cancel"); clicked => { GpuUi.asking = 0; } }
+            if GpuUi.asking == 3: Button { text: @tr("Delete"); kind: ButtonKind.danger; clicked => { GpuUi.answer(""); } }
+            if GpuUi.asking < 3: Button { text: @tr("Save"); kind: ButtonKind.primary; enabled: GpuUi.name-good; clicked => { GpuUi.answer(GpuUi.asked-name); } }
+        }
+    }
+}

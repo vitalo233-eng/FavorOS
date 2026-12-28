@@ -1,9 +1,11 @@
 //! The battery of the computer: its health, where charging stops and the power mode without a
-//! charger; and the frequencies of its processor. The window runs as the person; what needs root is done by `favor-power --service`,
-//! which takes only the few requests below and checks every value.
+//! charger; the frequencies of its processor; the tuning of its graphics cards (`gpu`). The window
+//! runs as the person; what needs root is done by `favor-power --service`, which takes only the few
+//! requests below and checks every value.
 
 pub mod cpu;
 mod cpu_live;
+pub mod gpu;
 pub mod hw;
 pub mod service;
 pub mod usage;

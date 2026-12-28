@@ -20,6 +20,9 @@ pub struct Place {
     pub owner: Option<(u32, u32)>,
 }
 
+/// Notes about moves of the person's things, in the home folder.
+pub(crate) const NOTES: &str = ".local/state/favor-place";
+
 fn is_root() -> bool {
     // SAFETY: no preconditions.
     unsafe { libc::geteuid() == 0 }
@@ -39,7 +42,7 @@ impl Place {
 
     /// Notes about moves of the person's things; those of the system are root's own.
     pub fn notes(&self, system: bool) -> PathBuf {
-        if system { self.root.join("system/favor-place") } else { self.home.join(".local/state/favor-place") }
+        if system { self.root.join("system/favor-place") } else { self.home.join(NOTES) }
     }
 
     fn settings_file(&self) -> PathBuf {

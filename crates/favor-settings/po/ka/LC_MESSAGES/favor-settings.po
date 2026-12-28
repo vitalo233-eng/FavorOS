@@ -591,6 +591,9 @@ msgstr "ხელახლა ცდა"
 msgid "rpm"
 msgstr "ბრ/წთ"
 
+msgid "Say what is connected"
+msgstr "მიუთითეთ, რა არის მიერთებული"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "კომპიუტერი ამ ვენტილატორის სიჩქარეს აჩვენებს, მაგრამ მისი შეცვლის უფლებას არ იძლევა."
 
@@ -614,6 +617,9 @@ msgstr "მუდმივი სიჩქარე"
 
 msgid "By temperature"
 msgstr "ტემპერატურის მიხედვით"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "შეიძლება ტუმბო იყოს: არასდროს {}%-ზე ნელა, სანამ არ მიუთითებთ, რა არის."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "გადაათრიეთ წერტილები. ორმაგი დაწკაპუნება წერტილს ამატებს ან შლის."
@@ -660,6 +666,9 @@ msgstr "სითხით გაგრილების ტუმბო"
 msgid "Computer case"
 msgstr "კომპიუტერის კორპუსი"
 
+msgid "Not a pump"
+msgstr "ტუმბო არ არის"
+
 msgid "Find this fan"
 msgstr "ამ ვენტილატორის პოვნა"
 
@@ -668,6 +677,24 @@ msgstr "ხუთი წამი სრული სიჩქარით ბ�
 
 msgid "Find"
 msgstr "ძებნა"
+
+msgid "Pump"
+msgstr "ტუმბო"
+
+msgid "Processor fan"
+msgstr "პროცესორის ვენტილატორი"
+
+msgid "Case fan"
+msgstr "კორპუსის ვენტილატორი"
+
+msgid "{}: what is connected here?"
+msgstr "{}: რა არის აქ მიერთებული?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "თუ ეს სითხით გაგრილების ტუმბოა, აირჩიეთ „ტუმბო“. სხვა შემთხვევაში ის შეიძლება შენელდეს და პროცესორი გადახურდება."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "სანამ აირჩევთ, ამ ვენტილატორს თავად კომპიუტერი მართავს."
 
 msgid "Fans"
 msgstr "ვენტილატორები"
@@ -767,6 +794,90 @@ msgstr "ღილაკს ნუ დააჭერთ: მხოლოდ ე�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "აწიეთ და ხელახლა დაადეთ, ყოველ ჯერზე ოდნავ სხვანაირად"
+
+msgid "The card is asleep"
+msgstr "ბარათს სძინავს"
+
+msgid "It wakes up when a program needs it."
+msgstr "გაიღვიძებს, როცა პროგრამას დასჭირდება."
+
+msgid "Your settings of the card are left out"
+msgstr "ბარათის თქვენი პარამეტრები არ გამოყენებულა"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "მათი მოქმედებისას ბარათი ან კომპიუტერი გაითიშა."
+
+msgid "Factory settings"
+msgstr "ქარხნული პარამეტრები"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "GPU-ის გაფართოებული დარეგულირება (ოვერკლოკინგი)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "ბირთვის ახალი პარამეტრი ძალაში შედის კომპიუტერის გადატვირთვის შემდეგ."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "ხსნის AMD GPU-ების სიმძლავრის, ვენტილატორისა და ძაბვის სრულ მართვას (LACT-ის მსგავსი აპებისთვის). ბირთვის ბრძანების ხაზს ამატებს amdgpu.ppfeaturemask=0xffffffff."
+
+msgid "Unlock"
+msgstr "განბლოკვა"
+
+msgid "Profiles"
+msgstr "პროფილები"
+
+msgid "Set again after every start"
+msgstr "ხელახლა გამოყენება ყოველი ჩართვის შემდეგ"
+
+msgid "The mark on the line is the factory value."
+msgstr "ნიშანი ხაზზე ქარხნული მნიშვნელობაა."
+
+msgid "How the clocks behave"
+msgstr "როგორ იქცევა სიხშირეები"
+
+msgid "What the card is prepared for"
+msgstr "რისთვისაა ბარათი მომზადებული"
+
+msgid "Fan"
+msgstr "ვენტილატორი"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "გადაათრიეთ წერტილები. თუ ბარათი გადახურდა, ვენტილატორი მაინც სრული სიჩქარით იმუშავებს."
+
+msgid "One speed"
+msgstr "ერთი სიჩქარე"
+
+msgid "Curve"
+msgstr "მრუდი"
+
+msgid "The fan may stop while the card is cool"
+msgstr "ვენტილატორი შეიძლება გაჩერდეს, სანამ ბარათი გრილია"
+
+msgid "Last two minutes"
+msgstr "ბოლო ორი წუთი"
+
+msgid "Details"
+msgstr "დეტალები"
+
+msgid "Not set yet"
+msgstr "ჯერ არ გამოყენებულა"
+
+msgid "Undo"
+msgstr "გაუქმება"
+
+msgid "Apply"
+msgstr "გამოყენება"
+
+msgid "Keep these settings?"
+msgstr "დარჩეს ეს პარამეტრები?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "თორემ წინანდელი თავისით დაბრუნდება."
+
+msgid "Revert"
+msgstr "დაბრუნება"
+
+msgid "Keep"
+msgstr "შენარჩუნება"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi-ის პაროლი არის 8-დან 63-მდე ლათინური ასო, ციფრი და სიმბოლო"
@@ -912,6 +1023,15 @@ msgstr "საცავი"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "რა იკავებს ადგილს, რისი წაშლა შეიძლება და სად შეინახოს ახალი"
 
+msgid "Copies to look at"
+msgstr "გადასახედი ასლები"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "გადატანა შეწყდა და საქაღალდე მას შემდეგ შეიცვალა. არაფერი წაშლილა. შეადარეთ ადგილები; ღილაკი თითოეულ ასლს ხილულ სახელს მისცემს და გადატანას დაასრულებს."
+
+msgid "Keep everything"
+msgstr "ყველაფრის დატოვება"
+
 msgid "Refresh"
 msgstr "განახლება"
 
@@ -951,8 +1071,8 @@ msgstr "ძველი ჩამოტვირთვები"
 msgid "Second copies of installers"
 msgstr "ინსტალატორების განმეორებული ასლები"
 
-msgid "Left by removed programs"
-msgstr "წაშლილი პროგრამების ნარჩენები"
+msgid "Folders without a program here"
+msgstr "საქაღალდეები, რომელთა პროგრამა აქ არ არის"
 
 msgid "Programs not opened for long"
 msgstr "დიდი ხნის გაუხსნელი პროგრამები"
@@ -969,8 +1089,8 @@ msgstr "სამი თვეა არ გახსნილა; გადა�
 msgid "The same file is there once more; go to the Trash"
 msgstr "იგივე ფაილი კიდევ არის; გადავა ნაგვის ურნაში"
 
-msgid "Folders on other disks that no program uses"
-msgstr "საქაღალდეები სხვა დისკებზე, რომლებსაც არცერთი პროგრამა არ იყენებს"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "ამ კომპიუტერზე მათ არცერთი პროგრამა არ იყენებს. თუ დისკი სხვა კომპიუტერსაც ემსახურება ან სისტემა თავიდან დაყენდა, ისინი შეიძლება კიდევ დაგჭირდეთ: ჯერ შიგნით ჩაიხედეთ"
 
 msgid "Not opened for two months or longer"
 msgstr "ორი თვე ან მეტია არ გახსნილა"
@@ -1158,9 +1278,6 @@ msgstr "წესი, რომლითაც სისტემის ბი�
 msgid "Cache memory"
 msgstr "ქეშ-მეხსიერება"
 
-msgid "Details"
-msgstr "დეტალები"
-
 msgid "Instruction sets"
 msgstr "ინსტრუქციების ნაკრებები"
 
@@ -1175,9 +1292,6 @@ msgstr "პროფილის შეცვლა"
 
 msgid "Changes nothing yet"
 msgstr "ჯერ არაფერს ცვლის"
-
-msgid "Profiles"
-msgstr "პროფილები"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "პროფილი ერთბაშად რამდენიმე რამეს ცვლის. გამორთეთ და ყველაფერი ისე იქნება, როგორც იყო."
@@ -1623,9 +1737,6 @@ msgstr "როგორც HTTP"
 msgid "Bypass for"
 msgstr "გამონაკლისი"
 
-msgid "Apply"
-msgstr "გამოყენება"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "შენარჩუნდეს ეკრანის ეს პარ
 
 msgid "The previous settings return in {} s."
 msgstr "წინა პარამეტრები დაბრუნდება {} წმ-ში."
-
-msgid "Revert"
-msgstr "დაბრუნება"
-
-msgid "Keep"
-msgstr "შენარჩუნება"
 
 msgid "Display settings are not available"
 msgstr "ეკრანის პარამეტრები მიუწვდომელია"
@@ -1832,9 +1937,6 @@ msgstr "გასვლა"
 
 msgid "Shut down"
 msgstr "გამორთვა"
-
-msgid "Unlock"
-msgstr "განბლოკვა"
 
 msgid "Notification"
 msgstr "შეტყობინება"
@@ -3762,17 +3864,8 @@ msgstr "ფაილების ქეშის მეხსიერება�
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "დახურული პროგრამები უფრო სწრაფად იხსნება ხელახლა, მაგრამ გამოყენებული მეხსიერება არ მცირდება. გამორთვისას ქეში პროგრამის დახურვიდან რამდენიმე წამში იწმინდება."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "GPU-ის გაფართოებული დარეგულირება (ოვერკლოკინგი)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "ხსნის AMD GPU-ების სიმძლავრის, ვენტილატორისა და ძაბვის სრულ მართვას (LACT-ის მსგავსი აპებისთვის). ბირთვის ბრძანების ხაზს ამატებს amdgpu.ppfeaturemask=0xffffffff."
-
 msgid "Restart required"
 msgstr "საჭიროა გადატვირთვა"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "ბირთვის ახალი პარამეტრი ძალაში შედის კომპიუტერის გადატვირთვის შემდეგ."
 
 msgid "Platform"
 msgstr "პლატფორმა"
@@ -4436,9 +4529,6 @@ msgstr "წნევისა და დახრის შესამოწმ
 
 msgid "Clear canvas"
 msgstr "ტილოს გასუფთავება"
-
-msgid "Curve"
-msgstr "მრუდი"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "დახატეთ აქ წნევისა და გასწორების შესამოწმებლად"

@@ -591,6 +591,9 @@ msgstr "Poskusi znova"
 msgid "rpm"
 msgstr "vrt/min"
 
+msgid "Say what is connected"
+msgstr "Navedite, kaj je priključeno"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Računalnik sporoča hitrost tega ventilatorja, a je ne dovoli spremeniti."
 
@@ -614,6 +617,9 @@ msgstr "Stalna hitrost"
 
 msgid "By temperature"
 msgstr "Po temperaturi"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Morda je črpalka: nikoli počasneje od {} %, dokler ne navedete, kaj je."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Povlecite točke. Dvojni klik doda točko ali jo odstrani."
@@ -660,6 +666,9 @@ msgstr "Črpalka tekočinskega hlajenja"
 msgid "Computer case"
 msgstr "Ohišje računalnika"
 
+msgid "Not a pump"
+msgstr "Ni črpalka"
+
 msgid "Find this fan"
 msgstr "Poišči ta ventilator"
 
@@ -668,6 +677,24 @@ msgstr "Pet sekund se vrti s polno hitrostjo"
 
 msgid "Find"
 msgstr "Najdi"
+
+msgid "Pump"
+msgstr "Črpalka"
+
+msgid "Processor fan"
+msgstr "Ventilator procesorja"
+
+msgid "Case fan"
+msgstr "Ventilator ohišja"
+
+msgid "{}: what is connected here?"
+msgstr "{}: kaj je priključeno tukaj?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Če je to črpalka tekočinskega hlajenja, izberite »Črpalka«. Sicer se lahko upočasni in procesor se bo pregrel."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Dokler ne izberete, ta ventilator upravlja računalnik sam."
 
 msgid "Fans"
 msgstr "Ventilatorji"
@@ -767,6 +794,90 @@ msgstr "Gumba ne pritiskajte: prst samo sekundo zadržite na njem in ga nato dvi
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Dvignite ga in znova položite, vsakič malo drugače"
+
+msgid "The card is asleep"
+msgstr "Kartica spi"
+
+msgid "It wakes up when a program needs it."
+msgstr "Zbudi se, ko jo potrebuje program."
+
+msgid "Your settings of the card are left out"
+msgstr "Vaše nastavitve kartice niso uporabljene"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Kartica ali računalnik je odpovedal, ko so bile dejavne."
+
+msgid "Factory settings"
+msgstr "Tovarniške nastavitve"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Napredno prilagajanje GPE (overclocking)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Nova nastavitev jedra začne veljati po ponovnem zagonu računalnika."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Odklene popoln nadzor moči, ventilatorja in napetosti za GPE AMD (za aplikacije, kot je LACT). V ukazno vrstico jedra doda amdgpu.ppfeaturemask=0xffffffff."
+
+msgid "Unlock"
+msgstr "Odklepanje"
+
+msgid "Profiles"
+msgstr "Profili"
+
+msgid "Set again after every start"
+msgstr "Znova uporabi po vsakem zagonu"
+
+msgid "The mark on the line is the factory value."
+msgstr "Oznaka na črti je tovarniška vrednost."
+
+msgid "How the clocks behave"
+msgstr "Kako se vedejo takti"
+
+msgid "What the card is prepared for"
+msgstr "Na kaj je kartica pripravljena"
+
+msgid "Fan"
+msgstr "Ventilator"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Povlecite točke. Če se kartica pregreje, ventilator vseeno teče s polno hitrostjo."
+
+msgid "One speed"
+msgstr "Stalna hitrost"
+
+msgid "Curve"
+msgstr "Krivulja"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Ventilator se sme ustaviti, dokler je kartica hladna"
+
+msgid "Last two minutes"
+msgstr "Zadnji dve minuti"
+
+msgid "Details"
+msgstr "Podrobnosti"
+
+msgid "Not set yet"
+msgstr "Še ni uporabljeno"
+
+msgid "Undo"
+msgstr "Razveljavi"
+
+msgid "Apply"
+msgstr "Uporabi"
+
+msgid "Keep these settings?"
+msgstr "Obdržati te nastavitve?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Sicer se prejšnje vrnejo same."
+
+msgid "Revert"
+msgstr "Povrni"
+
+msgid "Keep"
+msgstr "Obdrži"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Geslo Wi-Fi je 8 do 63 latiničnih črk, števk in simbolov"
@@ -912,6 +1023,15 @@ msgstr "Shramba"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Kaj zaseda prostor, kaj je mogoče odstraniti in kam gredo nove stvari"
 
+msgid "Copies to look at"
+msgstr "Kopije za pregled"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Premik je bil prekinjen, mapa pa se je od takrat spremenila. Nič ni bilo izbrisano. Primerjajte mesti; gumb vsaki kopiji da vidno ime in konča premik."
+
+msgid "Keep everything"
+msgstr "Obdrži vse"
+
 msgid "Refresh"
 msgstr "Osveži"
 
@@ -951,8 +1071,8 @@ msgstr "Stari prenosi"
 msgid "Second copies of installers"
 msgstr "Podvojene kopije namestitvenih programov"
 
-msgid "Left by removed programs"
-msgstr "Ostanki odstranjenih programov"
+msgid "Folders without a program here"
+msgstr "Mape brez programa tukaj"
 
 msgid "Programs not opened for long"
 msgstr "Dolgo neodprti programi"
@@ -969,8 +1089,8 @@ msgstr "Neodprto tri mesece; gre v koš"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Enaka datoteka obstaja še enkrat; gre v koš"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Mape na drugih diskih, ki jih ne uporablja noben program"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Noben program v tem računalniku jih ne uporablja. Če disk služi tudi drugemu računalniku ali je bil sistem nameščen na novo, bodo morda še potrebne: najprej poglejte vanje"
 
 msgid "Not opened for two months or longer"
 msgstr "Neodprto dva meseca ali dlje"
@@ -1158,9 +1278,6 @@ msgstr "Pravilo, po katerem jedro sistema izbere frekvenco"
 msgid "Cache memory"
 msgstr "Predpomnilnik"
 
-msgid "Details"
-msgstr "Podrobnosti"
-
 msgid "Instruction sets"
 msgstr "Nabori ukazov"
 
@@ -1175,9 +1292,6 @@ msgstr "Spremeni profil"
 
 msgid "Changes nothing yet"
 msgstr "Še nič ne spremeni"
-
-msgid "Profiles"
-msgstr "Profili"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profil spremeni več stvari naenkrat. Izklopite ga in vse je, kot je bilo."
@@ -1623,9 +1737,6 @@ msgstr "Enako kot HTTP"
 msgid "Bypass for"
 msgstr "Brez posrednika za"
 
-msgid "Apply"
-msgstr "Uporabi"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Ali želite obdržati te nastavitve zaslona?"
 
 msgid "The previous settings return in {} s."
 msgstr "Prejšnje nastavitve se povrnejo čez {} s."
-
-msgid "Revert"
-msgstr "Povrni"
-
-msgid "Keep"
-msgstr "Obdrži"
 
 msgid "Display settings are not available"
 msgstr "Nastavitve zaslona niso na voljo"
@@ -1832,9 +1937,6 @@ msgstr "Odjava"
 
 msgid "Shut down"
 msgstr "Izklopi"
-
-msgid "Unlock"
-msgstr "Odklepanje"
 
 msgid "Notification"
 msgstr "Obvestilo"
@@ -3762,17 +3864,8 @@ msgstr "Ohrani predpomnilnik datotek v pomnilniku"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Zaprti programi se znova odprejo hitreje, vendar zasedeni pomnilnik ne pade. Ko je izklopljeno, se predpomnilnik počisti nekaj sekund po zaprtju programa."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Napredno prilagajanje GPE (overclocking)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Odklene popoln nadzor moči, ventilatorja in napetosti za GPE AMD (za aplikacije, kot je LACT). V ukazno vrstico jedra doda amdgpu.ppfeaturemask=0xffffffff."
-
 msgid "Restart required"
 msgstr "Potreben je ponovni zagon"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Nova nastavitev jedra začne veljati po ponovnem zagonu računalnika."
 
 msgid "Platform"
 msgstr "Platforma"
@@ -4436,9 +4529,6 @@ msgstr "Z pisalom lebdite nad tablico ali se je dotaknite, da preizkusite pritis
 
 msgid "Clear canvas"
 msgstr "Počisti platno"
-
-msgid "Curve"
-msgstr "Krivulja"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Rišite tukaj za preizkus pritiska in glajenja"

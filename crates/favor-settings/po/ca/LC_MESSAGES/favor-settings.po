@@ -591,6 +591,9 @@ msgstr "Torna-ho a provar"
 msgid "rpm"
 msgstr "rpm"
 
+msgid "Say what is connected"
+msgstr "Indiqueu què hi ha connectat"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "L’ordinador indica la velocitat d’aquest ventilador, però no permet canviar-la."
 
@@ -614,6 +617,9 @@ msgstr "Velocitat constant"
 
 msgid "By temperature"
 msgstr "Segons la temperatura"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Pot ser una bomba: mai per sota del {}% fins que indiqueu què és."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Arrossegueu els punts. Un doble clic afegeix un punt o el treu."
@@ -660,6 +666,9 @@ msgstr "Bomba de refrigeració líquida"
 msgid "Computer case"
 msgstr "Caixa de l’ordinador"
 
+msgid "Not a pump"
+msgstr "No és una bomba"
+
 msgid "Find this fan"
 msgstr "Troba aquest ventilador"
 
@@ -668,6 +677,24 @@ msgstr "Gira a la velocitat màxima durant cinc segons"
 
 msgid "Find"
 msgstr "Cerca"
+
+msgid "Pump"
+msgstr "Bomba"
+
+msgid "Processor fan"
+msgstr "Ventilador del processador"
+
+msgid "Case fan"
+msgstr "Ventilador de la caixa"
+
+msgid "{}: what is connected here?"
+msgstr "{}: què hi ha connectat aquí?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Si és la bomba d’una refrigeració líquida, trieu «Bomba». Altrament pot alentir-se i el processador se sobreescalfarà."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Fins que trieu, el mateix ordinador controla aquest ventilador."
 
 msgid "Fans"
 msgstr "Ventiladors"
@@ -767,6 +794,90 @@ msgstr "No premeu el botó: manteniu-hi el dit un segon i aixequeu-lo"
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Aixequeu-lo i torneu-lo a posar, una mica diferent cada vegada"
+
+msgid "The card is asleep"
+msgstr "La targeta dorm"
+
+msgid "It wakes up when a program needs it."
+msgstr "Es desperta quan un programa la necessita."
+
+msgid "Your settings of the card are left out"
+msgstr "La vostra configuració de la targeta no està aplicada"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "La targeta o l’ordinador va fallar mentre estava activa."
+
+msgid "Factory settings"
+msgstr "Configuració de fàbrica"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Ajust avançat de la GPU (overclocking)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "El nou ajust del nucli té efecte després de reiniciar l’ordinador."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Desbloqueja el control total de potència, ventilador i voltatge de les GPU AMD (per a aplicacions com LACT). Afegeix amdgpu.ppfeaturemask=0xffffffff a la línia d’ordres del nucli."
+
+msgid "Unlock"
+msgstr "Desbloquejar"
+
+msgid "Profiles"
+msgstr "Perfils"
+
+msgid "Set again after every start"
+msgstr "Torna-la a aplicar després de cada inici"
+
+msgid "The mark on the line is the factory value."
+msgstr "La marca de la línia és el valor de fàbrica."
+
+msgid "How the clocks behave"
+msgstr "Com es comporten les freqüències"
+
+msgid "What the card is prepared for"
+msgstr "Per a què està preparada la targeta"
+
+msgid "Fan"
+msgstr "Ventilador"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Arrossegueu els punts. Si la targeta s’escalfa massa, el ventilador gira igualment a tota velocitat."
+
+msgid "One speed"
+msgstr "Velocitat fixa"
+
+msgid "Curve"
+msgstr "Corba"
+
+msgid "The fan may stop while the card is cool"
+msgstr "El ventilador es pot aturar mentre la targeta és freda"
+
+msgid "Last two minutes"
+msgstr "Últims dos minuts"
+
+msgid "Details"
+msgstr "Detalls"
+
+msgid "Not set yet"
+msgstr "Encara no aplicat"
+
+msgid "Undo"
+msgstr "Desfés"
+
+msgid "Apply"
+msgstr "Aplica"
+
+msgid "Keep these settings?"
+msgstr "Voleu mantenir aquesta configuració?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Si no, l’anterior torna sola."
+
+msgid "Revert"
+msgstr "Reverteix"
+
+msgid "Keep"
+msgstr "Conserva"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Una contrasenya de Wi-Fi té de 8 a 63 lletres llatines, dígits i símbols"
@@ -912,6 +1023,15 @@ msgstr "Emmagatzematge"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Què ocupa l’espai, què es pot treure i on es desen les coses noves"
 
+msgid "Copies to look at"
+msgstr "Còpies per revisar"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Un trasllat es va interrompre i la carpeta ha canviat des de llavors. No s'ha suprimit res. Compareu els llocs; el botó dona a cada còpia un nom visible i acaba el trasllat."
+
+msgid "Keep everything"
+msgstr "Conserva-ho tot"
+
 msgid "Refresh"
 msgstr "Actualitza"
 
@@ -951,8 +1071,8 @@ msgstr "Baixades antigues"
 msgid "Second copies of installers"
 msgstr "Còpies repetides d’instal·ladors"
 
-msgid "Left by removed programs"
-msgstr "Restes de programes eliminats"
+msgid "Folders without a program here"
+msgstr "Carpetes sense programa aquí"
 
 msgid "Programs not opened for long"
 msgstr "Programes no oberts des de fa temps"
@@ -969,8 +1089,8 @@ msgstr "No oberts des de fa tres mesos; van a la paperera"
 msgid "The same file is there once more; go to the Trash"
 msgstr "El mateix fitxer hi és un altre cop; van a la paperera"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Carpetes d’altres discos que cap programa no fa servir"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Cap programa d'aquest ordinador no les fa servir. Si el disc també serveix un altre ordinador o el sistema s'ha instal·lat de nou, encara poden caldre: mireu-hi dins primer"
 
 msgid "Not opened for two months or longer"
 msgstr "No oberts des de fa dos mesos o més"
@@ -1158,9 +1278,6 @@ msgstr "La regla amb què el nucli del sistema tria una freqüència"
 msgid "Cache memory"
 msgstr "Memòria cau"
 
-msgid "Details"
-msgstr "Detalls"
-
 msgid "Instruction sets"
 msgstr "Conjunts d'instruccions"
 
@@ -1175,9 +1292,6 @@ msgstr "Canvia el perfil"
 
 msgid "Changes nothing yet"
 msgstr "Encara no canvia res"
-
-msgid "Profiles"
-msgstr "Perfils"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Un perfil canvia diverses coses alhora. Desactiveu-lo i tot torna a ser com abans."
@@ -1623,9 +1737,6 @@ msgstr "Igual que HTTP"
 msgid "Bypass for"
 msgstr "Omet per a"
 
-msgid "Apply"
-msgstr "Aplica"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Voleu conservar aquesta configuració de pantalla?"
 
 msgid "The previous settings return in {} s."
 msgstr "La configuració anterior tornarà en {} s."
-
-msgid "Revert"
-msgstr "Reverteix"
-
-msgid "Keep"
-msgstr "Conserva"
 
 msgid "Display settings are not available"
 msgstr "La configuració de pantalla no està disponible"
@@ -1832,9 +1937,6 @@ msgstr "Tanca la sessió"
 
 msgid "Shut down"
 msgstr "Atura"
-
-msgid "Unlock"
-msgstr "Desbloquejar"
 
 msgid "Notification"
 msgstr "Notificació"
@@ -3762,17 +3864,8 @@ msgstr "Mantenir la memòria cau dels fitxers en memòria"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Els programes tancats es tornen a obrir més ràpidament, però la memòria en ús no baixa. Si està desactivat, la memòria cau es buida uns segons després de tancar un programa."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Ajust avançat de la GPU (overclocking)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Desbloqueja el control total de potència, ventilador i voltatge de les GPU AMD (per a aplicacions com LACT). Afegeix amdgpu.ppfeaturemask=0xffffffff a la línia d’ordres del nucli."
-
 msgid "Restart required"
 msgstr "Cal reiniciar"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "El nou ajust del nucli té efecte després de reiniciar l’ordinador."
 
 msgid "Platform"
 msgstr "Plataforma"
@@ -4436,9 +4529,6 @@ msgstr "Acosteu el llapis a la tauleta o toqueu-la per provar la pressió i la i
 
 msgid "Clear canvas"
 msgstr "Esborra el llenç"
-
-msgid "Curve"
-msgstr "Corba"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Dibuixeu aquí per provar la pressió i el suavitzat"

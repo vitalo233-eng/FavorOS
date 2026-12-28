@@ -37,6 +37,7 @@ const PHYS_W: i32 = 1600;
 const PHYS_H: i32 = 1000;
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
+const BTN_MIDDLE: u32 = 0x112;
 const KEY_ESC: u32 = 1;
 
 struct HeadlessBackend;
@@ -541,6 +542,13 @@ fn dock_bottom_hover_magnification_launch_and_context_menu_at_1600x1000() {
         !state.builtin_shell.is_context_menu_open(),
         "Escape must close dock icon context menu"
     );
+
+    // The wheel pressed on the icon starts the program once more.
+    inject_pointer_motion(&mut state, files_x, files_y, 242);
+    inject_pointer_button(&mut state, BTN_MIDDLE, true, 244);
+    assert_eq!(launched.lock().unwrap().len(), 1);
+    inject_pointer_button(&mut state, BTN_MIDDLE, false, 246);
+    assert_eq!(*launched.lock().unwrap(), vec![vec!["favor-files".to_string()]; 2]);
 
     // 5. Moving back to desktop clears dock hover state.
     inject_pointer_motion(&mut state, 400.0, 400.0, 250);

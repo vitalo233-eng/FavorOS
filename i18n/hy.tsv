@@ -5115,6 +5115,48 @@ What you have deleted already	Այն, ինչ արդեն ջնջել եք
 {} (on this computer)	{} (այս համակարգչում)
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	{}-ը չի պահում ծրագրերին անհրաժեշտ իրավունքներն ու հղումները։ Հարմար է ext4, Btrfs, XFS կամ F2FS սկավառակ
 {} of {} used	Զբաղված է {} / {}
+Added to the GPU clock	Ավելացված GPU-ի հաճախականությանը
+Added to the memory clock	Ավելացված հիշողության հաճախականությանը
+Added to the voltage	Ավելացված լարմանը
+Always the highest	Միշտ ամենաբարձրը
+Always the lowest	Միշտ ամենացածրը
+By the load	Ըստ ծանրաբեռնվածության
+Connection	Միացում
+Constant	Հաստատուն
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	Քաշեք կետերը։ Եթե քարտը գերտաքանա, օդափոխիչը միևնույնն է կաշխատի լրիվ արագությամբ։
+Factory settings	Գործարանային կարգավորումներ
+GPU, step {}	GPU, աստիճան {}
+Held back by heat	Զսպում է տաքացումը
+Held back by the power limit	Զսպում է հզորության սահմանը
+Highest GPU clock	GPU-ի ամենաբարձր հաճախականությունը
+Highest memory clock	Հիշողության ամենաբարձր հաճախականությունը
+Hot spot	Տաք կետ
+How the clocks behave	Ինչպես են վարվում հաճախականությունները
+It wakes up when a program needs it.	Կարթնանա, երբ ծրագրին պետք լինի։
+Keep these settings?	Թողնե՞լ այս կարգավորումները
+Last two minutes	Վերջին երկու րոպեն
+Load	Ծանրաբեռնվածություն
+Lowest GPU clock	GPU-ի ամենացածր հաճախականությունը
+Lowest memory clock	Հիշողության ամենացածր հաճախականությունը
+Memory, step {}	Հիշողություն, աստիճան {}
+mV	մՎ
+My settings	Իմ կարգավորումները
+Not set yet	Դեռ չի կիրառվել
+One speed	Մեկ արագություն
+Otherwise the former ones come back by themselves.	Հակառակ դեպքում նախկինները կվերադառնան ինքնուրույն։
+Power limit	Հզորության սահման
+Set again after every start	Կրկին կիրառել ամեն մեկնարկից հետո
+The card does not take such settings.	Քարտը նման կարգավորումներ չի ընդունում։
+The card is asleep	Քարտը քնած է
+The card or the computer failed while they were in force.	Դրանց գործելու ժամանակ քարտը կամ համակարգիչը խափանվեց։
+The driver of this card lets nothing be changed.	Այս քարտի վարորդը ոչինչ չի թողնում փոխել։
+The driver refused: {}	Վարորդը մերժեց. {}
+The fan may stop while the card is cool	Օդափոխիչը կարող է կանգնել, քանի դեռ քարտը սառն է
+The mark on the line is the factory value.	Գծի նշանը գործարանային արժեքն է։
+Voltage curve, point {}	Լարման կոր, կետ {}
+What the card is prepared for	Ինչի համար է պատրաստված քարտը
+Your settings of the card are left out	Քարտի ձեր կարգավորումները կիրառված չեն
+{} rpm	{} պտ/ր
 Checking what was written	Գրվածի ստուգում
 What was written differs	Գրվածը տարբերվում է
 Desktop smoothness	Աշխատասեղանի սահունությունը
@@ -5125,3 +5167,140 @@ No driver	Դրայվեր չկա
 Programs on this neural module	Ծրագրեր այս նեյրոնային մոդուլի վրա
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	Աշխատասեղանը գծվում է միայն այն ժամանակ, երբ էկրանին ինչ-որ բան փոխվում է։ Քանի դեռ պատկերն անշարժ է, կադրերը քիչ են կամ չկան. այդպես էլ պետք է լինի։
 NPU	NPU
+Case fan	Իրանի հովհար
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	Եթե սա հեղուկային հովացման պոմպ է, ընտրեք «Պոմպ»։ Հակառակ դեպքում այն կարող է դանդաղել, և պրոցեսորը կգերտաքանա։
+Not a pump	Պոմպ չէ
+Say what is connected	Նշեք, թե ինչ է միացված
+Until you choose, the computer runs this fan itself.	Քանի դեռ չեք ընտրել, այս հովհարը կառավարում է ինքը՝ համակարգիչը։
+{}: what is connected here?	{}. ի՞նչ է միացված այստեղ
+It may be a pump: never slower than {}% until you say what it is.	Սա կարող է պոմպ լինել. երբեք {}%-ից դանդաղ, մինչև նշեք, թե ինչ է։
+Favor Cut	Favor Cut
+%1 of %2	%1 / %2
+%1 · takes neural effects, the graphics cards stay free	%1 · նեյրոէֆեկտներն իր վրա է վերցնում, տեսաքարտերը մնում են ազատ
+All cards are switched off: neural effects will only be drawn when the film is exported.	Բոլոր տեսաքարտերն անջատված են. նեյրոէֆեկտները կնկարվեն միայն ֆիլմն արտահանելիս։
+All Cores	Բոլոր միջուկները
+All Settings…	Բոլոր կարգավորումները…
+Automatic,Light,Fast,Fine	Ինքնաշխատ,Թեթև,Արագ,Լավագույն
+Best	Լավագույն
+Built into the processor	Ներկառուցված է պրոցեսորում
+Clean Up	Մաքրում
+Color Wheels	Գույնի շրջաններ
+Composite	Վերադրում
+Corner Radius	Անկյան շառավիղ
+Crop Bottom	Ներքևից
+Crop Left	Ձախից
+Crop Right	Աջից
+Crop Top	Վերևից
+Cropping	Եզրատում
+Custom	Սեփական ընտրություն
+dB	դԲ
+Draw Missing Frames	Միջանկյալ կադրեր
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	Նեյրոնային ցանցով նկարում է դանդաղեցված կամ կադրերի ցածր հաճախականությամբ հոլովակի պակասող կադրերը։
+Economical	Խնայող
+Economical cores	Խնայող միջուկներ
+Export	Արտահանում
+Fast	Արագ
+Fast cores	Արագ միջուկներ
+File Name	Ֆայլի անուն
+Finished films will be here	Պատրաստի ֆիլմերը կհայտնվեն այստեղ
+Fixed	Հաստատուն
+For further work	Մշակման համար
+For the web	Վեբի համար
+Gamma	Գամմա
+Graphics Card	Տեսաքարտ
+Graphics Cards	Տեսաքարտեր
+Half	Կեսը
+Hardware	Սարքակազմ
+Horizontal	Հորիզոնական
+Inspector	Տեսուչ
+Keep Pitch	Պահել ձայնի տոնը
+Left / Right	Ձախ / Աջ
+Lift	Ստվերներ
+Looking for graphics cards…	Տեսաքարտերի որոնում…
+Made from Kdenlive	Ստեղծված է Kdenlive-ի հիման վրա
+Marked Part	Նշված հատված
+Measure Speed	Չափել արագությունը
+Measuring…	Չափում…
+Mixer	Խառնիչ
+Neural	Նեյրոցանց
+Neural effects run on this card.	Նեյրոէֆեկտներն աշխատում են այս տեսաքարտով։
+Neural Module	Նեյրոմոդուլ
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	Հաշվարկներ կատարող տեսաքարտ չի գտնվել. նեյրոէֆեկտները կնկարվեն միայն ֆիլմն արտահանելիս։
+Not found in this device: neural effects run on the graphics cards.	Այս սարքում չի գտնվել. նեյրոէֆեկտներն աշխատում են տեսաքարտերով։
+Opacity	Անթափանցիկություն
+Pan	Ձայնի հավասարակշիռ
+Plays everywhere	Բացվում է ամենուր
+px	պքս
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	Փոքր կամ անհստակ հոլովակը վերանկարում է բարձր լուծաչափով և նեյրոնային ցանցով ավելացնում պակասող մանրամասները։
+Remove from the list	Հեռացնել ցանկից
+Render Queue	Արտահանման հերթ
+Reverse	Հակառակ ընթացք
+Roll	Գլորում
+Roll Tool	Գլորման գործիք
+Rotation	Պտտում
+Save zone	Պահպանել գոտին
+Scopes	Վիդեոսկոպներ
+Select a clip to change it	Ընտրեք հոլովակ՝ այն փոփոխելու համար
+Separate card · %1 GB of its own memory	Առանձին տեսաքարտ · սեփական հիշողությունը՝ %1 ԳԲ
+Short loop	Կարճ կրկնություն
+Show in Folder	Ցույց տալ պանակում
+Slide	Սահեցում
+Slide Tool	Սահեցման գործիք
+Small File	Փոքր ֆայլ
+Smaller file	Ավելի փոքր ֆայլ
+Smooth Motion	Սահուն շարժում
+Sound only	Միայն ձայն
+Start Export	Սկսել արտահանումը
+Super Scale	Խելացի մեծացում
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	Խելացի մեծացում 360p-ից 1440p՝ վայրկյանում %1 կադր · վերցնում է աշխատանքի %2%-ը
+The video editor of FavorOS, made from Kdenlive.	FavorOS-ի տեսախմբագրիչը՝ ստեղծված Kdenlive-ի հիման վրա։
+The work is shared by itself: every card gets as many frames as it can finish in time.	Աշխատանքն ինքնաբերաբար բաշխվում է. յուրաքանչյուր տեսաքարտ վերցնում է այնքան կադր, որքան հասցնում է ավարտել ժամանակին։
+This kind of file cannot be made here: the encoder is missing	Այսպիսի ֆայլ այստեղ հնարավոր չէ ստեղծել. անհրաժեշտ կոդավորիչը չկա
+Transform	Ձևափոխում
+Vertical	Ուղղահայաց
+What to Export	Ինչ արտահանել
+What went wrong	Ինչ սխալ տեղի ունեցավ
+Whole Film	Ամբողջ ֆիլմը
+Quality	Որակ
+Encoder	Կոդավորիչ
+Flip	Հայելային շրջում
+Speed Change	Արագության փոփոխում
+Direction	Ուղղություն
+Transitions	Անցումներ
+Subtitles	Ենթագրեր
+Color	Գույն
+Open Project…	Բացել նախագիծ…
+Open Recent	Բացել վերջինները
+Clear History of Recent Projects	Մաքրել վերջին նախագծերի պատմությունը
+Remove file from list	Հեռացնել ֆայլը ցանկից
+New Project…	Նոր նախագիծ…
+New From Profile	Նորը՝ պրոֆիլից
+Clear History of Recent Profiles	Մաքրել վերջին պրոֆիլների պատմությունը
+Remove profile from list	Հեռացնել պրոֆիլը ցանկից
+Show on Startup	Ցույց տալ գործարկելիս
+Favor Cut crashed on last start. Reset config and restart?	Վերջին գործարկման ժամանակ Favor Cut-ը վթարային փակվեց։ Վերակայե՞լ կարգավորումները և վերագործարկել
+What's New	Ինչն է նոր
+Always Use Dark Color Theme	Միշտ օգտագործել մուգ գունային թեման
+<b>Default Project Profile</b>	<b>Նախագծի լռելյայն պրոֆիլ</b>
+Frame Rate	Կադրերի հաճախականություն
+Interlaced	Միջտողային
+Video Tracks	Տեսագծեր
+Audio Tracks	Ձայնագծեր
+This can always be changed later in the Settings.	Սա հետագայում միշտ կարելի է փոխել կարգավորումներում։
+Check Online Documentation	Դիտել առցանց փաստաթղթերը
+Start Editing	Սկսել մոնտաժը
+Favor Cut crashed on last start.	Վերջին գործարկման ժամանակ Favor Cut-ը վթարային փակվեց։
+Reset Configuration	Վերակայել կարգավորումները
+Start Normally	Սովորական գործարկում
+Continue	Շարունակել
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>Բարի գալուստ Favor Cut-ի արագ կարգավորում</h3>
+Help us make Favor Cut even better	Օգնեք մեզ էլ ավելի լավը դարձնել Favor Cut-ը
+Contribute…	Մասնակցել…
+Donate…	Նվիրաբերել…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	Այս համակարգչի ոչ մի ծրագիր դրանք չի օգտագործում։ Եթե սկավառակը ծառայում է նաև այլ համակարգչի, կամ համակարգը նորից է տեղադրվել, դրանք դեռ կարող են պետք գալ. նախ նայեք ներսը
+Folders without a program here	Պանակներ, որոնց ծրագիրն այստեղ չկա
+Copies to look at	Դիտման ենթակա պատճեններ
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	Տեղափոխումն ընդհատվել է, իսկ պանակն այդ ժամանակից փոխվել է։ Ոչինչ չի ջնջվել։ Համեմատեք տեղերը. կոճակը յուրաքանչյուր պատճենին տեսանելի անուն կտա և կավարտի տեղափոխումը։
+Keep everything	Պահել ամեն ինչ
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	«{}»-ի տեղափոխումն ընդհատվել է, իսկ պանակն այդ ժամանակից փոխվել է։ Ոչինչ չի ջնջվել. պատճեններն այստեղ են՝ {}։ Ավարտելու համար՝ Կարգավորումներ → Պահեստ
+From another computer or an earlier system	Այլ համակարգչից կամ նախկին համակարգից

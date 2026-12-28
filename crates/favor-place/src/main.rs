@@ -12,7 +12,7 @@ use favor_place::disk::{self, Disk};
 use favor_place::person::Place;
 use favor_place::{act, reconcile, things, tips, usage};
 
-const USAGE: &str = "favor-place move ID DISK|home | default KIND DISK|home | cancel | status | scan | clean KIND < list.json | forget FOLDER | reconcile | settle | absent DISK [NAME]";
+const USAGE: &str = "favor-place move ID DISK|home | default KIND DISK|home | cancel | status | scan | clean KIND < list.json | forget FOLDER | release ID | reconcile | settle | absent DISK [NAME]";
 
 extern "C" fn stop(_: libc::c_int) {
     act::STOP.store(true, Ordering::Relaxed);
@@ -82,6 +82,13 @@ fn absent(disk: &str, name: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Also after every move: a disk that came or went meanwhile had to wait.
+fn in_order(place: &Place, disks: &[Disk]) {
+    for u in reconcile::run(place, disks) {
+        eprintln!("favor-place: {}", u.text());
+    }
+}
+
 fn main() -> ExitCode {
     // SAFETY: the handler only sets a flag.
     unsafe {
@@ -103,9 +110,15 @@ fn main() -> ExitCode {
     match args[..] {
         ["move", id, to] => done(disk_named(&disks(), to).and_then(|to| {
             let t = things::find(&place, id).ok_or_else(|| tr!("Не видно, в какой папке живёт программа", "The folder of the program is not known", "Не видно, у якій теці живе програма"))?;
-            act::move_all(&place, &[(t, to)], &run).map_err(|e| e.to_string())
+            let r = act::move_all(&place, &[(t, to)], &run).map_err(|e| e.to_string());
+            in_order(&place, &disks());
+            r
         })),
-        ["default", what, to] => done(disk_named(&disks(), to).and_then(|to| act::choose(&place, what, to.as_ref(), &run).map_err(|e| e.to_string()))),
+        ["default", what, to] => done(disk_named(&disks(), to).and_then(|to| {
+            let r = act::choose(&place, what, to.as_ref(), &run).map_err(|e| e.to_string());
+            in_order(&place, &disks());
+            r
+        })),
         ["cancel"] => {
             act::cancel(&run);
             ExitCode::SUCCESS
@@ -142,9 +155,10 @@ fn main() -> ExitCode {
             done(r.map_err(|e| e.to_string()))
         }
         ["reconcile"] => {
-            reconcile::run(&place, &disks());
+            in_order(&place, &disks());
             ExitCode::SUCCESS
         }
+        ["release", id] => done(reconcile::release(&place, id).map_err(|e| e.to_string())),
         ["settle"] => done(act::settle(&place, &disks(), &run).map(|_| ()).map_err(|e| e.to_string())),
         ["absent", disk] => absent(disk, ""),
         ["absent", disk, name] => absent(disk, name),

@@ -591,6 +591,9 @@ msgstr "Zkusit znovu"
 msgid "rpm"
 msgstr "ot./min"
 
+msgid "Say what is connected"
+msgstr "Uveďte, co je připojeno"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Počítač hlásí otáčky tohoto ventilátoru, ale nedovolí je změnit."
 
@@ -614,6 +617,9 @@ msgstr "Stálá rychlost"
 
 msgid "By temperature"
 msgstr "Podle teploty"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Může to být čerpadlo: nikdy pomaleji než {} %, dokud neuvedete, co to je."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Přetahujte body. Dvojité kliknutí bod přidá nebo odebere."
@@ -660,6 +666,9 @@ msgstr "Čerpadlo kapalinového chlazení"
 msgid "Computer case"
 msgstr "Počítačová skříň"
 
+msgid "Not a pump"
+msgstr "Není to čerpadlo"
+
 msgid "Find this fan"
 msgstr "Najít tento ventilátor"
 
@@ -668,6 +677,24 @@ msgstr "Pět sekund se točí plnou rychlostí"
 
 msgid "Find"
 msgstr "Najít"
+
+msgid "Pump"
+msgstr "Čerpadlo"
+
+msgid "Processor fan"
+msgstr "Ventilátor procesoru"
+
+msgid "Case fan"
+msgstr "Ventilátor skříně"
+
+msgid "{}: what is connected here?"
+msgstr "{}: co je zde připojeno?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Pokud je to čerpadlo kapalinového chlazení, vyberte „Čerpadlo“. Jinak se může zpomalit a procesor se přehřeje."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Dokud nevyberete, řídí tento ventilátor sám počítač."
 
 msgid "Fans"
 msgstr "Ventilátory"
@@ -767,6 +794,90 @@ msgstr "Tlačítko nemačkejte: jen na něm prst sekundu podržte a pak ho zvedn
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Zvedněte prst a přiložte ho znovu, pokaždé trochu jinak"
+
+msgid "The card is asleep"
+msgstr "Karta spí"
+
+msgid "It wakes up when a program needs it."
+msgstr "Probudí se, až ji bude potřebovat program."
+
+msgid "Your settings of the card are left out"
+msgstr "Vaše nastavení karty není použito"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Karta nebo počítač selhaly, když bylo použito."
+
+msgid "Factory settings"
+msgstr "Tovární nastavení"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Pokročilé ladění GPU (přetaktování)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Nové nastavení jádra se projeví po restartu počítače."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Odemkne plné řízení výkonu, ventilátoru a napětí pro GPU AMD (pro aplikace jako LACT). Přidá amdgpu.ppfeaturemask=0xffffffff do příkazového řádku jádra."
+
+msgid "Unlock"
+msgstr "Odemknutí"
+
+msgid "Profiles"
+msgstr "Profily"
+
+msgid "Set again after every start"
+msgstr "Použít znovu po každém spuštění"
+
+msgid "The mark on the line is the factory value."
+msgstr "Značka na čáře je tovární hodnota."
+
+msgid "How the clocks behave"
+msgstr "Jak se takty chovají"
+
+msgid "What the card is prepared for"
+msgstr "Na co je karta připravena"
+
+msgid "Fan"
+msgstr "Ventilátor"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Táhněte body. Když se karta přehřeje, ventilátor stejně běží na plné otáčky."
+
+msgid "One speed"
+msgstr "Stálé otáčky"
+
+msgid "Curve"
+msgstr "Křivka"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Ventilátor může stát, dokud je karta chladná"
+
+msgid "Last two minutes"
+msgstr "Poslední dvě minuty"
+
+msgid "Details"
+msgstr "Podrobnosti"
+
+msgid "Not set yet"
+msgstr "Zatím nepoužito"
+
+msgid "Undo"
+msgstr "Zpět"
+
+msgid "Apply"
+msgstr "Použít"
+
+msgid "Keep these settings?"
+msgstr "Ponechat toto nastavení?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Jinak se předchozí samo vrátí."
+
+msgid "Revert"
+msgstr "Vrátit změny"
+
+msgid "Keep"
+msgstr "Ponechat"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Heslo Wi-Fi má 8 až 63 latinských písmen, číslic a symbolů"
@@ -912,6 +1023,15 @@ msgstr "Úložiště"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Co zabírá místo, co lze odstranit a kam ukládat nové věci"
 
+msgid "Copies to look at"
+msgstr "Kopie ke kontrole"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Přesun byl přerušen a složka se od té doby změnila. Nic nebylo smazáno. Porovnejte místa; tlačítko dá každé kopii viditelný název a přesun ukončí."
+
+msgid "Keep everything"
+msgstr "Ponechat vše"
+
 msgid "Refresh"
 msgstr "Obnovit"
 
@@ -951,8 +1071,8 @@ msgstr "Staré stažené soubory"
 msgid "Second copies of installers"
 msgstr "Opakované kopie instalátorů"
 
-msgid "Left by removed programs"
-msgstr "Zbytky po odebraných programech"
+msgid "Folders without a program here"
+msgstr "Složky, ke kterým tu není program"
 
 msgid "Programs not opened for long"
 msgstr "Dlouho neotevřené programy"
@@ -969,8 +1089,8 @@ msgstr "Neotevřeno tři měsíce; půjde do koše"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Stejný soubor tu je ještě jednou; půjde do koše"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Složky na jiných discích, které žádný program nepoužívá"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Žádný program v tomto počítači je nepoužívá. Pokud disk slouží i jinému počítači nebo byl systém nainstalován znovu, mohou být ještě potřeba: nejprve se podívejte dovnitř"
 
 msgid "Not opened for two months or longer"
 msgstr "Neotevřeno dva měsíce nebo déle"
@@ -1158,9 +1278,6 @@ msgstr "Pravidlo, podle kterého jádro systému volí frekvenci"
 msgid "Cache memory"
 msgstr "Mezipaměť"
 
-msgid "Details"
-msgstr "Podrobnosti"
-
 msgid "Instruction sets"
 msgstr "Instrukční sady"
 
@@ -1175,9 +1292,6 @@ msgstr "Změnit profil"
 
 msgid "Changes nothing yet"
 msgstr "Zatím nic nemění"
-
-msgid "Profiles"
-msgstr "Profily"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profil mění několik věcí najednou. Vypněte ho a vše bude jako dřív."
@@ -1623,9 +1737,6 @@ msgstr "Stejné jako HTTP"
 msgid "Bypass for"
 msgstr "Nepoužívat pro"
 
-msgid "Apply"
-msgstr "Použít"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Ponechat toto nastavení displeje?"
 
 msgid "The previous settings return in {} s."
 msgstr "Předchozí nastavení se vrátí za {} s."
-
-msgid "Revert"
-msgstr "Vrátit změny"
-
-msgid "Keep"
-msgstr "Ponechat"
 
 msgid "Display settings are not available"
 msgstr "Nastavení displeje není dostupné"
@@ -1832,9 +1937,6 @@ msgstr "Odhlášení"
 
 msgid "Shut down"
 msgstr "Vypnout"
-
-msgid "Unlock"
-msgstr "Odemknutí"
 
 msgid "Notification"
 msgstr "Oznámení"
@@ -3762,17 +3864,8 @@ msgstr "Ponechat mezipaměť souborů v paměti"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Zavřené programy se znovu otevírají rychleji, ale využitá paměť neklesá. Při vypnutí se mezipaměť vymaže několik sekund po zavření programu."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Pokročilé ladění GPU (přetaktování)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Odemkne plné řízení výkonu, ventilátoru a napětí pro GPU AMD (pro aplikace jako LACT). Přidá amdgpu.ppfeaturemask=0xffffffff do příkazového řádku jádra."
-
 msgid "Restart required"
 msgstr "Je nutný restart"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Nové nastavení jádra se projeví po restartu počítače."
 
 msgid "Platform"
 msgstr "Platforma"
@@ -4436,9 +4529,6 @@ msgstr "Podržte pero nad tabletem nebo se jím dotkněte tabletu pro vyzkoušen
 
 msgid "Clear canvas"
 msgstr "Vymazat plátno"
-
-msgid "Curve"
-msgstr "Křivka"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Kreslete zde pro vyzkoušení tlaku a vyhlazování"

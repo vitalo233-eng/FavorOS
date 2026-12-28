@@ -591,6 +591,9 @@ msgstr "再試行"
 msgid "rpm"
 msgstr "rpm"
 
+msgid "Say what is connected"
+msgstr "接続されているものを指定"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "このファンの速度は表示されますが、コンピューターが変更を許可していません。"
 
@@ -614,6 +617,9 @@ msgstr "一定の速度"
 
 msgid "By temperature"
 msgstr "温度に応じて"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "ポンプの可能性があります。種類を指定するまで {}% より遅くはなりません。"
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "点をドラッグします。ダブルクリックで点を追加または削除します。"
@@ -660,6 +666,9 @@ msgstr "水冷ポンプ"
 msgid "Computer case"
 msgstr "PCケース"
 
+msgid "Not a pump"
+msgstr "ポンプではない"
+
 msgid "Find this fan"
 msgstr "このファンを探す"
 
@@ -668,6 +677,24 @@ msgstr "5秒間全速で回転します"
 
 msgid "Find"
 msgstr "検索"
+
+msgid "Pump"
+msgstr "ポンプ"
+
+msgid "Processor fan"
+msgstr "プロセッサのファン"
+
+msgid "Case fan"
+msgstr "ケースファン"
+
+msgid "{}: what is connected here?"
+msgstr "{}: ここには何が接続されていますか？"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "水冷のポンプの場合は「ポンプ」を選んでください。選ばないとポンプが減速し、プロセッサが過熱するおそれがあります。"
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "選択するまでは、コンピューター自身がこのファンを制御します。"
 
 msgid "Fans"
 msgstr "ファン"
@@ -767,6 +794,90 @@ msgstr "ボタンは押さず、1秒ほど指を触れてから離してくだ�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "指を離して、毎回少しずつ変えて置き直してください"
+
+msgid "The card is asleep"
+msgstr "カードはスリープ中です"
+
+msgid "It wakes up when a program needs it."
+msgstr "プログラムが必要とすると起動します。"
+
+msgid "Your settings of the card are left out"
+msgstr "カードの設定は適用されていません"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "設定の適用中に、カードまたはコンピューターに障害が発生しました。"
+
+msgid "Factory settings"
+msgstr "工場出荷時の設定"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "GPU の詳細チューニング（オーバークロック）"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "新しいカーネル設定はコンピューターを再起動すると有効になります。"
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "AMD GPU の電力、ファン、電圧の制御をすべて解放します（LACT などのアプリ向け）。カーネルのコマンドラインに amdgpu.ppfeaturemask=0xffffffff を追加します。"
+
+msgid "Unlock"
+msgstr "ロック解除"
+
+msgid "Profiles"
+msgstr "プロファイル"
+
+msgid "Set again after every start"
+msgstr "起動のたびに再適用する"
+
+msgid "The mark on the line is the factory value."
+msgstr "線上の印は工場出荷時の値です。"
+
+msgid "How the clocks behave"
+msgstr "クロックの動き方"
+
+msgid "What the card is prepared for"
+msgstr "カードの想定用途"
+
+msgid "Fan"
+msgstr "ファン"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "点をドラッグします。カードが熱くなりすぎると、ファンは必ず全速で回ります。"
+
+msgid "One speed"
+msgstr "固定速度"
+
+msgid "Curve"
+msgstr "カーブ"
+
+msgid "The fan may stop while the card is cool"
+msgstr "カードが冷えている間はファンを止めてよい"
+
+msgid "Last two minutes"
+msgstr "直近の 2 分間"
+
+msgid "Details"
+msgstr "詳細"
+
+msgid "Not set yet"
+msgstr "まだ適用されていません"
+
+msgid "Undo"
+msgstr "元に戻す"
+
+msgid "Apply"
+msgstr "適用"
+
+msgid "Keep these settings?"
+msgstr "この設定を残しますか？"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "残さなければ、以前の設定に自動で戻ります。"
+
+msgid "Revert"
+msgstr "元に戻す"
+
+msgid "Keep"
+msgstr "維持"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi のパスワードは、半角英字、数字、記号で 8～63 文字です"
@@ -912,6 +1023,15 @@ msgstr "ストレージ"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "容量を使っているもの、削除できるもの、新しいものの保存先"
 
+msgid "Copies to look at"
+msgstr "確認が必要なコピー"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "移動が中断され、その後フォルダーが変更されました。何も削除されていません。場所を比べてください。ボタンを押すと、すべてのコピーに見える名前が付き、移動が終了します。"
+
+msgid "Keep everything"
+msgstr "すべて残す"
+
 msgid "Refresh"
 msgstr "更新"
 
@@ -951,8 +1071,8 @@ msgstr "古いダウンロード"
 msgid "Second copies of installers"
 msgstr "重複したインストーラー"
 
-msgid "Left by removed programs"
-msgstr "削除したプログラムの残り"
+msgid "Folders without a program here"
+msgstr "ここにプログラムがないフォルダー"
 
 msgid "Programs not opened for long"
 msgstr "長く開いていないプログラム"
@@ -969,8 +1089,8 @@ msgstr "3 か月開いていません。ゴミ箱に移します"
 msgid "The same file is there once more; go to the Trash"
 msgstr "同じファイルがもう 1 つあります。ゴミ箱に移します"
 
-msgid "Folders on other disks that no program uses"
-msgstr "どのプログラムも使っていない、ほかのディスクのフォルダー"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "このコンピューターのどのプログラムも使っていません。ディスクを別のコンピューターでも使っている場合や、システムを入れ直した場合は、まだ必要かもしれません。先に中を確認してください"
 
 msgid "Not opened for two months or longer"
 msgstr "2 か月以上開いていません"
@@ -1158,9 +1278,6 @@ msgstr "カーネルが周波数を選ぶときの規則"
 msgid "Cache memory"
 msgstr "キャッシュメモリ"
 
-msgid "Details"
-msgstr "詳細"
-
 msgid "Instruction sets"
 msgstr "命令セット"
 
@@ -1175,9 +1292,6 @@ msgstr "プロファイルを変更"
 
 msgid "Changes nothing yet"
 msgstr "まだ何も変更しません"
-
-msgid "Profiles"
-msgstr "プロファイル"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "プロファイルは複数の設定を一度に変更します。オフにすれば、すべて元に戻ります。"
@@ -1623,9 +1737,6 @@ msgstr "HTTP と同じ"
 msgid "Bypass for"
 msgstr "プロキシを使用しないアドレス"
 
-msgid "Apply"
-msgstr "適用"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "このディスプレイ設定を維持しますか？"
 
 msgid "The previous settings return in {} s."
 msgstr "{} 秒後に元の設定に戻ります。"
-
-msgid "Revert"
-msgstr "元に戻す"
-
-msgid "Keep"
-msgstr "維持"
 
 msgid "Display settings are not available"
 msgstr "ディスプレイ設定は利用できません"
@@ -1832,9 +1937,6 @@ msgstr "サインアウト"
 
 msgid "Shut down"
 msgstr "シャットダウン"
-
-msgid "Unlock"
-msgstr "ロック解除"
 
 msgid "Notification"
 msgstr "通知"
@@ -3762,17 +3864,8 @@ msgstr "ファイルキャッシュをメモリに保持"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "閉じたプログラムを再び開く速度が上がりますが、使用中のメモリは減りません。オフにすると、プログラムを閉じて数秒後にキャッシュが消去されます。"
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "GPU の詳細チューニング（オーバークロック）"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "AMD GPU の電力、ファン、電圧の制御をすべて解放します（LACT などのアプリ向け）。カーネルのコマンドラインに amdgpu.ppfeaturemask=0xffffffff を追加します。"
-
 msgid "Restart required"
 msgstr "再起動が必要です"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "新しいカーネル設定はコンピューターを再起動すると有効になります。"
 
 msgid "Platform"
 msgstr "プラットフォーム"
@@ -4436,9 +4529,6 @@ msgstr "ペンをタブレットの上にかざすか触れて、筆圧と傾き
 
 msgid "Clear canvas"
 msgstr "キャンバスを消去"
-
-msgid "Curve"
-msgstr "カーブ"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "ここに描いて筆圧とスムージングを試す"

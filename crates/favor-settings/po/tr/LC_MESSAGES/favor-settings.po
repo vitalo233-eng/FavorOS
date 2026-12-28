@@ -591,6 +591,9 @@ msgstr "Tekrar dene"
 msgid "rpm"
 msgstr "dev/dk"
 
+msgid "Say what is connected"
+msgstr "Neyin bağlı olduğunu belirtin"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Bilgisayar bu fanın hızını bildiriyor ama değiştirilmesine izin vermiyor."
 
@@ -614,6 +617,9 @@ msgstr "Sabit hız"
 
 msgid "By temperature"
 msgstr "Sıcaklığa göre"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Bu bir pompa olabilir: ne olduğunu belirtene kadar asla %{} altına inmez."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Noktaları sürükleyin. Çift tıklama nokta ekler veya kaldırır."
@@ -660,6 +666,9 @@ msgstr "Sıvı soğutma pompası"
 msgid "Computer case"
 msgstr "Bilgisayar kasası"
 
+msgid "Not a pump"
+msgstr "Pompa değil"
+
 msgid "Find this fan"
 msgstr "Bu fanı bul"
 
@@ -668,6 +677,24 @@ msgstr "Beş saniye boyunca tam hızda döner"
 
 msgid "Find"
 msgstr "Bul"
+
+msgid "Pump"
+msgstr "Pompa"
+
+msgid "Processor fan"
+msgstr "İşlemci fanı"
+
+msgid "Case fan"
+msgstr "Kasa fanı"
+
+msgid "{}: what is connected here?"
+msgstr "{}: buraya ne bağlı?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Bu bir sıvı soğutmanın pompasıysa “Pompa” seçeneğini seçin. Aksi hâlde yavaşlayabilir ve işlemci aşırı ısınır."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Siz seçene kadar bu fanı bilgisayarın kendisi yönetir."
 
 msgid "Fans"
 msgstr "Fanlar"
@@ -767,6 +794,90 @@ msgstr "Düğmeye basmayın: parmağınızı üzerinde bir saniye tutup kaldır�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Kaldırıp yeniden koyun, her seferinde biraz farklı"
+
+msgid "The card is asleep"
+msgstr "Kart uyuyor"
+
+msgid "It wakes up when a program needs it."
+msgstr "Bir program gerektirdiğinde uyanır."
+
+msgid "Your settings of the card are left out"
+msgstr "Kart ayarlarınız uygulanmadı"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Bunlar etkinken kart veya bilgisayar arızalandı."
+
+msgid "Factory settings"
+msgstr "Fabrika ayarları"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Gelişmiş GPU ayarı (hız aşırtma)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Yeni çekirdek ayarı, bilgisayarı yeniden başlattıktan sonra etkinleşir."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "AMD GPU’lar için güç, fan ve voltaj denetimlerinin tamamını açar (LACT gibi uygulamalar için). Çekirdek komut satırına amdgpu.ppfeaturemask=0xffffffff ekler."
+
+msgid "Unlock"
+msgstr "Kilidi aç"
+
+msgid "Profiles"
+msgstr "Profiller"
+
+msgid "Set again after every start"
+msgstr "Her açılıştan sonra yeniden uygula"
+
+msgid "The mark on the line is the factory value."
+msgstr "Çizgideki işaret fabrika değeridir."
+
+msgid "How the clocks behave"
+msgstr "Hızların davranışı"
+
+msgid "What the card is prepared for"
+msgstr "Kartın neye hazırlandığı"
+
+msgid "Fan"
+msgstr "Fan"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Noktaları sürükleyin. Kart çok ısınırsa fan yine de tam hızda çalışır."
+
+msgid "One speed"
+msgstr "Tek hız"
+
+msgid "Curve"
+msgstr "Eğri"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Kart serinken fan durabilir"
+
+msgid "Last two minutes"
+msgstr "Son iki dakika"
+
+msgid "Details"
+msgstr "Ayrıntılar"
+
+msgid "Not set yet"
+msgstr "Henüz uygulanmadı"
+
+msgid "Undo"
+msgstr "Geri al"
+
+msgid "Apply"
+msgstr "Uygula"
+
+msgid "Keep these settings?"
+msgstr "Bu ayarlar kalsın mı?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Yoksa öncekiler kendiliğinden geri gelir."
+
+msgid "Revert"
+msgstr "Geri al"
+
+msgid "Keep"
+msgstr "Koru"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi parolası 8 ila 63 Latin harfi, rakam ve işaretten oluşur"
@@ -912,6 +1023,15 @@ msgstr "Depolama"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Alanı ne kaplıyor, neler silinebilir ve yeni öğeler nerede tutulur"
 
+msgid "Copies to look at"
+msgstr "Bakılacak kopyalar"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Bir taşıma yarıda kaldı ve klasör o zamandan beri değişti. Hiçbir şey silinmedi. Yerleri karşılaştırın; düğme her kopyaya görünür bir ad verir ve taşımayı bitirir."
+
+msgid "Keep everything"
+msgstr "Hepsini sakla"
+
 msgid "Refresh"
 msgstr "Yenile"
 
@@ -951,8 +1071,8 @@ msgstr "Eski indirilenler"
 msgid "Second copies of installers"
 msgstr "Yükleyicilerin yinelenen kopyaları"
 
-msgid "Left by removed programs"
-msgstr "Kaldırılan programlardan kalanlar"
+msgid "Folders without a program here"
+msgstr "Burada programı olmayan klasörler"
 
 msgid "Programs not opened for long"
 msgstr "Uzun süredir açılmayan programlar"
@@ -969,8 +1089,8 @@ msgstr "Üç aydır açılmadı; çöp kutusuna gider"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Aynı dosyadan bir tane daha var; çöp kutusuna gider"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Diğer disklerde hiçbir programın kullanmadığı klasörler"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Bu bilgisayardaki hiçbir program bunları kullanmıyor. Disk başka bir bilgisayarda da kullanılıyorsa veya sistem yeniden kurulduysa hâlâ gerekli olabilirler: önce içlerine bakın"
 
 msgid "Not opened for two months or longer"
 msgstr "İki aydır veya daha uzun süredir açılmadı"
@@ -1158,9 +1278,6 @@ msgstr "Çekirdeğin frekans seçerken uyduğu kural"
 msgid "Cache memory"
 msgstr "Önbellek"
 
-msgid "Details"
-msgstr "Ayrıntılar"
-
 msgid "Instruction sets"
 msgstr "Komut kümeleri"
 
@@ -1175,9 +1292,6 @@ msgstr "Profili değiştir"
 
 msgid "Changes nothing yet"
 msgstr "Henüz bir şeyi değiştirmiyor"
-
-msgid "Profiles"
-msgstr "Profiller"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Bir profil birkaç şeyi birden değiştirir. Kapatın, her şey eski haline döner."
@@ -1623,9 +1737,6 @@ msgstr "HTTP ile aynı"
 msgid "Bypass for"
 msgstr "Şunlar için atla"
 
-msgid "Apply"
-msgstr "Uygula"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Bu ekran ayarları korunsun mu?"
 
 msgid "The previous settings return in {} s."
 msgstr "Önceki ayarlara {} sn içinde dönülecek."
-
-msgid "Revert"
-msgstr "Geri al"
-
-msgid "Keep"
-msgstr "Koru"
 
 msgid "Display settings are not available"
 msgstr "Ekran ayarları kullanılamıyor"
@@ -1832,9 +1937,6 @@ msgstr "Oturumu kapat"
 
 msgid "Shut down"
 msgstr "Kapat"
-
-msgid "Unlock"
-msgstr "Kilidi aç"
 
 msgid "Notification"
 msgstr "Bildirim"
@@ -3762,17 +3864,8 @@ msgstr "Dosya önbelleğini bellekte tut"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Kapatılan programlar yeniden daha hızlı açılır ancak kullanılan bellek azalmaz. Kapalıyken, bir program kapandıktan birkaç saniye sonra önbellek temizlenir."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Gelişmiş GPU ayarı (hız aşırtma)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "AMD GPU’lar için güç, fan ve voltaj denetimlerinin tamamını açar (LACT gibi uygulamalar için). Çekirdek komut satırına amdgpu.ppfeaturemask=0xffffffff ekler."
-
 msgid "Restart required"
 msgstr "Yeniden başlatma gerekli"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Yeni çekirdek ayarı, bilgisayarı yeniden başlattıktan sonra etkinleşir."
 
 msgid "Platform"
 msgstr "Platform"
@@ -4436,9 +4529,6 @@ msgstr "Basıncı ve eğimi denemek için kalemi tabletin üstünde tutun veya y
 
 msgid "Clear canvas"
 msgstr "Tuvali temizle"
-
-msgid "Curve"
-msgstr "Eğri"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Basıncı ve yumuşatmayı denemek için buraya çizin"

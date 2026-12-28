@@ -73,6 +73,8 @@ export component Dock inherits Rectangle {
     in property <string> preview-app-id;
     in-out property <string> hovered-app-id;
     callback launch(string);
+    // The wheel pressed on an icon: one more window of the program.
+    callback new-window(string);
     callback context(string, length, length);
     // Rearranging: an icon dragged along the dock (dock-local position), then dropped.
     callback drag-move(string, length, length);
@@ -394,6 +396,10 @@ export component Dock inherits Rectangle {
                         root.drag-end(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         root.drag-id = "";
                     }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle && root.drag-id == ""
+                        && self.mouse-x >= 0px && self.mouse-x < self.width && self.mouse-y >= 0px && self.mouse-y < self.height {
+                        root.new-window(app.id);
+                    }
                     if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                         root.menu-app-id = app.id;
                         root.context(app.id, self.absolute-position.x + self.width / 2, self.absolute-position.y);
@@ -643,6 +649,10 @@ export component Dock inherits Rectangle {
                         root.suppress-click = true;
                         root.drag-end(app.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         root.drag-id = "";
+                    }
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle && root.drag-id == ""
+                        && self.mouse-x >= 0px && self.mouse-x < self.width && self.mouse-y >= 0px && self.mouse-y < self.height {
+                        root.new-window(app.id);
                     }
                     if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
                         root.menu-app-id = app.id;

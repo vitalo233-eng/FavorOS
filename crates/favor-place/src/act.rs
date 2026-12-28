@@ -83,8 +83,10 @@ fn show(dir: &Path, s: &Status) {
 }
 
 /// Room on a disk under a name nobody has there.
-fn free_name(dir: &Path, name: &str) -> PathBuf {
-    let taken = |p: &Path| p.symlink_metadata().is_ok() || moving::tag_path(p).exists();
+/// `now`: where it is on another disk; the new place differs by more than the disk, so that a
+/// link to one is never taken for a link to the other.
+fn free_name(dir: &Path, name: &str, now: Option<&Path>) -> PathBuf {
+    let taken = |p: &Path| p.symlink_metadata().is_ok() || moving::tag_path(p).exists() || now.is_some_and(|n| moving::tail(n) == moving::tail(p));
     let first = dir.join(name);
     if !taken(&first) {
         return first;
@@ -171,14 +173,14 @@ pub fn move_thing(place: &Place, t: &Thing, to: To, report: &dyn Fn(Stage, u64, 
                 return Ok(());
             }
             fs::create_dir_all(dir)?;
-            Some(free_name(dir, &t.file_name()))
+            Some(free_name(dir, &t.file_name(), now.as_deref()))
         }
         _ => None,
     };
     if target.is_none() && !t.home.is_symlink() {
         return Ok(());
     }
-    let job = Job { title: t.title.clone(), home: t.home.clone(), to: target, from: None, checked: false };
+    let job = Job::new(&t.title, &t.home, target.map(|p| (p, to.map(|d| d.uuid.clone()).unwrap_or_default())));
     moving::run(&job, &place.notes(system), &c)
 }
 

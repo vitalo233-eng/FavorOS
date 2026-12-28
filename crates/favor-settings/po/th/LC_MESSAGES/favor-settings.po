@@ -591,6 +591,9 @@ msgstr "ลองอีกครั้ง"
 msgid "rpm"
 msgstr "รอบ/นาที"
 
+msgid "Say what is connected"
+msgstr "ระบุว่าต่ออะไรไว้"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "คอมพิวเตอร์บอกความเร็วของพัดลมตัวนี้แต่ไม่ให้เปลี่ยน"
 
@@ -614,6 +617,9 @@ msgstr "ความเร็วคงที่"
 
 msgid "By temperature"
 msgstr "ตามอุณหภูมิ"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "นี่อาจเป็นปั๊ม: จะไม่ช้ากว่า {}% จนกว่าคุณจะระบุว่าคืออะไร"
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "ลากจุดต่าง ๆ ดับเบิลคลิกเพื่อเพิ่มหรือลบจุด"
@@ -660,6 +666,9 @@ msgstr "ปั๊มระบบระบายความร้อนด้ว
 msgid "Computer case"
 msgstr "เคสคอมพิวเตอร์"
 
+msgid "Not a pump"
+msgstr "ไม่ใช่ปั๊ม"
+
 msgid "Find this fan"
 msgstr "ค้นหาพัดลมตัวนี้"
 
@@ -668,6 +677,24 @@ msgstr "หมุนด้วยความเร็วเต็มที่เ
 
 msgid "Find"
 msgstr "ค้นหา"
+
+msgid "Pump"
+msgstr "ปั๊ม"
+
+msgid "Processor fan"
+msgstr "พัดลมหน่วยประมวลผล"
+
+msgid "Case fan"
+msgstr "พัดลมเคส"
+
+msgid "{}: what is connected here?"
+msgstr "{}: ต่ออะไรไว้ที่นี่"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "หากนี่คือปั๊มของชุดระบายความร้อนด้วยของเหลว ให้เลือก “ปั๊ม” มิฉะนั้นปั๊มอาจช้าลงและหน่วยประมวลผลจะร้อนเกินไป"
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "จนกว่าคุณจะเลือก คอมพิวเตอร์จะควบคุมพัดลมตัวนี้เอง"
 
 msgid "Fans"
 msgstr "พัดลม"
@@ -767,6 +794,90 @@ msgstr "ไม่ต้องกดปุ่ม เพียงแตะนิ�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "ยกนิ้วขึ้นแล้ววางใหม่ ให้ต่างกันเล็กน้อยทุกครั้ง"
+
+msgid "The card is asleep"
+msgstr "การ์ดกำลังหลับ"
+
+msgid "It wakes up when a program needs it."
+msgstr "การ์ดจะตื่นเมื่อโปรแกรมต้องการใช้"
+
+msgid "Your settings of the card are left out"
+msgstr "ไม่ได้ใช้การตั้งค่าการ์ดของคุณ"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "การ์ดหรือคอมพิวเตอร์ขัดข้องขณะใช้การตั้งค่านี้"
+
+msgid "Factory settings"
+msgstr "ค่าจากโรงงาน"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "การปรับแต่ง GPU ขั้นสูง (โอเวอร์คล็อก)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "การตั้งค่าเคอร์เนลใหม่จะมีผลหลังจากรีสตาร์ทคอมพิวเตอร์"
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "ปลดล็อกการควบคุมพลังงาน พัดลม และแรงดันไฟของ GPU AMD อย่างเต็มที่ (สำหรับแอปอย่าง LACT) โดยเพิ่ม amdgpu.ppfeaturemask=0xffffffff ลงในบรรทัดคำสั่งของเคอร์เนล"
+
+msgid "Unlock"
+msgstr "ปลดล็อก"
+
+msgid "Profiles"
+msgstr "โปรไฟล์"
+
+msgid "Set again after every start"
+msgstr "ใช้อีกครั้งทุกครั้งที่เริ่มระบบ"
+
+msgid "The mark on the line is the factory value."
+msgstr "ขีดบนเส้นคือค่าจากโรงงาน"
+
+msgid "How the clocks behave"
+msgstr "ลักษณะการปรับความถี่"
+
+msgid "What the card is prepared for"
+msgstr "การ์ดเตรียมไว้สำหรับอะไร"
+
+msgid "Fan"
+msgstr "พัดลม"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "ลากจุดต่าง ๆ เมื่อการ์ดร้อนเกินไป พัดลมจะหมุนเต็มที่อยู่ดี"
+
+msgid "One speed"
+msgstr "ความเร็วคงที่"
+
+msgid "Curve"
+msgstr "เส้นโค้ง"
+
+msgid "The fan may stop while the card is cool"
+msgstr "พัดลมหยุดได้ขณะที่การ์ดยังเย็น"
+
+msgid "Last two minutes"
+msgstr "สองนาทีล่าสุด"
+
+msgid "Details"
+msgstr "รายละเอียด"
+
+msgid "Not set yet"
+msgstr "ยังไม่ได้ใช้"
+
+msgid "Undo"
+msgstr "เลิกทำ"
+
+msgid "Apply"
+msgstr "ใช้"
+
+msgid "Keep these settings?"
+msgstr "เก็บการตั้งค่านี้ไว้ไหม"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "มิฉะนั้นค่าเดิมจะกลับมาเอง"
+
+msgid "Revert"
+msgstr "ย้อนกลับ"
+
+msgid "Keep"
+msgstr "เก็บไว้"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "รหัสผ่าน Wi-Fi คือตัวอักษรละติน ตัวเลข และสัญลักษณ์ 8 ถึง 63 ตัว"
@@ -912,6 +1023,15 @@ msgstr "พื้นที่จัดเก็บ"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "สิ่งที่ใช้พื้นที่ สิ่งที่ลบได้ และที่เก็บของใหม่"
 
+msgid "Copies to look at"
+msgstr "สำเนาที่ต้องดู"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "การย้ายถูกขัดจังหวะ และโฟลเดอร์เปลี่ยนไปตั้งแต่นั้น ไม่มีอะไรถูกลบ เปรียบเทียบตำแหน่งต่างๆ ปุ่มนี้จะตั้งชื่อที่มองเห็นได้ให้ทุกสำเนาและจบการย้าย"
+
+msgid "Keep everything"
+msgstr "เก็บไว้ทั้งหมด"
+
 msgid "Refresh"
 msgstr "รีเฟรช"
 
@@ -951,8 +1071,8 @@ msgstr "ดาวน์โหลดเก่า"
 msgid "Second copies of installers"
 msgstr "สำเนาซ้ำของตัวติดตั้ง"
 
-msgid "Left by removed programs"
-msgstr "สิ่งที่เหลือจากโปรแกรมที่ลบแล้ว"
+msgid "Folders without a program here"
+msgstr "โฟลเดอร์ที่ไม่มีโปรแกรมที่นี่"
 
 msgid "Programs not opened for long"
 msgstr "โปรแกรมที่ไม่ได้เปิดมานาน"
@@ -969,8 +1089,8 @@ msgstr "ไม่ได้เปิดมาสามเดือน จะย�
 msgid "The same file is there once more; go to the Trash"
 msgstr "มีไฟล์เดียวกันอยู่แล้ว จะย้ายไปถังขยะ"
 
-msgid "Folders on other disks that no program uses"
-msgstr "โฟลเดอร์บนดิสก์อื่นที่ไม่มีโปรแกรมใดใช้"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "ไม่มีโปรแกรมใดในคอมพิวเตอร์เครื่องนี้ใช้โฟลเดอร์เหล่านี้ หากดิสก์ใช้กับคอมพิวเตอร์เครื่องอื่นด้วย หรือติดตั้งระบบใหม่ อาจยังจำเป็นต้องใช้: ดูข้างในก่อน"
 
 msgid "Not opened for two months or longer"
 msgstr "ไม่ได้เปิดมาสองเดือนหรือนานกว่านั้น"
@@ -1158,9 +1278,6 @@ msgstr "กฎที่เคอร์เนลใช้เลือกควา
 msgid "Cache memory"
 msgstr "หน่วยความจำแคช"
 
-msgid "Details"
-msgstr "รายละเอียด"
-
 msgid "Instruction sets"
 msgstr "ชุดคำสั่ง"
 
@@ -1175,9 +1292,6 @@ msgstr "เปลี่ยนโปรไฟล์"
 
 msgid "Changes nothing yet"
 msgstr "ยังไม่เปลี่ยนอะไร"
-
-msgid "Profiles"
-msgstr "โปรไฟล์"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "โปรไฟล์เปลี่ยนหลายอย่างพร้อมกัน ปิดโปรไฟล์ แล้วทุกอย่างจะกลับเป็นเหมือนเดิม"
@@ -1623,9 +1737,6 @@ msgstr "เหมือนกับ HTTP"
 msgid "Bypass for"
 msgstr "ข้ามพร็อกซีสำหรับ"
 
-msgid "Apply"
-msgstr "ใช้"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "เก็บการตั้งค่าจอแสดงผลเห
 
 msgid "The previous settings return in {} s."
 msgstr "การตั้งค่าก่อนหน้าจะกลับมาใน {} วินาที"
-
-msgid "Revert"
-msgstr "ย้อนกลับ"
-
-msgid "Keep"
-msgstr "เก็บไว้"
 
 msgid "Display settings are not available"
 msgstr "การตั้งค่าจอแสดงผลไม่พร้อมใช้งาน"
@@ -1832,9 +1937,6 @@ msgstr "ออกจากระบบ"
 
 msgid "Shut down"
 msgstr "ปิดเครื่อง"
-
-msgid "Unlock"
-msgstr "ปลดล็อก"
 
 msgid "Notification"
 msgstr "การแจ้งเตือน"
@@ -3762,17 +3864,8 @@ msgstr "เก็บแคชไฟล์ไว้ในหน่วยควา
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "โปรแกรมที่ปิดไปแล้วจะเปิดใหม่ได้เร็วขึ้น แต่หน่วยความจำที่ใช้งานจะไม่ลดลง เมื่อปิดใช้งาน แคชจะถูกล้างหลังจากปิดโปรแกรมไม่กี่วินาที"
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "การปรับแต่ง GPU ขั้นสูง (โอเวอร์คล็อก)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "ปลดล็อกการควบคุมพลังงาน พัดลม และแรงดันไฟของ GPU AMD อย่างเต็มที่ (สำหรับแอปอย่าง LACT) โดยเพิ่ม amdgpu.ppfeaturemask=0xffffffff ลงในบรรทัดคำสั่งของเคอร์เนล"
-
 msgid "Restart required"
 msgstr "ต้องรีสตาร์ท"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "การตั้งค่าเคอร์เนลใหม่จะมีผลหลังจากรีสตาร์ทคอมพิวเตอร์"
 
 msgid "Platform"
 msgstr "แพลตฟอร์ม"
@@ -4436,9 +4529,6 @@ msgstr "เอาปากกาวางเหนือหรือแตะแ
 
 msgid "Clear canvas"
 msgstr "ล้างผืนผ้าใบ"
-
-msgid "Curve"
-msgstr "เส้นโค้ง"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "วาดที่นี่เพื่อทดสอบแรงกดและการปรับเรียบ"

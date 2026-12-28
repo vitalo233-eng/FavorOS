@@ -95,6 +95,8 @@ pub enum DockClickDecision {
 #[derive(Debug, Clone, PartialEq)]
 pub enum DockAction {
     Clicked(String),
+    /// The wheel was pressed on an icon: one more window of the program.
+    NewWindow(String),
     OpenContextMenu {
         id: String,
         local_x: f32,
@@ -1304,6 +1306,12 @@ impl DockLayer {
             let q = actions.clone();
             component.on_launch(move |id| {
                 q.borrow_mut().push(DockAction::Clicked(id.into()));
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_new_window(move |id| {
+                q.borrow_mut().push(DockAction::NewWindow(id.into()));
             });
         }
         {
@@ -4019,6 +4027,17 @@ mod tests {
                     dock.take_actions(),
                     vec![DockAction::Clicked("favor-files".to_string())]
                 );
+
+                // The wheel: a new window, on release and only over the icon.
+                dock.on_pointer_button(0x112, true);
+                assert!(dock.take_actions().is_empty(), "{pos:?}");
+                dock.on_pointer_button(0x112, false);
+                assert_eq!(dock.take_actions(), vec![DockAction::NewWindow("favor-files".to_string())], "{pos:?}");
+                dock.on_pointer_button(0x112, true);
+                dock.on_pointer_motion(p3.0, p3.1);
+                dock.on_pointer_button(0x112, false);
+                assert!(dock.take_actions().is_empty(), "let go over another icon at {pos:?}");
+                dock.on_pointer_motion(edge_p1.0, edge_p1.1);
 
                 // Right-click over item 1 opens context menu on release (not press) so the icon
                 // does not keep pointer capture when the menu opens.

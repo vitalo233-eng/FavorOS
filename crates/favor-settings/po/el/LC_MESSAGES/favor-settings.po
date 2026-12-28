@@ -591,6 +591,9 @@ msgstr "Δοκιμή ξανά"
 msgid "rpm"
 msgstr "σ.α.λ."
 
+msgid "Say what is connected"
+msgstr "Δηλώστε τι είναι συνδεδεμένο"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Ο υπολογιστής δείχνει την ταχύτητα αυτού του ανεμιστήρα, αλλά δεν επιτρέπει την αλλαγή της."
 
@@ -614,6 +617,9 @@ msgstr "Σταθερή ταχύτητα"
 
 msgid "By temperature"
 msgstr "Ανά θερμοκρασία"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Μπορεί να είναι αντλία: ποτέ πιο αργά από {}% μέχρι να δηλώσετε τι είναι."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Σύρετε τα σημεία. Το διπλό κλικ προσθέτει ή αφαιρεί ένα σημείο."
@@ -660,6 +666,9 @@ msgstr "Αντλία υδρόψυξης"
 msgid "Computer case"
 msgstr "Κουτί υπολογιστή"
 
+msgid "Not a pump"
+msgstr "Δεν είναι αντλία"
+
 msgid "Find this fan"
 msgstr "Εύρεση αυτού του ανεμιστήρα"
 
@@ -668,6 +677,24 @@ msgstr "Γυρίζει σε πλήρη ταχύτητα για πέντε δευ
 
 msgid "Find"
 msgstr "Εύρεση"
+
+msgid "Pump"
+msgstr "Αντλία"
+
+msgid "Processor fan"
+msgstr "Ανεμιστήρας επεξεργαστή"
+
+msgid "Case fan"
+msgstr "Ανεμιστήρας κουτιού"
+
+msgid "{}: what is connected here?"
+msgstr "{}: τι είναι συνδεδεμένο εδώ;"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Αν είναι η αντλία υδρόψυξης, επιλέξτε «Αντλία». Αλλιώς μπορεί να επιβραδυνθεί και ο επεξεργαστής θα υπερθερμανθεί."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Μέχρι να επιλέξετε, ο ίδιος ο υπολογιστής ελέγχει αυτόν τον ανεμιστήρα."
 
 msgid "Fans"
 msgstr "Ανεμιστήρες"
@@ -767,6 +794,90 @@ msgstr "Μην πατάτε το κουμπί: κρατήστε το δάχτυ�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Σηκώστε το και τοποθετήστε το ξανά, κάθε φορά λίγο διαφορετικά"
+
+msgid "The card is asleep"
+msgstr "Η κάρτα κοιμάται"
+
+msgid "It wakes up when a program needs it."
+msgstr "Ξυπνά όταν τη χρειαστεί ένα πρόγραμμα."
+
+msgid "Your settings of the card are left out"
+msgstr "Οι ρυθμίσεις σας για την κάρτα δεν εφαρμόστηκαν"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Η κάρτα ή ο υπολογιστής παρουσίασε βλάβη όσο ίσχυαν."
+
+msgid "Factory settings"
+msgstr "Εργοστασιακές ρυθμίσεις"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Προηγμένη ρύθμιση GPU (υπερχρονισμός)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Η νέα ρύθμιση πυρήνα τίθεται σε ισχύ μετά την επανεκκίνηση του υπολογιστή."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Ξεκλειδώνει πλήρη έλεγχο ισχύος, ανεμιστήρα και τάσης για GPU AMD (για εφαρμογές όπως το LACT). Προσθέτει το amdgpu.ppfeaturemask=0xffffffff στη γραμμή εντολών του πυρήνα."
+
+msgid "Unlock"
+msgstr "Ξεκλείδωμα"
+
+msgid "Profiles"
+msgstr "Προφίλ"
+
+msgid "Set again after every start"
+msgstr "Εφαρμογή ξανά μετά από κάθε εκκίνηση"
+
+msgid "The mark on the line is the factory value."
+msgstr "Το σημάδι στη γραμμή είναι η εργοστασιακή τιμή."
+
+msgid "How the clocks behave"
+msgstr "Πώς συμπεριφέρονται οι συχνότητες"
+
+msgid "What the card is prepared for"
+msgstr "Για τι είναι προετοιμασμένη η κάρτα"
+
+msgid "Fan"
+msgstr "Ανεμιστήρας"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Σύρετε τα σημεία. Αν η κάρτα ζεσταθεί πολύ, ο ανεμιστήρας γυρίζει ούτως ή άλλως στο μέγιστο."
+
+msgid "One speed"
+msgstr "Σταθερή ταχύτητα"
+
+msgid "Curve"
+msgstr "Καμπύλη"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Ο ανεμιστήρας μπορεί να σταματά όσο η κάρτα είναι κρύα"
+
+msgid "Last two minutes"
+msgstr "Τελευταία δύο λεπτά"
+
+msgid "Details"
+msgstr "Λεπτομέρειες"
+
+msgid "Not set yet"
+msgstr "Δεν εφαρμόστηκε ακόμη"
+
+msgid "Undo"
+msgstr "Αναίρεση"
+
+msgid "Apply"
+msgstr "Εφαρμογή"
+
+msgid "Keep these settings?"
+msgstr "Να μείνουν αυτές οι ρυθμίσεις;"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Αλλιώς οι προηγούμενες επιστρέφουν μόνες τους."
+
+msgid "Revert"
+msgstr "Επαναφορά"
+
+msgid "Keep"
+msgstr "Διατήρηση"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Ο κωδικός Wi-Fi αποτελείται από 8 έως 63 λατινικά γράμματα, ψηφία και σύμβολα"
@@ -912,6 +1023,15 @@ msgstr "Αποθηκευτικός χώρος"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Τι πιάνει τον χώρο, τι μπορεί να φύγει και πού φυλάσσονται τα νέα"
 
+msgid "Copies to look at"
+msgstr "Αντίγραφα προς έλεγχο"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Μια μετακίνηση διακόπηκε και ο φάκελος άλλαξε από τότε. Δεν διαγράφηκε τίποτα. Συγκρίνετε τις θέσεις· το κουμπί δίνει σε κάθε αντίγραφο ορατό όνομα και ολοκληρώνει τη μετακίνηση."
+
+msgid "Keep everything"
+msgstr "Διατήρηση όλων"
+
 msgid "Refresh"
 msgstr "Ανανέωση"
 
@@ -951,8 +1071,8 @@ msgstr "Παλιές λήψεις"
 msgid "Second copies of installers"
 msgstr "Διπλά αντίγραφα προγραμμάτων εγκατάστασης"
 
-msgid "Left by removed programs"
-msgstr "Υπολείμματα από προγράμματα που αφαιρέθηκαν"
+msgid "Folders without a program here"
+msgstr "Φάκελοι χωρίς πρόγραμμα εδώ"
 
 msgid "Programs not opened for long"
 msgstr "Προγράμματα που δεν ανοίχτηκαν για καιρό"
@@ -969,8 +1089,8 @@ msgstr "Δεν ανοίχτηκαν για τρεις μήνες· πάνε στ
 msgid "The same file is there once more; go to the Trash"
 msgstr "Το ίδιο αρχείο υπάρχει άλλη μία φορά· πάνε στον κάδο"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Φάκελοι σε άλλους δίσκους που δεν χρησιμοποιεί κανένα πρόγραμμα"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Κανένα πρόγραμμα σε αυτόν τον υπολογιστή δεν τους χρησιμοποιεί. Αν ο δίσκος εξυπηρετεί και άλλον υπολογιστή ή το σύστημα εγκαταστάθηκε ξανά, ίσως χρειάζονται ακόμη: κοιτάξτε πρώτα μέσα"
 
 msgid "Not opened for two months or longer"
 msgstr "Δεν ανοίχτηκαν για δύο μήνες ή περισσότερο"
@@ -1158,9 +1278,6 @@ msgstr "Ο κανόνας με τον οποίο ο πυρήνας του συσ
 msgid "Cache memory"
 msgstr "Κρυφή μνήμη"
 
-msgid "Details"
-msgstr "Λεπτομέρειες"
-
 msgid "Instruction sets"
 msgstr "Σύνολα εντολών"
 
@@ -1175,9 +1292,6 @@ msgstr "Αλλαγή προφίλ"
 
 msgid "Changes nothing yet"
 msgstr "Προς το παρόν δεν αλλάζει τίποτα"
-
-msgid "Profiles"
-msgstr "Προφίλ"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Ένα προφίλ αλλάζει πολλά πράγματα ταυτόχρονα. Απενεργοποιήστε το και όλα γίνονται όπως ήταν."
@@ -1623,9 +1737,6 @@ msgstr "Ίδιο με HTTP"
 msgid "Bypass for"
 msgstr "Παράκαμψη για"
 
-msgid "Apply"
-msgstr "Εφαρμογή"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Διατήρηση αυτών των ρυθμίσεων οθόνης;"
 
 msgid "The previous settings return in {} s."
 msgstr "Οι προηγούμενες ρυθμίσεις επανέρχονται σε {} δ."
-
-msgid "Revert"
-msgstr "Επαναφορά"
-
-msgid "Keep"
-msgstr "Διατήρηση"
 
 msgid "Display settings are not available"
 msgstr "Οι ρυθμίσεις οθόνης δεν είναι διαθέσιμες"
@@ -1832,9 +1937,6 @@ msgstr "Αποσύνδεση"
 
 msgid "Shut down"
 msgstr "Τερματισμός"
-
-msgid "Unlock"
-msgstr "Ξεκλείδωμα"
 
 msgid "Notification"
 msgstr "Ειδοποίηση"
@@ -3762,17 +3864,8 @@ msgstr "Διατήρηση κρυφής μνήμης αρχείων στη μν�
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Τα κλειστά προγράμματα ανοίγουν ξανά πιο γρήγορα, αλλά η χρησιμοποιούμενη μνήμη δεν μειώνεται. Όταν είναι ανενεργό, η κρυφή μνήμη καθαρίζεται λίγα δευτερόλεπτα μετά το κλείσιμο ενός προγράμματος."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Προηγμένη ρύθμιση GPU (υπερχρονισμός)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Ξεκλειδώνει πλήρη έλεγχο ισχύος, ανεμιστήρα και τάσης για GPU AMD (για εφαρμογές όπως το LACT). Προσθέτει το amdgpu.ppfeaturemask=0xffffffff στη γραμμή εντολών του πυρήνα."
-
 msgid "Restart required"
 msgstr "Απαιτείται επανεκκίνηση"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Η νέα ρύθμιση πυρήνα τίθεται σε ισχύ μετά την επανεκκίνηση του υπολογιστή."
 
 msgid "Platform"
 msgstr "Πλατφόρμα"
@@ -4436,9 +4529,6 @@ msgstr "Φέρτε την πένα πάνω από το tablet ή αγγίξτε
 
 msgid "Clear canvas"
 msgstr "Καθαρισμός καμβά"
-
-msgid "Curve"
-msgstr "Καμπύλη"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Σχεδιάστε εδώ για να δοκιμάσετε την πίεση και την εξομάλυνση"

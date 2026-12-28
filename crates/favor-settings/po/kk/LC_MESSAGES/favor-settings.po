@@ -591,6 +591,9 @@ msgstr "Қайталап көру"
 msgid "rpm"
 msgstr "айн/мин"
 
+msgid "Say what is connected"
+msgstr "Не қосылғанын көрсетіңіз"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Компьютер бұл желдеткіштің жылдамдығын көрсетеді, бірақ өзгертуге бермейді."
 
@@ -614,6 +617,9 @@ msgstr "Тұрақты жылдамдық"
 
 msgid "By temperature"
 msgstr "Температура бойынша"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Бұл сорғы болуы мүмкін: не екенін көрсеткенше {}%-дан баяу болмайды."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Нүктелерді сүйреңіз. Екі рет басу нүкте қосады немесе алып тастайды."
@@ -660,6 +666,9 @@ msgstr "Сұйықтықпен салқындату сорғысы"
 msgid "Computer case"
 msgstr "Компьютер корпусы"
 
+msgid "Not a pump"
+msgstr "Сорғы емес"
+
 msgid "Find this fan"
 msgstr "Осы желдеткішті табу"
 
@@ -668,6 +677,24 @@ msgstr "Бес секунд толық жылдамдықпен айналады
 
 msgid "Find"
 msgstr "Табу"
+
+msgid "Pump"
+msgstr "Сорғы"
+
+msgid "Processor fan"
+msgstr "Процессор желдеткіші"
+
+msgid "Case fan"
+msgstr "Корпус желдеткіші"
+
+msgid "{}: what is connected here?"
+msgstr "{}: мұнда не қосылған?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Бұл сұйықтықпен салқындату сорғысы болса, «Сорғы» таңдаңыз. Әйтпесе ол баяулап, процессор қызып кетуі мүмкін."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Сіз таңдағанша бұл желдеткішті компьютердің өзі басқарады."
 
 msgid "Fans"
 msgstr "Желдеткіштер"
@@ -767,6 +794,90 @@ msgstr "Түймені баспаңыз: саусақты оның үстінд�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Көтеріп, қайта қойыңыз, әр жолы сәл өзгеше"
+
+msgid "The card is asleep"
+msgstr "Карта ұйықтап тұр"
+
+msgid "It wakes up when a program needs it."
+msgstr "Бағдарламаға керек болғанда оянады."
+
+msgid "Your settings of the card are left out"
+msgstr "Карта баптауларыңыз қолданылмады"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Олар қолданыста болғанда карта немесе компьютер істен шықты."
+
+msgid "Factory settings"
+msgstr "Зауыттық баптаулар"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "GPU-ды кеңейтілген баптау (жиілікті арттыру)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Ядроның жаңа параметрі компьютерді қайта іске қосқаннан кейін күшіне енеді."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "AMD GPU үшін қуатты, желдеткішті және кернеуді толық басқаруды ашады (LACT сияқты қолданбалар үшін). Ядроның пәрмен жолына amdgpu.ppfeaturemask=0xffffffff қосады."
+
+msgid "Unlock"
+msgstr "Құлыпты ашу"
+
+msgid "Profiles"
+msgstr "Профильдер"
+
+msgid "Set again after every start"
+msgstr "Әр іске қосылғаннан кейін қайта қолдану"
+
+msgid "The mark on the line is the factory value."
+msgstr "Сызықтағы белгі — зауыттық мән."
+
+msgid "How the clocks behave"
+msgstr "Жиіліктер қалай өзгереді"
+
+msgid "What the card is prepared for"
+msgstr "Карта неге дайындалған"
+
+msgid "Fan"
+msgstr "Желдеткіш"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Нүктелерді сүйреңіз. Карта қызып кетсе, желдеткіш бәрібір толық жылдамдықпен айналады."
+
+msgid "One speed"
+msgstr "Бір жылдамдық"
+
+msgid "Curve"
+msgstr "Қисық"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Карта салқын кезде желдеткіш тоқтай алады"
+
+msgid "Last two minutes"
+msgstr "Соңғы екі минут"
+
+msgid "Details"
+msgstr "Мәліметтер"
+
+msgid "Not set yet"
+msgstr "Әлі қолданылмады"
+
+msgid "Undo"
+msgstr "Болдырмау"
+
+msgid "Apply"
+msgstr "Қолдану"
+
+msgid "Keep these settings?"
+msgstr "Бұл баптаулар қалсын ба?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Әйтпесе бұрынғылары өздігінен қайтады."
+
+msgid "Revert"
+msgstr "Қайтару"
+
+msgid "Keep"
+msgstr "Қалдыру"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi құпиясөзі 8-ден 63-ке дейінгі латын әріптері, сандар және таңбалар"
@@ -912,6 +1023,15 @@ msgstr "Сақтау орны"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Орынды не алып тұр, нені жоюға болады және жаңа нәрселер қайда сақталады"
 
+msgid "Copies to look at"
+msgstr "Қарап шығатын көшірмелер"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Көшіру үзілді, ал қалта содан бері өзгерді. Ештеңе жойылған жоқ. Орындарды салыстырыңыз; түйме әр көшірмеге көрінетін атау беріп, көшіруді аяқтайды."
+
+msgid "Keep everything"
+msgstr "Барлығын қалдыру"
+
 msgid "Refresh"
 msgstr "Жаңарту"
 
@@ -951,8 +1071,8 @@ msgstr "Ескі жүктемелер"
 msgid "Second copies of installers"
 msgstr "Орнатқыштардың қайталанған көшірмелері"
 
-msgid "Left by removed programs"
-msgstr "Жойылған бағдарламалардан қалғандар"
+msgid "Folders without a program here"
+msgstr "Мұнда бағдарламасы жоқ қалталар"
 
 msgid "Programs not opened for long"
 msgstr "Көптен ашылмаған бағдарламалар"
@@ -969,8 +1089,8 @@ msgstr "Үш ай ашылмаған; себетке түседі"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Дәл сондай файл бар; себетке түседі"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Басқа дискілердегі ешбір бағдарлама пайдаланбайтын қалталар"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Бұл компьютердегі ешбір бағдарлама оларды пайдаланбайды. Егер диск басқа компьютерге де қызмет етсе немесе жүйе қайта орнатылса, олар әлі керек болуы мүмкін: алдымен ішін қараңыз"
 
 msgid "Not opened for two months or longer"
 msgstr "Екі ай немесе одан да ұзақ ашылмаған"
@@ -1158,9 +1278,6 @@ msgstr "Жүйе ядросы жиілікті таңдайтын ереже"
 msgid "Cache memory"
 msgstr "Кэш жады"
 
-msgid "Details"
-msgstr "Мәліметтер"
-
 msgid "Instruction sets"
 msgstr "Нұсқаулар жинақтары"
 
@@ -1175,9 +1292,6 @@ msgstr "Профильді өзгерту"
 
 msgid "Changes nothing yet"
 msgstr "Әзірге ештеңені өзгертпейді"
-
-msgid "Profiles"
-msgstr "Профильдер"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Профиль бірнеше нәрсені бірден өзгертеді. Оны өшіріңіз, сонда бәрі бұрынғыдай болады."
@@ -1623,9 +1737,6 @@ msgstr "HTTP сияқты"
 msgid "Bypass for"
 msgstr "Проксисіз мекенжайлар"
 
-msgid "Apply"
-msgstr "Қолдану"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Бұл дисплей баптауларын қалдыру керек �
 
 msgid "The previous settings return in {} s."
 msgstr "Алдыңғы баптаулар {} с ішінде қайтарылады."
-
-msgid "Revert"
-msgstr "Қайтару"
-
-msgid "Keep"
-msgstr "Қалдыру"
 
 msgid "Display settings are not available"
 msgstr "Дисплей баптаулары қолжетімсіз"
@@ -1832,9 +1937,6 @@ msgstr "Жүйеден шығу"
 
 msgid "Shut down"
 msgstr "Өшіру"
-
-msgid "Unlock"
-msgstr "Құлыпты ашу"
 
 msgid "Notification"
 msgstr "Хабарландыру"
@@ -3762,17 +3864,8 @@ msgstr "Файл кэшін жадта сақтау"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Жабылған бағдарламалар қайтадан жылдамырақ ашылады, бірақ пайдаланылған жад азаймайды. Өшірулі кезде кэш бағдарлама жабылғаннан кейін бірнеше секундтан соң тазартылады."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "GPU-ды кеңейтілген баптау (жиілікті арттыру)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "AMD GPU үшін қуатты, желдеткішті және кернеуді толық басқаруды ашады (LACT сияқты қолданбалар үшін). Ядроның пәрмен жолына amdgpu.ppfeaturemask=0xffffffff қосады."
-
 msgid "Restart required"
 msgstr "Қайта іске қосу қажет"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Ядроның жаңа параметрі компьютерді қайта іске қосқаннан кейін күшіне енеді."
 
 msgid "Platform"
 msgstr "Платформа"
@@ -4436,9 +4529,6 @@ msgstr "Қысым мен еңісті тексеру үшін қаламды п
 
 msgid "Clear canvas"
 msgstr "Кенепті тазалау"
-
-msgid "Curve"
-msgstr "Қисық"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Қысым мен тегістеуді тексеру үшін осында сызыңыз"

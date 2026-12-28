@@ -5115,6 +5115,48 @@ What you have deleted already	Όσα έχετε ήδη διαγράψει
 {} (on this computer)	{} (σε αυτόν τον υπολογιστή)
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	Το {} δεν διατηρεί τα δικαιώματα και τους συνδέσμους που χρειάζονται τα προγράμματα. Κατάλληλος είναι δίσκος με ext4, Btrfs, XFS ή F2FS
 {} of {} used	Σε χρήση {} από {}
+Added to the GPU clock	Προστίθεται στη συχνότητα GPU
+Added to the memory clock	Προστίθεται στη συχνότητα μνήμης
+Added to the voltage	Προστίθεται στην τάση
+Always the highest	Πάντα οι υψηλότερες
+Always the lowest	Πάντα οι χαμηλότερες
+By the load	Ανάλογα με το φορτίο
+Connection	Σύνδεση
+Constant	Σταθερές
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	Σύρετε τα σημεία. Αν η κάρτα ζεσταθεί πολύ, ο ανεμιστήρας γυρίζει ούτως ή άλλως στο μέγιστο.
+Factory settings	Εργοστασιακές ρυθμίσεις
+GPU, step {}	GPU, βαθμίδα {}
+Held back by heat	Περιορίζεται από τη θερμότητα
+Held back by the power limit	Περιορίζεται από το όριο ισχύος
+Highest GPU clock	Μέγιστη συχνότητα GPU
+Highest memory clock	Μέγιστη συχνότητα μνήμης
+Hot spot	Θερμό σημείο
+How the clocks behave	Πώς συμπεριφέρονται οι συχνότητες
+It wakes up when a program needs it.	Ξυπνά όταν τη χρειαστεί ένα πρόγραμμα.
+Keep these settings?	Να μείνουν αυτές οι ρυθμίσεις;
+Last two minutes	Τελευταία δύο λεπτά
+Load	Φορτίο
+Lowest GPU clock	Ελάχιστη συχνότητα GPU
+Lowest memory clock	Ελάχιστη συχνότητα μνήμης
+Memory, step {}	Μνήμη, βαθμίδα {}
+mV	mV
+My settings	Οι ρυθμίσεις μου
+Not set yet	Δεν εφαρμόστηκε ακόμη
+One speed	Σταθερή ταχύτητα
+Otherwise the former ones come back by themselves.	Αλλιώς οι προηγούμενες επιστρέφουν μόνες τους.
+Power limit	Όριο ισχύος
+Set again after every start	Εφαρμογή ξανά μετά από κάθε εκκίνηση
+The card does not take such settings.	Η κάρτα δεν δέχεται τέτοιες ρυθμίσεις.
+The card is asleep	Η κάρτα κοιμάται
+The card or the computer failed while they were in force.	Η κάρτα ή ο υπολογιστής παρουσίασε βλάβη όσο ίσχυαν.
+The driver of this card lets nothing be changed.	Το πρόγραμμα οδήγησης αυτής της κάρτας δεν επιτρέπει καμία αλλαγή.
+The driver refused: {}	Το πρόγραμμα οδήγησης αρνήθηκε: {}
+The fan may stop while the card is cool	Ο ανεμιστήρας μπορεί να σταματά όσο η κάρτα είναι κρύα
+The mark on the line is the factory value.	Το σημάδι στη γραμμή είναι η εργοστασιακή τιμή.
+Voltage curve, point {}	Καμπύλη τάσης, σημείο {}
+What the card is prepared for	Για τι είναι προετοιμασμένη η κάρτα
+Your settings of the card are left out	Οι ρυθμίσεις σας για την κάρτα δεν εφαρμόστηκαν
+{} rpm	{} σ.α.λ.
 Checking what was written	Έλεγχος όσων γράφτηκαν
 What was written differs	Όσα γράφτηκαν διαφέρουν
 Desktop smoothness	Ομαλότητα επιφάνειας εργασίας
@@ -5125,3 +5167,140 @@ No driver	Χωρίς πρόγραμμα οδήγησης
 Programs on this neural module	Προγράμματα σε αυτή τη νευρωνική μονάδα
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	Η επιφάνεια εργασίας σχεδιάζεται μόνο όταν αλλάζει κάτι στην οθόνη. Όσο η εικόνα είναι ακίνητη, τα καρέ είναι λίγα ή κανένα: έτσι πρέπει να είναι.
 NPU	NPU
+Case fan	Ανεμιστήρας κουτιού
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	Αν είναι η αντλία υδρόψυξης, επιλέξτε «Αντλία». Αλλιώς μπορεί να επιβραδυνθεί και ο επεξεργαστής θα υπερθερμανθεί.
+Not a pump	Δεν είναι αντλία
+Say what is connected	Δηλώστε τι είναι συνδεδεμένο
+Until you choose, the computer runs this fan itself.	Μέχρι να επιλέξετε, ο ίδιος ο υπολογιστής ελέγχει αυτόν τον ανεμιστήρα.
+{}: what is connected here?	{}: τι είναι συνδεδεμένο εδώ;
+It may be a pump: never slower than {}% until you say what it is.	Μπορεί να είναι αντλία: ποτέ πιο αργά από {}% μέχρι να δηλώσετε τι είναι.
+Favor Cut	Favor Cut
+%1 of %2	%1 από %2
+%1 · takes neural effects, the graphics cards stay free	%1 · αναλαμβάνει τα νευρωνικά εφέ, οι κάρτες γραφικών μένουν ελεύθερες
+All cards are switched off: neural effects will only be drawn when the film is exported.	Όλες οι κάρτες είναι απενεργοποιημένες: τα νευρωνικά εφέ θα δημιουργηθούν μόνο κατά την εξαγωγή της ταινίας.
+All Cores	Όλοι οι πυρήνες
+All Settings…	Όλες οι ρυθμίσεις…
+Automatic,Light,Fast,Fine	Αυτόματη,Ελαφριά,Γρήγορη,Βέλτιστη
+Best	Βέλτιστη
+Built into the processor	Ενσωματωμένη στον επεξεργαστή
+Clean Up	Καθαρισμός
+Color Wheels	Τροχοί χρώματος
+Composite	Σύνθεση
+Corner Radius	Ακτίνα γωνιών
+Crop Bottom	Κάτω
+Crop Left	Αριστερά
+Crop Right	Δεξιά
+Crop Top	Πάνω
+Cropping	Περικοπή
+Custom	Προσαρμοσμένο
+dB	dB
+Draw Missing Frames	Παρεμβολή καρέ
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	Ένα νευρωνικό δίκτυο σχεδιάζει τα καρέ που λείπουν από ένα κλιπ σε αργή κίνηση ή με χαμηλό ρυθμό καρέ.
+Economical	Οικονομικοί
+Economical cores	Οικονομικοί πυρήνες
+Export	Εξαγωγή
+Fast	Γρήγοροι
+Fast cores	Γρήγοροι πυρήνες
+File Name	Όνομα αρχείου
+Finished films will be here	Οι έτοιμες ταινίες θα εμφανίζονται εδώ
+Fixed	Σταθερή
+For further work	Για επεξεργασία
+For the web	Για τον ιστό
+Gamma	Γάμμα
+Graphics Card	Κάρτα γραφικών
+Graphics Cards	Κάρτες γραφικών
+Half	Οι μισοί
+Hardware	Υλικό
+Horizontal	Οριζόντια
+Inspector	Επιθεωρητής
+Keep Pitch	Διατήρηση τόνου
+Left / Right	Αριστερά / δεξιά
+Lift	Σκιές
+Looking for graphics cards…	Αναζήτηση καρτών γραφικών…
+Made from Kdenlive	Βασισμένο στο Kdenlive
+Marked Part	Επισημασμένο τμήμα
+Measure Speed	Μέτρηση ταχύτητας
+Measuring…	Μέτρηση…
+Mixer	Μίκτης
+Neural	Νευρωνικά
+Neural effects run on this card.	Τα νευρωνικά εφέ εκτελούνται σε αυτήν την κάρτα.
+Neural Module	Νευρωνική μονάδα
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	Δεν βρέθηκε κάρτα γραφικών με δυνατότητα υπολογισμών: τα νευρωνικά εφέ θα δημιουργηθούν μόνο κατά την εξαγωγή της ταινίας.
+Not found in this device: neural effects run on the graphics cards.	Δεν βρέθηκε σε αυτήν τη συσκευή: τα νευρωνικά εφέ εκτελούνται στις κάρτες γραφικών.
+Opacity	Αδιαφάνεια
+Pan	Πανοραμική
+Plays everywhere	Παίζει παντού
+px	px
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	Ένα νευρωνικό δίκτυο ξανασχεδιάζει ένα μικρό ή θολό κλιπ σε υψηλή ανάλυση και προσθέτει τις λεπτομέρειες που λείπουν.
+Remove from the list	Αφαίρεση από τη λίστα
+Render Queue	Ουρά εξαγωγής
+Reverse	Αντιστροφή
+Roll	Κύλιση
+Roll Tool	Εργαλείο κύλισης
+Rotation	Περιστροφή
+Save zone	Αποθήκευση ζώνης
+Scopes	Παλμογράφοι
+Select a clip to change it	Επιλέξτε ένα κλιπ για να το αλλάξετε
+Separate card · %1 GB of its own memory	Ξεχωριστή κάρτα · %1 GB δικής της μνήμης
+Short loop	Σύντομη επανάληψη
+Show in Folder	Εμφάνιση στον φάκελο
+Slide	Ολίσθηση
+Slide Tool	Εργαλείο ολίσθησης
+Small File	Μικρό αρχείο
+Smaller file	Μικρότερο αρχείο
+Smooth Motion	Ομαλή κίνηση
+Sound only	Μόνο ήχος
+Start Export	Έναρξη εξαγωγής
+Super Scale	Υπερανάλυση
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	Υπερανάλυση από 360p σε 1440p: %1 καρέ ανά δευτερόλεπτο · αναλαμβάνει το %2% της εργασίας
+The video editor of FavorOS, made from Kdenlive.	Το πρόγραμμα επεξεργασίας βίντεο του FavorOS, βασισμένο στο Kdenlive.
+The work is shared by itself: every card gets as many frames as it can finish in time.	Η εργασία μοιράζεται αυτόματα: κάθε κάρτα παίρνει όσα καρέ προλαβαίνει να ολοκληρώσει.
+This kind of file cannot be made here: the encoder is missing	Δεν είναι δυνατή η δημιουργία τέτοιου αρχείου εδώ: λείπει ο κωδικοποιητής
+Transform	Μετασχηματισμός
+Vertical	Κατακόρυφα
+What to Export	Τι θα εξαχθεί
+What went wrong	Τι πήγε στραβά
+Whole Film	Ολόκληρη η ταινία
+Quality	Ποιότητα
+Encoder	Κωδικοποιητής
+Flip	Καθρέφτισμα
+Speed Change	Ταχύτητα
+Direction	Κατεύθυνση
+Transitions	Μεταβάσεις
+Subtitles	Υπότιτλοι
+Color	Χρώμα
+Open Project…	Άνοιγμα έργου…
+Open Recent	Άνοιγμα πρόσφατων
+Clear History of Recent Projects	Καθαρισμός ιστορικού πρόσφατων έργων
+Remove file from list	Αφαίρεση αρχείου από τη λίστα
+New Project…	Νέο έργο…
+New From Profile	Νέο από προφίλ
+Clear History of Recent Profiles	Καθαρισμός ιστορικού πρόσφατων προφίλ
+Remove profile from list	Αφαίρεση προφίλ από τη λίστα
+Show on Startup	Εμφάνιση κατά την εκκίνηση
+Favor Cut crashed on last start. Reset config and restart?	Το Favor Cut κατέρρευσε στην τελευταία εκκίνηση. Επαναφορά ρυθμίσεων και επανεκκίνηση;
+What's New	Τι νέο υπάρχει
+Always Use Dark Color Theme	Χρήση πάντα σκούρου θέματος χρωμάτων
+<b>Default Project Profile</b>	<b>Προεπιλεγμένο προφίλ έργου</b>
+Frame Rate	Συχνότητα καρέ
+Interlaced	Πεπλεγμένο
+Video Tracks	Κομμάτια βίντεο
+Audio Tracks	Κομμάτια ήχου
+This can always be changed later in the Settings.	Αυτό μπορεί πάντα να αλλάξει αργότερα στις Ρυθμίσεις.
+Check Online Documentation	Προβολή τεκμηρίωσης στο διαδίκτυο
+Start Editing	Έναρξη επεξεργασίας
+Favor Cut crashed on last start.	Το Favor Cut κατέρρευσε στην τελευταία εκκίνηση.
+Reset Configuration	Επαναφορά ρυθμίσεων
+Start Normally	Κανονική εκκίνηση
+Continue	Συνέχεια
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>Καλώς ορίσατε στη γρήγορη ρύθμιση του Favor Cut</h3>
+Help us make Favor Cut even better	Βοηθήστε μας να κάνουμε το Favor Cut ακόμη καλύτερο
+Contribute…	Συνεισφορά…
+Donate…	Δωρεά…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	Κανένα πρόγραμμα σε αυτόν τον υπολογιστή δεν τους χρησιμοποιεί. Αν ο δίσκος εξυπηρετεί και άλλον υπολογιστή ή το σύστημα εγκαταστάθηκε ξανά, ίσως χρειάζονται ακόμη: κοιτάξτε πρώτα μέσα
+Folders without a program here	Φάκελοι χωρίς πρόγραμμα εδώ
+Copies to look at	Αντίγραφα προς έλεγχο
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	Μια μετακίνηση διακόπηκε και ο φάκελος άλλαξε από τότε. Δεν διαγράφηκε τίποτα. Συγκρίνετε τις θέσεις· το κουμπί δίνει σε κάθε αντίγραφο ορατό όνομα και ολοκληρώνει τη μετακίνηση.
+Keep everything	Διατήρηση όλων
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Η μετακίνηση του «{}» διακόπηκε και ο φάκελος άλλαξε από τότε. Δεν διαγράφηκε τίποτα· τα αντίγραφα είναι εδώ: {}. Για ολοκλήρωση: Ρυθμίσεις → Αποθηκευτικός χώρος
+From another computer or an earlier system	Από άλλον υπολογιστή ή προηγούμενο σύστημα

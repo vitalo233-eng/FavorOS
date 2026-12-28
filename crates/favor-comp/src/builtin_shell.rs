@@ -11915,8 +11915,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         docks.extend(self.builtin_shell.side_dock_layers().zip(0..).map(|(d, i)| (Some(i), d.take_actions())));
         for (side, actions) in docks {
             for action in actions {
+                let new_window = matches!(action, DockAction::NewWindow(_));
                 match action {
-                    DockAction::Clicked(app_id) => {
+                    DockAction::Clicked(app_id) | DockAction::NewWindow(app_id) => {
                         let summaries = self.shell_window_summaries();
                         let active_ws = self.wm.workspaces.active();
                         // The previews open over the main dock; another goes through the windows.
@@ -11933,7 +11934,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         };
                         let decision = dock
                             .and_then(|d| d.item_by_id(&app_id))
+                            .filter(|item| !new_window || !item.exec.is_empty())
                             .map(|item| {
+                                if new_window {
+                                    return DockClickDecision::Launch { id: item.id.clone(), exec: item.exec.clone() };
+                                }
                                 dock_click_decision_with_previews(
                                     item,
                                     &summaries,

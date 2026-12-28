@@ -5115,6 +5115,48 @@ What you have deleted already	რაც უკვე წაშალეთ
 {} (on this computer)	{} (ამ კომპიუტერზე)
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	{} არ ინახავს პროგრამებისთვის საჭირო უფლებებსა და ბმულებს. გამოდგება დისკი ext4, Btrfs, XFS ან F2FS-ით
 {} of {} used	დაკავებულია {} / {}
+Added to the GPU clock	GPU-ს სიხშირის დანამატი
+Added to the memory clock	მეხსიერების სიხშირის დანამატი
+Added to the voltage	ძაბვის დანამატი
+Always the highest	ყოველთვის უმაღლესი
+Always the lowest	ყოველთვის უდაბლესი
+By the load	დატვირთვის მიხედვით
+Connection	კავშირი
+Constant	მუდმივი
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	გადაათრიეთ წერტილები. თუ ბარათი გადახურდა, ვენტილატორი მაინც სრული სიჩქარით იმუშავებს.
+Factory settings	ქარხნული პარამეტრები
+GPU, step {}	GPU, საფეხური {}
+Held back by heat	ზღუდავს სიცხე
+Held back by the power limit	ზღუდავს სიმძლავრის ზღვარი
+Highest GPU clock	GPU-ს უმაღლესი სიხშირე
+Highest memory clock	მეხსიერების უმაღლესი სიხშირე
+Hot spot	ცხელი წერტილი
+How the clocks behave	როგორ იქცევა სიხშირეები
+It wakes up when a program needs it.	გაიღვიძებს, როცა პროგრამას დასჭირდება.
+Keep these settings?	დარჩეს ეს პარამეტრები?
+Last two minutes	ბოლო ორი წუთი
+Load	დატვირთვა
+Lowest GPU clock	GPU-ს უდაბლესი სიხშირე
+Lowest memory clock	მეხსიერების უდაბლესი სიხშირე
+Memory, step {}	მეხსიერება, საფეხური {}
+mV	მვ
+My settings	ჩემი პარამეტრები
+Not set yet	ჯერ არ გამოყენებულა
+One speed	ერთი სიჩქარე
+Otherwise the former ones come back by themselves.	თორემ წინანდელი თავისით დაბრუნდება.
+Power limit	სიმძლავრის ზღვარი
+Set again after every start	ხელახლა გამოყენება ყოველი ჩართვის შემდეგ
+The card does not take such settings.	ბარათი ასეთ პარამეტრებს არ იღებს.
+The card is asleep	ბარათს სძინავს
+The card or the computer failed while they were in force.	მათი მოქმედებისას ბარათი ან კომპიუტერი გაითიშა.
+The driver of this card lets nothing be changed.	ამ ბარათის დრაივერი არაფრის შეცვლის საშუალებას არ იძლევა.
+The driver refused: {}	დრაივერმა უარი თქვა: {}
+The fan may stop while the card is cool	ვენტილატორი შეიძლება გაჩერდეს, სანამ ბარათი გრილია
+The mark on the line is the factory value.	ნიშანი ხაზზე ქარხნული მნიშვნელობაა.
+Voltage curve, point {}	ძაბვის მრუდი, წერტილი {}
+What the card is prepared for	რისთვისაა ბარათი მომზადებული
+Your settings of the card are left out	ბარათის თქვენი პარამეტრები არ გამოყენებულა
+{} rpm	{} ბრ/წთ
 Checking what was written	ჩაწერილის შემოწმება
 What was written differs	ჩაწერილი განსხვავდება
 Desktop smoothness	სამუშაო მაგიდის სიგლუვე
@@ -5125,3 +5167,140 @@ No driver	დრაივერი არ არის
 Programs on this neural module	პროგრამები ამ ნეირომოდულზე
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	სამუშაო მაგიდა იხატება მხოლოდ მაშინ, როცა ეკრანზე რამე იცვლება. სანამ გამოსახულება უძრავია, კადრები ცოტაა ან საერთოდ არ არის: ასეც უნდა იყოს.
 NPU	NPU
+Case fan	კორპუსის ვენტილატორი
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	თუ ეს სითხით გაგრილების ტუმბოა, აირჩიეთ „ტუმბო“. სხვა შემთხვევაში ის შეიძლება შენელდეს და პროცესორი გადახურდება.
+Not a pump	ტუმბო არ არის
+Say what is connected	მიუთითეთ, რა არის მიერთებული
+Until you choose, the computer runs this fan itself.	სანამ აირჩევთ, ამ ვენტილატორს თავად კომპიუტერი მართავს.
+{}: what is connected here?	{}: რა არის აქ მიერთებული?
+It may be a pump: never slower than {}% until you say what it is.	შეიძლება ტუმბო იყოს: არასდროს {}%-ზე ნელა, სანამ არ მიუთითებთ, რა არის.
+Favor Cut	Favor Cut
+%1 of %2	%1 / %2
+%1 · takes neural effects, the graphics cards stay free	%1 · ნეიროეფექტებს თავის თავზე იღებს, ვიდეობარათები თავისუფალი რჩება
+All cards are switched off: neural effects will only be drawn when the film is exported.	ყველა ვიდეობარათი გამორთულია: ნეიროეფექტები მხოლოდ ფილმის ექსპორტისას დაიხატება.
+All Cores	ყველა ბირთვი
+All Settings…	ყველა პარამეტრი…
+Automatic,Light,Fast,Fine	ავტომატური,მსუბუქი,სწრაფი,საუკეთესო
+Best	საუკეთესო
+Built into the processor	ჩაშენებულია პროცესორში
+Clean Up	გასუფთავება
+Color Wheels	ფერის წრეები
+Composite	კომპოზიცია
+Corner Radius	კუთხის რადიუსი
+Crop Bottom	ქვემოდან
+Crop Left	მარცხნიდან
+Crop Right	მარჯვნიდან
+Crop Top	ზემოდან
+Cropping	ჩამოჭრა
+Custom	საკუთარი
+dB	დბ
+Draw Missing Frames	შუალედური კადრები
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	შენელებული ან დაბალი კადრების სიხშირის მქონე კლიპის ნაკლულ კადრებს ნეირონული ქსელით ხატავს.
+Economical	ეკონომიური
+Economical cores	ეკონომიური ბირთვები
+Export	ექსპორტი
+Fast	სწრაფი
+Fast cores	სწრაფი ბირთვები
+File Name	ფაილის სახელი
+Finished films will be here	მზა ფილმები აქ გამოჩნდება
+Fixed	მუდმივი
+For further work	დასამუშავებლად
+For the web	ვებისთვის
+Gamma	გამა
+Graphics Card	ვიდეობარათი
+Graphics Cards	ვიდეობარათები
+Half	ნახევარი
+Hardware	აპარატურა
+Horizontal	ჰორიზონტალური
+Inspector	ინსპექტორი
+Keep Pitch	ხმის სიმაღლე
+Left / Right	მარცხნივ / მარჯვნივ
+Lift	ჩრდილები
+Looking for graphics cards…	ვიდეობარათების ძებნა…
+Made from Kdenlive	შექმნილია Kdenlive-ის საფუძველზე
+Marked Part	მონიშნული ნაწილი
+Measure Speed	სიჩქარის გაზომვა
+Measuring…	იზომება…
+Mixer	მიქსერი
+Neural	ნეიროქსელი
+Neural effects run on this card.	ნეიროეფექტები ამ ვიდეობარათზე მუშაობს.
+Neural Module	ნეირომოდული
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	გამოთვლების შემძლე ვიდეობარათი ვერ მოიძებნა: ნეიროეფექტები მხოლოდ ფილმის ექსპორტისას დაიხატება.
+Not found in this device: neural effects run on the graphics cards.	ამ მოწყობილობაში ვერ მოიძებნა: ნეიროეფექტები ვიდეობარათებზე მუშაობს.
+Opacity	გაუმჭვირვალობა
+Pan	ხმის ბალანსი
+Plays everywhere	ყველგან იხსნება
+px	პქს
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	პატარა ან ბუნდოვან კლიპს მაღალი გარჩევადობით ხელახლა ხატავს და ნაკლულ დეტალებს ნეირონული ქსელით ამატებს.
+Remove from the list	სიიდან ამოღება
+Render Queue	ექსპორტის რიგი
+Reverse	უკუღმა დაკვრა
+Roll	გაგორება
+Roll Tool	გაგორების ხელსაწყო
+Rotation	შემობრუნება
+Save zone	ზონის შენახვა
+Scopes	ვიდეოსკოპები
+Select a clip to change it	შესაცვლელად აირჩიეთ კლიპი
+Separate card · %1 GB of its own memory	ცალკე ვიდეობარათი · საკუთარი მეხსიერება %1 გბ
+Short loop	მოკლე ციკლი
+Show in Folder	საქაღალდეში ჩვენება
+Slide	გასრიალება
+Slide Tool	გასრიალების ხელსაწყო
+Small File	მცირე ფაილი
+Smaller file	უფრო მცირე ფაილი
+Smooth Motion	მდორე მოძრაობა
+Sound only	მხოლოდ ხმა
+Start Export	ექსპორტის დაწყება
+Super Scale	ჭკვიანი გადიდება
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	ჭკვიანი გადიდება 360p-დან 1440p-მდე: %1 კადრი წამში · იღებს სამუშაოს %2%-ს
+The video editor of FavorOS, made from Kdenlive.	FavorOS-ის ვიდეორედაქტორი, შექმნილი Kdenlive-ის საფუძველზე.
+The work is shared by itself: every card gets as many frames as it can finish in time.	სამუშაო თავისით ნაწილდება: თითოეული ვიდეობარათი იმდენ კადრს იღებს, რამდენის დასრულებასაც დროულად ასწრებს.
+This kind of file cannot be made here: the encoder is missing	ასეთი ფაილის შექმნა აქ შეუძლებელია: საჭირო კოდერი არ არის
+Transform	ტრანსფორმაცია
+Vertical	ვერტიკალური
+What to Export	რისი ექსპორტი
+What went wrong	რა მოხდა არასწორად
+Whole Film	მთელი ფილმი
+Quality	ხარისხი
+Encoder	კოდერი
+Flip	გადაბრუნება
+Speed Change	სიჩქარის შეცვლა
+Direction	მიმართულება
+Transitions	გადასვლები
+Subtitles	სუბტიტრები
+Color	ფერი
+Open Project…	პროექტის გახსნა…
+Open Recent	ბოლოს გახსნილი ფაილების გახსნა
+Clear History of Recent Projects	უახლოესი პროექტების ისტორიის გაწმენდა
+Remove file from list	ფაილის წაშლა სიიდან
+New Project…	ახალი პროექტი…
+New From Profile	ახალი პროფილიდან
+Clear History of Recent Profiles	უახლოესი პროფილების ისტორიის გაწმენდა
+Remove profile from list	პროფილის წაშლა სიიდან
+Show on Startup	გაშვებისას ჩვენება
+Favor Cut crashed on last start. Reset config and restart?	Favor Cut ბოლო გაშვებისას ავარიულად დასრულდა. გნებავთ ჩამოყაროთ კონფიგურაციის ფაილები და გადატვირთოთ პროგრამა?
+What's New	რა არის ახალი
+Always Use Dark Color Theme	მუქი თემის გამოყენება ყოველთვის
+<b>Default Project Profile</b>	<b>პროექტის ნაგულისხმევი პროფილი</b>
+Frame Rate	კადრების სიხშირე
+Interlaced	ხაზგამოტოვებით
+Video Tracks	ვიდეობილიკები
+Audio Tracks	აუდიობილიკები
+This can always be changed later in the Settings.	ამის შეცვლა მოგვიანებით პარამეტრებში ყოველთვის შეგიძლიათ.
+Check Online Documentation	ონლაინ-დოკუმენტაციის ნახვა
+Start Editing	მონტაჟის დაწყება
+Favor Cut crashed on last start.	Favor Cut ბოლო გაშვებისას ავარიულად დასრულდა.
+Reset Configuration	კონფიგურაციის ჩამოყრა
+Start Normally	ნორმალურად დაწყება
+Continue	გაგრძელება
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>მოგესალმებათ Favor Cut-ის სწრაფი მორგება</h3>
+Help us make Favor Cut even better	დაგვეხმარეთ, Favor Cut უკეთესი გავხადოთ
+Contribute…	მონაწილეობის მიღება…
+Donate…	შეწირვა…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	ამ კომპიუტერზე მათ არცერთი პროგრამა არ იყენებს. თუ დისკი სხვა კომპიუტერსაც ემსახურება ან სისტემა თავიდან დაყენდა, ისინი შეიძლება კიდევ დაგჭირდეთ: ჯერ შიგნით ჩაიხედეთ
+Folders without a program here	საქაღალდეები, რომელთა პროგრამა აქ არ არის
+Copies to look at	გადასახედი ასლები
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	გადატანა შეწყდა და საქაღალდე მას შემდეგ შეიცვალა. არაფერი წაშლილა. შეადარეთ ადგილები; ღილაკი თითოეულ ასლს ხილულ სახელს მისცემს და გადატანას დაასრულებს.
+Keep everything	ყველაფრის დატოვება
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	„{}“-ის გადატანა შეწყდა და საქაღალდე მას შემდეგ შეიცვალა. არაფერი წაშლილა; ასლები აქ არის: {}. დასასრულებლად: პარამეტრები → საცავი
+From another computer or an earlier system	სხვა კომპიუტერიდან ან წინა სისტემიდან

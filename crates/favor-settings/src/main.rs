@@ -18,6 +18,7 @@ mod disks;
 mod diskspage;
 mod display;
 mod extras;
+mod gputuning;
 mod graphics;
 mod hotspot;
 mod mobile;
@@ -780,6 +781,7 @@ fn shown(ui: &SettingsWindow, page: i32) {
     captions::shown(ui, page);
     widgets::shown(ui, page);
     processor::shown(ui, page);
+    gputuning::shown(ui, page);
 }
 
 /// "Back" returns to the page seen before.
@@ -964,6 +966,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     vpn::wire(&ui);
     netconf::wire(&ui);
     hotspot::wire(&ui);
+    gputuning::wire(&ui);
     mobile::wire(&ui);
     wifi_country::wire(&ui);
     printers::wire(&ui);
@@ -1301,7 +1304,7 @@ pub mod shots {
         let g = ui.global::<FansUi>();
         // 80 degrees are 644 px wide; the second point is at 50.
         let x = 384.0 + 644.0 * 30.0 / 80.0;
-        let y = (700..980).step_by(4).map(|y| y as f32).find(|&y| {
+        let y = (930..1240).step_by(4).map(|y| y as f32).find(|&y| {
             to(x, y);
             press(x, y);
             let held = g.get_holding();
@@ -1309,6 +1312,10 @@ pub mod shots {
             held
         });
         let y = y.expect("the point is there");
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        // Two of the looking clicks may have been a double one.
+        fans::demo_data(&ui);
+        draw("found");
         std::thread::sleep(std::time::Duration::from_millis(600));
         press(x, y);
         for i in 1..=10 {
@@ -1323,6 +1330,24 @@ pub mod shots {
         assert!((p[1].1 - 90.0).abs() <= 1.0, "{p:?}");
         assert!(p.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1), "{p:?}");
         assert_eq!(p[2].1, p[1].1, "the next one went up too");
+
+        // The third fan has no name and may be a pump: "not a pump" is the last of the answers.
+        assert_eq!(g.get_asked(), "board/fan3");
+        let said = Rc::new(std::cell::Cell::new(-1));
+        g.on_name_asked({
+            let said = said.clone();
+            move |role| said.set(role)
+        });
+        let found = (570..780).step_by(6).map(|y| y as f32).any(|y| {
+            to(957.0, y);
+            press(957.0, y);
+            let_go(957.0, y);
+            said.get() == 4
+        });
+        assert!(found, "{}", said.get());
+        fans::demo_named(&ui);
+        assert_eq!(g.get_asked(), "", "answered, the question is gone");
+        draw("named");
     }
 
     /// Settings → Sound: a point of the equalizer follows the pointer both ways from where it
@@ -1785,7 +1810,7 @@ pub mod shots {
         // The whole page of the fans; then as it is before a profile is chosen.
         ui.set_section(34);
         window.set_size(slint::PhysicalSize::new(w, 1900));
-        for (state, show) in [("full", fans::demo_data as fn(&SettingsWindow)), ("auto", fans::demo_auto)] {
+        for (state, show) in [("full", fans::demo_data as fn(&SettingsWindow)), ("unnamed", fans::demo_unnamed), ("auto", fans::demo_auto)] {
             show(&ui);
             for dark in [true, false] {
                 ui.set_dark(dark);
@@ -1837,6 +1862,19 @@ pub mod shots {
             }
         }
         memory::demo_state(&ui, 0);
+        // One graphics card; FAVOR_SHOTS_GPU=1: only that.
+        for state in ["radeon", "nvidia", "adreno", "trial", "held"] {
+            ui.set_section(24);
+            gputuning::demo(&ui, state);
+            for dark in [true, false] {
+                ui.set_dark(dark);
+                render_frame(&window, w, h, &dir.join(format!("24-card-{state}-{}.png", if dark { "dark" } else { "light" })))?;
+            }
+        }
+        gputuning::demo(&ui, "closed");
+        if std::env::var_os("FAVOR_SHOTS_GPU").is_some() {
+            return Ok(());
+        }
         // FAVOR_SHOTS_SOUND=1: only the tabs of the Sound page.
         if std::env::var_os("FAVOR_SHOTS_SOUND").is_some() {
             return sound_pages(&ui, &window, dir, w, h);

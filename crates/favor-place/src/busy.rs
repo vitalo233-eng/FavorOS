@@ -81,6 +81,10 @@ pub struct Watcher {
 
 impl Watcher {
     pub fn start() -> Self {
+        Self::with(who)
+    }
+
+    fn with(who: fn(&Path, bool) -> Vec<String>) -> Self {
         let (ask, asked) = mpsc::channel::<(PathBuf, bool, mpsc::Sender<Vec<String>>)>();
         std::thread::spawn(move || {
             for (path, mounts, answer) in asked {
@@ -88,6 +92,12 @@ impl Watcher {
             }
         });
         Self { ask }
+    }
+
+    /// Sees nobody; for tests that ask thousands of times.
+    #[cfg(test)]
+    pub fn blind() -> Self {
+        Self::with(|_, _| vec![])
     }
 
     pub fn who(&self, path: &Path, mounts: bool) -> Vec<String> {

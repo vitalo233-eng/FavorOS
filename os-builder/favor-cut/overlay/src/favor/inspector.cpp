@@ -1020,8 +1020,7 @@ void Inspector::paintEvent(QPaintEvent *)
         p.setFont(font());
         p.setPen(t.textDim);
         const double lw = labelWidth(width());
-        p.drawText(QRectF(SIDE, at.top(), lw - 4, at.height()), Qt::AlignVCenter | Qt::AlignLeft,
-                   p.fontMetrics().elidedText(r.label, Qt::ElideRight, int(lw - 4)));
+        Favor::fitText(p, QRectF(SIDE, at.top(), lw - 4, at.height()), Qt::AlignVCenter | Qt::AlignLeft, r.label);
         const bool changed = qAbs(r.value[0] - r.neutral) > 0.0005 || (r.kind != Slide && qAbs(r.value[1] - r.neutral) > 0.0005);
         if (r.kind == Slide) {
             const QRectF track = sliderRect(at);
@@ -1054,7 +1053,7 @@ void Inspector::paintEvent(QPaintEvent *)
                 p.setBrush(on ? Favor::mix(t.accent, t.raised, 0.32) : near ? t.hover : t.raised);
                 p.drawRoundedRect(b.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
                 p.setPen(on || near ? t.text : t.textDim);
-                p.drawText(b.adjusted(4, 0, -4, 0), Qt::AlignCenter, p.fontMetrics().elidedText(r.names.at(i), Qt::ElideRight, int(b.width() - 8)));
+                Favor::fitText(p, b.adjusted(3, 0, -3, 0), Qt::AlignCenter, r.names.at(i));
             }
         } else {
             for (int i = 0; i < (r.kind == Pair ? 2 : 1); ++i) {

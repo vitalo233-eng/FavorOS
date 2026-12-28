@@ -38,6 +38,11 @@ fn choice_id(gpus: &[Gpu], idx: i32) -> String {
     }
 }
 
+/// `vvvv:dddd` of a card of the page.
+pub fn id_of(i: i32) -> Option<String> {
+    GPUS.with(|g| g.borrow().get(usize::try_from(i).ok()?).map(Gpu::id))
+}
+
 fn memory_label(bytes: u64) -> String {
     let gb = bytes as f64 / f64::from(1u32 << 30);
     if gb >= 10.0 { format!("{gb:.0} GB") } else { format!("{gb:.1} GB").replace(".0 ", " ") }

@@ -591,6 +591,9 @@ msgstr "Proovi uuesti"
 msgid "rpm"
 msgstr "p/min"
 
+msgid "Say what is connected"
+msgstr "Märkige, mis on ühendatud"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Arvuti näitab selle ventilaatori kiirust, kuid ei luba seda muuta."
 
@@ -614,6 +617,9 @@ msgstr "Püsiv kiirus"
 
 msgid "By temperature"
 msgstr "Temperatuuri järgi"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "See võib olla pump: mitte kunagi aeglasemalt kui {}%, kuni märgite, mis see on."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Lohistage punkte. Topeltklõps lisab punkti või eemaldab selle."
@@ -660,6 +666,9 @@ msgstr "Vedelikjahutuse pump"
 msgid "Computer case"
 msgstr "Arvutikorpus"
 
+msgid "Not a pump"
+msgstr "Pole pump"
+
 msgid "Find this fan"
 msgstr "Leia see ventilaator"
 
@@ -668,6 +677,24 @@ msgstr "Pöörleb viis sekundit täiskiirusel"
 
 msgid "Find"
 msgstr "Otsi"
+
+msgid "Pump"
+msgstr "Pump"
+
+msgid "Processor fan"
+msgstr "Protsessori ventilaator"
+
+msgid "Case fan"
+msgstr "Korpuse ventilaator"
+
+msgid "{}: what is connected here?"
+msgstr "{}: mis on siia ühendatud?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Kui see on vedelikjahutuse pump, valige „Pump“. Muidu võib see aeglustuda ja protsessor kuumeneb üle."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Kuni te pole valinud, juhib seda ventilaatorit arvuti ise."
 
 msgid "Fans"
 msgstr "Ventilaatorid"
@@ -767,6 +794,90 @@ msgstr "Ärge nuppu vajutage: hoidke sõrme sellel sekund ja tõstke siis üles"
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Tõstke see üles ja asetage uuesti, iga kord veidi teisiti"
+
+msgid "The card is asleep"
+msgstr "Kaart magab"
+
+msgid "It wakes up when a program needs it."
+msgstr "See ärkab, kui programm seda vajab."
+
+msgid "Your settings of the card are left out"
+msgstr "Teie kaardi seaded pole rakendatud"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Kaart või arvuti tõrkus, kui need kehtisid."
+
+msgid "Factory settings"
+msgstr "Tehaseseaded"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "GPU täpsemad häälestused (ületaktimine)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Uus kernelisäte jõustub pärast arvuti taaskäivitamist."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Avab AMD GPU-de täieliku võimsuse, ventilaatori ja pinge juhtimise (rakendustele nagu LACT). Lisab kerneli käsureale amdgpu.ppfeaturemask=0xffffffff."
+
+msgid "Unlock"
+msgstr "Lukust avamine"
+
+msgid "Profiles"
+msgstr "Profiilid"
+
+msgid "Set again after every start"
+msgstr "Rakenda uuesti pärast iga käivitust"
+
+msgid "The mark on the line is the factory value."
+msgstr "Märk joonel on tehaseväärtus."
+
+msgid "How the clocks behave"
+msgstr "Kuidas taktid käituvad"
+
+msgid "What the card is prepared for"
+msgstr "Milleks kaart on ette valmistatud"
+
+msgid "Fan"
+msgstr "Ventilaator"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Lohistage punkte. Kui kaart läheb liiga kuumaks, töötab ventilaator niikuinii täiskiirusel."
+
+msgid "One speed"
+msgstr "Püsikiirus"
+
+msgid "Curve"
+msgstr "Kõver"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Ventilaator võib seista, kuni kaart on jahe"
+
+msgid "Last two minutes"
+msgstr "Viimased kaks minutit"
+
+msgid "Details"
+msgstr "Üksikasjad"
+
+msgid "Not set yet"
+msgstr "Veel rakendamata"
+
+msgid "Undo"
+msgstr "Võta tagasi"
+
+msgid "Apply"
+msgstr "Rakenda"
+
+msgid "Keep these settings?"
+msgstr "Kas jätta need seaded alles?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Muidu tulevad endised ise tagasi."
+
+msgid "Revert"
+msgstr "Ennista"
+
+msgid "Keep"
+msgstr "Säilita"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi parool on 8 kuni 63 ladina tähte, numbrit ja sümbolit"
@@ -912,6 +1023,15 @@ msgstr "Salvestusruum"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Mis võtab ruumi, mida saab eemaldada ja kuhu lähevad uued asjad"
 
+msgid "Copies to look at"
+msgstr "Ülevaatamist vajavad koopiad"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Teisaldamine katkes ja kaust on sellest ajast muutunud. Midagi ei kustutatud. Võrrelge asukohti; nupp annab igale koopiale nähtava nime ja lõpetab teisaldamise."
+
+msgid "Keep everything"
+msgstr "Säilita kõik"
+
 msgid "Refresh"
 msgstr "Värskenda"
 
@@ -951,8 +1071,8 @@ msgstr "Vanad allalaadimised"
 msgid "Second copies of installers"
 msgstr "Paigaldajate topeltkoopiad"
 
-msgid "Left by removed programs"
-msgstr "Eemaldatud programmide jäänused"
+msgid "Folders without a program here"
+msgstr "Kaustad, millel siin programmi pole"
 
 msgid "Programs not opened for long"
 msgstr "Ammu avamata programmid"
@@ -969,8 +1089,8 @@ msgstr "Kolm kuud avamata; lähevad prügikasti"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Sama fail on veel kord olemas; lähevad prügikasti"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Kaustad teistel ketastel, mida ükski programm ei kasuta"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Ükski selle arvuti programm neid ei kasuta. Kui ketast kasutab ka teine arvuti või süsteem on uuesti paigaldatud, võib neid veel vaja minna: vaadake enne sisse"
 
 msgid "Not opened for two months or longer"
 msgstr "Kaks kuud või kauem avamata"
@@ -1158,9 +1278,6 @@ msgstr "Reegel, mille järgi süsteemi tuum sagedust valib"
 msgid "Cache memory"
 msgstr "Vahemälu"
 
-msgid "Details"
-msgstr "Üksikasjad"
-
 msgid "Instruction sets"
 msgstr "Käsustikud"
 
@@ -1175,9 +1292,6 @@ msgstr "Muuda profiili"
 
 msgid "Changes nothing yet"
 msgstr "Ei muuda veel midagi"
-
-msgid "Profiles"
-msgstr "Profiilid"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profiil muudab mitut asja korraga. Lülita see välja ja kõik on nagu enne."
@@ -1623,9 +1737,6 @@ msgstr "Sama mis HTTP"
 msgid "Bypass for"
 msgstr "Erandid"
 
-msgid "Apply"
-msgstr "Rakenda"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Säilitada need ekraaniseaded?"
 
 msgid "The previous settings return in {} s."
 msgstr "Eelmised seaded taastatakse {} s pärast."
-
-msgid "Revert"
-msgstr "Ennista"
-
-msgid "Keep"
-msgstr "Säilita"
 
 msgid "Display settings are not available"
 msgstr "Ekraaniseaded pole saadaval"
@@ -1832,9 +1937,6 @@ msgstr "Väljalogimine"
 
 msgid "Shut down"
 msgstr "Lülita välja"
-
-msgid "Unlock"
-msgstr "Lukust avamine"
 
 msgid "Notification"
 msgstr "Teavitus"
@@ -3762,17 +3864,8 @@ msgstr "Hoia failivahemälu mälus"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Suletud programmid avanevad uuesti kiiremini, kuid kasutatud mälu ei vähene. Väljalülitatuna tühjendatakse vahemälu mõni sekund pärast programmi sulgemist."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "GPU täpsemad häälestused (ületaktimine)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Avab AMD GPU-de täieliku võimsuse, ventilaatori ja pinge juhtimise (rakendustele nagu LACT). Lisab kerneli käsureale amdgpu.ppfeaturemask=0xffffffff."
-
 msgid "Restart required"
 msgstr "Vajalik on taaskäivitus"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Uus kernelisäte jõustub pärast arvuti taaskäivitamist."
 
 msgid "Platform"
 msgstr "Platvorm"
@@ -4436,9 +4529,6 @@ msgstr "Hoidke pliiatsit tahvli kohal või puudutage seda rõhu ja kalde proovim
 
 msgid "Clear canvas"
 msgstr "Tühjenda lõuend"
-
-msgid "Curve"
-msgstr "Kõver"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Joonistage siia rõhu ja silumise proovimiseks"

@@ -71,6 +71,12 @@ export struct SpaceMove {
     part: float,
 }
 
+// A move the person has to decide about: where its copies are.
+export struct SpaceUnclear {
+    title: string,
+    places: string,
+}
+
 export global StorageUi {
     in property <[SpaceDisk]> disks;
     in property <int> disk;
@@ -87,6 +93,7 @@ export global StorageUi {
     in property <[SpaceItem]> stores;
     in property <[SpaceChoice]> choices;
     in property <SpaceMove> move;
+    in property <[SpaceUnclear]> unclear;
 
     in-out property <bool> move-open;
     in property <string> move-title;
@@ -113,6 +120,7 @@ export global StorageUi {
     callback go();
     callback cancel();
     callback dismiss();
+    callback release(int);
     callback format();
     callback open-tip(string);
     callback toggle(int);
@@ -394,6 +402,17 @@ export component StoragePage inherits VerticalLayout {
         }
     }
     if StorageUi.move.state != 0: MoveCard { }
+    if StorageUi.unclear.length > 0: PreferencesGroup {
+        title: @tr("Copies to look at");
+        description: @tr("A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.");
+        for u[i] in StorageUi.unclear: Row {
+            icon: Icons.copy;
+            title: u.title;
+            subtitle: u.places;
+            divider: i < StorageUi.unclear.length - 1;
+            VerticalLayout { alignment: center; Button { text: @tr("Keep everything"); enabled: StorageUi.move.state != 1; clicked => { StorageUi.release(i); } } }
+        }
+    }
     Rectangle {
         border-radius: Theme.radius-l;
         background: Theme.surface;
@@ -475,11 +494,11 @@ export component StoragePage inherits VerticalLayout {
 global Tips {
     pure public function name(k: string) -> string {
         return k == "trash" ? @tr("Trash") : k == "cache" ? @tr("Temporary files") : k == "downloads" ? @tr("Old downloads")
-            : k == "installers" ? @tr("Second copies of installers") : k == "leftovers" ? @tr("Left by removed programs") : @tr("Programs not opened for long");
+            : k == "installers" ? @tr("Second copies of installers") : k == "leftovers" ? @tr("Folders without a program here") : @tr("Programs not opened for long");
     }
     pure public function about(k: string) -> string {
         return k == "trash" ? @tr("What you have deleted already") : k == "cache" ? @tr("Programs make them again when they need them") : k == "downloads" ? @tr("Not opened for three months; go to the Trash")
-            : k == "installers" ? @tr("The same file is there once more; go to the Trash") : k == "leftovers" ? @tr("Folders on other disks that no program uses") : @tr("Not opened for two months or longer");
+            : k == "installers" ? @tr("The same file is there once more; go to the Trash") : k == "leftovers" ? @tr("No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first") : @tr("Not opened for two months or longer");
     }
 }
 

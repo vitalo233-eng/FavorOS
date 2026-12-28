@@ -127,7 +127,7 @@ void Chips::paintEvent(QPaintEvent *)
     p.drawRoundedRect(QRectF(m_move.currentValue().toDouble() * w + 2, 2, w - 4, height() - 4), 5.5, 5.5);
     for (int i = 0; i < m_names.size(); ++i) {
         p.setPen(!m_on[i] || !isEnabled() ? t.textFaint : i == m_current || i == m_hover ? t.text : t.textDim);
-        p.drawText(QRectF(i * w + 4, 0, w - 8, height()), Qt::AlignCenter, fontMetrics().elidedText(m_names[i], Qt::ElideRight, int(w - 8)));
+        Favor::fitText(p, QRectF(i * w + 4, 0, w - 8, height()), Qt::AlignCenter, m_names[i]);
     }
 }
 
@@ -236,7 +236,7 @@ void FormatCards::paintEvent(QPaintEvent *)
         p.drawText(r.adjusted(4, 12, -4, 0), Qt::AlignHCenter | Qt::AlignTop, c.name);
         p.setPen(on ? Favor::mix(t.text, t.accent, 0.6) : t.textDim);
         p.setFont(Favor::smallFont());
-        p.drawText(r.adjusted(4, 0, -4, -11), Qt::AlignHCenter | Qt::AlignBottom, p.fontMetrics().elidedText(c.about, Qt::ElideRight, int(r.width() - 8)));
+        Favor::fitText(p, r.adjusted(4, 0, -4, -11), Qt::AlignHCenter | Qt::AlignBottom, c.about);
     }
 }
 

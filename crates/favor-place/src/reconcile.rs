@@ -3,33 +3,25 @@
 
 use std::fs;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
-use favor_config::{away, tr};
+use favor_config::away;
 use favor_fileops::unpriv::as_person;
 
 use crate::busy::Watcher;
 use crate::disk::Disk;
-use crate::moving::{self, away_name};
+use crate::moving::{self, away_name, tail, Unclear};
 use crate::person::{self, Place, Target};
 use crate::{steam, things};
-
-/// `FavorOS/<whose>/<class>/<name>`: the part of a place that stays when the disk is connected
-/// under another name.
-fn tail(place: &Path) -> Option<PathBuf> {
-    let all: Vec<Component> = place.components().collect();
-    let at = all.iter().rposition(|c| c.as_os_str() == away::FOLDER)?;
-    Some(all[at..].iter().collect())
-}
 
 fn swap_link(at: &Path, to: &Path) -> io::Result<()> {
     let mut n = std::ffi::OsString::from(".");
     n.push(at.file_name().unwrap_or_default());
     n.push(".favor-link");
     let new = at.with_file_name(n);
-    let _ = fs::remove_file(&new);
-    std::os::unix::fs::symlink(to, &new)?;
-    fs::rename(new, at)
+    moving::remove(&new)?;
+    moving::link_at(to, &new)?;
+    moving::rename(&new, at)
 }
 
 /// Links of the things on `disk` that lead to where it was connected before.
@@ -42,7 +34,11 @@ fn relink(place: &Place, disk: &Disk, system: bool) {
         // The note is only as good as the disk it came on: nothing but a dead link of ours changes.
         for at in [tag.home.clone(), away_name(&tag.home)] {
             let Ok(to) = fs::read_link(&at) else { continue };
-            if !to.exists() && to != here && tail(&to).is_some() && tail(&to) == tail(&here) {
+            let notes = place.notes(system);
+            let ours = |id: &str| moving::link_is_from(&notes, &tag.home, id);
+            // Another disk may have come under the name of ours, with the same names on it.
+            let lost = !to.exists() || moving::tag_id(&to).is_some_and(|id| !ours(&id));
+            if lost && ours(&tag.id) && to != here && tail(&to).is_some() && tail(&to) == tail(&here) {
                 if let Err(e) = swap_link(&at, &here) {
                     eprintln!("favor-place: {}: {e}", at.display());
                 }
@@ -53,62 +49,101 @@ fn relink(place: &Place, disk: &Disk, system: bool) {
 
 /// While the disk with Downloads is away a plain folder stands in; when it is back, what was put
 /// there meanwhile stays beside under another name.
-fn stand_in(home: &Path) -> io::Result<()> {
+fn stand_in(home: &Path, notes: &Path) -> io::Result<()> {
     let kept = away_name(home);
     match fs::read_link(&kept) {
         Err(_) => {
-            if away::link(home).is_some_and(|(l, _)| l == home) {
-                fs::rename(home, &kept)?;
+            if disk_away(home) {
+                moving::rename(home, &kept)?;
                 fs::create_dir(home)?;
+                moving::changed();
             }
         }
-        Ok(to) if to.exists() => {
+        Ok(to) if to.exists() && moving::tag_id(&to).is_none_or(|id| moving::link_is_from(notes, home, &id)) => {
             if home.symlink_metadata().is_ok_and(|m| m.is_dir()) && fs::remove_dir(home).is_err() {
-                let name = home.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                let beside = tr!("{} (на этом компьютере)", "{} (on this computer)", "{} (на цьому комп'ютері)", name);
-                let names = std::iter::once(beside.clone()).chain((2..).map(|n| format!("{beside} {n}")));
-                let free = names.map(|n| home.with_file_name(n)).find(|p| p.symlink_metadata().is_err());
-                fs::rename(home, free.unwrap_or_else(|| home.with_extension("old")))?;
+                moving::rename(home, &moving::free_beside(home))?;
             }
             if home.symlink_metadata().is_err() {
-                fs::rename(&kept, home)?;
+                moving::rename(&kept, home)?;
             }
         }
         // Still away. Somebody removed the folder that stood in.
         Ok(_) => {
             if home.symlink_metadata().is_err() {
                 fs::create_dir(home)?;
+                moving::changed();
             }
         }
     }
     Ok(())
 }
 
-pub fn run(place: &Place, disks: &[Disk]) {
-    let good = || disks.iter().filter(|d| !d.system && !d.read_only && d.good_fs());
-    moving::recover(&place.notes(true));
-    for d in good() {
-        relink(place, d, true);
+/// The link at `home` itself leads to a disk that is not connected.
+fn disk_away(home: &Path) -> bool {
+    #[cfg(test)]
+    if moving::cut::ANY_FOLDER.get() {
+        return moving::is_link(home) && !home.exists();
+    }
+    away::link(home).is_some_and(|(l, _)| l == home)
+}
+
+/// Finishes the moves noted in the folder of the system or of the person, and the links to `disks`.
+fn put_in_order(place: &Place, disks: &[Disk], system: bool) -> Vec<Unclear> {
+    let notes = place.notes(system);
+    let mut asked = moving::recover_locked(&notes, disks);
+    for d in disks {
+        relink(place, d, system);
+    }
+    // What waited for its link.
+    asked.extend(moving::recover_locked(&notes, disks));
+    asked
+}
+
+fn of_the_person(place: &Place, disks: &[Disk]) -> Vec<Unclear> {
+    let asked = put_in_order(place, disks, false);
+    for (id, ..) in things::USER_FOLDERS {
+        let Some(t) = things::folder(place, id) else { continue };
+        if let Err(e) = stand_in(&t.home, &place.notes(false)) {
+            eprintln!("favor-place: {}: {e}", t.home.display());
+        }
+    }
+    asked
+}
+
+/// All that has to do with moves, without locks.
+#[cfg(test)]
+pub(crate) fn moves(place: &Place, disks: &[Disk]) -> Vec<Unclear> {
+    let mut asked = put_in_order(place, disks, true);
+    asked.extend(of_the_person(place, disks));
+    asked
+}
+
+/// Returns moves that have just turned out to be for the person to decide.
+pub fn run(place: &Place, disks: &[Disk]) -> Vec<Unclear> {
+    let good: Vec<Disk> = disks.iter().filter(|d| !d.system && !d.read_only && d.good_fs()).cloned().collect();
+    let mut asked = Vec::new();
+    // While something is being moved nothing else may change; it is put in order after that.
+    let notes = place.notes(true);
+    match if notes.is_dir() { moving::lock(&notes).map(Some) } else { Ok(None) } {
+        Ok(_lock) => asked.extend(put_in_order(place, &good, true)),
+        Err(e) => eprintln!("favor-place: {}: {e}", notes.display()),
     }
     let _rights = match as_person() {
         Ok(r) => r,
         Err(e) => {
             eprintln!("favor-place: {e}");
-            return;
+            return asked;
         }
     };
-    if place.notes(false).is_dir() {
-        moving::recover(&place.notes(false));
-    }
-    for d in good() {
-        relink(place, d, false);
-    }
-    for (id, ..) in things::USER_FOLDERS {
-        let Some(t) = things::folder(place, id) else { continue };
-        if let Err(e) = stand_in(&t.home) {
-            eprintln!("favor-place: {}: {e}", t.home.display());
+    let notes = place.notes(false);
+    let _lock = match favor_config::create_user_dir(&notes).and_then(|()| moving::lock(&notes)) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("favor-place: {}: {e}", notes.display());
+            return asked;
         }
-    }
+    };
+    asked.extend(of_the_person(place, &good));
     let mut c = place.settings();
     let moved = c.programs.as_ref().and_then(|t| Some((t, t.find(disks)?))).filter(|(t, d)| t.mount != d.mount).map(|(_, d)| Target::of(d));
     if moved.is_some() {
@@ -118,6 +153,21 @@ pub fn run(place: &Place, disks: &[Disk]) {
     if !steam::running(&Watcher::start(), &place.home) {
         steam::tidy(&place.home);
     }
+    asked
+}
+
+/// Moves that wait for the person to decide.
+pub fn unclear(place: &Place) -> Vec<Unclear> {
+    [true, false].into_iter().flat_map(|s| moving::unclear(&place.notes(s))).collect()
+}
+
+/// The person has read where the copies are; see [`moving::release`].
+pub fn release(place: &Place, id: &str) -> io::Result<()> {
+    if moving::unclear(&place.notes(true)).iter().any(|u| u.id == id) {
+        return moving::release(&place.notes(true), id);
+    }
+    let _rights = as_person()?;
+    moving::release(&place.notes(false), id)
 }
 
 #[cfg(test)]
@@ -162,62 +212,19 @@ mod tests {
     }
 
     #[test]
-    fn a_power_cut_while_the_old_folder_goes_and_a_start_without_the_disk() {
-        let (_t, p) = bed();
-        let top = p.root.parent().unwrap().to_path_buf();
-        let mount = top.join("disk");
-        fs::create_dir_all(&mount).unwrap();
-        let (total, free) = crate::disk::space(&mount);
-        let d = Disk { mount: mount.clone(), name: "disk".into(), fs: "ext4".into(), uuid: "u1".into(), total, free, ..Default::default() };
-        let down = p.home.join("Downloads");
-        fs::create_dir_all(&down).unwrap();
-        fs::write(down.join("mine"), "1").unwrap();
-        act::choose(&p, "downloads", Some(&d), &p.root.join("run")).unwrap();
-        // The power went before the old folder was removed.
-        let to = fs::read_link(&down).unwrap();
-        let old = p.home.join(".Downloads.favor-new");
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("mine"), "1").unwrap();
-        let job = moving::Job { title: "Downloads".into(), home: down.clone(), to: Some(to.clone()), from: None, checked: true };
-        fs::write(p.notes(false).join("1.job"), serde_json::to_string(&job).unwrap()).unwrap();
-        // The computer starts, the disk is connected a little later.
-        fs::rename(&mount, top.join("aside")).unwrap();
-        run(&p, &[]);
-        // What `stand_in` does for a disk under /run/media.
-        fs::rename(&down, away_name(&down)).unwrap();
-        fs::create_dir(&down).unwrap();
-        fs::rename(top.join("aside"), &mount).unwrap();
-        run(&p, std::slice::from_ref(&d));
-        assert!(to.join("mine").is_file() || old.join("mine").is_file(), "both copies are gone");
-        assert_eq!(fs::read_link(&down).unwrap(), to);
-        assert!(down.join("mine").is_file() && !old.exists());
-
-        // The person put a folder of their own in place of the link: nothing whole is removed.
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("mine"), "1").unwrap();
-        fs::remove_file(&down).unwrap();
-        fs::create_dir(&down).unwrap();
-        fs::write(p.notes(false).join("1.job"), serde_json::to_string(&job).unwrap()).unwrap();
-        run(&p, &[]);
-        assert!(to.join("mine").is_file() && old.join("mine").is_file());
-        assert!(act::choose(&p, "downloads", Some(&d), &p.root.join("run")).is_err());
-        assert!(to.join("mine").is_file() && old.join("mine").is_file());
-    }
-
-    #[test]
     fn a_folder_stands_in_while_the_disk_is_away() {
         let t = tempfile::tempdir().unwrap();
         let home = t.path().join("Downloads");
         std::os::unix::fs::symlink("/run/media/no-such-disk-55/FavorOS/alex/Folders/Downloads", &home).unwrap();
-        stand_in(&home).unwrap();
+        stand_in(&home, t.path()).unwrap();
         assert!(home.symlink_metadata().unwrap().is_dir());
-        stand_in(&home).unwrap();
+        stand_in(&home, t.path()).unwrap();
         fs::write(home.join("new"), "1").unwrap();
         let disk = t.path().join("disk/Downloads");
         fs::create_dir_all(&disk).unwrap();
         fs::write(disk.join("old"), "1").unwrap();
         swap_link(&away_name(&home), &disk).unwrap();
-        stand_in(&home).unwrap();
+        stand_in(&home, t.path()).unwrap();
         assert!(home.is_symlink() && home.join("old").is_file());
         let names: Vec<String> = fs::read_dir(t.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(names.len(), 3, "{names:?}");

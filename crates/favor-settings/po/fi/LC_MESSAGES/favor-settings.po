@@ -591,6 +591,9 @@ msgstr "Yritä uudelleen"
 msgid "rpm"
 msgstr "r/min"
 
+msgid "Say what is connected"
+msgstr "Kerro, mitä on kytketty"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Tietokone kertoo tämän tuulettimen nopeuden, mutta ei anna muuttaa sitä."
 
@@ -614,6 +617,9 @@ msgstr "Vakionopeus"
 
 msgid "By temperature"
 msgstr "Lämpötilan mukaan"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Tämä voi olla pumppu: ei koskaan alle {} %, ennen kuin kerrot, mikä se on."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Vedä pisteitä. Kaksoisnapsautus lisää tai poistaa pisteen."
@@ -660,6 +666,9 @@ msgstr "Nestejäähdytyksen pumppu"
 msgid "Computer case"
 msgstr "Tietokoneen kotelo"
 
+msgid "Not a pump"
+msgstr "Ei pumppu"
+
 msgid "Find this fan"
 msgstr "Etsi tämä tuuletin"
 
@@ -668,6 +677,24 @@ msgstr "Pyörii täydellä nopeudella viisi sekuntia"
 
 msgid "Find"
 msgstr "Etsi"
+
+msgid "Pump"
+msgstr "Pumppu"
+
+msgid "Processor fan"
+msgstr "Suorittimen tuuletin"
+
+msgid "Case fan"
+msgstr "Kotelotuuletin"
+
+msgid "{}: what is connected here?"
+msgstr "{}: mitä tähän on kytketty?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Jos tämä on nestejäähdytyksen pumppu, valitse ”Pumppu”. Muuten se voi hidastua ja suoritin ylikuumenee."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Kunnes valitset, tietokone ohjaa tätä tuuletinta itse."
 
 msgid "Fans"
 msgstr "Tuulettimet"
@@ -767,6 +794,90 @@ msgstr "Älä paina painiketta: pidä sormea sen päällä sekunti ja nosta se s
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Nosta se ja aseta uudelleen, joka kerta hieman eri tavalla"
+
+msgid "The card is asleep"
+msgstr "Kortti nukkuu"
+
+msgid "It wakes up when a program needs it."
+msgstr "Se herää, kun ohjelma tarvitsee sitä."
+
+msgid "Your settings of the card are left out"
+msgstr "Kortin omat asetukset eivät ole käytössä"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Kortti tai tietokone kaatui niiden ollessa käytössä."
+
+msgid "Factory settings"
+msgstr "Tehdasasetukset"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Edistynyt GPU:n viritys (ylikellotus)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Uusi ytimen asetus tulee voimaan, kun tietokone käynnistetään uudelleen."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Avaa AMD-GPU:iden täydet teho-, tuuletin- ja jännitesäädöt (sovelluksille, kuten LACT). Lisää amdgpu.ppfeaturemask=0xffffffff ytimen komentoriville."
+
+msgid "Unlock"
+msgstr "Lukituksen avaus"
+
+msgid "Profiles"
+msgstr "Profiilit"
+
+msgid "Set again after every start"
+msgstr "Ota uudelleen käyttöön jokaisen käynnistyksen jälkeen"
+
+msgid "The mark on the line is the factory value."
+msgstr "Viivan merkki on tehdasarvo."
+
+msgid "How the clocks behave"
+msgstr "Miten kellotaajuudet käyttäytyvät"
+
+msgid "What the card is prepared for"
+msgstr "Mihin kortti on valmisteltu"
+
+msgid "Fan"
+msgstr "Tuuletin"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Vedä pisteitä. Jos kortti kuumenee liikaa, tuuletin pyörii joka tapauksessa täydellä nopeudella."
+
+msgid "One speed"
+msgstr "Vakionopeus"
+
+msgid "Curve"
+msgstr "Käyrä"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Tuuletin saa pysähtyä, kun kortti on viileä"
+
+msgid "Last two minutes"
+msgstr "Viimeiset kaksi minuuttia"
+
+msgid "Details"
+msgstr "Tiedot"
+
+msgid "Not set yet"
+msgstr "Ei vielä käytössä"
+
+msgid "Undo"
+msgstr "Kumoa"
+
+msgid "Apply"
+msgstr "Käytä"
+
+msgid "Keep these settings?"
+msgstr "Pidetäänkö nämä asetukset?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Muuten aiemmat palaavat itsestään."
+
+msgid "Revert"
+msgstr "Palauta"
+
+msgid "Keep"
+msgstr "Säilytä"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi-salasana on 8–63 latinalaista kirjainta, numeroa ja symbolia"
@@ -912,6 +1023,15 @@ msgstr "Tallennustila"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Mikä vie tilaa, mitä voi poistaa ja missä uudet asiat pidetään"
 
+msgid "Copies to look at"
+msgstr "Tarkistettavat kopiot"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Siirto keskeytyi, ja kansio on sen jälkeen muuttunut. Mitään ei poistettu. Vertaa paikkoja; painike antaa jokaiselle kopiolle näkyvän nimen ja päättää siirron."
+
+msgid "Keep everything"
+msgstr "Säilytä kaikki"
+
 msgid "Refresh"
 msgstr "Päivitä"
 
@@ -951,8 +1071,8 @@ msgstr "Vanhat lataukset"
 msgid "Second copies of installers"
 msgstr "Asennusohjelmien ylimääräiset kopiot"
 
-msgid "Left by removed programs"
-msgstr "Poistettujen ohjelmien jäänteet"
+msgid "Folders without a program here"
+msgstr "Kansiot, joille ei ole ohjelmaa täällä"
 
 msgid "Programs not opened for long"
 msgstr "Pitkään avaamattomat ohjelmat"
@@ -969,8 +1089,8 @@ msgstr "Ei avattu kolmeen kuukauteen; siirretään roskakoriin"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Sama tiedosto on olemassa jo kerran; siirretään roskakoriin"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Muiden levyjen kansiot, joita mikään ohjelma ei käytä"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Mikään tämän tietokoneen ohjelma ei käytä niitä. Jos levyä käytetään myös toisessa tietokoneessa tai järjestelmä on asennettu uudelleen, niitä voidaan vielä tarvita: katso ensin sisälle"
 
 msgid "Not opened for two months or longer"
 msgstr "Ei avattu kahteen kuukauteen tai pidempään"
@@ -1158,9 +1278,6 @@ msgstr "Sääntö, jonka mukaan järjestelmän ydin valitsee taajuuden"
 msgid "Cache memory"
 msgstr "Välimuisti"
 
-msgid "Details"
-msgstr "Tiedot"
-
 msgid "Instruction sets"
 msgstr "Käskykannat"
 
@@ -1175,9 +1292,6 @@ msgstr "Muokkaa profiilia"
 
 msgid "Changes nothing yet"
 msgstr "Ei vielä muuta mitään"
-
-msgid "Profiles"
-msgstr "Profiilit"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profiili muuttaa useita asioita kerralla. Kytke se pois, niin kaikki on kuten ennen."
@@ -1623,9 +1737,6 @@ msgstr "Sama kuin HTTP"
 msgid "Bypass for"
 msgstr "Ohita osoitteille"
 
-msgid "Apply"
-msgstr "Käytä"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Säilytetäänkö nämä näyttöasetukset?"
 
 msgid "The previous settings return in {} s."
 msgstr "Edelliset asetukset palautetaan {} s kuluttua."
-
-msgid "Revert"
-msgstr "Palauta"
-
-msgid "Keep"
-msgstr "Säilytä"
 
 msgid "Display settings are not available"
 msgstr "Näyttöasetukset eivät ole käytettävissä"
@@ -1832,9 +1937,6 @@ msgstr "Uloskirjautuminen"
 
 msgid "Shut down"
 msgstr "Sammuta"
-
-msgid "Unlock"
-msgstr "Lukituksen avaus"
 
 msgid "Notification"
 msgstr "Ilmoitus"
@@ -3762,17 +3864,8 @@ msgstr "Säilytä tiedostovälimuisti muistissa"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Suljetut ohjelmat avautuvat uudelleen nopeammin, mutta käytetty muisti ei vähene. Kun pois päältä, välimuisti tyhjennetään muutama sekunti ohjelman sulkemisen jälkeen."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Edistynyt GPU:n viritys (ylikellotus)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Avaa AMD-GPU:iden täydet teho-, tuuletin- ja jännitesäädöt (sovelluksille, kuten LACT). Lisää amdgpu.ppfeaturemask=0xffffffff ytimen komentoriville."
-
 msgid "Restart required"
 msgstr "Uudelleenkäynnistys vaaditaan"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Uusi ytimen asetus tulee voimaan, kun tietokone käynnistetään uudelleen."
 
 msgid "Platform"
 msgstr "Alusta"
@@ -4436,9 +4529,6 @@ msgstr "Pidä kynää piirtopöydän päällä tai kosketa sillä testataksesi p
 
 msgid "Clear canvas"
 msgstr "Tyhjennä piirtoalue"
-
-msgid "Curve"
-msgstr "Käyrä"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Piirrä tähän testataksesi painetta ja tasoitusta"

@@ -591,6 +591,9 @@ msgstr "Bandyti dar kartą"
 msgid "rpm"
 msgstr "aps./min"
 
+msgid "Say what is connected"
+msgstr "Nurodykite, kas prijungta"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Kompiuteris rodo šio ventiliatoriaus greitį, bet neleidžia jo keisti."
 
@@ -614,6 +617,9 @@ msgstr "Pastovus greitis"
 
 msgid "By temperature"
 msgstr "Pagal temperatūrą"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Tai gali būti siurblys: niekada ne lėčiau kaip {}%, kol nenurodysite, kas tai."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Vilkite taškus. Dukart spustelėjus taškas pridedamas arba pašalinamas."
@@ -660,6 +666,9 @@ msgstr "Skysčio aušinimo siurblys"
 msgid "Computer case"
 msgstr "Kompiuterio korpusas"
 
+msgid "Not a pump"
+msgstr "Ne siurblys"
+
 msgid "Find this fan"
 msgstr "Rasti šį ventiliatorių"
 
@@ -668,6 +677,24 @@ msgstr "Penkias sekundes sukasi visu greičiu"
 
 msgid "Find"
 msgstr "Rasti"
+
+msgid "Pump"
+msgstr "Siurblys"
+
+msgid "Processor fan"
+msgstr "Procesoriaus ventiliatorius"
+
+msgid "Case fan"
+msgstr "Korpuso ventiliatorius"
+
+msgid "{}: what is connected here?"
+msgstr "{}: kas čia prijungta?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Jei tai skysčio aušinimo siurblys, pasirinkite „Siurblys“. Kitaip jis gali sulėtėti ir procesorius perkais."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Kol nepasirinksite, šį ventiliatorių valdo pats kompiuteris."
 
 msgid "Fans"
 msgstr "Ventiliatoriai"
@@ -767,6 +794,90 @@ msgstr "Nespauskite mygtuko: tik sekundę palaikykite ant jo pirštą ir atitrau
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Pakelkite jį ir uždėkite vėl, kaskart šiek tiek kitaip"
+
+msgid "The card is asleep"
+msgstr "Kortelė miega"
+
+msgid "It wakes up when a program needs it."
+msgstr "Ji pabunda, kai jos prireikia programai."
+
+msgid "Your settings of the card are left out"
+msgstr "Jūsų kortelės nustatymai nepritaikyti"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Kai jie galiojo, kortelė arba kompiuteris sutriko."
+
+msgid "Factory settings"
+msgstr "Gamykliniai nustatymai"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Išplėstinis GPU derinimas (viršijant dažnį)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Naujas branduolio nustatymas įsigalios iš naujo paleidus kompiuterį."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Atrakina visišką AMD GPU galios, ventiliatoriaus ir įtampos valdymą (programoms, pvz., LACT). Prie branduolio komandų eilutės prideda amdgpu.ppfeaturemask=0xffffffff."
+
+msgid "Unlock"
+msgstr "Atrakinimas"
+
+msgid "Profiles"
+msgstr "Profiliai"
+
+msgid "Set again after every start"
+msgstr "Taikyti iš naujo po kiekvieno paleidimo"
+
+msgid "The mark on the line is the factory value."
+msgstr "Žymė ant linijos yra gamyklinė reikšmė."
+
+msgid "How the clocks behave"
+msgstr "Kaip elgiasi dažniai"
+
+msgid "What the card is prepared for"
+msgstr "Kam paruošta kortelė"
+
+msgid "Fan"
+msgstr "Ventiliatorius"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Vilkite taškus. Kortelei perkaitus, ventiliatorius vis tiek sukasi visu greičiu."
+
+msgid "One speed"
+msgstr "Vienas greitis"
+
+msgid "Curve"
+msgstr "Kreivė"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Ventiliatorius gali sustoti, kol kortelė vėsi"
+
+msgid "Last two minutes"
+msgstr "Paskutinės dvi minutės"
+
+msgid "Details"
+msgstr "Išsamiau"
+
+msgid "Not set yet"
+msgstr "Dar nepritaikyta"
+
+msgid "Undo"
+msgstr "Atšaukti"
+
+msgid "Apply"
+msgstr "Taikyti"
+
+msgid "Keep these settings?"
+msgstr "Palikti šiuos nustatymus?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Kitaip ankstesni sugrįš patys."
+
+msgid "Revert"
+msgstr "Atstatyti"
+
+msgid "Keep"
+msgstr "Palikti"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi slaptažodis – nuo 8 iki 63 lotyniškų raidžių, skaitmenų ir ženklų"
@@ -912,6 +1023,15 @@ msgstr "Saugykla"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Kas užima vietą, ką galima pašalinti ir kur dėti naujus dalykus"
 
+msgid "Copies to look at"
+msgstr "Peržiūrėtinos kopijos"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Perkėlimas nutrūko, o aplankas nuo to laiko pasikeitė. Niekas neištrinta. Palyginkite vietas; mygtukas kiekvienai kopijai suteiks matomą pavadinimą ir užbaigs perkėlimą."
+
+msgid "Keep everything"
+msgstr "Palikti viską"
+
 msgid "Refresh"
 msgstr "Atnaujinti"
 
@@ -951,8 +1071,8 @@ msgstr "Seni atsiuntimai"
 msgid "Second copies of installers"
 msgstr "Pasikartojančios diegimo programų kopijos"
 
-msgid "Left by removed programs"
-msgstr "Pašalintų programų likučiai"
+msgid "Folders without a program here"
+msgstr "Aplankai, kuriems čia nėra programos"
 
 msgid "Programs not opened for long"
 msgstr "Seniai neatvertos programos"
@@ -969,8 +1089,8 @@ msgstr "Neatverti tris mėnesius; pateks į šiukšlinę"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Toks pat failas jau yra; pateks į šiukšlinę"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Kitų diskų aplankai, kurių nenaudoja jokia programa"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Jokia šio kompiuterio programa jų nenaudoja. Jei diskas tarnauja ir kitam kompiuteriui arba sistema įdiegta iš naujo, jų dar gali prireikti: pirmiau pažiūrėkite į vidų"
 
 msgid "Not opened for two months or longer"
 msgstr "Neatvertos du mėnesius ar ilgiau"
@@ -1158,9 +1278,6 @@ msgstr "Taisyklė, pagal kurią sistemos branduolys renkasi dažnį"
 msgid "Cache memory"
 msgstr "Podėlio atmintis"
 
-msgid "Details"
-msgstr "Išsamiau"
-
 msgid "Instruction sets"
 msgstr "Instrukcijų rinkiniai"
 
@@ -1175,9 +1292,6 @@ msgstr "Keisti profilį"
 
 msgid "Changes nothing yet"
 msgstr "Kol kas nieko nekeičia"
-
-msgid "Profiles"
-msgstr "Profiliai"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profilis keičia kelis dalykus iš karto. Išjunkite jį, ir viskas bus kaip buvo."
@@ -1623,9 +1737,6 @@ msgstr "Toks pat kaip HTTP"
 msgid "Bypass for"
 msgstr "Be tarpinio serverio"
 
-msgid "Apply"
-msgstr "Taikyti"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Palikti šiuos ekrano nustatymus?"
 
 msgid "The previous settings return in {} s."
 msgstr "Ankstesni nustatymai sugrįš po {} s."
-
-msgid "Revert"
-msgstr "Atstatyti"
-
-msgid "Keep"
-msgstr "Palikti"
 
 msgid "Display settings are not available"
 msgstr "Ekrano nustatymai nepasiekiami"
@@ -1832,9 +1937,6 @@ msgstr "Atsijungimas"
 
 msgid "Shut down"
 msgstr "Išjungti"
-
-msgid "Unlock"
-msgstr "Atrakinimas"
 
 msgid "Notification"
 msgstr "Pranešimas"
@@ -3762,17 +3864,8 @@ msgstr "Laikyti failų podėlį atmintyje"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Uždarytos programos vėl atveriamos greičiau, tačiau naudojama atmintis nemažėja. Išjungus, podėlis išvalomas praėjus kelioms sekundėms po programos uždarymo."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Išplėstinis GPU derinimas (viršijant dažnį)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Atrakina visišką AMD GPU galios, ventiliatoriaus ir įtampos valdymą (programoms, pvz., LACT). Prie branduolio komandų eilutės prideda amdgpu.ppfeaturemask=0xffffffff."
-
 msgid "Restart required"
 msgstr "Reikia paleisti iš naujo"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Naujas branduolio nustatymas įsigalios iš naujo paleidus kompiuterį."
 
 msgid "Platform"
 msgstr "Platforma"
@@ -4436,9 +4529,6 @@ msgstr "Priartinkite rašiklį prie planšetės arba palieskite paviršių, kad 
 
 msgid "Clear canvas"
 msgstr "Išvalyti drobę"
-
-msgid "Curve"
-msgstr "Kreivė"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Pabraižykite čia, kad išbandytumėte spaudimą ir glotninimą"

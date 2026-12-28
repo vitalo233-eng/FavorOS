@@ -12,15 +12,15 @@ use favor_config::i18n::size;
 use favor_config::{opened, tr};
 use favor_place::act::{self, State as Going, Status};
 use favor_place::disk::{self, Disk};
-use favor_place::moving::{away_name, Stage};
+use favor_place::moving::{away_name, Stage, Unclear};
 use favor_place::person::Place;
 use favor_place::things::{self, Thing};
 use favor_place::tips::{Cleaned, Tip};
 use favor_place::usage::{self, Usage};
-use favor_place::{person, steam};
+use favor_place::{person, reconcile, steam};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
-use crate::{installed, SettingsWindow, SpaceChoice, SpaceDisk, SpaceItem, SpaceMove, SpaceSlice, SpaceTarget, SpaceTip, StorageUi};
+use crate::{installed, SettingsWindow, SpaceChoice, SpaceDisk, SpaceItem, SpaceMove, SpaceSlice, SpaceTarget, SpaceTip, SpaceUnclear, StorageUi};
 
 const PAGE: i32 = 35;
 const APPS: i32 = 16;
@@ -56,6 +56,7 @@ struct Loaded {
     entries: HashMap<PathBuf, Result<Seen, String>>,
     /// Disk of each of [`CHOICES`].
     choices: Vec<Result<usize, String>>,
+    unclear: Vec<Unclear>,
 }
 
 #[derive(Default)]
@@ -150,7 +151,7 @@ fn load(lang: &str) -> Loaded {
             id => things::folder(&place, id).map_or(Ok(0), |t| disk_of(&disks, &t.home)),
         })
         .collect();
-    Loaded { tips: usage::kept_tips(&place), usage, things: all, stores, entries, choices, disks }
+    Loaded { tips: usage::kept_tips(&place), unclear: reconcile::unclear(&place), usage, things: all, stores, entries, choices, disks }
 }
 
 fn reload(ui: &SettingsWindow) {
@@ -252,6 +253,8 @@ fn show(ui: &SettingsWindow) {
             SpaceChoice { kind: what.1, items: list(items), current: current as i32 }
         };
         g.set_choices(list(CHOICES.iter().zip(&p.l.choices).map(choice).collect()));
+        let places = |u: &Unclear| u.places.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n");
+        g.set_unclear(list(p.l.unclear.iter().map(|u| SpaceUnclear { title: u.title.as_str().into(), places: places(u).into() }).collect()));
         g.set_scanning(p.scanning);
     });
 }
@@ -498,7 +501,7 @@ fn show_clean(ui: &SettingsWindow) {
         let rows = items.iter().enumerate().map(|(n, i)| SpaceItem {
             index: n as i32,
             title: i.title.as_str().into(),
-            note: days(i.when).into(),
+            note: if i.foreign { tr!("С другого компьютера или из прежней системы", "From another computer or an earlier system", "З іншого комп'ютера або з попередньої системи") } else { days(i.when) }.into(),
             size: size(i.bytes).into(),
             picture: Image::default(),
             on: p.chosen.contains(&i.id),
@@ -645,6 +648,13 @@ pub fn wire(ui: &SettingsWindow) {
         with(|p| p.dismissed = opened::now());
         on(&ui).set_move(SpaceMove::default())
     });
+    on_ui!(on_release, |ui, i| if let Some(u) = with(|p| p.l.unclear.get(i.max(0) as usize).cloned()) {
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            let _ = Command::new("favor-place").args(["release", &u.id]).status();
+            let _ = weak.upgrade_in_event_loop(|ui| reload(&ui));
+        });
+    });
     on_ui!(on_format, |ui| {
         on(&ui).set_move_open(false);
         ui.set_section(DISKS)
@@ -678,7 +688,7 @@ pub fn wire(ui: &SettingsWindow) {
     std::mem::forget(timer);
 }
 
-pub const DEMO_STATES: [&str; 6] = ["whole", "moving", "sheet", "why", "clean", "done"];
+pub const DEMO_STATES: [&str; 8] = ["whole", "moving", "sheet", "why", "clean", "done", "unclear", "leftovers"];
 
 /// Examples for pictures of the page.
 pub fn demo_data(ui: &SettingsWindow) {
@@ -706,7 +716,7 @@ pub fn demo_data(ui: &SettingsWindow) {
     let tip = |kind: &str, items: &[(&str, f64)]| Tip {
         kind: kind.into(),
         bytes: items.iter().map(|i| gb(i.1)).sum(),
-        items: items.iter().map(|i| favor_place::tips::Item { id: i.0.into(), title: i.0.into(), bytes: gb(i.1), when: 1_790_000_000 }).collect(),
+        items: items.iter().map(|i| favor_place::tips::Item { id: i.0.into(), title: i.0.into(), bytes: gb(i.1), when: 1_790_000_000, foreign: i.0 == "Blender" }).collect(),
     };
     let now = opened::now();
     let first = Usage { at: now, took: 9, total: gb(931.0), free: gb(248.0), kinds, things: sizes };
@@ -719,6 +729,7 @@ pub fn demo_data(ui: &SettingsWindow) {
                 tip("cache", &[("spotify", 9.8), ("discord", 6.1), ("chromium", 4.9), ("Ubuntu", 3.2)]),
                 tip("downloads", &[("ubuntu-26.04-desktop.iso", 6.2), ("video_final.mov", 3.4)]),
                 tip("installers", &[("setup (1).exe", 0.9)]),
+                tip("leftovers", &[("Blender", 1.3), ("GIMP", 0.6)]),
                 tip("unused", &[("The Witcher 3", 51.0)]),
             ],
             things,
@@ -726,6 +737,7 @@ pub fn demo_data(ui: &SettingsWindow) {
             choices: vec![Ok(0), Ok(1), Ok(0), Ok(0), Ok(0), Ok(1), Ok(0)],
             disks,
             entries: HashMap::new(),
+            unclear: vec![],
         }
     });
     show(ui);
@@ -753,6 +765,16 @@ pub fn demo_state(ui: &SettingsWindow, state: usize) {
         }
         4 => open_tip(ui, "cache"),
         5 => show_move(ui, &status(Going::Done)),
+        6 => {
+            let places = ["/var/lib/favoros/drive_c/Program Files/FL Studio", "/run/media/Games/FavorOS/alex/Programs/FL Studio"].map(PathBuf::from).to_vec();
+            with(|p| p.l.unclear = vec![Unclear { id: String::new(), title: "FL Studio".into(), places }]);
+            show(ui);
+        }
+        7 => {
+            with(|p| p.l.unclear.clear());
+            show(ui);
+            open_tip(ui, "leftovers");
+        }
         _ => {}
     }
 }

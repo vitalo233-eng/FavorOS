@@ -591,6 +591,9 @@ msgstr "Qayta urinish"
 msgid "rpm"
 msgstr "ayl/daq"
 
+msgid "Say what is connected"
+msgstr "Nima ulanganini ko‘rsating"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Kompyuter bu ventilyator tezligini ko‘rsatadi, lekin o‘zgartirishga ruxsat bermaydi."
 
@@ -614,6 +617,9 @@ msgstr "Doimiy tezlik"
 
 msgid "By temperature"
 msgstr "Harorat bo‘yicha"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Bu nasos bo‘lishi mumkin: nima ekanini ko‘rsatmaguningizcha hech qachon {}% dan sekin emas."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Nuqtalarni suring. Ikki marta bosish nuqta qo‘shadi yoki olib tashlaydi."
@@ -660,6 +666,9 @@ msgstr "Suyuqlik bilan sovutish nasosi"
 msgid "Computer case"
 msgstr "Kompyuter korpusi"
 
+msgid "Not a pump"
+msgstr "Nasos emas"
+
 msgid "Find this fan"
 msgstr "Bu ventilyatorni topish"
 
@@ -668,6 +677,24 @@ msgstr "Besh soniya to‘liq tezlikda aylanadi"
 
 msgid "Find"
 msgstr "Topish"
+
+msgid "Pump"
+msgstr "Nasos"
+
+msgid "Processor fan"
+msgstr "Protsessor ventilyatori"
+
+msgid "Case fan"
+msgstr "Korpus ventilyatori"
+
+msgid "{}: what is connected here?"
+msgstr "{}: bu yerga nima ulangan?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Agar bu suyuqlik bilan sovutish nasosi bo‘lsa, “Nasos”ni tanlang. Aks holda u sekinlashishi va protsessor qizib ketishi mumkin."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Siz tanlamaguningizcha bu ventilyatorni kompyuterning o‘zi boshqaradi."
 
 msgid "Fans"
 msgstr "Ventilyatorlar"
@@ -767,6 +794,90 @@ msgstr "Tugmani bosmang: barmog‘ingizni ustida bir soniya ushlab turing, so‘
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Ko‘taring va yana qo‘ying, har safar biroz boshqacha"
+
+msgid "The card is asleep"
+msgstr "Karta uxlayapti"
+
+msgid "It wakes up when a program needs it."
+msgstr "Dasturga kerak bo‘lganda uyg‘onadi."
+
+msgid "Your settings of the card are left out"
+msgstr "Karta sozlamalaringiz qo‘llanmagan"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Ular amalda bo‘lganda karta yoki kompyuter ishdan chiqdi."
+
+msgid "Factory settings"
+msgstr "Zavod sozlamalari"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "GPU’ni ilg‘or sozlash (overklokking)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Yadroning yangi sozlamasi kompyuter qayta ishga tushirilgach kuchga kiradi."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "AMD GPU’lar uchun quvvat, ventilyator va kuchlanishni to‘liq boshqarishni ochadi (LACT kabi ilovalar uchun). Yadro buyruq qatoriga amdgpu.ppfeaturemask=0xffffffff qo‘shadi."
+
+msgid "Unlock"
+msgstr "Qulfdan chiqarish"
+
+msgid "Profiles"
+msgstr "Profillar"
+
+msgid "Set again after every start"
+msgstr "Har ishga tushishdan keyin yana qo‘llash"
+
+msgid "The mark on the line is the factory value."
+msgstr "Chiziqdagi belgi — zavod qiymati."
+
+msgid "How the clocks behave"
+msgstr "Chastotalar qanday o‘zgaradi"
+
+msgid "What the card is prepared for"
+msgstr "Karta nimaga tayyorlangan"
+
+msgid "Fan"
+msgstr "Ventilyator"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Nuqtalarni suring. Karta qizib ketsa, ventilyator baribir to‘liq tezlikda aylanadi."
+
+msgid "One speed"
+msgstr "Bitta tezlik"
+
+msgid "Curve"
+msgstr "Egri chiziq"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Karta salqin paytda ventilyator to‘xtashi mumkin"
+
+msgid "Last two minutes"
+msgstr "So‘nggi ikki daqiqa"
+
+msgid "Details"
+msgstr "Tafsilotlar"
+
+msgid "Not set yet"
+msgstr "Hali qo‘llanmagan"
+
+msgid "Undo"
+msgstr "Bekor qilish"
+
+msgid "Apply"
+msgstr "Qo‘llash"
+
+msgid "Keep these settings?"
+msgstr "Bu sozlamalar qolsinmi?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Aks holda avvalgilari o‘zi qaytadi."
+
+msgid "Revert"
+msgstr "Asliga qaytarish"
+
+msgid "Keep"
+msgstr "Qoldirish"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi paroli 8 dan 63 gacha lotin harfi, raqam va belgidan iborat"
@@ -912,6 +1023,15 @@ msgstr "Xotira"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Joyni nima egallagan, nimani o‘chirish mumkin va yangi narsalar qayerda saqlanadi"
 
+msgid "Copies to look at"
+msgstr "Koʻrib chiqiladigan nusxalar"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Koʻchirish uzilib qoldi, jild esa shundan beri oʻzgardi. Hech narsa oʻchirilmadi. Joylarni solishtiring; tugma har bir nusxaga koʻrinadigan nom beradi va koʻchirishni yakunlaydi."
+
+msgid "Keep everything"
+msgstr "Hammasini saqlash"
+
 msgid "Refresh"
 msgstr "Yangilash"
 
@@ -951,8 +1071,8 @@ msgstr "Eski yuklanmalar"
 msgid "Second copies of installers"
 msgstr "O‘rnatuvchilarning takroriy nusxalari"
 
-msgid "Left by removed programs"
-msgstr "O‘chirilgan dasturlardan qolganlar"
+msgid "Folders without a program here"
+msgstr "Bu yerda dasturi yoʻq jildlar"
 
 msgid "Programs not opened for long"
 msgstr "Anchadan beri ochilmagan dasturlar"
@@ -969,8 +1089,8 @@ msgstr "Uch oydan beri ochilmagan; savatga tushadi"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Xuddi shunday fayl yana bor; savatga tushadi"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Boshqa disklardagi hech bir dastur ishlatmaydigan jildlar"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Bu kompyuterdagi hech bir dastur ulardan foydalanmaydi. Disk boshqa kompyuterga ham xizmat qilsa yoki tizim qaytadan oʻrnatilgan boʻlsa, ular hali kerak boʻlishi mumkin: avval ichiga qarang"
 
 msgid "Not opened for two months or longer"
 msgstr "Ikki oy yoki undan ko‘p vaqtdan beri ochilmagan"
@@ -1158,9 +1278,6 @@ msgstr "Tizim yadrosi chastotani tanlaydigan qoida"
 msgid "Cache memory"
 msgstr "Kesh xotira"
 
-msgid "Details"
-msgstr "Tafsilotlar"
-
 msgid "Instruction sets"
 msgstr "Koʻrsatmalar toʻplamlari"
 
@@ -1175,9 +1292,6 @@ msgstr "Profilni o‘zgartirish"
 
 msgid "Changes nothing yet"
 msgstr "Hozircha hech narsani o‘zgartirmaydi"
-
-msgid "Profiles"
-msgstr "Profillar"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profil bir nechta narsani birdan o‘zgartiradi. Uni o‘chiring, hammasi avvalgidek bo‘ladi."
@@ -1623,9 +1737,6 @@ msgstr "HTTP kabi"
 msgid "Bypass for"
 msgstr "Proksisiz manzillar"
 
-msgid "Apply"
-msgstr "Qo‘llash"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Ushbu ekran sozlamalari saqlansinmi?"
 
 msgid "The previous settings return in {} s."
 msgstr "Oldingi sozlamalar {} s dan keyin qaytadi."
-
-msgid "Revert"
-msgstr "Asliga qaytarish"
-
-msgid "Keep"
-msgstr "Qoldirish"
 
 msgid "Display settings are not available"
 msgstr "Ekran sozlamalari mavjud emas"
@@ -1832,9 +1937,6 @@ msgstr "Tizimdan chiqish"
 
 msgid "Shut down"
 msgstr "O‘chirish"
-
-msgid "Unlock"
-msgstr "Qulfdan chiqarish"
 
 msgid "Notification"
 msgstr "Bildirishnoma"
@@ -3762,17 +3864,8 @@ msgstr "Fayl keshini xotirada saqlash"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Yopilgan dasturlar qayta tezroq ochiladi, ammo band xotira kamaymaydi. O‘chirilganda, dastur yopilganidan bir necha soniya o‘tib kesh tozalanadi."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "GPU’ni ilg‘or sozlash (overklokking)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "AMD GPU’lar uchun quvvat, ventilyator va kuchlanishni to‘liq boshqarishni ochadi (LACT kabi ilovalar uchun). Yadro buyruq qatoriga amdgpu.ppfeaturemask=0xffffffff qo‘shadi."
-
 msgid "Restart required"
 msgstr "Qayta ishga tushirish kerak"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Yadroning yangi sozlamasi kompyuter qayta ishga tushirilgach kuchga kiradi."
 
 msgid "Platform"
 msgstr "Platforma"
@@ -4436,9 +4529,6 @@ msgstr "Bosim va og‘ishni sinash uchun qalamni planshetga yaqinlashtiring yoki
 
 msgid "Clear canvas"
 msgstr "Tuvalni tozalash"
-
-msgid "Curve"
-msgstr "Egri chiziq"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Bosim va silliqlashni sinash uchun bu yerda chizing"

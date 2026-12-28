@@ -29,19 +29,24 @@ pub const MIX: &str = "mix:";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
-    /// Nobody said and the board does not tell: treated as the one of the processor.
+    /// Nobody said and the board does not tell. It may be the pump of a liquid cooler, for most
+    /// boards of PCs name no fan at all. See [`ready`].
     Unknown,
     Cpu,
     Pump,
     Case,
+    /// Something else; the person said that it is no pump.
+    Other,
 }
 
 impl Role {
     /// The slowest this fan may be, in percent. Only a case fan may stand still.
     pub fn floor(self) -> u8 {
         match self {
-            Role::Unknown | Role::Cpu => 20,
-            Role::Pump => 60,
+            Role::Cpu | Role::Other => 20,
+            // An unknown one may be a pump. Only saying what it is lifts this, not a curve or a
+            // speed set by hand: who made those need not know what hangs on the header.
+            Role::Unknown | Role::Pump => 60,
             Role::Case => 0,
         }
     }
@@ -124,7 +129,15 @@ impl Default for Config {
 }
 
 /// What a ready profile does with a fan of this kind.
+///
+/// A fan nobody named stays with the board until the person says what it is. A higher minimum for
+/// it would have to be that of a pump, and then the quiet profile would make every case fan louder
+/// than the board does; the board's own control is right for both, since a pump's header is set up
+/// there. What the person sets for the fan by hand counts, down to [`Role::floor`].
 pub fn ready(base: &str, role: Role) -> Mode {
+    if role == Role::Unknown {
+        return Mode::Auto;
+    }
     if role == Role::Pump {
         return Mode::Fixed { duty: match base { "quiet" => 70, "power" => 100, _ => 85 } };
     }
@@ -135,6 +148,13 @@ pub fn ready(base: &str, role: Role) -> Mode {
     };
     let sensor = if role == Role::Cpu { CPU } else { HOTTEST };
     Mode::Curve(Curve { sensor: sensor.into(), points: points.to_vec(), hysteresis, smooth })
+}
+
+/// A curve that harms nothing, not even a pump: for a fan nobody named that cannot stay with the
+/// board, and to begin with when the person makes a curve for one.
+pub fn careful() -> Curve {
+    let least = Role::Pump.floor();
+    Curve { sensor: HOTTEST.into(), points: vec![(35, least), (62, least), (72, 75), (82, 100)], hysteresis: 3, smooth: 8 }
 }
 
 impl Curve {

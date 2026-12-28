@@ -591,6 +591,9 @@ msgstr "Cuba lagi"
 msgid "rpm"
 msgstr "psm"
 
+msgid "Say what is connected"
+msgstr "Nyatakan apa yang disambungkan"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Komputer memaparkan kelajuan kipas ini tetapi tidak membenarkan perubahan."
 
@@ -614,6 +617,9 @@ msgstr "Kelajuan tetap"
 
 msgid "By temperature"
 msgstr "Mengikut suhu"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Ini mungkin pam: tidak pernah lebih perlahan daripada {}% sehingga anda menyatakan apa ini."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Seret titik-titik. Dwiklik menambah atau membuang titik."
@@ -660,6 +666,9 @@ msgstr "Pam penyejukan cecair"
 msgid "Computer case"
 msgstr "Kotak komputer"
 
+msgid "Not a pump"
+msgstr "Bukan pam"
+
 msgid "Find this fan"
 msgstr "Cari kipas ini"
 
@@ -668,6 +677,24 @@ msgstr "Berputar pada kelajuan penuh selama lima saat"
 
 msgid "Find"
 msgstr "Cari"
+
+msgid "Pump"
+msgstr "Pam"
+
+msgid "Processor fan"
+msgstr "Kipas pemproses"
+
+msgid "Case fan"
+msgstr "Kipas kotak komputer"
+
+msgid "{}: what is connected here?"
+msgstr "{}: apa yang disambungkan di sini?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Jika ini pam penyejukan cecair, pilih “Pam”. Jika tidak, pam mungkin menjadi perlahan dan pemproses akan terlalu panas."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Sehingga anda memilih, komputer sendiri mengawal kipas ini."
 
 msgid "Fans"
 msgstr "Kipas"
@@ -767,6 +794,90 @@ msgstr "Jangan tekan butang: letakkan jari padanya selama sesaat, kemudian angka
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Angkat dan letakkan semula, sedikit berbeza setiap kali"
+
+msgid "The card is asleep"
+msgstr "Kad sedang tidur"
+
+msgid "It wakes up when a program needs it."
+msgstr "Kad bangun apabila program memerlukannya."
+
+msgid "Your settings of the card are left out"
+msgstr "Tetapan kad anda tidak digunakan"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Kad atau komputer gagal semasa tetapan itu berkuat kuasa."
+
+msgid "Factory settings"
+msgstr "Tetapan kilang"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Penalaan GPU lanjutan (overclocking)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Tetapan kernel baharu berkuat kuasa selepas anda memulakan semula komputer."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Membuka kawalan penuh kuasa, kipas dan voltan untuk GPU AMD (untuk aplikasi seperti LACT). Menambah amdgpu.ppfeaturemask=0xffffffff pada baris perintah kernel."
+
+msgid "Unlock"
+msgstr "Buka kunci"
+
+msgid "Profiles"
+msgstr "Profil"
+
+msgid "Set again after every start"
+msgstr "Gunakan semula selepas setiap permulaan"
+
+msgid "The mark on the line is the factory value."
+msgstr "Tanda pada garisan ialah nilai kilang."
+
+msgid "How the clocks behave"
+msgstr "Kelakuan kelajuan jam"
+
+msgid "What the card is prepared for"
+msgstr "Untuk apa kad disediakan"
+
+msgid "Fan"
+msgstr "Kipas"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Seret titik-titik. Jika kad terlalu panas, kipas tetap berpusing pada kelajuan penuh."
+
+msgid "One speed"
+msgstr "Satu kelajuan"
+
+msgid "Curve"
+msgstr "Lengkung"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Kipas boleh berhenti semasa kad sejuk"
+
+msgid "Last two minutes"
+msgstr "Dua minit terakhir"
+
+msgid "Details"
+msgstr "Butiran"
+
+msgid "Not set yet"
+msgstr "Belum digunakan"
+
+msgid "Undo"
+msgstr "Buat asal"
+
+msgid "Apply"
+msgstr "Guna"
+
+msgid "Keep these settings?"
+msgstr "Kekalkan tetapan ini?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Jika tidak, tetapan terdahulu kembali sendiri."
+
+msgid "Revert"
+msgstr "Kembalikan"
+
+msgid "Keep"
+msgstr "Simpan"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Kata laluan Wi-Fi ialah 8 hingga 63 huruf Latin, digit dan simbol"
@@ -912,6 +1023,15 @@ msgstr "Storan"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Apa yang mengambil ruang, apa yang boleh dibuang dan di mana perkara baharu disimpan"
 
+msgid "Copies to look at"
+msgstr "Salinan untuk disemak"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Satu pemindahan terganggu dan folder telah berubah sejak itu. Tiada apa-apa dipadamkan. Bandingkan tempatnya; butang ini memberi setiap salinan nama yang kelihatan dan menamatkan pemindahan."
+
+msgid "Keep everything"
+msgstr "Simpan semuanya"
+
 msgid "Refresh"
 msgstr "Segar semula"
 
@@ -951,8 +1071,8 @@ msgstr "Muat turun lama"
 msgid "Second copies of installers"
 msgstr "Salinan berulang pemasang"
 
-msgid "Left by removed programs"
-msgstr "Sisa program yang dibuang"
+msgid "Folders without a program here"
+msgstr "Folder tanpa program di sini"
 
 msgid "Programs not opened for long"
 msgstr "Program yang lama tidak dibuka"
@@ -969,8 +1089,8 @@ msgstr "Tidak dibuka selama tiga bulan; masuk ke tong sampah"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Fail yang sama sudah ada; masuk ke tong sampah"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Folder pada cakera lain yang tidak digunakan oleh mana-mana program"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Tiada program pada komputer ini yang menggunakannya. Jika cakera juga digunakan oleh komputer lain atau sistem dipasang semula, folder ini mungkin masih diperlukan: lihat dahulu isinya"
 
 msgid "Not opened for two months or longer"
 msgstr "Tidak dibuka selama dua bulan atau lebih"
@@ -1158,9 +1278,6 @@ msgstr "Peraturan yang digunakan kernel untuk memilih frekuensi"
 msgid "Cache memory"
 msgstr "Memori cache"
 
-msgid "Details"
-msgstr "Butiran"
-
 msgid "Instruction sets"
 msgstr "Set arahan"
 
@@ -1175,9 +1292,6 @@ msgstr "Ubah profil"
 
 msgid "Changes nothing yet"
 msgstr "Belum mengubah apa-apa"
-
-msgid "Profiles"
-msgstr "Profil"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profil mengubah beberapa perkara serentak. Matikannya, dan semuanya kembali seperti asal."
@@ -1623,9 +1737,6 @@ msgstr "Sama seperti HTTP"
 msgid "Bypass for"
 msgstr "Pintas untuk"
 
-msgid "Apply"
-msgstr "Guna"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Kekalkan tetapan paparan ini?"
 
 msgid "The previous settings return in {} s."
 msgstr "Tetapan sebelumnya akan kembali dalam {} s."
-
-msgid "Revert"
-msgstr "Kembalikan"
-
-msgid "Keep"
-msgstr "Simpan"
 
 msgid "Display settings are not available"
 msgstr "Tetapan paparan tidak tersedia"
@@ -1832,9 +1937,6 @@ msgstr "Log keluar"
 
 msgid "Shut down"
 msgstr "Matikan"
-
-msgid "Unlock"
-msgstr "Buka kunci"
 
 msgid "Notification"
 msgstr "Pemberitahuan"
@@ -3762,17 +3864,8 @@ msgstr "Simpan cache fail dalam memori"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Program yang ditutup dibuka semula dengan lebih pantas, tetapi memori yang digunakan tidak berkurang. Apabila dimatikan, cache dikosongkan beberapa saat selepas program ditutup."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Penalaan GPU lanjutan (overclocking)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Membuka kawalan penuh kuasa, kipas dan voltan untuk GPU AMD (untuk aplikasi seperti LACT). Menambah amdgpu.ppfeaturemask=0xffffffff pada baris perintah kernel."
-
 msgid "Restart required"
 msgstr "Mula semula diperlukan"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Tetapan kernel baharu berkuat kuasa selepas anda memulakan semula komputer."
 
 msgid "Platform"
 msgstr "Platform"
@@ -4436,9 +4529,6 @@ msgstr "Layangkan atau sentuh tablet dengan pen anda untuk menguji tekanan dan k
 
 msgid "Clear canvas"
 msgstr "Kosongkan kanvas"
-
-msgid "Curve"
-msgstr "Lengkung"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Lukis di sini untuk menguji tekanan dan pelicinan"

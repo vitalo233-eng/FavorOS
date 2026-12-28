@@ -591,6 +591,9 @@ msgstr "Покушај поново"
 msgid "rpm"
 msgstr "о/мин"
 
+msgid "Say what is connected"
+msgstr "Наведите шта је повезано"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Рачунар приказује брзину овог вентилатора, али не дозвољава да се мења."
 
@@ -614,6 +617,9 @@ msgstr "Стална брзина"
 
 msgid "By temperature"
 msgstr "По температури"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Можда је пумпа: никад спорије од {}% док не наведете шта је."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Превлачите тачке. Двоклик додаје тачку или је уклања."
@@ -660,6 +666,9 @@ msgstr "Пумпа течног хлађења"
 msgid "Computer case"
 msgstr "Кућиште рачунара"
 
+msgid "Not a pump"
+msgstr "Није пумпа"
+
 msgid "Find this fan"
 msgstr "Пронађи овај вентилатор"
 
@@ -668,6 +677,24 @@ msgstr "Пет секунди се окреће пуном брзином"
 
 msgid "Find"
 msgstr "Пронађи"
+
+msgid "Pump"
+msgstr "Пумпа"
+
+msgid "Processor fan"
+msgstr "Вентилатор процесора"
+
+msgid "Case fan"
+msgstr "Вентилатор кућишта"
+
+msgid "{}: what is connected here?"
+msgstr "{}: шта је овде повезано?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Ако је ово пумпа течног хлађења, изаберите „Пумпа“. Иначе може да се успори и процесор ће се прегрејати."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Док не изаберете, овим вентилатором управља сам рачунар."
 
 msgid "Fans"
 msgstr "Вентилатори"
@@ -767,6 +794,90 @@ msgstr "Не притискајте дугме: само држите прст �
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Подигните га и поново прислоните, сваки пут мало другачије"
+
+msgid "The card is asleep"
+msgstr "Картица спава"
+
+msgid "It wakes up when a program needs it."
+msgstr "Буди се када затреба програму."
+
+msgid "Your settings of the card are left out"
+msgstr "Ваша подешавања картице нису примењена"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Картица или рачунар су отказали док су била активна."
+
+msgid "Factory settings"
+msgstr "Фабричка подешавања"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Напредно подешавање GPU-а (оверклокинг)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Ново подешавање језгра ступа на снагу након поновног покретања рачунара."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Откључава потпуну контролу снаге, вентилатора и напона за AMD GPU (за апликације као што је LACT). Додаје amdgpu.ppfeaturemask=0xffffffff у командну линију језгра."
+
+msgid "Unlock"
+msgstr "Откључавање"
+
+msgid "Profiles"
+msgstr "Профили"
+
+msgid "Set again after every start"
+msgstr "Примени поново после сваког покретања"
+
+msgid "The mark on the line is the factory value."
+msgstr "Ознака на линији је фабричка вредност."
+
+msgid "How the clocks behave"
+msgstr "Како се тактови понашају"
+
+msgid "What the card is prepared for"
+msgstr "За шта је картица припремљена"
+
+msgid "Fan"
+msgstr "Вентилатор"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Превлачите тачке. Ако се картица прегреје, вентилатор свеједно ради пуном брзином."
+
+msgid "One speed"
+msgstr "Једна брзина"
+
+msgid "Curve"
+msgstr "Крива"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Вентилатор сме да стане док је картица хладна"
+
+msgid "Last two minutes"
+msgstr "Последња два минута"
+
+msgid "Details"
+msgstr "Детаљи"
+
+msgid "Not set yet"
+msgstr "Још није примењено"
+
+msgid "Undo"
+msgstr "Опозови"
+
+msgid "Apply"
+msgstr "Примени"
+
+msgid "Keep these settings?"
+msgstr "Задржати ова подешавања?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "У супротном се претходна сама враћају."
+
+msgid "Revert"
+msgstr "Врати промене"
+
+msgid "Keep"
+msgstr "Задржи"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi лозинка има 8 до 63 латинична слова, цифре и знака"
@@ -912,6 +1023,15 @@ msgstr "Складиште"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Шта заузима простор, шта може да се уклони и где се чувају нове ствари"
 
+msgid "Copies to look at"
+msgstr "Копије за преглед"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Премештање је прекинуто, а фасцикла се од тада променила. Ништа није обрисано. Упоредите места; дугме свакој копији даје видљиво име и завршава премештање."
+
+msgid "Keep everything"
+msgstr "Задржи све"
+
 msgid "Refresh"
 msgstr "Освежи"
 
@@ -951,8 +1071,8 @@ msgstr "Стара преузимања"
 msgid "Second copies of installers"
 msgstr "Поновљене копије инсталационих програма"
 
-msgid "Left by removed programs"
-msgstr "Остаци уклоњених програма"
+msgid "Folders without a program here"
+msgstr "Фасцикле без програма овде"
 
 msgid "Programs not opened for long"
 msgstr "Програми који дуго нису отварани"
@@ -969,8 +1089,8 @@ msgstr "Неотворено три месеца; иде у отпад"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Иста датотека постоји још једном; иде у отпад"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Фасцикле на другим дисковима које ниједан програм не користи"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Ниједан програм на овом рачунару их не користи. Ако диск служи и другом рачунару или је систем поново инсталиран, можда ће још затребати: прво погледајте унутра"
 
 msgid "Not opened for two months or longer"
 msgstr "Неотворено два месеца или дуже"
@@ -1158,9 +1278,6 @@ msgstr "Правило по коме језгро система бира фре
 msgid "Cache memory"
 msgstr "Кеш меморија"
 
-msgid "Details"
-msgstr "Детаљи"
-
 msgid "Instruction sets"
 msgstr "Скупови инструкција"
 
@@ -1175,9 +1292,6 @@ msgstr "Измени профил"
 
 msgid "Changes nothing yet"
 msgstr "За сада ништа не мења"
-
-msgid "Profiles"
-msgstr "Профили"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Профил мења неколико ствари одједном. Искључите га и све је као раније."
@@ -1623,9 +1737,6 @@ msgstr "Исто као HTTP"
 msgid "Bypass for"
 msgstr "Без проксија за"
 
-msgid "Apply"
-msgstr "Примени"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Задржати ова подешавања екрана?"
 
 msgid "The previous settings return in {} s."
 msgstr "Претходна подешавања се враћају за {} с."
-
-msgid "Revert"
-msgstr "Врати промене"
-
-msgid "Keep"
-msgstr "Задржи"
 
 msgid "Display settings are not available"
 msgstr "Подешавања екрана нису доступна"
@@ -1832,9 +1937,6 @@ msgstr "Одјава"
 
 msgid "Shut down"
 msgstr "Искључи"
-
-msgid "Unlock"
-msgstr "Откључавање"
 
 msgid "Notification"
 msgstr "Обавештење"
@@ -3762,17 +3864,8 @@ msgstr "Чувај кеш датотека у меморији"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Затворени програми се поново отварају брже, али заузета меморија не опада. Када је искључено, кеш се брише неколико секунди након затварања програма."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Напредно подешавање GPU-а (оверклокинг)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Откључава потпуну контролу снаге, вентилатора и напона за AMD GPU (за апликације као што је LACT). Додаје amdgpu.ppfeaturemask=0xffffffff у командну линију језгра."
-
 msgid "Restart required"
 msgstr "Потребно је поновно покретање"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Ново подешавање језгра ступа на снагу након поновног покретања рачунара."
 
 msgid "Platform"
 msgstr "Платформа"
@@ -4436,9 +4529,6 @@ msgstr "Приближите писаљку таблету или додирни
 
 msgid "Clear canvas"
 msgstr "Очисти платно"
-
-msgid "Curve"
-msgstr "Крива"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Нацртајте нешто овде да проверите притисак и глачање"

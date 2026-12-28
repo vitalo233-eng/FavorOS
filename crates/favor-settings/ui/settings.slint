@@ -49,10 +49,12 @@ import { DockPart, DockPartsUi, DockPartsGroup } from "dockparts.slint";
 import { SystemsUi, SystemsGroup } from "systems.slint";
 import { SavedNet, SavedNetUi, SavedNetworks } from "savednet.slint";
 import { HotspotUi, HotspotGuest, HotspotGroup } from "hotspot.slint";
-import { StorageUi, SpaceDisk, SpaceSlice, SpaceTip, SpaceItem, SpaceTarget, SpaceChoice, SpaceMove, StoragePage, MoveSheet, CleanSheet } from "memory.slint";
-export { StorageUi, SpaceDisk, SpaceSlice, SpaceTip, SpaceItem, SpaceTarget, SpaceChoice, SpaceMove }
+import { StorageUi, SpaceDisk, SpaceSlice, SpaceTip, SpaceItem, SpaceTarget, SpaceChoice, SpaceMove, SpaceUnclear, StoragePage, MoveSheet, CleanSheet } from "memory.slint";
+export { StorageUi, SpaceDisk, SpaceSlice, SpaceTip, SpaceItem, SpaceTarget, SpaceChoice, SpaceMove, SpaceUnclear }
 import { TrustUi, TrustRow, TrustProgram, TrustPage, TrustDialogs } from "trust.slint";
 import { MobileUi, MobileGroup, NfcGroup } from "mobile.slint";
+import { GpuUi, GpuGauge, GpuChart, GpuFact, GpuKnob, GpuProfile, GpuFanPoint, GpuTuningPage, GpuDialogs } from "gputuning.slint";
+export { GpuUi, GpuGauge, GpuChart, GpuFact, GpuKnob, GpuProfile, GpuFanPoint }
 import { FingerPlace } from "fingerscene.slint";
 import { FingerprintUi, FingerStep, FingerTask, FingerprintGroup, FingerprintDialog } from "fingerprint.slint";
 export { FingerprintUi, FingerStep, FingerTask, FingerPlace }
@@ -5864,6 +5866,7 @@ component GpuPill inherits Rectangle {
 component GpuCard inherits Rectangle {
     in property <GpuItem> g;
     in property <int> index;
+    callback clicked();
     private property <bool> appeared: !Theme.animations;
     init => { root.appeared = true; }
 
@@ -5871,7 +5874,7 @@ component GpuCard inherits Rectangle {
     min-width: 240px;
     height: col.preferred-height;
     border-radius: Theme.radius-l;
-    background: ta.has-hover ? Theme.surface-hover : Theme.surface;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface;
     border-width: 1px;
     border-color: g.in-use || g.for-games ? Theme.accent.transparentize(0.42) : ta.has-hover ? Theme.border-strong : Theme.border;
     drop-shadow-blur: ta.has-hover ? 20px : 8px;
@@ -5894,7 +5897,7 @@ component GpuCard inherits Rectangle {
         }
     }
 
-    ta := TouchArea { }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.clicked(); } }
 
     col := VerticalLayout {
         padding: 16px;
@@ -5938,6 +5941,10 @@ component GpuCard inherits Rectangle {
                     overflow: elide;
                 }
             }
+            VerticalLayout {
+                alignment: center;
+                Image { source: Icons.chevron-right; width: Theme.icon-l; height: Theme.icon-l; colorize: ta.has-hover ? Theme.accent : Theme.text-faint; animate colorize { duration: Theme.fast; } }
+            }
         }
         HorizontalLayout {
             height: Theme.tall(26px, 26px);
@@ -5961,6 +5968,7 @@ component GraphicsPage inherits VerticalLayout {
     in-out property <int> shell-idx;
     // The choice differs from what the running shell uses.
     in property <bool> shell-restart;
+    callback card-opened(int);
     callback shell-selected(int);
     callback restart-session();
     callback default-selected(int);
@@ -5981,7 +5989,7 @@ component GraphicsPage inherits VerticalLayout {
     if root.gpus.length > 0: FlexboxLayout {
         spacing: 14px;
         alignment: stretch;
-        for g[i] in root.gpus: GpuCard { g: g; index: i; }
+        for g[i] in root.gpus: GpuCard { g: g; index: i; clicked => { root.card-opened(i); } }
     }
 
     if root.gpus.length < 2: PreferencesGroup {
@@ -7350,6 +7358,7 @@ export component SettingsWindow inherits Window {
     in property <[UsbDeviceItem]> usb-devices;
     // Graphics
     in property <[GpuItem]> gfx-gpus;
+    callback gfx-card-opened(int);
     in property <[string]> gfx-choices;
     in-out property <int> gfx-default-idx;
     in property <[GpuAppItem]> gfx-apps;
@@ -8649,7 +8658,9 @@ export component SettingsWindow inherits Window {
                         set-driver(i, d) => { root.usb-set-driver(i, d); }
                         open-drivers(i) => { root.usb-open-drivers(i); }
                     }
-                    if root.section == 24: GraphicsPage {
+                    if root.section == 24 && GpuUi.open: GpuTuningPage { }
+                    if root.section == 24 && !GpuUi.open: GraphicsPage {
+                        card-opened(i) => { root.gfx-card-opened(i); }
                         gpus: root.gfx-gpus;
                         choices: root.gfx-choices;
                         default-idx <=> root.gfx-default-idx;
@@ -9202,6 +9213,7 @@ export component SettingsWindow inherits Window {
     AskDeleteProfile { }
     SyncQuestions { }
     TrustDialogs { }
+    GpuDialogs { shown: root.section == 24; }
     FingerprintDialog { }
     FaceDialog { }
     CodeDialog { }

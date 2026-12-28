@@ -161,12 +161,16 @@ fn dress(from: &Path, to: &Path, e: &Entry, root: bool) -> io::Result<()> {
     if root {
         std::os::unix::fs::lchown(to, Some(e.uid), Some(e.gid))?;
     }
+    // While it may still be written to.
+    attributes(from, to, root)?;
     if !matches!(e.kind, Kind::Link(_)) {
-        // The owner can always read and clean up what is theirs.
-        let mode = if root { e.mode } else { e.mode | if e.kind == Kind::Dir { 0o700 } else { 0o600 } };
+        // SAFETY: no preconditions.
+        let mine = root || e.uid == unsafe { libc::geteuid() };
+        // What was somebody else's is the person's now, and its owner can read and remove it.
+        let mode = if mine { e.mode } else { e.mode | if e.kind == Kind::Dir { 0o700 } else { 0o600 } };
         fs::set_permissions(to, fs::Permissions::from_mode(mode))?;
     }
-    attributes(from, to, root)
+    Ok(())
 }
 
 const CHUNK: usize = 1 << 20;
@@ -248,6 +252,7 @@ pub fn copy(tree: &Tree, src: &Path, dst: &Path, fold: Option<bool>, c: &Control
                 if let Some(on) = fold.filter(|_| top) {
                     set_fold(&to, on);
                 }
+                crate::moving::changed();
                 continue;
             }
             Kind::File => {
@@ -280,6 +285,7 @@ pub fn copy(tree: &Tree, src: &Path, dst: &Path, fold: Option<bool>, c: &Control
         }
         dress(&from, &to, e, root)?;
         times(&to, e)?;
+        crate::moving::changed();
     }
     // Folders last, the innermost first: filling them changes their time.
     for e in tree.entries.iter().rev().filter(|e| e.kind == Kind::Dir) {
@@ -328,6 +334,23 @@ pub fn copy(tree: &Tree, src: &Path, dst: &Path, fold: Option<bool>, c: &Control
         }
     }
     Ok(())
+}
+
+/// Everything that is still in `old` is in `new` too, under the same names, and no file in `old`
+/// was written later.
+pub fn covers(old: &Path, new: &Path) -> bool {
+    let Ok(tree) = look(old, &|| false) else { return false };
+    tree.entries.iter().all(|e| {
+        let at = if e.rel.as_os_str().is_empty() { fs::metadata(new) } else { fs::symlink_metadata(new.join(&e.rel)) };
+        let late = |m: &fs::Metadata| m.is_file() && fs::symlink_metadata(old.join(&e.rel)).is_ok_and(|o| o.mtime() > m.mtime());
+        at.is_ok_and(|m| m.is_dir() == (e.kind == Kind::Dir) && !late(&m))
+    })
+}
+
+/// No file in `dir` was written at `then` or later.
+pub fn quiet_since(dir: &Path, then: std::time::SystemTime) -> bool {
+    let Ok(tree) = look(dir, &|| false) else { return false };
+    tree.entries.iter().all(|e| fs::symlink_metadata(dir.join(&e.rel)).is_ok_and(|m| !m.is_file() || m.modified().is_ok_and(|t| t < then)))
 }
 
 /// Everything written to the file system of `path` is on the disk.

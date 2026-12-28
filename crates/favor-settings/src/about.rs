@@ -187,10 +187,7 @@ pub fn collect() -> AboutInfo {
 
 /// Wires the AMD GPU kernel-parameter toggle on the About («System») page.
 pub fn wire(ui: &crate::SettingsWindow) {
-    use favor_install::install::{
-        grub_cfg_has_param, kernel_cmdline_has_param, update_boot_cfg_param, update_grub_cfg_param,
-        AMDGPU_OVERCLOCK_ARG,
-    };
+    use favor_sys::boot_args::{grub_cfg_has_param, kernel_cmdline_has_param, AMDGPU_OVERCLOCK_ARG};
     use slint::{ComponentHandle, SharedString};
 
     let present = favor_sys::gpu::has_amd_gpu();
@@ -231,10 +228,7 @@ pub fn wire(ui: &crate::SettingsWindow) {
         ui.set_amd_gpu_error(SharedString::new());
         let weak2 = ui.as_weak();
         std::thread::spawn(move || {
-            let res = favor_sys::gpu::update_installed_grub_cfgs(
-                |cfg| update_grub_cfg_param(cfg, AMDGPU_OVERCLOCK_ARG, enable),
-                |cfg| update_boot_cfg_param(cfg, AMDGPU_OVERCLOCK_ARG, enable),
-            );
+            let res = favor_power::gpu::ask(&favor_power::gpu::Request::Unlock(enable));
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = weak2.upgrade() else { return };
                 ui.set_amd_gpu_busy(false);
@@ -246,7 +240,7 @@ pub fn wire(ui: &crate::SettingsWindow) {
                     }
                     Err(e) => {
                         ui.set_amd_gpu_overclock(!enable);
-                        ui.set_amd_gpu_error(e.into());
+                        ui.set_amd_gpu_error(crate::gputuning::failure(&e).into());
                     }
                 }
             });

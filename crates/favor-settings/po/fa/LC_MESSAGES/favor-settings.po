@@ -591,6 +591,9 @@ msgstr "تلاش مجدد"
 msgid "rpm"
 msgstr "دور/دقیقه"
 
+msgid "Say what is connected"
+msgstr "مشخص کنید چه چیزی وصل است"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "رایانه سرعت این فن را نشان می‌دهد ولی اجازهٔ تغییر نمی‌دهد."
 
@@ -614,6 +617,9 @@ msgstr "سرعت ثابت"
 
 msgid "By temperature"
 msgstr "بر اساس دما"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "شاید این پمپ باشد: تا وقتی مشخص نکنید چیست، هرگز کندتر از {}% نمی‌شود."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "نقطه‌ها را بکشید. دوبار کلیک نقطه‌ای می‌افزاید یا حذف می‌کند."
@@ -660,6 +666,9 @@ msgstr "پمپ خنک‌کنندهٔ مایع"
 msgid "Computer case"
 msgstr "کیس رایانه"
 
+msgid "Not a pump"
+msgstr "پمپ نیست"
+
 msgid "Find this fan"
 msgstr "یافتن این فن"
 
@@ -668,6 +677,24 @@ msgstr "پنج ثانیه با سرعت کامل می‌چرخد"
 
 msgid "Find"
 msgstr "یافتن"
+
+msgid "Pump"
+msgstr "پمپ"
+
+msgid "Processor fan"
+msgstr "فن پردازنده"
+
+msgid "Case fan"
+msgstr "فن کیس"
+
+msgid "{}: what is connected here?"
+msgstr "{}: اینجا چه چیزی وصل است؟"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "اگر این پمپ خنک‌کنندهٔ مایع است، «پمپ» را برگزینید. وگرنه ممکن است کند شود و پردازنده بیش از حد داغ شود."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "تا وقتی انتخاب نکرده‌اید، خود رایانه این فن را کنترل می‌کند."
 
 msgid "Fans"
 msgstr "فن‌ها"
@@ -767,6 +794,90 @@ msgstr "دکمه را فشار ندهید: فقط یک ثانیه انگشت ر�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "آن را بردارید و دوباره بگذارید، هر بار کمی متفاوت"
+
+msgid "The card is asleep"
+msgstr "کارت خواب است"
+
+msgid "It wakes up when a program needs it."
+msgstr "هر وقت برنامه‌ای لازمش داشته باشد بیدار می‌شود."
+
+msgid "Your settings of the card are left out"
+msgstr "تنظیمات شما برای کارت اعمال نشده است"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "هنگام فعال بودن آن، کارت یا رایانه از کار افتاد."
+
+msgid "Factory settings"
+msgstr "تنظیمات کارخانه"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "تنظیم پیشرفته GPU (اورکلاک)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "تنظیم جدید هسته پس از راه‌اندازی مجدد رایانه اعمال می‌شود."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "کنترل کامل توان، فن و ولتاژ را برای GPU های AMD باز می‌کند (برای برنامه‌هایی مانند LACT). مقدار amdgpu.ppfeaturemask=0xffffffff را به خط فرمان هسته اضافه می‌کند."
+
+msgid "Unlock"
+msgstr "باز کردن قفل"
+
+msgid "Profiles"
+msgstr "پروفایل‌ها"
+
+msgid "Set again after every start"
+msgstr "اعمال دوباره پس از هر راه‌اندازی"
+
+msgid "The mark on the line is the factory value."
+msgstr "نشان روی خط مقدار کارخانه است."
+
+msgid "How the clocks behave"
+msgstr "رفتار بسامدها"
+
+msgid "What the card is prepared for"
+msgstr "کارت برای چه آماده شده است"
+
+msgid "Fan"
+msgstr "فن"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "نقطه‌ها را بکشید. اگر کارت بیش از حد داغ شود، پنکه در هر حال با تمام سرعت می‌چرخد."
+
+msgid "One speed"
+msgstr "یک سرعت"
+
+msgid "Curve"
+msgstr "منحنی"
+
+msgid "The fan may stop while the card is cool"
+msgstr "تا وقتی کارت خنک است پنکه می‌تواند بایستد"
+
+msgid "Last two minutes"
+msgstr "دو دقیقهٔ گذشته"
+
+msgid "Details"
+msgstr "جزئیات"
+
+msgid "Not set yet"
+msgstr "هنوز اعمال نشده"
+
+msgid "Undo"
+msgstr "واگرد"
+
+msgid "Apply"
+msgstr "اعمال"
+
+msgid "Keep these settings?"
+msgstr "این تنظیمات بماند؟"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "وگرنه تنظیمات پیشین خودشان برمی‌گردند."
+
+msgid "Revert"
+msgstr "بازگردانی"
+
+msgid "Keep"
+msgstr "نگه داشتن"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "گذرواژه Wi-Fi شامل 8 تا 63 حرف لاتین، رقم و نماد است"
@@ -912,6 +1023,15 @@ msgstr "فضای ذخیره‌سازی"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "چه چیزی جا گرفته، چه چیزی را می‌توان حذف کرد و چیزهای تازه کجا نگه‌داری شوند"
 
+msgid "Copies to look at"
+msgstr "رونوشت‌هایی برای بررسی"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "یک جابه‌جایی نیمه‌کاره ماند و پوشه از آن زمان تغییر کرده است. چیزی پاک نشده است. جاها را مقایسه کنید؛ این دکمه به هر رونوشت نامی دیدنی می‌دهد و جابه‌جایی را پایان می‌دهد."
+
+msgid "Keep everything"
+msgstr "نگه داشتن همه"
+
 msgid "Refresh"
 msgstr "نوسازی"
 
@@ -951,8 +1071,8 @@ msgstr "بارگیری‌های قدیمی"
 msgid "Second copies of installers"
 msgstr "نسخه‌های تکراری نصب‌کننده‌ها"
 
-msgid "Left by removed programs"
-msgstr "باقی‌مانده برنامه‌های حذف‌شده"
+msgid "Folders without a program here"
+msgstr "پوشه‌هایی که برنامه‌ای اینجا ندارند"
 
 msgid "Programs not opened for long"
 msgstr "برنامه‌هایی که مدت‌هاست باز نشده‌اند"
@@ -969,8 +1089,8 @@ msgstr "سه ماه باز نشده‌اند؛ به سطل زباله می‌ر�
 msgid "The same file is there once more; go to the Trash"
 msgstr "همین پرونده یک بار دیگر هست؛ به سطل زباله می‌روند"
 
-msgid "Folders on other disks that no program uses"
-msgstr "پوشه‌هایی در دیسک‌های دیگر که هیچ برنامه‌ای استفاده نمی‌کند"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "هیچ برنامه‌ای در این رایانه از آن‌ها استفاده نمی‌کند. اگر دیسک در رایانهٔ دیگری هم به کار می‌رود یا سامانه دوباره نصب شده است، شاید هنوز لازم باشند: نخست درونشان را ببینید"
 
 msgid "Not opened for two months or longer"
 msgstr "دو ماه یا بیشتر باز نشده‌اند"
@@ -1158,9 +1278,6 @@ msgstr "قاعده‌ای که هستهٔ سیستم با آن فرکانس را
 msgid "Cache memory"
 msgstr "حافظهٔ نهان"
 
-msgid "Details"
-msgstr "جزئیات"
-
 msgid "Instruction sets"
 msgstr "مجموعه‌های دستور"
 
@@ -1175,9 +1292,6 @@ msgstr "تغییر پروفایل"
 
 msgid "Changes nothing yet"
 msgstr "هنوز چیزی را تغییر نمی‌دهد"
-
-msgid "Profiles"
-msgstr "پروفایل‌ها"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "یک پروفایل چند چیز را یک‌جا تغییر می‌دهد. خاموشش کنید، همه‌چیز مانند قبل می‌شود."
@@ -1623,9 +1737,6 @@ msgstr "مشابه HTTP"
 msgid "Bypass for"
 msgstr "دور زدن برای"
 
-msgid "Apply"
-msgstr "اعمال"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "این تنظیمات نمایشگر حفظ شوند؟"
 
 msgid "The previous settings return in {} s."
 msgstr "تنظیمات قبلی تا {} ثانیه دیگر بازمی‌گردند."
-
-msgid "Revert"
-msgstr "بازگردانی"
-
-msgid "Keep"
-msgstr "نگه داشتن"
 
 msgid "Display settings are not available"
 msgstr "تنظیمات نمایشگر در دسترس نیست"
@@ -1832,9 +1937,6 @@ msgstr "خروج"
 
 msgid "Shut down"
 msgstr "خاموش کردن"
-
-msgid "Unlock"
-msgstr "باز کردن قفل"
 
 msgid "Notification"
 msgstr "اعلان"
@@ -3762,17 +3864,8 @@ msgstr "نگهداری حافظه نهان فایل‌ها در حافظه"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "برنامه‌های بسته‌شده دوباره سریع‌تر باز می‌شوند، اما حافظه مصرف‌شده کاهش نمی‌یابد. هنگام خاموش بودن، حافظه نهان چند ثانیه پس از بسته شدن برنامه پاک می‌شود."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "تنظیم پیشرفته GPU (اورکلاک)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "کنترل کامل توان، فن و ولتاژ را برای GPU های AMD باز می‌کند (برای برنامه‌هایی مانند LACT). مقدار amdgpu.ppfeaturemask=0xffffffff را به خط فرمان هسته اضافه می‌کند."
-
 msgid "Restart required"
 msgstr "راه‌اندازی مجدد لازم است"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "تنظیم جدید هسته پس از راه‌اندازی مجدد رایانه اعمال می‌شود."
 
 msgid "Platform"
 msgstr "پلتفرم"
@@ -4436,9 +4529,6 @@ msgstr "برای آزمایش فشار و شیب، قلم را روی تبلت �
 
 msgid "Clear canvas"
 msgstr "پاک کردن بوم"
-
-msgid "Curve"
-msgstr "منحنی"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "برای آزمایش فشار و هموارسازی اینجا بکشید"

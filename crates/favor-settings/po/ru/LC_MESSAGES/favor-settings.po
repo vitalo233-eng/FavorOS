@@ -591,6 +591,9 @@ msgstr "Повторить"
 msgid "rpm"
 msgstr "об/мин"
 
+msgid "Say what is connected"
+msgstr "Укажите, что подключено"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Компьютер сообщает обороты этого вентилятора, но менять их не даёт."
 
@@ -614,6 +617,9 @@ msgstr "Постоянная скорость"
 
 msgid "By temperature"
 msgstr "По температуре"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Это может быть помпа: не медленнее {}%, пока вы не укажете, что это."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Перетаскивайте точки. Двойной щелчок добавляет точку или убирает её."
@@ -660,6 +666,9 @@ msgstr "Помпа жидкостного охлаждения"
 msgid "Computer case"
 msgstr "Корпус компьютера"
 
+msgid "Not a pump"
+msgstr "Не помпа"
+
 msgid "Find this fan"
 msgstr "Найти этот вентилятор"
 
@@ -668,6 +677,24 @@ msgstr "Пять секунд крутится на полной скорост�
 
 msgid "Find"
 msgstr "Найти"
+
+msgid "Pump"
+msgstr "Помпа"
+
+msgid "Processor fan"
+msgstr "Вентилятор процессора"
+
+msgid "Case fan"
+msgstr "Вентилятор корпуса"
+
+msgid "{}: what is connected here?"
+msgstr "{}: что здесь подключено?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Если это помпа водяного охлаждения, выберите «Помпа». Иначе она может замедлиться, и процессор перегреется."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Пока вы не выбрали, этим вентилятором управляет сам компьютер."
 
 msgid "Fans"
 msgstr "Вентиляторы"
@@ -767,6 +794,90 @@ msgstr "Не нажимайте кнопку: просто подержите н
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Поднимайте палец и прикладывайте снова, каждый раз немного иначе"
+
+msgid "The card is asleep"
+msgstr "Карта спит"
+
+msgid "It wakes up when a program needs it."
+msgstr "Она проснётся, когда понадобится программе."
+
+msgid "Your settings of the card are left out"
+msgstr "Ваши настройки карты не применены"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Пока они действовали, карта или компьютер дали сбой."
+
+msgid "Factory settings"
+msgstr "Заводские настройки"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Расширенная настройка видеокарты (разгон)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Новый параметр ядра заработает после перезагрузки компьютера."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Открывает полное управление питанием, вентиляторами и напряжением видеокарт AMD (например, для LACT). Добавляет amdgpu.ppfeaturemask=0xffffffff в параметры ядра."
+
+msgid "Unlock"
+msgstr "Открыть"
+
+msgid "Profiles"
+msgstr "Профили"
+
+msgid "Set again after every start"
+msgstr "Применять снова после каждого запуска"
+
+msgid "The mark on the line is the factory value."
+msgstr "Чёрточка на линии — заводское значение."
+
+msgid "How the clocks behave"
+msgstr "Как ведут себя частоты"
+
+msgid "What the card is prepared for"
+msgstr "К чему готова карта"
+
+msgid "Fan"
+msgstr "Вентилятор"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Перетаскивайте точки. Если карта перегреется, вентилятор всё равно включится на полную."
+
+msgid "One speed"
+msgstr "Одна скорость"
+
+msgid "Curve"
+msgstr "Кривая"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Вентилятор может останавливаться, пока карта холодная"
+
+msgid "Last two minutes"
+msgstr "Последние две минуты"
+
+msgid "Details"
+msgstr "Подробности"
+
+msgid "Not set yet"
+msgstr "Ещё не применено"
+
+msgid "Undo"
+msgstr "Отменить"
+
+msgid "Apply"
+msgstr "Применить"
+
+msgid "Keep these settings?"
+msgstr "Оставить эти настройки?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Иначе сами вернутся прежние."
+
+msgid "Revert"
+msgstr "Вернуть"
+
+msgid "Keep"
+msgstr "Оставить"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Пароль Wi-Fi — от 8 до 63 латинских букв, цифр и знаков"
@@ -912,6 +1023,15 @@ msgstr "Память"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Что занимает место, что можно убрать и куда складывать новое"
 
+msgid "Copies to look at"
+msgstr "Копии, на которые надо взглянуть"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Перенос прервался, а папка с тех пор изменилась. Ничего не удалено. Сравните места; кнопка даст каждой копии видимое имя и завершит перенос."
+
+msgid "Keep everything"
+msgstr "Оставить всё"
+
 msgid "Refresh"
 msgstr "Обновить"
 
@@ -951,8 +1071,8 @@ msgstr "Старые загрузки"
 msgid "Second copies of installers"
 msgstr "Повторные копии установщиков"
 
-msgid "Left by removed programs"
-msgstr "Остатки удалённых программ"
+msgid "Folders without a program here"
+msgstr "Папки, для которых здесь нет программы"
 
 msgid "Programs not opened for long"
 msgstr "Программы, которые давно не открывали"
@@ -969,8 +1089,8 @@ msgstr "Не открывались три месяца; попадут в ко�
 msgid "The same file is there once more; go to the Trash"
 msgstr "Такой же файл уже есть; попадут в корзину"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Папки на других дисках, которыми не пользуется ни одна программа"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Ни одна программа на этом компьютере ими не пользуется. Если диск служит и другому компьютеру или система поставлена заново, они ещё могут понадобиться: сначала загляните внутрь"
 
 msgid "Not opened for two months or longer"
 msgstr "Не открывались два месяца или дольше"
@@ -1158,9 +1278,6 @@ msgstr "Правило, по которому ядро системы выбир
 msgid "Cache memory"
 msgstr "Кэш-память"
 
-msgid "Details"
-msgstr "Подробности"
-
 msgid "Instruction sets"
 msgstr "Наборы инструкций"
 
@@ -1175,9 +1292,6 @@ msgstr "Изменить профиль"
 
 msgid "Changes nothing yet"
 msgstr "Пока ничего не меняет"
-
-msgid "Profiles"
-msgstr "Профили"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Профиль меняет сразу несколько вещей. Выключите его, и всё станет как было."
@@ -1623,9 +1737,6 @@ msgstr "Как для HTTP"
 msgid "Bypass for"
 msgstr "Без прокси для"
 
-msgid "Apply"
-msgstr "Применить"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Оставить эти настройки экрана?"
 
 msgid "The previous settings return in {} s."
 msgstr "Прежние настройки вернутся через {} с."
-
-msgid "Revert"
-msgstr "Вернуть"
-
-msgid "Keep"
-msgstr "Оставить"
 
 msgid "Display settings are not available"
 msgstr "Настройки экрана недоступны"
@@ -1832,9 +1937,6 @@ msgstr "Выйти"
 
 msgid "Shut down"
 msgstr "Выключить"
-
-msgid "Unlock"
-msgstr "Открыть"
 
 msgid "Notification"
 msgstr "Уведомление"
@@ -3762,17 +3864,8 @@ msgstr "Хранить кэш файлов в памяти"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Закрытые программы открываются быстрее, но занятая память не уменьшается. Если выключено, кэш очищается через несколько секунд после закрытия программы."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Расширенная настройка видеокарты (разгон)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Открывает полное управление питанием, вентиляторами и напряжением видеокарт AMD (например, для LACT). Добавляет amdgpu.ppfeaturemask=0xffffffff в параметры ядра."
-
 msgid "Restart required"
 msgstr "Нужна перезагрузка"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Новый параметр ядра заработает после перезагрузки компьютера."
 
 msgid "Platform"
 msgstr "Платформа"
@@ -4436,9 +4529,6 @@ msgstr "Поднесите перо к планшету или коснитес�
 
 msgid "Clear canvas"
 msgstr "Очистить холст"
-
-msgid "Curve"
-msgstr "Кривая"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Порисуйте здесь, чтобы проверить нажим и сглаживание"

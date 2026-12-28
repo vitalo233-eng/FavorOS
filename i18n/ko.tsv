@@ -5115,6 +5115,48 @@ What you have deleted already	이미 삭제한 항목
 {} (on this computer)	{}(이 컴퓨터)
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	{}은(는) 프로그램에 필요한 권한과 링크를 저장하지 않습니다. ext4, Btrfs, XFS 또는 F2FS 디스크를 사용하세요
 {} of {} used	{} / {} 사용 중
+Added to the GPU clock	GPU 클럭에 더함
+Added to the memory clock	메모리 클럭에 더함
+Added to the voltage	전압에 더함
+Always the highest	항상 최고
+Always the lowest	항상 최저
+By the load	부하에 따라
+Connection	연결
+Constant	일정하게
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	점을 끌어 옮기세요. 카드가 너무 뜨거워지면 팬은 어쨌든 최고 속도로 돕니다.
+Factory settings	공장 설정
+GPU, step {}	GPU, {}단계
+Held back by heat	열 때문에 제한됨
+Held back by the power limit	전력 제한 때문에 제한됨
+Highest GPU clock	최고 GPU 클럭
+Highest memory clock	최고 메모리 클럭
+Hot spot	핫스폿
+How the clocks behave	클럭 동작 방식
+It wakes up when a program needs it.	프로그램이 필요로 하면 깨어납니다.
+Keep these settings?	이 설정을 유지할까요?
+Last two minutes	최근 2분
+Load	부하
+Lowest GPU clock	최저 GPU 클럭
+Lowest memory clock	최저 메모리 클럭
+Memory, step {}	메모리, {}단계
+mV	mV
+My settings	내 설정
+Not set yet	아직 적용되지 않음
+One speed	고정 속도
+Otherwise the former ones come back by themselves.	그러지 않으면 이전 설정으로 저절로 돌아갑니다.
+Power limit	전력 제한
+Set again after every start	시작할 때마다 다시 적용
+The card does not take such settings.	카드가 이런 설정을 받아들이지 않습니다.
+The card is asleep	카드가 잠자는 중입니다
+The card or the computer failed while they were in force.	설정이 적용된 동안 카드 또는 컴퓨터에 장애가 발생했습니다.
+The driver of this card lets nothing be changed.	이 카드의 드라이버는 아무것도 바꿀 수 없게 합니다.
+The driver refused: {}	드라이버가 거부했습니다: {}
+The fan may stop while the card is cool	카드가 시원할 때는 팬이 멈춰도 됨
+The mark on the line is the factory value.	선 위의 표시는 공장 값입니다.
+Voltage curve, point {}	전압 곡선, 점 {}
+What the card is prepared for	카드가 준비된 용도
+Your settings of the card are left out	카드 설정이 적용되지 않았습니다
+{} rpm	{} rpm
 Checking what was written	기록한 내용 확인 중
 What was written differs	기록한 내용이 다릅니다
 Desktop smoothness	바탕 화면의 부드러움
@@ -5125,3 +5167,140 @@ No driver	드라이버 없음
 Programs on this neural module	이 신경망 모듈을 사용하는 프로그램
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	바탕 화면은 화면에 변화가 있을 때만 그려집니다. 화면이 정지해 있는 동안에는 프레임이 적거나 없으며, 이것이 정상입니다.
 NPU	NPU
+Case fan	케이스 팬
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	수랭 쿨러의 펌프라면 ‘펌프’를 선택하세요. 그러지 않으면 펌프가 느려져 프로세서가 과열될 수 있습니다.
+Not a pump	펌프 아님
+Say what is connected	무엇이 연결되었는지 지정하세요
+Until you choose, the computer runs this fan itself.	선택하기 전까지는 컴퓨터가 이 팬을 직접 제어합니다.
+{}: what is connected here?	{}: 여기에 무엇이 연결되어 있나요?
+It may be a pump: never slower than {}% until you say what it is.	펌프일 수 있습니다. 무엇인지 지정하기 전까지 {}%보다 느려지지 않습니다.
+Favor Cut	Favor Cut
+%1 of %2	%2개 중 %1개
+%1 · takes neural effects, the graphics cards stay free	%1 · 신경망 효과를 맡아 그래픽 카드를 비워 둡니다
+All cards are switched off: neural effects will only be drawn when the film is exported.	모든 그래픽 카드가 꺼져 있습니다. 신경망 효과는 내보낸 영상에만 적용됩니다.
+All Cores	모든 코어
+All Settings…	모든 설정…
+Automatic,Light,Fast,Fine	자동,가볍게,빠르게,고품질
+Best	최고
+Built into the processor	프로세서에 내장됨
+Clean Up	노이즈 제거 및 보정
+Color Wheels	색상 휠
+Composite	합성
+Corner Radius	모서리 둥글기
+Crop Bottom	아래쪽
+Crop Left	왼쪽
+Crop Right	오른쪽
+Crop Top	위쪽
+Cropping	자르기
+Custom	사용자 지정
+dB	dB
+Draw Missing Frames	프레임 보간
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	느리게 재생한 클립이나 프레임 속도가 낮은 클립의 빠진 프레임을 신경망으로 그려 넣습니다.
+Economical	절전
+Economical cores	절전 코어
+Export	내보내기
+Fast	고속
+Fast cores	고속 코어
+File Name	파일 이름
+Finished films will be here	완성된 영상이 여기에 표시됩니다
+Fixed	고정
+For further work	후속 편집용
+For the web	웹용
+Gamma	감마
+Graphics Card	그래픽 카드
+Graphics Cards	그래픽 카드
+Half	절반
+Hardware	하드웨어
+Horizontal	좌우 반전
+Inspector	인스펙터
+Keep Pitch	음높이 유지
+Left / Right	왼쪽 / 오른쪽
+Lift	리프트
+Looking for graphics cards…	그래픽 카드를 찾는 중…
+Made from Kdenlive	Kdenlive 기반
+Marked Part	표시한 구간
+Measure Speed	속도 측정
+Measuring…	측정 중…
+Mixer	믹서
+Neural	신경망
+Neural effects run on this card.	신경망 효과가 이 카드에서 실행됩니다.
+Neural Module	신경망 모듈
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	연산에 쓸 수 있는 그래픽 카드를 찾지 못했습니다. 신경망 효과는 내보낸 영상에만 적용됩니다.
+Not found in this device: neural effects run on the graphics cards.	이 장치에서 찾을 수 없습니다. 신경망 효과는 그래픽 카드에서 실행됩니다.
+Opacity	불투명도
+Pan	팬
+Plays everywhere	어디서나 재생 가능
+px	px
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	작거나 흐릿한 클립을 고해상도로 다시 그리고 부족한 디테일을 신경망으로 채웁니다.
+Remove from the list	목록에서 제거
+Render Queue	렌더링 대기열
+Reverse	역재생
+Roll	롤
+Roll Tool	롤 도구
+Rotation	회전
+Save zone	영역 저장
+Scopes	스코프
+Select a clip to change it	변경할 클립을 선택하세요
+Separate card · %1 GB of its own memory	별도 카드 · 전용 메모리 %1GB
+Short loop	짧은 반복
+Show in Folder	폴더에서 보기
+Slide	슬라이드
+Slide Tool	슬라이드 도구
+Small File	작은 파일
+Smaller file	더 작은 파일
+Smooth Motion	부드러운 움직임
+Sound only	소리만
+Start Export	내보내기 시작
+Super Scale	슈퍼 스케일
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	360p에서 1440p로 슈퍼 스케일: 초당 %1프레임 · 작업의 %2% 담당
+The video editor of FavorOS, made from Kdenlive.	FavorOS의 동영상 편집기로, Kdenlive를 기반으로 합니다.
+The work is shared by itself: every card gets as many frames as it can finish in time.	작업은 자동으로 분배됩니다. 각 카드는 제시간에 처리할 수 있는 만큼 프레임을 맡습니다.
+This kind of file cannot be made here: the encoder is missing	이 종류의 파일은 여기서 만들 수 없습니다: 인코더가 없습니다
+Transform	변형
+Vertical	상하 반전
+What to Export	내보낼 범위
+What went wrong	발생한 문제
+Whole Film	전체 영상
+Quality	품질
+Encoder	인코더
+Flip	뒤집기
+Speed Change	속도 변경
+Direction	방향
+Transitions	전환
+Subtitles	자막
+Color	색상
+Open Project…	프로젝트 열기…
+Open Recent	최근 프로젝트 열기
+Clear History of Recent Projects	최근 프로젝트 기록 지우기
+Remove file from list	목록에서 파일 제거
+New Project…	새 프로젝트…
+New From Profile	프로필로 새로 만들기
+Clear History of Recent Profiles	최근 프로필 기록 지우기
+Remove profile from list	목록에서 프로필 제거
+Show on Startup	시작할 때 표시
+Favor Cut crashed on last start. Reset config and restart?	지난번 시작할 때 Favor Cut이 비정상 종료되었습니다. 설정을 초기화하고 다시 시작하시겠습니까?
+What's New	새로운 기능
+Always Use Dark Color Theme	항상 어두운 색 테마 사용
+<b>Default Project Profile</b>	<b>기본 프로젝트 프로필</b>
+Frame Rate	프레임 속도
+Interlaced	인터레이스
+Video Tracks	비디오 트랙
+Audio Tracks	오디오 트랙
+This can always be changed later in the Settings.	나중에 설정에서 언제든지 변경할 수 있습니다.
+Check Online Documentation	온라인 문서 보기
+Start Editing	편집 시작
+Favor Cut crashed on last start.	지난번 시작할 때 Favor Cut이 비정상 종료되었습니다.
+Reset Configuration	설정 초기화
+Start Normally	정상 시작
+Continue	계속
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>Favor Cut 빠른 설정에 오신 것을 환영합니다</h3>
+Help us make Favor Cut even better	Favor Cut을 더 좋게 만드는 데 함께해 주세요
+Contribute…	참여하기…
+Donate…	후원하기…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	이 컴퓨터의 어떤 프로그램도 사용하지 않습니다. 디스크를 다른 컴퓨터에서도 쓰거나 시스템을 새로 설치했다면 아직 필요할 수 있습니다. 먼저 안을 살펴보세요
+Folders without a program here	여기에 프로그램이 없는 폴더
+Copies to look at	확인할 사본
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	이동이 중단되었고 그 뒤로 폴더가 바뀌었습니다. 삭제된 것은 없습니다. 위치를 비교하세요. 버튼을 누르면 모든 사본에 보이는 이름이 붙고 이동이 끝납니다.
+Keep everything	모두 유지
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	“{}” 이동이 중단되었고 그 뒤로 폴더가 바뀌었습니다. 삭제된 것은 없으며 사본은 여기에 있습니다: {}. 마치려면: 설정 → 저장 공간
+From another computer or an earlier system	다른 컴퓨터 또는 이전 시스템에서 온 것

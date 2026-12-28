@@ -591,6 +591,9 @@ msgstr "Erneut versuchen"
 msgid "rpm"
 msgstr "U/min"
 
+msgid "Say what is connected"
+msgstr "Angeben, was angeschlossen ist"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Der Computer meldet die Drehzahl dieses Lüfters, lässt sie aber nicht ändern."
 
@@ -614,6 +617,9 @@ msgstr "Feste Drehzahl"
 
 msgid "By temperature"
 msgstr "Nach Temperatur"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Es könnte eine Pumpe sein: nie langsamer als {} %, bis Sie angeben, was es ist."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Ziehen Sie die Punkte. Ein Doppelklick fügt einen Punkt hinzu oder entfernt ihn."
@@ -660,6 +666,9 @@ msgstr "Pumpe der Flüssigkeitskühlung"
 msgid "Computer case"
 msgstr "Computergehäuse"
 
+msgid "Not a pump"
+msgstr "Keine Pumpe"
+
 msgid "Find this fan"
 msgstr "Diesen Lüfter finden"
 
@@ -668,6 +677,24 @@ msgstr "Dreht fünf Sekunden lang mit voller Drehzahl"
 
 msgid "Find"
 msgstr "Suchen"
+
+msgid "Pump"
+msgstr "Pumpe"
+
+msgid "Processor fan"
+msgstr "Prozessorlüfter"
+
+msgid "Case fan"
+msgstr "Gehäuselüfter"
+
+msgid "{}: what is connected here?"
+msgstr "{}: Was ist hier angeschlossen?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Ist dies die Pumpe einer Flüssigkeitskühlung, wählen Sie „Pumpe“. Sonst kann sie langsamer laufen, und der Prozessor überhitzt."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Bis Sie wählen, steuert der Computer diesen Lüfter selbst."
 
 msgid "Fans"
 msgstr "Lüfter"
@@ -767,6 +794,90 @@ msgstr "Drücken Sie die Taste nicht: Lassen Sie den Finger nur eine Sekunde dar
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Heben Sie den Finger an und legen Sie ihn jedes Mal etwas anders wieder auf"
+
+msgid "The card is asleep"
+msgstr "Die Karte schläft"
+
+msgid "It wakes up when a program needs it."
+msgstr "Sie wacht auf, wenn ein Programm sie braucht."
+
+msgid "Your settings of the card are left out"
+msgstr "Ihre Einstellungen der Karte sind nicht aktiv"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Karte oder Computer sind ausgefallen, während sie aktiv waren."
+
+msgid "Factory settings"
+msgstr "Werkseinstellungen"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Erweiterte GPU-Optimierung (Übertakten)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Die neue Kerneleinstellung wird nach einem Neustart des Computers wirksam."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Schaltet die volle Steuerung von Leistung, Lüfter und Spannung für AMD-GPUs frei (für Apps wie LACT). Fügt amdgpu.ppfeaturemask=0xffffffff zur Kernel-Befehlszeile hinzu."
+
+msgid "Unlock"
+msgstr "Entsperren"
+
+msgid "Profiles"
+msgstr "Profile"
+
+msgid "Set again after every start"
+msgstr "Nach jedem Start wieder anwenden"
+
+msgid "The mark on the line is the factory value."
+msgstr "Die Markierung auf der Linie ist der Werkswert."
+
+msgid "How the clocks behave"
+msgstr "Verhalten der Takte"
+
+msgid "What the card is prepared for"
+msgstr "Worauf die Karte eingestellt ist"
+
+msgid "Fan"
+msgstr "Lüfter"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Ziehen Sie die Punkte. Wird die Karte zu heiß, läuft der Lüfter trotzdem mit voller Drehzahl."
+
+msgid "One speed"
+msgstr "Feste Drehzahl"
+
+msgid "Curve"
+msgstr "Kurve"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Der Lüfter darf stehen, solange die Karte kühl ist"
+
+msgid "Last two minutes"
+msgstr "Letzte zwei Minuten"
+
+msgid "Details"
+msgstr "Details"
+
+msgid "Not set yet"
+msgstr "Noch nicht angewendet"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Apply"
+msgstr "Anwenden"
+
+msgid "Keep these settings?"
+msgstr "Diese Einstellungen behalten?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Sonst kehren die vorherigen von selbst zurück."
+
+msgid "Revert"
+msgstr "Zurücksetzen"
+
+msgid "Keep"
+msgstr "Behalten"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Ein WLAN-Passwort besteht aus 8 bis 63 lateinischen Buchstaben, Ziffern und Symbolen"
@@ -912,6 +1023,15 @@ msgstr "Speicherplatz"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Was Platz braucht, was weg kann und wo Neues abgelegt wird"
 
+msgid "Copies to look at"
+msgstr "Kopien zum Ansehen"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Ein Umzug wurde unterbrochen, und der Ordner hat sich seitdem geändert. Es wurde nichts gelöscht. Vergleichen Sie die Orte; die Schaltfläche gibt jeder Kopie einen sichtbaren Namen und beendet den Umzug."
+
+msgid "Keep everything"
+msgstr "Alles behalten"
+
 msgid "Refresh"
 msgstr "Aktualisieren"
 
@@ -951,8 +1071,8 @@ msgstr "Alte Downloads"
 msgid "Second copies of installers"
 msgstr "Doppelte Installationsdateien"
 
-msgid "Left by removed programs"
-msgstr "Reste entfernter Programme"
+msgid "Folders without a program here"
+msgstr "Ordner ohne Programm auf diesem Computer"
 
 msgid "Programs not opened for long"
 msgstr "Lange nicht geöffnete Programme"
@@ -969,8 +1089,8 @@ msgstr "Seit drei Monaten nicht geöffnet; kommt in den Papierkorb"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Dieselbe Datei gibt es noch einmal; kommt in den Papierkorb"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Ordner auf anderen Laufwerken, die kein Programm nutzt"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Kein Programm auf diesem Computer verwendet sie. Wenn der Datenträger auch an einem anderen Computer genutzt oder das System neu installiert wurde, werden sie vielleicht noch gebraucht: Sehen Sie erst hinein"
 
 msgid "Not opened for two months or longer"
 msgstr "Seit zwei Monaten oder länger nicht geöffnet"
@@ -1158,9 +1278,6 @@ msgstr "Die Regel, nach der der Kernel eine Frequenz wählt"
 msgid "Cache memory"
 msgstr "Cache-Speicher"
 
-msgid "Details"
-msgstr "Details"
-
 msgid "Instruction sets"
 msgstr "Befehlssätze"
 
@@ -1175,9 +1292,6 @@ msgstr "Profil ändern"
 
 msgid "Changes nothing yet"
 msgstr "Ändert noch nichts"
-
-msgid "Profiles"
-msgstr "Profile"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Ein Profil ändert mehrere Dinge auf einmal. Schalten Sie es aus, und alles ist wie vorher."
@@ -1623,9 +1737,6 @@ msgstr "Wie HTTP"
 msgid "Bypass for"
 msgstr "Kein Proxy für"
 
-msgid "Apply"
-msgstr "Anwenden"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Diese Bildschirmeinstellungen behalten?"
 
 msgid "The previous settings return in {} s."
 msgstr "Die vorherigen Einstellungen werden in {} s wiederhergestellt."
-
-msgid "Revert"
-msgstr "Zurücksetzen"
-
-msgid "Keep"
-msgstr "Behalten"
 
 msgid "Display settings are not available"
 msgstr "Bildschirmeinstellungen sind nicht verfügbar"
@@ -1832,9 +1937,6 @@ msgstr "Abmelden"
 
 msgid "Shut down"
 msgstr "Herunterfahren"
-
-msgid "Unlock"
-msgstr "Entsperren"
 
 msgid "Notification"
 msgstr "Benachrichtigung"
@@ -3762,17 +3864,8 @@ msgstr "Datei-Cache im Arbeitsspeicher behalten"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Geschlossene Programme öffnen sich wieder schneller, der belegte Arbeitsspeicher sinkt jedoch nicht. Wenn deaktiviert, wird der Cache wenige Sekunden nach dem Schließen eines Programms geleert."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Erweiterte GPU-Optimierung (Übertakten)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Schaltet die volle Steuerung von Leistung, Lüfter und Spannung für AMD-GPUs frei (für Apps wie LACT). Fügt amdgpu.ppfeaturemask=0xffffffff zur Kernel-Befehlszeile hinzu."
-
 msgid "Restart required"
 msgstr "Neustart erforderlich"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Die neue Kerneleinstellung wird nach einem Neustart des Computers wirksam."
 
 msgid "Platform"
 msgstr "Plattform"
@@ -4436,9 +4529,6 @@ msgstr "Halten Sie den Stift über das Zeichentablett oder berühren Sie es, um 
 
 msgid "Clear canvas"
 msgstr "Zeichenfläche leeren"
-
-msgid "Curve"
-msgstr "Kurve"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Hier zeichnen, um Druck und Glättung zu testen"

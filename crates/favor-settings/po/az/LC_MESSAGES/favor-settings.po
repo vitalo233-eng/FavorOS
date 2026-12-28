@@ -591,6 +591,9 @@ msgstr "Yenidən cəhd et"
 msgid "rpm"
 msgstr "dövr/dəq"
 
+msgid "Say what is connected"
+msgstr "Nəyin qoşulduğunu göstərin"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Kompüter bu ventilyatorun sürətini göstərir, amma dəyişməyə icazə vermir."
 
@@ -614,6 +617,9 @@ msgstr "Sabit sürət"
 
 msgid "By temperature"
 msgstr "Temperatura görə"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Bu, nasos ola bilər: nə olduğunu göstərənə qədər heç vaxt {}%-dən yavaş deyil."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Nöqtələri sürükləyin. İkiqat klik nöqtə əlavə edir və ya silir."
@@ -660,6 +666,9 @@ msgstr "Maye soyutma nasosu"
 msgid "Computer case"
 msgstr "Kompüter korpusu"
 
+msgid "Not a pump"
+msgstr "Nasos deyil"
+
 msgid "Find this fan"
 msgstr "Bu ventilyatoru tap"
 
@@ -668,6 +677,24 @@ msgstr "Beş saniyə tam sürətlə fırlanır"
 
 msgid "Find"
 msgstr "Tap"
+
+msgid "Pump"
+msgstr "Nasos"
+
+msgid "Processor fan"
+msgstr "Prosessor ventilyatoru"
+
+msgid "Case fan"
+msgstr "Korpus ventilyatoru"
+
+msgid "{}: what is connected here?"
+msgstr "{}: bura nə qoşulub?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Bu, maye soyutma nasosudursa, “Nasos” seçin. Əks halda o yavaşlaya bilər və prosessor həddən artıq qızar."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Siz seçənə qədər bu ventilyatoru kompüterin özü idarə edir."
 
 msgid "Fans"
 msgstr "Ventilyatorlar"
@@ -767,6 +794,90 @@ msgstr "Düyməni basmayın: barmağınızı bir saniyə üzərində saxlayın, 
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Qaldırıb yenidən qoyun, hər dəfə bir az fərqli"
+
+msgid "The card is asleep"
+msgstr "Kart yatır"
+
+msgid "It wakes up when a program needs it."
+msgstr "Proqrama lazım olanda oyanır."
+
+msgid "Your settings of the card are left out"
+msgstr "Kart ayarlarınız tətbiq edilməyib"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Onlar işləyərkən kartda və ya kompüterdə nasazlıq baş verdi."
+
+msgid "Factory settings"
+msgstr "Zavod ayarları"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "GPU-nun qabaqcıl tənzimlənməsi (overclocking)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Yeni nüvə ayarı kompüteri yenidən başlatdıqdan sonra qüvvəyə minir."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "AMD GPU-lar üçün gücün, ventilyatorun və gərginliyin tam idarəsini açır (LACT kimi tətbiqlər üçün). Nüvənin əmr sətrinə amdgpu.ppfeaturemask=0xffffffff əlavə edir."
+
+msgid "Unlock"
+msgstr "Kilidi aç"
+
+msgid "Profiles"
+msgstr "Profillər"
+
+msgid "Set again after every start"
+msgstr "Hər işə salınmadan sonra yenidən tətbiq et"
+
+msgid "The mark on the line is the factory value."
+msgstr "Xəttdəki nişan zavod dəyəridir."
+
+msgid "How the clocks behave"
+msgstr "Tezliklər necə dəyişir"
+
+msgid "What the card is prepared for"
+msgstr "Kart nəyə hazırlanıb"
+
+msgid "Fan"
+msgstr "Ventilyator"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Nöqtələri sürüşdürün. Kart həddən artıq qızsa, ventilyator onsuz da tam sürətlə işləyir."
+
+msgid "One speed"
+msgstr "Bir sürət"
+
+msgid "Curve"
+msgstr "Əyri"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Kart sərin olanda ventilyator dayana bilər"
+
+msgid "Last two minutes"
+msgstr "Son iki dəqiqə"
+
+msgid "Details"
+msgstr "Təfərrüatlar"
+
+msgid "Not set yet"
+msgstr "Hələ tətbiq edilməyib"
+
+msgid "Undo"
+msgstr "Geri al"
+
+msgid "Apply"
+msgstr "Tətbiq et"
+
+msgid "Keep these settings?"
+msgstr "Bu ayarlar qalsın?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Yoxsa əvvəlkilər özləri qayıdacaq."
+
+msgid "Revert"
+msgstr "Geri qaytar"
+
+msgid "Keep"
+msgstr "Saxla"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi parolu 8-dən 63-ə qədər latın hərfi, rəqəm və simvoldan ibarətdir"
@@ -912,6 +1023,15 @@ msgstr "Yaddaş sahəsi"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Yeri nə tutur, nəyi silmək olar və yeni şeylər harada saxlanılır"
 
+msgid "Copies to look at"
+msgstr "Baxılacaq nüsxələr"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Köçürmə yarımçıq qalıb və qovluq o vaxtdan dəyişib. Heç nə silinməyib. Yerləri müqayisə edin; düymə hər nüsxəyə görünən ad verir və köçürməni bitirir."
+
+msgid "Keep everything"
+msgstr "Hamısını saxla"
+
 msgid "Refresh"
 msgstr "Yenilə"
 
@@ -951,8 +1071,8 @@ msgstr "Köhnə endirmələr"
 msgid "Second copies of installers"
 msgstr "Quraşdırıcıların təkrar surətləri"
 
-msgid "Left by removed programs"
-msgstr "Silinmiş proqramlardan qalanlar"
+msgid "Folders without a program here"
+msgstr "Burada proqramı olmayan qovluqlar"
 
 msgid "Programs not opened for long"
 msgstr "Çoxdan açılmayan proqramlar"
@@ -969,8 +1089,8 @@ msgstr "Üç aydır açılmayıb; zibil qutusuna düşəcək"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Eyni fayl bir dəfə də var; zibil qutusuna düşəcək"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Digər disklərdə heç bir proqramın istifadə etmədiyi qovluqlar"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Bu kompüterdə heç bir proqram onlardan istifadə etmir. Disk başqa kompüterə də xidmət edirsə və ya sistem yenidən quraşdırılıbsa, onlar hələ lazım ola bilər: əvvəlcə içinə baxın"
 
 msgid "Not opened for two months or longer"
 msgstr "İki ay və ya daha çoxdur açılmayıb"
@@ -1158,9 +1278,6 @@ msgstr "Sistem nüvəsinin tezliyi seçdiyi qayda"
 msgid "Cache memory"
 msgstr "Keş yaddaşı"
 
-msgid "Details"
-msgstr "Təfərrüatlar"
-
 msgid "Instruction sets"
 msgstr "Təlimat dəstləri"
 
@@ -1175,9 +1292,6 @@ msgstr "Profili dəyiş"
 
 msgid "Changes nothing yet"
 msgstr "Hələ heç nəyi dəyişmir"
-
-msgid "Profiles"
-msgstr "Profillər"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Profil bir neçə şeyi birdən dəyişir. Söndürün, hər şey əvvəlki kimi olacaq."
@@ -1623,9 +1737,6 @@ msgstr "HTTP ilə eyni"
 msgid "Bypass for"
 msgstr "Proksisiz ünvanlar"
 
-msgid "Apply"
-msgstr "Tətbiq et"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Bu ekran ayarları saxlanılsın?"
 
 msgid "The previous settings return in {} s."
 msgstr "Əvvəlki ayarlar {} s sonra qayıdacaq."
-
-msgid "Revert"
-msgstr "Geri qaytar"
-
-msgid "Keep"
-msgstr "Saxla"
 
 msgid "Display settings are not available"
 msgstr "Ekran ayarları əlçatan deyil"
@@ -1832,9 +1937,6 @@ msgstr "Çıxış"
 
 msgid "Shut down"
 msgstr "Söndür"
-
-msgid "Unlock"
-msgstr "Kilidi aç"
 
 msgid "Notification"
 msgstr "Bildiriş"
@@ -3762,17 +3864,8 @@ msgstr "Fayl keşini yaddaşda saxla"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Bağlanmış proqramlar yenidən daha tez açılır, lakin istifadə olunan yaddaş azalmır. Söndürüldükdə, proqram bağlandıqdan bir neçə saniyə sonra keş təmizlənir."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "GPU-nun qabaqcıl tənzimlənməsi (overclocking)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "AMD GPU-lar üçün gücün, ventilyatorun və gərginliyin tam idarəsini açır (LACT kimi tətbiqlər üçün). Nüvənin əmr sətrinə amdgpu.ppfeaturemask=0xffffffff əlavə edir."
-
 msgid "Restart required"
 msgstr "Yenidən başlatma tələb olunur"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Yeni nüvə ayarı kompüteri yenidən başlatdıqdan sonra qüvvəyə minir."
 
 msgid "Platform"
 msgstr "Platforma"
@@ -4436,9 +4529,6 @@ msgstr "Təzyiqi və meyli yoxlamaq üçün qələmi planşetə yaxınlaşdırı
 
 msgid "Clear canvas"
 msgstr "Kətanı təmizlə"
-
-msgid "Curve"
-msgstr "Əyri"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Təzyiqi və hamarlamanı yoxlamaq üçün burada çəkin"

@@ -591,6 +591,9 @@ msgstr "重试"
 msgid "rpm"
 msgstr "转/分"
 
+msgid "Say what is connected"
+msgstr "请指明所接设备"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "电脑会报告这个风扇的转速，但不允许更改。"
 
@@ -614,6 +617,9 @@ msgstr "恒定转速"
 
 msgid "By temperature"
 msgstr "按温度"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "这可能是水泵：在您指明它是什么之前，绝不低于 {}%。"
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "拖动各点。双击可添加或移除一个点。"
@@ -660,6 +666,9 @@ msgstr "水冷泵"
 msgid "Computer case"
 msgstr "机箱"
 
+msgid "Not a pump"
+msgstr "不是水泵"
+
 msgid "Find this fan"
 msgstr "找到这个风扇"
 
@@ -668,6 +677,24 @@ msgstr "以全速转动五秒"
 
 msgid "Find"
 msgstr "查找"
+
+msgid "Pump"
+msgstr "水泵"
+
+msgid "Processor fan"
+msgstr "处理器风扇"
+
+msgid "Case fan"
+msgstr "机箱风扇"
+
+msgid "{}: what is connected here?"
+msgstr "{}：这里接的是什么？"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "如果这是水冷系统的水泵，请选择“水泵”。否则它可能会减速，导致处理器过热。"
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "在您选择之前，由电脑自行控制这个风扇。"
 
 msgid "Fans"
 msgstr "风扇"
@@ -767,6 +794,90 @@ msgstr "不要按下按钮：手指在上面停留一秒，然后抬起"
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "抬起手指再放上，每次略有不同"
+
+msgid "The card is asleep"
+msgstr "显卡正在休眠"
+
+msgid "It wakes up when a program needs it."
+msgstr "有程序需要时它会唤醒。"
+
+msgid "Your settings of the card are left out"
+msgstr "您的显卡设置未应用"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "这些设置生效期间，显卡或电脑发生了故障。"
+
+msgid "Factory settings"
+msgstr "出厂设置"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "高级 GPU 调校（超频）"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "新的内核设置将在重启电脑后生效。"
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "为 AMD GPU 解锁完整的功耗、风扇和电压控制（供 LACT 等应用使用）。会在内核命令行中添加 amdgpu.ppfeaturemask=0xffffffff。"
+
+msgid "Unlock"
+msgstr "解锁"
+
+msgid "Profiles"
+msgstr "配置方案"
+
+msgid "Set again after every start"
+msgstr "每次启动后重新应用"
+
+msgid "The mark on the line is the factory value."
+msgstr "线上的标记是出厂值。"
+
+msgid "How the clocks behave"
+msgstr "频率的变化方式"
+
+msgid "What the card is prepared for"
+msgstr "显卡针对的用途"
+
+msgid "Fan"
+msgstr "风扇"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "拖动各点。显卡过热时，风扇仍会全速运转。"
+
+msgid "One speed"
+msgstr "固定转速"
+
+msgid "Curve"
+msgstr "曲线"
+
+msgid "The fan may stop while the card is cool"
+msgstr "显卡温度低时风扇可以停转"
+
+msgid "Last two minutes"
+msgstr "最近两分钟"
+
+msgid "Details"
+msgstr "详细信息"
+
+msgid "Not set yet"
+msgstr "尚未应用"
+
+msgid "Undo"
+msgstr "撤销"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Keep these settings?"
+msgstr "保留这些设置吗？"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "否则会自动恢复之前的设置。"
+
+msgid "Revert"
+msgstr "还原"
+
+msgid "Keep"
+msgstr "保留"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi 密码为 8 到 63 个拉丁字母、数字和符号"
@@ -912,6 +1023,15 @@ msgstr "存储"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "什么占用空间、什么可以清理，以及新内容存放在哪里"
 
+msgid "Copies to look at"
+msgstr "需要查看的副本"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "一次移动被中断，之后文件夹又有了变化。没有删除任何内容。请比较各个位置；按钮会给每个副本一个可见的名称并结束移动。"
+
+msgid "Keep everything"
+msgstr "全部保留"
+
 msgid "Refresh"
 msgstr "刷新"
 
@@ -951,8 +1071,8 @@ msgstr "旧的下载"
 msgid "Second copies of installers"
 msgstr "重复的安装程序"
 
-msgid "Left by removed programs"
-msgstr "已移除程序的残留"
+msgid "Folders without a program here"
+msgstr "此处没有对应程序的文件夹"
 
 msgid "Programs not opened for long"
 msgstr "长期未打开的程序"
@@ -969,8 +1089,8 @@ msgstr "三个月未打开；将移到回收站"
 msgid "The same file is there once more; go to the Trash"
 msgstr "已有相同的文件；将移到回收站"
 
-msgid "Folders on other disks that no program uses"
-msgstr "其他磁盘上没有程序使用的文件夹"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "这台电脑上没有程序使用它们。如果磁盘还用于另一台电脑，或者系统是重新安装的，它们可能仍有用：请先查看里面的内容"
 
 msgid "Not opened for two months or longer"
 msgstr "两个月或更久未打开"
@@ -1158,9 +1278,6 @@ msgstr "内核选择频率所依据的规则"
 msgid "Cache memory"
 msgstr "缓存"
 
-msgid "Details"
-msgstr "详细信息"
-
 msgid "Instruction sets"
 msgstr "指令集"
 
@@ -1175,9 +1292,6 @@ msgstr "更改配置方案"
 
 msgid "Changes nothing yet"
 msgstr "暂未更改任何内容"
-
-msgid "Profiles"
-msgstr "配置方案"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "配置方案可一次更改多项设置。关闭它，一切恢复原样。"
@@ -1623,9 +1737,6 @@ msgstr "与 HTTP 相同"
 msgid "Bypass for"
 msgstr "不使用代理的地址"
 
-msgid "Apply"
-msgstr "应用"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "保留这些显示设置吗？"
 
 msgid "The previous settings return in {} s."
 msgstr "将在 {} 秒后恢复之前的设置。"
-
-msgid "Revert"
-msgstr "还原"
-
-msgid "Keep"
-msgstr "保留"
 
 msgid "Display settings are not available"
 msgstr "显示设置不可用"
@@ -1832,9 +1937,6 @@ msgstr "注销"
 
 msgid "Shut down"
 msgstr "关机"
-
-msgid "Unlock"
-msgstr "解锁"
 
 msgid "Notification"
 msgstr "通知"
@@ -3762,17 +3864,8 @@ msgstr "在内存中保留文件缓存"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "已关闭的程序再次打开更快，但已用内存不会减少。关闭此选项后，缓存会在程序关闭几秒后清除。"
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "高级 GPU 调校（超频）"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "为 AMD GPU 解锁完整的功耗、风扇和电压控制（供 LACT 等应用使用）。会在内核命令行中添加 amdgpu.ppfeaturemask=0xffffffff。"
-
 msgid "Restart required"
 msgstr "需要重启"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "新的内核设置将在重启电脑后生效。"
 
 msgid "Platform"
 msgstr "平台"
@@ -4436,9 +4529,6 @@ msgstr "用笔悬停在数位板上或触摸数位板，测试压力和倾斜"
 
 msgid "Clear canvas"
 msgstr "清除画布"
-
-msgid "Curve"
-msgstr "曲线"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "在此绘制以测试压感和平滑"

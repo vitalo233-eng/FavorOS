@@ -251,7 +251,7 @@ fn talk<M: Modes>(sv: &mut Service<M>, mut s: UnixStream, allowed: fn(u32) -> bo
 }
 
 /// Messages of the kernel about devices.
-fn uevents() -> Option<OwnedFd> {
+pub(crate) fn uevents() -> Option<OwnedFd> {
     // SAFETY: plain libc calls on a descriptor owned here and a zeroed address.
     unsafe {
         let fd = libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK, libc::NETLINK_KOBJECT_UEVENT);

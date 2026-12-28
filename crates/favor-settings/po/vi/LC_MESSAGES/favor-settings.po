@@ -591,6 +591,9 @@ msgstr "Thử lại"
 msgid "rpm"
 msgstr "vòng/phút"
 
+msgid "Say what is connected"
+msgstr "Cho biết thiết bị đang nối"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "Máy tính cho biết tốc độ của quạt này nhưng không cho thay đổi."
 
@@ -614,6 +617,9 @@ msgstr "Tốc độ cố định"
 
 msgid "By temperature"
 msgstr "Theo nhiệt độ"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "Đây có thể là bơm: không bao giờ chậm hơn {}% cho đến khi bạn cho biết đó là gì."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "Kéo các điểm. Nhấp đúp để thêm hoặc xóa một điểm."
@@ -660,6 +666,9 @@ msgstr "Bơm tản nhiệt nước"
 msgid "Computer case"
 msgstr "Thùng máy"
 
+msgid "Not a pump"
+msgstr "Không phải bơm"
+
 msgid "Find this fan"
 msgstr "Tìm quạt này"
 
@@ -668,6 +677,24 @@ msgstr "Quay ở tốc độ tối đa trong năm giây"
 
 msgid "Find"
 msgstr "Tìm"
+
+msgid "Pump"
+msgstr "Bơm"
+
+msgid "Processor fan"
+msgstr "Quạt bộ xử lý"
+
+msgid "Case fan"
+msgstr "Quạt thùng máy"
+
+msgid "{}: what is connected here?"
+msgstr "{}: đang nối với gì?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "Nếu đây là bơm của bộ tản nhiệt nước, hãy chọn “Bơm”. Nếu không, bơm có thể bị chậm lại và bộ xử lý sẽ quá nóng."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "Cho đến khi bạn chọn, máy tính tự điều khiển quạt này."
 
 msgid "Fans"
 msgstr "Quạt"
@@ -767,6 +794,90 @@ msgstr "Đừng nhấn nút: chỉ cần giữ ngón tay trên nút một giây 
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "Nhấc lên rồi đặt lại, mỗi lần hơi khác một chút"
+
+msgid "The card is asleep"
+msgstr "Card đang ngủ"
+
+msgid "It wakes up when a program needs it."
+msgstr "Card thức dậy khi có chương trình cần đến."
+
+msgid "Your settings of the card are left out"
+msgstr "Cài đặt card của bạn chưa được áp dụng"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "Card hoặc máy tính đã gặp sự cố khi các cài đặt này đang có hiệu lực."
+
+msgid "Factory settings"
+msgstr "Cài đặt gốc"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "Tinh chỉnh GPU nâng cao (ép xung)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "Cài đặt nhân mới có hiệu lực sau khi bạn khởi động lại máy tính."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "Mở khóa toàn bộ điều khiển công suất, quạt và điện áp cho GPU AMD (dành cho ứng dụng như LACT). Thêm amdgpu.ppfeaturemask=0xffffffff vào dòng lệnh của nhân."
+
+msgid "Unlock"
+msgstr "Mở khóa"
+
+msgid "Profiles"
+msgstr "Hồ sơ"
+
+msgid "Set again after every start"
+msgstr "Áp dụng lại sau mỗi lần khởi động"
+
+msgid "The mark on the line is the factory value."
+msgstr "Vạch trên đường là giá trị gốc."
+
+msgid "How the clocks behave"
+msgstr "Cách xung nhịp thay đổi"
+
+msgid "What the card is prepared for"
+msgstr "Card được chuẩn bị cho việc gì"
+
+msgid "Fan"
+msgstr "Quạt"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "Kéo các điểm. Khi card quá nóng, quạt vẫn chạy hết tốc độ."
+
+msgid "One speed"
+msgstr "Một tốc độ"
+
+msgid "Curve"
+msgstr "Đường cong"
+
+msgid "The fan may stop while the card is cool"
+msgstr "Quạt có thể dừng khi card còn mát"
+
+msgid "Last two minutes"
+msgstr "Hai phút vừa qua"
+
+msgid "Details"
+msgstr "Chi tiết"
+
+msgid "Not set yet"
+msgstr "Chưa áp dụng"
+
+msgid "Undo"
+msgstr "Hoàn tác"
+
+msgid "Apply"
+msgstr "Áp dụng"
+
+msgid "Keep these settings?"
+msgstr "Giữ các cài đặt này?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "Nếu không, cài đặt trước sẽ tự trở lại."
+
+msgid "Revert"
+msgstr "Hoàn nguyên"
+
+msgid "Keep"
+msgstr "Giữ lại"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Mật khẩu Wi-Fi gồm 8 đến 63 chữ cái Latin, chữ số và ký hiệu"
@@ -912,6 +1023,15 @@ msgstr "Dung lượng"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Thứ gì chiếm chỗ, có thể xóa gì và lưu những thứ mới ở đâu"
 
+msgid "Copies to look at"
+msgstr "Các bản sao cần xem"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "Một lần chuyển đã bị gián đoạn và thư mục đã thay đổi từ đó. Không có gì bị xóa. Hãy so sánh các vị trí; nút này đặt cho mỗi bản sao một tên nhìn thấy được và kết thúc việc chuyển."
+
+msgid "Keep everything"
+msgstr "Giữ lại tất cả"
+
 msgid "Refresh"
 msgstr "Làm mới"
 
@@ -951,8 +1071,8 @@ msgstr "Tệp tải xuống cũ"
 msgid "Second copies of installers"
 msgstr "Bản sao trùng của trình cài đặt"
 
-msgid "Left by removed programs"
-msgstr "Phần còn lại của chương trình đã gỡ"
+msgid "Folders without a program here"
+msgstr "Thư mục không có chương trình ở đây"
 
 msgid "Programs not opened for long"
 msgstr "Chương trình lâu không mở"
@@ -969,8 +1089,8 @@ msgstr "Không mở trong ba tháng; sẽ vào thùng rác"
 msgid "The same file is there once more; go to the Trash"
 msgstr "Đã có một tệp giống hệt; sẽ vào thùng rác"
 
-msgid "Folders on other disks that no program uses"
-msgstr "Các thư mục trên ổ đĩa khác mà không chương trình nào dùng"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "Không chương trình nào trên máy tính này dùng chúng. Nếu ổ đĩa còn phục vụ máy tính khác hoặc hệ thống đã được cài lại, có thể vẫn cần đến chúng: hãy xem bên trong trước"
 
 msgid "Not opened for two months or longer"
 msgstr "Không mở trong hai tháng trở lên"
@@ -1158,9 +1278,6 @@ msgstr "Quy tắc mà nhân hệ thống dùng để chọn tần số"
 msgid "Cache memory"
 msgstr "Bộ nhớ đệm"
 
-msgid "Details"
-msgstr "Chi tiết"
-
 msgid "Instruction sets"
 msgstr "Tập lệnh"
 
@@ -1175,9 +1292,6 @@ msgstr "Đổi hồ sơ"
 
 msgid "Changes nothing yet"
 msgstr "Chưa thay đổi gì"
-
-msgid "Profiles"
-msgstr "Hồ sơ"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "Hồ sơ thay đổi nhiều thứ cùng lúc. Tắt nó đi, mọi thứ trở lại như cũ."
@@ -1623,9 +1737,6 @@ msgstr "Giống HTTP"
 msgid "Bypass for"
 msgstr "Bỏ qua cho"
 
-msgid "Apply"
-msgstr "Áp dụng"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "Giữ các cài đặt màn hình này?"
 
 msgid "The previous settings return in {} s."
 msgstr "Cài đặt trước đó sẽ quay lại sau {} giây."
-
-msgid "Revert"
-msgstr "Hoàn nguyên"
-
-msgid "Keep"
-msgstr "Giữ lại"
 
 msgid "Display settings are not available"
 msgstr "Không có cài đặt màn hình"
@@ -1832,9 +1937,6 @@ msgstr "Đăng xuất"
 
 msgid "Shut down"
 msgstr "Tắt máy"
-
-msgid "Unlock"
-msgstr "Mở khóa"
 
 msgid "Notification"
 msgstr "Thông báo"
@@ -3762,17 +3864,8 @@ msgstr "Giữ bộ nhớ đệm tệp trong bộ nhớ"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "Các chương trình đã đóng sẽ mở lại nhanh hơn, nhưng bộ nhớ đang dùng không giảm xuống. Khi tắt, bộ nhớ đệm sẽ được xóa vài giây sau khi đóng chương trình."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "Tinh chỉnh GPU nâng cao (ép xung)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "Mở khóa toàn bộ điều khiển công suất, quạt và điện áp cho GPU AMD (dành cho ứng dụng như LACT). Thêm amdgpu.ppfeaturemask=0xffffffff vào dòng lệnh của nhân."
-
 msgid "Restart required"
 msgstr "Cần khởi động lại"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "Cài đặt nhân mới có hiệu lực sau khi bạn khởi động lại máy tính."
 
 msgid "Platform"
 msgstr "Nền tảng"
@@ -4436,9 +4529,6 @@ msgstr "Rê hoặc chạm bút lên bảng vẽ để thử lực nhấn và đ�
 
 msgid "Clear canvas"
 msgstr "Xóa vùng vẽ"
-
-msgid "Curve"
-msgstr "Đường cong"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "Vẽ ở đây để thử lực nhấn và độ làm mượt"

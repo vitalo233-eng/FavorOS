@@ -87,6 +87,8 @@
 5 min	5 хв
 60 seconds	60 секунд
 7 days	7 днів
+<b>Default Project Profile</b>	<b>Типовий профіль проєкту</b>
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>Вітаємо у початковому налаштовуванні Favor Cut</h3>
 <not installed>	<не встановлено>
 === PE analysis: {} ===	=== PE-аналіз: {} ===
 [Preview] Checking {} selected disks and clearing old metadata...	[Попередній перегляд] Перевірка {} вибраних дисків і очищення старих метаданих...
@@ -127,6 +129,7 @@ A login and a password are enough. No phone number and no mail are asked for.	Д
 A look at the camera unlocks the screen and nothing else.	Погляд у камеру розблоковує екран і більше нічого.
 A look is enough, but a good photo may deceive it	Достатньо погляду, але якісне фото може обманути
 A message without text	Повідомлення без тексту
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	Перенесення перервалося, а тека відтоді змінилася. Нічого не видалено. Порівняйте місця; кнопка дасть кожній копії видиму назву й завершить перенесення.
 A name is needed.	Потрібна назва.
 A neural network removes fans, keyboard, street and hum, and keeps the voice.	Нейромережа прибирає вентилятори, клавіатуру, вулицю та гул, залишаючи голос.
 A newer program is needed	Потрібна нова версія програми
@@ -219,7 +222,10 @@ Add VPN	Додати VPN
 Add your first password or bring them all from a browser	Додайте перший пароль або перенесіть усі з браузера
 Added	Додано
 Added to apps menu: {}	Додано до меню програм: {}
+Added to the GPU clock	Додаток до частоти ядра
+Added to the memory clock	Додаток до частоти пам'яті
 Added to the menu: {}	Додано до меню: {}
+Added to the voltage	Додаток до напруги
 Added: {}, updated: {}, skipped: {}.	Додано: {}, оновлено: {}, пропущено: {}.
 Added: {}. Already here: {}.\n\nIn the file {} the passwords are not encrypted, any program can read them. Delete it if you no longer need it.	Додано: {}. Уже були: {}.\n\nУ файлі {} паролі лежать у відкритому вигляді, їх може прочитати будь-яка програма. Якщо він більше не потрібен, видаліть його.
 Adding app to the menu…	Додавання значка до меню «Пуск»…
@@ -294,6 +300,9 @@ Always	Завжди
 Always for this program…	Завжди для цієї програми…
 Always on the screen; windows make room for it	Завжди на екрані, вікна поступаються їй місцем
 Always on top	Поверх інших вікон
+Always the highest	Завжди найбільші
+Always the lowest	Завжди найменші
+Always Use Dark Color Theme	Завжди використовувати темну схему кольорів
 Always-on display	Always On
 AMD GPU tuning	Розгін відеокарти AMD
 Amount	Кількість
@@ -405,6 +414,7 @@ Attention	Увага
 Audio	Аудіо
 Audio and video server	Сервер звуку і відео
 Audio device manager	Диспетчер звукових пристроїв
+Audio Tracks	Звукові доріжки
 Aurora	Сяйво
 Authentication failed. Check your username and password.	Не вдалося увійти. Перевірте ім’я користувача та пароль.
 Author	Автор
@@ -547,6 +557,7 @@ By size	За розміром
 By tags	За тегами
 By temperature	За температурою
 By the hours	За годинами
+By the load	За навантаженням
 By the time zone	За часовим поясом
 By the time zone: {}	За часовим поясом: {}
 By type	За типом
@@ -600,6 +611,7 @@ Capture	Запис
 Card	Картка
 Card not found	Відеокарту не знайдено
 Carry settings between your devices	Однакові параметри на ваших пристроях
+Case fan	Вентилятор корпусу
 Case sensitive	Враховувати регістр
 Center	По центру
 Certificate or key	Сертифікат або ключ
@@ -636,6 +648,7 @@ Check finished	Перевірку завершено
 Check for updates	Перевірити оновлення
 Check for updates automatically	Перевіряти оновлення автоматично
 Check now	Перевірити
+Check Online Documentation	Ознайомитися із документацією в інтернеті
 Check that the disk with it is connected and that you may read it.	Перевірте, що диск із ним підключено і вам дозволено його читати.
 Check that the printer is switched on, or enter its address below.	Перевірте, що принтер увімкнено, або вкажіть його адресу нижче.
 Check the address: it should look like 192.168.1.50/24.	Перевірте адресу: вона має виглядати як 192.168.1.50/24.
@@ -695,6 +708,8 @@ Clean voice in calls, games and recordings: every program hears the processed mi
 Clear	Очистити
 Clear all	Очистити все
 Clear canvas	Очистити полотно
+Clear History of Recent Profiles	Спорожнити журнал нещодавніх профілів
+Clear History of Recent Projects	Спорожнити журнал нещодавніх проєктів
 Clear the failure of the service “{0}”?	Скинути помилку служби «{0}»?
 Clear the history	Очистити історію
 Clear the history?	Очистити історію?
@@ -745,6 +760,7 @@ Code name	Кодова назва
 Code on the device's screen	Код з екрана пристрою
 Collect files from different folders here, then copy, pack or send them together. Copy files in Files and press “Paste”.	Зберіть тут файли з різних тек, а потім скопіюйте, запакуйте або надішліть їх разом. Скопіюйте файли у «Файлах» і натисніть «Вставити».
 Collecting the system log…	Збираю системний лог…
+Color	Колір
 Color Wheels	Колірні кола
 Colour	Колір
 Colour of the light	Колір підсвітки
@@ -828,7 +844,9 @@ Connected · battery {}%	Під'єднано · заряд {}%
 Connected · {}	Підключено · {}
 Connecting libraries to the host system…	Підключення бібліотек до основної системи…
 Connecting…	Підключення…
+Connection	Під'єднання
 Connection timed out.	Час очікування підключення минув.
+Constant	Сталі
 Constant speed	Стала швидкість
 Contact	Контакт
 Contact the developers	Зв'язок із розробниками
@@ -841,6 +859,8 @@ Container {0} removed	Контейнер {0} видалено
 Content moves in the direction of your fingers	Вміст рухається слідом за пальцями
 Contents	Вміст
 Contents of id_ed25519.pub or id_rsa.pub	Вміст id_ed25519.pub або id_rsa.pub
+Continue	Продовжити
+Contribute…	Взяти участь…
 Control centre	Центр керування
 Control from \"{}\"?	Керувати з «{}»?
 Control the mouse and keyboard	Керувати мишею та клавіатурою
@@ -860,6 +880,7 @@ Copied. Now paste the files where they are needed.	Скопійовано. Те�
 Copied. Paste the files into a chat, a letter or a folder.	Скопійовано. Вставте файли в чат, лист або теку.
 Copies	Копії
 Copies of your files on another disk, by themselves	Копії ваших файлів на іншому диску, самі собою
+Copies to look at	Копії, на які треба глянути
 Copies: every drive holds the same data. Survives all but one failed drive.	Копії: на кожному диску ті самі дані. Витримує відмову всіх дисків, крім одного.
 Copy	Копіювати
 Copy ID	Копіювати ID
@@ -1108,6 +1129,7 @@ Did not work: {}	Не вдалося: {}
 Different cores have different limits now	У різних ядер зараз різні межі
 Digits	Цифри
 Dimensions	Розміри
+Direction	Напрямок
 Disable the service “{0}” at start-up?	Вимкнути службу «{0}» під час старту системи?
 Disable while typing	Вимикати під час набору тексту
 Disabled	Вимкнено
@@ -1154,6 +1176,7 @@ Does not match the file	Не збігається з файлом
 Domain	Домен
 Don't allow	Не дозволяти
 Don't save	Не зберігати
+Donate…	Підтримати фінансово…
 Done	Готово
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Готово! (Режим попереднього перегляду: реальні диски хоста не змінено. У Live FavorOS: {})
 Done, but not everything	Готово, але не все
@@ -1195,6 +1218,7 @@ Drag box to move	Перетягніть рамку
 Drag everything from here	Перетягнути все звідси
 Drag here what you do not need	Перетягніть сюди зайве
 Drag the points. A double click adds a point or removes one.	Перетягуйте точки. Подвійне клацання додає точку або прибирає її.
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	Перетягуйте точки. Якщо карта перегріється, вентилятор усе одно ввімкнеться на повну.
 Drag to change the order, turn off what you do not need	Перетягніть, щоб змінити порядок, зайве вимкніть
 Dragging did not work. Copy the files and paste them where they are needed.	Перетягнути не вийшло. Скопіюйте файли та вставте їх там, де потрібно.
 Draw a pattern	Намалюйте ключ
@@ -1274,6 +1298,7 @@ Enable intermediate 125%, 150% and 175% scale steps	Дозволити пром�
 Enable the service “{0}” at start-up?	Увімкнути службу «{0}» під час старту системи?
 Enabled	Увімкнено
 ENABLED (Linux kernel)	УВІМКНЕНО (ядро Linux)
+Encoder	Кодувальник
 Encrypting and writing…	Шифруємо та записуємо…
 Encryption failed, nothing was written.	Шифрування не спрацювало, нічого не записано.
 End	Завершити
@@ -1378,6 +1403,7 @@ Eyedropper (Alt)	Піпетка (Alt)
 Face	Обличчя
 Face not recognised	Обличчя не розпізнано
 Face {}	Обличчя {}
+Factory settings	Заводські налаштування
 failed	не вдалося
 Failed	Не вдалося
 Failed to run rfkill	Не вдалося запустити rfkill
@@ -1402,6 +1428,9 @@ Favor Boot: installation, backups, repair	Favor Boot: встановлення, 
 Favor Browser	Favor Browser
 Favor Browser did not take the bookmarks. They are saved in {}.	Favor Browser не прийняв закладки. Вони збережені у файлі {}.
 Favor Browser is open. Close it, and bookmarks can be added.	Favor Browser відкрито. Закрийте його, і закладки можна буде додати.
+Favor Cut	Favor Cut
+Favor Cut crashed on last start.	Під час останнього запуску роботу Favor Cut було завершено аварійно.
+Favor Cut crashed on last start. Reset config and restart?	Під час останнього запуску роботу Favor Cut було завершено аварійно. Відновити типові налаштування і перезапустити?
 Favor Game Bar	Favor Game Bar
 Favor Game Bar overlay, instant replay capture, and linked gaming accounts	Оверлей Favor Game Bar, миттєвий повтор та підключені ігрові акаунти
 favor-box as-user -- program [arguments]	favor-box as-user -- програма [аргументи]
@@ -1515,14 +1544,15 @@ Flashlight	Ліхтарик
 Flat	Рівний
 Flatpak is not installed in this system.	У системі не встановлено Flatpak.
 Flicker of lamps	Мерехтіння ламп
+Flip	Віддзеркалити
 Floating	Ширяючий
 Focus	Фокус
 Folder	Тека
 Folder not found	Теку не знайдено
 Folders	Теки
 Folders first	Теки спочатку
-Folders on other disks that no program uses	Теки на інших дисках, якими не користується жодна програма
 Folders that cannot be read: {}.	Закритих папок, які не можна прочитати: {}.
+Folders without a program here	Теки, для яких тут немає програми
 Folds	Складки
 Font	Шрифт
 Font size	Розмір шрифту
@@ -1565,6 +1595,7 @@ Four or more disks; fast and survives a failed disk	Чотири диски й �
 fps	к/с
 Fractional scaling	Дробове масштабування
 Frame (4)	Рамка (4)
+Frame Rate	Частота кадрів
 Free	Вільно
 Free space	Вільне місце
 Free space:	Вільне місце:
@@ -1587,6 +1618,7 @@ From a computer	З комп'ютера
 From a file	З файлу
 From a {} disk in this computer or connected by USB	З диска {} у цьому комп'ютері або підключеного через USB
 From and to	З і до
+From another computer or an earlier system	З іншого комп'ютера або з попередньої системи
 From file	З файлу
 From the clipboard	З буфера обміну
 From the history	З історії
@@ -1661,6 +1693,7 @@ Google's store and services for Android programs	Крамниця та служ�
 GPT for modern computers, MBR for old ones.	GPT — для сучасних комп’ютерів, MBR — для старих.
 GPU	ГП
 GPU clock	Частота ГП
+GPU, step {}	Ядро, щабель {}
 Graphics	Відеокарта
 Graphics and photo	Графіка і фото
 Graphics card	Відеокарта
@@ -1696,8 +1729,11 @@ Healthy	Справний
 Hear yourself	Чути себе
 Hearing	Слух
 Hebrew	Іврит
+Held back by heat	Стримує нагрів
+Held back by the power limit	Стримує межа потужності
 Help	Довідка
 Help from people	Допомога від живих людей
+Help us make Favor Cut even better	Допоможіть нам покращити Favor Cut
 Helps when the system fails, not when the device breaks or is lost	Допоможе при збої системи, але не при поломці чи втраті пристрою
 Hexadecimal 0x{}, binary 0b{}	Шістнадцяткове 0x{}, двійкове 0b{}
 Hibernate	Гібернація
@@ -1716,6 +1752,8 @@ High contrast	Висока контрастність
 High performance and power usage	Максимальна продуктивність і підвищене споживання енергії
 High pressure response	Відгук при сильному натиску
 High priority	Високий пріоритет
+Highest GPU clock	Найбільша частота ядра
+Highest memory clock	Найбільша частота пам'яті
 Hills	Пагорби
 Histogram	Гістограма
 History	Історія
@@ -1739,6 +1777,7 @@ Horizon	Горизонт
 Horizontal	Дзеркально
 Hot corner, window switching and workspaces	Гарячий кут, перемикання вікон і робочі столи
 Hot corners	Гарячі кути
+Hot spot	Гаряча точка
 Hotspot	Точка доступу
 Hotspot is off	Точку доступу вимкнено
 Hotspot settings…	Налаштування точки доступу…
@@ -1751,6 +1790,7 @@ How long the clock stays	Скільки показувати годинник
 How long to hold a key before it repeats	Скільки тримати клавішу, перш ніж символ почне повторюватися
 How many of those to keep; the ones made by hand stay	Скільки таких зберігати; зроблені вручну залишаються
 How many the program sees. It still runs on all of them.	Скільки ядер бачить програма. Працює вона, як і раніше, на всіх.
+How the clocks behave	Як поводяться частоти
 How to unlock	Як розблокувати
 HUD corner	Кут HUD
 HUD layout	Стиль HUD
@@ -1772,6 +1812,7 @@ Icons, buttons and rows together with their text	Значки, кнопки та
 If any disk fails, the data will be lost. Keep backups.	Якщо будь-який із дисків зламається, дані буде втрачено. Робіть резервні копії.
 If FavorOS is installed already, it starts by itself. Nothing else is needed.	Якщо FavorOS уже встановлена, вона запуститься сама. Більше нічого не потрібно.
 If it is on now, it is turned off first.	Якщо він зараз увімкнений, спершу його буде вимкнено.
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	Якщо це помпа водяного охолодження, виберіть «Помпа». Інакше вона може сповільнитися, і процесор перегріється.
 If something broke after the last update.	Якщо після останнього оновлення щось зламалося.
 If the server asks for it	Якщо сервер вимагає
 If you go on, it will be replaced.	Якщо продовжити, це буде замінено.
@@ -1866,6 +1907,7 @@ Intact: the package has not changed since it was signed.	Цілий: пакет 
 Integrated	Вбудована
 Interface language	Мова інтерфейсу
 Interface language, clock and time zone	Мова інтерфейсу, годинник і часовий пояс
+Interlaced	Черезрядкове
 internal error	внутрішня помилка
 Internet	Інтернет
 Internet from	Звідки брати інтернет
@@ -1925,6 +1967,7 @@ It is tried again by itself.	Спробуємо знову самі, коли з
 It is turned on in Settings.	Вмикається в налаштуваннях.
 It is used when the devices are in different networks.	Знадобиться, коли пристрої опиняться в різних мережах.
 It joins the network “{}” by itself. On other devices choose this network and enter the password.	Він сам підключиться до мережі «{}». На інших пристроях виберіть цю мережу та введіть пароль.
+It may be a pump: never slower than {}% until you say what it is.	Це може бути помпа: не повільніше {}%, поки ви не вкажете, що це.
 It may do what is chosen below.	Йому можна те, що вибрано нижче.
 It may stand still while it is cool	Поки прохолодно, може стояти
 It should turn and does not	Не крутиться, хоча має
@@ -1932,6 +1975,7 @@ It starts together with the desktop. This window connects to it by itself.	Во�
 It stays compressed: programs and Android will open more slowly	Вона залишилася стиснутою: програми й Android відкриватимуться повільніше
 It stays on this device: the last 90 days, at most 1000 records.	Зберігається лише на цьому пристрої: останні 90 днів, не більше 1000 записів.
 It turns at full speed for five seconds	П’ять секунд крутиться на повній швидкості
+It wakes up when a program needs it.	Вона прокинеться, коли знадобиться програмі.
 It was cancelled on the other device.	Скасовано на іншому пристрої.
 It was declined on the other device.	На іншому пристрої відмовилися.
 It was declined.	Відхилено.
@@ -1960,6 +2004,7 @@ Keep a history	Вести історію
 Keep awake	Не засинати
 Keep both	Залишити обидва
 Keep editing	Продовжити редагування
+Keep everything	Залишити все
 Keep Favor Boot on the device	Залишити Favor Boot на пристрої
 Keep file cache in memory	Зберігати кеш файлів у пам’яті
 Keep it	Залишити
@@ -1970,6 +2015,7 @@ Keep Pitch	Тон голосу
 Keep proportions	Зберігати пропорції
 Keep running in background	Залишати працювати у фоні
 Keep these display settings?	Залишити ці налаштування екрана?
+Keep these settings?	Залишити ці налаштування?
 Keeps Android active in the background for notifications and services	Тримає Android активним у фоні для сповіщень і служб
 Keeps Linux permissions and links; no password	Зберігає права й посилання Linux; без пароля
 Keeps loud sound and strong boosts from crackling.	Гучний звук і сильне підсилення не хриплять.
@@ -2003,6 +2049,7 @@ Larger	Більше
 Last checked	Остання перевірка
 Last day (empty: one day)	Останній день (порожньо: один день)
 Last pressed button	Остання натиснута кнопка
+Last two minutes	Останні дві хвилини
 Last week	Минулого тижня
 Last {} s	Останні {} с
 Late frames in 10 seconds	Запізнілі кадри за 10 секунд
@@ -2024,7 +2071,6 @@ Leave the new password empty to remove it.	Залиште новий парол�
 Leave without saving?	Вийти без збереження?
 Left	Ліворуч
 Left / Right	Ліво / право
-Left by removed programs	Залишки видалених програм
 Left click	Ліва кнопка миші
 Left {}%	Лівий {}%
 Length	Довжина
@@ -2075,6 +2121,7 @@ Live pictures	Живі картинки
 Live wallpaper gently pulses with system audio; sleeps in silence	Живі шпалери м’яко пульсують у такт звуку системи; у тиші не витрачають ресурси
 Live wallpapers are drawn by the graphics card and do not load the processor.	Живі шпалери малює відеокарта, процесор вони не навантажують.
 LMB	ЛКМ
+Load	Навантаження
 Loading achievements…	Завантаження досягнень…
 Loading friends…	Завантаження друзів…
 Loading pictures…	Завантаження картинок…
@@ -2125,6 +2172,8 @@ Low priority	Низький пріоритет
 Low-power cores	Ядра для спокою
 Lower pen button	Нижня кнопка пера
 Lower pen button preset	Пресет нижньої кнопки пера
+Lowest GPU clock	Найменша частота ядра
+Lowest memory clock	Найменша частота пам'яті
 m	хв
 Made by a newer version	Зроблено новішою версією
 Made for FavorOS: installed from our server and updated there, separately from the system.	Створено для FavorOS: встановлюється з нашого сервера й оновлюється звідти, окремо від системи.
@@ -2190,6 +2239,7 @@ Memory module	Модуль пам’яті
 Memory of the device	Пам'ять пристрою
 Memory pressure	Тиск пам'яті
 Memory type	Тип пам’яті
+Memory, step {}	Пам'ять, щабель {}
 Memory: {} of {} GB	Пам'ять: {} з {} ГБ
 Menu key	Клавіша меню
 Menu of programs	Меню програм
@@ -2274,10 +2324,12 @@ Mute	Вимкнути
 Muted	Без звуку
 Muted for all programs	Вимкнено для всіх програм
 Muted programs, large text, contrast	Заглушені програми, великий текст, контраст
+mV	мВ
 My clock	Мій час
 My device	Мій пристрій
 My devices	Мої пристрої
 My profile	Мій профіль
+My settings	Мої налаштування
 Name	Назва
 Name + 001	Ім'я + 001
 Name + 1	Ім'я + 1
@@ -2333,6 +2385,7 @@ New event	Нова подія
 New FavorOS account	Новий акаунт FavorOS
 New folder	Нова тека
 New folder with selection	Нова тека з вибраними
+New From Profile	Створити з профілю
 New incognito window	Нове вікно в режимі анонімного перегляду
 New message	Нове повідомлення
 New note	Нова нотатка
@@ -2344,6 +2397,7 @@ New partition table…	Нова таблиця розділів…
 New password	Новий пароль
 New PIN	Новий PIN-код
 New profile	Новий профіль
+New Project…	Створити проєкт…
 New RAID	Новий RAID
 New request	Нова заявка
 New request: {}	Нова заявка: {}
@@ -2445,6 +2499,7 @@ No printers yet	Принтерів поки немає
 No program is in several places	Програм, які є відразу в кількох місцях, немає
 No program is playing sound now.	Зараз жодна програма не відтворює звук.
 No program is playing sound right now.	Зараз жодна програма не відтворює звук.
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	Жодна програма на цьому комп'ютері ними не користується. Якщо диск служить і іншому комп'ютеру або систему встановлено заново, вони ще можуть знадобитися: спершу зазирніть усередину
 No program sees the camera until it is turned on again. Works for USB cameras and those built into laptops	Жодна програма не побачить камеру, доки її не увімкнуть знову. Діє для камер USB і вбудованих у ноутбуки
 No programs are listening for connections.	Жодна програма не чекає підключень.
 No RAID arrays yet.	Масивів RAID поки немає.
@@ -2493,6 +2548,7 @@ None of the drivers there fits this device.	Жоден зі знайдених �
 Normal	Звичайна
 Normal spacing	Звичайний інтервал
 Norwegian	Норвезька
+Not a pump	Не помпа
 Not allowed	Не дозволено
 not an ordinary file	це не звичайний файл
 Not available	Недоступно
@@ -2539,6 +2595,7 @@ Not running	Не запущено
 Not saved: {}	Не збережено: {}
 Not sent. Tap to try again	Не надіслано. Торкніться, щоб повторити
 not set	не задано
+Not set yet	Ще не застосовано
 Not signed	Без підпису
 Not signed in	Вхід не виконано
 Not signed in to Xbox	Вхід до Xbox не виконано
@@ -2636,6 +2693,7 @@ One model is being fetched already.	Одна модель уже заванта�
 One moment…	Секунду…
 One more number	Ще один номер
 One program from several places	Одна програма з кількох місць
+One speed	Одна швидкість
 One touch, and you are in	Один дотик — і ви всередині
 One-time code	Одноразовий код
 Online	У мережі
@@ -2695,6 +2753,8 @@ Open network	Відкрита мережа
 Open now. The block counts from the next start.	Зараз відкрита. Блокування подіє з наступного запуску.
 Open ports	Відкриті порти
 Open privacy	Відкрити приватність
+Open Project…	Відкрити проєкт…
+Open Recent	Відкрити недавні
 Open registration page	Відкрити сторінку реєстрації
 Open Settings	Відкрити Налаштування
 Open settings	Відкрити налаштування
@@ -2737,6 +2797,7 @@ Other users	Інші користувачі
 Others	Інші
 Otherwise Alt+Tab shows windows from all workspaces	Інакше Alt+Tab показує вікна всіх робочих столів
 Otherwise only on the main monitor	Інакше лише на основному моніторі
+Otherwise the former ones come back by themselves.	Інакше самі повернуться попередні.
 Outgoing	Вихідні
 Output	Вихід
 Output device	Пристрій виведення
@@ -2870,7 +2931,7 @@ Play offline	Грати офлайн
 Play sounds for notifications and system events	Відтворювати звуки для сповіщень і системних подій
 Player	Плеєр
 Player: {}	Гравець: {}
-Plays everywhere	Відтворюється всюди
+Plays everywhere	Грає всюди
 Plug in the charger.	Підключіть зарядку.
 Plug in the charger: the device turns off in a minute.	Підключіть зарядку: за хвилину пристрій вимкнеться.
 plug in your tablet to keep drawing	підключіть зарядку, щоб не перервати роботу пером
@@ -2905,6 +2966,7 @@ Position	Розташування
 Power	Живлення
 Power button	Кнопка живлення
 Power draw	Споживає
+Power limit	Межа потужності
 Power menu	Меню живлення
 Power mode	Режим живлення
 Power mode and automatic suspend	Режим живлення й автоматичний сон
@@ -3043,6 +3105,7 @@ Put your device into pairing mode to make it visible here.	Переведіть 
 Putting the system in place	Встановлюю систему на місце
 px	пікс.
 QR code	QR-код
+Quality	Якість
 Question	Запитання
 Queued	У черзі
 Quick	Швидка
@@ -3167,9 +3230,11 @@ Removable disk	Знімний диск
 Removable disk “{0}”	Знімний диск «{0}»
 Remove	Прибрати
 Remove a copied password from the clipboard after	Прибирати скопійований пароль із буфера через
+Remove file from list	Вилучити файл зі списку
 Remove from folder	Прибрати з теки
 Remove from the list	Прибрати зі списку
 Remove installed Linux applications?	Видалити встановлені Linux-програми?
+Remove profile from list	Вилучити профіль зі списку
 Remove the device	Прибрати пристрій
 Remove the installation media and restart the computer.	Вийміть інсталяційний носій і перезавантажте комп'ютер.
 Remove the limits	Прибрати межі
@@ -3221,6 +3286,7 @@ Required network tool is missing: {}	Не знайдено потрібну ме
 Reset	Скинути
 Reset all	Скинути все
 Reset Android data	Скинути дані Android
+Reset Configuration	Скинути налаштування
 Reset icon	Скинути значок
 Reshaping	Перебудова
 Resize	Змінити
@@ -3350,6 +3416,7 @@ Saved.	Збережено.
 Saved: {}	Збережено: {}
 Saved: {}. Except for this: {}	Збережено: {}. Крім цього: {}
 Saving…	Зберігається…
+Say what is connected	Вкажіть, що підключено
 Scale	Масштаб
 Scanning…	Пошук…
 Scheduled rollback cancelled.	Запланований відкат скасовано.
@@ -3453,6 +3520,7 @@ Set	Встановити
 set (SHA-256)	задано (SHA-256)
 Set a password	Встановити пароль
 Set a password first	Спершу задайте пароль
+Set again after every start	Застосовувати знову після кожного запуску
 Set anyway	Усе одно встановити
 Set as wallpaper	Зробити шпалерами
 Set manually	Встановлено вручну
@@ -3514,6 +3582,7 @@ Show in the top bar when they are in use	Показувати на верхні�
 Show less	Показати менше
 Show minimized windows in Overview	Показувати згорнуті вікна в огляді
 Show notifications	Показувати сповіщення
+Show on Startup	Показувати при запуску
 Show pointer	Показувати курсор
 Show seconds	Показувати секунди
 Show the bytes	Показати байти
@@ -3640,6 +3709,7 @@ Speech synthesis is not installed in this system image	Синтез мовлен
 Speed	Швидкість
 Speed and mirror	Швидкість і дзеркало
 Speed and protection	Швидкість і захист
+Speed Change	Зміна швидкості
 Speed or saving	Швидкість чи заощадження
 Speed test	Тест швидкості
 Speed, scrolling, gestures, switching of layouts	Швидкість, прокручування, жести, зміна розкладки
@@ -3664,11 +3734,13 @@ Standard user	Звичайний користувач
 Start	Запустити
 Start at	Почати з
 Start by default	Запускати за замовчуванням
+Start Editing	Почати редагування
 Start Export	Почати експорт
 Start FavorOS {}	Запустити FavorOS {}
 Start from	Починати
 Start from a ready layout	Почати з готової розкладки
 Start it: favor-svc daemon &	Запустіть його: favor-svc daemon &
+Start Normally	Запустити у звичному режимі
 start process did not finish in time	процес запуску не завершився вчасно
 start process exited: {}	процес запуску завершився: {}
 Start the service “{0}”?	Запустити службу «{0}»?
@@ -3731,6 +3803,7 @@ Style	Стиль
 Stylus buttons	Кнопки на пері
 Stylus cursor	Стилусний курсор
 Subject	Тема
+Subtitles	Субтитри
 Subtle	Легка
 Such a network cannot be joined from a tag.	До такої мережі з мітки підключитися не можна.
 Such a password is guessed quickly. Take several random words.	Такий пароль швидко підберуть. Візьміть кілька випадкових слів.
@@ -3892,6 +3965,9 @@ The camera does not answer	Камера не відповідає
 The camera does not respond	Камера не відповідає
 The camera is turned off in “Privacy”	Камеру вимкнено в розділі «Приватність»
 The captions could not be turned on or off.	Не вдалося перемкнути субтитри.
+The card does not take such settings.	Карта не приймає таких налаштувань.
+The card is asleep	Карта спить
+The card or the computer failed while they were in force.	Поки вони діяли, карта або комп'ютер дали збій.
 The card shares on the band of your Wi-Fi network: it cannot use two at once.	Карта роздає в діапазоні вашої мережі Wi-Fi: у двох одразу вона працювати не може.
 The catalogue is empty	Каталог порожній
 The certificate comes from an unknown authority	Сертифікат від невідомого центру
@@ -3981,11 +4057,14 @@ The downloaded file is damaged. Try again.	Завантажений файл п�
 The downloaded file is damaged: its checksum does not match.	Завантажений файл пошкоджено: контрольна сума не збігається.
 The drive is closed for writing	Накопичувач закритий для запису
 The drive went away or is damaged	Накопичувач від'єднався або пошкоджений
+The driver of this card lets nothing be changed.	Драйвер цієї карти нічого не дає змінювати.
+The driver refused: {}	Драйвер відмовив: {}
 The end is before the start.	Кінець раніше початку.
 The entry is removed from the vault for good.	Запис зникне зі сховища назавжди.
 The face could not be seen well enough	Обличчя не вдалося розгледіти
 The face is added	Обличчя додано
 The face is not clear	Обличчя видно нечітко
+The fan may stop while the card is cool	Вентилятор може зупинятися, доки карта холодна
 The fan service does not answer. The computer itself sets the speeds now.	Служба вентиляторів не відповідає. Швидкістю зараз керує сам комп'ютер.
 The fan slows down only after it got this much cooler	Вентилятор сповільниться, лише коли стане холодніше на стільки
 The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Програму favor-fwcore не знайдено (/usr/bin/favor-fwcore)
@@ -4057,6 +4136,7 @@ The list of devices could not be saved.	Список пристроїв не в�
 The list of the shelf is not saved: {}	Список полиці не збережено: {}
 The list of the shelf was damaged. It is kept as {}, the files themselves are whole.	Список полиці був пошкоджений. Його відкладено в {}, самі файли цілі.
 The login or the password is wrong.	Логін або пароль неправильні.
+The mark on the line is the factory value.	Рисочка на лінії — заводське значення.
 The marks are not saved	Позначки не збережено
 The master password is changed.	Майстер-пароль змінено.
 The message was sent, but not all attachments: {}	Повідомлення надіслано, але не всі вкладення: {}
@@ -4069,6 +4149,7 @@ The model could not be saved: {}	Модель не вдалося зберегт
 The modem or the network refused	Модем або мережа відмовили
 The more a program works, the sooner the battery is empty	Що більше працює програма, то швидше сідає акумулятор
 The mouse does the same: press the left button and drag. Settings show the gestures again.	Мишею так само: натисніть ліву кнопку й ведіть. Повторити жести можна в Налаштуваннях.
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Перенесення «{}» перервалося, а тека відтоді змінилася. Нічого не видалено, копії тут: {}. Завершити: Налаштування → Пам'ять
 The move was interrupted. Everything is where it was	Перенесення перервалося. Усе залишилося на місці
 The network does not accept this SIM card	Мережа не приймає цю SIM-картку
 The network gave no address	Мережа не надала адреси
@@ -4311,6 +4392,7 @@ They work in the FavorOS session (favor-comp). Start FavorOS normally and open t
 They work whatever window is in front. A side button of the mouse will do as well.	Працюють, яке б вікно не було попереду. Підійде й бічна кнопка миші.
 Thickness	Товщина
 This account will be removed from the user list and the sign-in screen.	Обліковий запис зникне зі списку користувачів і з екрана входу.
+This can always be changed later in the Settings.	Це завжди можна потім змінити у параметрах роботи програми.
 This cannot be undone.	Цю дію не можна скасувати.
 This card or tag cannot be written.	Ця картка або мітка для запису не підходить.
 This computer	Цей комп'ютер
@@ -4469,6 +4551,7 @@ Tracking mode	Режим відстеження
 Transfer rate	Швидкість обміну
 Transfers	Передачі
 Transform	Положення та розмір
+Transitions	Переходи
 Translate into English	Перекладати англійською
 Trash	Кошик
 Trash emptied	Кошик очищено
@@ -4564,6 +4647,7 @@ Unterminated escape sequence	Незавершена escape-послідовні�
 Unterminated JSON string	Незакритий рядок JSON
 Until (empty: never)	Доки (порожньо: без кінця)
 Until full	До повного заряду
+Until you choose, the computer runs this fan itself.	Поки ви не вибрали, цим вентилятором керує сам комп’ютер.
 Untitled	Без назви
 Up or down	Вгору або вниз
 Up time	Час роботи
@@ -4640,7 +4724,7 @@ Version	Версія
 Version {}	Версія {}
 Version, hardware and what FavorOS is built on	Версія, обладнання і на чому побудована FavorOS
 Version: {0}	Версія: {0}
-Vertical	Догори дном
+Vertical	Догори
 Very firm	Дуже жорстко
 Very soft	Дуже м'яко
 Vibrate on touch	Вібрація при дотику
@@ -4652,6 +4736,7 @@ Video Editor	Відеоредактор
 Video encoding	Кодування відео
 Video memory	Відеопам'ять
 Video processing	Обробка відео
+Video Tracks	Відеодоріжки
 Videos	Відео
 Vietnamese	Вʼєтнамська
 VirtIO virtual disk ({0})	Віртуальний диск VirtIO ({0})
@@ -4666,6 +4751,7 @@ VNC server disabled{0}	VNC-сервер вимкнено{0}
 Voice	Голос
 Voices in films, streams and calls stand out.	Голоси у фільмах, стрімах і дзвінках звучать чіткіше.
 Voltage	Напруга
+Voltage curve, point {}	Крива напруги, точка {}
 Volume	Гучність
 Volume and output device of each program. FavorOS remembers them for the next start.	Гучність і пристрій виведення кожної програми. FavorOS запам'ятає їх до наступного запуску.
 Volume change	Зміна гучності
@@ -4731,6 +4817,7 @@ What it cools	Що охолоджує
 What it may do here	Що йому можна тут
 What plays now, with buttons. Seen only while something plays.	Що грає зараз, з кнопками. Видно, лише поки щось грає.
 What takes the space, what can go and where new things are kept	Що займає місце, що можна прибрати й куди складати нове
+What the card is prepared for	До чого готова карта
 What the docks of the other monitors show after the programs	Що доки інших моніторів показують після програм
 What the processor prefers when it chooses a frequency itself	Чому процесор надає перевагу, коли сам обирає частоту
 What to attach	Що прикріпити
@@ -4749,6 +4836,7 @@ What you are opening lives on it. Nothing is lost: connect the disk and open it 
 What you choose below stands above the power mode	Те, що вибрано нижче, важливіше за режим живлення
 What you have deleted already	Те, що ви вже видалили
 What you typed will be lost.	Введене пропаде.
+What's New	Що нового?
 Wheel click	Натискання на коліщатко
 When	Коли
 When a device is connected and when files have arrived.	Коли пристрій під'єднано і коли надійшли файли.
@@ -4927,6 +5015,7 @@ Your passwords in one place	Усі паролі в одному місці
 Your programs are here too	Ваші програми є й тут
 Your reflection	Ваше уособлення
 Your scenarios and their times	Ваші сценарії та їхній час
+Your settings of the card are left out	Ваші налаштування карти не застосовано
 Your settings with you	Ваші налаштування з вами
 Your system is ready to serve only you	Ваша система готова служити лише вам
 Your Wi-Fi network uses a channel where sharing is not allowed. Join a 2.4 GHz network or connect a cable.	Ваша мережа Wi-Fi працює на каналі, де роздавати не можна. Підключіться до мережі 2,4 ГГц або кабелем.
@@ -5016,6 +5105,7 @@ Zoom out (Ctrl+-)	Віддалити (Ctrl+-)
 {} partition	{} розділ
 {} partitions	{} розділів
 {} programs: getting ready...	Програми {}: підготовка...
+{} rpm	{} об/хв
 {} s	{} с
 {} s left	залишилося {} с
 {} sees your screen. To end: the red button at the top or Ctrl+Alt+Esc.	{} бачить ваш екран. Завершити: червона кнопка вгорі або Ctrl+Alt+Esc.
@@ -5041,6 +5131,7 @@ Zoom out (Ctrl+-)	Віддалити (Ctrl+-)
 {}: some errors could not be fixed ({}). Copy important data to another drive.	{}: частину помилок виправити не вдалося ({}). Скопіюйте важливі дані на інший диск.
 {}: the system cannot turn this camera off. Cover it.	{}: цю камеру система вимкнути не вміє. Закрийте її шторкою.
 {}: timed out	{}: перевищено час очікування
+{}: what is connected here?	{}: що тут підключено?
 {}: {} of {}	{}: {} з {}
 ~{} h left	залишилось ~{} год
 ~{} h {} min left	залишилось ~{} год {} хв

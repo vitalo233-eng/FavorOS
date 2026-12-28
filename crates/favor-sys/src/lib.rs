@@ -5,6 +5,7 @@
 pub mod android_super;
 pub mod audio;
 pub mod board_kernel;
+pub mod boot_args;
 pub mod chunked_update;
 pub mod cpu;
 pub mod cpu_control;
@@ -13,6 +14,7 @@ pub mod diskpeek;
 pub mod extras;
 pub mod fbdev;
 pub mod gpu;
+pub mod gpuctl;
 pub mod hardware;
 pub mod image;
 pub mod image_trial;

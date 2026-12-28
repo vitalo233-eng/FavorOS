@@ -5116,6 +5116,48 @@ What you have deleted already	您已删除的内容
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	{} 不保存程序所需的权限和链接。请使用 ext4、Btrfs、XFS 或 F2FS 磁盘
 {} of {} used	已用 {}，共 {}
 Checking what was written	正在检查写入的内容
+Added to the GPU clock	GPU 频率附加值
+Added to the memory clock	显存频率附加值
+Added to the voltage	电压附加值
+Always the highest	始终最高
+Always the lowest	始终最低
+By the load	按负载
+Connection	连接
+Constant	恒定
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	拖动各点。显卡过热时，风扇仍会全速运转。
+Factory settings	出厂设置
+GPU, step {}	GPU，第 {} 级
+Held back by heat	因温度受限
+Held back by the power limit	因功耗上限受限
+Highest GPU clock	GPU 最高频率
+Highest memory clock	显存最高频率
+Hot spot	热点
+How the clocks behave	频率的变化方式
+It wakes up when a program needs it.	有程序需要时它会唤醒。
+Keep these settings?	保留这些设置吗？
+Last two minutes	最近两分钟
+Load	负载
+Lowest GPU clock	GPU 最低频率
+Lowest memory clock	显存最低频率
+Memory, step {}	显存，第 {} 级
+mV	mV
+My settings	我的设置
+Not set yet	尚未应用
+One speed	固定转速
+Otherwise the former ones come back by themselves.	否则会自动恢复之前的设置。
+Power limit	功耗上限
+Set again after every start	每次启动后重新应用
+The card does not take such settings.	显卡不接受这样的设置。
+The card is asleep	显卡正在休眠
+The card or the computer failed while they were in force.	这些设置生效期间，显卡或电脑发生了故障。
+The driver of this card lets nothing be changed.	此显卡的驱动不允许更改任何设置。
+The driver refused: {}	驱动拒绝：{}
+The fan may stop while the card is cool	显卡温度低时风扇可以停转
+The mark on the line is the factory value.	线上的标记是出厂值。
+Voltage curve, point {}	电压曲线，第 {} 点
+What the card is prepared for	显卡针对的用途
+Your settings of the card are left out	您的显卡设置未应用
+{} rpm	{} 转/分
 What was written differs	写入的内容不一致
 Desktop smoothness	桌面流畅度
 Screen redraws	屏幕重绘
@@ -5125,3 +5167,140 @@ No driver	无驱动程序
 Programs on this neural module	使用此神经模块的程序
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	只有屏幕上的内容发生变化时才会绘制桌面。画面静止时，帧数很少或为零，这是正常现象。
 NPU	NPU
+Case fan	机箱风扇
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	如果这是水冷系统的水泵，请选择“水泵”。否则它可能会减速，导致处理器过热。
+Not a pump	不是水泵
+Say what is connected	请指明所接设备
+Until you choose, the computer runs this fan itself.	在您选择之前，由电脑自行控制这个风扇。
+{}: what is connected here?	{}：这里接的是什么？
+It may be a pump: never slower than {}% until you say what it is.	这可能是水泵：在您指明它是什么之前，绝不低于 {}%。
+Favor Cut	Favor Cut
+%1 of %2	%1 / 共 %2 个
+%1 · takes neural effects, the graphics cards stay free	%1 · 承担神经网络效果，让显卡保持空闲
+All cards are switched off: neural effects will only be drawn when the film is exported.	所有显卡均已关闭：神经网络效果只会在导出影片时生成。
+All Cores	所有核心
+All Settings…	所有设置…
+Automatic,Light,Fast,Fine	自动,轻量,快速,精细
+Best	最佳
+Built into the processor	处理器内置
+Clean Up	降噪与修复
+Color Wheels	色轮
+Composite	合成
+Corner Radius	圆角
+Crop Bottom	下
+Crop Left	左
+Crop Right	右
+Crop Top	上
+Cropping	裁剪
+Custom	自定义
+dB	dB
+Draw Missing Frames	补帧
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	用神经网络为慢放的剪辑或帧率较低的剪辑补画缺少的帧。
+Economical	节能
+Economical cores	节能核心
+Export	导出
+Fast	高速
+Fast cores	高速核心
+File Name	文件名
+Finished films will be here	完成的影片会显示在这里
+Fixed	固定
+For further work	用于后期编辑
+For the web	用于网页
+Gamma	中间调
+Graphics Card	显卡
+Graphics Cards	显卡
+Half	一半
+Hardware	硬件
+Horizontal	水平翻转
+Inspector	检查器
+Keep Pitch	保持音调
+Left / Right	左 / 右
+Lift	暗部
+Looking for graphics cards…	正在查找显卡…
+Made from Kdenlive	基于 Kdenlive
+Marked Part	标记的部分
+Measure Speed	测量速度
+Measuring…	正在测量…
+Mixer	混音器
+Neural	神经网络
+Neural effects run on this card.	神经网络效果在此显卡上运行。
+Neural Module	神经网络模块
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	未找到可用于计算的显卡：神经网络效果只会在导出影片时生成。
+Not found in this device: neural effects run on the graphics cards.	此设备上未找到：神经网络效果在显卡上运行。
+Opacity	不透明度
+Pan	声像
+Plays everywhere	随处可播放
+px	px
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	以高分辨率重绘较小或模糊的剪辑，并用神经网络补充缺失的细节。
+Remove from the list	从列表中移除
+Render Queue	渲染队列
+Reverse	倒放
+Roll	卷动
+Roll Tool	卷动工具
+Rotation	旋转
+Save zone	保存区域
+Scopes	示波器
+Select a clip to change it	选择要更改的剪辑
+Separate card · %1 GB of its own memory	独立显卡 · 自带 %1 GB 显存
+Short loop	短循环
+Show in Folder	在文件夹中显示
+Slide	滑动
+Slide Tool	滑动工具
+Small File	小文件
+Smaller file	文件更小
+Smooth Motion	平滑运动
+Sound only	仅声音
+Start Export	开始导出
+Super Scale	超级放大
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	从 360p 超级放大到 1440p：每秒 %1 帧 · 承担 %2% 的工作
+The video editor of FavorOS, made from Kdenlive.	FavorOS 的视频编辑器，基于 Kdenlive。
+The work is shared by itself: every card gets as many frames as it can finish in time.	工作会自动分配：每块显卡承担它能及时完成的帧数。
+This kind of file cannot be made here: the encoder is missing	此处无法生成这种文件：缺少编码器
+Transform	变换
+Vertical	垂直翻转
+What to Export	导出内容
+What went wrong	出错原因
+Whole Film	整部影片
+Quality	品质
+Encoder	编码器
+Flip	翻转
+Speed Change	速度更改
+Direction	方向
+Transitions	转场
+Subtitles	字幕
+Color	颜色
+Open Project…	打开项目…
+Open Recent	打开最近项目
+Clear History of Recent Projects	清除最近项目历史
+Remove file from list	从列表中移除文件
+New Project…	新建项目…
+New From Profile	从配置文件新建项目
+Clear History of Recent Profiles	清除最近配置文件历史
+Remove profile from list	从列表中移除配置文件
+Show on Startup	启动时显示
+Favor Cut crashed on last start. Reset config and restart?	Favor Cut 在上次启动时崩溃。是否重置配置并重新启动？
+What's New	更新内容
+Always Use Dark Color Theme	始终使用深色主题
+<b>Default Project Profile</b>	<b>默认项目配置</b>
+Frame Rate	帧速率
+Interlaced	隔行扫描
+Video Tracks	视频轨道
+Audio Tracks	音频轨道
+This can always be changed later in the Settings.	以后随时可以在设置中更改。
+Check Online Documentation	查看在线文档
+Start Editing	开始编辑
+Favor Cut crashed on last start.	Favor Cut 在上次启动时崩溃。
+Reset Configuration	重置配置
+Start Normally	正常启动
+Continue	继续
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>欢迎使用 Favor Cut 快速设置</h3>
+Help us make Favor Cut even better	帮助我们让 Favor Cut 变得更好
+Contribute…	参与贡献…
+Donate…	捐赠…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	这台电脑上没有程序使用它们。如果磁盘还用于另一台电脑，或者系统是重新安装的，它们可能仍有用：请先查看里面的内容
+Folders without a program here	此处没有对应程序的文件夹
+Copies to look at	需要查看的副本
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	一次移动被中断，之后文件夹又有了变化。没有删除任何内容。请比较各个位置；按钮会给每个副本一个可见的名称并结束移动。
+Keep everything	全部保留
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	“{}”的移动被中断，之后文件夹又有了变化。没有删除任何内容；副本在这里：{}。要完成：设置 → 存储
+From another computer or an earlier system	来自另一台电脑或以前的系统

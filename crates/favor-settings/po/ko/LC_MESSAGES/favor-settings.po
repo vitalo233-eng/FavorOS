@@ -591,6 +591,9 @@ msgstr "다시 시도"
 msgid "rpm"
 msgstr "rpm"
 
+msgid "Say what is connected"
+msgstr "무엇이 연결되었는지 지정하세요"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "컴퓨터가 이 팬의 속도를 알려 주지만 변경은 허용하지 않습니다."
 
@@ -614,6 +617,9 @@ msgstr "일정한 속도"
 
 msgid "By temperature"
 msgstr "온도에 따라"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "펌프일 수 있습니다. 무엇인지 지정하기 전까지 {}%보다 느려지지 않습니다."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "점을 끌어 옮기세요. 두 번 클릭하면 점이 추가되거나 제거됩니다."
@@ -660,6 +666,9 @@ msgstr "수랭 펌프"
 msgid "Computer case"
 msgstr "컴퓨터 케이스"
 
+msgid "Not a pump"
+msgstr "펌프 아님"
+
 msgid "Find this fan"
 msgstr "이 팬 찾기"
 
@@ -668,6 +677,24 @@ msgstr "5초 동안 최고 속도로 돕니다"
 
 msgid "Find"
 msgstr "찾기"
+
+msgid "Pump"
+msgstr "펌프"
+
+msgid "Processor fan"
+msgstr "프로세서 팬"
+
+msgid "Case fan"
+msgstr "케이스 팬"
+
+msgid "{}: what is connected here?"
+msgstr "{}: 여기에 무엇이 연결되어 있나요?"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "수랭 쿨러의 펌프라면 ‘펌프’를 선택하세요. 그러지 않으면 펌프가 느려져 프로세서가 과열될 수 있습니다."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "선택하기 전까지는 컴퓨터가 이 팬을 직접 제어합니다."
 
 msgid "Fans"
 msgstr "팬"
@@ -767,6 +794,90 @@ msgstr "버튼을 누르지 말고 1초 동안 손가락을 대고 있다가 떼
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "손가락을 떼었다가 매번 조금씩 다르게 다시 대세요"
+
+msgid "The card is asleep"
+msgstr "카드가 잠자는 중입니다"
+
+msgid "It wakes up when a program needs it."
+msgstr "프로그램이 필요로 하면 깨어납니다."
+
+msgid "Your settings of the card are left out"
+msgstr "카드 설정이 적용되지 않았습니다"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "설정이 적용된 동안 카드 또는 컴퓨터에 장애가 발생했습니다."
+
+msgid "Factory settings"
+msgstr "공장 설정"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "고급 GPU 튜닝(오버클럭)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "새 커널 설정은 컴퓨터를 다시 시작하면 적용됩니다."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "AMD GPU의 전력, 팬, 전압을 모두 제어할 수 있게 합니다(LACT 같은 앱용). 커널 명령줄에 amdgpu.ppfeaturemask=0xffffffff를 추가합니다."
+
+msgid "Unlock"
+msgstr "잠금 해제"
+
+msgid "Profiles"
+msgstr "프로필"
+
+msgid "Set again after every start"
+msgstr "시작할 때마다 다시 적용"
+
+msgid "The mark on the line is the factory value."
+msgstr "선 위의 표시는 공장 값입니다."
+
+msgid "How the clocks behave"
+msgstr "클럭 동작 방식"
+
+msgid "What the card is prepared for"
+msgstr "카드가 준비된 용도"
+
+msgid "Fan"
+msgstr "팬"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "점을 끌어 옮기세요. 카드가 너무 뜨거워지면 팬은 어쨌든 최고 속도로 돕니다."
+
+msgid "One speed"
+msgstr "고정 속도"
+
+msgid "Curve"
+msgstr "곡선"
+
+msgid "The fan may stop while the card is cool"
+msgstr "카드가 시원할 때는 팬이 멈춰도 됨"
+
+msgid "Last two minutes"
+msgstr "최근 2분"
+
+msgid "Details"
+msgstr "세부 정보"
+
+msgid "Not set yet"
+msgstr "아직 적용되지 않음"
+
+msgid "Undo"
+msgstr "실행 취소"
+
+msgid "Apply"
+msgstr "적용"
+
+msgid "Keep these settings?"
+msgstr "이 설정을 유지할까요?"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "그러지 않으면 이전 설정으로 저절로 돌아갑니다."
+
+msgid "Revert"
+msgstr "되돌리기"
+
+msgid "Keep"
+msgstr "유지"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "Wi-Fi 암호는 영문자, 숫자, 기호 8~63자입니다"
@@ -912,6 +1023,15 @@ msgstr "저장 공간"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "공간을 차지하는 것, 지울 수 있는 것, 새 항목을 둘 곳"
 
+msgid "Copies to look at"
+msgstr "확인할 사본"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "이동이 중단되었고 그 뒤로 폴더가 바뀌었습니다. 삭제된 것은 없습니다. 위치를 비교하세요. 버튼을 누르면 모든 사본에 보이는 이름이 붙고 이동이 끝납니다."
+
+msgid "Keep everything"
+msgstr "모두 유지"
+
 msgid "Refresh"
 msgstr "새로 고침"
 
@@ -951,8 +1071,8 @@ msgstr "오래된 다운로드"
 msgid "Second copies of installers"
 msgstr "중복된 설치 프로그램"
 
-msgid "Left by removed programs"
-msgstr "제거한 프로그램의 나머지"
+msgid "Folders without a program here"
+msgstr "여기에 프로그램이 없는 폴더"
 
 msgid "Programs not opened for long"
 msgstr "오랫동안 열지 않은 프로그램"
@@ -969,8 +1089,8 @@ msgstr "3개월 동안 열지 않음; 휴지통으로 이동"
 msgid "The same file is there once more; go to the Trash"
 msgstr "같은 파일이 하나 더 있음; 휴지통으로 이동"
 
-msgid "Folders on other disks that no program uses"
-msgstr "다른 디스크에서 어떤 프로그램도 쓰지 않는 폴더"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "이 컴퓨터의 어떤 프로그램도 사용하지 않습니다. 디스크를 다른 컴퓨터에서도 쓰거나 시스템을 새로 설치했다면 아직 필요할 수 있습니다. 먼저 안을 살펴보세요"
 
 msgid "Not opened for two months or longer"
 msgstr "2개월 이상 열지 않음"
@@ -1158,9 +1278,6 @@ msgstr "커널이 주파수를 선택하는 규칙"
 msgid "Cache memory"
 msgstr "캐시 메모리"
 
-msgid "Details"
-msgstr "세부 정보"
-
 msgid "Instruction sets"
 msgstr "명령어 집합"
 
@@ -1175,9 +1292,6 @@ msgstr "프로필 변경"
 
 msgid "Changes nothing yet"
 msgstr "아직 변경하는 것이 없습니다"
-
-msgid "Profiles"
-msgstr "프로필"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "프로필은 여러 설정을 한꺼번에 바꿉니다. 끄면 모든 것이 원래대로 돌아옵니다."
@@ -1623,9 +1737,6 @@ msgstr "HTTP와 동일"
 msgid "Bypass for"
 msgstr "프록시 제외"
 
-msgid "Apply"
-msgstr "적용"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "이 디스플레이 설정을 유지하시겠습니까?"
 
 msgid "The previous settings return in {} s."
 msgstr "{}초 후 이전 설정으로 되돌아갑니다."
-
-msgid "Revert"
-msgstr "되돌리기"
-
-msgid "Keep"
-msgstr "유지"
 
 msgid "Display settings are not available"
 msgstr "디스플레이 설정을 사용할 수 없습니다"
@@ -1832,9 +1937,6 @@ msgstr "로그아웃"
 
 msgid "Shut down"
 msgstr "시스템 종료"
-
-msgid "Unlock"
-msgstr "잠금 해제"
 
 msgid "Notification"
 msgstr "알림"
@@ -3762,17 +3864,8 @@ msgstr "파일 캐시를 메모리에 유지"
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "닫은 프로그램을 다시 열 때 더 빨라지지만, 사용 중인 메모리는 줄어들지 않습니다. 끄면 프로그램을 닫고 몇 초 후에 캐시가 지워집니다."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "고급 GPU 튜닝(오버클럭)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "AMD GPU의 전력, 팬, 전압을 모두 제어할 수 있게 합니다(LACT 같은 앱용). 커널 명령줄에 amdgpu.ppfeaturemask=0xffffffff를 추가합니다."
-
 msgid "Restart required"
 msgstr "다시 시작 필요"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "새 커널 설정은 컴퓨터를 다시 시작하면 적용됩니다."
 
 msgid "Platform"
 msgstr "플랫폼"
@@ -4436,9 +4529,6 @@ msgstr "펜을 태블릿 위에 가까이 대거나 터치하여 필압과 기�
 
 msgid "Clear canvas"
 msgstr "캔버스 지우기"
-
-msgid "Curve"
-msgstr "곡선"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "여기에 그려 필압과 스무딩을 테스트"

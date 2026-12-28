@@ -5115,6 +5115,48 @@ What you have deleted already	Det, du allerede har slettet
 {} (on this computer)	{} (på denne computer)
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	{} gemmer ikke de rettigheder og links, programmer skal bruge. En disk med ext4, Btrfs, XFS eller F2FS kan bruges
 {} of {} used	{} af {} brugt
+Added to the GPU clock	Lagt til GPU-frekvensen
+Added to the memory clock	Lagt til hukommelsesfrekvensen
+Added to the voltage	Lagt til spændingen
+Always the highest	Altid højest
+Always the lowest	Altid lavest
+By the load	Efter belastning
+Connection	Forbindelse
+Constant	Konstante
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	Træk i punkterne. Bliver kortet for varmt, kører blæseren alligevel for fuld kraft.
+Factory settings	Fabriksindstillinger
+GPU, step {}	GPU, trin {}
+Held back by heat	Bremses af varme
+Held back by the power limit	Bremses af effektgrænsen
+Highest GPU clock	Højeste GPU-frekvens
+Highest memory clock	Højeste hukommelsesfrekvens
+Hot spot	Varmt punkt
+How the clocks behave	Hvordan frekvenserne opfører sig
+It wakes up when a program needs it.	Det vågner, når et program har brug for det.
+Keep these settings?	Behold disse indstillinger?
+Last two minutes	Seneste to minutter
+Load	Belastning
+Lowest GPU clock	Laveste GPU-frekvens
+Lowest memory clock	Laveste hukommelsesfrekvens
+Memory, step {}	Hukommelse, trin {}
+mV	mV
+My settings	Mine indstillinger
+Not set yet	Ikke anvendt endnu
+One speed	Fast hastighed
+Otherwise the former ones come back by themselves.	Ellers kommer de tidligere tilbage af sig selv.
+Power limit	Effektgrænse
+Set again after every start	Anvend igen efter hver start
+The card does not take such settings.	Kortet tager ikke imod sådanne indstillinger.
+The card is asleep	Kortet sover
+The card or the computer failed while they were in force.	Kortet eller computeren svigtede, mens de var i brug.
+The driver of this card lets nothing be changed.	Kortets driver tillader ingen ændringer.
+The driver refused: {}	Driveren afviste: {}
+The fan may stop while the card is cool	Blæseren må stoppe, mens kortet er køligt
+The mark on the line is the factory value.	Mærket på linjen er fabriksværdien.
+Voltage curve, point {}	Spændingskurve, punkt {}
+What the card is prepared for	Hvad kortet er forberedt til
+Your settings of the card are left out	Dine indstillinger for kortet er ikke anvendt
+{} rpm	{} o/min
 Checking what was written	Kontrollerer det skrevne
 What was written differs	Det skrevne afviger
 Desktop smoothness	Skrivebordets jævnhed
@@ -5125,3 +5167,140 @@ No driver	Ingen driver
 Programs on this neural module	Programmer på dette neurale modul
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	Skrivebordet tegnes kun, når noget på skærmen ændrer sig. Når billedet står stille, er der få eller ingen billeder: sådan skal det være.
 NPU	NPU
+Case fan	Kabinetblæser
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	Hvis dette er pumpen i en væskekøling, skal du vælge “Pumpe”. Ellers kan den køre langsommere, og processoren overophedes.
+Not a pump	Ikke en pumpe
+Say what is connected	Angiv, hvad der er tilsluttet
+Until you choose, the computer runs this fan itself.	Indtil du vælger, styrer computeren selv denne blæser.
+{}: what is connected here?	{}: hvad er tilsluttet her?
+It may be a pump: never slower than {}% until you say what it is.	Det kan være en pumpe: aldrig langsommere end {} %, før du angiver, hvad det er.
+Favor Cut	Favor Cut
+%1 of %2	%1 af %2
+%1 · takes neural effects, the graphics cards stay free	%1 · overtager neurale effekter, grafikkortene forbliver ledige
+All cards are switched off: neural effects will only be drawn when the film is exported.	Alle kort er slået fra: neurale effekter ses først i den eksporterede film.
+All Cores	Alle kerner
+All Settings…	Alle indstillinger…
+Automatic,Light,Fast,Fine	Automatisk,Let,Hurtig,Fin
+Best	Bedste
+Built into the processor	Indbygget i processoren
+Clean Up	Oprensning
+Color Wheels	Farvehjul
+Composite	Komposition
+Corner Radius	Hjørneradius
+Crop Bottom	Nederst
+Crop Left	Venstre
+Crop Right	Højre
+Crop Top	Øverst
+Cropping	Beskæring
+Custom	Eget valg
+dB	dB
+Draw Missing Frames	Mellembilleder
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	Tegner de manglende billeder i et klip i slowmotion eller et klip med lav billedhastighed med et neuralt netværk.
+Economical	Strømbesparende
+Economical cores	Strømbesparende kerner
+Export	Eksportér
+Fast	Hurtige
+Fast cores	Hurtige kerner
+File Name	Filnavn
+Finished films will be here	Færdige film vises her
+Fixed	Konstant
+For further work	Til redigering
+For the web	Til nettet
+Gamma	Gamma
+Graphics Card	Grafikkort
+Graphics Cards	Grafikkort
+Half	Halvdelen
+Hardware	Hardware
+Horizontal	Vandret
+Inspector	Inspektør
+Keep Pitch	Bevar tonehøjde
+Left / Right	Venstre / højre
+Lift	Lift
+Looking for graphics cards…	Søger efter grafikkort…
+Made from Kdenlive	Bygget på Kdenlive
+Marked Part	Markeret del
+Measure Speed	Mål hastigheden
+Measuring…	Måler…
+Mixer	Mixer
+Neural	Neuralt
+Neural effects run on this card.	Neurale effekter kører på dette kort.
+Neural Module	Neuralt modul
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	Der blev ikke fundet et grafikkort, der kan beregne: neurale effekter ses først i den eksporterede film.
+Not found in this device: neural effects run on the graphics cards.	Ikke fundet i denne enhed: neurale effekter kører på grafikkortene.
+Opacity	Opacitet
+Pan	Panorering
+Plays everywhere	Afspilles overalt
+px	px
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	Gentegner et lille eller uskarpt klip i høj opløsning og tilføjer de manglende detaljer med et neuralt netværk.
+Remove from the list	Fjern fra listen
+Render Queue	Renderkø
+Reverse	Baglæns
+Roll	Rul
+Roll Tool	Rulleværktøj
+Rotation	Rotation
+Save zone	Gem zone
+Scopes	Videoskoper
+Select a clip to change it	Vælg et klip for at ændre det
+Separate card · %1 GB of its own memory	Separat kort · %1 GB egen hukommelse
+Short loop	Kort sløjfe
+Show in Folder	Vis i mappe
+Slide	Forskyd
+Slide Tool	Forskydningsværktøj
+Small File	Lille fil
+Smaller file	Mindre fil
+Smooth Motion	Jævn bevægelse
+Sound only	Kun lyd
+Start Export	Start eksport
+Super Scale	Smart opskalering
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	Smart opskalering fra 360p til 1440p: %1 billeder pr. sekund · tager %2 % af arbejdet
+The video editor of FavorOS, made from Kdenlive.	Videoredigeringen i FavorOS, bygget på Kdenlive.
+The work is shared by itself: every card gets as many frames as it can finish in time.	Arbejdet fordeles af sig selv: hvert kort får så mange billeder, som det kan nå at behandle.
+This kind of file cannot be made here: the encoder is missing	Denne type fil kan ikke laves her: koderen mangler
+Transform	Transformér
+Vertical	Lodret
+What to Export	Hvad skal eksporteres
+What went wrong	Hvad gik galt
+Whole Film	Hele filmen
+Quality	Kvalitet
+Encoder	Koder
+Flip	Spejlvend
+Speed Change	Hastighedsændring
+Direction	Retning
+Transitions	Overgange
+Subtitles	Undertekster
+Color	Farve
+Open Project…	Åbn projekt…
+Open Recent	Åbn seneste
+Clear History of Recent Projects	Ryd historikken over seneste projekter
+Remove file from list	Fjern fil fra listen
+New Project…	Nyt projekt…
+New From Profile	Nyt fra profil
+Clear History of Recent Profiles	Ryd historikken over seneste profiler
+Remove profile from list	Fjern profil fra listen
+Show on Startup	Vis ved opstart
+Favor Cut crashed on last start. Reset config and restart?	Favor Cut gik ned ved sidste start. Vil du nulstille konfigurationen og genstarte?
+What's New	Nyheder
+Always Use Dark Color Theme	Brug altid mørkt farvetema
+<b>Default Project Profile</b>	<b>Standardprojektprofil</b>
+Frame Rate	Billedhastighed
+Interlaced	Interlaced
+Video Tracks	Videospor
+Audio Tracks	Lydspor
+This can always be changed later in the Settings.	Dette kan altid ændres senere i indstillingerne.
+Check Online Documentation	Se dokumentationen på nettet
+Start Editing	Begynd redigering
+Favor Cut crashed on last start.	Favor Cut gik ned ved sidste start.
+Reset Configuration	Nulstil konfiguration
+Start Normally	Start normalt
+Continue	Fortsæt
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>Velkommen til hurtig opsætning af Favor Cut</h3>
+Help us make Favor Cut even better	Hjælp os med at gøre Favor Cut endnu bedre
+Contribute…	Bidrag…
+Donate…	Donér…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	Ingen programmer på denne computer bruger dem. Hvis disken også bruges af en anden computer, eller systemet er geninstalleret, kan de stadig være nødvendige: kig i dem først
+Folders without a program here	Mapper uden program her
+Copies to look at	Kopier at se på
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	En flytning blev afbrudt, og mappen er ændret siden. Intet er slettet. Sammenlign stederne; knappen giver hver kopi et synligt navn og afslutter flytningen.
+Keep everything	Behold alt
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Flytningen af “{}” blev afbrudt, og mappen er ændret siden. Intet er slettet; kopierne er her: {}. Afslut: Indstillinger → Lagerplads
+From another computer or an earlier system	Fra en anden computer eller et tidligere system

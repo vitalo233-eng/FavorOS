@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QIcon>
+#include <QPainter>
 #include <QStandardPaths>
 #include <pwd.h>
 #include <unistd.h>
@@ -145,6 +146,19 @@ QFont digitsFont(double more)
     f.setPointSizeF(9.5 + more);
     f.setFeature("tnum", 1);
     return f;
+}
+
+void fitText(QPainter &p, const QRectF &r, int flags, const QString &text)
+{
+    const QFont was = p.font();
+    const double wide = QFontMetricsF(was).horizontalAdvance(text);
+    if (wide > r.width()) {
+        QFont f = was;
+        f.setPointSizeF(qMax(qMax(was.pointSizeF() * 0.8, 7.0), was.pointSizeF() * r.width() / wide * 0.99));
+        p.setFont(f);
+    }
+    p.drawText(r, flags, QFontMetricsF(p.font()).elidedText(text, Qt::ElideRight, r.width() + 0.5));
+    p.setFont(was);
 }
 
 void apply(QApplication &app)

@@ -6,7 +6,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::time::Duration;
 
 use favor_config::tr;
-use favor_fans::config::{ready, CPU, GPU, HOTTEST, MIX};
+use favor_fans::config::{careful, ready, CPU, GPU, HOTTEST, MIX};
 use favor_fans::{ask, Ability, Curve, Failure, FanNow, Kind, Mix, Mode, Request, Role, SensorNow, State, Trouble, AUTO, READY};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -14,7 +14,7 @@ use crate::watched::Watched;
 use crate::{FanCard, FanMix, FanPoint, FanProfile, FanSensor, FansUi, SettingsWindow};
 
 pub const FANS_PAGE: i32 = 34;
-const ROLES: [Role; 4] = [Role::Unknown, Role::Cpu, Role::Pump, Role::Case];
+const ROLES: [Role; 5] = [Role::Unknown, Role::Cpu, Role::Pump, Role::Case, Role::Other];
 
 /// A request and its number: an answer older than the last change is not shown.
 type Job = (Request, u32);
@@ -148,6 +148,18 @@ fn failure_text(f: Failure) -> String {
     }
 }
 
+/// The person has to say what this one is: a profile is in use, and the fan may be a pump. With
+/// the computer running the fans nothing can go wrong, so nothing is asked.
+fn asks(s: &State, f: &FanNow) -> bool {
+    s.config.active != AUTO && f.role == Role::Unknown && matches!(f.ability, Ability::Speed | Ability::OwnSensor)
+}
+
+/// The fan the question on the page is about: the chosen one, else the first that has to be named.
+fn asked<'a>(s: &'a State, chosen: Option<&str>) -> Option<&'a FanNow> {
+    let mut all = s.fans.iter().filter(|f| asks(s, f));
+    all.clone().find(|f| Some(f.id.as_str()) == chosen).or_else(|| all.next())
+}
+
 fn card(s: &State, f: &FanNow) -> FanCard {
     let follows = match &f.mode {
         _ if f.ability == Ability::None => String::new(),
@@ -172,6 +184,7 @@ fn card(s: &State, f: &FanNow) -> FanCard {
         duty: f.duty.map_or(-1, i32::from),
         follows: follows.into(),
         heat: heat(f.temp.or(s.cpu)),
+        asks: asks(s, f),
         trouble: f.trouble.map(|t| trouble_text(t, f)).unwrap_or_default().into(),
     }
 }
@@ -279,8 +292,16 @@ fn show_state(ui: &SettingsWindow, s: State) {
         }
     });
     show_rows(u.get_mixes(), mixes.collect(), |m| u.set_mixes(m));
-    if let Some(f) = chosen(ui, &s) {
+    let f = chosen(ui, &s);
+    if let Some(f) = f {
         show_editor(ui, &s, f);
+    }
+    let q = asked(&s, f.map(|f| f.id.as_str()));
+    u.set_asked(q.map(|f| f.id.as_str()).unwrap_or_default().into());
+    if let Some(q) = q {
+        u.set_asked_name(fan_name(&s, q).into());
+        u.set_asked_floor(q.role.floor().into());
+        u.set_asked_waits(q.mode == Mode::Auto);
     }
     LAST.with(|l| *l.borrow_mut() = Some(s));
 }
@@ -480,6 +501,8 @@ pub fn connect(ui: &SettingsWindow) {
     u.on_find(with_ui!(|ui| if let Some(id) = id_of_chosen(&ui) { send(Request::Find(id)) }));
     u.on_rename(with_ui!(|ui, name| if let Some(fan) = id_of_chosen(&ui) { send(Request::Name { fan, name: name.into() }) }));
     u.on_set_role(with_ui!(|ui, i| if let Some(fan) = id_of_chosen(&ui) { send(Request::Role { fan, role: ROLES.get(i.max(0) as usize).copied() }) }));
+    u.on_name_asked(with_ui!(|ui, i| send(Request::Role { fan: on(&ui).get_asked().into(), role: ROLES.get(i.max(0) as usize).copied() })));
+    u.on_find_asked(with_ui!(|ui| send(Request::Find(on(&ui).get_asked().into()))));
     u.on_set_mode(with_ui!(|ui, i| {
         let u = on(&ui);
         // The page already says the new one; how it was until now is in the last answer.
@@ -490,6 +513,7 @@ pub fn connect(ui: &SettingsWindow) {
             Some((f.mode.clone(), s.config.profile(&s.config.active).map(|p| if p.base.is_empty() { p.id.clone() } else { p.base.clone() }).unwrap_or_default(), f.role))
         });
         match (i, was) {
+            (2, Some((Mode::Auto | Mode::Fixed { .. }, _, Role::Unknown))) => show_curve(&ui, &careful()),
             (2, Some((Mode::Auto | Mode::Fixed { .. }, base, role))) => {
                 let base = if READY.contains(&base.as_str()) { base.as_str() } else { "normal" };
                 // A pump has no curve of its own.
@@ -499,6 +523,7 @@ pub fn connect(ui: &SettingsWindow) {
                     u.set_sensor(SENSORS.with(|l| l.borrow().iter().position(|x| *x == c.sensor)).unwrap_or(0) as i32);
                 }
             }
+            (1, Some((Mode::Auto | Mode::Curve(_), _, Role::Unknown))) => u.set_fixed(u.get_now_duty().max(Role::Pump.floor().into())),
             (1, Some((Mode::Auto | Mode::Curve(_), ..))) => u.set_fixed(u.get_now_duty().max(u.get_floor()).max(20.0)),
             _ => {}
         }
@@ -618,7 +643,7 @@ fn made_up(active: &str) -> State {
         fans: vec![
             fan(1, Some("cpu fan"), Role::Cpu, 1240, 52, or_auto(ready("normal", Role::Cpu)), own.then_some(58.0), None),
             fan(2, Some("pump"), Role::Pump, 2050, 85, or_auto(ready("normal", Role::Pump)), None, None),
-            fan(3, None, Role::Unknown, 760, 40, or_auto(ready("normal", Role::Case)), own.then_some(71.0), None),
+            fan(3, None, Role::Unknown, 760, 40, Mode::Auto, None, None),
             fan(4, None, Role::Case, 0, 30, or_auto(Mode::Fixed { duty: 30 }), None, own.then_some(Trouble::Stopped)),
         ],
         sensors: vec![
@@ -639,6 +664,24 @@ fn made_up(active: &str) -> State {
 pub fn demo_data(ui: &SettingsWindow) {
     on(ui).set_present(true);
     show_state(ui, made_up("normal"));
+}
+
+/// The person said that the third fan is no pump.
+#[cfg(test)]
+pub fn demo_named(ui: &SettingsWindow) {
+    let mut s = made_up("normal");
+    s.fans[2].role = Role::Other;
+    show_state(ui, s);
+}
+
+/// The fan nobody named has a curve made by hand.
+pub fn demo_unnamed(ui: &SettingsWindow) {
+    let mut s = made_up("normal");
+    s.fans[2].mode = Mode::Curve(careful());
+    s.fans[2].temp = Some(71.0);
+    CHOSEN.with(|c| *c.borrow_mut() = s.fans[2].id.clone());
+    show_state(ui, s);
+    CHOSEN.with(|c| c.borrow_mut().clear());
 }
 
 /// The computer runs its fans itself, and the question about a new sensor is open.
@@ -667,6 +710,25 @@ mod tests {
         assert_eq!(added(&v, Some((50.0, 25.0))), None);
         let full: Vec<(f32, f32)> = (0..10).map(|i| (20.0 + 5.0 * i as f32, 50.0)).collect();
         assert_eq!(added(&full, None), None);
+    }
+
+    #[test]
+    fn a_fan_that_may_be_a_pump_is_asked_about_until_it_is_named() {
+        let mut s = made_up("quiet");
+        s.fans[3].role = Role::Unknown;
+        let names = |s: &State, chosen| asked(s, chosen).map(|f| f.number);
+        assert_eq!((names(&s, None), names(&s, Some("board/fan4")), names(&s, Some("board/fan1"))), (Some(3), Some(4), Some(3)));
+        assert_eq!(s.fans.iter().map(|f| card(&s, f).asks).collect::<Vec<_>>(), [false, false, true, true]);
+        s.fans[2].role = Role::Other;
+        assert_eq!(names(&s, Some("board/fan3")), Some(4));
+        for r in &ROLES[1..] {
+            s.fans[3].role = *r;
+            assert_eq!(names(&s, None), None, "{r:?}");
+        }
+        s.fans[3].role = Role::Unknown;
+        s.fans[3].ability = Ability::None;
+        assert_eq!(names(&s, None), None, "nothing can slow it down");
+        assert_eq!(names(&made_up(AUTO), None), None, "the computer runs it");
     }
 
     #[test]

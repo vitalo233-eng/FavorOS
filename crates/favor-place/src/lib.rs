@@ -11,6 +11,8 @@
 pub mod act;
 pub mod busy;
 pub mod copy;
+#[cfg(test)]
+mod cuts;
 pub mod disk;
 pub mod moving;
 pub mod person;

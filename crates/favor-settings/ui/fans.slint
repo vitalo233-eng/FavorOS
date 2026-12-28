@@ -17,6 +17,8 @@ export struct FanCard {
     // 0 cool .. 1 hot, below zero unknown.
     heat: float,
     trouble: string,
+    // It may be a pump and has to be named.
+    asks: bool,
 }
 export struct FanProfile { id: string, name: string, kind: int, own: bool }
 export struct FanPoint { t: float, duty: float }
@@ -59,6 +61,13 @@ export global FansUi {
     // A point is held: the page does not scroll and nothing is taken from outside.
     in-out property <bool> holding;
 
+    // The fan that has to be named, empty when there is none; `asked-waits`: until then the
+    // computer runs it.
+    in-out property <string> asked;
+    in-out property <string> asked-name;
+    in-out property <bool> asked-waits;
+    in-out property <int> asked-floor;
+
     in-out property <bool> modes;
     in-out property <bool> follow;
     in-out property <[string]> profile-names;
@@ -83,6 +92,8 @@ export global FansUi {
     callback find();
     callback rename(string);
     callback set-role(int);
+    callback name-asked(int);
+    callback find-asked();
     callback set-mode(int);
     callback set-fixed(float);
     callback move-point(int, float, float);
@@ -115,6 +126,7 @@ component Wheel inherits Rectangle {
     in property <color> tint: Theme.accent;
     property <color> ink: root.tint;
     in property <bool> trouble;
+    in property <bool> asks;
     property <bool> moves: root.rpm > 0 && Theme.animations && root.visible;
     // Slower than the real one, or the eye would see it stand; faster fans still look faster.
     property <float> pace: root.rpm > 0 ? 90 + min(root.rpm, 6000) * 0.22 : 0;
@@ -239,14 +251,14 @@ component Wheel inherits Rectangle {
         drop-shadow-blur: 6px;
         drop-shadow-color: #00000060;
     }
-    if root.trouble: Rectangle {
+    if root.trouble || root.asks: Rectangle {
         x: root.s * 0.70;
         y: root.s * 0.02;
         width: root.s * 0.27;
         height: self.width;
         border-radius: self.width / 2;
-        background: Theme.danger;
-        Text { text: "!"; color: #FFFFFF; font-weight: 800; font-size: root.s * 0.17; }
+        background: root.trouble ? Theme.danger : Theme.warn;
+        Text { text: root.trouble ? "!" : "?"; color: root.trouble ? #FFFFFF : #1A1204; font-weight: 800; font-size: root.s * 0.17; }
     }
 }
 
@@ -312,6 +324,7 @@ component FanTile inherits Tile {
                 share: root.fan.share;
                 tint: root.fan.trouble != "" ? Theme.danger : FansUi.warmth(root.fan.heat);
                 trouble: root.fan.trouble != "";
+                asks: root.fan.asks;
             }
         }
         VerticalLayout {
@@ -326,9 +339,9 @@ component FanTile inherits Tile {
                 VerticalLayout { alignment: end; padding-bottom: 4px; Text { text: @tr("rpm"); font-size: Theme.font-s; color: Theme.text-faint; } }
             }
             Text {
-                text: root.fan.trouble != "" ? root.fan.trouble : root.fan.follows;
+                text: root.fan.trouble != "" ? root.fan.trouble : root.fan.asks ? @tr("Say what is connected") : root.fan.follows;
                 font-size: Theme.font-xs;
-                color: root.fan.trouble != "" ? Theme.danger : Theme.text-faint;
+                color: root.fan.trouble != "" ? Theme.danger : root.fan.asks ? Theme.warn : Theme.text-faint;
                 wrap: word-wrap;
                 overflow: elide;
                 max-height: 3 * Theme.font-xs * 1.3;
@@ -630,6 +643,7 @@ component FanEditor inherits PreferencesGroup {
             current <=> FansUi.mode;
             selected(i) => { FansUi.set-mode(i); }
         }
+        if FansUi.role == 0 && FansUi.mode > 0 && FansUi.ability != 3: Text { text: @tr("It may be a pump: never slower than {}% until you say what it is.", FansUi.floor); color: Theme.warn; font-size: Theme.font-s; font-weight: 600; wrap: word-wrap; }
         if FansUi.mode == 2 && FansUi.ability != 3: CurveGraph { }
         if FansUi.mode == 2 && FansUi.ability != 3: HorizontalLayout {
             spacing: 8px;
@@ -687,10 +701,10 @@ component FanEditor inherits PreferencesGroup {
             }
         }
     }
-    if FansUi.ability == 1: ComboRow {
+    if FansUi.ability == 1 || FansUi.ability == 2: ComboRow {
         title: @tr("What it cools");
-        subtitle: FansUi.floor > 0 ? @tr("For safety never slower than {}%", FansUi.floor) : @tr("It may stand still while it is cool");
-        items: [@tr("Unknown"), @tr("Processor"), @tr("Liquid cooling pump"), @tr("Computer case")];
+        subtitle: FansUi.role == 0 ? @tr("It may be a pump: never slower than {}% until you say what it is.", FansUi.floor) : FansUi.floor > 0 ? @tr("For safety never slower than {}%", FansUi.floor) : @tr("It may stand still while it is cool");
+        items: [@tr("Unknown"), @tr("Processor"), @tr("Liquid cooling pump"), @tr("Computer case"), @tr("Not a pump")];
         current <=> FansUi.role;
         selected(i) => { FansUi.set-role(i); }
     }
@@ -714,6 +728,50 @@ component Warning inherits Rectangle {
         spacing: 10px;
         VerticalLayout { alignment: center; Image { source: Icons.warning; width: Theme.icon-l; height: Theme.icon-l; colorize: Theme.danger; } }
         Text { horizontal-stretch: 1; text: root.text; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; }
+    }
+}
+
+// A pump that is taken for a fan would be slowed down: what is connected has to be said once.
+component PumpQuestion inherits Rectangle {
+    property <[{ text: string, role: int }]> choices: [{ text: @tr("Pump"), role: 2 }, { text: @tr("Processor fan"), role: 1 }, { text: @tr("Case fan"), role: 3 }, { text: @tr("Not a pump"), role: 4 }];
+    property <int> cols: Theme.narrow ? 1 : 2;
+    property <bool> here;
+    init => { self.here = true; }
+    opacity: self.here ? 1 : 0;
+    animate opacity { duration: Theme.slow; easing: ease-out; }
+    border-radius: Theme.radius-l;
+    background: Theme.warn.with-alpha(Theme.dark ? 0.13 : 0.15);
+    border-width: 1.5px;
+    border-color: Theme.warn.with-alpha(0.7);
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout { alignment: start; Image { source: Icons.warning; width: Theme.icon-xl; height: Theme.icon-xl; colorize: Theme.warn; } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text { text: @tr("{}: what is connected here?", FansUi.asked-name); color: Theme.text; font-size: Theme.font-l; font-weight: 650; wrap: word-wrap; }
+                Text { text: @tr("If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."); color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; }
+                Text { text: FansUi.asked-waits ? @tr("Until you choose, the computer runs this fan itself.") : @tr("It may be a pump: never slower than {}% until you say what it is.", FansUi.asked-floor); color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+            }
+            if !Theme.narrow: VerticalLayout { alignment: start; Button { icon: Icons.search; text: @tr("Find"); clicked => { FansUi.find-asked(); } } }
+        }
+        answers := Rectangle {
+            property <length> w: (self.width - (root.cols - 1) * 10px) / root.cols;
+            property <length> h: Theme.tall(38px, 48px);
+            height: 4 / root.cols * (self.h + 10px) - 10px;
+            for c[i] in root.choices: Button {
+                x: mod(i, root.cols) * (answers.w + 10px);
+                y: floor(i / root.cols) * (answers.h + 10px);
+                width: answers.w;
+                height: answers.h;
+                text: c.text;
+                clicked => { FansUi.name-asked(c.role); }
+            }
+        }
+        if Theme.narrow: HorizontalLayout { alignment: start; Button { icon: Icons.search; text: @tr("Find"); clicked => { FansUi.find-asked(); } } }
     }
 }
 
@@ -797,6 +855,8 @@ export component FansPage inherits VerticalLayout {
             }
         }
     }
+
+    if FansUi.asked != "": PumpQuestion { }
 
     if FansUi.fans.length > 0: FanEditor { }
 

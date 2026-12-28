@@ -5116,6 +5116,48 @@ What you have deleted already	ما حذفته من قبل
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	لا يحفظ {} الأذونات والروابط التي تحتاجها البرامج. يناسبها قرص بنظام ext4 أو Btrfs أو XFS أو F2FS
 {} of {} used	مُستخدم {} من {}
 Checking what was written	جارٍ فحص ما كُتب
+Added to the GPU clock	مضاف إلى تردد المعالج الرسومي
+Added to the memory clock	مضاف إلى تردد الذاكرة
+Added to the voltage	مضاف إلى الجهد
+Always the highest	الأعلى دائمًا
+Always the lowest	الأدنى دائمًا
+By the load	حسب الحمل
+Connection	الاتصال
+Constant	ثابتة
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	اسحب النقاط. إذا سخنت البطاقة كثيرًا تعمل المروحة بأقصى سرعة على أي حال.
+Factory settings	إعدادات المصنع
+GPU, step {}	المعالج الرسومي، الدرجة {}
+Held back by heat	تحدّها الحرارة
+Held back by the power limit	يحدّها حد الطاقة
+Highest GPU clock	أعلى تردد للمعالج الرسومي
+Highest memory clock	أعلى تردد للذاكرة
+Hot spot	النقطة الساخنة
+How the clocks behave	كيف تتصرف الترددات
+It wakes up when a program needs it.	تستيقظ عندما يحتاج إليها برنامج.
+Keep these settings?	هل تريد الاحتفاظ بهذه الإعدادات؟
+Last two minutes	آخر دقيقتين
+Load	الحمل
+Lowest GPU clock	أدنى تردد للمعالج الرسومي
+Lowest memory clock	أدنى تردد للذاكرة
+Memory, step {}	الذاكرة، الدرجة {}
+mV	mV
+My settings	إعداداتي
+Not set yet	لم يُطبَّق بعد
+One speed	سرعة واحدة
+Otherwise the former ones come back by themselves.	وإلا فستعود الإعدادات السابقة من تلقاء نفسها.
+Power limit	حد الطاقة
+Set again after every start	التطبيق مجددًا بعد كل تشغيل
+The card does not take such settings.	لا تقبل البطاقة هذه الإعدادات.
+The card is asleep	البطاقة نائمة
+The card or the computer failed while they were in force.	تعطلت البطاقة أو الحاسوب أثناء عملها.
+The driver of this card lets nothing be changed.	لا يسمح مشغّل هذه البطاقة بتغيير أي شيء.
+The driver refused: {}	رفض المشغّل: {}
+The fan may stop while the card is cool	يمكن للمروحة أن تتوقف ما دامت البطاقة باردة
+The mark on the line is the factory value.	العلامة على الخط هي قيمة المصنع.
+Voltage curve, point {}	منحنى الجهد، النقطة {}
+What the card is prepared for	ما أُعدّت البطاقة له
+Your settings of the card are left out	إعداداتك للبطاقة غير مطبّقة
+{} rpm	{} دورة/د
 What was written differs	ما كُتب مختلف
 Desktop smoothness	سلاسة سطح المكتب
 Screen redraws	إعادة رسم الشاشة
@@ -5125,3 +5167,140 @@ No driver	لا يوجد برنامج تشغيل
 Programs on this neural module	البرامج التي تستخدم هذه الوحدة العصبية
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	لا يُرسم سطح المكتب إلا عندما يتغير شيء على الشاشة. وما دامت الصورة ثابتة تكون الإطارات قليلة أو معدومة، وهذا هو الوضع الطبيعي.
 NPU	NPU
+Case fan	مروحة الهيكل
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	إذا كانت هذه مضخة تبريد سائل فاختر «المضخة». وإلا فقد تتباطأ ويسخن المعالج أكثر من اللازم.
+Not a pump	ليست مضخة
+Say what is connected	حدّد الجهاز الموصول
+Until you choose, the computer runs this fan itself.	إلى أن تختار، يتحكم الحاسوب بنفسه في هذه المروحة.
+{}: what is connected here?	{}: ما الموصول هنا؟
+It may be a pump: never slower than {}% until you say what it is.	قد تكون هذه مضخة: لا تقل السرعة أبدًا عن {}% إلى أن تحدّد ما هي.
+Favor Cut	Favor Cut
+%1 of %2	%1 من %2
+%1 · takes neural effects, the graphics cards stay free	%1 · تتولى التأثيرات العصبية، فتبقى بطاقات الرسوميات متفرغة
+All cards are switched off: neural effects will only be drawn when the film is exported.	جميع البطاقات متوقفة: لن تُرسم التأثيرات العصبية إلا عند تصدير الفيلم.
+All Cores	كل الأنوية
+All Settings…	كل الإعدادات…
+Automatic,Light,Fast,Fine	تلقائي,خفيف,سريع,الأفضل
+Best	الأفضل
+Built into the processor	مدمجة في المعالج
+Clean Up	التنقية
+Color Wheels	عجلات الألوان
+Composite	التركيب
+Corner Radius	استدارة الزوايا
+Crop Bottom	الأسفل
+Crop Left	اليسار
+Crop Right	اليمين
+Crop Top	الأعلى
+Cropping	الاقتصاص
+Custom	مخصص
+dB	dB
+Draw Missing Frames	توليد الإطارات
+Draws the missing frames of a slowed clip, or of a clip with a low frame rate, with a neural network.	يرسم بشبكة عصبية الإطارات الناقصة في مقطع مُبطَّأ أو مقطع منخفض معدل الإطارات.
+Economical	الموفرة
+Economical cores	الأنوية الموفرة للطاقة
+Export	تصدير
+Fast	السريعة
+Fast cores	الأنوية السريعة
+File Name	اسم الملف
+Finished films will be here	ستظهر الأفلام الجاهزة هنا
+Fixed	ثابتة
+For further work	لمتابعة التحرير
+For the web	للويب
+Gamma	غاما
+Graphics Card	بطاقة الرسوميات
+Graphics Cards	بطاقات الرسوميات
+Half	النصف
+Hardware	العتاد
+Horizontal	أفقي
+Inspector	المفتش
+Keep Pitch	حفظ طبقة الصوت
+Left / Right	يسار / يمين
+Lift	الظلال
+Looking for graphics cards…	جارٍ البحث عن بطاقات الرسوميات…
+Made from Kdenlive	مبني على Kdenlive
+Marked Part	الجزء المحدد
+Measure Speed	قياس السرعة
+Measuring…	جارٍ القياس…
+Mixer	المازج
+Neural	الشبكات العصبية
+Neural effects run on this card.	تعمل التأثيرات العصبية على هذه البطاقة.
+Neural Module	وحدة المعالجة العصبية
+No graphics card that can compute was found: neural effects will only be drawn when the film is exported.	لم يُعثر على بطاقة رسوميات قادرة على الحوسبة: لن تُرسم التأثيرات العصبية إلا عند تصدير الفيلم.
+Not found in this device: neural effects run on the graphics cards.	غير موجودة في هذا الجهاز: تعمل التأثيرات العصبية على بطاقات الرسوميات.
+Opacity	العتامة
+Pan	توازن الصوت
+Plays everywhere	يعمل في كل مكان
+px	بكسل
+Redraws a small or soft clip in a high resolution and adds the missing detail with a neural network.	يعيد رسم مقطع صغير أو غير واضح بدقة عالية ويضيف التفاصيل الناقصة بشبكة عصبية.
+Remove from the list	إزالة من القائمة
+Render Queue	قائمة انتظار التصدير
+Reverse	تشغيل عكسي
+Roll	تدحرج
+Roll Tool	أداة التدحرج
+Rotation	التدوير
+Save zone	حفظ المنطقة
+Scopes	راسمات الإشارة
+Select a clip to change it	حدد مقطعًا لتعديله
+Separate card · %1 GB of its own memory	بطاقة منفصلة · ذاكرتها الخاصة %1 غ.ب
+Short loop	تكرار قصير
+Show in Folder	إظهار في المجلد
+Slide	انزلاق
+Slide Tool	أداة الانزلاق
+Small File	ملف صغير
+Smaller file	ملف أصغر
+Smooth Motion	حركة سلسة
+Sound only	الصوت فقط
+Start Export	بدء التصدير
+Super Scale	تكبير ذكي
+Super Scale from 360p to 1440p: %1 frames per second · takes %2% of the work	التكبير الذكي من 360p إلى 1440p: %1 إطار في الثانية · تتولى %2% من العمل
+The video editor of FavorOS, made from Kdenlive.	محرر الفيديو في FavorOS، مبني على Kdenlive.
+The work is shared by itself: every card gets as many frames as it can finish in time.	يتوزع العمل تلقائيًا: تأخذ كل بطاقة من الإطارات ما يمكنها إنجازه في الوقت المناسب.
+This kind of file cannot be made here: the encoder is missing	لا يمكن إنشاء هذا النوع من الملفات هنا: المرمِّز غير موجود
+Transform	التحويل
+Vertical	عمودي
+What to Export	ما المراد تصديره
+What went wrong	ما الخطأ الذي حدث
+Whole Film	الفيلم كاملًا
+Quality	الجودة
+Encoder	المرمِّز
+Flip	اعكس
+Speed Change	تغيير السرعة
+Direction	الاتجاه
+Transitions	الانتقالات
+Subtitles	الترجمة
+Color	اللون
+Open Project…	افتح مشروعًا…
+Open Recent	فتح الأخيرة
+Clear History of Recent Projects	مسح سجل المشاريع الحديثة
+Remove file from list	أزل الملف من القائمة
+New Project…	مشروع جديد…
+New From Profile	جديد من تشكيلة
+Clear History of Recent Profiles	مسح سجل التشكيلات الحديثة
+Remove profile from list	أزل التشكيلة من القائمة
+Show on Startup	أظهر عند البدء
+Favor Cut crashed on last start. Reset config and restart?	انهار Favor Cut عند آخر بدء. هل تريد تصفير الضبط وإعادة التشغيل؟
+What's New	ما الجديد
+Always Use Dark Color Theme	استخدم دائمًا سمة الألوان الداكنة
+<b>Default Project Profile</b>	<b>تشكيلة المشروع المبدئية</b>
+Frame Rate	معدل الإطارات
+Interlaced	متداخل
+Video Tracks	مسارات الفيديو
+Audio Tracks	مسارات الصوت
+This can always be changed later in the Settings.	يمكن تغيير هذا دائمًا لاحقًا في الإعدادات.
+Check Online Documentation	راجع التوثيق عبر الإنترنت
+Start Editing	ابدأ التحرير
+Favor Cut crashed on last start.	انهار Favor Cut عند آخر بدء.
+Reset Configuration	صفّر الضبط
+Start Normally	ابدأ بشكل عادي
+Continue	تابع
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>مرحبًا بك في إعداد Favor Cut السريع</h3>
+Help us make Favor Cut even better	ساعدنا لنجعل Favor Cut أفضل
+Contribute…	ساهم…
+Donate…	تبرّع…
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	لا يستخدمها أي برنامج على هذا الحاسوب. إذا كان القرص يخدم حاسوبًا آخر أيضًا أو أُعيد تثبيت النظام، فقد تكون لا تزال لازمة: انظر داخلها أولًا
+Folders without a program here	مجلدات ليس لها برنامج هنا
+Copies to look at	نسخ تحتاج إلى مراجعة
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	انقطعت عملية نقل وتغيّر المجلد منذ ذلك الحين. لم يُحذف شيء. قارن بين الأماكن؛ الزر يعطي كل نسخة اسمًا ظاهرًا وينهي النقل.
+Keep everything	الاحتفاظ بكل شيء
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	انقطع نقل «{}» وتغيّر المجلد منذ ذلك الحين. لم يُحذف شيء؛ النسخ هنا: {}. للإنهاء: الإعدادات → التخزين
+From another computer or an earlier system	من حاسوب آخر أو نظام سابق

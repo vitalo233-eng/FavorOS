@@ -27,6 +27,9 @@ if [[ -f "$ROOTFS/usr/lib/ladspa/favor-denoise.so" ]]; then
     cp "$ROOT"/third_party/deep_filter/LICENSE-* "$OUT/DeepFilterNet/"
     printf 'DeepFilterNet (library and model)\tMIT OR Apache-2.0\tDeepFilterNet/LICENSE-MIT\n' >> "$INDEX"
 fi
+mkdir -p "$OUT/favor-sys"
+cp "$ROOT/crates/favor-sys/NOTICE" "$OUT/favor-sys/NOTICE"
+printf 'LACT (tuning of graphics cards in favor-sys)\tMIT\tfavor-sys/NOTICE\n' >> "$INDEX"
 if [[ -d "$ROOTFS/usr/libexec/favoros/gpu-bridge" && -f "$BUILD/gpu-bridge/LICENSE" ]]; then
     mkdir -p "$OUT/virglrenderer"
     cp "$BUILD/gpu-bridge/LICENSE" "$OUT/virglrenderer/LICENSE"

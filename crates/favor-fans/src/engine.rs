@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use favor_sys::power::PowerMode;
 
-use crate::config::{ready, tidy_mode, tidy_name, Config, Curve, Mode, Profile, Role, AUTO, HOTTEST, MIX, READY};
+use crate::config::{careful, ready, tidy_mode, tidy_name, Config, Curve, Mode, Profile, Role, AUTO, HOTTEST, MIX, READY};
 use crate::hw::{self, Ability, Back, Control, Fan, Found, Kind, Reading, Sensor, Sys};
 use crate::{Failure, FanNow, Request, SensorNow, State, Trouble};
 
@@ -193,7 +193,7 @@ impl<O: Outside> Engine<O> {
         let role = self.role(f);
         let mut mode = self.mode_of(f);
         if mode == Mode::Auto && self.bound(f) {
-            mode = ready("normal", role);
+            mode = if role == Role::Unknown { Mode::Curve(careful()) } else { ready("normal", role) };
         }
         if mode == Mode::Auto {
             return Want::Board;
@@ -764,7 +764,9 @@ pub(crate) mod tests {
             let f = Fake::new();
             let board = f.chip(1, "nct6798", "nct6775.656", &[("pwm1", "120"), ("pwm1_enable", "5"), ("fan1_input", "900"), ("pwm2", "77"), ("pwm2_enable", "5"), ("fan2_input", "1300"), ("temp1_input", "31000")]);
             let cpu = f.chip(2, "coretemp", "coretemp.0", &[("temp1_input", "40000"), ("temp1_label", "Package id 0"), ("temp1_crit", "100000")]);
-            let e = Engine::new(f.0.path(), f.sys(), &f.0.path().join("note"), Pretend(Cell::new(PowerMode::Balanced)));
+            let mut e = Engine::new(f.0.path(), f.sys(), &f.0.path().join("note"), Pretend(Cell::new(PowerMode::Balanced)));
+            // The board names nothing; the person did.
+            e.config.roles = [(CPU_FAN.to_string(), Role::Cpu), (CASE_FAN.to_string(), Role::Other)].into();
             Self { f, board, cpu, now: Duration::from_secs(100), e }
         }
         fn temp(&self, t: u32) {
@@ -886,6 +888,68 @@ pub(crate) mod tests {
         }
         d.run(60);
         assert_eq!((d.pct(1), d.pct(2)), (20, 60));
+    }
+
+    #[test]
+    fn a_fan_nobody_named_may_be_a_pump() {
+        let mut d = Desk::new();
+        d.e.config.roles.clear();
+        for profile in READY {
+            let s = d.ask(Request::Use(profile.into())).unwrap();
+            assert!(s.fans.iter().all(|f| f.role == Role::Unknown && f.mode == Mode::Auto && !f.held), "{profile}");
+            d.run(60);
+            assert_eq!((d.get("pwm1"), d.get("pwm1_enable"), d.get("pwm2"), d.get("pwm2_enable")), (120, 5, 77, 5), "{profile}");
+        }
+        d.ask(Request::Use("quiet".into())).unwrap();
+        // Named, it follows the profile; the other one still waits.
+        d.ask(Request::Role { fan: CPU_FAN.into(), role: Some(Role::Pump) }).unwrap();
+        d.run(60);
+        assert_eq!((d.pct(2), d.get("pwm1_enable")), (70, 5));
+        d.ask(Request::Role { fan: CASE_FAN.into(), role: Some(Role::Other) }).unwrap();
+        d.run(60);
+        assert_eq!((d.pct(1), d.get("pwm1_enable")), (20, 1));
+        assert_eq!(Config::load(d.f.0.path()).roles[CASE_FAN], Role::Other);
+        // Not known after all: back to the board.
+        d.ask(Request::Role { fan: CASE_FAN.into(), role: Some(Role::Unknown) }).unwrap();
+        d.run(2);
+        assert_eq!(d.get("pwm1_enable"), 5);
+    }
+
+    #[test]
+    fn neither_a_speed_nor_a_curve_slows_an_unnamed_fan_below_a_pump() {
+        let mut d = Desk::new();
+        d.e.config.roles.clear();
+        d.ask(Request::Use("quiet".into())).unwrap();
+        for mode in [Some(Mode::Fixed { duty: 25 }), curve("cpu", &[(30, 0), (60, 25), (90, 100)], 0, 0)] {
+            d.ask(Request::Set { fan: CASE_FAN.into(), mode }).unwrap();
+            d.temp(60);
+            d.run(60);
+            assert_eq!(d.pct(1), 60);
+            // Its own profile takes the speed along, and the limit too.
+            d.ask(Request::Create("Own".into())).unwrap();
+            d.run(60);
+            assert_eq!(d.pct(1), 60);
+            for (role, pct) in [(Role::Other, 25), (Role::Unknown, 60), (Role::Case, 25), (Role::Pump, 60)] {
+                d.ask(Request::Role { fan: CASE_FAN.into(), role: Some(role) }).unwrap();
+                d.run(60);
+                assert_eq!(d.pct(1), pct, "{role:?}");
+            }
+            d.ask(Request::Role { fan: CASE_FAN.into(), role: None }).unwrap();
+        }
+    }
+
+    #[test]
+    fn an_unnamed_fan_on_a_shared_switch_is_kept_fast_enough_for_a_pump() {
+        let f = Fake::new();
+        let dir = f.chip(1, "nct6798", "nct6775.656", &[("pwm1", "120"), ("pwm1_enable", "5"), ("fan1_input", "900"), ("pwm2", "77"), ("fan2_input", "1300")]);
+        f.chip(2, "coretemp", "coretemp.0", &[("temp1_input", "40000"), ("temp1_label", "Package id 0")]);
+        let mut e = Engine::new(f.0.path(), f.sys(), &f.0.path().join("note"), Pretend(Cell::new(PowerMode::Balanced)));
+        e.config.roles.insert(CASE_FAN.into(), Role::Case);
+        let s = Duration::from_secs;
+        e.answer(Request::Use("quiet".into()), s(1)).unwrap();
+        (2..90).for_each(|i| e.tick(s(i)));
+        let n = |x: &str| hw::number(&dir.join(x)).unwrap();
+        assert_eq!((n("pwm1"), n("pwm2"), n("pwm1_enable")), (51, 153, 1));
     }
 
     #[test]

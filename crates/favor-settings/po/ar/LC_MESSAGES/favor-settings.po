@@ -591,6 +591,9 @@ msgstr "حاول مجدداً"
 msgid "rpm"
 msgstr "دورة/د"
 
+msgid "Say what is connected"
+msgstr "حدّد الجهاز الموصول"
+
 msgid "The computer tells the speed of this fan but does not let it be changed."
 msgstr "يعرض الحاسوب سرعة هذه المروحة لكنه لا يسمح بتغييرها."
 
@@ -614,6 +617,9 @@ msgstr "سرعة ثابتة"
 
 msgid "By temperature"
 msgstr "حسب الحرارة"
+
+msgid "It may be a pump: never slower than {}% until you say what it is."
+msgstr "قد تكون هذه مضخة: لا تقل السرعة أبدًا عن {}% إلى أن تحدّد ما هي."
 
 msgid "Drag the points. A double click adds a point or removes one."
 msgstr "اسحب النقاط. النقر المزدوج يضيف نقطة أو يزيلها."
@@ -660,6 +666,9 @@ msgstr "مضخة التبريد السائل"
 msgid "Computer case"
 msgstr "هيكل الحاسوب"
 
+msgid "Not a pump"
+msgstr "ليست مضخة"
+
 msgid "Find this fan"
 msgstr "العثور على هذه المروحة"
 
@@ -668,6 +677,24 @@ msgstr "تدور بالسرعة القصوى لخمس ثوانٍ"
 
 msgid "Find"
 msgstr "بحث"
+
+msgid "Pump"
+msgstr "المضخة"
+
+msgid "Processor fan"
+msgstr "مروحة المعالج"
+
+msgid "Case fan"
+msgstr "مروحة الهيكل"
+
+msgid "{}: what is connected here?"
+msgstr "{}: ما الموصول هنا؟"
+
+msgid "If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat."
+msgstr "إذا كانت هذه مضخة تبريد سائل فاختر «المضخة». وإلا فقد تتباطأ ويسخن المعالج أكثر من اللازم."
+
+msgid "Until you choose, the computer runs this fan itself."
+msgstr "إلى أن تختار، يتحكم الحاسوب بنفسه في هذه المروحة."
 
 msgid "Fans"
 msgstr "المراوح"
@@ -767,6 +794,90 @@ msgstr "لا تضغط على الزر: ضع إصبعك عليه لثانية ث�
 
 msgid "Lift it and place it again, a little differently each time"
 msgstr "ارفعه وضعه مجددًا، بشكل مختلف قليلاً كل مرة"
+
+msgid "The card is asleep"
+msgstr "البطاقة نائمة"
+
+msgid "It wakes up when a program needs it."
+msgstr "تستيقظ عندما يحتاج إليها برنامج."
+
+msgid "Your settings of the card are left out"
+msgstr "إعداداتك للبطاقة غير مطبّقة"
+
+msgid "The card or the computer failed while they were in force."
+msgstr "تعطلت البطاقة أو الحاسوب أثناء عملها."
+
+msgid "Factory settings"
+msgstr "إعدادات المصنع"
+
+msgid "Advanced GPU tuning (overclocking)"
+msgstr "الضبط المتقدم لوحدة GPU (رفع التردد)"
+
+msgid "The new kernel setting takes effect after you restart the computer."
+msgstr "يسري إعداد النواة الجديد بعد إعادة تشغيل الحاسوب."
+
+msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
+msgstr "يتيح التحكم الكامل في الطاقة والمروحة والجهد لوحدات AMD GPU (لتطبيقات مثل LACT). يضيف amdgpu.ppfeaturemask=0xffffffff إلى سطر أوامر النواة."
+
+msgid "Unlock"
+msgstr "إلغاء القفل"
+
+msgid "Profiles"
+msgstr "الملفات الشخصية"
+
+msgid "Set again after every start"
+msgstr "التطبيق مجددًا بعد كل تشغيل"
+
+msgid "The mark on the line is the factory value."
+msgstr "العلامة على الخط هي قيمة المصنع."
+
+msgid "How the clocks behave"
+msgstr "كيف تتصرف الترددات"
+
+msgid "What the card is prepared for"
+msgstr "ما أُعدّت البطاقة له"
+
+msgid "Fan"
+msgstr "المروحة"
+
+msgid "Drag the points. When the card is too hot, the fan runs at full speed anyway."
+msgstr "اسحب النقاط. إذا سخنت البطاقة كثيرًا تعمل المروحة بأقصى سرعة على أي حال."
+
+msgid "One speed"
+msgstr "سرعة واحدة"
+
+msgid "Curve"
+msgstr "المنحنى"
+
+msgid "The fan may stop while the card is cool"
+msgstr "يمكن للمروحة أن تتوقف ما دامت البطاقة باردة"
+
+msgid "Last two minutes"
+msgstr "آخر دقيقتين"
+
+msgid "Details"
+msgstr "التفاصيل"
+
+msgid "Not set yet"
+msgstr "لم يُطبَّق بعد"
+
+msgid "Undo"
+msgstr "تراجع"
+
+msgid "Apply"
+msgstr "تطبيق"
+
+msgid "Keep these settings?"
+msgstr "هل تريد الاحتفاظ بهذه الإعدادات؟"
+
+msgid "Otherwise the former ones come back by themselves."
+msgstr "وإلا فستعود الإعدادات السابقة من تلقاء نفسها."
+
+msgid "Revert"
+msgstr "تراجع"
+
+msgid "Keep"
+msgstr "إبقاء"
 
 msgid "A Wi-Fi password is 8 to 63 Latin letters, digits and symbols"
 msgstr "كلمة مرور Wi-Fi من 8 إلى 63 حرفاً لاتينياً أو رقماً أو رمزاً"
@@ -912,6 +1023,15 @@ msgstr "التخزين"
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "ما الذي يشغل المساحة، وما يمكن حذفه، وأين تُحفظ الأشياء الجديدة"
 
+msgid "Copies to look at"
+msgstr "نسخ تحتاج إلى مراجعة"
+
+msgid "A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move."
+msgstr "انقطعت عملية نقل وتغيّر المجلد منذ ذلك الحين. لم يُحذف شيء. قارن بين الأماكن؛ الزر يعطي كل نسخة اسمًا ظاهرًا وينهي النقل."
+
+msgid "Keep everything"
+msgstr "الاحتفاظ بكل شيء"
+
 msgid "Refresh"
 msgstr "تحديث"
 
@@ -951,8 +1071,8 @@ msgstr "تنزيلات قديمة"
 msgid "Second copies of installers"
 msgstr "نسخ مكررة من ملفات التثبيت"
 
-msgid "Left by removed programs"
-msgstr "بقايا البرامج المحذوفة"
+msgid "Folders without a program here"
+msgstr "مجلدات ليس لها برنامج هنا"
 
 msgid "Programs not opened for long"
 msgstr "برامج لم تُفتح منذ مدة طويلة"
@@ -969,8 +1089,8 @@ msgstr "لم تُفتح منذ ثلاثة أشهر؛ تُنقل إلى سلة ا
 msgid "The same file is there once more; go to the Trash"
 msgstr "الملف نفسه موجود مرة أخرى؛ تُنقل إلى سلة المهملات"
 
-msgid "Folders on other disks that no program uses"
-msgstr "مجلدات على أقراص أخرى لا يستخدمها أي برنامج"
+msgid "No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first"
+msgstr "لا يستخدمها أي برنامج على هذا الحاسوب. إذا كان القرص يخدم حاسوبًا آخر أيضًا أو أُعيد تثبيت النظام، فقد تكون لا تزال لازمة: انظر داخلها أولًا"
 
 msgid "Not opened for two months or longer"
 msgstr "لم تُفتح منذ شهرين أو أكثر"
@@ -1158,9 +1278,6 @@ msgstr "القاعدة التي تختار بها النواة البرمجية 
 msgid "Cache memory"
 msgstr "ذاكرة التخزين المؤقت"
 
-msgid "Details"
-msgstr "التفاصيل"
-
 msgid "Instruction sets"
 msgstr "مجموعات التعليمات"
 
@@ -1175,9 +1292,6 @@ msgstr "تغيير الملف الشخصي"
 
 msgid "Changes nothing yet"
 msgstr "لا يغيّر شيئاً بعد"
-
-msgid "Profiles"
-msgstr "الملفات الشخصية"
 
 msgid "A profile changes several things at once. Turn it off, and everything is as it was."
 msgstr "يغيّر الملف الشخصي عدة أشياء دفعة واحدة. أوقفه فيعود كل شيء كما كان."
@@ -1623,9 +1737,6 @@ msgstr "مثل HTTP"
 msgid "Bypass for"
 msgstr "استثناء لـ"
 
-msgid "Apply"
-msgstr "تطبيق"
-
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
@@ -1682,12 +1793,6 @@ msgstr "هل تريد الاحتفاظ بإعدادات الشاشة هذه؟"
 
 msgid "The previous settings return in {} s."
 msgstr "ستعود الإعدادات السابقة خلال {} ث."
-
-msgid "Revert"
-msgstr "تراجع"
-
-msgid "Keep"
-msgstr "إبقاء"
 
 msgid "Display settings are not available"
 msgstr "إعدادات الشاشة غير متوفرة"
@@ -1832,9 +1937,6 @@ msgstr "تسجيل الخروج"
 
 msgid "Shut down"
 msgstr "إيقاف التشغيل"
-
-msgid "Unlock"
-msgstr "إلغاء القفل"
 
 msgid "Notification"
 msgstr "إشعار"
@@ -3762,17 +3864,8 @@ msgstr "إبقاء التخزين المؤقت للملفات في الذاكر�
 msgid "Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes."
 msgstr "تُفتح البرامج المغلقة مجدداً بشكل أسرع، لكن الذاكرة المستخدمة لا تنخفض. عند الإيقاف، يُمسح التخزين المؤقت بعد بضع ثوانٍ من إغلاق البرنامج."
 
-msgid "Advanced GPU tuning (overclocking)"
-msgstr "الضبط المتقدم لوحدة GPU (رفع التردد)"
-
-msgid "Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line."
-msgstr "يتيح التحكم الكامل في الطاقة والمروحة والجهد لوحدات AMD GPU (لتطبيقات مثل LACT). يضيف amdgpu.ppfeaturemask=0xffffffff إلى سطر أوامر النواة."
-
 msgid "Restart required"
 msgstr "إعادة التشغيل مطلوبة"
-
-msgid "The new kernel setting takes effect after you restart the computer."
-msgstr "يسري إعداد النواة الجديد بعد إعادة تشغيل الحاسوب."
 
 msgid "Platform"
 msgstr "المنصة"
@@ -4436,9 +4529,6 @@ msgstr "حرّك القلم فوق الجهاز اللوحي أو المسه ل�
 
 msgid "Clear canvas"
 msgstr "مسح اللوحة"
-
-msgid "Curve"
-msgstr "المنحنى"
 
 msgid "Draw here to test pressure and smoothing"
 msgstr "ارسم هنا لاختبار الضغط والتنعيم"

@@ -5,6 +5,8 @@
 #include <QString>
 
 class QApplication;
+class QPainter;
+class QRectF;
 class QStyle;
 
 /** Colours of Favor Cut: the dark navy of FavorOS with the accent of the person, calmer around
@@ -25,6 +27,8 @@ QStyle *createStyle();
 /// Small text of labels, and numbers that do not jump while they run.
 QFont smallFont();
 QFont digitsFont(double more = 0);
+/// One line in a narrow place: a long word of another language gets smaller first, and is cut only after that.
+void fitText(QPainter &p, const QRectF &r, int flags, const QString &text);
 /// Before the first window: colour scheme, font, style.
 void apply(QApplication &app);
 }

@@ -87,6 +87,8 @@
 5 min	5 мин
 60 seconds	60 секунд
 7 days	7 дней
+<b>Default Project Profile</b>	<b>Профиль проекта по умолчанию</b>
+<h3>Welcome to Favor Cut Quick Setup</h3>	<h3>Добро пожаловать в раздел быстрой настройки Favor Cut</h3>
 <not installed>	<не установлен>
 === PE analysis: {} ===	=== PE-анализ: {} ===
 [Preview] Checking {} selected disks and clearing old metadata...	[Предпросмотр] Проверка {} выбранных дисков и очистка старых метаданных...
@@ -127,6 +129,7 @@ A login and a password are enough. No phone number and no mail are asked for.	Д
 A look at the camera unlocks the screen and nothing else.	Взгляд в камеру разблокирует экран и больше ничего.
 A look is enough, but a good photo may deceive it	Достаточно взгляда, но хорошее фото может обмануть
 A message without text	Сообщение без текста
+A move was interrupted, and the folder has changed since. Nothing was deleted. Compare the places; the button gives every copy a name you can see and ends the move.	Перенос прервался, а папка с тех пор изменилась. Ничего не удалено. Сравните места; кнопка даст каждой копии видимое имя и завершит перенос.
 A name is needed.	Нужно название.
 A neural network removes fans, keyboard, street and hum, and keeps the voice.	Нейросеть убирает вентиляторы, клавиатуру, улицу и гул, оставляя голос.
 A newer program is needed	Нужна новая версия программы
@@ -219,7 +222,10 @@ Add VPN	Добавить VPN
 Add your first password or bring them all from a browser	Добавьте первый пароль или перенесите все из браузера
 Added	Добавлено
 Added to apps menu: {}	Добавлено в меню приложений: {}
+Added to the GPU clock	Прибавка к частоте ядра
+Added to the memory clock	Прибавка к частоте памяти
 Added to the menu: {}	В меню добавлено: {}
+Added to the voltage	Прибавка к напряжению
 Added: {}, updated: {}, skipped: {}.	Добавлено: {}, обновлено: {}, пропущено: {}.
 Added: {}. Already here: {}.\n\nIn the file {} the passwords are not encrypted, any program can read them. Delete it if you no longer need it.	Добавлено: {}. Уже были: {}.\n\nВ файле {} пароли лежат в открытом виде, их может прочитать любая программа. Если он больше не нужен, удалите его.
 Adding app to the menu…	Добавление значка в меню «Пуск»…
@@ -294,6 +300,9 @@ Always	Всегда
 Always for this program…	Всегда для этой программы…
 Always on the screen; windows make room for it	Всегда на экране, окна уступают ей место
 Always on top	Поверх остальных окон
+Always the highest	Всегда наибольшие
+Always the lowest	Всегда наименьшие
+Always Use Dark Color Theme	Всегда использовать тёмную цветовую схему
 Always-on display	Always On
 AMD GPU tuning	Разгон видеокарты AMD
 Amount	Количество
@@ -405,6 +414,7 @@ Attention	Внимание
 Audio	Аудио
 Audio and video server	Сервер звука и видео
 Audio device manager	Диспетчер звуковых устройств
+Audio Tracks	Звуковые дорожки
 Aurora	Сияние
 Authentication failed. Check your username and password.	Не удалось войти. Проверьте имя пользователя и пароль.
 Author	Автор
@@ -547,6 +557,7 @@ By size	По размеру
 By tags	По тегам
 By temperature	По температуре
 By the hours	По часам
+By the load	По нагрузке
 By the time zone	По часовому поясу
 By the time zone: {}	По часовому поясу: {}
 By type	По типу
@@ -600,6 +611,7 @@ Capture	Запись
 Card	Карта
 Card not found	Видеокарта не найдена
 Carry settings between your devices	Одинаковые настройки на ваших устройствах
+Case fan	Вентилятор корпуса
 Case sensitive	Учитывать регистр
 Center	По центру
 Certificate or key	Сертификат или ключ
@@ -636,6 +648,7 @@ Check finished	Проверка завершена
 Check for updates	Проверить обновления
 Check for updates automatically	Проверять обновления автоматически
 Check now	Проверить
+Check Online Documentation	Посмотреть документацию в Интернете
 Check that the disk with it is connected and that you may read it.	Проверьте, что диск с ним подключён и вам разрешено его читать.
 Check that the printer is switched on, or enter its address below.	Проверьте, что принтер включён, или укажите его адрес ниже.
 Check the address: it should look like 192.168.1.50/24.	Проверьте адрес: он должен выглядеть как 192.168.1.50/24.
@@ -695,6 +708,8 @@ Clean voice in calls, games and recordings: every program hears the processed mi
 Clear	Очистить
 Clear all	Очистить всё
 Clear canvas	Очистить холст
+Clear History of Recent Profiles	Очистить журнал последних профилей
+Clear History of Recent Projects	Очистить журнал последних проектов
 Clear the failure of the service “{0}”?	Сбросить ошибку службы «{0}»?
 Clear the history	Очистить историю
 Clear the history?	Очистить историю?
@@ -745,6 +760,7 @@ Code name	Кодовое имя
 Code on the device's screen	Код с экрана устройства
 Collect files from different folders here, then copy, pack or send them together. Copy files in Files and press “Paste”.	Соберите здесь файлы из разных папок, а потом скопируйте, упакуйте или отправьте их вместе. Скопируйте файлы в «Файлах» и нажмите «Вставить».
 Collecting the system log…	Собираю системный лог…
+Color	Цвет
 Color Wheels	Цветовые круги
 Colour	Цвет
 Colour of the light	Цвет подсветки
@@ -828,7 +844,9 @@ Connected · battery {}%	Подключено · заряд {}%
 Connected · {}	Подключено · {}
 Connecting libraries to the host system…	Подключение библиотек к основной системе…
 Connecting…	Подключение…
+Connection	Подключение
 Connection timed out.	Время ожидания подключения истекло.
+Constant	Постоянные
 Constant speed	Постоянная скорость
 Contact	Контакт
 Contact the developers	Связь с разработчиками
@@ -841,6 +859,8 @@ Container {0} removed	Контейнер {0} удалён
 Content moves in the direction of your fingers	Содержимое движется вслед за пальцами
 Contents	Содержимое
 Contents of id_ed25519.pub or id_rsa.pub	Содержимое id_ed25519.pub или id_rsa.pub
+Continue	Продолжить
+Contribute…	Принять участие…
 Control centre	Центр управления
 Control from \"{}\"?	Управлять с «{}»?
 Control the mouse and keyboard	Управлять мышью и клавиатурой
@@ -860,6 +880,7 @@ Copied. Now paste the files where they are needed.	Скопировано. Те�
 Copied. Paste the files into a chat, a letter or a folder.	Скопировано. Вставьте файлы в чат, письмо или папку.
 Copies	Копии
 Copies of your files on another disk, by themselves	Копии ваших файлов на другом диске, сами по себе
+Copies to look at	Копии, на которые надо взглянуть
 Copies: every drive holds the same data. Survives all but one failed drive.	Копии: на каждом диске одни и те же данные. Переживает отказ всех дисков, кроме одного.
 Copy	Копировать
 Copy ID	Копировать ID
@@ -1108,6 +1129,7 @@ Did not work: {}	Не удалось: {}
 Different cores have different limits now	У разных ядер сейчас разные пределы
 Digits	Цифры
 Dimensions	Размеры
+Direction	Направление
 Disable the service “{0}” at start-up?	Отключить службу «{0}» при старте системы?
 Disable while typing	Отключать при наборе текста
 Disabled	Отключено
@@ -1154,6 +1176,7 @@ Does not match the file	Не совпадает с файлом
 Domain	Домен
 Don't allow	Не разрешать
 Don't save	Не сохранять
+Donate…	Поддержать…
 Done	Готово
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	Готово! (Режим предпросмотра: реальные диски хоста не изменены. В Live FavorOS: {})
 Done, but not everything	Готово, но не всё
@@ -1195,6 +1218,7 @@ Drag box to move	Перетащите рамку
 Drag everything from here	Перетащить всё отсюда
 Drag here what you do not need	Перетащите сюда лишнее
 Drag the points. A double click adds a point or removes one.	Перетаскивайте точки. Двойной щелчок добавляет точку или убирает её.
+Drag the points. When the card is too hot, the fan runs at full speed anyway.	Перетаскивайте точки. Если карта перегреется, вентилятор всё равно включится на полную.
 Drag to change the order, turn off what you do not need	Перетащите, чтобы изменить порядок, лишнее выключите
 Dragging did not work. Copy the files and paste them where they are needed.	Перетащить не получилось. Скопируйте файлы и вставьте их там, где нужно.
 Draw a pattern	Нарисуйте ключ
@@ -1274,6 +1298,7 @@ Enable intermediate 125%, 150% and 175% scale steps	Разрешить пром�
 Enable the service “{0}” at start-up?	Включить службу «{0}» при старте системы?
 Enabled	Включено
 ENABLED (Linux kernel)	ВКЛЮЧЁН (ядро Linux)
+Encoder	Кодировщик
 Encrypting and writing…	Шифруем и записываем…
 Encryption failed, nothing was written.	Шифрование не сработало, ничего не записано.
 End	Завершить
@@ -1378,6 +1403,7 @@ Eyedropper (Alt)	Пипетка (Alt)
 Face	Лицо
 Face not recognised	Лицо не распознано
 Face {}	Лицо {}
+Factory settings	Заводские настройки
 failed	не получилось
 Failed	Не удалось
 Failed to run rfkill	Не удалось запустить rfkill
@@ -1402,6 +1428,9 @@ Favor Boot: installation, backups, repair	Favor Boot: установка, коп
 Favor Browser	Favor Browser
 Favor Browser did not take the bookmarks. They are saved in {}.	Favor Browser не принял закладки. Они сохранены в файле {}.
 Favor Browser is open. Close it, and bookmarks can be added.	Favor Browser открыт. Закройте его, и закладки можно будет добавить.
+Favor Cut	Favor Cut
+Favor Cut crashed on last start.	Во время последнего запуска Favor Cut произошёл сбой.
+Favor Cut crashed on last start. Reset config and restart?	Во время последнего запуска Favor Cut произошёл сбой. Сбросить конфигурацию и перезапустить?
 Favor Game Bar	Favor Game Bar
 Favor Game Bar overlay, instant replay capture, and linked gaming accounts	Оверлей Favor Game Bar, мгновенный повтор и подключённые игровые аккаунты
 favor-box as-user -- program [arguments]	favor-box as-user -- программа [аргументы]
@@ -1515,14 +1544,15 @@ Flashlight	Фонарик
 Flat	Ровный
 Flatpak is not installed in this system.	В системе не установлен Flatpak.
 Flicker of lamps	Мерцание ламп
+Flip	Отражение
 Floating	Парящий
 Focus	Фокус
 Folder	Папка
 Folder not found	Папка не найдена
 Folders	Папки
 Folders first	Папки первыми
-Folders on other disks that no program uses	Папки на других дисках, которыми не пользуется ни одна программа
 Folders that cannot be read: {}.	Закрытых папок, которые нельзя прочитать: {}.
+Folders without a program here	Папки, для которых здесь нет программы
 Folds	Складки
 Font	Шрифт
 Font size	Размер шрифта
@@ -1565,6 +1595,7 @@ Four or more disks; fast and survives a failed disk	Четыре диска и �
 fps	к/с
 Fractional scaling	Дробное масштабирование
 Frame (4)	Рамка (4)
+Frame Rate	Кадровая частота
 Free	Свободно
 Free space	Свободное место
 Free space:	Свободное место:
@@ -1587,6 +1618,7 @@ From a computer	С компьютера
 From a file	Из файла
 From a {} disk in this computer or connected by USB	С диска {} в этом компьютере или подключённого по USB
 From and to	С и до
+From another computer or an earlier system	С другого компьютера или из прежней системы
 From file	Из файла
 From the clipboard	Из буфера обмена
 From the history	Из истории
@@ -1661,6 +1693,7 @@ Google's store and services for Android programs	Магазин и службы 
 GPT for modern computers, MBR for old ones.	GPT — для современных компьютеров, MBR — для старых.
 GPU	ГП
 GPU clock	Частота ГП
+GPU, step {}	Ядро, ступень {}
 Graphics	Видеокарта
 Graphics and photo	Графика и фото
 Graphics card	Видеокарта
@@ -1696,8 +1729,11 @@ Healthy	Исправен
 Hear yourself	Слышать себя
 Hearing	Слух
 Hebrew	Иврит
+Held back by heat	Сдерживает нагрев
+Held back by the power limit	Сдерживает предел мощности
 Help	Справка
 Help from people	Помощь от живых людей
+Help us make Favor Cut even better	Помогите нам сделать Favor Cut ещё лучше
 Helps when the system fails, not when the device breaks or is lost	Поможет при сбое системы, но не при поломке или потере устройства
 Hexadecimal 0x{}, binary 0b{}	16-ричное 0x{}, двоичное 0b{}
 Hibernate	Гибернация
@@ -1716,6 +1752,8 @@ High contrast	Высокий контраст
 High performance and power usage	Максимальная производительность и повышенный расход энергии
 High pressure response	Отклик при сильном нажиме
 High priority	Высокий приоритет
+Highest GPU clock	Наибольшая частота ядра
+Highest memory clock	Наибольшая частота памяти
 Hills	Холмы
 Histogram	Гистограмма
 History	История
@@ -1739,6 +1777,7 @@ Horizon	Горизонт
 Horizontal	Зеркально
 Hot corner, window switching and workspaces	Горячий угол, переключение окон и рабочие столы
 Hot corners	Горячие углы
+Hot spot	Горячая точка
 Hotspot	Точка доступа
 Hotspot is off	Точка доступа выключена
 Hotspot settings…	Настройки точки доступа…
@@ -1751,6 +1790,7 @@ How long the clock stays	Сколько показывать часы
 How long to hold a key before it repeats	Сколько держать клавишу, прежде чем символ начнёт повторяться
 How many of those to keep; the ones made by hand stay	Сколько таких хранить; сделанные вручную остаются
 How many the program sees. It still runs on all of them.	Сколько ядер видит программа. Работает она по-прежнему на всех.
+How the clocks behave	Как ведут себя частоты
 How to unlock	Как разблокировать
 HUD corner	Угол HUD
 HUD layout	Стиль HUD
@@ -1772,6 +1812,7 @@ Icons, buttons and rows together with their text	Значки, кнопки и �
 If any disk fails, the data will be lost. Keep backups.	Если любой из дисков сломается, данные потеряются. Делайте резервные копии.
 If FavorOS is installed already, it starts by itself. Nothing else is needed.	Если FavorOS уже установлена, она запустится сама. Больше ничего не нужно.
 If it is on now, it is turned off first.	Если он сейчас включён, сначала он будет выключен.
+If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	Если это помпа водяного охлаждения, выберите «Помпа». Иначе она может замедлиться, и процессор перегреется.
 If something broke after the last update.	Если после последнего обновления что-то сломалось.
 If the server asks for it	Если сервер требует
 If you go on, it will be replaced.	Если продолжить, это будет заменено.
@@ -1866,6 +1907,7 @@ Intact: the package has not changed since it was signed.	Целая: пакет 
 Integrated	Встроенная
 Interface language	Язык интерфейса
 Interface language, clock and time zone	Язык интерфейса, часы и часовой пояс
+Interlaced	Чересстрочная
 internal error	внутренняя ошибка
 Internet	Интернет
 Internet from	Откуда брать интернет
@@ -1925,6 +1967,7 @@ It is tried again by itself.	Попробуем снова сами, когда 
 It is turned on in Settings.	Включается в настройках.
 It is used when the devices are in different networks.	Понадобится, когда устройства окажутся в разных сетях.
 It joins the network “{}” by itself. On other devices choose this network and enter the password.	Он сам подключится к сети «{}». На других устройствах выберите эту сеть и введите пароль.
+It may be a pump: never slower than {}% until you say what it is.	Это может быть помпа: не медленнее {}%, пока вы не укажете, что это.
 It may do what is chosen below.	Ему можно то, что выбрано ниже.
 It may stand still while it is cool	Пока прохладно, может стоять
 It should turn and does not	Не крутится, хотя должен
@@ -1932,6 +1975,7 @@ It starts together with the desktop. This window connects to it by itself.	Он�
 It stays compressed: programs and Android will open more slowly	Она осталась сжатой: программы и Android будут открываться медленнее
 It stays on this device: the last 90 days, at most 1000 records.	Хранится только на этом устройстве: последние 90 дней, не больше 1000 записей.
 It turns at full speed for five seconds	Пять секунд крутится на полной скорости
+It wakes up when a program needs it.	Она проснётся, когда понадобится программе.
 It was cancelled on the other device.	Отменено на другом устройстве.
 It was declined on the other device.	На другом устройстве отказались.
 It was declined.	Отклонено.
@@ -1960,6 +2004,7 @@ Keep a history	Вести историю
 Keep awake	Не засыпать
 Keep both	Оставить оба
 Keep editing	Продолжить правку
+Keep everything	Оставить всё
 Keep Favor Boot on the device	Оставить Favor Boot на устройстве
 Keep file cache in memory	Хранить кэш файлов в памяти
 Keep it	Оставить
@@ -1970,6 +2015,7 @@ Keep Pitch	Тон голоса
 Keep proportions	Сохранять пропорции
 Keep running in background	Оставлять работать в фоне
 Keep these display settings?	Оставить эти настройки экрана?
+Keep these settings?	Оставить эти настройки?
 Keeps Android active in the background for notifications and services	Держит Android активным в фоне для уведомлений и служб
 Keeps Linux permissions and links; no password	Сохраняет права и ссылки Linux; без пароля
 Keeps loud sound and strong boosts from crackling.	Громкий звук и сильное усиление не хрипят.
@@ -2003,6 +2049,7 @@ Larger	Крупнее
 Last checked	Последняя проверка
 Last day (empty: one day)	Последний день (пусто: один день)
 Last pressed button	Последняя нажатая кнопка
+Last two minutes	Последние две минуты
 Last week	На прошлой неделе
 Last {} s	Последние {} с
 Late frames in 10 seconds	Опоздавшие кадры за 10 секунд
@@ -2024,7 +2071,6 @@ Leave the new password empty to remove it.	Оставьте новый паро�
 Leave without saving?	Выйти без сохранения?
 Left	Слева
 Left / Right	Лево / право
-Left by removed programs	Остатки удалённых программ
 Left click	Левая кнопка мыши
 Left {}%	Левый {}%
 Length	Длина
@@ -2075,6 +2121,7 @@ Live pictures	Живые картинки
 Live wallpaper gently pulses with system audio; sleeps in silence	Живые обои мягко пульсируют в такт звуку системы; в тишине не тратят ресурсы
 Live wallpapers are drawn by the graphics card and do not load the processor.	Живые обои рисует видеокарта, процессор они не нагружают.
 LMB	ЛКМ
+Load	Загрузка
 Loading achievements…	Загрузка достижений…
 Loading friends…	Загрузка друзей…
 Loading pictures…	Загрузка картинок…
@@ -2125,6 +2172,8 @@ Low priority	Низкий приоритет
 Low-power cores	Ядра для покоя
 Lower pen button	Нижняя кнопка пера
 Lower pen button preset	Пресет нижней кнопки пера
+Lowest GPU clock	Наименьшая частота ядра
+Lowest memory clock	Наименьшая частота памяти
 m	м
 Made by a newer version	Сделано более новой версией
 Made for FavorOS: installed from our server and updated there, separately from the system.	Создано для FavorOS: устанавливается с нашего сервера и обновляется оттуда, отдельно от системы.
@@ -2190,6 +2239,7 @@ Memory module	Модуль памяти
 Memory of the device	Память устройства
 Memory pressure	Давление памяти
 Memory type	Тип памяти
+Memory, step {}	Память, ступень {}
 Memory: {} of {} GB	Память: {} из {} ГБ
 Menu key	Клавиша меню
 Menu of programs	Меню программ
@@ -2274,10 +2324,12 @@ Mute	Выключить
 Muted	Без звука
 Muted for all programs	Выключен для всех программ
 Muted programs, large text, contrast	Заглушённые программы, крупный текст, контраст
+mV	мВ
 My clock	Моё время
 My device	Моё устройство
 My devices	Мои устройства
 My profile	Мой профиль
+My settings	Мои настройки
 Name	Название
 Name + 001	Имя + 001
 Name + 1	Имя + 1
@@ -2333,6 +2385,7 @@ New event	Новое событие
 New FavorOS account	Новый аккаунт FavorOS
 New folder	Новая папка
 New folder with selection	Новая папка с выделенными
+New From Profile	Новый из профиля
 New incognito window	Новое окно в режиме инкогнито
 New message	Новое сообщение
 New note	Новая заметка
@@ -2344,6 +2397,7 @@ New partition table…	Новая таблица разделов…
 New password	Новый пароль
 New PIN	Новый PIN-код
 New profile	Новый профиль
+New Project…	Новый проект…
 New RAID	Новый RAID
 New request	Новая заявка
 New request: {}	Новая заявка: {}
@@ -2445,6 +2499,7 @@ No printers yet	Принтеров пока нет
 No program is in several places	Программ, которые есть сразу в нескольких местах, нет
 No program is playing sound now.	Сейчас ни одна программа не воспроизводит звук.
 No program is playing sound right now.	Сейчас ни одна программа не воспроизводит звук.
+No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	Ни одна программа на этом компьютере ими не пользуется. Если диск служит и другому компьютеру или система поставлена заново, они ещё могут понадобиться: сначала загляните внутрь
 No program sees the camera until it is turned on again. Works for USB cameras and those built into laptops	Ни одна программа не увидит камеру, пока её не включат снова. Действует для камер USB и встроенных в ноутбуки
 No programs are listening for connections.	Ни одна программа не ждёт подключений.
 No RAID arrays yet.	Массивов RAID пока нет.
@@ -2493,6 +2548,7 @@ None of the drivers there fits this device.	Ни один из найденны�
 Normal	Обычная
 Normal spacing	Обычное
 Norwegian	Норвежская
+Not a pump	Не помпа
 Not allowed	Не разрешено
 not an ordinary file	это не обычный файл
 Not available	Недоступно
@@ -2539,6 +2595,7 @@ Not running	Не запущено
 Not saved: {}	Не сохранено: {}
 Not sent. Tap to try again	Не отправлено. Нажмите, чтобы повторить
 not set	не задан
+Not set yet	Ещё не применено
 Not signed	Без подписи
 Not signed in	Вход не выполнен
 Not signed in to Xbox	Вход в Xbox не выполнен
@@ -2636,6 +2693,7 @@ One model is being fetched already.	Одна модель уже загружа�
 One moment…	Секунду…
 One more number	Ещё один номер
 One program from several places	Одна программа из нескольких мест
+One speed	Одна скорость
 One touch, and you are in	Одно касание — и вы внутри
 One-time code	Одноразовый код
 Online	В сети
@@ -2695,6 +2753,8 @@ Open network	Открытая сеть
 Open now. The block counts from the next start.	Сейчас открыта. Блокировка подействует со следующего запуска.
 Open ports	Открытые порты
 Open privacy	Открыть приватность
+Open Project…	Открыть проект…
+Open Recent	Открыть последние
 Open registration page	Открыть страницу регистрации
 Open Settings	Открыть Настройки
 Open settings	Открыть настройки
@@ -2737,6 +2797,7 @@ Other users	Другие пользователи
 Others	Остальные
 Otherwise Alt+Tab shows windows from all workspaces	Иначе Alt+Tab показывает окна всех рабочих столов
 Otherwise only on the main monitor	Иначе только на основном мониторе
+Otherwise the former ones come back by themselves.	Иначе сами вернутся прежние.
 Outgoing	Исходящие
 Output	Выход
 Output device	Устройство вывода
@@ -2905,6 +2966,7 @@ Position	Расположение
 Power	Питание
 Power button	Кнопка питания
 Power draw	Потребляет
+Power limit	Предел мощности
 Power menu	Меню питания
 Power mode	Режим питания
 Power mode and automatic suspend	Режим питания и автоматический сон
@@ -3043,6 +3105,7 @@ Put your device into pairing mode to make it visible here.	Переведите 
 Putting the system in place	Ставлю систему на место
 px	пикс.
 QR code	QR-код
+Quality	Качество
 Question	Вопрос
 Queued	В очереди
 Quick	Быстрая
@@ -3167,9 +3230,11 @@ Removable disk	Съёмный диск
 Removable disk “{0}”	Съёмный диск «{0}»
 Remove	Убрать
 Remove a copied password from the clipboard after	Убирать скопированный пароль из буфера через
+Remove file from list	Удалить файл из списка
 Remove from folder	Убрать из папки
 Remove from the list	Убрать из списка
 Remove installed Linux applications?	Удалить установленные Linux-программы?
+Remove profile from list	Удалить профиль из списка
 Remove the device	Убрать устройство
 Remove the installation media and restart the computer.	Извлеките установочный носитель и перезагрузите компьютер.
 Remove the limits	Убрать пределы
@@ -3221,6 +3286,7 @@ Required network tool is missing: {}	Не найдена необходимая 
 Reset	Сбросить
 Reset all	Сбросить все
 Reset Android data	Сбросить данные Android
+Reset Configuration	Сброс конфигурации
 Reset icon	Сбросить значок
 Reshaping	Перестройка
 Resize	Изменить
@@ -3350,6 +3416,7 @@ Saved.	Сохранено.
 Saved: {}	Сохранено: {}
 Saved: {}. Except for this: {}	Сохранено: {}. Кроме этого: {}
 Saving…	Сохраняется…
+Say what is connected	Укажите, что подключено
 Scale	Масштаб
 Scanning…	Поиск…
 Scheduled rollback cancelled.	Запланированный откат отменён.
@@ -3453,6 +3520,7 @@ Set	Установить
 set (SHA-256)	задан (SHA-256)
 Set a password	Задать пароль
 Set a password first	Сначала задайте пароль
+Set again after every start	Применять снова после каждого запуска
 Set anyway	Всё равно установить
 Set as wallpaper	Сделать обоями
 Set manually	Установлено вручную
@@ -3514,6 +3582,7 @@ Show in the top bar when they are in use	Показывать на верхне�
 Show less	Свернуть
 Show minimized windows in Overview	Показывать свёрнутые окна в обзоре
 Show notifications	Показывать уведомления
+Show on Startup	Показать при запуске
 Show pointer	Показывать указатель
 Show seconds	Показывать секунды
 Show the bytes	Показать байты
@@ -3640,6 +3709,7 @@ Speech synthesis is not installed in this system image	Синтез речи н�
 Speed	Скорость
 Speed and mirror	Скорость и зеркало
 Speed and protection	Скорость и защита
+Speed Change	Изменение скорости
 Speed or saving	Скорость или экономия
 Speed test	Тест скорости
 Speed, scrolling, gestures, switching of layouts	Скорость, прокрутка, жесты, смена раскладки
@@ -3664,11 +3734,13 @@ Standard user	Обычный пользователь
 Start	Запустить
 Start at	Начать с
 Start by default	Запускать по умолчанию
+Start Editing	Начать редактирование
 Start Export	Начать экспорт
 Start FavorOS {}	Запустить FavorOS {}
 Start from	Начинать
 Start from a ready layout	Начать с готовой раскладки
 Start it: favor-svc daemon &	Запустите его: favor-svc daemon &
+Start Normally	Обычный запуск
 start process did not finish in time	процесс запуска не завершился вовремя
 start process exited: {}	процесс запуска завершился: {}
 Start the service “{0}”?	Запустить службу «{0}»?
@@ -3731,6 +3803,7 @@ Style	Стиль
 Stylus buttons	Кнопки на пере
 Stylus cursor	Стилусный курсор
 Subject	Тема
+Subtitles	Субтитры
 Subtle	Лёгкая
 Such a network cannot be joined from a tag.	К такой сети с метки подключиться нельзя.
 Such a password is guessed quickly. Take several random words.	Такой пароль быстро подберут. Возьмите несколько случайных слов.
@@ -3892,6 +3965,9 @@ The camera does not answer	Камера не отвечает
 The camera does not respond	Камера не отвечает
 The camera is turned off in “Privacy”	Камера отключена в разделе «Приватность»
 The captions could not be turned on or off.	Не удалось переключить субтитры.
+The card does not take such settings.	Карта не принимает такие настройки.
+The card is asleep	Карта спит
+The card or the computer failed while they were in force.	Пока они действовали, карта или компьютер дали сбой.
 The card shares on the band of your Wi-Fi network: it cannot use two at once.	Карта раздаёт в диапазоне вашей сети Wi-Fi: в двух сразу она работать не может.
 The catalogue is empty	Каталог пуст
 The certificate comes from an unknown authority	Сертификат от неизвестного центра
@@ -3981,11 +4057,14 @@ The downloaded file is damaged. Try again.	Загруженный файл по�
 The downloaded file is damaged: its checksum does not match.	Скачанный файл повреждён: контрольная сумма не совпала.
 The drive is closed for writing	Накопитель закрыт для записи
 The drive went away or is damaged	Накопитель отключился или повреждён
+The driver of this card lets nothing be changed.	Драйвер этой карты ничего не даёт менять.
+The driver refused: {}	Драйвер отказал: {}
 The end is before the start.	Конец раньше начала.
 The entry is removed from the vault for good.	Запись исчезнет из хранилища насовсем.
 The face could not be seen well enough	Лицо не удалось рассмотреть
 The face is added	Лицо добавлено
 The face is not clear	Лицо видно нечётко
+The fan may stop while the card is cool	Вентилятор может останавливаться, пока карта холодная
 The fan service does not answer. The computer itself sets the speeds now.	Служба вентиляторов не отвечает. Скоростью сейчас управляет сам компьютер.
 The fan slows down only after it got this much cooler	Вентилятор замедлится, только когда станет холоднее на столько
 The favor-fwcore app was not found (/usr/bin/favor-fwcore)	Приложение favor-fwcore не найдено (/usr/bin/favor-fwcore)
@@ -4057,6 +4136,7 @@ The list of devices could not be saved.	Список устройств не у�
 The list of the shelf is not saved: {}	Список полки не сохранён: {}
 The list of the shelf was damaged. It is kept as {}, the files themselves are whole.	Список полки был повреждён. Он отложен в {}, сами файлы целы.
 The login or the password is wrong.	Логин или пароль неверны.
+The mark on the line is the factory value.	Чёрточка на линии — заводское значение.
 The marks are not saved	Пометки не сохранены
 The master password is changed.	Мастер-пароль изменён.
 The message was sent, but not all attachments: {}	Сообщение отправлено, но не все вложения: {}
@@ -4069,6 +4149,7 @@ The model could not be saved: {}	Модель не удалось сохрани
 The modem or the network refused	Модем или сеть отказали
 The more a program works, the sooner the battery is empty	Чем больше работает программа, тем быстрее садится аккумулятор
 The mouse does the same: press the left button and drag. Settings show the gestures again.	Мышью так же: нажмите левую кнопку и ведите. Повторить жесты можно в Настройках.
+The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Перенос «{}» прервался, а папка с тех пор изменилась. Ничего не удалено, копии здесь: {}. Завершить: Настройки → Память
 The move was interrupted. Everything is where it was	Перенос прервался. Всё осталось на прежнем месте
 The network does not accept this SIM card	Сеть не принимает эту SIM-карту
 The network gave no address	Сеть не выдала адрес
@@ -4311,6 +4392,7 @@ They work in the FavorOS session (favor-comp). Start FavorOS normally and open t
 They work whatever window is in front. A side button of the mouse will do as well.	Работают, какое бы окно ни было впереди. Подойдёт и боковая кнопка мыши.
 Thickness	Толщина
 This account will be removed from the user list and the sign-in screen.	Учётная запись исчезнет из списка пользователей и с экрана входа.
+This can always be changed later in the Settings.	Это возможно изменить в разделе настройки позже.
 This cannot be undone.	Это действие нельзя отменить.
 This card or tag cannot be written.	Эта карта или метка для записи не подходит.
 This computer	Этот компьютер
@@ -4469,6 +4551,7 @@ Tracking mode	Режим отслеживания
 Transfer rate	Скорость обмена
 Transfers	Передачи
 Transform	Положение и размер
+Transitions	Переходы
 Translate into English	Переводить на английский
 Trash	Корзина
 Trash emptied	Корзина очищена
@@ -4564,6 +4647,7 @@ Unterminated escape sequence	Незавершённая escape-последов�
 Unterminated JSON string	Незакрытая строка JSON
 Until (empty: never)	Пока (пусто: без конца)
 Until full	До полной зарядки
+Until you choose, the computer runs this fan itself.	Пока вы не выбрали, этим вентилятором управляет сам компьютер.
 Untitled	Без названия
 Up or down	Вверх или вниз
 Up time	Время работы
@@ -4652,6 +4736,7 @@ Video Editor	Видеоредактор
 Video encoding	Кодирование видео
 Video memory	Видеопамять
 Video processing	Обработка видео
+Video Tracks	Видеодорожки
 Videos	Видео
 Vietnamese	Вьетнамская
 VirtIO virtual disk ({0})	Виртуальный диск VirtIO ({0})
@@ -4666,6 +4751,7 @@ VNC server disabled{0}	VNC-сервер отключён{0}
 Voice	Голос
 Voices in films, streams and calls stand out.	Голоса в фильмах, стримах и звонках звучат отчётливее.
 Voltage	Напряжение
+Voltage curve, point {}	Кривая напряжения, точка {}
 Volume	Громкость
 Volume and output device of each program. FavorOS remembers them for the next start.	Громкость и устройство вывода каждой программы. FavorOS запомнит их до следующего запуска.
 Volume change	Изменение громкости
@@ -4731,6 +4817,7 @@ What it cools	Что охлаждает
 What it may do here	Что ему можно здесь
 What plays now, with buttons. Seen only while something plays.	Что играет сейчас, с кнопками. Видно, только пока что-то играет.
 What takes the space, what can go and where new things are kept	Что занимает место, что можно убрать и куда складывать новое
+What the card is prepared for	К чему готова карта
 What the docks of the other monitors show after the programs	Что доки других мониторов показывают после программ
 What the processor prefers when it chooses a frequency itself	Что процессор предпочитает, когда сам выбирает частоту
 What to attach	Что прикрепить
@@ -4749,6 +4836,7 @@ What you are opening lives on it. Nothing is lost: connect the disk and open it 
 What you choose below stands above the power mode	То, что выбрано ниже, важнее режима питания
 What you have deleted already	То, что вы уже удалили
 What you typed will be lost.	Введённое пропадёт.
+What's New	Что нового?
 Wheel click	Нажатие на колёсико
 When	Когда
 When a device is connected and when files have arrived.	Когда устройство подключено и когда пришли файлы.
@@ -4927,6 +5015,7 @@ Your passwords in one place	Все пароли в одном месте
 Your programs are here too	Ваши программы есть и здесь
 Your reflection	Ваше олицетворение
 Your scenarios and their times	Ваши сценарии и их время
+Your settings of the card are left out	Ваши настройки карты не применены
 Your settings with you	Ваши настройки с вами
 Your system is ready to serve only you	Ваша система готова служить только вам
 Your Wi-Fi network uses a channel where sharing is not allowed. Join a 2.4 GHz network or connect a cable.	Ваша сеть Wi-Fi работает на канале, где раздавать нельзя. Подключитесь к сети 2,4 ГГц или по кабелю.
@@ -5016,6 +5105,7 @@ Zoom out (Ctrl+-)	Отдалить (Ctrl+-)
 {} partition	{} раздел
 {} partitions	{} разделов
 {} programs: getting ready...	Программы {}: подготовка...
+{} rpm	{} об/мин
 {} s	{} с
 {} s left	осталось {} с
 {} sees your screen. To end: the red button at the top or Ctrl+Alt+Esc.	{} видит ваш экран. Завершить: красная кнопка вверху или Ctrl+Alt+Esc.
@@ -5041,6 +5131,7 @@ Zoom out (Ctrl+-)	Отдалить (Ctrl+-)
 {}: some errors could not be fixed ({}). Copy important data to another drive.	{}: часть ошибок исправить не удалось ({}). Скопируйте важные данные на другой диск.
 {}: the system cannot turn this camera off. Cover it.	{}: эту камеру система отключить не умеет. Закройте её шторкой.
 {}: timed out	{}: превышено время ожидания
+{}: what is connected here?	{}: что здесь подключено?
 {}: {} of {}	{}: {} из {}
 ~{} h left	осталось ~{} ч
 ~{} h {} min left	осталось ~{} ч {} мин
