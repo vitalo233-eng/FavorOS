@@ -41,6 +41,16 @@ in Rust (Smithay, Slint).
 <img src="docs/settings/06-appearance-dark.png" width="420" alt="Settings">
 </div>
 
+## About this repository
+
+This is the source code of FavorOS as it is being developed: the state between releases can have unfinished parts.
+Ready builds for people are published only on [favoros.pp.ua](https://favoros.pp.ua).
+
+Favor Link, Support, the accounts and the servers behind them are services of FavorOS and are not part of this
+repository; small stand-ins take their place, so that the system builds without them. The video editor lives in
+[FavorCut](https://github.com/vitalo233-eng/FavorCut). Sources and licences of parts from other projects: [NOTICE](NOTICE),
+[Wine](os-builder/wine/README.md), [Xodus](os-builder/xodus/README.md).
+
 ## Installation
 
 1. Download `favoros-<version>-x86_64.iso` from [favoros.pp.ua](https://favoros.pp.ua).
