@@ -17,6 +17,7 @@ pub mod blur;
 pub mod builtin_shell;
 pub mod clip_history;
 pub mod cursor;
+mod dark_tap;
 pub mod decorations;
 pub mod display;
 pub mod drawing;

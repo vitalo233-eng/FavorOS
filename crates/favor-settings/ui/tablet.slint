@@ -36,6 +36,10 @@ export struct TabletAppProfileRow {
 }
 
 export component GraphicsTabletPage inherits VerticalLayout {
+    // The pen of this very device has no Bluetooth connection yet.
+    in property <bool> pen-wanted: false;
+    callback connect-pen();
+
     // Device & status
     in property <bool> connected: false;
     in property <string> status-title;
@@ -177,6 +181,19 @@ export component GraphicsTabletPage inherits VerticalLayout {
                 font-size: Theme.font-m;
                 color: Theme.text-dim;
                 wrap: word-wrap;
+            }
+        }
+    }
+
+    if root.pen-wanted: PreferencesGroup {
+        Row {
+            title: @tr("Connect the pen");
+            subtitle: @tr("Its button and its charge work only over Bluetooth");
+            divider: false;
+            Button {
+                text: @tr("Connect");
+                kind: ButtonKind.primary;
+                clicked => { root.connect-pen(); }
             }
         }
     }

@@ -1,5 +1,5 @@
 //! What a person set for the processor: the lowest and the highest frequency of each part, turbo,
-//! and who decides how eagerly the cores speed up. One set for the computer, kept by the root
+//! and who decides how eagerly the cores speed up; the speed of the memory beside it. One set for the computer, kept by the root
 //! service `favor-power --service` (`system/cpu-tuning.toml`); programs ask the service and never
 //! write the file.
 
@@ -32,6 +32,9 @@ pub struct CpuTuningConfig {
     pub governor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preference: Option<String>,
+    /// The speed the memory is held at, in kB/s; `None`: the kernel chooses by the load.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<u32>,
     pub limits: Vec<CpuLimit>,
 }
 
@@ -46,7 +49,7 @@ impl CpuTuningConfig {
 
     /// Nothing is set: the processor and the power mode decide everything.
     pub fn is_free(&self) -> bool {
-        self.turbo.is_none() && self.governor.is_none() && self.preference.is_none() && self.limits.is_empty()
+        self.turbo.is_none() && self.governor.is_none() && self.preference.is_none() && self.memory.is_none() && self.limits.is_empty()
     }
 
     pub fn limit(&self, cpu: u32) -> Option<&CpuLimit> {
@@ -84,6 +87,7 @@ mod tests {
         let c = CpuTuningConfig {
             processor: "A processor".into(),
             turbo: Some(false),
+            memory: Some(8_368_000),
             limits: vec![CpuLimit { cpu: 0, min: None, max: Some(3_000_000) }, CpuLimit { cpu: 4, min: Some(800_000), max: None }],
             ..Default::default()
         };

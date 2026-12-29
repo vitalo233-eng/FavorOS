@@ -22,6 +22,7 @@ pub mod netconfig;
 pub mod netplaces;
 pub mod pen_link;
 pub mod power;
+pub mod ram_speed;
 pub mod printers;
 pub mod private_file;
 pub mod remote;

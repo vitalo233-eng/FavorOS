@@ -1,0 +1,459 @@
+Nobody signed in: requests that may show a window open the Microsoft sign-in and wait for it.
+
+XboxAuthManager.AddUserWithUiAsync (the "Sign in" button of the Xbox app), RequestTokenAsync of the
+web account manager and XUserAddAsync without the silent option answered at once that there is no
+user, so the button did nothing. They now run `xodus-cli login` and complete when its window is
+closed: with the user, or as cancelled. Silent requests open nothing, as before.
+Own code of FavorOS, LGPL-2.1-or-later.
+
+diff --git a/dlls/windows.applicationmodel/main.c b/dlls/windows.applicationmodel/main.c
+index 3e041de7905..b7521a3d820 100644
+--- a/dlls/windows.applicationmodel/main.c
++++ b/dlls/windows.applicationmodel/main.c
+@@ -6157,6 +6157,7 @@ struct xauth_async_op
+     IUnknown *handler;
+     HRESULT error_code;
+     AsyncStatus status;
++    SRWLOCK lock;
+ };
+ 
+ static inline struct xauth_async_op *xao_from_op(void *p) { return (struct xauth_async_op *)p; }
+@@ -6195,16 +6196,38 @@ static HRESULT WINAPI xao_GetTrust(void *i, TrustLevel *l) { *l = BaseTrust; ret
+ static HRESULT WINAPI xao_put_Completed(void *iface, IUnknown *h)
+ {
+     struct xauth_async_op *o = xao_from_op(iface);
+-    if (o->handler) IUnknown_Release(o->handler);
++    AsyncStatus status;
++    IUnknown *old;
++    if (h) IUnknown_AddRef(h);
++    AcquireSRWLockExclusive(&o->lock);
++    old = o->handler;
+     o->handler = h;
++    status = o->status;
++    ReleaseSRWLockExclusive(&o->lock);
++    if (old) IUnknown_Release(old);
++    if (h && status != Started)
++    {
++        HRESULT (WINAPI *invoke)(IUnknown *, void *, AsyncStatus) = (*(void ***)h)[3];
++        invoke(h, &o->op_vtbl, status);
++    }
++    return S_OK;
++}
++/* Ends an operation that was returned while Started. */
++static void xao_complete(struct xauth_async_op *o, IUnknown *res, HRESULT err)
++{
++    IUnknown *h;
++    AcquireSRWLockExclusive(&o->lock);
++    if ((o->result_ptr = res)) IUnknown_AddRef(res);
++    o->error_code = err;
++    o->status = SUCCEEDED(err) ? Completed : Error;
++    if ((h = o->handler)) IUnknown_AddRef(h);
++    ReleaseSRWLockExclusive(&o->lock);
+     if (h)
+     {
+-        HRESULT (WINAPI *invoke)(IUnknown *, void *, AsyncStatus);
+-        IUnknown_AddRef(h);
+-        invoke = (*(void ***)h)[3];
++        HRESULT (WINAPI *invoke)(IUnknown *, void *, AsyncStatus) = (*(void ***)h)[3];
+         invoke(h, &o->op_vtbl, o->status);
++        IUnknown_Release(h);
+     }
+-    return S_OK;
+ }
+ static HRESULT WINAPI xao_get_Completed(void *iface, IUnknown **h)
+ {
+@@ -6216,6 +6239,7 @@ static HRESULT WINAPI xao_get_Completed(void *iface, IUnknown **h)
+ static HRESULT WINAPI xao_GetResults(void *iface, void *out)
+ {
+     struct xauth_async_op *o = xao_from_op(iface);
++    if (o->status == Started) return E_ILLEGAL_METHOD_CALL;
+     if (FAILED(o->error_code)) return o->error_code;
+     if (!out) return E_POINTER;
+     if (o->kind == XA_RES_PTR)
+@@ -7103,6 +7127,45 @@ static HRESULT xam_add_user_common(IInspectable **op)
+     }
+     return xauth_create_op(&IID_IAsyncOp_XAuthUser, XA_RES_PTR, NULL, (HRESULT)0x89245102, op);
+ }
++static DWORD WINAPI xam_add_user_thread(void *arg)
++{
++    typedef BOOL (WINAPI *fn_sign_in_t)(void);
++    struct xauth_async_op *o = arg;
++    struct xauth_user_obj *u = NULL;
++    HRESULT init = CoInitializeEx(NULL, COINIT_MULTITHREADED);
++    HMODULE mod = LoadLibraryW(L"windows.security.authentication.web.core.dll");
++    fn_sign_in_t sign_in = mod ? (fn_sign_in_t)GetProcAddress(mod, "FavorSignIn") : NULL;
++
++    if (sign_in && sign_in()) u = xauth_fetch_xodus_user();
++    xao_complete(o, (IUnknown *)u, u ? S_OK : (HRESULT)0x89245102);
++    if (u) xu_Release(u);
++    xao_Release(o);
++    if (SUCCEEDED(init)) CoUninitialize();
++    return 0;
++}
++/* The requests that may show a window: with nobody signed in the operation goes on until the
++ * sign-in window is closed. */
++static HRESULT xam_add_user_with_ui(IInspectable **op)
++{
++    struct xauth_user_obj *u = xauth_fetch_xodus_user();
++    struct xauth_async_op *o;
++    HANDLE thread;
++    HRESULT hr;
++
++    hr = xauth_create_op(&IID_IAsyncOp_XAuthUser, XA_RES_PTR, (IUnknown *)u, S_OK, op);
++    if (u) xu_Release(u);
++    if (FAILED(hr) || u) return hr;
++    o = xao_from_op(*op);
++    o->status = Started;
++    xao_AddRef(o);
++    if ((thread = CreateThread(NULL, 0, xam_add_user_thread, o, 0, NULL))) CloseHandle(thread);
++    else
++    {
++        xao_complete(o, NULL, E_OUTOFMEMORY);
++        xao_Release(o);
++    }
++    return S_OK;
++}
+ static HRESULT WINAPI xam_TryAddDefaultUserSilentlyAsync(void *i, IInspectable **op)
+ {
+     TRACE("XboxAuthManager::TryAddDefaultUserSilentlyAsync\n");
+@@ -7111,12 +7174,12 @@ static HRESULT WINAPI xam_TryAddDefaultUserSilentlyAsync(void *i, IInspectable *
+ static HRESULT WINAPI xam_AddUserWithOptionalUiAsync(void *i, IInspectable **op)
+ {
+     TRACE("XboxAuthManager::AddUserWithOptionalUiAsync\n");
+-    return xam_add_user_common(op);
++    return xam_add_user_with_ui(op);
+ }
+ static HRESULT WINAPI xam_AddUserWithUiAsync(void *i, IInspectable **op)
+ {
+     TRACE("XboxAuthManager::AddUserWithUiAsync\n");
+-    return xam_add_user_common(op);
++    return xam_add_user_with_ui(op);
+ }
+ static HRESULT WINAPI xam_GetDeviceUserAsync(void *i, IInspectable **op)
+ {
+diff --git a/dlls/windows.security.authentication.web.core/main.c b/dlls/windows.security.authentication.web.core/main.c
+index 270f6cce0b6..cb7c7292984 100644
+--- a/dlls/windows.security.authentication.web.core/main.c
++++ b/dlls/windows.security.authentication.web.core/main.c
+@@ -240,6 +240,45 @@ static void wam_choose_account(void)
+     free( gt );
+ }
+ 
++/* Opens the Microsoft sign-in window of FavorOS when nobody is signed in and waits until it is
++ * closed. For requests that Windows answers with a sign-in window only: a silent request must
++ * not open one. TRUE when an account is signed in afterwards. A second request while the window
++ * is open waits for the same window, also one of another program (xodus-cli sees to that). */
++BOOL WINAPI FavorSignIn(void)
++{
++    static SRWLOCK lock = SRWLOCK_INIT;
++    struct wam_spawn_dialog_params params = { 0 };
++    char argv[MAX_PATH + 8], out[4096] = "";
++    WCHAR path[MAX_PATH];
++    UINT32 out_len = 0;
++    BOOL ret;
++    int len, i;
++
++    AcquireSRWLockExclusive( &lock );
++    if (!(ret = wam_xodus_get_user( NULL, NULL, NULL )))
++    {
++        if (!GetEnvironmentVariableW( L"FAVOR_XODUS_CLI", path, ARRAY_SIZE(path) ))
++            wcscpy( path, L"/usr/libexec/favoros/xodus-cli" );
++        if (path[0] == '/' && (len = WideCharToMultiByte( CP_UTF8, 0, path, -1, argv, MAX_PATH, NULL, NULL )))
++        {
++            memcpy( argv + len, "login", 6 );
++            params.argv = argv;
++            params.argc = 2;
++            params.out = out;
++            params.out_size = sizeof(out);
++            params.out_len = &out_len;
++            TRACE( "opening the sign-in\n" );
++            if (WINE_UNIX_CALL( unix_wam_spawn_dialog, &params )) out[0] = 0;
++            /* the service reads the new account on its next request, its first tokens take a moment */
++            if (strstr( out, "signed in" ))
++                for (i = 0; i < 20 && !(ret = wam_xodus_get_user( NULL, NULL, NULL )); i++) Sleep( 500 );
++        }
++        TRACE( "signed in: %d\n", ret );
++    }
++    ReleaseSRWLockExclusive( &lock );
++    return ret;
++}
++
+ /* The same question for GDK games (xgameruntime XUser), asked once per process for both. */
+ void WINAPI FavorChooseAccount(void)
+ {
+@@ -1596,6 +1635,8 @@ struct async_result_op
+     IAsyncOperation_WebTokenRequestResult op_iface;
+     IAsyncInfo info_iface;
+     LONG ref;
++    SRWLOCK lock;
++    AsyncStatus status;
+     IWebTokenRequestResult *result;
+     IAsyncOperationCompletedHandler_WebTokenRequestResult *cb;
+ };
+@@ -1632,10 +1673,18 @@ static HRESULT WINAPI ar_GetTrustLevel( IAsyncOperation_WebTokenRequestResult *i
+ static HRESULT WINAPI ar_put_Completed( IAsyncOperation_WebTokenRequestResult *i, IAsyncOperationCompletedHandler_WebTokenRequestResult *h )
+ {
+     struct async_result_op *impl = ar_from_op( i );
++    IAsyncOperationCompletedHandler_WebTokenRequestResult *old;
++    AsyncStatus status;
++
+     TRACE( "ar_put_Completed i=%p h=%p\n", i, h );
+-    if (impl->cb) IAsyncOperationCompletedHandler_WebTokenRequestResult_Release( impl->cb );
++    if (h) IAsyncOperationCompletedHandler_WebTokenRequestResult_AddRef( h );
++    AcquireSRWLockExclusive( &impl->lock );
++    old = impl->cb;
+     impl->cb = h;
+-    if (h) { IAsyncOperationCompletedHandler_WebTokenRequestResult_AddRef( h ); IAsyncOperationCompletedHandler_WebTokenRequestResult_Invoke( h, i, Completed ); }
++    status = impl->status;
++    ReleaseSRWLockExclusive( &impl->lock );
++    if (old) IAsyncOperationCompletedHandler_WebTokenRequestResult_Release( old );
++    if (h && status != Started) IAsyncOperationCompletedHandler_WebTokenRequestResult_Invoke( h, i, status );
+     return S_OK;
+ }
+ static HRESULT WINAPI ar_get_Completed( IAsyncOperation_WebTokenRequestResult *i, IAsyncOperationCompletedHandler_WebTokenRequestResult **h )
+@@ -1647,6 +1696,7 @@ static HRESULT WINAPI ar_get_Completed( IAsyncOperation_WebTokenRequestResult *i
+ static HRESULT WINAPI ar_GetResults( IAsyncOperation_WebTokenRequestResult *i, IWebTokenRequestResult **res )
+ {
+     TRACE( "ar_GetResults i=%p res=%p\n", i, ar_from_op( i )->result );
++    if (ar_from_op( i )->status == Started) { *res = NULL; return E_ILLEGAL_METHOD_CALL; }
+     *res = ar_from_op( i )->result;
+     if (*res) IWebTokenRequestResult_AddRef( *res );
+     return S_OK;
+@@ -1659,10 +1709,11 @@ static const IAsyncOperation_WebTokenRequestResultVtbl ar_op_vtbl =
+ static HRESULT WINAPI ari_QI( IAsyncInfo *i, REFIID iid, void **out ) { return ar_QueryInterface( &ar_from_info( i )->op_iface, iid, out ); }
+ static ULONG WINAPI ari_AddRef( IAsyncInfo *i ) { return ar_AddRef( &ar_from_info( i )->op_iface ); }
+ static ULONG WINAPI ari_Release( IAsyncInfo *i ) { return ar_Release( &ar_from_info( i )->op_iface ); }
++static HRESULT WINAPI ari_get_Status( IAsyncInfo *i, AsyncStatus *st ) { *st = ar_from_info( i )->status; return S_OK; }
+ static const IAsyncInfoVtbl ar_info_vtbl =
+ {
+     ari_QI, ari_AddRef, ari_Release, api_GetIids, api_GetName, api_GetTrust,
+-    api_get_Id, api_get_Status, api_get_ErrorCode, api_Cancel, api_Close,
++    api_get_Id, ari_get_Status, api_get_ErrorCode, api_Cancel, api_Close,
+ };
+ 
+ static HRESULT make_token_result_op_ex( WebTokenRequestStatus status, IWebTokenResponse *resp,
+@@ -1682,6 +1733,7 @@ static HRESULT make_token_result_op_ex( WebTokenRequestStatus status, IWebTokenR
+     op->op_iface.lpVtbl = &ar_op_vtbl;
+     op->info_iface.lpVtbl = &ar_info_vtbl;
+     op->ref = 1;
++    op->status = Completed;
+     op->result = &res->IWebTokenRequestResult_iface;
+     *out = &op->op_iface;
+     return S_OK;
+@@ -2412,16 +2464,91 @@ static HRESULT WINAPI wams_GetTokenSilentlyWithAccountAsync( IWebAuthenticationC
+     return wam_acquire_token_via_xodus( req, acc, WebTokenRequestStatus_UserInteractionRequired, op );
+ }
+ 
++struct wam_interactive
++{
++    IWebTokenRequest *req;
++    IWebAccount *acc;
++    struct async_result_op *op;
++};
++
++static DWORD WINAPI wam_interactive_thread( void *arg )
++{
++    IAsyncOperationCompletedHandler_WebTokenRequestResult *cb;
++    IAsyncOperation_WebTokenRequestResult *done = NULL;
++    struct wam_interactive *ctx = arg;
++    struct async_result_op *op = ctx->op;
++    IWebTokenRequestResult *result = NULL;
++    HRESULT init = CoInitializeEx( NULL, COINIT_MULTITHREADED );
++
++    FavorSignIn();
++    if (SUCCEEDED( wam_acquire_token_via_xodus( ctx->req, ctx->acc, WebTokenRequestStatus_UserCancel, &done ) ))
++    {
++        IAsyncOperation_WebTokenRequestResult_GetResults( done, &result );
++        IAsyncOperation_WebTokenRequestResult_Release( done );
++    }
++    AcquireSRWLockExclusive( &op->lock );
++    op->result = result;
++    op->status = result ? Completed : Error;
++    if ((cb = op->cb)) IAsyncOperationCompletedHandler_WebTokenRequestResult_AddRef( cb );
++    ReleaseSRWLockExclusive( &op->lock );
++    if (cb)
++    {
++        IAsyncOperationCompletedHandler_WebTokenRequestResult_Invoke( cb, &op->op_iface, op->status );
++        IAsyncOperationCompletedHandler_WebTokenRequestResult_Release( cb );
++    }
++    ar_Release( &op->op_iface );
++    if (ctx->req) IWebTokenRequest_Release( ctx->req );
++    if (ctx->acc) IWebAccount_Release( ctx->acc );
++    free( ctx );
++    if (SUCCEEDED(init)) CoUninitialize();
++    return 0;
++}
++
++/* RequestTokenAsync: like the silent request, but nobody being signed in brings up the sign-in. */
++static HRESULT wam_acquire_token_interactive( IWebTokenRequest *req, IWebAccount *acc,
++                                              IAsyncOperation_WebTokenRequestResult **out )
++{
++    struct wam_interactive *ctx;
++    struct async_result_op *op;
++    HANDLE thread;
++
++    if (!out) return E_POINTER;
++    if (wam_xodus_get_user( NULL, NULL, NULL ))
++        return wam_acquire_token_via_xodus( req, acc, WebTokenRequestStatus_AccountProviderNotAvailable, out );
++
++    *out = NULL;
++    if (!(ctx = calloc( 1, sizeof(*ctx) ))) return E_OUTOFMEMORY;
++    if (!(op = calloc( 1, sizeof(*op) ))) { free( ctx ); return E_OUTOFMEMORY; }
++    op->op_iface.lpVtbl = &ar_op_vtbl;
++    op->info_iface.lpVtbl = &ar_info_vtbl;
++    op->ref = 2; /* the caller and the thread */
++    op->status = Started;
++    ctx->op = op;
++    if ((ctx->req = req)) IWebTokenRequest_AddRef( req );
++    if ((ctx->acc = acc)) IWebAccount_AddRef( acc );
++    if (!(thread = CreateThread( NULL, 0, wam_interactive_thread, ctx, 0, NULL )))
++    {
++        if (req) IWebTokenRequest_Release( req );
++        if (acc) IWebAccount_Release( acc );
++        free( ctx );
++        free( op );
++        return E_OUTOFMEMORY;
++    }
++    CloseHandle( thread );
++    *out = &op->op_iface;
++    return S_OK;
++}
++
+ static HRESULT WINAPI wams_RequestTokenAsync( IWebAuthenticationCoreManagerStatics *i, IWebTokenRequest *req,
+                                               IAsyncOperation_WebTokenRequestResult **op )
+ {
+-    return wam_acquire_token_via_xodus( req, NULL, WebTokenRequestStatus_AccountProviderNotAvailable, op );
++    return wam_acquire_token_interactive( req, NULL, op );
+ }
+ 
+ static HRESULT WINAPI wams_RequestTokenWithAccountAsync( IWebAuthenticationCoreManagerStatics *i, IWebTokenRequest *req,
+                                                          IWebAccount *acc, IAsyncOperation_WebTokenRequestResult **op )
+ {
+-    return wam_acquire_token_via_xodus( req, acc, WebTokenRequestStatus_AccountProviderNotAvailable, op );
++    return wam_acquire_token_interactive( req, acc, op );
+ }
+ 
+ struct async_account_op
+diff --git a/dlls/windows.security.authentication.web.core/unixlib.c b/dlls/windows.security.authentication.web.core/unixlib.c
+index 69990b6d042..9eb3b70e6d6 100644
+--- a/dlls/windows.security.authentication.web.core/unixlib.c
++++ b/dlls/windows.security.authentication.web.core/unixlib.c
+@@ -247,11 +247,14 @@ static NTSTATUS wam_spawn_dialog( void *args )
+         for (;;)
+         {
+             ssize_t n;
+-            if (total + 1 >= params->out_size) break;
+-            n = read( out_fd[0], params->out + total, params->out_size - 1 - total );
++            char rest[256];
++            size_t room = params->out_size - 1 - total;
++
++            /* what does not fit is dropped: the end of the output is the end of the program */
++            n = read( out_fd[0], room ? params->out + total : rest, room ? room : sizeof(rest) );
+             if (n < 0 && errno == EINTR) continue;
+             if (n <= 0) break;
+-            total += n;
++            if (room) total += n;
+         }
+         close( out_fd[0] );
+         params->out[total] = 0;
+diff --git a/dlls/windows.security.authentication.web.core/windows.security.authentication.web.core.spec b/dlls/windows.security.authentication.web.core/windows.security.authentication.web.core.spec
+index 4c01326ed0d..c17f1c330de 100644
+--- a/dlls/windows.security.authentication.web.core/windows.security.authentication.web.core.spec
++++ b/dlls/windows.security.authentication.web.core/windows.security.authentication.web.core.spec
+@@ -6,3 +6,4 @@
+ @ stdcall FavorXodusFree(ptr)
+ @ stdcall FavorGameDialog(ptr ptr long ptr)
+ @ stdcall FavorChooseAccount()
++@ stdcall FavorSignIn()
+diff --git a/dlls/xgameruntime/favordialog.c b/dlls/xgameruntime/favordialog.c
+index 4ccd2516177..4b10f04a6c5 100644
+--- a/dlls/xgameruntime/favordialog.c
++++ b/dlls/xgameruntime/favordialog.c
+@@ -33,6 +33,14 @@ void favor_choose_account(void)
+     if (fn) fn();
+ }
+ 
++/* Opens the sign-in when nobody is signed in and waits for it. TRUE when somebody is afterwards. */
++BOOL favor_sign_in(void)
++{
++    HMODULE mod = wam_module();
++    BOOL (WINAPI *fn)(void) = mod ? (void *)GetProcAddress( mod, "FavorSignIn" ) : NULL;
++    return fn && fn();
++}
++
+ /* TRUE with the printed choice; FALSE when the FavorOS dialog is unavailable or was closed. */
+ BOOL favor_dialog( const WCHAR *args, char *out, UINT32 out_size, HANDLE *stdin_out )
+ {
+diff --git a/dlls/xgameruntime/private.h b/dlls/xgameruntime/private.h
+index 89f32dd360f..577ddc2d7b6 100644
+--- a/dlls/xgameruntime/private.h
++++ b/dlls/xgameruntime/private.h
+@@ -67,6 +67,7 @@ HRESULT xodus_request( UINT32 type, const char *request, char **response );
+ HRESULT gamebar_rpc_request( const char *json_line, char **response );
+ char   *json_escape( const char *str );
+ void favor_choose_account(void);
++BOOL favor_sign_in(void);
+ BOOL favor_dialog( const WCHAR *args, char *out, UINT32 out_size, HANDLE *stdin_out );
+ BOOL favor_game_family_name( char *out, SIZE_T size );
+ BOOL favor_package_licensed( const char *id_or_store_id );
+diff --git a/dlls/xgameruntime/xuser.c b/dlls/xgameruntime/xuser.c
+index fbf5dc0e15a..b1d9f19c6b1 100644
+--- a/dlls/xgameruntime/xuser.c
++++ b/dlls/xgameruntime/xuser.c
+@@ -126,9 +126,16 @@ UINT64 x_user_get_xuid( XUserHandle user )
+     return user ? user->xuid : 0;
+ }
+ 
++struct user_add
++{
++    XUserHandle user;
++    XUserAddOptions options;
++};
++
+ static HRESULT WINAPI user_add_provider( XAsyncOp op, const XAsyncProviderData *data )
+ {
+-    XUserHandle *result = data->context;
++    struct user_add *add = data->context;
++    XUserHandle *result = &add->user;
+     HRESULT hr;
+ 
+     switch (op)
+@@ -136,7 +143,10 @@ static HRESULT WINAPI user_add_provider( XAsyncOp op, const XAsyncProviderData *
+     case XAsyncOp_Begin:
+         return x_async_schedule( data->async, 0 );
+     case XAsyncOp_DoWork:
+-        if (FAILED(hr = sign_in_default_user( result ))) return hr;
++        hr = sign_in_default_user( result );
++        if (hr == E_GAMEUSER_NO_DEFAULT_USER && !(add->options & XUserAddOptions_AddDefaultUserSilently))
++            hr = favor_sign_in() ? sign_in_default_user( result ) : E_ABORT;
++        if (FAILED(hr)) return hr;
+         x_async_complete( data->async, S_OK, sizeof(XUserHandle) );
+         return S_OK;
+     case XAsyncOp_GetResult:
+@@ -145,7 +155,7 @@ static HRESULT WINAPI user_add_provider( XAsyncOp op, const XAsyncProviderData *
+         return S_OK;
+     case XAsyncOp_Cleanup:
+         if (*result) user_unref( *result );
+-        free( result );
++        free( add );
+         return S_OK;
+     default:
+         return S_OK;
+@@ -368,13 +378,14 @@ static HRESULT WINAPI x_user_XUserGetMaxUsers( IXUserImpl6 *iface, UINT32 *maxUs
+ 
+ static HRESULT WINAPI x_user_XUserAddAsync( IXUserImpl6 *iface, XUserAddOptions options, XAsyncBlock *async )
+ {
+-    XUserHandle *result;
++    struct user_add *add;
+     HRESULT hr;
+ 
+     TRACE( "iface %p, options %#x, async %p.\n", iface, options, async );
+     if (!async) return E_INVALIDARG;
+-    if (!(result = calloc( 1, sizeof(*result) ))) return E_OUTOFMEMORY;
+-    hr = x_async_begin( async, result, (const void *)x_user_XUserAddAsync, "XUserAddAsync", user_add_provider );
++    if (!(add = calloc( 1, sizeof(*add) ))) return E_OUTOFMEMORY;
++    add->options = options;
++    hr = x_async_begin( async, add, (const void *)x_user_XUserAddAsync, "XUserAddAsync", user_add_provider );
+     return hr;
+ }
+ 

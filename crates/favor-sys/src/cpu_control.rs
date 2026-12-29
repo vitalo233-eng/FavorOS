@@ -162,6 +162,10 @@ pub fn keep(root: &Root, c: &CpuTuningConfig) -> bool {
             }
         }
     }
+    // A step the kernel no longer offers is no fault of the rest.
+    if let Some(m) = c.memory.filter(|m| crate::ram_speed::read(root).is_some_and(|r| r.steps.contains(m))) {
+        ok &= crate::ram_speed::set(root, Some(m));
+    }
     ok
 }
 

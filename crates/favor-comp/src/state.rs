@@ -963,6 +963,10 @@ impl<BackendData: Backend> XdgDecorationHandler for FavorState<BackendData> {
 }
 delegate_xdg_decoration!(@<BackendData: Backend + 'static> FavorState<BackendData>);
 
+/// The KDE decoration object that last asked for our title bar and did not get it.
+#[derive(Default)]
+struct KdeRefused(std::sync::Mutex<Option<smithay::reexports::wayland_server::backend::ObjectId>>);
+
 impl<BackendData: Backend> smithay::wayland::shell::kde::decoration::KdeDecorationHandler for FavorState<BackendData> {
     fn kde_decoration_state(&self) -> &smithay::wayland::shell::kde::decoration::KdeDecorationState {
         &self.kde_decoration_state
@@ -979,6 +983,7 @@ impl<BackendData: Backend> smithay::wayland::shell::kde::decoration::KdeDecorati
         use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode as KdeMode;
         use xdg_decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
         let smithay::reexports::wayland_server::WEnum::Value(mut mode) = mode else { return };
+        let mut refused = false;
         // Firefox (GTK3) asks for a server-side title bar on some windows (sign-in pop-ups) while
         // still drawing its own: programs with their own title bar never get ours on top.
         if mode == KdeMode::Server
@@ -986,8 +991,20 @@ impl<BackendData: Backend> smithay::wayland::shell::kde::decoration::KdeDecorati
                 || crate::shell::draws_own_titlebar(&self.display_handle, surface))
         {
             mode = KdeMode::Client;
+            refused = true;
         }
-        decoration.mode(mode);
+        // GTK3 asks again after every answer that is not what it asked for. Refused once, the
+        // same frame gets no more answers, else the two would talk without end and take the
+        // processor (tens of thousands of messages a second).
+        let known = with_states(surface, |states| {
+            let last = states.data_map.get_or_insert_threadsafe(KdeRefused::default);
+            let mut last = last.0.lock().unwrap_or_else(|e| e.into_inner());
+            let new = refused.then(|| decoration.id());
+            std::mem::replace(&mut *last, new.clone()) == new && refused
+        });
+        if !known {
+            decoration.mode(mode);
+        }
         // Carry the choice into the toplevel state: the commit/ack path draws (or drops) the
         // FavorOS titlebar from `decoration_mode`, as for xdg-decoration clients.
         let server = mode == KdeMode::Server;

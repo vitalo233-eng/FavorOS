@@ -43,6 +43,7 @@ mod wifi_country;
 mod pictures;
 mod power;
 mod processor;
+mod ram;
 mod always_on;
 mod appfacts;
 mod appinfo;
@@ -804,6 +805,7 @@ fn shown(ui: &SettingsWindow, page: i32) {
     captions::shown(ui, page);
     widgets::shown(ui, page);
     processor::shown(ui, page);
+    ram::shown(ui, page);
     gputuning::shown(ui, page);
 }
 
@@ -1004,6 +1006,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     studio::wire(&ui);
     power::wire(&ui);
     processor::wire(&ui);
+    ram::wire(&ui);
     always_on::wire(&ui);
     wake::wire(&ui);
     notes_log::wire(&ui);
@@ -1185,6 +1188,7 @@ pub fn page_index(name: &str) -> Option<i32> {
         "tablet" | "graphics-tablet" | "pen" | "stylus" => 25,
         "power" | "battery" => 14,
         "processor" | "cpu" => 36,
+        "ram" | "system-memory" => ram::PAGE,
         "always-on" => 32,
         "fans" | "cooling" => 34,
         "notifications" | "notification-history" => 15,
@@ -1899,6 +1903,15 @@ pub mod shots {
                     render_frame(&window, w, tall, &dir.join(format!("36-processor-{slug}-{}.png", if dark { "dark" } else { "light" })))?;
                 }
             }
+            ui.set_section(ram::PAGE);
+            for (what, slug) in ram::DEMOS.into_iter().enumerate() {
+                ram::demo_data(&ui, what);
+                for dark in [true, false] {
+                    ui.set_dark(dark);
+                    window.set_size(slint::PhysicalSize::new(w, h));
+                    render_frame(&window, w, h, &dir.join(format!("38-ram-{slug}-{}.png", if dark { "dark" } else { "light" })))?;
+                }
+            }
             window.set_size(slint::PhysicalSize::new(w, h));
             if std::env::var_os("FAVOR_SHOTS_CPU").is_some() {
                 return Ok(());
@@ -2160,7 +2173,7 @@ mod tests {
     /// widths. A text that needs its own width for its height stops the program then.
     #[test]
     fn every_page_can_be_the_first() {
-        shots::open_pages_first(0..=37);
+        shots::open_pages_first(0..=38);
     }
 
     #[test]
@@ -2187,6 +2200,7 @@ mod tests {
             ("sound", 6),
             ("power", 14),
             ("processor", 36),
+            ("ram", 38),
             ("always-on", 32),
             ("appearance", 0),
             ("desktop", 22),

@@ -122,6 +122,8 @@ It installs into `build/wine-favor/opt/wine-stable` (the same place as WineHQ's 
 | `patches/0188`: video, sound and codecs in `winegstreamer`, `mf*`, `quartz`, `qasf`; authors are in its header | Wine of Valve, `experimental_11.0` | LGPL-2.1-or-later |
 | `patches/0189`: `programs/belauncher`, load order of the Easy Anti-Cheat bridge, direct system calls of Linux libraries; no modules of anti-cheats (tests: `tests/anticheat`) | Wine of Valve, `experimental_11.0` | LGPL-2.1-or-later |
 | `patches/0190`: `dlls/win32u/{opengl,window}.c`, `dlls/winex11.drv` — child windows drawn by another process keep their picture | FavorOS | LGPL-2.1-or-later |
+| `patches/0191`: `dlls/windows.security.authentication.web.core`, `dlls/windows.applicationmodel`, `dlls/xgameruntime` — sign-in buttons open the sign-in window | FavorOS | LGPL-2.1-or-later |
+| `patches/0192`: `dlls/combase` — descriptions of interfaces are also looked for in the packages a program depends on | FavorOS | LGPL-2.1-or-later |
 | `gamingservices/gs_svc.c` — lightweight Win32 service host compiled into `share/favoros/gamingservices.exe` for `GamingServices` and `GamingServicesNet` SCM verification | FavorOS | GPL-3.0-or-later |
 
 Wine's LGPL allows combining with GPL-3.0 code; the DLLs taken from LiberNT stay GPL-3.0-or-later

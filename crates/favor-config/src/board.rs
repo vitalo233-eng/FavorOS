@@ -13,6 +13,12 @@ pub fn is_legion_y700() -> bool {
     is_tb323fu() || has_compatible(&std::fs::read("/proc/device-tree/compatible").unwrap_or_default(), &["lenovo,tb321fu"])
 }
 
+/// Its screen is written on with a pen of its maker that is also connected over Bluetooth, for its
+/// button and its charge (Lenovo Tab Pen Plus): only there is it looked for and offered.
+pub fn has_bluetooth_pen() -> bool {
+    is_legion_y700()
+}
+
 /// The highest refresh rate at which the pen of the built-in screen is seen. One chip drives the
 /// picture and looks for the pen, in the pause between two pictures. On the TB323FU the maker
 /// leaves a long pause at 120, 60 and 30 Hz only (330 lines; 50 at 90, 144 and 165 Hz). On the

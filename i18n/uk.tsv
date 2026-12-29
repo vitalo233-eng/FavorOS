@@ -51,6 +51,9 @@
  • SSH firewall rule disabled	 • правило SSH у брандмауері вимкнено
  • VNC firewall rule disabled	 • правило VNC у брандмауері вимкнено
 % Utilization	% завантаження
+%1 bit	%1 біт
+%1 fps	%1 к/с
+%1 kHz	%1 кГц
 %1 of %2	%1 з %2
 %1 · takes neural effects, the graphics cards stay free	%1 · бере нейроефекти на себе, відеокарти лишаються вільними
 (built-in FavorOS service)	(вбудована служба FavorOS)
@@ -127,8 +130,10 @@ A disk or folder for the copies	Диск або тека для копій
 A drive cannot read data	Диск не може прочитати дані
 A face only stands in for the password of this account	Обличчя лише замінює пароль цього облікового запису
 A fast system that runs Windows and Linux programs side by side. A short tour — one minute.	Швидка система, де програми для Windows і Linux працюють поруч. Короткий тур — одна хвилина.
+A fast zoom from one shot into the next.	Швидкий наїзд з одного кадру в наступний.
 A file with settings	Файл із налаштуваннями
 A fingerprint only stands in for the password of this account	Відбиток лише замінює пароль цього облікового запису
+A flash of a camera.	Спалах фотоапарата.
 A light click when something is chosen	Легке клацання, коли щось вибрано
 A login and a password are enough. No phone number and no mail are asked for.	Достатньо логіна й пароля. Ні номера телефону, ні пошти ми не питаємо.
 A look at the camera unlocks the screen and nothing else.	Погляд у камеру розблоковує екран і більше нічого.
@@ -213,17 +218,25 @@ Add account	Додати обліковий запис
 Add another appearance	Додати інший вигляд
 Add application override	Додати профіль програми
 Add by address	Додати за адресою
+Add color node	Додати вузол кольору
 Add contacts from the file?	Додати контакти з файлу?
 Add drive…	Додати диск…
+Add Keyframe	Додати ключовий кадр
 Add layout…	Додати розкладку…
+Add LUT Files	Додати файли LUT
+Add Node	Додати вузол
 Add printer	Додати принтер
 Add printer…	Додати принтер…
 Add rule	Додати правило
 Add text	Додати текст
+Add title	Додати титр
 Add to apps menu	Додати до меню програм
 Add to desktop	Додати на робочий стіл
 Add to favorites	Додати до вибраного
+Add to Media Pool	Додати до медіатеки
+Add to the Nodes	Додати до вузлів
 Add to the programs?	Додати до меню програм?
+Add Transition	Додати перехід
 Add user	Додати користувача
 Add VPN	Додати VPN
 Add your first password or bring them all from a browser	Додайте перший пароль або перенесіть усі з браузера
@@ -261,11 +274,13 @@ After name	У кінець
 After this, programs can get full access to the system with fewer questions asked. Confirm that this decision is yours.	Після цього програми зможуть отримувати повний доступ до системи з меншою кількістю запитань. Підтвердьте, що це рішення — ваше.
 After {} min	Через {} хв
 Again	Заново
+Against Noise	Проти шуму
 Air	Повітря
 Airplane mode	Режим польоту
 Alert	Сигнал
 Alert sounds	Звуки сповіщень
 Algorithm	Алгоритм
+Align	Вирівнювання
 Align to grid	Вирівняти за сіткою
 All	Усі
 all	усе
@@ -287,6 +302,7 @@ All notes	Усі нотатки
 All open programs are shown. A card swiped up closes its program.	Видно всі відкриті програми. Картка, змахнута вгору, закриває програму.
 All programs come up after the finger. Over a program, a short swipe from the edge brings the dock.	Усі програми піднімаються за пальцем. У програмі короткий рух від краю показує док.
 All programs, photos and files in its memory will be deleted. This cannot be undone.	Усі програми, фотографії та файли в його пам'яті буде видалено. Повернути їх буде неможливо.
+All Projects	Усі проєкти
 All Quick Settings tiles will reset to the device’s original settings	Усі плитки швидких налаштувань буде скинуто до стандартних налаштувань пристрою
 All screens	Усі екрани
 All Settings…	Усі налаштування…
@@ -304,6 +320,7 @@ Allow this program to change the system?	Дозволити програмі з�
 Allowed	Дозволено
 Allowed by you	Дозволено вами
 Allowed files	Дозволені файли
+Alone	Без картинки
 Also calling you	Теж дзвонить вам
 Also delete their files	Видалити і його файли
 Also the passwords, still encrypted. Caches are left out.	І паролі, так само зашифровані. Тимчасові файли пропускаються.
@@ -321,6 +338,7 @@ AMD GPU tuning	Розгін відеокарти AMD
 Amount	Кількість
 An account is needed	Потрібен обліковий запис
 An empty tag	Порожня мітка
+An equalizer of six bands, a gate, a compressor and a limiter. It is changed in the Inspector.	Еквалайзер на шість смуг, шумовий поріг, компресор і обмежувач. Змінюється в інспекторі.
 An even voice level, whether you whisper or shout.	Рівна гучність голосу — шепочете ви чи кричите.
 An iPhone or iPad is connected. It has no such mode and cannot be a camera here.	Підключено iPhone або iPad. У нього немає такого режиму, камерою тут він бути не може.
 An item with this name already exists	Елемент із такою назвою вже існує
@@ -381,9 +399,13 @@ App to record	Додаток для запису
 App unpinned	Додаток відкріплено
 Appear at the top of the screen	З’являються вгорі екрана
 Appearance	Оформлення
+Append at End	Додати в кінець
 Applications	Застосунки
 Applies the next time Android starts	Застосується при наступному запуску Android
 Apply	Застосувати
+Apply grade	Застосувати корекцію кольору
+Apply Grade	Застосувати колір
+Apply Grade of This Clip	Застосувати колір цього кліпу
 Apply to all	Застосувати до всіх
 Applying…	Застосування…
 Apps	Застосунки
@@ -434,11 +456,15 @@ At least 8 characters are needed.	Потрібно не менше 8 знакі�
 At start	На початку
 At the top of the screen	Угорі екрана
 Attach the system log	Прикріпити системний лог
+Attack	Атака
 Attention	Увага
 Audio	Аудіо
+Audio %1	Звук %1
 Audio and video server	Сервер звуку і відео
+Audio Codec	Аудіокодек
 Audio device manager	Диспетчер звукових пристроїв
 Audio Tracks	Звукові доріжки
+Audio Waveforms	Звукові хвилі
 Aurora	Сяйво
 Authentication failed. Check your username and password.	Не вдалося увійти. Перевірте ім’я користувача та пароль.
 Author	Автор
@@ -478,6 +504,7 @@ Background	Тло
 Background blur	Розмиття тла
 Background opacity	Непрозорість фону
 Background processes	Фонові процеси
+Background without Color	Тло без кольору
 Backup of the previous version (favor-rootfs.sqsh.prev) not found.	Резервну копію попередньої версії (favor-rootfs.sqsh.prev) не знайдено.
 Backups	Резервні копії
 Balance	Баланс
@@ -488,6 +515,7 @@ Banners	Банери
 Banners on screen	Банери на екрані
 Banners without a sound	Банери без звуку
 Banners, «Do not disturb» and notifications from apps	Банери, «Не турбувати» й сповіщення застосунків
+Bar	Риска
 Base name	Ім'я
 Base speed	Базова швидкість
 Basic	Звичайний
@@ -506,6 +534,7 @@ Before	До
 Before name	На початок
 Before putting back · files: {}	До повернення · файлів: {}
 Behavior	Поведінка
+Behind the Person	За людиною
 Belarusian	Білоруська
 Belgian	Бельгійська
 Below normal	Нижче середнього
@@ -514,6 +543,9 @@ Best on OLED screens, where black gives no light. On others the backlight stays 
 BitLocker encrypts it. Start Windows and turn BitLocker off for this disk, then come back.	Його зашифровано BitLocker. Запустіть Windows, вимкніть BitLocker для цього диска й поверніться сюди.
 Bitrate	Бітрейт
 Black and white	Чорно-біла
+Black and White	Чорно-білий
+Blade	Лезо
+Blend Mode	Накладання
 Blinking cursor	Мерехтіння курсора
 Block	Блокувати
 Block outgoing by default	Блокувати вихідні за замовчуванням
@@ -531,6 +563,9 @@ Bluetooth is off	Bluetooth вимкнено
 Bluetooth pairing	Спарювання Bluetooth
 Bluetooth settings…	Налаштування Bluetooth…
 Blur behind panels	Розмиття під панелями
+Blur of the Background	Розмиття тла
+Blur,Mosaic,Black	Розмиття,Мозаїка,Чорний
+Blurs what is nearer or farther than the focus, as an expensive lens does. The distances are found by a neural network.	Розмиває все, що ближче або далі фокуса, як дорогий об'єктив. Відстані знаходить нейромережа.
 Board: {}	Плата: {}
 Bookmarks added to Favor Browser: {}. They are on the bookmarks toolbar.	Закладок додано у Favor Browser: {}. Вони на панелі закладок.
 Bookmarks for Favor Browser	Закладки для Favor Browser
@@ -539,18 +574,22 @@ Boot (EFI)	Завантажувальний (EFI)
 Boot loader mode	Режим завантажувача
 Boot loader unlocking	Розблокування завантажувача
 Boot partitions	Розділи завантаження
+Border	Рамка
 Bottom	Знизу
 Bottom left	Лівий нижній кут
 Bottom right	Правий нижній кут
 Bottom-right corner	Правий нижній кут
 Breathes orange while charging, green when the battery is full	Дихає помаранчевим під час заряджання, світить зеленим, коли батарея повна
+Bright	Яскравий
 Brightness	Яскравість
 Brightness is controlled by the monitor.	Яскравість регулюється на самому моніторі.
 Brightness of the light	Яскравість підсвітки
 Brightness {}%	Яскравість {}%
 Bring back a saved system	Повернути збережену систему
+Bring Back Color	Повернути колір
 Bring back the system from before	Повернути попередню систему
 Bring here	Перенести сюди
+Bring the pen closer to the tablet.	Піднесіть перо ближче до планшета.
 Bring your things	Перенесіть своє
 Bringing the files back	Повертаю файли
 Bringing the system back	Повертаю систему
@@ -568,6 +607,7 @@ Built-in	Вбудована
 Built-in display	Вбудований екран
 Built-in graphics	Вбудована відеокарта
 Bulgarian	Болгарська
+Burn Away	Згоряння
 Bus address	Адреса на шині
 Busiest programs now	Найзавантаженіші програми зараз
 Button	Кнопка
@@ -648,14 +688,18 @@ Case sensitive	Враховувати регістр
 Center	По центру
 Certificate or key	Сертифікат або ключ
 Change	Змінити
+Change blend mode	Змінити режим накладання
+Change color node	Змінити колірний вузол
 Change icon…	Змінити значок…
 Change password	Змінити пароль
 Change picture	Змінити фото
+Change sound	Змінити звук
 Change the layout over the game	Змінити розкладку поверх гри
 Change the master password	Зміна головного пароля
 Change the master password…	Змінити головний пароль…
 Change the password	Змінити пароль
 Change the profile	Змінити профіль
+Change title	Змінити титр
 Change wallpaper	Змінити шпалери
 Change with the power mode	Змінювати разом із режимом живлення
 Changed after it was signed	Файл змінився після підпису
@@ -663,6 +707,7 @@ Changed {}	Змінено {}
 Changes nothing yet	Поки нічого не змінює
 Changes saved.	Зміни збережено.
 Change…	Змінити…
+Channels	Канали
 Characters: {}	Символів: {}
 Charge	Заряд
 Charge cycles	Циклів заряду
@@ -704,6 +749,7 @@ Chinese	Китайська
 Choose	Вибрати
 choose	вибрати
 Choose a balance between performance and battery life	Виберіть баланс між продуктивністю і часом роботи
+Choose a clip in the media pool first	Спочатку виберіть кліп у медіатеці
 Choose a copy on the left to see what is in it.	Виберіть копію ліворуч, щоб побачити, що в ній.
 Choose a file…	Вибрати файл…
 Choose a folder	Виберіть теку
@@ -733,11 +779,13 @@ Choose which events make a sound; the speaker button plays it.	Виберіть,
 Choose who to invite to this game.	Оберіть, кого запросити до цієї гри.
 Choose…	Вибрати…
 Chosen: {}	Вибрано {}
+Cinema	Кіно
 Circles stay round; a strip of the tablet is left unused	Кола лишаються круглими; смужка планшета не використовується
 City, country or UTC offset	Місто, країна або зсув UTC
 City, country or UTC+3	Місто, країна або UTC+3
 Class: {0}	Клас: {0}
 Clean	Чистий
+Clean Skin	Чиста шкіра
 Clean Up	Очищення
 Clean voice in calls, games and recordings: every program hears the processed microphone.	Чистий голос у дзвінках, іграх і записі: усі програми чують оброблений мікрофон.
 Clear	Очистити
@@ -746,6 +794,7 @@ Clear all silent notifications	Очистити всі беззвучні спо
 Clear canvas	Очистити полотно
 Clear History of Recent Profiles	Спорожнити журнал нещодавніх профілів
 Clear History of Recent Projects	Спорожнити журнал нещодавніх проєктів
+Clear Near the Camera	Чисто біля камери
 Clear the failure of the service “{0}”?	Скинути помилку служби «{0}»?
 Clear the history	Очистити історію
 Clear the history?	Очистити історію?
@@ -754,6 +803,8 @@ Clear the journal?	Очистити журнал?
 Clear the list	Очистити список
 Clear the list of calls?	Очистити список дзвінків?
 Clear the shelf?	Очистити полицю?
+Clear Tracking	Скинути стеження
+Clear Voice	Чистий голос
 Clearing old RAID metadata and preparing disks...	Очищення старих метаданих RAID і підготовка дисків...
 Clear…	Очистити…
 Click a key to remove it.	Натисніть на клавішу, щоб прибрати її.
@@ -772,6 +823,7 @@ Clipboard	Буфер обміну
 Clipboard and emoji	Буфер обміну та емодзі
 Clipboard Editor	Редактор буфера обміну
 Clipboard history	Журнал буфера обміну
+Clips	Кліпи
 Clock, tray and quick settings at the top of the screen	Годинник, трей і швидкі налаштування вгорі екрана
 Close	Закрити
 close	закрити
@@ -796,11 +848,20 @@ Closing the lid	Закриття кришки
 Cloud	Хмара
 Code name	Кодова назва
 Code on the device's screen	Код з екрана пристрою
+Cold Night	Холодна ніч
 Collect files from different folders here, then copy, pack or send them together. Copy files in Files and press “Paste”.	Зберіть тут файли з різних тек, а потім скопіюйте, запакуйте або надішліть їх разом. Скопіюйте файли у «Файлах» і натисніть «Вставити».
 Collecting the system log…	Збираю системний лог…
 Color	Колір
+Color Boost	Соковитість
+Color Burn	Випалювання
+Color Dodge	Висвітлення
+Color in Focus	Колір у фокусі
 Color inversion turns light screens dark. It also turns dark screens light.	Інверсія кольорів перетворює світлі кольори на темні й навпаки.
+Color Node	Вузол кольору
+Color Space	Колірний простір
+Color tables	Таблиці кольорів
 Color Wheels	Колірні кола
+Colors a black and white film: a neural network knows what color skin, sky, grass and wood have.	Розфарбовує чорно-біле відео: нейромережа знає, якого кольору шкіра, небо, трава й дерево.
 Colour	Колір
 Colour correction	Корекція кольору
 Colour inversion	Інверсія кольорів
@@ -836,7 +897,9 @@ Compress	Стиснути
 Compressed memory (zram)	Стиснена пам'ять (zram)
 Compressing…	Стиснення…
 Compression ratio	Ступінь стиснення
+Compressor	Компресор
 Computer	Комп'ютер
+Computer and TV	Комп’ютер і телевізор
 Computer case	Корпус комп’ютера
 Computer name	Ім'я комп'ютера
 Computers with these keys sign in without a password. Keys are kept on the system drive and survive updates.	Комп'ютери з цими ключами входять без пароля. Ключі зберігаються на системному диску й зберігаються під час оновлень.
@@ -866,6 +929,7 @@ Connect the cable or Wi-Fi first	Спершу під'єднайте кабель
 Connect the device to a charger and to Wi-Fi.	Підключіть пристрій до зарядки та до Wi-Fi.
 Connect the disk with {}, inside or by USB. It appears here by itself.	Підключіть диск із {} усередині комп'ютера або через USB. Він з'явиться тут сам.
 Connect the disk “{}”	Під'єднайте диск «{}»
+Connect the pen	Підключити перо
 Connect the phone by cable	Підключіть телефон кабелем
 Connect the phone with a USB cable and unlock it.	Підключіть телефон USB-кабелем і розблокуйте його.
 Connect to remote servers using SFTP, FTP, SMB, or WebDAV	Підключення до віддалених серверів через SFTP, FTP, SMB або WebDAV
@@ -902,6 +966,7 @@ Content moves in the direction of your fingers	Вміст рухається с�
 Contents	Вміст
 Contents of id_ed25519.pub or id_rsa.pub	Вміст id_ed25519.pub або id_rsa.pub
 Continue	Продовжити
+Contrast	Контраст
 Contribute…	Взяти участь…
 Control centre	Центр керування
 Control from \"{}\"?	Керувати з «{}»?
@@ -1024,6 +1089,7 @@ Couldn't open the Microsoft sign-in: {}	Не вдалося відкрити в�
 Couldn't switch the account: {}	Не вдалося перемкнути обліковий запис: {}
 Couldn't sync your saved data	Не вдалося синхронізувати збереження
 Country	Країна
+Cover	Чим закрити
 CPU	ЦП
 CPU time	Час ЦП
 CPU · last minute	Процесор · остання хвилина
@@ -1040,6 +1106,7 @@ Creating copy…	Створення копії…
 Creating drive C:…	Створення диска C:…
 Creating GPT partition table on {} ({})...	Створення GPT-розмітки на {} ({})...
 Creating partition: {} ({})	Створення розділу: {} ({})
+Credits	Фінальні титри
 Critically low battery	Критично низький заряд
 Croatian	Хорватська
 Crop	Обрізати
@@ -1053,11 +1120,14 @@ Current game	Поточна гра
 Current password	Поточний пароль
 Cursor shape	Форма курсора
 Curve	Крива
+Curves	Криві
+Curves, Key, Window	Криві, вибір, вікно
 Custom	Власний вибір
 Custom app ID	Власний ідентифікатор програми
 Custom pressure curve	Власна крива натиску
 Cut	Вирізати
 Cut, color and export videos	Монтаж, колір та експорт відео
+Cuts people out of the background without a green screen. The background goes away, is blurred, gets a color or is changed.	Вирізає людей із тла без зеленого екрана. Тло зникає, розмивається, заливається кольором або змінюється.
 Cycle dial mode	Змінити режим кільця
 Czech	Чеська
 d	д
@@ -1071,6 +1141,7 @@ Dark	Темна
 dark from	темна з
 Dark style	Темна тема
 Dark theme	Темна тема
+Darken	Затемнення
 Data	Дані
 Data is kept, but back up important files before resizing.	Дані зберігаються, але перед зміною розміру краще зробити копію важливих файлів.
 Data is stored on every disk. Losing one is not a problem.	Дані зберігаються на кожному диску. Поломка одного не страшна.
@@ -1086,6 +1157,7 @@ dB	дБ
 Decision	Рішення
 Decline	Відхилити
 Declined	Відхилений
+Deep Black	Глибина чорного
 Deep, full bass, also on small speakers.	Глибокий, щільний бас навіть на маленьких динаміках.
 Default	За замовчуванням
 Default (all tablets)	Типово (усі планшети)
@@ -1106,6 +1178,7 @@ Delete permanently	Видалити назавжди
 Delete permanently?	Видалити назавжди?
 Delete RAID	Видалити RAID
 Delete RAID…	Видалити RAID…
+Delete Still	Вилучити кадр
 Delete the copy?	Видалити копію?
 Delete the file	Видалити файл
 Delete the partition?	Видалити розділ?
@@ -1124,8 +1197,11 @@ Deleted.	Видалено.
 Deletes for good what has been in the Trash longer than this	Видаляє назавжди те, що лежить у кошику довше
 Deleting partitions {} on {1}	Видалення розділів {} на {1}
 Deleting…	Видалення…
+Density	Щільність
 Deny	Заборонити
 Dependencies resolved	Залежності встановлено
+Depth in Focus	Глибина різкості
+Depth Reveal	Проявлення за глибиною
 Describe a problem and get an answer here. An account is needed so that only you see your requests.	Опишіть проблему й отримайте відповідь тут. Обліковий запис потрібен, щоб ваші заявки бачили лише ви.
 Describe it: the system log is attached for you, and the answer comes here.	Розкажіть про це: системний лог додасться сам, а відповідь прийде сюди.
 Description	Опис
@@ -1169,11 +1245,13 @@ Devices, equalizer, effects, microphone processing and the sound of each program
 Dial	Кільце
 Dial mode	Режим кільця
 Did not work: {}	Не вдалося: {}
+Difference	Різниця
 Different cores have different limits now	У різних ядер зараз різні межі
 Digital clock	Цифровий годинник
 Digits	Цифри
 Dim screen beyond the minimum brightness	Зменшити яскравість екрана нижче за мінімальний рівень
 Dimensions	Розміри
+Directed by\nYour Name\n\nMusic\nYour Name\n\nThank you for watching	Режисер\nВаше ім’я\n\nМузика\nВаше ім’я\n\nДякуємо за перегляд
 Direction	Напрямок
 Disable the service “{0}” at start-up?	Вимкнути службу «{0}» під час старту системи?
 Disable while typing	Вимикати під час набору тексту
@@ -1207,6 +1285,7 @@ DNS servers must be IP addresses, e.g. 1.1.1.1.	DNS-сервери вказую�
 Do not ask about this file again	Більше не запитувати про цей файл
 Do not change	Не змінювати
 Do not disturb	Не турбувати
+Do Not Keep at Hand	Прибрати з-під руки
 Do not press the button: just hold the finger on it for a second, then lift it	Не натискайте кнопку: просто потримайте на ній палець секунду й заберіть
 Do not save	Не зберігати
 Do not switch the device off. It is better to keep it on a charger.	Не вимикайте пристрій. Краще тримати його на зарядці.
@@ -1233,6 +1312,7 @@ Done. Go on with the device.	Готово. Далі — на екрані при
 Done. The numbers are the best of the runs.	Готово. Значення — найкращий із вимірів.
 Done. The passwords are added when you open the program Passwords.	Готово. Паролі додадуться, коли ви відкриєте програму «Паролі».
 Done: {}. On the other device open this file with “Bring here”.	Готово: {}. На іншому пристрої відкрийте цей файл через «Принести сюди».
+Double click applies the grade	Подвійне клацання застосовує колір
 Double parity: survives two failed drives.	Подвійна парність: витримує відмову двох дисків.
 Double tap an empty space on the home or lock screen to turn off the screen.	Щоб вимкнути екран, двічі торкніться вільної області на головному або заблокованому екрані.
 Double tap to turn off screen	Двічі торкніться, щоб вимкнути екран
@@ -1296,6 +1376,7 @@ Drives	Диски
 Drives and partitions	Диски й розділи
 Drives the screen	Підключено екран
 Drives, partitions, software RAID and speed test	Диски, розділи, програмний RAID і тест швидкості
+Drop .cube files here or press the plus above	Перетягніть сюди файли .cube або натисніть плюс вище
 Drop here to bookmark	Відпустіть, щоб закріпити
 Drop on another app to make a folder	Відпустіть на іншому застосунку — вийде тека
 dropbear exited with an error (code {}). Check /run/favor-ssh.log	dropbear завершився з помилкою (код {}). Перевірте /run/favor-ssh.log
@@ -1304,6 +1385,7 @@ Duplicate	Дублювати
 Duration	Тривалість
 Dutch	Нідерландська
 DVD/ISO drive	DVD/ISO дисковод
+Dynamics	Динаміка
 e {} {}	у {} {}
 E-mail	Пошта
 e.g. Office	наприклад, Офіс
@@ -1355,6 +1437,7 @@ Encrypting and writing…	Шифруємо та записуємо…
 Encryption failed, nothing was written.	Шифрування не спрацювало, нічого не записано.
 End	Завершити
 End of the dock	Кінець дока
+End of the Film	Кінець фільму
 End process tree	Завершити дерево процесів
 End task	Зняти завдання
 End “%1” and all its child processes? Unsaved data will be lost.	Завершити «%1» і всі його дочірні процеси? Незбережені дані буде втрачено.
@@ -1386,6 +1469,7 @@ Entire screen	Увесь екран
 Entries: {0}	Записів: {0}
 EnvironmentFile {} not found	не знайдено EnvironmentFile {}
 Equalizer	Еквалайзер
+Equalizer and Dynamics	Еквалайзер і динаміка
 Equalizer and sound settings	Еквалайзер і налаштування звуку
 Erase	Стерти
 Erase and create	Стерти і створити
@@ -1407,7 +1491,9 @@ Errors were found on {}. It needs repairing, data may be lost.	На {} знай�
 Esc cancels, Backspace turns it off	Esc — скасувати, Backspace — вимкнути
 Estonian	Естонська
 Ethernet	Ethernet
+Even Loudness	Рівна гучність
 Even the fastest cores would become very slow, and everything on the computer with them.	Навіть найшвидші ядра стануть дуже повільними, а з ними й усе на комп'ютері.
+Even Tone	Рівний тон
 Even volume	Рівна гучність
 Event sounds	Звуки подій
 Events	Події
@@ -1423,6 +1509,7 @@ Every key is felt	Кожна клавіша відчувається
 Every program uses it. With a second card a choice appears here and in the menu of each program.	Нею користуються всі програми. З другою відеокартою вибір з’явиться тут і в меню кожної програми.
 Every program with a camera can use it: calls, the browser, recording.	Її бачить будь-яка програма з камерою: дзвінки, браузер, запис.
 Every week	Щотижня
+Everyone,Everyone but the main one,Only the main one	Усі,Усі крім головного,Лише головне
 Everything	Усе
 Everything here is as in the copy.	Тут усе так само, як у копії.
 Everything in the copy	Усе, що є в копії
@@ -1430,6 +1517,7 @@ Everything on {} will be erased and cannot be recovered.	Усі дані на {}
 Everything that is on it. Close what is private	Усе, що на ньому є. Закрийте особисте
 Everything with its text	Усе разом із текстом
 Exact match	Точний збіг
+Exclusion	Виключення
 Existing file	Існуючий файл
 exit code {}	код виходу {}
 Expected ',' or ']' at position {}	Очікувалося ',' або ']' на позиції {}
@@ -1447,6 +1535,7 @@ ExpressKeys	Кнопки на корпусі (ExpressKeys)
 Extend	Розширити
 Extra Ctrl	Як Ctrl
 Extra dim	Додаткове зменшення яскравості
+Extra wide	Дуже широкий
 Extract	Видобути
 Extract here	Видобути сюди
 Extract to	Видобути до
@@ -1455,10 +1544,12 @@ Extracted to “{}”	Розпаковано до «{}»
 Extracting…	Видобування…
 Eyedropper	Піпетка
 Eyedropper (Alt)	Піпетка (Alt)
+Eyes	Очі
 Face	Обличчя
 Face not recognised	Обличчя не розпізнано
 Face {}	Обличчя {}
 Factory settings	Заводські налаштування
+Faded Film	Вицвіла плівка
 failed	не вдалося
 Failed	Не вдалося
 Failed to run rfkill	Не вдалося запустити rfkill
@@ -1486,6 +1577,7 @@ Favor Browser is open. Close it, and bookmarks can be added.	Favor Browser ві�
 Favor Cut	Favor Cut
 Favor Cut crashed on last start.	Під час останнього запуску роботу Favor Cut було завершено аварійно.
 Favor Cut crashed on last start. Reset config and restart?	Під час останнього запуску роботу Favor Cut було завершено аварійно. Відновити типові налаштування і перезапустити?
+Favor Cut has been updated	Favor Cut оновлено
 Favor Game Bar	Favor Game Bar
 Favor Game Bar overlay, instant replay capture, and linked gaming accounts	Оверлей Favor Game Bar, миттєвий повтор та підключені ігрові акаунти
 favor-box as-user -- program [arguments]	favor-box as-user -- програма [аргументи]
@@ -1537,6 +1629,7 @@ File Explorer	Провідник
 File name	Ім'я файлу
 File Name	Назва файлу
 File operations	Операції з файлами
+File Size	Розмір файлу
 File source	Джерело
 File system	Файлова система
 File system errors	Помилки файлової системи
@@ -1560,6 +1653,7 @@ Files: {}, {}. Took {}.	Файлів: {}, {}. Зайняла {}.
 Filesystem	Файлова система
 FileVault encrypts it. Enter the password of that Mac.	Його зашифровано FileVault. Введіть пароль того Mac.
 Fill	Заповнювати
+Filling	Заливка
 Fills the screen over the blurred wallpaper	На весь екран поверх розмитих шпалер
 Find	Знайти
 Find a file	Знайти файл
@@ -1572,6 +1666,7 @@ Find programs, windows, files, settings or count	Знайти програми, 
 Find this fan	Знайти цей вентилятор
 Finding out where you are…	Визначаємо місцезнаходження…
 Finds errors, repairs them after a question	Знайде помилки й виправить після запитання
+Finds faces and covers them while they move.	Знаходить обличчя і закриває їх, поки вони рухаються.
 Fine-tune low and high pressure response with a smooth curve	Тонке налаштування відгуку при слабкому й сильному натиску
 Finger	Палець
 Finger {}	Палець {}
@@ -1591,6 +1686,7 @@ Firm	Жорстко
 Firm push	Сильний натиск
 Firmware	Прошивка
 First day	Перший день
+First put a window on what is to be followed	Спочатку наведіть вікно на те, за чим стежити
 First steps in the system	Перші кроки в системі
 First the backup is read and checked. Then everything on the device is replaced by it, what is newer is lost.	Спочатку копію буде прочитано й перевірено. Потім вона замінить усе на пристрої, новіше зникне.
 Fixed	Стале
@@ -1602,7 +1698,10 @@ Flatpak is not installed in this system.	У системі не встановл
 Flicker of lamps	Мерехтіння ламп
 Flip	Віддзеркалити
 Floating	Ширяючий
+Fly Through	Проліт крізь кадр
 Focus	Фокус
+Focus On	Фокус на
+Fog	Туман
 Folder	Тека
 Folder not found	Теку не знайдено
 Folders	Теки
@@ -1610,6 +1709,8 @@ Folders first	Теки спочатку
 Folders that cannot be read: {}.	Закритих папок, які не можна прочитати: {}.
 Folders without a program here	Теки, для яких тут немає програми
 Folds	Складки
+Follow the Face	Стежити за обличчям
+Follow the face	Кадр за обличчям
 Font	Шрифт
 Font size	Розмір шрифту
 Fonts of Windows	Шрифти Windows
@@ -1637,6 +1738,7 @@ For safety never slower than {}%	Для безпеки не повільніше
 For tablets and older computers	Для планшетів і старих комп'ютерів
 For the web	Для сайтів
 Force quit	Завершити
+Forest	Ліс
 Forget	Забути
 Forget password immediately	Одразу забути пароль
 Form factor	Формат модулів
@@ -1652,6 +1754,7 @@ fps	к/с
 Fractional scaling	Дробове масштабування
 Frame (4)	Рамка (4)
 Frame Rate	Частота кадрів
+Frames per Second	Кадрів за секунду
 Free	Вільно
 Free space	Вільне місце
 Free space:	Вільне місце:
@@ -1697,6 +1800,7 @@ Full screenshot	Знімок усього екрана
 Full speed	Повна швидкість
 Fully charged	Повністю заряджена
 Gain	Підсилення
+Gallery	Галерея
 Games	Ігри
 Games and Windows programs	Ігри та програми Windows
 Games open their graphics settings by the name of the processor and the video card, and know only those of phones. Applies the next time a program starts.	Ігри відкривають налаштування графіки за назвою процесора й відеокарти і знають лише телефонні. Діє з наступного запуску програми.
@@ -1724,7 +1828,9 @@ GitHub API rate limit reached. Try again in a few minutes.	Досягнуто л
 GitHub API returned HTTP {0}. Repository: {1}	GitHub API повернув HTTP {0}. Репозиторій: {1}
 GitHub connection error: {0}	Помилка зʼєднання з GitHub: {0}
 Give files	Віддати файли
+Glass	Скло
 Glass over the desktop, icons grow under the pointer	Скло над робочим столом, значки збільшуються під вказівником
+Glitch	Збій
 Glow	Світіння
 Go back	Повернути
 Go back to FavorOS {}?	Повернути FavorOS {}?
@@ -1751,6 +1857,7 @@ GPT for modern computers, MBR for old ones.	GPT — для сучасних ко
 GPU	ГП
 GPU clock	Частота ГП
 GPU, step {}	Ядро, щабель {}
+Grade	Корекція кольору
 Graphics	Відеокарта
 Graphics and photo	Графіка і фото
 Graphics card	Відеокарта
@@ -1775,9 +1882,12 @@ Grid	Сітка
 Group	Група
 h	год
 Half	Половина
+Halves	Половини
 Handles	Дескриптори
 Hard disk ({0})	Жорсткий диск ({0})
 hard drive	жорсткий диск
+Hard Light	Жорстке світло
+Hardness of the Edge	Жорсткість краю
 Hardware	Обладнання
 Hardware address	Фізична адреса
 HDD	HDD
@@ -1787,6 +1897,7 @@ Healthy	Справний
 Hear yourself	Чути себе
 Hearing	Слух
 Hebrew	Іврит
+Height	Висота
 Held back by heat	Стримує нагрів
 Held back by the power limit	Стримує межа потужності
 Help	Довідка
@@ -1801,6 +1912,7 @@ Hidden files	Приховані файли
 Hidden number	Прихований номер
 Hide	Приховати
 Hide (8)	Приховати (8)
+Hide Faces	Приховати обличчя
 Hide the bytes	Сховати байти
 Hide the call	Згорнути дзвінок
 Hide the keypad	Сховати клавіші
@@ -1810,8 +1922,11 @@ High contrast	Висока контрастність
 High performance and power usage	Максимальна продуктивність і підвищене споживання енергії
 High pressure response	Відгук при сильному натиску
 High priority	Високий пріоритет
+Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down.	Вище — швидше, але батарея витрачається більше навіть у спокої. Нижче — заощадливіше, але програми та ігри працюють повільніше.
 Highest GPU clock	Найбільша частота ядра
 Highest memory clock	Найбільша частота пам'яті
+Highlight	Показати вибір
+Highlights	Світла
 Hills	Пагорби
 Histogram	Гістограма
 History	Історія
@@ -1849,9 +1964,14 @@ How long to hold a key before it repeats	Скільки тримати клав�
 How many of those to keep; the ones made by hand stay	Скільки таких зберігати; зроблені вручну залишаються
 How many the program sees. It still runs on all of them.	Скільки ядер бачить програма. Працює вона, як і раніше, на всіх.
 How the clocks behave	Як поводяться частоти
+How the picture lies on the tracks below. It is changed in the Inspector.	Як зображення лягає на доріжки нижче. Змінюється в інспекторі.
 How to unlock	Як розблокувати
 HUD corner	Кут HUD
 HUD layout	Стиль HUD
+Hue	Відтінок
+Hue vs Hue	Відтінок за відтінком
+Hue vs Lum	Яскравість за відтінком
+Hue vs Sat	Насиченість за відтінком
 Huge	Величезний
 Hungarian	Угорська
 Hysteresis	Гістерезис
@@ -1881,6 +2001,7 @@ Image	Образ
 image	образ
 Image Viewer	Переглядач зображень
 Images	Зображення
+Impact	Удар
 Import	Імпорт
 Import a calendar (.ics)	Імпортувати календар (.ics)
 Import a WireGuard or OpenVPN file, or enter PPTP server details.	Імпортуйте файл WireGuard або OpenVPN чи вкажіть дані PPTP-сервера.
@@ -1903,6 +2024,7 @@ In this country the Wi-Fi card may not share on any channel. Check the Wi-Fi cou
 In use	Використовується
 In use by {}	Використовується додатком {}
 In use now	Використовуються зараз
+In,Out	Ближче,Далі
 Include extension	Включаючи розширення
 Incoming	Вхідні
 Incoming call	Вхідний дзвінок
@@ -1921,6 +2043,7 @@ Input device	Пристрій введення
 Input level	Рівень сигналу
 Input sources	Розкладки клавіатури
 Input volume	Гучність мікрофона
+Insert	Вставити
 Inspecting Android package…	Читання пакета Android…
 Inspector	Інспектор
 Install	Встановити
@@ -1993,6 +2116,7 @@ Invalid range start port: '{}'	Некоректний порт початку д
 Invalid server address. Click ? to see supported formats	Недійсна адреса сервера. Натисніть ?, щоб побачити підтримувані формати
 Invalid subnet mask '/{}'	Неправильна маска підмережі '/{}'
 Invalid UTF-8 string in JSON	Некоректний рядок UTF-8 у JSON
+Invert	Навпаки
 Invert selection	Обернути виділення
 Invisible on the network: no ping replies, protection against scans and SYN floods.	Невидимість у мережі: немає відповідей на ping, захист від сканування та SYN-флуду.
 Invite friends	Запросити друзів
@@ -2049,6 +2173,7 @@ It will open with volume up and power	Відкриватиметься кноп�
 Italian	Італійська
 Item removed	Об’єкт вилучено
 Items in Trash can be restored or permanently removed.	Об'єкти у кошику можна відновити або видалити назавжди.
+Its button and its charge work only over Bluetooth	Кнопка пера та його заряд працюють лише через Bluetooth
 Its menu opens. Keep moving, and the icon comes along.	Відкриється його меню. Ведіть далі, і значок піде за пальцем.
 Its own sound	Свій звук
 Its own wallpaper	Свої шпалери
@@ -2057,7 +2182,11 @@ Job for {0}.service failed: {1}\nSee: systemctl status {0} or journalctl -u {0}	
 Join at least 4 dots	З’єднайте щонайменше 4 точки
 Joined “{}”	Підключено до «{}»
 Joining “{}”…	Підключаємося до «{}»…
+Joins two shots that look alike: a neural network finds what has moved between them and leads one into the other, as if there was no cut.	З'єднує два схожі кадри: нейромережа знаходить, що між ними зсунулося, і веде один в інший, ніби склейки не було.
 Journal	Журнал
+Jump to End	У кінець
+Jump to Start	На початок
+Jumping	Стрибки
 Just a moment…	Хвилинку…
 just now	щойно
 Just pressed	Щойно натиснута
@@ -2073,6 +2202,7 @@ Keep editing	Продовжити редагування
 Keep everything	Залишити все
 Keep Favor Boot on the device	Залишити Favor Boot на пристрої
 Keep file cache in memory	Зберігати кеш файлів у пам’яті
+Keep Folder at Hand	Тримати теку під рукою
 Keep it	Залишити
 Keep it there until the check mark appears.	Тримайте, доки не з'явиться позначка.
 Keep my files	Залишити мої файли
@@ -2082,12 +2212,16 @@ Keep proportions	Зберігати пропорції
 Keep running in background	Залишати працювати у фоні
 Keep these display settings?	Залишити ці налаштування екрана?
 Keep these settings?	Залишити ці налаштування?
+Keep this picture and its grade	Зберегти цей кадр і його колір
 Keeps Android active in the background for notifications and services	Тримає Android активним у фоні для сповіщень і служб
 Keeps Linux permissions and links; no password	Зберігає права й посилання Linux; без пароля
 Keeps loud sound and strong boosts from crackling.	Гучний звук і сильне підсилення не хриплять.
+Keeps only what is nearer than a distance, or shows the map of distances.	Залишає лише те, що ближче заданої відстані, або показує карту відстаней.
 Keeps the last seconds of the screen in memory so a moment can be saved after it happened (video only, 720p)	Тримає останні секунди екрана в пам'яті, щоб зберегти момент уже після того, як він стався (лише відео, 720p)
 Keeps the last seconds of the screen in memory so you can save a moment after it happened. Video only, without sound, 720p.	Тримає останні секунди екрана в пам'яті, щоб зберегти момент уже після того, як він стався. Лише відео, без звуку, 720p.
 Kept after a restart and sleep. Protection from heat always stays above them.	Зберігаються після перезапуску та сну. Захист від перегріву завжди важливіший за них.
+Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.	Зберігається після перезапуску. Графіка, екран і швидкі ядра все одно можуть попросити вищу швидкість.
+Kept Folders	Під рукою
 Kernel	Ядро
 Kernel updated	Ядро оновлено
 Kernel, all components and hardware. Passwords, keys and serial numbers are removed.	Ядро, усі компоненти й обладнання. Паролі, ключі та серійні номери вилучаються.
@@ -2111,6 +2245,7 @@ Laptop	Ноутбук
 Laptop speakers	Динаміки ноутбука
 Large	Великий
 Large icons	Великі значки
+Large,Usual,Small	Великі,Звичайні,Дрібні
 Larger	Більше
 Last 24 hours	Останні 24 год
 Last checked	Остання перевірка
@@ -2128,6 +2263,7 @@ Launch	Запустити
 Launch arguments	Параметри запуску
 Launch overlay now	Відкрити оверлей зараз
 Launch preparation error: {0}	Помилка підготовки запуску: {0}
+Layer	Шар
 Layout switching	Перемикання розкладок
 Layout: {}	Розкладка: {}
 Layouts and keyboard shortcuts	Розкладки та сполучення клавіш
@@ -2136,12 +2272,14 @@ Leave only mine	Залишити лише мої
 Leave only the one that gets Favor Boot on the cable.	Залиште на кабелі лише той, на який встановлюєте Favor Boot.
 Leave the new password empty to remove it.	Залиште новий пароль порожнім, щоб прибрати пароль.
 Leave without saving?	Вийти без збереження?
+Leaves the voice and takes away the noise around it: wind, traffic, a fan, a crowd. A neural network does it, also while the film plays.	Лишає голос і прибирає шум навколо: вітер, машини, вентилятор, натовп. Працює нейромережа, зокрема під час відтворення.
 Left	Ліворуч
 Left / Right	Ліво / право
 Left click	Ліва кнопка миші
 Left shortcut	Ярлик ліворуч
 Left {}%	Лівий {}%
 Length	Довжина
+Lens Blur	Розмиття об'єктива
 Let connected devices use shared folders and other services of this computer, not only the internet	Підключені пристрої зможуть відкривати спільні папки та інші служби цього комп'ютера, а не лише інтернет
 Let it recognise you	Нехай система впізнає вас
 Letters	Літери
@@ -2158,12 +2296,17 @@ Lift the finger and place it again, a little to the side	Підніміть па
 Light	Світла
 Light by day, dark after sunset	Світла вдень, темна після заходу сонця
 light from	світла з
+Light in the Dark	Світло в темряві
+Light Leak	Засвітка
+Light of the Background	Яскравість тла
 Light on the case	Підсвітка на корпусі
 Light style	Світла тема
 Light theme	Світла тема
 Light touch	Легкий дотик
 Light waves	Світлові хвилі
+Lighten	Освітлення
 Limit the rate of new connections.	Обмежувати частоту нових підключень.
+Limiter	Обмежувач
 Line at the bottom edge	Смужка біля нижнього краю
 lines	рядків
 Lines	Рядки
@@ -2226,13 +2369,16 @@ Looking at the disk…	Переглядаю диск…
 Looking at the files…	Переглядаємо файли…
 Looking for a network	Шукаю мережу
 Looking for backups…	Шукаю резервні копії…
+Looking for faces: %1 %	Шукаю обличчя: %1 %
 Looking for files…	Шукаю файли…
 Looking for games…	Шукаю ігри…
 Looking for graphics cards…	Пошук відеокарт…
 Looking for networks…	Шукаємо мережі…
 Looking for systems on USB sticks and cards…	Шукаємо системи на флешках і картках…
+Looking for the pen…	Пошук пера…
 Looking for two seconds…	Дивлюся дві секунди…
 Looking what there is to copy	Дивлюся, що копіювати
+Looks	Стилі
 Loudness	Гучність
 Low	Низький
 Low battery	Низький заряд
@@ -2242,8 +2388,14 @@ Low priority	Низький пріоритет
 Low-power cores	Ядра для спокою
 Lower pen button	Нижня кнопка пера
 Lower pen button preset	Пресет нижньої кнопки пера
+Lower Thirds	Нижні титри
 Lowest GPU clock	Найменша частота ядра
 Lowest memory clock	Найменша частота пам'яті
+Lum Mix	Частка яскравості
+Lum vs Sat	Насиченість за яскравістю
+Luminance	Яскравість
+LUT	LUT
+LUT file not found: %1	Файл LUT не знайдено: %1
 m	хв
 Made by a newer version	Зроблено новішою версією
 Made for FavorOS: installed from our server and updated there, separately from the system.	Створено для FavorOS: встановлюється з нашого сервера й оновлюється звідти, окремо від системи.
@@ -2266,7 +2418,10 @@ Make it ring	Подзвонити
 Make link	Створити посилання
 Make primary	Зробити основним
 Make this desktop yours. What you choose is there at once, and Settings can change it any time.	Зробіть цей робочий стіл своїм. Вибір видно одразу, а змінити його можна будь-коли в Налаштуваннях.
+Make-up	Підсилення
+Makes the skin of faces smooth and even, and the eyes clearer. Hair, lips and brows stay sharp.	Робить шкіру обличчя гладкою та рівною, а очі яснішими. Волосся, губи й брови залишаються різкими.
 Manage runtime environments for Android, Linux and Windows programs	Керування середовищами запуску застосунків Android, Linux і Windows
+Manual	Вручну
 Manual address	Задати адресу вручну
 Manual partitioning	Ручна розмітка
 Manufacturer	Виробник
@@ -2311,6 +2466,7 @@ Memory controller	Контролер пам’яті
 Memory module	Модуль пам’яті
 Memory of the device	Пам'ять пристрою
 Memory pressure	Тиск пам'яті
+Memory speed	Швидкість оперативної пам'яті
 Memory type	Тип пам’яті
 Memory, step {}	Пам'ять, щабель {}
 Memory: {} of {} GB	Пам'ять: {} з {} ГБ
@@ -2325,6 +2481,7 @@ Microcode	Мікрокод
 Microphone	Мікрофон
 Microphone muted	Мікрофон вимкнено
 Microphone on	Мікрофон увімкнено
+Mid Detail	Чіткість
 Middle click	Середня кнопка миші
 Middle click emulation	Емуляція середньої кнопки
 Minimize	Згорнути
@@ -2349,6 +2506,7 @@ Modified	Змінено
 Modified:	Змінено:
 Moldavian	Молдовська
 Mon	пн
+Mono	Моно
 Monthly	Місяць
 More exact	Точніша
 More operations: {}	Ще операцій: {}
@@ -2366,10 +2524,12 @@ Mouse speed	Швидкість миші
 Mouse turns the view	Огляд мишею
 Move	Перемістити
 Move (1)	Рухати (1)
+Move a wheel or a curve: the first node appears by itself	Посуньте коло або криву: перший вузол з’явиться сам
 Move back a little	Трохи відсуньтеся
 Move from another computer	Перенесення з іншого комп'ютера
 Move only all together	Переносяться лише цілком
 Move the picture	Рухайте картинку
+Move the playhead to a clip to grade it	Поставте покажчик на кліп, щоб змінити його колір
 Move them to a new device from one you already have.	Переносьте їх на новий пристрій з того, що у вас уже є.
 Move to	Перемістити до
 Move to fullscreen	На весь екран
@@ -2384,12 +2544,16 @@ Move window to the previous workspace	Перенести вікно на поп�
 Move “{}”	Перенести «{}»
 Moved to trash	Переміщено до кошика
 Moved to “{}”	Переміщено до «{}»
+Movement	Рух
+Movements	Рухи
 Moves together with the folder “{}”	Переноситься разом із текою «{}»
 Movies	Фільми
+Moving Title	Рухомий титр
 Moving to Trash…	Переміщення до кошика…
 Moving…	Переміщення…
 ms	мс
 MT/s	МТ/с
+Multiply	Множення
 Multitasking	Багатозадачність
 Music	Музика
 Music and video	Музика і відео
@@ -2425,9 +2589,11 @@ Natural scrolling	Природне прокручування
 Natural stereo without fatigue: each ear hears a little of the other side, as from speakers.	Природне стерео без утоми: кожне вухо трохи чує інший бік, як від колонок.
 Nearby	Поруч
 Nearby devices	Пристрої поблизу
+Nearness	Близькість
 Needs blur to be on	Потрібно ввімкнути розмиття
 Needs live wallpaper animation to be on	Потрібна ввімкнена анімація живих шпалер
 Needs {} disks	Потрібно дисків: {}
+Neon	Неон
 Network	Мережа
 Network connected	Мережу під'єднано
 Network connections	Мережеві з'єднання
@@ -2470,6 +2636,7 @@ New partition table…	Нова таблиця розділів…
 New password	Новий пароль
 New PIN	Новий PIN-код
 New profile	Новий профіль
+New Project	Новий проєкт
 New Project…	Створити проєкт…
 New RAID	Новий RAID
 New request	Нова заявка
@@ -2532,9 +2699,11 @@ No drives found	Диски не знайдено
 No emoji found	Нічого не знайдено
 no ExecStart=	немає ExecStart=
 No face in sight	Обличчя не видно
+No face was found in the clip	У кліпі не знайдено жодного обличчя
 No failed start of this program has been recorded.	Збоїв під час запуску цієї програми не записано.
 No file chosen (.conf)	Файл не вибрано (.conf)
 No file chosen (.ovpn)	Файл не вибрано (.ovpn)
+No films, sounds or pictures here	Тут немає відео, звуків і зображень
 No finger was placed on the reader	Палець не приклали
 No folder is chosen.	Не вибрано жодної теки.
 No free drives or partitions. Delete partitions or connect a drive first.	Немає вільних дисків чи розділів. Спершу видаліть розділи або підключіть диск.
@@ -2575,6 +2744,7 @@ No program is playing sound right now.	Зараз жодна програма н
 No program on this computer uses them. If the disk also serves another computer, or the system was installed anew, they may still be needed: look inside first	Жодна програма на цьому комп'ютері ними не користується. Якщо диск служить і іншому комп'ютеру або систему встановлено заново, вони ще можуть знадобитися: спершу зазирніть усередину
 No program sees the camera until it is turned on again. Works for USB cameras and those built into laptops	Жодна програма не побачить камеру, доки її не увімкнуть знову. Діє для камер USB і вбудованих у ноутбуки
 No programs are listening for connections.	Жодна програма не чекає підключень.
+No project with such a name	Немає проєкту з такою назвою
 No RAID arrays yet.	Масивів RAID поки немає.
 No recent notifications	Немає нещодавніх сповіщень
 No recent servers	Немає нещодавніх серверів
@@ -2615,7 +2785,9 @@ Nobody is visible yet	Поки нікого не видно
 Nobody was connected.	Ніхто не підключався.
 Nobody watches	Ніхто не дивиться
 Nobody will be able to change what is on it, you neither. This cannot be undone.	Ніхто більше не зможе змінити вміст, ви теж. Скасувати це неможливо.
+Nodes	Вузли
 Noise gate	Шумовий гейт
+Noise Gate	Шумовий поріг
 Noise suppression	Шумозаглушення
 Noisy room	Галаслива кімната
 None	Немає
@@ -2624,6 +2796,7 @@ None of the drivers there fits this device.	Жоден зі знайдених �
 Normal	Звичайна
 Normal spacing	Звичайний інтервал
 Norwegian	Норвезька
+Not a color table: %1	Це не таблиця кольорів: %1
 Not a pump	Не помпа
 Not allowed	Не дозволено
 not an ordinary file	це не звичайний файл
@@ -2744,15 +2917,17 @@ Off: the date and time are set below	Вимкнено: дата і час зад
 Off: the pointer moves exactly with the mouse — better for games and precise work	Вимкнено: вказівник рухається точно за мишею — краще для ігор і точної роботи
 Office	Офіс
 Offline	Не в мережі
+Offset	Зсув
 OK	Зрозуміло
 Old downloads	Старі завантаження
+Old Photo	Старе фото
 Older	Раніше
 Older networks are used where newer ones do not reach	Де нових мереж немає, використовуються старіші
 On	Увімкнено
 on	увімк
+On a double tap	За подвійним дотиком
 On a schedule	За розкладом
 On a tablet or another computer	На планшеті або іншому комп'ютері
-On a tap	За дотиком
 On a USB stick or a memory card	На флешці або карті пам'яті
 On all workspaces	На всіх робочих столах
 On battery	Від батареї
@@ -2765,6 +2940,7 @@ On the same disk as the files	На тому самому диску, що й ф�
 On the same line as Linux ones, in new tabs	В одному рядку з командами Linux, у нових вкладках
 On the screen	На екрані
 On the shelf	На полицю
+On the Timeline	На таймлінії
 On this device	На цьому пристрої
 On-screen keyboard	Екранна клавіатура
 Once again	Ще раз
@@ -2775,6 +2951,7 @@ One is needed. It is fetched once, then no network is used.	Потрібна о�
 One model is being fetched already.	Одна модель уже завантажується.
 One moment…	Секунду…
 One more number	Ще один номер
+One node of the Color page: wheels, curves, a qualifier and a window. It is changed on that page.	Один вузол сторінки «Колір»: кола, криві, вибір кольору та вікно. Змінюється на цій сторінці.
 One program from several places	Одна програма з кількох місць
 One speed	Одна швидкість
 One touch, and you are in	Один дотик — і ви всередині
@@ -2794,10 +2971,14 @@ Only programs allowed by rules can connect out. For experts.	Виходити в
 Only the current workspace	Лише поточний робочий стіл
 Only the display name changes — login @{login} and home folder stay unchanged.	Змінюється лише відображуване ім'я — логін @{login} і домашня тека залишаються без змін.
 Only the display name changes; your system login and home folder stay unchanged.	Змінюється лише відображуване ім'я; системний логін і домашня тека залишаються без змін.
+Only the frame of a film that runs forwards can follow a face	Стежити за обличчям може лише кадр відео, що йде вперед
 Only the person signed in now can change this.	Змінювати це може лише той, хто зараз увійшов у систему.
 Only the person who is logged in can do this.	Це може лише той, хто увійшов у систему.
 Only the program and how many	Лише програма й кількість
+Only the window of a film that runs forwards can follow it	Стежити може лише вікно відео, що йде вперед
 Only urgent notifications show banners; the rest wait in the list	Банери лише для термінових сповіщень, решта чекає в списку
+Only what is in focus keeps its color and light.	Колір і світло залишаються лише в того, що у фокусі.
+Only what is near,Map of distances	Лише близьке,Карта відстаней
 Only what the installer added and nobody changed since is removed.	Видалиться лише те, що додав установник і що відтоді не змінювалося.
 only when you pick it	лише за вашим вибором
 Only while charging	Лише під час заряджання
@@ -2864,6 +3045,7 @@ Open · signal {}%	Відкрита · сигнал {}%
 Opening the copy	Відкриваю копію
 Opening the installed system...	Підключення встановленої системи...
 Opens on any computer	Відкривається на будь-якому комп’ютері
+Opens the shadows of a dark film. The sky and lamps do not burn out, and noise does not grow.	Відкриває тіні в темному відео. Небо й лампи не вигоряють, а шум не зростає.
 OpenVPN configuration	Конфігурація OpenVPN
 OpenVPN file	Файл OpenVPN
 Or choose a group or a core below	Або виберіть нижче групу чи ядро
@@ -2871,6 +3053,7 @@ Or send to a connected device	Або надіслати на зв'язаний �
 Or touch the fingerprint reader	Або торкніться датчика відбитків
 Orange	Помаранчевий
 Orientation	Орієнтація
+OSS with DMA access	OSS із прямим доступом до пам’яті
 Other	Інше
 Other application…	Інша програма…
 Other computers can check that this one is online.	Інші комп'ютери зможуть перевірити, що цей у мережі.
@@ -2900,7 +3083,9 @@ Overload protection	Захист від перевантаження
 Overview	Огляд
 Overview and search	Огляд і пошук
 Overview of windows and desktops	Огляд вікон і робочих столів
+Overwrite	Записати поверх
 Owner	Власник
+Pace	Темп
 Pack	Запакувати
 Package Installer	Встановлення пакетів
 Package not found in the repositories.	Пакет не знайдено в репозиторіях.
@@ -2909,6 +3094,7 @@ Packed: {}. Without this: {}	Запаковано: {}. Без цього: {}
 Packets allowed	Пропущено пакетів
 Packets blocked	Заблоковано пакетів
 Packing	Пакування
+Page: %1	Сторінка: %1
 Pages	Сторінки
 Pages: {}	Сторінок: {}
 Pair	Спарити
@@ -2917,6 +3103,7 @@ Palm rejection	Захист від торкань долонею
 Pan	Баланс
 Pan canvas (Space)	Переміщення полотна (Space)
 Panel	Панель
+Parade	RGB
 Parent process	Батьківський процес
 Parity: one drive's worth of space for safety. Survives one failed drive.	Парність: місце одного диска йде на захист. Витримує відмову одного диска.
 Part number	Маркування
@@ -2967,8 +3154,10 @@ PDF Viewer	Перегляд PDF
 PE parse error: {0}	Помилка розбору PE: {0}
 Pen (5)	Олівець (5)
 Pen calibration	Калібрування пера
+Pen found, connecting…	Перо знайдено, підключаю…
 Pen hovering	Перо над планшетом
 Pen mapping, active area, pressure curve and tablet buttons	Область роботи, крива натиску, кнопки пера й планшета
+Pen not found	Перо не знайдено
 Pen pressure	Натиск пера
 Pen pressure and test pad	Натиск пера та перевірка
 Pen touching surface	Перо торкається поверхні
@@ -2986,6 +3175,9 @@ Performance HUD	Лічильник продуктивності (HUD)
 Performance state	Режим продуктивності
 Permissions	Права
 Persian	Перська
+Person	Людина
+Person and Background	Людина і тло
+Person Stays	Людина лишається
 Personal data may be accessible (such as contacts and email content).	Закріплений додаток може отримувати доступ до персональних даних (наприклад, до контактів або електронних листів).
 Petals	Пелюстки
 Phone	Телефон
@@ -2996,6 +3188,7 @@ Phones and other devices use the internet of this computer.	Телефони т�
 Photo	Фото
 Photos	Фото
 Pick a conversation	Виберіть листування
+Pick Color	Узяти колір
 Pick up to wake	Вмикати екран, коли пристрій беруть у руку
 Picture	Картинка
 Picture in picture	Картинка в картинці
@@ -3009,23 +3202,28 @@ PIN is required after lockdown	Після блокування входу пот
 PIN of the SIM card	PIN-код SIM-картки
 PIN or passkey	PIN-код або ключ
 Pin to dock	Закріпити
+Pinch, drag, and tap selfie to adjust	Натисніть селфі, перетягніть його або зведіть чи розведіть пальці, щоб налаштувати кадр на екрані
 Pinned and running apps. Click a running app to show or hide it.	Закріплені й запущені програми. Клацання по запущеній — показати або сховати її.
 Pinned app may open other apps.	Закріплений додаток може відкривати інші додатки.
 Pinned in the clipboard	Закріплено в буфері обміну
 Pinned to dock	Закріплено в доці
+Pivot	Опора
 Place	Місце
 Place a finger on the power button	Прикладіть палець до кнопки живлення
 Place a finger on the reader	Прикладіть палець до датчика
 Place a finger on the spot of light on the screen	Прикладіть палець до світлої плями на екрані
 Place on the map	Місце на карті
+Place on Top	Покласти зверху
 Place the buttons yourself	Розставити кнопки самостійно
 Place the finger again	Прикладіть палець ще раз
 Place the finger in the middle of the reader	Прикладіть палець до середини датчика
+Plates	Плашки
 Platform	Платформа
 Platformer	Платформер
 Play	Грати
 Play a short chime on the active output	Відтворити короткий сигнал на активному пристрої
 Play offline	Грати офлайн
+Play Reverse	Відтворити назад
 Play sounds for notifications and system events	Відтворювати звуки для сповіщень і системних подій
 Player	Плеєр
 Player: {}	Гравець: {}
@@ -3041,12 +3239,15 @@ Plugged in, kept at {}%	Зарядне підключено, заряд трим
 Plugged in, not charging	Підключена, не заряджається
 Point the camera of another phone or tablet at the code: it joins this network without typing.	Наведіть на код камеру іншого телефона чи планшета: він підключиться до цієї мережі без введення пароля.
 Point the camera of the phone at the code	Наведіть камеру телефона на код
+Point X	Точка X
+Point Y	Точка Y
 Pointer	Вказівник
 Pointer acceleration	Прискорення вказівника
 Pointer size	Розмір вказівника
 Pointer speed	Швидкість вказівника
 Pointer speed, scrolling and touchpad gestures	Швидкість вказівника, прокручування і жести тачпада
 Polish	Польська
+Pores	Пори
 Port 0 is not allowed (use 1..65535)	Порт 0 неприпустимий (вкажіть 1..65535)
 Port 22. Sign in with the system password or a key.	Порт 22. Вхід за паролем системи або ключем.
 Port 3389, for the Windows Remote Desktop client	Порт 3389, для клієнта «Підключення до віддаленого робочого стола» Windows
@@ -3062,6 +3263,7 @@ Portraits	Портрет
 Portuguese	Португальська
 Portuguese (Brazil)	Португальська (Бразилія)
 Position	Розташування
+Posts	Дописи
 Power	Живлення
 Power button	Кнопка живлення
 Power draw	Споживає
@@ -3095,6 +3297,7 @@ Presentation	Презентація
 Presets	Пресети
 Press a button on the tablet to identify its number	Натисніть кнопку на корпусі планшета, щоб визначити її номер
 Press a key, a mouse button or a button of the gamepad. Esc: cancel	Натисніть клавішу, кнопку миші або геймпада. Esc: скасувати
+Press and hold the button on the pen to put it into pairing mode.	Натисніть і утримуйте кнопку на пері, щоб увімкнути режим сполучення.
 Press any key combination (Esc to cancel)	Натисніть будь-яке поєднання клавіш (Esc — скасувати)
 Press Esc to cancel	Натисніть Esc, щоб скасувати
 Press keys…	Натисніть клавіші…
@@ -3172,6 +3375,7 @@ Programs on this graphics card	Програми на цій відеокарті
 Programs on this neural module	Програми на цьому нейромодулі
 Programs without pen support	Програми без підтримки пера
 Programs you blocked or allowed, and what was decided about them	Що ви заблокували й дозволили, і журнал цих рішень
+Projects	Проєкти
 Properties	Властивості
 Protect	Захистити
 Protect forever	Захистити назавжди
@@ -3208,9 +3412,11 @@ Put the files back?	Повернути файли?
 Put the settings back?	Повернути налаштування?
 Put the settings of this device into a file or send them to a connected device.	Скласти налаштування цього пристрою у файл або надіслати на зв'язаний пристрій.
 Put your device into pairing mode to make it visible here.	Переведіть пристрій у режим спарювання, щоб він з'явився тут.
+Puts fog into the picture: the farther a thing is, the less of it is seen.	Додає в кадр туман: що далі предмет, то гірше його видно.
 Putting the system in place	Встановлюю систему на місце
 px	пікс.
 QR code	QR-код
+Qualifier	Вибір кольору
 Quality	Якість
 Question	Запитання
 Queued	У черзі
@@ -3228,6 +3434,7 @@ Quiet clicks under the finger; the mouse stays silent.	Тихі клацання
 Quiet scenes louder, explosions softer: the volume stays even.	Тихі сцени гучніші, вибухи тихіші: гучність лишається рівною.
 Quit session	Завершити сеанс
 Racing	Перегони
+Rack Focus	Переведення фокуса
 RAID 0 keeps no copies: drives cannot be added or taken out, only the whole array deleted.	У RAID 0 немає копій: диски не можна додавати чи прибирати, лише видалити весь масив.
 RAID 0 · speed	RAID 0 · швидкість
 RAID 1 · mirror	RAID 1 · дзеркало
@@ -3240,6 +3447,7 @@ Rainbow	Веселка
 RAM	Пам'ять
 random 4K	випадкове 4K
 Range	Вибрати
+Ratio	Ступінь
 RDP configured on port {} (xrdp + the favor-comp bridge will start in FavorOS){1}	RDP налаштовано на порт {} (xrdp + міст favor-comp запустяться в середовищі FavorOS){1}
 RDP server (remote desktop)	RDP-сервер (віддалений робочий стіл)
 RDP server (xrdp) running on port {} (favor-comp bridge :{}){2}	RDP-сервер (xrdp) запущено на порту {} (міст favor-comp :{}){2}
@@ -3347,10 +3555,13 @@ Removable disk	Знімний диск
 Removable disk “{0}”	Знімний диск «{0}»
 Remove	Прибрати
 Remove a copied password from the clipboard after	Прибирати скопійований пароль із буфера через
+Remove All Keyframes	Вилучити всі ключові кадри
 Remove file from list	Вилучити файл зі списку
 Remove from folder	Прибрати з теки
 Remove from the list	Прибрати зі списку
 Remove installed Linux applications?	Видалити встановлені Linux-програми?
+Remove Keyframe	Вилучити ключовий кадр
+Remove LUT	Прибрати LUT
 Remove profile from list	Вилучити профіль зі списку
 Remove the device	Прибрати пристрій
 Remove the installation media and restart the computer.	Вийміть інсталяційний носій і перезавантажте комп'ютер.
@@ -3358,6 +3569,7 @@ Remove the limits	Прибрати межі
 Remove this printer?	Видалити цей принтер?
 Remove user \"{name}\"?	Видалити користувача «{name}»?
 Remove “{}”?	Прибрати «{}»?
+Remove,Change,Color,Keep only the background	Прибрати,Змінити,Колір,Залишити лише тло
 Removed: the storage time ended	Вилучено: термін зберігання минув
 Removes all Android apps, settings and account data	Видаляє всі Android-застосунки, налаштування та дані облікового запису
 Removes rumble, desk knocks and breathing into the microphone.	Прибирає гул, стук по столу та дихання в мікрофон.
@@ -3402,6 +3614,8 @@ required by: {0}	потрібна для: {0}
 Required network tool is missing: {}	Не знайдено потрібну мережеву утиліту: {}
 Reset	Скинути
 Reset all	Скинути все
+Reset All	Скинути все
+Reset all color nodes	Скинути всі вузли кольору
 Reset all tiles?	Скинути всі плитки?
 Reset Android data	Скинути дані Android
 Reset Configuration	Скинути налаштування
@@ -3428,6 +3642,7 @@ Restore / minimize window	Відновити / згорнути вікно
 Restore or minimize window	Відновити або згорнути вікно
 Restored files {}	Повернуті файли {}
 Restoring…	Відновлення…
+Result	Результат
 Results for “{}”	Результати за запитом «{}»
 Return to the previous version	Повернутися до попередньої версії
 Return to window	Повернути вікно
@@ -3443,10 +3658,13 @@ Right Ctrl	Правий Ctrl
 Right shortcut	Ярлик праворуч
 Right Win	Правий Win
 Right {}%	Правий {}%
+Right,Left	Праворуч,Ліворуч
+Right,Left,Up,Down	Праворуч,Ліворуч,Вгору,Вниз
 Ring	Дзвінок
 Ring or dial clockwise	Кільце / колесо за годинниковою стрілкою
 Ring or dial counter-clockwise	Кільце / колесо проти годинникової стрілки
 Ringing…	Гудки…
+Rising	Підйом
 RMB	ПКМ
 roaming	роумінг
 Role	Роль
@@ -3457,6 +3675,7 @@ Rollback to the previous FavorOS version is scheduled. Restart the system to per
 Romanian	Румунська
 Room	Кімната
 Room for FavorOS	Місце для FavorOS
+Rose	Троянда
 Rotate automatically	Повертати автоматично
 Rotate the tablet surface (180° for left-handed use)	Поворот поверхні планшета (180° — для лівої руки)
 Rotation	Поворот
@@ -3503,6 +3722,8 @@ Same as HTTP	Як для HTTP
 Same day	Того ж дня
 Same picture on every display	Те саме зображення на всіх екранах
 Sat	сб
+Sat vs Sat	Насиченість за насиченістю
+Saturation	Насиченість
 Save	Зберегти
 Save (Ctrl+S)	Зберегти (Ctrl+S)
 Save a copy	Зберегти копію
@@ -3588,7 +3809,9 @@ Search with sound	Пошук за звуком
 Searches	Пошуки
 Searching and downloading missing libraries…	Пошук і завантаження відсутніх бібліотек…
 Searching for nearby devices…	Пошук пристроїв поблизу…
+Second Color	Другий колір
 Second copies of installers	Повторні копії інсталяторів
+Second line	Другий рядок
 Secondary click	Права кнопка
 Secret	Секрет
 Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	Захищені тунелі до офісу або приватної мережі: WireGuard, OpenVPN і PPTP.
@@ -3664,6 +3887,8 @@ Several sensors can be combined into one, and a fan can follow it.	Кілька 
 SHA-256 checksum mismatch! Expected {}, got {}. Download rejected.	Контрольна сума SHA-256 не збіглася! Очікувалося {}, отримано {}. Завантаження відхилено.
 SHA-256 verified ✓	SHA-256 перевірено ✓
 SHA256SUMS.txt and SHA256SUMS.txt.sig can be chosen with it: they prove the signature.	Разом із ним можна вибрати SHA256SUMS.txt і SHA256SUMS.txt.sig: за ними перевіряється підпис.
+Shadow	Тінь
+Shadows	Тіні
 Shape of the picture	Форма знімка
 Shape the voice: warmth, presence and air.	Налаштуйте голос: теплота, присутність і повітря.
 Share	Поділитися
@@ -3678,6 +3903,7 @@ Shared GPU memory	Спільна пам'ять ГП
 Share…	Поділитися…
 Shelf	Полиця
 Shelf for files	Полиця для файлів
+Shine	Блиск
 Shooter	Шутер
 Short loop	Короткий повтор
 Shortcut	Клавіша
@@ -3711,6 +3937,7 @@ Show on Startup	Показувати при запуску
 Show pointer	Показувати курсор
 Show recent and snoozed notifications	Показувати нещодавні й відкладені сповіщення
 Show seconds	Показувати секунди
+Show selfie camera	Показувати селфі-камеру
 Show the bytes	Показати байти
 Show the clock again	Показати годинник знову
 Show the date	Показувати дату
@@ -3759,12 +3986,15 @@ Silence	Без звуку
 Silence between phrases: below the threshold the microphone is muted.	Тиша між фразами: нижче порогу мікрофон вимикається.
 Silent	Без звуку
 Silently drop unwanted packets instead of refusing them.	Мовчки відкидати небажані пакети замість відмови.
+Silver	Срібло
 Single app	Один додаток
 Single app (Open an app to choose)	Один додаток (відкрийте потрібний)
 Single disk	Звичайний диск
 Size	Розмір
+Size of the Pieces	Дрібність шматків
 Size, GB	Розмір, ГБ
 Size…	Розмір…
+Skin Retouch	Ретуш шкіри
 Skip	Пропустити
 Skip the lock screen when the computer starts	Не показувати екран блокування під час увімкнення
 Sleep	Сон
@@ -3782,8 +4012,10 @@ Smaller	Дрібніше
 Smaller archives, file names hidden with a password	Менші архіви, з паролем приховано й імена файлів
 Smaller file	Менший файл
 Smart	Розумна
+Smart Frame	Розумний кадр
 Smooth (display rate)	Плавно (частота екрана)
 Smooth cursor animation	Плавна анімація курсора
+Smooth Cut	Плавна склейка
 Smooth Motion	Плавний рух
 Smooth transitions in windows and menus	Плавні переходи у вікнах і меню
 Smoothness	Плавність
@@ -3798,8 +4030,11 @@ Snooze	Відкласти
 Snoozed	Відкладено
 Snoozed for {}	Відкладено на {}
 Soft	М'яко
+Soft Light	М’яке світло
+Soft start and end	М'які початок і кінець
 Softens sharp “s” and “sh” and leaves the rest of the voice alone.	Пом’якшує різкі «с» і «ш», не чіпаючи решту голосу.
 Softer hissing	М’які шиплячі
+Softness	М’якість
 software fallback (FS without -O casefold)	програмний fallback (ФС без -O casefold)
 Software RAID	Програмний RAID
 Solved	Розв’язано
@@ -3849,6 +4084,7 @@ Speed or saving	Швидкість чи заощадження
 Speed test	Тест швидкості
 Speed, scrolling, gestures, switching of layouts	Швидкість, прокручування, жести, зміна розкладки
 Speed: data is spread over all drives. One failed drive loses everything.	Швидкість: дані розподілено між усіма дисками. Відмова одного диска — втрата всіх даних.
+Spin	Обертання
 Split the screen	Розділити екран
 Spoken language	Мова мовлення
 Spreadsheet	Таблиця
@@ -3901,6 +4137,7 @@ Stay connected in sleep	Залишатися на зв’язку уві сні
 Stays	Залишиться
 Stays above the game, clicks pass through	Висить поверх гри, кліки проходять крізь неї
 Stays unmounted until you open it in Files.	Не підключається, доки ви не відкриєте його у Провіднику.
+Steadiness	Сталість кольору
 Stealth mode	Режим невидимості
 Stealth mode, ping blocked, protection against SYN flood and port scans	Прихований режим (Stealth), блокування ping, захист від SYN-flood і сканування
 Steam	Steam
@@ -3909,10 +4146,12 @@ Steam friends	Друзі Steam
 Steam has never been started	Steam ще жодного разу не запускався
 Steam has not finished downloading or updating the game	Steam ще не завершив завантаження або оновлення гри
 Steer, gas and brake	Кермо, газ і гальмо
+Stereo	Стерео
 Stereo width	Ширина стерео
 Stick	Стік
 Stick of the gamepad	Стік геймпада
 Sticky keys	Залипання клавіш
+Stills	Кадри
 Stop	Зупинити
 Stop all	Завершити
 Stop all Windows processes	Завершити всі Windows-процеси
@@ -3921,6 +4160,7 @@ Stop charging at	Припиняти заряджання на
 Stop copying?	Зупинити копіювання?
 Stop recording	Зупинити запис
 Stop the service “{0}”?	Зупинити службу «{0}»?
+Stop Tracking	Зупинити стеження
 Stopped	Зупинено
 Stopped.	Зупинено.
 Stopped. Some of the files are back already.	Зупинено. Частину файлів уже повернуто.
@@ -3972,6 +4212,7 @@ Swipe up to sign in	Проведіть угору, щоб увійти
 Swipe up to unlock	Проведіть угору, щоб розблокувати
 Switch	Перейти
 Switch camera	Перемкнути камеру
+Switch color node	Перемкнути вузол кольору
 Switch keyboard layout	Змінити розкладку
 Switch layouts with	Перемикання розкладки
 Switch off when nobody is connected	Вимикати, якщо ніхто не підключений
@@ -4002,6 +4243,7 @@ System file (favor-rootfs.sqsh)	Файл системи (favor-rootfs.sqsh)
 System folder	Системна тека
 System kernel	Ядро системи
 System library {0} is missing: add it to the C:\\Windows\\System32 base layer or a compat-db.toml rule	Відсутня системна бібліотека {0} — потрібно додати її до базового шару C:\\Windows\\System32 або правило compat-db.toml
+System memory	Оперативна пам’ять
 System processes	Системні процеси
 System service	Системна служба
 System sounds	Системні звуки
@@ -4042,6 +4284,7 @@ Task Manager	Диспетчер завдань
 Task manager	Диспетчер завдань
 TB	ТБ
 Technology	Технологія
+Temp	Температура
 Temperature	Температура
 Temperature limit	Межа температури
 Temperature sensor	Датчик температури
@@ -4062,9 +4305,11 @@ Text for any video, call or game. The sound stays on this computer.	Текст �
 Text from {}	Текст від {}
 Text in the picture	Текст на картинці
 Text message	Повідомлення
+Text of the title	Текст титру
 Text or link	Текст або посилання
 Text or the address of a page	Текст або адреса сторінки
 Text size	Розмір тексту
+Text that comes, moves and goes. It is changed in the Inspector.	Текст, який з’являється, рухається і зникає. Змінюється в інспекторі.
 Text to add	Текст
 Thai	Тайська
 Thank you for choosing FavorOS	Дякуємо, що обрали FavorOS
@@ -4102,10 +4347,14 @@ The built-in screen turns with the device	Вбудований екран пов
 The built-in Win32 engine was not found (expected in {}/bin/wine or in PATH).\nIn Stage 2 the engine (Wine + DXVK + VKD3D) will be packaged into the FavorOS image.	Не знайдено вбудований рушій Win32 (очікується в {}/bin/wine або в PATH).\nНа Етапі 2 рушій (Wine + DXVK + VKD3D) буде запаковано в образ FavorOS.
 The calendar file could not be read ({}); changes are not saved.	Файл календаря не прочитано ({}); зміни не зберігаються.
 The calendar file could not be read ({}); it will not be changed.	Файл календаря не прочитано ({}); його не буде змінено.
+The camera above keeps a picture together with its grade	Камера вище зберігає кадр разом із його кольором
 The camera could not be sure. Enter the password.	Камера не впевнена. Введіть пароль.
 The camera does not answer	Камера не відповідає
 The camera does not respond	Камера не відповідає
+The camera flies through the picture, past what is near, into the next shot. The distances are found by a neural network.	Камера пролітає крізь кадр повз близькі предмети в наступний. Відстані знаходить нейромережа.
+The camera is thrown aside and lands in the next shot.	Камера різко йде вбік і зупиняється вже в наступному кадрі.
 The camera is turned off in “Privacy”	Камеру вимкнено в розділі «Приватність»
+The camera turns over into the next shot.	Камера перевертається в наступний кадр.
 The captions could not be turned on or off.	Не вдалося перемкнути субтитри.
 The card does not take such settings.	Карта не приймає таких налаштувань.
 The card is asleep	Карта спить
@@ -4118,6 +4367,7 @@ The certificate is not meant for programs	Сертифікат не призна
 The certificate was revoked	Сертифікат відкликано
 The choice could not be saved	Не вдалося зберегти вибір
 The chosen model does not translate	Вибрана модель не перекладає
+The clip could not be put on the timeline	Кліп не вдалося покласти на монтажну лінійку
 The clipboard history is empty	Журнал буфера обміну порожній
 The clipboard is cleared.	Буфер обміну очищено.
 the clipboard is not available	буфер обміну недоступний
@@ -4126,6 +4376,7 @@ The clock and what is new stay on the screen while it rests	Годинник і 
 The code is good for one device and changes every two minutes.	Код підходить для одного пристрою і змінюється кожні дві хвилини.
 The code is wrong	Код не підійшов
 The code is wrong or too old. Show a new one.	Код не підходить або застарів. Покажіть новий.
+The colors come apart and meet again in the next shot.	Кольори розходяться й знову сходяться в наступному кадрі.
 The Compose key types characters like «, », —, €, ©, é: press it, then two keys (for example Compose < < = «).	Клавіша Compose вводить символи на кшталт «, », —, €, ©, é: натисніть її, потім дві клавіші (наприклад, Compose < < = «).
 The compositor does not offer screen capture to this program.	Композитор не дає цій програмі знімати екран.
 The computer does not give up control of this fan	Комп'ютер не віддає керування цим вентилятором
@@ -4231,6 +4482,7 @@ The file is deleted.	Файл видалено.
 The file is empty.	Файл порожній.
 The file is gone or the disk was removed	Файлу більше немає або диск від'єднано
 The file is not signed, so there is no telling who made it. Continue if you trust the source of the file.	Файл не підписано, тому дізнатися, хто його зробив, не можна. Продовжуйте, якщо довіряєте джерелу файлу.
+The file is not there	Файлу немає на місці
 The file is on this very drive	Файл лежить на цьому ж накопичувачі
 The file is on {} now, in its Downloads folder. Open it there with “Bring here”.	Файл уже на {}, у теці завантажень. Відкрийте його там через «Принести сюди».
 The file is replaced.	Файл замінено.
@@ -4247,12 +4499,14 @@ The files from {} were not received	Файли від {} не отримано
 The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Файли потраплять до кошика, а записи реєстру збережуться у файл, щоб їх можна було повернути.
 The files stay where they are.	Самі файли залишаться на своїх місцях.
 The files were changing during the move. Close the program and try again	Файли змінювалися під час перенесення. Закрийте програму й спробуйте ще раз
+The film could not be read	Не вдалося прочитати відео
 The finger is added	Відбиток додано
 The fingerprint is added	Відбиток додано
 The fingerprint reader does not respond	Датчик відбитків не відповідає
 The firewall lets no connections out. Allow them in Settings → Firewall.	Брандмауер не випускає вихідні з'єднання. Дозвольте їх у Налаштуваннях → Брандмауер.
 The firmware follows the curve with its own sensor.	Прошивка йде за кривою за власним датчиком.
 The first layout is used by default. Switch between them with the shortcut below or from the top bar.	Перша розкладка використовується за замовчуванням. Перемикайте їх сполученням нижче або з верхньої панелі.
+The focus is drawn off one shot and onto the next, as by a lens. The distances are found by a neural network.	Фокус іде з одного кадру й наводиться на наступний, як в об'єктива. Відстані знаходить нейромережа.
 The folder of the program is not known	Не видно, у якій теці живе програма
 The frequencies of this processor cannot be changed here.	Частоти цього процесора тут змінити не можна.
 The game asks	ЗАПИТ ГРИ
@@ -4302,8 +4556,10 @@ The move was interrupted. Everything is where it was	Перенесення пе
 The network does not accept this SIM card	Мережа не приймає цю SIM-картку
 The network gave no address	Мережа не надала адреси
 The network is ready.	Мережа готова.
+The new clip is shorter than the one to replace	Новий кліп коротший за той, що замінюється
 The new kernel setting takes effect after you restart the computer.	Новий параметр ядра запрацює після перезавантаження компʼютера.
 The new partition \"{}\" did not appear in the system.	Новий розділ «{}» не з'явився в системі.
+The next shot comes from the farthest thing to the nearest, with a glowing edge. The distances are found by a neural network.	Новий кадр проступає від найдальшого до найближчого зі світним краєм. Відстані знаходить нейромережа.
 The NFC adapter does not start	Адаптер NFC не запускається
 The NFC service does not run	Служба NFC не працює
 The NFC setting was not saved.	Налаштування NFC не збереглося.
@@ -4348,6 +4604,7 @@ The permission is forgotten: you will be asked again	Дозвіл забуто: 
 The phone is connected	Телефон підключено
 The phone moves the pointer and types. When this is off, you are asked each time it begins.	Телефон рухає вказівник і друкує. Якщо вимкнено, запитання буде щоразу на початку.
 The picture as it was before will be gone for good. “Save a copy” keeps both.	Попередня картинка зникне назавжди. «Зберегти копію» залишить обидві.
+The picture burns away and shows the next one.	Кадр згоряє, і під ним відкривається наступний.
 The picture does not change	Картинка не змінюється
 The picture does not open: {}	Картинка не відкривається: {}
 The picture is copied.	Картинку скопійовано.
@@ -4355,6 +4612,7 @@ The picture is too large.	Картинка завелика.
 The picture of this layout is not available.	Зображення цієї розкладки недоступне.
 The picture that meets you at every sign-in and speaks for you to others.	Образ, що зустрічає вас під час кожного входу й говорить за вас іншим.
 The pictures are not kept, only a numeric description of the face on this computer	Знімки не зберігаються, на цьому комп’ютері лишається тільки числовий опис обличчя
+The place changes around the person first; the person goes last. People are found by a neural network.	Спершу навколо людини змінюється місце, сама людина зникає останньою. Людей знаходить нейромережа.
 The port could not be opened.	Не вдалося відкрити порт.
 The power service does not answer, so the battery settings are not shown now.	Служба живлення не відповідає, тому налаштування акумулятора зараз не показані.
 The powerful one	Потужна
@@ -4422,6 +4680,7 @@ The shelf cannot be read: {}	Полиця не читається: {}
 The shelf did not open.	Полиця не відкрилася.
 The shelf is empty	Полиця порожня
 The shell starts again on the chosen card. Open programs will be closed: save your work first.	Оболонка запуститься знову на вибраній відеокарті. Відкриті програми закриються: спершу збережіть роботу.
+The signal breaks down and comes back with the next shot.	Сигнал збивається й повертається вже з наступним кадром.
 The signature confirms the publisher and that the file was not changed.	Підпис підтверджує видавця і те, що файл не змінювали.
 The signature confirms the publisher and that the file was not changed. Checking whether the certificate was revoked…	Підпис підтверджує видавця і те, що файл не змінювали. Перевіряється, чи не відкликано сертифікат…
 The signature confirms the publisher and that the file was not changed. Whether the certificate was revoked could not be checked.	Підпис підтверджує видавця і те, що файл не змінювали. Дізнатися, чи не відкликано сертифікат, не вдалося.
@@ -4438,6 +4697,7 @@ The state of the device has changed. Nothing was written to it, check it once mo
 The store, installers, browsers and game launchers follow this choice. What is in the folder already moves along.	Цього вибору дотримуються магазин, інсталятори, браузери та лаунчери ігор. Те, що вже лежить у теці, переїде разом із нею.
 The stylus needs {} Hz	Стилусу потрібно {} Гц
 The support server cannot be reached. Check the internet connection.	Немає зв'язку із сервером підтримки. Перевірте інтернет.
+The system changes the speed of the RAM by the load.	Система сама змінює швидкість оперативної пам'яті за навантаженням.
 The system from before is back	Попередня система повернулася
 The system holds the speed lower now, up to {}: heat or the firmware can cause that.	Зараз система тримає швидкість нижче, до {}: так буває через нагрів або рішення прошивки.
 The system image was not found on the media.	Образ системи на носії не знайдено.
@@ -4507,6 +4767,8 @@ There is a file with this name already. Take another name.	Файл із так�
 There is a folder of another disk inside: {}	Усередині є папка з іншого диска: {}
 There is a signature, but it does not confirm the publisher. Continue if you trust the source of the file.	Підпис є, але підтвердити за ним видавця не можна. Продовжуйте, якщо довіряєте джерелу файлу.
 There is a vault already; a new one is not made over it.	Сховище вже є, нове поверх нього не створюється.
+There is no clip under the playhead to replace	Під покажчиком немає кліпу, який можна замінити
+There is no film under the title	Під титром немає відео
 There is no good copy beside it. Restore the file from a copy of your own, for example with Time Capsule.	Цілої копії поруч немає. Поверніть файл зі своєї копії, наприклад через «Капсулу часу».
 There is no more room on the shelf.	На полиці більше немає місця.
 There is no network	Немає мережі
@@ -4526,6 +4788,7 @@ There is nothing to send here.	Тут нема чого надсилати.
 There is something on the tag. Add --yes to replace it.	На мітці вже щось є. Щоб замінити, додайте --yes.
 There is something on this tag	На мітці вже щось є
 There was not enough room	Не вистачило місця
+There were no frames to spare for the transition: the clips became shorter by %1 frames	Для переходу не було запасних кадрів: кліпи стали коротші, кадрів прибрано: %1
 These are installed applications. Please remove them via the Store.	Це встановлені програми, видаляйте через Магазин.
 These cores run at one common frequency, so the limit is common too: {}	Ці ядра мають одну частоту на всіх, тому межа спільна: {}
 These notifications can't be modified.	Ці сповіщення не можна змінити.
@@ -4652,10 +4915,15 @@ Time Capsule	Капсула часу
 Time left	Залишилось
 time unknown	час невідомий
 Time zone	Часовий пояс
+Timeline View Options	Вигляд таймлінії
 Timer	Таймер
 Times slowed down by heat	Сповільнювався через нагрів, разів
+Tint	Тон
 Tip activation threshold	Поріг спрацювання кінчика
 Title	Назва
+Title behind the person	Титр за людиною
+Title in front of the person	Титр перед людиною
+Titles	Титри
 to	до
 To	До
 To a USB stick or a memory card	На флешку або карту пам'яті
@@ -4711,6 +4979,8 @@ Touch the reader and lift the finger, again and again	Прикладайте п�
 Touchpad	Тачпад
 Touchpad and keyboard without a question	Тачпад і клавіатура без запитання
 Touchpad gestures	Жести тачпада
+Track Backwards	Стежити назад
+Track Forwards	Стежити вперед
 Tracking mode	Режим відстеження
 Transfer rate	Швидкість обміну
 Transfers	Передачі
@@ -4723,6 +4993,7 @@ Trash is empty	Кошик порожній
 Trash on the desktop	Кошик на робочому столі
 Treble	Високі
 Tries left: {0}	Залишилося спроб: {0}
+Trim	Підрізання
 Try again	Повторити
 Try again, or play with the saved data on this device. It will be uploaded when the connection is back.	Спробуйте ще раз або грайте зі збереженнями на цьому пристрої. Їх буде вивантажено, коли зв'язок відновиться.
 Try FavorOS without installing	Спробувати FavorOS без встановлення
@@ -4732,9 +5003,11 @@ Tue	вт
 Turbo	Турбо
 Turkish	Турецька
 Turkmen	Туркменська
+Turn all nodes off or on	Вимкнути або ввімкнути всі вузли
 Turn it on in Settings to connect a phone or another computer.	Увімкніть його в налаштуваннях, щоб під'єднати телефон або інший комп'ютер.
 Turn it on to read and write tags.	Увімкніть, щоб читати й записувати мітки.
 Turn off	Вимкнути
+Turn Off	Вимкнути
 Turn off only for servers without encryption.	Вимикайте лише для серверів без шифрування.
 Turn off screen	Вимкнути екран
 Turn off the camera	Вимкнути камеру
@@ -4742,12 +5015,14 @@ Turn off the microphone	Вимкнути мікрофон
 Turn off those whose music and video the player should not show	Вимкніть ті, чию музику й відео плеєр не повинен показувати
 Turn off to allow keys only	Вимкніть, щоб пускати лише за ключами
 Turn on	Увімкнути
+Turn On	Увімкнути
 Turn on and off at set times	Вмикати й вимикати в заданий час
 Turn on Battery Saver?	Увімкнути режим енергозбереження?
 Turn on NFC	Увімкнути NFC
 Turn on notification history to see recent notifications and snoozed notifications	Увімкніть історію сповіщень, щоб переглядати нещодавні й відкладені сповіщення
 Turn on touch mode	Вмикати сенсорний режим
 Turn profiles on by themselves	Вмикати профілі автоматично
+Turn the node off or on	Вимкнути або ввімкнути вузол
 Turn the profile on	Увімкнути профіль
 Turn the screen off after inactivity	Вимикати екран за бездіяльності
 Turned off	Вимкнено
@@ -4800,6 +5075,7 @@ Unknown program	Невідома програма
 unknown source	невідоме джерело
 Unlock	Відкрити
 Unlock the screen	Розблокувати екран
+Unlock the screen to answer	Розблокуйте екран, щоб відповісти
 Unlock with	Чим розблокувати
 Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	Відкриває повне керування живленням, вентиляторами й напругою відеокарт AMD (наприклад, для LACT). Додає amdgpu.ppfeaturemask=0xffffffff до параметрів ядра.
 Unmount	Відключити
@@ -4820,6 +5096,7 @@ Until (empty: never)	Доки (порожньо: без кінця)
 Until full	До повного заряду
 Until you choose, the computer runs this fan itself.	Поки ви не вибрали, цим вентилятором керує сам комп’ютер.
 Untitled	Без назви
+Up	Угору
 Up or down	Вгору або вниз
 Up time	Час роботи
 up to	до
@@ -4890,6 +5167,7 @@ Utilization	Завантаження
 Uzbek	Узбецька
 Valid	Дійсний
 Valid signature	Підпис дійсний
+Vectorscope	Вектор
 Verify	Перевірка
 Verifying FavorOS {}…	Перевірка FavorOS {}…
 Verifying integrity…	Перевірка цілісності…
@@ -4904,8 +5182,10 @@ Vibrate	Вібросигнал
 Vibrate on touch	Вібрація при дотику
 Vibration	Вібрація
 Video	Відео
+Video %1	Відео %1
 Video BIOS	Відео-BIOS
 Video camera	Відеокамера
+Video Codec	Відеокодек
 Video decoding	Декодування відео
 Video deleted	Відео видалено
 Video Editor	Відеоредактор
@@ -4956,10 +5236,14 @@ Wallpaper	Шпалери
 Wallpaper changed	Шпалери змінено
 Wallpaper reacts to music	Шпалери реагують на музику
 Warm	Теплий
+Warm Evening	Теплий вечір
+Warm light falls into the camera and leaves the next shot behind.	Тепле світло заливає камеру й лишає по собі наступний кадр.
 Warmer colours in the evening are easier on the eyes and help you fall asleep	Теплі кольори ввечері менше втомлюють очі та допомагають заснути
 Warmth	Теплота
 Warning	Попередження
 Watch videos and listen to music	Відео та музика
+Wave	Хвиля
+Waveform	Хвиля
 Weak	Слабкий
 Weaken the protection of running as administrator?	Послабити захист запуску від адміністратора?
 Weaker than the password or a fingerprint: a good photo, a mask or a person who looks like you can deceive it	Слабше за пароль і відбиток: обманути може хороша фотографія, маска або схожа на вас людина
@@ -4970,10 +5254,11 @@ Web browser	Браузер
 Website	Сайт
 Wed	ср
 Weekly	Тиждень
+Weight	Товщина
 Welcome	Ласкаво просимо
 Welcome to FavorOS	Ласкаво просимо до FavorOS
-Welcome to the family	Ласкаво просимо до родини
 Welcome tour and keyboard shortcuts	Знайомство із системою та сполучення клавіш
+Welcome! What is your first film?	Ласкаво просимо! Яким буде перший фільм?
 Welcome, {}	Ласкаво просимо, {}
 Welcome, {}!	Ласкаво просимо, {}!
 Were here already: {}	Уже були тут: {}
@@ -4993,10 +5278,13 @@ What it changes	Що змінює
 What it cools	Що охолоджує
 What it may do here	Що йому можна тут
 What plays now, with buttons. Seen only while something plays.	Що грає зараз, з кнопками. Видно, лише поки щось грає.
+What programs use and what is free	Що займають програми і що вільно
+What stands at the point,A distance	Те що стоїть у точці,Відстань
 What takes the space, what can go and where new things are kept	Що займає місце, що можна прибрати й куди складати нове
 What the card is prepared for	До чого готова карта
 What the docks of the other monitors show after the programs	Що доки інших моніторів показують після програм
 What the processor prefers when it chooses a frequency itself	Чому процесор надає перевагу, коли сам обирає частоту
+What the window follows was lost	Вікно втратило предмет, за яким стежило
 What to attach	Що прикріпити
 What to block	Що заблокувати
 What to bring	Що перенести
@@ -5024,7 +5312,7 @@ When picked up	Коли беруть до рук
 When the devices are in different networks, they meet at the FavorOS server. It passes on encrypted data and cannot read it. Speed there is up to 15 Mbit/s.	Коли пристрої в різних мережах, вони зустрічаються на сервері FavorOS. Він передає зашифровані дані й не може їх прочитати. Швидкість там до 15 Мбіт/с.
 When the keyboard is detached	Коли клавіатуру від'єднано
 When the mouse moves	Коли рухається миша
-When the screen is dark. A second touch, a click or a key opens the lock screen.	Коли екран темний. Другий дотик, клацання або клавіша відкриває екран блокування.
+When the screen is dark. Another double tap, a click or a key opens the lock screen.	Коли екран темний. Ще один подвійний дотик, клацання або клавіша відкриває екран блокування.
 When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Коли ви записуєте додаток, на відео потрапляє все, що відображається або відтворюється в ньому. Тому будьте уважні з паролями, повідомленнями, фотографіями, аудіо, відео, платіжною інформацією тощо.
 When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Коли ви записуєте вміст усього екрана, на відео потрапляє все, що на ньому відображається. Тому будьте уважні з паролями, повідомленнями, фотографіями, аудіо, відео, платіжною інформацією тощо.
 Where the copies are	Де лежать копії
@@ -5042,11 +5330,13 @@ Which version of “{}” to open?	Яку версію «{}» відкриват
 Which version starts from the menu and in the terminal when a program is both in FavorOS or Flathub and in a container, or in several containers	Яка версія запускається з меню та в терміналі, коли програма є і у FavorOS або Flathub, і в контейнері, або в кількох контейнерах
 While it goes on, a red button in the top bar shows it and stops it. Ctrl+Alt+Esc stops it too.	Поки допомога триває, у верхній панелі світиться червона кнопка: вона ж її зупиняє. Ctrl+Alt+Esc теж зупиняє.
 While the screen is on and unlocked; nothing opens by itself	Коли екран увімкнено й розблоковано; нічого не відкривається само
+Whip Pan	Ривок камери
 White balance	Баланс білого
 Who is calling, the buttons of the player, and making a lost device ring.	Хто дзвонить, кнопки програвача та дзвінок загубленому пристрою.
 Who's playing?	Хто грає?
 Whole Film	Увесь фільм
 Whole processor	Увесь процесор
+Whose	Чиї обличчя
 Wi-Fi	Wi‑Fi
 Wi-Fi and VPN	Wi-Fi і VPN
 Wi-Fi connection	Підключення Wi‑Fi
@@ -5055,6 +5345,7 @@ Wi-Fi network	Мережа Wi-Fi
 Wi-Fi password	Пароль Wi-Fi
 Wi-Fi settings…	Налаштування Wi-Fi…
 Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	Wi-Fi, Bluetooth, звук, яскравість і темна тема — праворуч угорі.
+Wide	Широкий
 Wide spacing	Широкий інтервал
 Wider, enveloping sound for speakers.	Широкий, обгортальний звук для колонок.
 Widgets	Віджети
@@ -5105,6 +5396,7 @@ With the camera	Камерою
 With the charger your own mode comes back	Із зарядним пристроєм повернеться ваш режим
 With the first program FavorOS also downloads Android itself: the first install takes longer.	З першою програмою FavorOS завантажить і сам Android: перше встановлення триває довше.
 Without a password	Без пароля
+Without Noise	Без шуму
 Without the charger	Без зарядного пристрою
 Work	Робочий
 Working folder	Робоча тека
@@ -5199,12 +5491,14 @@ Your scenarios and their times	Ваші сценарії та їхній час
 Your settings of the card are left out	Ваші налаштування карти не застосовано
 Your settings with you	Ваші налаштування з вами
 Your system is ready to serve only you	Ваша система готова служити лише вам
+Your Title	Ваш титр
 Your Wi-Fi network uses a channel where sharing is not allowed. Join a 2.4 GHz network or connect a cable.	Ваша мережа Wi-Fi працює на каналі, де роздавати не можна. Підключіться до мережі 2,4 ГГц або кабелем.
 Yours were left: {}	Залишено ваші файли: {}
 Zombie	Зомбі
 Zoom	Масштаб
 Zoom in (Ctrl+=)	Наблизити (Ctrl+=)
 Zoom out (Ctrl+-)	Віддалити (Ctrl+-)
+Zoom Through	Наїзд
 {0} (Flathub, bwrap sandbox={1})	{0} (Flathub, пісочниця bwrap={1})
 {0} (stated in the package)	{0} (вказано в пакеті)
 {0} B	{0} Б
@@ -5245,6 +5539,7 @@ Zoom out (Ctrl+-)	Віддалити (Ctrl+-)
 {} and others ({})	{} та інші ({})
 {} and {} more, {} in all	{} і ще {}, усього {}
 {} asks to connect to this computer	{} просить підключитися до цього комп'ютера
+{} asks to see your screen	{} просить доступ до екрана
 {} bytes	{} байтів
 {} bytes, fits on any tag	{} байтів, вміститься на будь-яку мітку
 {} bytes, needs an NTAG215 tag or larger	{} байтів, потрібна мітка NTAG215 або більша
@@ -5276,6 +5571,7 @@ Zoom out (Ctrl+-)	Віддалити (Ctrl+-)
 {} KB	{} КБ
 {} left	залишилось {}
 {} MB	{} МБ
+{} MHz	{} МГц
 {} min	{} хв
 {} min ago	{} хв тому
 {} min left	залишилося {} хв
@@ -5338,5 +5634,3 @@ Zoom out (Ctrl+-)	Віддалити (Ctrl+-)
 ↑↓ choose · Enter paste · Esc close	↑↓ вибір · Enter вставити · Esc закрити
 ↗ Link	↗ Посилання
 ⚠ An AUR package: it is built by its author's script, and nobody reviews that script. Install it only if you trust the source.	⚠ Пакет з AUR: його збирає сценарій автора пакета, і цей сценарій ніхто не перевіряє. Встановлюйте, лише якщо довіряєте джерелу.
-Show selfie camera	Показувати селфі-камеру
-Pinch, drag, and tap selfie to adjust	Натисніть селфі, перетягніть його або зведіть чи розведіть пальці, щоб налаштувати кадр на екрані

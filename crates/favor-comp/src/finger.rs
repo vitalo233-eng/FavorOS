@@ -33,6 +33,8 @@ const HOLD: Duration = Duration::from_millis(400);
 const SLOP: f64 = TOUCH_SLOP;
 /// With the menu open the finger takes the icon after this way.
 const TAKE: f64 = 16.0;
+/// So far a finger may slip on an icon of the dock and still mean to open it.
+const DOCK_SLIP: f64 = 24.0;
 
 const GROW: SpringParams = SpringParams { stiffness: 260.0, damping: 32.0, epsilon_pos: 0.002, epsilon_vel: 0.01 };
 
@@ -245,8 +247,21 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let way = (pos.x - p.start.x).hypot(pos.y - p.start.y);
         let (on, phase, start) = (p.on, p.phase, p.start);
         let scrolls = on == On::Shell(ShellLayerId::Dock) && self.dock_overfull();
+        let on_dock = matches!(on, On::Shell(ShellLayerId::Dock | ShellLayerId::SideDock(_)));
         let Some(p) = self.finger.press.as_mut() else { return true };
         match phase {
+            // It went along the dock without having rested: nothing is carried nor started.
+            Phase::Down if on_dock && !scrolls && way > DOCK_SLIP => {
+                p.phase = Phase::Passes;
+                self.finger_ring_leaves(false);
+                if let On::Shell(layer) = on {
+                    self.finger_drop_press(layer, time);
+                }
+                self.mark_dirty();
+                return true;
+            }
+            // The icon grows under the finger and would take that for its way.
+            Phase::Down if on_dock && !scrolls => return true,
             Phase::Down if way > if scrolls { TOUCH_SLOP } else { SLOP } => {
                 p.phase = Phase::Moves;
                 self.finger_ring_leaves(false);

@@ -1,0 +1,191 @@
+// Settings → System memory: what is in use, and the speed it works at.
+import { Theme, Icons, PreferencesGroup, Segmented } from "@favor";
+import { PageHeader } from "header.slint";
+import { CpuFact, Facts, Note } from "processor.slint";
+
+// A speed of the memory; share: of the highest, 0..1.
+export struct RamStep { text: string, share: float }
+
+export global RamUi {
+    in property <string> total;
+    in property <string> used-text;
+    // Of the whole, 0..1.
+    in property <float> used;
+    in property <float> cached;
+    in property <[CpuFact]> facts;
+    in property <string> message;
+    in property <bool> can-change: true;
+    // The speeds the memory can be held at, the lowest first; none: it cannot be chosen here.
+    in property <[RamStep]> steps;
+    // 0: the kernel chooses, 1: held at `step`.
+    in-out property <int> mode;
+    in-out property <int> step;
+    // A bar is under the finger: its place is not touched.
+    in-out property <bool> held;
+    callback mode-chosen(int);
+    callback step-chosen(int);
+    callback left();
+}
+
+component RamHero inherits Rectangle {
+    height: body.preferred-height;
+    border-radius: Theme.radius-l;
+    clip: true;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: @linear-gradient(150deg, Theme.accent.with-alpha(Theme.dark ? 0.26 : 0.20) 0%, Theme.surface 58%, Theme.accent.with-alpha(Theme.dark ? 0.12 : 0.10) 100%);
+    body := VerticalLayout {
+        width: 100%;
+        padding: 18px;
+        spacing: 18px;
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                alignment: start;
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 15px;
+                    background: @linear-gradient(145deg, Theme.accent-hover, Theme.accent.darker(0.25));
+                    drop-shadow-blur: 18px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.45);
+                    Image { source: Icons.ram; width: 30px; height: 30px; colorize: Theme.text-on-accent; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Text { text: RamUi.total; color: Theme.text; font-size: Theme.font-l; font-weight: 700; wrap: word-wrap; }
+                Text { text: @tr("System memory"); color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: start;
+                Text { text: RamUi.used-text; color: Theme.text; font-size: Theme.narrow ? Theme.font-d : Theme.font-hero; font-weight: 700; horizontal-alignment: right; }
+                Text { text: @tr("In use"); color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: right; }
+            }
+        }
+        // In use, then what is kept only as long as nobody needs the room.
+        bar := Rectangle {
+            height: 16px;
+            border-radius: 8px;
+            clip: true;
+            background: Theme.surface-press;
+            Rectangle {
+                x: 0px;
+                width: bar.width * min(1, RamUi.used + RamUi.cached);
+                background: Theme.accent.with-alpha(0.35);
+                animate width { duration: Theme.slow; easing: ease-out; }
+            }
+            Rectangle {
+                x: 0px;
+                width: bar.width * min(1, RamUi.used);
+                border-radius: 8px;
+                background: @linear-gradient(90deg, Theme.accent.darker(0.15), Theme.accent-hover);
+                animate width { duration: Theme.slow; easing: ease-out; }
+            }
+        }
+    }
+}
+
+// The speeds of the memory as rising bars: tapped or pulled over.
+component RamBars inherits Rectangle {
+    in property <bool> enabled;
+    property <int> count: max(1, RamUi.steps.length);
+    property <length> gap: Theme.sized(6px, 7px);
+    property <length> one: (self.width - (self.count - 1) * self.gap) / self.count;
+    height: Theme.sized(96px, 116px);
+    opacity: root.enabled ? 1 : 0.55;
+
+    for s[i] in RamUi.steps: Rectangle {
+        property <bool> lit: i <= RamUi.step;
+        property <bool> top: i == RamUi.step;
+        x: i * (root.one + root.gap);
+        width: root.one;
+        height: 14px + (root.height - 18px) * s.share;
+        y: root.height - self.height;
+        border-radius: min(Theme.radius-m, self.width / 2);
+        background: Theme.surface-press;
+        // Filled from below, one bar after another.
+        Rectangle {
+            y: parent.height - self.height;
+            height: parent.lit ? parent.height : 0px;
+            border-radius: parent.border-radius;
+            background: @linear-gradient(0deg, Theme.accent.with-alpha(parent.top ? 0.85 : 0.3), parent.top ? Theme.accent-hover : Theme.accent.with-alpha(0.65));
+            drop-shadow-blur: parent.top ? 14px : 0px;
+            drop-shadow-color: Theme.accent.with-alpha(0.5);
+            animate height { duration: Theme.normal; delay: ta.pressed ? 0ms : i * 14ms; easing: ease-out; }
+        }
+    }
+    function pull(x: length) {
+        let i = clamp(floor(x / (root.one + root.gap)), 0, root.count - 1);
+        if i != RamUi.step {
+            RamUi.step = i;
+            Theme.feel("tap");
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: self.enabled ? pointer : default;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                RamUi.held = true;
+                root.pull(self.mouse-x);
+            } else if ev.kind == PointerEventKind.up {
+                RamUi.held = false;
+                RamUi.step-chosen(RamUi.step);
+            } else if ev.kind == PointerEventKind.cancel {
+                // The page is scrolled instead.
+                RamUi.held = false;
+                RamUi.left();
+            }
+        }
+        moved => { if self.pressed { root.pull(self.mouse-x); } }
+    }
+    accessible-role: slider;
+    accessible-label: @tr("Memory speed");
+    accessible-value: RamUi.steps[RamUi.step].text;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.count - 1;
+    accessible-action-increment => { if RamUi.step < root.count - 1 { RamUi.step += 1; RamUi.step-chosen(RamUi.step); } }
+    accessible-action-decrement => { if RamUi.step > 0 { RamUi.step -= 1; RamUi.step-chosen(RamUi.step); } }
+}
+
+component RamSpeed inherits PreferencesGroup {
+    title: @tr("Memory speed");
+    description: RamUi.mode == 0 ? @tr("The system changes the speed of the RAM by the load.") : @tr("Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.");
+    VerticalLayout {
+        padding: 18px;
+        spacing: 16px;
+        Segmented {
+            items: [@tr("Auto"), @tr("Manual")];
+            current <=> RamUi.mode;
+            enabled: RamUi.can-change;
+            selected(i) => { RamUi.mode-chosen(i); }
+        }
+        if RamUi.mode == 1: VerticalLayout {
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: RamUi.steps[RamUi.step].text; color: Theme.text; font-size: Theme.font-xl; font-weight: 700; horizontal-stretch: 1; }
+            }
+            RamBars { enabled: RamUi.can-change; }
+            HorizontalLayout {
+                Text { text: RamUi.steps[0].text; color: Theme.text-faint; font-size: Theme.font-xs; horizontal-stretch: 1; }
+                Text { text: RamUi.steps[RamUi.steps.length - 1].text; color: Theme.text-faint; font-size: Theme.font-xs; horizontal-alignment: right; }
+            }
+            Text { text: @tr("Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down."); color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+    }
+}
+
+export component RamPage inherits VerticalLayout {
+    spacing: Theme.gap-l;
+    alignment: start;
+
+    PageHeader { title: @tr("System memory"); subtitle: @tr("What programs use and what is free"); }
+    if RamUi.total != "": RamHero { }
+    if RamUi.facts.length > 0: Facts { facts: RamUi.facts; }
+    if RamUi.message != "" && RamUi.steps.length > 0: Note { text: RamUi.message; }
+    if RamUi.steps.length > 0: RamSpeed { }
+}

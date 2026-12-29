@@ -1,0 +1,209 @@
+soc: qcom: icc-bwmon: hold one memory speed on request
+
+The monitor chooses the speed of the memory by the load. Settings of the system let a person choose
+one speed instead: memory_speeds lists them, memory_speed holds one until 0 is written. The requests
+of the display and the GPU stay as they are.
+
+diff -ruN a/Documentation/ABI/testing/sysfs-driver-qcom-bwmon b/Documentation/ABI/testing/sysfs-driver-qcom-bwmon
+--- a/Documentation/ABI/testing/sysfs-driver-qcom-bwmon	1970-01-01 03:00:00.000000000 +0300
++++ b/Documentation/ABI/testing/sysfs-driver-qcom-bwmon	2026-12-29 15:12:49.292966740 +0200
+@@ -0,0 +1,14 @@
++What:		/sys/bus/platform/drivers/qcom-bwmon/*/memory_speeds
++Date:		December 2026
++Description:
++		(RO) Speeds of the memory this monitor chooses from, in kB/s, the
++		lowest first. Only monitors that ask for the speed of the memory
++		itself have this file and the next one.
++
++What:		/sys/bus/platform/drivers/qcom-bwmon/*/memory_speed
++Date:		December 2026
++Description:
++		(RW) One of memory_speeds: the processor asks for exactly this speed
++		and the monitor is off. 0: the monitor chooses by the load, as after
++		a start. Other parts of the chip (display, GPU) ask for themselves:
++		the memory runs at the highest speed anybody asks for.
+diff -ruN a/drivers/soc/qcom/icc-bwmon.c b/drivers/soc/qcom/icc-bwmon.c
+--- a/drivers/soc/qcom/icc-bwmon.c	2026-12-29 15:12:32.284192102 +0200
++++ b/drivers/soc/qcom/icc-bwmon.c	2026-12-29 15:12:49.292887469 +0200
+@@ -12,11 +12,14 @@
+ #include <linux/io.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_opp.h>
+ #include <linux/regmap.h>
+ #include <linux/sizes.h>
++#include <linux/string.h>
++#include <linux/sysfs.h>
+ #define CREATE_TRACE_POINTS
+ #include "trace_icc-bwmon.h"
+ 
+@@ -190,6 +193,12 @@
+ 	unsigned int min_bw_kbps;
+ 	unsigned int target_kbps;
+ 	unsigned int current_kbps;
++
++	/* Protects the choice of the speed: the thread of the interrupt and sysfs */
++	struct mutex lock;
++	/* Speed held on request of the user, 0: the monitor decides */
++	unsigned int held_kbps;
++	bool votes_for_memory;
+ };
+ 
+ /* BWMON v4 */
+@@ -649,6 +658,14 @@
+ 	struct dev_pm_opp *opp, *target_opp;
+ 	unsigned int bw_kbps, up_kbps, down_kbps, meas_kbps;
+ 
++	guard(mutex)(&bwmon->lock);
++
++	/* The monitor was turned off by the interrupt and stays so. */
++	if (bwmon->held_kbps) {
++		bwmon_clear_irq(bwmon);
++		return IRQ_HANDLED;
++	}
++
+ 	bw_kbps = bwmon->target_kbps;
+ 	meas_kbps = bwmon->target_kbps;
+ 
+@@ -700,6 +717,121 @@
+ 	return IRQ_HANDLED;
+ }
+ 
++/* Whether the requests go to the memory itself and not only to the cache before it. */
++static bool bwmon_votes_for_memory(struct device *dev)
++{
++	struct of_phandle_args args;
++	const char *name;
++	bool memory;
++
++	if (of_parse_phandle_with_args(dev->of_node, "interconnects",
++				       "#interconnect-cells", 1, &args))
++		return false;
++
++	memory = !of_property_read_string(args.np, "compatible", &name) &&
++		 strends(name, "-mc-virt");
++	of_node_put(args.np);
++
++	return memory;
++}
++
++static ssize_t memory_speeds_show(struct device *dev,
++				  struct device_attribute *attr, char *buf)
++{
++	unsigned int kbps = 0;
++	int len = 0;
++
++	for (;;) {
++		struct dev_pm_opp *opp = dev_pm_opp_find_bw_ceil(dev, &kbps, 0);
++
++		if (IS_ERR(opp))
++			break;
++		dev_pm_opp_put(opp);
++		len += sysfs_emit_at(buf, len, "%u ", kbps);
++		kbps++;
++	}
++	len += sysfs_emit_at(buf, len, "\n");
++
++	return len;
++}
++static DEVICE_ATTR_RO(memory_speeds);
++
++static ssize_t memory_speed_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	struct icc_bwmon *bwmon = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%u\n", READ_ONCE(bwmon->held_kbps));
++}
++
++/* One of memory_speeds is held until 0 gives the choice back to the monitor. */
++static ssize_t memory_speed_store(struct device *dev,
++				  struct device_attribute *attr,
++				  const char *buf, size_t count)
++{
++	struct icc_bwmon *bwmon = dev_get_drvdata(dev);
++	struct dev_pm_opp *opp;
++	unsigned int kbps, found;
++	int ret;
++
++	ret = kstrtouint(buf, 0, &kbps);
++	if (ret)
++		return ret;
++
++	guard(mutex)(&bwmon->lock);
++
++	if (kbps == bwmon->held_kbps)
++		return count;
++
++	if (!kbps) {
++		bwmon->held_kbps = 0;
++		/* Anything but nothing makes it measure and choose anew. */
++		bwmon_start(bwmon);
++		return count;
++	}
++
++	found = kbps;
++	opp = dev_pm_opp_find_bw_ceil(dev, &found, 0);
++	if (IS_ERR(opp))
++		return -EINVAL;
++	if (found != kbps) {
++		dev_pm_opp_put(opp);
++		return -EINVAL;
++	}
++
++	ret = dev_pm_opp_set_opp(dev, opp);
++	dev_pm_opp_put(opp);
++	if (ret)
++		return ret;
++
++	bwmon->held_kbps = kbps;
++	bwmon->current_kbps = kbps;
++	bwmon_disable(bwmon);
++	bwmon_clear_irq(bwmon);
++
++	return count;
++}
++static DEVICE_ATTR_RW(memory_speed);
++
++static struct attribute *bwmon_attrs[] = {
++	&dev_attr_memory_speeds.attr,
++	&dev_attr_memory_speed.attr,
++	NULL
++};
++
++static umode_t bwmon_attr_visible(struct kobject *kobj, struct attribute *attr, int n)
++{
++	struct icc_bwmon *bwmon = dev_get_drvdata(kobj_to_dev(kobj));
++
++	return bwmon && bwmon->votes_for_memory ? attr->mode : 0;
++}
++
++static const struct attribute_group bwmon_group = {
++	.attrs = bwmon_attrs,
++	.is_visible = bwmon_attr_visible,
++};
++__ATTRIBUTE_GROUPS(bwmon);
++
+ static int bwmon_init_regmap(struct platform_device *pdev,
+ 			     struct icc_bwmon *bwmon)
+ {
+@@ -788,6 +920,8 @@
+ 	dev_pm_opp_put(opp);
+ 
+ 	bwmon->dev = dev;
++	mutex_init(&bwmon->lock);
++	bwmon->votes_for_memory = bwmon_votes_for_memory(dev);
+ 
+ 	bwmon_disable(bwmon);
+ 
+@@ -879,6 +1013,7 @@
+ 	.driver = {
+ 		.name = "qcom-bwmon",
+ 		.of_match_table = bwmon_of_match,
++		.dev_groups = bwmon_groups,
+ 	},
+ };
+ module_platform_driver(bwmon_driver);

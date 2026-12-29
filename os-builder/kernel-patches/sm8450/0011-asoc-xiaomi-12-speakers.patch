@@ -488,13 +488,13 @@ FavorOS: volume limits of the board (the amplifiers run without speaker protecti
  
 +/*
 + * The amplifiers run without speaker protection: no program may go above
-+ * 1.5 dB of analogue gain and 0 dB of digital volume.
++ * 1.5 dB of analogue gain and 0 dB (bottom) or -6 dB (top) of digital volume.
 + */
 +static int xiaomi_cupid_snd_init(struct snd_soc_pcm_runtime *rtd)
 +{
 +	snd_soc_limit_volume(rtd->card, "SpkrLeft Analog PCM Volume", 1);
 +	snd_soc_limit_volume(rtd->card, "SpkrRight Analog PCM Volume", 1);
-+	snd_soc_limit_volume(rtd->card, "SpkrLeft Digital PCM Volume", 817);
++	snd_soc_limit_volume(rtd->card, "SpkrLeft Digital PCM Volume", 769);
 +	snd_soc_limit_volume(rtd->card, "SpkrRight Digital PCM Volume", 817);
 +
 +	return 0;
@@ -522,11 +522,11 @@ FavorOS: volume limits of the board (the amplifiers run without speaker protecti
 +			 SND_SOC_DAIFMT_NB_NF |
 +			 SND_SOC_DAIFMT_I2S,
 +	.tdm_rate = 96000,
-+	/* Stock: 24-bit samples in 32-bit slots; frame sync arrives inverted. */
++	/* Stock: 24-bit samples in 32-bit slots; both clocks arrive inverted. */
 +	.tdm_format = SNDRV_PCM_FORMAT_S24_LE,
 +	.tdm_channels = 2,
 +	.tdm_codec_dai_fmt = SND_SOC_DAIFMT_BC_FC |
-+			     SND_SOC_DAIFMT_NB_IF |
++			     SND_SOC_DAIFMT_IB_IF |
 +			     SND_SOC_DAIFMT_DSP_A,
 +	.tdm_codec_sclk = true,
 +	.tdm_hw_vote = true,

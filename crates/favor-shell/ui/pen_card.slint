@@ -1,8 +1,9 @@
-// A pen that is not connected yet touched the screen: the card that connects it over Bluetooth. It
+// A pen that is not connected yet touched the screen: the card that looks for it over Bluetooth, says
+// how to make it heard, and connects it. It
 // is put together before the eyes: the plate unfolds, the parts of the pen fly in and click together.
 import { Theme, Icons } from "@favor";
 
-export enum PenStage { found, pairing, done, failed }
+export enum PenStage { coming, searching, missing, found, pairing, done, failed }
 
 // Round waves that go out from the point of the pen.
 component Wave inherits Rectangle {
@@ -77,7 +78,7 @@ export component PenCardWindow inherits Window {
     // Room for the shadow around the card.
     property <length> around: 32px;
     property <color> green: #34D399;
-    property <color> tint: root.stage == PenStage.done ? root.green : root.stage == PenStage.failed ? #F87171 : Theme.accent;
+    property <color> tint: root.stage == PenStage.done ? root.green : root.stage == PenStage.failed || root.stage == PenStage.missing ? #F87171 : Theme.accent;
     animate tint { duration: 420ms; easing: ease-out; }
     property <bool> here: root.shown && !root.leaving;
     property <bool> moves: Theme.animations && root.here;
@@ -114,29 +115,36 @@ export component PenCardWindow inherits Window {
     property <float> filled: root.stage == PenStage.done && root.battery >= 0 ? root.battery : 0;
     animate filled { duration: Theme.animations ? 1100ms : 0ms; delay: Theme.animations ? 200ms : 0ms; easing: ease-out; }
     // It did not work: the pen shakes its head.
-    property <float> shaken: root.stage == PenStage.failed ? 1 : 0;
-    animate shaken { duration: root.stage == PenStage.failed && Theme.animations ? 520ms : 0ms; easing: linear; }
+    property <bool> vain: root.stage == PenStage.failed || root.stage == PenStage.missing;
+    property <float> shaken: root.vain ? 1 : 0;
+    animate shaken { duration: root.vain && Theme.animations ? 520ms : 0ms; easing: linear; }
+
+    // Before the pen is heard there is a line that says what to do.
+    property <bool> seeks: root.stage == PenStage.coming || root.stage == PenStage.searching;
+    property <bool> tells: root.seeks || root.stage == PenStage.missing;
+    property <length> tall: root.tells ? 344px : 280px;
+    animate tall { duration: Theme.animations ? 380ms : 0ms; easing: cubic-bezier(0.22, 1.12, 0.36, 1.0); }
 
     // What nobody has read before it changes would jump to its end: read all once at the start.
     property <float> read;
     init => {
-        root.read = root.clear + root.plate + root.gone-down + root.body + root.cone + root.cap + root.tip + root.key + root.gleam + root.words + root.below + root.won + root.filled + root.shaken;
+        root.read = root.clear + root.plate + root.gone-down + root.body + root.cone + root.cap + root.tip + root.key + root.gleam + root.words + root.below + root.won + root.filled + root.shaken + root.tall / 1px;
     }
 
-    property <bool> waves: root.moves && (root.stage == PenStage.found || root.stage == PenStage.pairing);
+    property <bool> waves: root.moves && (root.seeks || root.stage == PenStage.found || root.stage == PenStage.pairing);
     property <duration> lap: root.stage == PenStage.pairing ? 1300ms : 2600ms;
     property <float> beat: root.waves ? mod(animation-tick(), root.lap) / root.lap : 0;
 
     Rectangle {
         property <length> whole-w: parent.width - 2 * root.around;
-        property <length> whole-h: parent.height - 2 * root.around;
+        property <length> whole-h: root.tall;
         // What lies on the plate keeps its place while it unfolds.
         property <length> in-x: (self.width - self.whole-w) / 2;
         property <length> in-y: (self.height - self.whole-h) / 2;
         width: 20px + (self.whole-w - 20px) * root.plate;
         height: 20px + (self.whole-h - 20px) * root.plate * (0.55 + 0.45 * root.plate);
         x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2 + 60px * root.gone-down;
+        y: parent.height - root.around - (root.tall + self.height) / 2 + 60px * root.gone-down;
         opacity: root.clear;
         transform-scale: 1 - 0.06 * root.gone-down;
         border-radius: min(32px, self.height / 2);
@@ -219,13 +227,13 @@ export component PenCardWindow inherits Window {
                 opacity: sin(self.t * 180deg);
                 background: @radial-gradient(circle, #FFFFFFE6 0%, Theme.accent.with-alpha(0.55) 34%, Theme.accent.with-alpha(0) 70%);
             }
-            // The button of the pen glows: this is what it is connected for.
+            // The button of the pen glows: the one to hold, and what it is connected for.
             Rectangle {
                 width: 44px;
                 height: 44px;
                 x: pen.x + 150px - 53px - 22px;
                 y: pen.y + 60px + 17px - 22px;
-                opacity: root.stage == PenStage.found && root.waves && root.gleam >= 1 ? 0.35 + 0.35 * sin(root.beat * 360deg) : 0;
+                opacity: (root.stage == PenStage.found || root.stage == PenStage.searching) && root.waves && root.gleam >= 1 ? 0.35 + 0.35 * sin(root.beat * 360deg) : 0;
                 background: @radial-gradient(circle, Theme.accent.with-alpha(0.95) 0%, Theme.accent.with-alpha(0) 68%);
             }
             // Sparks of the success.
@@ -249,7 +257,7 @@ export component PenCardWindow inherits Window {
             opacity: root.words;
             width: parent.whole-w - 48px;
             height: 28px;
-            text: root.name;
+            text: root.seeks ? @tr("Looking for the pen…") : root.stage == PenStage.missing ? @tr("Pen not found") : root.name;
             color: Theme.text;
             font-size: Theme.font-l;
             font-weight: 700;
@@ -258,8 +266,44 @@ export component PenCardWindow inherits Window {
             vertical-alignment: center;
         }
 
+        if root.tells: Text {
+            x: 24px + parent.in-x;
+            y: 204px + parent.in-y + (1 - root.words) * 14px;
+            opacity: root.words;
+            width: parent.whole-w - 48px;
+            height: root.stage == PenStage.coming ? 44px : 62px;
+            text: root.stage == PenStage.coming ? @tr("Bring the pen closer to the tablet.") : @tr("Press and hold the button on the pen to put it into pairing mode.");
+            color: Theme.text-dim;
+            font-size: Theme.font-m;
+            wrap: word-wrap;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        // The ten seconds the pen has to come nearer.
+        if root.stage == PenStage.coming: Rectangle {
+            property <float> gone;
+            init => { if (self.gone == 0) { self.gone = 1; } }
+            animate gone { duration: 10s; easing: linear; }
+            x: parent.in-x + (parent.whole-w - self.width) / 2;
+            y: parent.in-y + 260px;
+            width: 180px;
+            height: 4px;
+            border-radius: 2px;
+            opacity: root.words;
+            background: Theme.text.with-alpha(0.12);
+            Rectangle {
+                x: 0;
+                width: parent.width * (1 - parent.gone);
+                height: 100%;
+                border-radius: 2px;
+                background: Theme.accent;
+            }
+        }
+
         // Below: the question, the wait, or the battery.
-        if root.stage == PenStage.found || root.stage == PenStage.failed: HorizontalLayout {
+        if root.tells || root.stage == PenStage.found || root.stage == PenStage.failed: HorizontalLayout {
             x: 20px + parent.in-x;
             y: parent.in-y + parent.whole-h - 68px + (1 - root.below) * 34px;
             opacity: min(1, root.below);
@@ -267,13 +311,13 @@ export component PenCardWindow inherits Window {
             height: 48px;
             spacing: 12px;
             CardButton { label: @tr("Not now"); clicked => { root.act("no"); } }
-            CardButton { main: true; label: root.stage == PenStage.failed ? @tr("Try again") : @tr("Connect"); clicked => { root.act("connect"); } }
+            if !root.seeks: CardButton { main: true; label: root.vain ? @tr("Try again") : @tr("Connect"); clicked => { root.act("connect"); } }
         }
         if root.stage == PenStage.pairing: Text {
             y: parent.in-y + parent.whole-h - 68px;
             width: 100%;
             height: 48px;
-            text: @tr("Connecting…");
+            text: @tr("Pen found, connecting…");
             color: Theme.text-dim;
             font-size: Theme.font-m;
             horizontal-alignment: center;

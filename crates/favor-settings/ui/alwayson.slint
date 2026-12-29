@@ -217,9 +217,9 @@ export component AlwaysOnPage inherits VerticalLayout {
 
     if AlwaysOnUi.can-tap || AlwaysOnUi.can-lift || AlwaysOnUi.has-mouse: PreferencesGroup {
         title: @tr("Show the clock again");
-        description: @tr("When the screen is dark. A second touch, a click or a key opens the lock screen.");
+        description: @tr("When the screen is dark. Another double tap, a click or a key opens the lock screen.");
         if AlwaysOnUi.can-tap: SwitchRow {
-            title: @tr("On a tap");
+            title: @tr("On a double tap");
             enabled: AlwaysOnUi.on;
             divider: AlwaysOnUi.can-lift || AlwaysOnUi.has-mouse;
             checked <=> AlwaysOnUi.on-tap;

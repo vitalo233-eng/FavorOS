@@ -95,8 +95,16 @@
 7 days	7 วัน
 <not installed>	<ไม่ได้ติดตั้ง>
 === PE analysis: {} ===	=== การวิเคราะห์ PE: {} ===
+Bring the pen closer to the tablet.	นำปากกาเข้าใกล้แท็บเล็ตมากขึ้น
+Connect the pen	เชื่อมต่อปากกา
+Its button and its charge work only over Bluetooth	ปุ่มและระดับแบตเตอรี่ของปากกาทำงานผ่าน Bluetooth เท่านั้น
+Looking for the pen…	กำลังค้นหาปากกา…
+Pen found, connecting…	พบปากกาแล้ว กำลังเชื่อมต่อ…
+Pen not found	ไม่พบปากกา
+Press and hold the button on the pen to put it into pairing mode.	กดปุ่มบนปากกาค้างไว้เพื่อเปิดโหมดจับคู่
 Programs appear here once they have played something	โปรแกรมจะปรากฏที่นี่เมื่อเล่นบางอย่างแล้ว
 Programs in the player	โปรแกรมในเครื่องเล่น
+System memory	หน่วยความจำ RAM
 Turn off those whose music and video the player should not show	ปิดโปรแกรมที่ไม่ต้องการให้เครื่องเล่นแสดงเพลงและวิดีโอ
 [Preview] Checking {} selected disks and clearing old metadata...	[ตัวอย่าง] กำลังตรวจสอบดิสก์ที่เลือก {} ลูก และล้างข้อมูลเมตาเก่า...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[ตัวอย่าง] กำลังติดตั้ง FavorOS 0.5 และโปรไฟล์ C:\\Users\\{} (รหัสผ่าน: {}, เข้าสู่ระบบอัตโนมัติ: {})
@@ -2523,7 +2531,7 @@ on	เปิด
 On	เปิด
 On a schedule	ตามกำหนดเวลา
 On a tablet or another computer	บนแท็บเล็ตหรือคอมพิวเตอร์เครื่องอื่น
-On a tap	เมื่อแตะ
+On a double tap	เมื่อแตะสองครั้ง
 On a USB stick or a memory card	ในไดรฟ์ USB หรือการ์ดหน่วยความจำ
 On all workspaces	บนเดสก์ท็อปทั้งหมด
 On battery	ใช้แบตเตอรี่
@@ -4534,7 +4542,6 @@ Wed	พ.
 Weekly	ทุกสัปดาห์
 Welcome	ยินดีต้อนรับ
 Welcome to FavorOS	ยินดีต้อนรับสู่ FavorOS
-Welcome to the family	ยินดีต้อนรับสู่ครอบครัว
 Welcome tour and keyboard shortcuts	ทัวร์ต้อนรับและแป้นพิมพ์ลัด
 Welcome, {}	ยินดีต้อนรับ {}
 Welcome, {}!	ยินดีต้อนรับ {}!
@@ -4553,6 +4560,7 @@ What is seen of the notifications that came while the screen is locked	สิ่
 What is your name?	คุณชื่ออะไร
 What it changes	สิ่งที่เปลี่ยน
 What it may do here	สิ่งที่ทำได้ที่นี่
+What programs use and what is free	ส่วนที่โปรแกรมใช้และส่วนที่ว่าง
 What to attach	สิ่งที่จะแนบ
 What to block	สิ่งที่จะบล็อก
 What to bring	สิ่งที่จะนำมา
@@ -4574,7 +4582,7 @@ When picked up	เมื่อหยิบขึ้น
 When the devices are in different networks, they meet at the FavorOS server. It passes on encrypted data and cannot read it. Speed there is up to 15 Mbit/s.	เมื่ออุปกรณ์อยู่คนละเครือข่าย จะมาพบกันที่เซิร์ฟเวอร์ FavorOS เซิร์ฟเวอร์ส่งต่อข้อมูลที่เข้ารหัสและอ่านไม่ได้ ความเร็วที่นั่นสูงสุด 15 Mbit/s
 When the keyboard is detached	เมื่อถอดแป้นพิมพ์ออก
 When the mouse moves	เมื่อขยับเมาส์
-When the screen is dark. A second touch, a click or a key opens the lock screen.	เมื่อหน้าจอมืด การแตะครั้งที่สอง การคลิก หรือการกดแป้นจะเปิดหน้าจอล็อก
+When the screen is dark. Another double tap, a click or a key opens the lock screen.	เมื่อหน้าจอมืด การแตะสองครั้งอีกรอบ การคลิก หรือการกดแป้นจะเปิดหน้าจอล็อก
 Where the copies are	ที่ที่เก็บสำเนา
 Where to install	ตำแหน่งที่จะติดตั้ง
 where to look	ที่ที่จะค้นหา
@@ -5496,3 +5504,11 @@ Move to fullscreen	เปลี่ยนเป็นแบบเต็มหน�
 Always show the dock	แสดงด็อกเสมอ
 Show selfie camera	แสดงกล้องเซลฟี
 Pinch, drag, and tap selfie to adjust	บีบ ลาก และแตะเซลฟีเพื่อปรับ
+Memory speed	ความเร็วหน่วยความจำ
+Manual	กำหนดเอง
+The system changes the speed of the RAM by the load.	ระบบเปลี่ยนความเร็วของ RAM ตามภาระงาน
+Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.	คงไว้หลังรีสตาร์ท กราฟิก หน้าจอ และคอร์ความเร็วสูงยังขอความเร็วที่สูงกว่านี้ได้
+Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down.	ยิ่งสูงยิ่งเร็ว แต่ใช้แบตเตอรี่มากขึ้นแม้ขณะพัก ยิ่งต่ำยิ่งประหยัดแบตเตอรี่ แต่โปรแกรมและเกมจะช้าลง
+{} MHz	{} MHz
+{} asks to see your screen	{} ขอดูหน้าจอของคุณ
+Unlock the screen to answer	ปลดล็อกหน้าจอเพื่อตอบ

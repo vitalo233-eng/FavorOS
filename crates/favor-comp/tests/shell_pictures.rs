@@ -186,10 +186,10 @@ const DEVICES: [(&str, i32, i32, bool); 6] = [
     ("phone-large", 540, 1200, true),
 ];
 
-const SCREENS: [&str; 79] = [
+const SCREENS: [&str; 84] = [
     "pin",    "desktop", "desktop-widgets", "desktop-widget-size", "desktop-widget-list", "desktop-carry", "desktop-pages", "desktop-folder", "desktop-folder-open", "desktop-folder-pages", "desktop-program-menu", "desktop-remove", "desktop-removed", "desktop-menu", "apps", "app-menu", "program-menu", "dock-menu", "folder", "windows", "quick", "quick-wifi",
     "quick-bluetooth", "quick-modes", "quick-sound", "quick-edit", "quick-shelf", "quick-reset", "quick-torch", "quick-media", "notes", "notes-quiet", "notes-media", "banner", "volume", "sound", "sound-play", "sound-all", "sound-outputs", "rings", "ring-hint", "lock", "lock-media", "lock-video",
-    "power", "window", "switcher", "shot", "shot-flies", "split", "clip", "clip-word", "clip-image", "pen", "pen-0350", "pen-0700", "pen-0950", "pen-1250", "pen-connects", "pen-done", "pen-counts", "pen-failed", "camera", "camera-dot", "camera-list", "camera-close", "camera-full", "camera-lock", "one-hand", "record", "record-app", "record-apps", "record-choice", "saver", "notes-held", "notes-silent", "notes-off", "notes-snooze", "notes-snooze-list",
+    "power", "window", "switcher", "shot", "shot-flies", "split", "clip", "clip-word", "clip-image", "pen", "pen-0350", "pen-0700", "pen-0950", "pen-1250", "pen-comes", "pen-searches", "pen-missing", "pen-lock", "pen-full", "pen-connects", "pen-done", "pen-counts", "pen-failed", "camera", "camera-dot", "camera-list", "camera-close", "camera-full", "camera-lock", "one-hand", "record", "record-app", "record-apps", "record-choice", "saver", "notes-held", "notes-silent", "notes-off", "notes-snooze", "notes-snooze-list",
 ];
 
 const WINDOWS: [(&str, &str, u32); 3] = [
@@ -902,20 +902,41 @@ impl Look {
                     std::thread::sleep(Duration::from_millis(8));
                 }
             }
-            "pen" | "pen-counts" | "pen-connects" | "pen-done" | "pen-failed" => {
+            "pen" | "pen-comes" | "pen-searches" | "pen-missing" | "pen-counts" | "pen-connects" | "pen-done" | "pen-failed" => {
                 use favor_shell::pen_card::Stage;
                 self.state.wm.settings.appearance.animations = true;
                 self.open_windows(&WINDOWS);
-                self.state.pen_card_for_tests("Lenovo Tab Pen Plus", Stage::Found);
+                self.state.pen_card_for_tests("Lenovo Tab Pen Plus", if screen == "pen-comes" { Stage::Coming } else if matches!(screen, "pen-searches" | "pen-missing") { Stage::Searching } else { Stage::Found });
                 (0..10).for_each(|_| self.settle());
                 let stage = match screen {
                     "pen-connects" => Stage::Pairing,
                     "pen-done" | "pen-counts" => Stage::Done(Some(82)),
                     "pen-failed" => Stage::Failed,
+                    "pen-missing" => Stage::Missing,
                     _ => return true,
                 };
                 self.state.pen_card_for_tests("Lenovo Tab Pen Plus", stage);
                 (0..if screen == "pen-counts" { 1 } else if screen == "pen-done" { 9 } else { 3 }).for_each(|_| self.settle());
+            }
+            "pen-lock" | "pen-full" => {
+                use favor_comp::{builtin_shell::ShellLayerId, focus::PointerFocusTarget};
+                if screen == "pen-lock" {
+                    self.state.lock_builtin_session();
+                } else {
+                    self.open_windows(&WINDOWS);
+                    let window = self.state.wm.windows.last().expect("a window").window.clone();
+                    let output = self.output.clone();
+                    self.state.wm_place_fullscreen(&window, &output);
+                }
+                (0..5).for_each(|_| self.settle());
+                assert_eq!(screen == "pen-full", self.state.active_fullscreen_on_output(&self.output).is_some());
+                self.state.pen_card_for_tests("Lenovo Tab Pen Plus", favor_shell::pen_card::Stage::Searching);
+                (0..10).for_each(|_| self.settle());
+                let (w, h) = (f64::from(self.size.0), f64::from(self.size.1));
+                let mut under = |y: f64| self.state.surface_under((w / 2.0, y).into()).map(|(t, _)| t);
+                assert!((1..20).any(|i| matches!(under(h * f64::from(i) / 20.0), Some(PointerFocusTarget::ShellLayer(ShellLayerId::PenCard)))), "the card takes touches");
+                let beside = matches!(under(h * 0.02), Some(PointerFocusTarget::ShellLayer(ShellLayerId::LockScreen)));
+                assert_eq!(beside, screen == "pen-lock", "beside it is what was there before");
             }
             "sound" | "sound-play" | "sound-all" | "sound-outputs" => {
                 if !tablet {

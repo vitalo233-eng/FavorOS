@@ -43,7 +43,8 @@ import { SizesUi, SizesGroup } from "sizes.slint";
 export { SizesUi }
 import { AlwaysOnUi, AlwaysOnPage } from "alwayson.slint";
 import { CpuUi, CpuTile, CpuGroup, CpuFact, ProcessorPage } from "processor.slint";
-export { CpuUi, CpuTile, CpuGroup, CpuFact }
+import { RamUi, RamStep, RamPage } from "ram.slint";
+export { CpuUi, RamUi, RamStep, CpuTile, CpuGroup, CpuFact }
 import { WakeUi, WakeGroup } from "wake.slint";
 import { VisionUi, VisionGroup } from "vision.slint";
 import { NotesLogUi, NotesLogPage, LogNote, LogApp } from "notes_log.slint";
@@ -7912,6 +7913,8 @@ export component SettingsWindow inherits Window {
     callback tablet-apply-area-preset(int);
     callback tablet-reset-calibration();
     callback tablet-calibrate();
+    in property <bool> tablet-pen-wanted: false;
+    callback tablet-connect-pen();
     callback tablet-canvas-draw(float, float, float);
     callback tablet-canvas-clear();
     callback tablet-pad-button-changed(int, int);
@@ -7939,6 +7942,7 @@ export component SettingsWindow inherits Window {
         { icon: Icons.display, title: @tr("Display"), page: 9, sep: true },
         { icon: Icons.gpu, title: @tr("Graphics"), page: 24, sep: false },
         { icon: Icons.cpu, title: @tr("Processor"), page: 36, sep: false },
+        { icon: Icons.ram, title: @tr("System memory"), page: 38, sep: false },
         { icon: Icons.volume, title: @tr("Sound"), page: 6, sep: false },
         { icon: Icons.battery, title: @tr("Power"), page: 14, sep: false },
         { icon: Icons.fan, title: @tr("Fans"), page: 34, sep: false },
@@ -8655,6 +8659,8 @@ export component SettingsWindow inherits Window {
                         apply-area-preset(p) => { root.tablet-apply-area-preset(p); }
                         reset-calibration => { root.tablet-reset-calibration(); }
                         calibrate => { root.tablet-calibrate(); }
+                        pen-wanted: root.tablet-pen-wanted;
+                        connect-pen => { root.tablet-connect-pen(); }
                         canvas-draw(x, y, p) => { root.tablet-canvas-draw(x, y, p); }
                         canvas-clear => { root.tablet-canvas-clear(); }
                         pad-button-changed(idx, act) => { root.tablet-pad-button-changed(idx, act); }
@@ -8886,6 +8892,7 @@ export component SettingsWindow inherits Window {
                         screen-off <=> root.screen-off;
                         changed => { root.changed(); }
                     }
+                    if root.section == 38: RamPage { }
                     if root.section == 36: ProcessorPage { go(p) => { root.section = p; } }
                     if root.section == 14: PowerPage {
                         go(p) => { root.section = p; }

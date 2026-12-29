@@ -1,0 +1,159 @@
+PM / devfreq: qcom memlat: hold one memory speed on request
+
+The firmware raises the speed of the memory by itself. A person who chose one speed in the settings
+(see memory_speed of icc-bwmon) gets it only when the firmware keeps to it too.
+
+diff -ruN a/Documentation/ABI/testing/sysfs-driver-qcom-memlat b/Documentation/ABI/testing/sysfs-driver-qcom-memlat
+--- a/Documentation/ABI/testing/sysfs-driver-qcom-memlat	1970-01-01 03:00:00.000000000 +0300
++++ b/Documentation/ABI/testing/sysfs-driver-qcom-memlat	2026-12-29 15:14:33.773238007 +0200
+@@ -0,0 +1,7 @@
++What:		/sys/bus/faux/devices/ddr/memory_speed
++Date:		December 2026
++Description:
++		(RW) The highest speed of the memory, in kB/s, the firmware asks for
++		when the cores wait for it. One of the steps of the memory; 0: no
++		limit, as after a start. Goes together with memory_speed of the
++		monitors (sysfs-driver-qcom-bwmon).
+diff -ruN a/drivers/devfreq/scmi-qcom-memlat-devfreq.c b/drivers/devfreq/scmi-qcom-memlat-devfreq.c
+--- a/drivers/devfreq/scmi-qcom-memlat-devfreq.c	2026-12-29 15:14:33.764198034 +0200
++++ b/drivers/devfreq/scmi-qcom-memlat-devfreq.c	2026-12-29 15:14:33.773221686 +0200
+@@ -11,10 +11,12 @@
+ #include <linux/init.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/pm_opp.h>
+ #include <linux/scmi_protocol.h>
+ #include <linux/scmi_qcom_protocol.h>
++#include <linux/sysfs.h>
+ #include <linux/units.h>
+ 
+ /* CPUCP AMU event indices programmed into the common/group event maps. */
+@@ -234,6 +236,11 @@
+ 	struct faux_device *fdev;
+ 	struct scmi_protocol_handle *ph;
+ 	const struct qcom_generic_ext_ops *ops;
++	/* Protects held_kbps and the limit in the firmware */
++	struct mutex lock;
++	/* The most the firmware may ask for on request of the user, 0: all */
++	unsigned int held_kbps;
++	bool has_speed;
+ };
+ 
+ struct scmi_qcom_memlat_info {
+@@ -1114,6 +1121,85 @@
+ 	return 0;
+ }
+ 
++/* The memory moves four bytes in a period of the frequency in the tables. */
++#define MEMLAT_DDR_BYTES	4
++
++static int memlat_set_max_freq(struct scmi_qcom_memory_info *memory, u32 khz)
++{
++	int i, ret;
++
++	for (i = 0; i < memory->cfg->monitor_cnt; i++) {
++		struct scalar_param_msg msg = {
++			.hw_type = cpu_to_le32(memory->cfg->memory_type),
++			.mon_idx = cpu_to_le32(i),
++			.val = cpu_to_le32(khz),
++		};
++
++		ret = memory->ops->set_param(memory->ph, &msg, sizeof(msg),
++					     MEMLAT_ALGO_STR, MEMLAT_SET_MAX_FREQ);
++		if (ret < 0)
++			return ret;
++	}
++
++	return 0;
++}
++
++static ssize_t memory_speed_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	struct scmi_qcom_memory_info *memory = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%u\n", READ_ONCE(memory->held_kbps));
++}
++
++static u32 memlat_limit(struct scmi_qcom_memory_info *memory, unsigned int kbps)
++{
++	return kbps ? kbps / MEMLAT_DDR_BYTES : memory->cfg->memory_range.max_freq_khz;
++}
++
++/* One step of the table in kB/s; 0 lets the firmware use all of them again. */
++static ssize_t memory_speed_store(struct device *dev,
++				  struct device_attribute *attr,
++				  const char *buf, size_t count)
++{
++	struct scmi_qcom_memory_info *memory = dev_get_drvdata(dev);
++	const struct scmi_qcom_memory_cfg *cfg = memory->cfg;
++	unsigned int kbps;
++	int i, ret;
++
++	ret = kstrtouint(buf, 0, &kbps);
++	if (ret)
++		return ret;
++
++	for (i = 0; kbps && i < cfg->num_opps; i++)
++		if (cfg->mem_table[i].freq == (u64)kbps / MEMLAT_DDR_BYTES * HZ_PER_KHZ)
++			break;
++	if (kbps % MEMLAT_DDR_BYTES || i == cfg->num_opps)
++		return -EINVAL;
++
++	guard(mutex)(&memory->lock);
++
++	ret = memlat_set_max_freq(memory, memlat_limit(memory, kbps));
++	if (ret < 0) {
++		/* Not some monitors one way and some the other. */
++		memlat_set_max_freq(memory, memlat_limit(memory, memory->held_kbps));
++		return ret;
++	}
++	memory->held_kbps = kbps;
++
++	return count;
++}
++static DEVICE_ATTR_RW(memory_speed);
++
++static struct attribute *memlat_ddr_attrs[] = {
++	&dev_attr_memory_speed.attr,
++	NULL
++};
++
++static const struct attribute_group memlat_ddr_group = {
++	.attrs = memlat_ddr_attrs,
++};
++
+ static void scmi_qcom_memlat_teardown(struct scmi_qcom_memlat_info *info)
+ {
+ 	for (int i = 0; i < info->memory_cnt; i++) {
+@@ -1122,6 +1208,8 @@
+ 		if (!memory || !memory->fdev)
+ 			continue;
+ 
++		if (memory->has_speed)
++			device_remove_group(&memory->fdev->dev, &memlat_ddr_group);
+ 		if (memory->devfreq)
+ 			devfreq_remove_device(memory->devfreq);
+ 		dev_pm_opp_remove_all_dynamic(&memory->fdev->dev);
+@@ -1192,6 +1280,11 @@
+ 			ops->stop_activity(ph, NULL, 0, MEMLAT_ALGO_STR, MEMLAT_STOP_TIMER);
+ 			return dev_err_probe(&sdev->dev, ret, "failed to add devfreq device\n");
+ 		}
++
++		/* Without the file the memory works as before. */
++		if (memory->cfg->memory_type == MEMLAT_HW_DDR)
++			memory->has_speed = !device_add_group(&memory->fdev->dev,
++							      &memlat_ddr_group);
+ 	}
+ 
+ 	return 0;
+@@ -1227,6 +1320,7 @@
+ 		memory->cfg = memory_cfg;
+ 		memory->ops = info->ops;
+ 		memory->ph = info->ph;
++		mutex_init(&memory->lock);
+ 		info->memory[i] = memory;
+ 
+ 		memory->fdev = faux_device_create(memory_cfg->name, &sdev->dev, NULL);

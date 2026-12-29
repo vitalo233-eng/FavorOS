@@ -17,6 +17,10 @@ Upstream: https://github.com/xodus-gaming/xodus (GPL-3.0), base commit 1478320.
   naming the game as main package or allowed product) to xgameruntime.
 - 0009: `xodus-cli streaming` exits with failure when the content license is
   refused or the download cannot start, so the install is reported as failed.
+- 0025: the sign-in window is Favor Browser over a pair of pipes, one for all
+  programs; the finished sign-in is taken from any page of login.live.com.
+  `xodus-cli login` prints "signed in"; failures go to
+  ~/.local/state/favor/xbox-login.log.
 - 0001 also makes the xodus-cli login window optional (`webview` feature,
   WebKitGTK). FavorOS builds without it and with `xodus/key-chain-file`
   (secrets in ~/.xodus-keyring.ron, no Secret Service on FavorOS):

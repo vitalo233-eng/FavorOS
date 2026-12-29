@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use favor_config::cpu_tuning::{CpuLimit, CpuTuningConfig};
 use favor_sys::cpu::{Root, Vendor};
 use favor_sys::cpu_control as control;
+use favor_sys::ram_speed;
 use serde::{Deserialize, Serialize};
 
 use crate::cpu_live::Meter;
@@ -30,7 +31,9 @@ pub enum CpuRequest {
     /// `None`: as the power mode decides.
     Governor(Option<String>),
     Preference(Option<String>),
-    /// Everything back to how the processor and the power mode have it.
+    /// One of the speeds of the memory in kB/s; `None`: the kernel chooses by the load.
+    Memory(Option<u32>),
+    /// The processor back to how it and the power mode have it; the speed of the memory stays.
     Reset,
 }
 
@@ -124,6 +127,9 @@ impl Processor {
         if let (Some(_), None, Some(e)) = (&old.preference, &new.preference, &b.preference) {
             control::set_preference(&self.sys, e);
         }
+        if old.memory.is_some() && new.memory.is_none() {
+            ram_speed::set(&self.sys, None);
+        }
         for p in self.sys.policies() {
             let (o, n) = (old.limit(p.id), new.limit(p.id));
             let gone = |side: fn(&CpuLimit) -> Option<u32>| o.and_then(side).is_some() && n.and_then(side).is_none();
@@ -193,7 +199,14 @@ impl Processor {
                 }
                 new.preference.clone_from(e);
             }
-            CpuRequest::Reset => new = CpuTuningConfig { processor: self.name.clone(), ..Default::default() },
+            CpuRequest::Memory(speed) => {
+                let Some(ram) = ram_speed::read(&self.sys) else { return (Err(Failure::Unsupported), false) };
+                if speed.is_some_and(|s| !ram.steps.contains(&s)) {
+                    return (Err(Failure::BadRequest), false);
+                }
+                new.memory = *speed;
+            }
+            CpuRequest::Reset => new = CpuTuningConfig { processor: self.name.clone(), memory: old.memory, ..Default::default() },
         }
         self.remember();
         self.release(&old, &new);
@@ -343,6 +356,32 @@ mod tests {
         assert_eq!(s.answer(&CpuRequest::Governor(Some("performance".into()))).0, Err(Failure::Refused));
         assert_eq!(pc.read(0, "scaling_governor"), "powersave");
         assert!(!s.is_set());
+    }
+
+    #[test]
+    fn a_speed_of_the_memory_holds_after_a_start() {
+        let pc = Pc::new(fake::snapdragon_8_elite);
+        assert_eq!(pc.service().answer(&CpuRequest::Memory(None)).0, Err(Failure::Unsupported));
+        ram_speed::fake::monitors(&pc.sys, &["2188000 8371200 19046400"; 2], false);
+        let mut s = pc.service();
+        assert_eq!(s.answer(&CpuRequest::Memory(Some(5))).0, Err(Failure::BadRequest));
+        assert_eq!(s.answer(&CpuRequest::Memory(Some(8_371_200))).0.unwrap().config.memory, Some(8_371_200));
+        // Gone with a restart.
+        ram_speed::set(&pc.sys, None);
+        let mut s = pc.service();
+        s.look();
+        assert_eq!(ram_speed::fake::written(&pc.sys), [8_371_200; 2]);
+        s.answer(&limits(&[0], None, Some(1_100_000))).0.unwrap();
+        s.answer(&CpuRequest::Memory(None)).0.unwrap();
+        assert_eq!(ram_speed::fake::written(&pc.sys), [0; 2]);
+        assert!(s.is_set());
+        s.answer(&CpuRequest::Memory(Some(2_188_000))).0.unwrap();
+        s.answer(&limits(&[0], None, Some(1_100_000))).0.unwrap();
+        // The processor is let go, the memory is not.
+        let left = s.answer(&CpuRequest::Reset).0.unwrap().config;
+        assert_eq!((left.memory, left.limits.len(), ram_speed::fake::written(&pc.sys)), (Some(2_188_000), 0, vec![2_188_000; 2]));
+        s.answer(&CpuRequest::Memory(None)).0.unwrap();
+        assert_eq!((ram_speed::fake::written(&pc.sys), s.is_set()), (vec![0; 2], false));
     }
 
     #[test]

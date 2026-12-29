@@ -111,6 +111,8 @@ pub enum IpcCommand {
     TabletList,
     /// `tablet-calibrate [name]` — opens the pen calibration on the tablet's screen.
     TabletCalibrate(String),
+    /// `pen-connect` — the card that looks for the pen and connects it.
+    PenConnect,
     /// `finger-spot <on|off>`: Settings adds a finger to a reader under the screen.
     FingerSpot(bool),
     /// `tablet-gestures` — teaches the gestures of tablet mode again.
@@ -372,6 +374,7 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
             "off" => Ok(IpcCommand::FingerSpot(false)),
             _ => Err("usage: finger-spot <on|off>".to_string()),
         },
+        "pen-connect" => Ok(IpcCommand::PenConnect),
         "tablet-calibrate" => Ok(IpcCommand::TabletCalibrate(rest.trim().to_string())),
         "overview" => match rest.trim() {
             "" | "windows" => Ok(IpcCommand::Overview(0)),
@@ -1309,6 +1312,10 @@ fn dispatch_line<BackendData: Backend + 'static>(
             Err(err) => format!("err {err}"),
         }),
         IpcCommand::FingerSpot(on) => Some(if state.ask_finger_spot(on) { "ok" } else { "err no reader at the screen" }.to_string()),
+        IpcCommand::PenConnect => Some(match state.start_pen_card() {
+            Ok(()) => "ok".to_string(),
+            Err(err) => format!("err {err}"),
+        }),
         IpcCommand::TabletCalibrate(name) => Some(match state.start_pen_calibration(&name) {
             Ok(()) => "ok".to_string(),
             Err(err) => format!("err {err}"),
@@ -1397,7 +1404,8 @@ fn format_status<BackendData: Backend + 'static>(state: &FavorState<BackendData>
         .unwrap_or_else(|| "none".to_string());
     let primary = state.display_state.primary_name().unwrap_or("none");
     format!(
-        "ok workspace={ws} focus={focus} layout={layout_idx} layout_name={layout_name} layouts={layouts} primary={primary}"
+        "ok workspace={ws} focus={focus} layout={layout_idx} layout_name={layout_name} layouts={layouts} primary={primary} locked={}",
+        state.is_session_locked()
     )
 }
 

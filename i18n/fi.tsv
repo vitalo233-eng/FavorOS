@@ -95,8 +95,16 @@
 7 days	7 päivää
 <not installed>	<ei asennettu>
 === PE analysis: {} ===	=== PE-analyysi: {} ===
+Bring the pen closer to the tablet.	Tuo kynä lähemmäs tablettia.
+Connect the pen	Yhdistä kynä
+Its button and its charge work only over Bluetooth	Kynän painike ja varaustieto toimivat vain Bluetoothin kautta
+Looking for the pen…	Etsitään kynää…
+Pen found, connecting…	Kynä löytyi, yhdistetään…
+Pen not found	Kynää ei löytynyt
+Press and hold the button on the pen to put it into pairing mode.	Ota laiteparitila käyttöön pitämällä kynän painiketta painettuna.
 Programs appear here once they have played something	Ohjelmat näkyvät täällä, kun ne ovat toistaneet jotain
 Programs in the player	Soittimen ohjelmat
+System memory	Keskusmuisti
 Turn off those whose music and video the player should not show	Poista käytöstä ne, joiden musiikkia ja videoita soittimen ei pidä näyttää
 [Preview] Checking {} selected disks and clearing old metadata...	[Esikatselu] Tarkistetaan {} valittua levyä ja tyhjennetään vanhat metatiedot...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Esikatselu] Otetaan käyttöön FavorOS 0.5 ja profiili C:\\Users\\{} (salasana: {}, automaattinen kirjautuminen: {})
@@ -2523,7 +2531,7 @@ on	päällä
 On	Päällä
 On a schedule	Ajastettu
 On a tablet or another computer	Tabletilla tai toisella tietokoneella
-On a tap	Napautuksesta
+On a double tap	Kaksoisnapautuksella
 On a USB stick or a memory card	USB-tikulla tai muistikortilla
 On all workspaces	Kaikilla työtiloilla
 On battery	Akulla
@@ -4534,7 +4542,6 @@ Wed	Ke
 Weekly	Viikoittain
 Welcome	Tervetuloa
 Welcome to FavorOS	Tervetuloa FavorOS:ään
-Welcome to the family	Tervetuloa perheeseen
 Welcome tour and keyboard shortcuts	Tervetulokierros ja pikanäppäimet
 Welcome, {}	Tervetuloa, {}
 Welcome, {}!	Tervetuloa, {}!
@@ -4553,6 +4560,7 @@ What is seen of the notifications that came while the screen is locked	Mitä nä
 What is your name?	Mikä on nimesi?
 What it changes	Mitä se muuttaa
 What it may do here	Mitä se saa tehdä täällä
+What programs use and what is free	Mitä ohjelmat käyttävät ja mikä on vapaana
 What to attach	Mitä liitetään
 What to block	Mitä estetään
 What to bring	Mitä tuodaan
@@ -4574,7 +4582,7 @@ When picked up	Käteen otettaessa
 When the devices are in different networks, they meet at the FavorOS server. It passes on encrypted data and cannot read it. Speed there is up to 15 Mbit/s.	Kun laitteet ovat eri verkoissa, ne tapaavat FavorOS-palvelimella. Se välittää salattua dataa eikä voi lukea sitä. Nopeus siellä on enintään 15 Mbit/s.
 When the keyboard is detached	Kun näppäimistö irrotetaan
 When the mouse moves	Hiiren liikkuessa
-When the screen is dark. A second touch, a click or a key opens the lock screen.	Kun näyttö on pimeä. Toinen napautus, napsautus tai näppäin avaa lukitusnäytön.
+When the screen is dark. Another double tap, a click or a key opens the lock screen.	Kun näyttö on pimeä. Uusi kaksoisnapautus, napsautus tai näppäin avaa lukitusnäytön.
 Where the copies are	Missä kopiot ovat
 Where to install	Minne asennetaan
 where to look	mistä etsitään
@@ -5496,3 +5504,11 @@ Move to fullscreen	Siirrä koko näytölle
 Always show the dock	Näytä telakka aina
 Show selfie camera	Näytä etukamera
 Pinch, drag, and tap selfie to adjust	Säädä selfietä nipistämällä, vetämällä ja napauttamalla
+Memory speed	Muistin nopeus
+Manual	Käsin
+The system changes the speed of the RAM by the load.	Järjestelmä muuttaa käyttömuistin nopeutta kuorman mukaan.
+Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.	Säilyy uudelleenkäynnistyksen jälkeen. Grafiikka, näyttö ja nopeat ytimet voivat silti pyytää suurempaa nopeutta.
+Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down.	Suurempi on nopeampi, mutta kuluttaa akkua enemmän myös levossa. Pienempi säästää akkua, mutta ohjelmat ja pelit hidastuvat.
+{} MHz	{} MHz
+{} asks to see your screen	{} pyytää nähdä näyttösi
+Unlock the screen to answer	Vastaa avaamalla näytön lukitus

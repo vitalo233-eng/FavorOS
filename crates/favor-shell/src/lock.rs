@@ -1091,6 +1091,8 @@ impl LockScreenLayer {
         }
         for (i, (app, note, more)) in rows.into_iter().enumerate() {
             let mut notice = crate::control::build_slint_notice(note, &dirs, &mut cache, &icons, clock_24h);
+            // A person waits for an answer to it: it says what it wants with short notes too.
+            let full = full || (note.urgency == 2 && note.desktop == "favor-support");
             if !full {
                 notice.title = app.as_str().into();
                 notice.body = favor_config::tr!("Новых уведомлений: {}", "New notifications: {}", "Нових сповіщень: {}", more + 1).into();
@@ -2221,6 +2223,21 @@ mod tests {
                 assert_eq!(settle(&mut layer), large, "{w}x{h}, touch {touch}");
             }
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// With short notes only a request of remote help says what it is: somebody waits for the answer.
+    #[test]
+    fn a_request_of_help_is_told_whole() {
+        let dir = std::env::temp_dir().join(format!("favor-lock-help-test-{}", std::process::id()));
+        let settings = Settings::default();
+        let (mut layer, _) = with_finger(&dir, 1280, 800, &settings);
+        layer.open(&dir, &settings, Duration::ZERO);
+        let mail = NotifyNote { id: 7, app: "Mail".into(), summary: "Secret".into(), urgency: 2, ..Default::default() };
+        let help = NotifyNote { id: 8, app: "Support".into(), summary: "FavorOS asks".into(), desktop: "favor-support".into(), urgency: 2, ..Default::default() };
+        layer.set_notes(&[&mail, &help], false, true, &dir);
+        let titles: Vec<String> = slint::Model::iter(&*layer.notes).map(|n| n.notice.title.to_string()).collect();
+        assert_eq!(titles, ["FavorOS asks", "Mail"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -308,6 +308,7 @@ fn calibration_corrects_a_rotated_pen_display_and_is_saved() {
         ((0.3 + 0.4 * a) * 1.008 + 0.01, (0.3 + 0.4 * b) - 0.012)
     };
 
+    assert!(matches!(parse_command("pen-connect"), Ok(IpcCommand::PenConnect)));
     assert!(matches!(parse_command("tablet-calibrate XP-PEN Artist"), Ok(IpcCommand::TabletCalibrate(n)) if n == "XP-PEN Artist"));
     state.start_pen_calibration(name).unwrap();
     assert!(state.is_calibrating_pen() && state.tablet_rt.live.to_json_line().contains("\"calibrating\":true"));

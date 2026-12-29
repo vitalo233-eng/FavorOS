@@ -79,6 +79,7 @@ pub struct AlwaysOnState {
     /// When the button went down last, and the rest that waits for a second press.
     power_last: Option<Instant>,
     power_rests: Option<RegistrationToken>,
+    taps: crate::dark_tap::DarkTaps,
 }
 
 impl AlwaysOnState {
@@ -177,6 +178,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.lock_is_lit(false);
         self.always_on.dark_since = crate::pocket::boot_secs();
         (self.always_on.over, self.always_on.called) = (false, false);
+        self.always_on.taps = Default::default();
         self.clock_time_begins();
         self.sync_rotation_watch();
         self.sync_lift();
@@ -297,17 +299,31 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 return true;
             }
         }
-        if !self.idle.is_screen_off() || self.idle.is_forced_dark() {
+        if !self.idle.is_screen_off() {
             return false;
         }
         let a = &self.wm.settings.always_on;
-        let (tap, mouse) = (a.enabled && a.on_tap, a.enabled && a.on_mouse);
+        let mouse = a.enabled && a.on_mouse && !self.idle.is_forced_dark();
         match event {
-            InputEvent::TouchDown { .. } if tap && !self.clock_is_shown() => self.call_clock(),
-            InputEvent::TouchDown { .. } => return false,
+            InputEvent::TouchDown { event } => {
+                if let Some(at) = self.touch_location_transformed(event) {
+                    self.always_on.taps.down(event.slot(), at, event.time_msec());
+                }
+            }
+            InputEvent::TouchMotion { event } => {
+                if let Some(at) = self.touch_location_transformed(event) {
+                    self.always_on.taps.motion(at);
+                }
+            }
             // It came down while the screen was lit: what it began ends with it.
             InputEvent::TouchUp { event } if self.finger_lifts(event.slot()) => self.touch_up_at(event.slot(), event.time_msec()),
-            InputEvent::TouchMotion { .. } | InputEvent::TouchUp { .. } | InputEvent::TouchCancel { .. } | InputEvent::TouchFrame { .. } => return tap,
+            InputEvent::TouchUp { event } => {
+                if self.always_on.taps.up(event.slot(), event.time_msec()) {
+                    self.dark_tapped_twice();
+                }
+            }
+            InputEvent::TouchCancel { .. } => self.always_on.taps = Default::default(),
+            InputEvent::TouchFrame { .. } => {}
             InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if mouse => {
                 if !self.clock_is_shown() {
                     self.call_clock();
@@ -318,11 +334,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         true
     }
 
-    /// The finger that has put the screen out goes up, and a finger lies on a screen put out by the
-    /// button: neither lights it, only the next touch.
-    pub(crate) fn is_rest_of_a_touch<I: InputBackend>(&self, event: &InputEvent<I>) -> bool {
-        use InputEvent::{TouchCancel, TouchFrame, TouchMotion, TouchUp};
-        self.idle.is_forced_dark() && matches!(event, TouchMotion { .. } | TouchUp { .. } | TouchCancel { .. } | TouchFrame { .. })
+    /// Two taps while the screen rests: the clock lights up into the interface, a dark screen does
+    /// what Settings say.
+    fn dark_tapped_twice(&mut self) {
+        let (s, clock) = (&self.wm.settings, self.clock_is_shown());
+        if !clock && !s.wake.on_tap {
+            if s.always_on.enabled && s.always_on.on_tap && !self.idle.is_forced_dark() {
+                return self.call_clock();
+            }
+            // «Double tap to wake» is there to choose, and it is off.
+            if !self.always_on.tap_wakers.is_empty() {
+                return;
+            }
+        }
+        self.notify_user_activity();
     }
 
     /// The sensor processor tells of the hand only while it may be needed.

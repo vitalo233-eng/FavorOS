@@ -554,7 +554,8 @@ export component Overview inherits Rectangle {
         }
     }
 
-    // The sheet: glass with a handle, down to the edge of the screen.
+    // The sheet: glass with a handle, down to the edge of the screen. As transparent as the other
+    // panels, over what the compositor blurs under it; solid where nothing is blurred.
     if root.sheet: Rectangle {
         x: root.sheet-x;
         y: root.sheet-top;
@@ -562,7 +563,7 @@ export component Overview inherits Rectangle {
         height: root.height - root.sheet-top + 40px;
         opacity: root.sheet-shown;
         border-radius: 24px;
-        background: Theme.dark ? Theme.glass-dark.with-alpha(0.95) : #F4F7FDF5;
+        background: Theme.glass-base.with-alpha(Theme.pane-opacity);
         border-width: 1px;
         border-color: Theme.dark ? #FFFFFF1F : #0F172A14;
         drop-shadow-blur: 36px;

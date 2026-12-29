@@ -5604,6 +5604,7 @@ where
         }
         elements.extend(call_elements(builtin_shell, output, primary_output_name, renderer));
         elements.extend(builtin_shell.render_privacy_dot(output, primary_output_name, renderer));
+        elements.extend(builtin_shell.render_pen_card_elements(output, primary_output_name, renderer));
         // Render the on-screen keyboard (`favor-osk`) above the LockScreen on touch devices.
         elements.extend(collect_osk_elements(renderer, output, scale));
         if let Some(lock_elem) =
@@ -6045,11 +6046,6 @@ where
         }
     }
 
-    // «Компакт» menu of programs: a card above the dock, over the windows.
-    if let Some(menu_elem) = builtin_shell.render_compact_menu_element(output, primary_output_name, renderer) {
-        elements.push(menu_elem);
-    }
-
     // Built-in ControlCenter and CalendarPopover overlays (below TopBar click strip, above windows).
     if let Some(cc_elem) =
         builtin_shell.render_control_center_element(output, primary_output_name, renderer)
@@ -6060,6 +6056,17 @@ where
         builtin_shell.render_calendar_element(output, primary_output_name, renderer)
     {
         elements.push(cal_elem);
+    }
+    let (sheet_glass, popover_glass): (Vec<_>, Vec<_>) =
+        builtin_shell.popover_glass_rects(output, primary_output_name).into_iter().partition(|g| g.0 == crate::builtin_shell::SHEET_GLASS);
+    for (key, area, fade) in popover_glass {
+        push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, 24.0, 1.0, fade);
+    }
+
+    // «Компакт» menu of programs, in tablet mode the sheet of them: over the windows, and under the
+    // shade that is pulled down over it.
+    if let Some(menu_elem) = builtin_shell.render_compact_menu_element(output, primary_output_name, renderer) {
+        elements.push(menu_elem);
     }
     let mut panel_tint = Vec::new();
     // The panel takes the color of a window pressed against it (a bit darker, a bit wider):
@@ -6191,7 +6198,7 @@ where
         morph_under = glass_under;
     }
 
-    for (key, area, fade) in builtin_shell.popover_glass_rects(output, primary_output_name) {
+    for (key, area, fade) in sheet_glass {
         push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, 24.0, 1.0, fade);
     }
 

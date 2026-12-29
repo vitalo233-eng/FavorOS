@@ -95,8 +95,16 @@
 7 days	7 күн
 <not installed>	<орнатылмаған>
 === PE analysis: {} ===	=== PE талдауы: {} ===
+Bring the pen closer to the tablet.	Қаламды планшетке жақындатыңыз.
+Connect the pen	Қаламды қосу
+Its button and its charge work only over Bluetooth	Қаламның түймесі мен заряды тек Bluetooth арқылы жұмыс істейді
+Looking for the pen…	Қалам ізделуде…
+Pen found, connecting…	Қалам табылды, қосылуда…
+Pen not found	Қалам табылмады
+Press and hold the button on the pen to put it into pairing mode.	Жұптау режимін қосу үшін қаламдағы түймені басып тұрыңыз.
 Programs appear here once they have played something	Бағдарламалар бірдеңе ойнатқаннан кейін осында шығады
 Programs in the player	Плеердегі бағдарламалар
+System memory	Жедел жад
 Turn off those whose music and video the player should not show	Музыкасы мен бейнесін плеер көрсетпеуі керек бағдарламаларды өшіріңіз
 [Preview] Checking {} selected disks and clearing old metadata...	[Алдын ала қарау] Таңдалған {} дискіні тексеру және ескі метадеректерді тазалау...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Алдын ала қарау] FavorOS 0.5 және C:\\Users\\{} профилін орнату (құпиясөз: {}, автокіру: {})
@@ -2523,7 +2531,7 @@ on	қосулы
 On	Қосулы
 On a schedule	Кесте бойынша
 On a tablet or another computer	Планшетте немесе басқа компьютерде
-On a tap	Түрткенде
+On a double tap	Екі рет түрткенде
 On a USB stick or a memory card	USB жинақтағышында немесе жад картасында
 On all workspaces	Барлық жұмыс орындарында
 On battery	Батареядан
@@ -4534,7 +4542,6 @@ Wed	Ср
 Weekly	Апта сайын
 Welcome	Қош келдіңіз
 Welcome to FavorOS	FavorOS жүйесіне қош келдіңіз
-Welcome to the family	Отбасымызға қош келдіңіз
 Welcome tour and keyboard shortcuts	Жүйемен танысу және пернелер тіркесімі
 Welcome, {}	Қош келдіңіз, {}
 Welcome, {}!	Қош келдіңіз, {}!
@@ -4553,6 +4560,7 @@ What is seen of the notifications that came while the screen is locked	Экра�
 What is your name?	Есіміңіз кім?
 What it changes	Нені өзгертеді
 What it may do here	Оған мұнда не рұқсат
+What programs use and what is free	Бағдарламалар не алып тұр және не бос
 What to attach	Нені тіркеу керек
 What to block	Нені бұғаттау керек
 What to bring	Нені көшіру керек
@@ -4574,7 +4582,7 @@ When picked up	Қолға алғанда
 When the devices are in different networks, they meet at the FavorOS server. It passes on encrypted data and cannot read it. Speed there is up to 15 Mbit/s.	Құрылғылар әртүрлі желіде болғанда, олар FavorOS серверінде кездеседі. Ол шифрланған деректерді береді және оларды оқи алмайды. Ондағы жылдамдық 15 Мбит/с-қа дейін.
 When the keyboard is detached	Пернетақта ажыратылғанда
 When the mouse moves	Тінтуір қозғалғанда
-When the screen is dark. A second touch, a click or a key opens the lock screen.	Экран қараңғы кезде. Екінші түрту, шерту немесе перне құлып экранын ашады.
+When the screen is dark. Another double tap, a click or a key opens the lock screen.	Экран қараңғы кезде. Тағы бір рет екі рет түрту, шерту немесе перне құлып экранын ашады.
 Where the copies are	Көшірмелер қайда
 Where to install	Қайда орнату керек
 where to look	қайдан іздеу
@@ -5496,3 +5504,11 @@ Move to fullscreen	Толық экранға ауысу
 Always show the dock	Докты үнемі көрсету
 Show selfie camera	Селфи камерасын көрсету
 Pinch, drag, and tap selfie to adjust	Селфиді реттеу үшін екі саусақ арасын қосып, сүйреңіз және түртіңіз.
+Memory speed	Жад жылдамдығы
+Manual	Қолмен
+The system changes the speed of the RAM by the load.	Жүйе жедел жад жылдамдығын жүктемеге қарай өзі өзгертеді.
+Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.	Қайта іске қосқаннан кейін де сақталады. Графика, экран және жылдам ядролар бәрібір жоғарырақ жылдамдық сұрай алады.
+Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down.	Жоғары болса — жылдамырақ, бірақ батарея тыныштықта да көбірек жұмсалады. Төмен болса — батарея үнемделеді, бірақ бағдарламалар мен ойындар баяулайды.
+{} MHz	{} МГц
+{} asks to see your screen	{} экраныңызды көруді сұрайды
+Unlock the screen to answer	Жауап беру үшін экран құлпын ашыңыз

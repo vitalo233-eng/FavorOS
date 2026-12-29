@@ -1,0 +1,204 @@
+arm64: dts: qcom: sm8450: let the processor and the GPU ask for memory speed
+
+sm8450.dtsi had no bandwidth monitors and no interconnect of the GPU, so nobody asked for more
+than the lowest request of the USB controller (700000 kB/s) and the memory stayed at its lowest
+speed under any load. Neighbours (sm8250, sm8550, sm8650) have both.
+
+Addresses, interrupts and frequencies of the monitors, and the request of each GPU clock, are
+those of the factory device tree of the Xiaomi 12 (Waipio v2): bwmon-llcc@190b6400,
+bwmon-ddr@19091000, ddr-freq-table (x4 bytes), llcc-freq-table (x16 bytes), bus-table-ddr with
+qcom,bus-freq.
+
+The monitors on the running phone (as an overlay): latency of random reads 335-524 ns before,
+176-190 ns after.
+
+--- a/Documentation/devicetree/bindings/interconnect/qcom,msm8998-bwmon.yaml
++++ b/Documentation/devicetree/bindings/interconnect/qcom,msm8998-bwmon.yaml
+@@ -41,6 +41,7 @@
+               - qcom,sm6115-cpu-bwmon
+               - qcom,sm6350-llcc-bwmon
+               - qcom,sm8250-cpu-bwmon
++              - qcom,sm8450-cpu-bwmon
+               - qcom,sm8550-cpu-bwmon
+               - qcom,sm8650-cpu-bwmon
+               - qcom,sm8750-cpu-bwmon
+@@ -58,6 +59,7 @@
+               - qcom,shikra-cpu-bwmon
+               - qcom,sm6350-cpu-bwmon
+               - qcom,sm8250-llcc-bwmon
++              - qcom,sm8450-llcc-bwmon
+               - qcom,sm8550-llcc-bwmon
+               - qcom,sm8650-llcc-bwmon
+               - qcom,x1e80100-llcc-bwmon
+--- a/arch/arm64/boot/dts/qcom/sm8450.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8450.dtsi
+@@ -2443,6 +2443,10 @@
+ 			qcom,gmu = <&gmu>;
+ 			#cooling-cells = <2>;
+ 
++			interconnects = <&gem_noc MASTER_GFX3D QCOM_ICC_TAG_ALWAYS
++					 &mc_virt SLAVE_EBI1 QCOM_ICC_TAG_ALWAYS>;
++			interconnect-names = "gfx-mem";
++
+ 			status = "disabled";
+ 
+ 			gpu_zap_shader: zap-shader {
+@@ -2455,61 +2459,73 @@
+ 				opp-818000000 {
+ 					opp-hz = /bits/ 64 <818000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_TURBO>;
++					opp-peak-kBps = <13085937>;
+ 				};
+ 
+ 				opp-791000000 {
+ 					opp-hz = /bits/ 64 <791000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
++					opp-peak-kBps = <13085937>;
+ 				};
+ 
+ 				opp-734000000 {
+ 					opp-hz = /bits/ 64 <734000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_NOM>;
++					opp-peak-kBps = <12484375>;
+ 				};
+ 
+ 				opp-640000000 {
+ 					opp-hz = /bits/ 64 <640000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
++					opp-peak-kBps = <12484375>;
+ 				};
+ 
+ 				opp-599000000 {
+ 					opp-hz = /bits/ 64 <599000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_SVS_L1>;
++					opp-peak-kBps = <8171875>;
+ 				};
+ 
+ 				opp-545000000 {
+ 					opp-hz = /bits/ 64 <545000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
++					opp-peak-kBps = <8171875>;
+ 				};
+ 
+ 				opp-492000000 {
+ 					opp-hz = /bits/ 64 <492000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_SVS>;
++					opp-peak-kBps = <6074218>;
+ 				};
+ 
+ 				opp-421000000 {
+ 					opp-hz = /bits/ 64 <421000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS_L1>;
++					opp-peak-kBps = <6074218>;
+ 				};
+ 
+ 				opp-350000000 {
+ 					opp-hz = /bits/ 64 <350000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
++					opp-peak-kBps = <2136718>;
+ 				};
+ 
+ 				opp-317000000 {
+ 					opp-hz = /bits/ 64 <317000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
++					opp-peak-kBps = <1761718>;
+ 				};
+ 
+ 				opp-285000000 {
+ 					opp-hz = /bits/ 64 <285000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS_D1>;
++					opp-peak-kBps = <1761718>;
+ 				};
+ 
+ 				opp-220000000 {
+ 					opp-hz = /bits/ 64 <220000000>;
+ 					opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS_D1>;
++					opp-peak-kBps = <1761718>;
+ 				};
+ 			};
+ 		};
+@@ -5514,6 +5530,84 @@
+ 			#clock-cells = <1>;
+ 		};
+ 
++		pmu@19091000 {
++			compatible = "qcom,sm8450-llcc-bwmon", "qcom,sc7280-llcc-bwmon";
++			reg = <0 0x19091000 0 0x1000>;
++			interrupts = <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>;
++			interconnects = <&mc_virt MASTER_LLCC QCOM_ICC_TAG_ACTIVE_ONLY
++					 &mc_virt SLAVE_EBI1 QCOM_ICC_TAG_ACTIVE_ONLY>;
++			operating-points-v2 = <&llcc_bwmon_opp_table>;
++
++			llcc_bwmon_opp_table: opp-table {
++				compatible = "operating-points-v2";
++
++				opp-0 {
++					opp-peak-kBps = <2188000>;
++				};
++
++				opp-1 {
++					opp-peak-kBps = <3072000>;
++				};
++
++				opp-2 {
++					opp-peak-kBps = <6220000>;
++				};
++
++				opp-3 {
++					opp-peak-kBps = <6832000>;
++				};
++
++				opp-4 {
++					opp-peak-kBps = <8368000>;
++				};
++
++				opp-5 {
++					opp-peak-kBps = <10944000>;
++				};
++
++				opp-6 {
++					opp-peak-kBps = <12784000>;
++				};
++			};
++		};
++
++		pmu@190b6400 {
++			compatible = "qcom,sm8450-cpu-bwmon", "qcom,sdm845-bwmon";
++			reg = <0 0x190b6400 0 0x600>;
++			interrupts = <GIC_SPI 581 IRQ_TYPE_LEVEL_HIGH>;
++			interconnects = <&gem_noc MASTER_APPSS_PROC QCOM_ICC_TAG_ACTIVE_ONLY
++					 &gem_noc SLAVE_LLCC QCOM_ICC_TAG_ACTIVE_ONLY>;
++			operating-points-v2 = <&cpu_bwmon_opp_table>;
++
++			cpu_bwmon_opp_table: opp-table {
++				compatible = "operating-points-v2";
++
++				opp-0 {
++					opp-peak-kBps = <4800000>;
++				};
++
++				opp-1 {
++					opp-peak-kBps = <7456000>;
++				};
++
++				opp-2 {
++					opp-peak-kBps = <9600000>;
++				};
++
++				opp-3 {
++					opp-peak-kBps = <12896000>;
++				};
++
++				opp-4 {
++					opp-peak-kBps = <14928000>;
++				};
++
++				opp-5 {
++					opp-peak-kBps = <17056000>;
++				};
++			};
++		};
++
+ 		gem_noc: interconnect@19100000 {
+ 			compatible = "qcom,sm8450-gem-noc";
+ 			reg = <0 0x19100000 0 0xbb800>;

@@ -251,7 +251,6 @@ impl Accent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum LiveWallpaper {
-    #[default]
     // "ribbons" was removed; a saved choice of it opens Aurora.
     #[serde(alias = "ribbons")]
     Aurora,
@@ -259,6 +258,7 @@ pub enum LiveWallpaper {
     Particles,
     Folds,
     Hills,
+    #[default]
     Petals,
     Prism,
     Bloom,
@@ -481,7 +481,7 @@ impl Default for Appearance {
             dark: true,
             auto_theme: false,
             accent: Accent::Ocean,
-            wallpaper: LiveWallpaper::Aurora,
+            wallpaper: LiveWallpaper::Petals,
             wallpaper_image: String::new(),
             wallpaper_fit: WallpaperFit::Cover,
             // All effects on by default; computers without 3D acceleration get them switched off at

@@ -95,8 +95,16 @@
 7 days	7 أيام
 <not installed>	<غير مثبّت>
 === PE analysis: {} ===	=== تحليل PE: {} ===
+Bring the pen closer to the tablet.	قرّب القلم من الجهاز اللوحي.
+Connect the pen	توصيل القلم
+Its button and its charge work only over Bluetooth	لا يعمل زر القلم ومؤشر شحنه إلا عبر Bluetooth
+Looking for the pen…	جارٍ البحث عن القلم…
+Pen found, connecting…	عُثر على القلم، جارٍ الاتصال…
+Pen not found	لم يُعثر على القلم
+Press and hold the button on the pen to put it into pairing mode.	اضغط مع الاستمرار على زر القلم لتفعيل وضع الاقتران.
 Programs appear here once they have played something	تظهر البرامج هنا بعد أن تشغّل شيئًا
 Programs in the player	البرامج في المشغّل
+System memory	ذاكرة الوصول العشوائي
 Turn off those whose music and video the player should not show	أوقف البرامج التي لا ينبغي للمشغّل عرض موسيقاها ومقاطعها
 [Preview] Checking {} selected disks and clearing old metadata...	[معاينة] فحص {} أقراص محددة ومسح البيانات الوصفية القديمة...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[معاينة] نشر FavorOS 0.5 والملف الشخصي C:\\Users\\{} (كلمة المرور: {}، الدخول التلقائي: {})
@@ -2523,7 +2531,7 @@ on	مشغّل
 On	مشغّل
 On a schedule	حسب الجدول
 On a tablet or another computer	على جهاز لوحي أو حاسوب آخر
-On a tap	عند النقر
+On a double tap	عند النقر مرتين
 On a USB stick or a memory card	على محرك USB أو بطاقة ذاكرة
 On all workspaces	على كل أسطح المكتب
 On battery	على البطارية
@@ -4534,7 +4542,6 @@ Wed	الأربعاء
 Weekly	أسبوعياً
 Welcome	مرحباً
 Welcome to FavorOS	مرحباً بك في FavorOS
-Welcome to the family	مرحبًا بك في العائلة
 Welcome tour and keyboard shortcuts	جولة ترحيبية واختصارات لوحة المفاتيح
 Welcome, {}	مرحباً، {}
 Welcome, {}!	مرحباً، {}!
@@ -4553,6 +4560,7 @@ What is seen of the notifications that came while the screen is locked	ما يظ
 What is your name?	ما اسمك؟
 What it changes	ما الذي يغيّره
 What it may do here	ما يمكنه فعله هنا
+What programs use and what is free	ما تستخدمه البرامج وما هو متاح
 What to attach	ما سيُرفق
 What to block	ما الذي تريد حظره
 What to bring	ما الذي يُجلب
@@ -4574,7 +4582,7 @@ When picked up	عند رفع الجهاز
 When the devices are in different networks, they meet at the FavorOS server. It passes on encrypted data and cannot read it. Speed there is up to 15 Mbit/s.	عندما تكون الأجهزة في شبكات مختلفة تلتقي عبر خادم FavorOS. ينقل بيانات مشفّرة ولا يستطيع قراءتها. السرعة هناك حتى 15 ميغابت/ث.
 When the keyboard is detached	عند فصل لوحة المفاتيح
 When the mouse moves	عند تحريك الماوس
-When the screen is dark. A second touch, a click or a key opens the lock screen.	عندما تكون الشاشة مظلمة. تفتح لمسة ثانية أو نقرة أو مفتاح شاشة القفل.
+When the screen is dark. Another double tap, a click or a key opens the lock screen.	عندما تكون الشاشة مظلمة. يفتح النقر مرتين مجددًا أو نقرة بالفأرة أو مفتاح شاشة القفل.
 Where the copies are	أين النسخ
 Where to install	أين تريد التثبيت
 where to look	أين يُبحث
@@ -5496,3 +5504,11 @@ Move to fullscreen	الانتقال إلى وضع ملء الشاشة
 Always show the dock	إظهار شريط الإرساء دائمًا
 Show selfie camera	عرض كاميرا السيلفي
 Pinch, drag, and tap selfie to adjust	يمكنك ضبط صورة السيلفي من خلال تصغيرها أو تكبيرها بإصبعيك أو سحبها أو النقر عليها
+Memory speed	سرعة الذاكرة
+Manual	يدوي
+The system changes the speed of the RAM by the load.	يغيّر النظام سرعة ذاكرة الوصول العشوائي حسب الحمل.
+Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.	تبقى بعد إعادة التشغيل. قد تطلب الرسوميات والشاشة والأنوية السريعة سرعة أعلى رغم ذلك.
+Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down.	السرعة الأعلى أسرع لكنها تستهلك البطارية أكثر حتى في وضع الراحة. السرعة الأدنى توفّر البطارية لكن البرامج والألعاب تصبح أبطأ.
+{} MHz	{} MHz
+{} asks to see your screen	{} يطلب رؤية شاشتك
+Unlock the screen to answer	افتح قفل الشاشة للرد

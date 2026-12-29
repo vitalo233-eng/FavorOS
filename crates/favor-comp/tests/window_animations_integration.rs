@@ -108,6 +108,9 @@ struct TestClient {
     xdg_toplevel_id: u32,
     globals: HashMap<String, (u32, u32)>,
     last_configure_serial: Option<u32>,
+    /// A KDE frame object that insists on our title bar as GTK3 does, and the answers it got.
+    kde_frame: u32,
+    kde_answers: Vec<u32>,
 }
 
 impl TestClient {
@@ -145,6 +148,8 @@ impl TestClient {
             xdg_toplevel_id: 0,
             globals: HashMap::new(),
             last_configure_serial: None,
+            kde_frame: 0,
+            kde_answers: Vec::new(),
         };
 
         client.registry_id = client.alloc_id();
@@ -298,6 +303,12 @@ impl TestClient {
                 } else if obj == self.xdg_surface_id && opcode == 0 && payload.len() >= 4 {
                     let serial = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
                     self.last_configure_serial = Some(serial);
+                } else if self.kde_frame != 0 && obj == self.kde_frame && opcode == 0 && payload.len() >= 4 {
+                    let mode = u32::from_ne_bytes(payload[0..4].try_into().unwrap());
+                    self.kde_answers.push(mode);
+                    if mode != 2 {
+                        write_wl_msg(&mut self.sock, obj, 1, &[2]);
+                    }
                 }
             }
             if done {
@@ -733,6 +744,33 @@ fn run_frames(h: &mut TestHarness, from: Duration, frames: u32, mut seen: impl F
         seen(&h.state);
     }
     t
+}
+
+/// Firefox asks for our title bar while it keeps its own, and GTK3 repeats the request after each
+/// answer it does not like: they talked tens of thousands of times a second.
+#[test]
+fn a_refused_title_bar_is_not_argued_about_without_end() {
+    let mut h = TestHarness::new(true, DockPosition::Bottom, true);
+    for (app, answers, ours) in [("org.mozilla.firefox", vec![1], false), ("org.gnome.Clocks", vec![2], true)] {
+        let mut a = TestClient::connect(&mut h.event_loop, &mut h.state);
+        a.create_and_map(app, "Window", 700, 420, &mut h.event_loop, &mut h.state);
+        let id = h.state.wm.windows.last().unwrap().id;
+        let manager = a.bind_global("org_kde_kwin_server_decoration_manager", 1);
+        // A new frame object of the same window is answered too.
+        for _ in 0..2 {
+            a.kde_frame = a.alloc_id();
+            a.kde_answers.clear();
+            let frame = a.kde_frame;
+            write_wl_msg(&mut a.sock, manager, 0, &[frame, a.surface_id]);
+            write_wl_msg(&mut a.sock, frame, 1, &[2]);
+            for _ in 0..10 {
+                a.roundtrip(&mut h.event_loop, &mut h.state);
+            }
+            assert_eq!(a.kde_answers, answers, "{app}");
+        }
+        a.commit_buffer(700, 420, &mut h.event_loop, &mut h.state);
+        assert_eq!(h.state.wm.window_by_id(id).unwrap().window.is_ssd(), ours, "{app}");
+    }
 }
 
 #[test]
@@ -1308,7 +1346,13 @@ fn comes_to_rest(h: &mut TestHarness) -> bool {
 
 /// The whole screen as it is now, into `FAVOR_PREVIEW_DIR` (nothing without it).
 fn look(h: &mut TestHarness, name: &str) {
-    let Some(dir) = std::env::var_os("FAVOR_PREVIEW_DIR") else { return };
+    if let Some(dir) = std::env::var_os("FAVOR_PREVIEW_DIR") {
+        let (w, hh, px) = picture(h);
+        write_png(&PathBuf::from(dir).join(format!("{name}.png")), &RgbaCanvas::from_rgba(w, hh, px));
+    }
+}
+
+fn picture(h: &mut TestHarness) -> (u32, u32, Vec<u8>) {
     let size = Size::from((OUTPUT_W, OUTPUT_H));
     h.state.background.prepare_render(&mut h.renderer, &mut h.state.shader_cache, OUTPUT_NAME, size);
     h.state.sync_shell_wm_state();
@@ -1331,8 +1375,7 @@ fn look(h: &mut TestHarness, name: &str) {
         &mut h.renderer,
         false,
     );
-    let (w, hh, px) = h.renderer.capture_output_rgba(&h.output, &elements, clear).expect("picture");
-    write_png(&PathBuf::from(dir).join(format!("{name}.png")), &RgbaCanvas::from_rgba(w, hh, px));
+    h.renderer.capture_output_rgba(&h.output, &elements, clear).expect("picture")
 }
 
 /// The same hand movements with a finger and with the mouse.
@@ -2944,7 +2987,7 @@ fn a_dock_icon_carried_to_a_side_shares_the_screen() {
         let icon = h.state.dock_icon_rect_for_window(ids[0], "one", screen).0;
         let from = (icon.loc.x + icon.size.w / 2.0, icon.loc.y + icon.size.h / 2.0);
         // Held first: a quick swipe up from the dock is the menu.
-        hand.swipe(&mut h, from, &[(from.0, from.1, 320), (from.0, 600.0, 200), (200.0, 400.0, 250), (200.0, 401.0, 200)], false, |_| {});
+        hand.swipe(&mut h, from, &[(from.0, from.1, 420), (from.0, 600.0, 200), (200.0, 400.0, 250), (200.0, 401.0, 200)], false, |_| {});
         assert!(h.state.wm.half_hint.as_ref().is_some_and(|i| i.first), "mouse {mouse}: the half lights up");
         look(&mut h, "carry-icon");
         hand.send(&mut h, 200.0, 401.0, 2);
@@ -5867,6 +5910,40 @@ fn a_swipe_down_on_the_desktop_opens_the_shade() {
     }
 }
 
+/// The shade pulled over the sheet of all programs or over the open ones lies above it and has the finger.
+#[test]
+fn the_shade_comes_over_the_sheet() {
+    for (mode, x, control) in [(1, 300.0, false), (1, 1000.0, true), (0, 300.0, false), (0, 1000.0, true)] {
+        let (mut h, _clients, _ids) = tablet_with_three_windows();
+        h.state.seat.add_touch();
+        let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+        hand.rest(&mut h, 120, |_| {});
+        h.state.open_overview(mode);
+        hand.rest(&mut h, 120, |_| {});
+        let before = picture(&mut h).2;
+        hand.swipe(&mut h, (x, 2.0), &[(x, 520.0, 240)], true, |_| {});
+        hand.rest(&mut h, 100, |_| {});
+        look(&mut h, &format!("sheet-shade-{mode}-{control}"));
+        let (w, _, after) = picture(&mut h);
+        let shell = &h.state.builtin_shell;
+        assert!(shell.is_overview_open() && shell.is_control_center_open() == control && shell.is_calendar_open() != control);
+        let r = if control { shell.control_center().unwrap().panel_rect() } else { shell.calendar().unwrap().panel_rect() };
+        // Its writing is seen at full strength, not through the sheet.
+        let mut strong = 0;
+        for y in r.y as usize..(r.y + r.h) as usize {
+            for x in r.x as usize..(r.x + r.w) as usize {
+                let i = (y * w as usize + x) * 4;
+                strong += usize::from(after[i..i + 3].iter().zip(&before[i..i + 3]).all(|(a, b)| *a > b.saturating_add(110)));
+            }
+        }
+        eprintln!("mode {mode} control {control}: {strong}");
+        assert!(strong > 300, "mode {mode} control {control}: {strong} bright points came");
+        let middle = (f64::from(r.x + r.w / 2.0), f64::from(r.y + r.h / 2.0));
+        let has = h.state.surface_under(middle.into()).map(|(t, _)| format!("{t:?}")).unwrap_or_default();
+        assert!(has.contains(if control { "ControlCenter" } else { "CalendarPopover" }), "{has}");
+    }
+}
+
 /// A screenshot under a finger flies to the corner; it goes by a swipe, by "back" and by itself.
 #[test]
 fn a_screenshot_waits_in_the_corner_until_it_is_sent_away() {
@@ -6178,4 +6255,34 @@ fn the_face_over_a_recording_stands_where_it_is_put() {
     // Nothing turns it into an ordinary window.
     h.state.wm_pip_return(face);
     assert!(h.state.wm_is_pip(face));
+}
+
+/// One touch means nothing on a dark screen or on the resting clock, two taps light it.
+#[test]
+fn a_dark_screen_lights_from_two_taps_only() {
+    let mut h = TestHarness::new(false, DockPosition::Bottom, true);
+    let mut hand = Hand { mouse: false, t: Duration::from_secs(5) };
+    let mut tap = |h: &mut TestHarness, pause: u64| {
+        hand.t += Duration::from_millis(pause);
+        hand.send(h, 300.0, 300.0, 0);
+        hand.t += Duration::from_millis(60);
+        hand.send(h, 302.0, 301.0, 1);
+        hand.send(h, 302.0, 301.0, 2);
+    };
+    for by_order in [false, true] {
+        if by_order {
+            h.state.screen_off_now();
+        } else {
+            let handle = h.state.handle.clone();
+            h.state.idle.set_screen_off_minutes(1, &handle);
+            h.state.trigger_idle_screen_off();
+        }
+        assert!(h.state.idle.is_screen_off());
+        tap(&mut h, 1000);
+        assert!(h.state.idle.is_screen_off(), "one touch (by order: {by_order})");
+        tap(&mut h, 1000);
+        assert!(h.state.idle.is_screen_off(), "another one, much later");
+        tap(&mut h, 120);
+        assert!(!h.state.idle.is_screen_off() && h.state.idle.has_screen_off_timer(), "two taps, and it will go off again");
+    }
 }

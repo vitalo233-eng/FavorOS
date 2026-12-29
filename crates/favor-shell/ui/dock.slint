@@ -85,6 +85,7 @@ export component Dock inherits Rectangle {
     // The icon whose menu was opened: no name tip over the menu until the pointer leaves it.
     private property <string> menu-app-id;
     private property <bool> suppress-click;
+    // On the dock, not on the icon: that one grows and moves under a finger.
     private property <length> press-x;
     private property <length> press-y;
 
@@ -391,7 +392,7 @@ export component Dock inherits Rectangle {
                 }
                 moved => {
                     if self.pressed {
-                        if !root.aside && root.drag-id == "" && (abs(self.mouse-x - root.press-x) > 10px || abs(self.mouse-y - root.press-y) > 10px) {
+                        if !root.aside && root.drag-id == "" && (abs(self.absolute-position.x + self.mouse-x - root.press-x) > 10px || abs(self.absolute-position.y + self.mouse-y - root.press-y) > 10px) {
                             root.drag-id = app.id;
                         }
                         if root.drag-id == app.id {
@@ -402,8 +403,8 @@ export component Dock inherits Rectangle {
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                         root.suppress-click = false;
-                        root.press-x = self.mouse-x;
-                        root.press-y = self.mouse-y;
+                        root.press-x = self.absolute-position.x + self.mouse-x;
+                        root.press-y = self.absolute-position.y + self.mouse-y;
                     }
                     if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.drag-id == app.id {
                         root.suppress-click = true;
@@ -647,7 +648,7 @@ export component Dock inherits Rectangle {
                 }
                 moved => {
                     if self.pressed {
-                        if !root.aside && root.drag-id == "" && (abs(self.mouse-x - root.press-x) > 10px || abs(self.mouse-y - root.press-y) > 10px) {
+                        if !root.aside && root.drag-id == "" && (abs(self.absolute-position.x + self.mouse-x - root.press-x) > 10px || abs(self.absolute-position.y + self.mouse-y - root.press-y) > 10px) {
                             root.drag-id = app.id;
                         }
                         if root.drag-id == app.id {
@@ -658,8 +659,8 @@ export component Dock inherits Rectangle {
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                         root.suppress-click = false;
-                        root.press-x = self.mouse-x;
-                        root.press-y = self.mouse-y;
+                        root.press-x = self.absolute-position.x + self.mouse-x;
+                        root.press-y = self.absolute-position.y + self.mouse-y;
                     }
                     if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.drag-id == app.id {
                         root.suppress-click = true;

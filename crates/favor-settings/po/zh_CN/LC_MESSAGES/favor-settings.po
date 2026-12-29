@@ -81,11 +81,11 @@ msgstr "至"
 msgid "Show the clock again"
 msgstr "再次显示时钟"
 
-msgid "When the screen is dark. A second touch, a click or a key opens the lock screen."
-msgstr "屏幕变暗后有效。再次触摸、点击或按键会打开锁屏。"
+msgid "When the screen is dark. Another double tap, a click or a key opens the lock screen."
+msgstr "屏幕变暗后有效。再次双击、点击鼠标或按键会打开锁屏。"
 
-msgid "On a tap"
-msgstr "轻触时"
+msgid "On a double tap"
+msgstr "双击时"
 
 msgid "When picked up"
 msgstr "拿起时"
@@ -1457,6 +1457,33 @@ msgstr "时间写成 22:30 的形式"
 
 msgid "If it is on now, it is turned off first."
 msgstr "如果它现在已开启，会先将其关闭。"
+
+msgid "System memory"
+msgstr "运行内存"
+
+msgid "In use"
+msgstr "使用中"
+
+msgid "Memory speed"
+msgstr "内存速度"
+
+msgid "The system changes the speed of the RAM by the load."
+msgstr "系统会根据负载调整内存速度。"
+
+msgid "Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed."
+msgstr "重启后仍会保留。显卡、屏幕和高速核心仍可能要求更高的速度。"
+
+msgid "Auto"
+msgstr "自动"
+
+msgid "Manual"
+msgstr "手动"
+
+msgid "Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down."
+msgstr "速度越高越快，但即使空闲也更耗电。速度越低越省电，但程序和游戏会变慢。"
+
+msgid "What programs use and what is free"
+msgstr "程序占用的内存和可用内存"
 
 msgid "Connect automatically"
 msgstr "自动连接"
@@ -2843,9 +2870,6 @@ msgstr "外观"
 
 msgid "Theme, accent colour and wallpaper"
 msgstr "主题、强调色和壁纸"
-
-msgid "Auto"
-msgstr "自动"
 
 msgid "Live wallpapers are drawn by the graphics card and do not load the processor."
 msgstr "动态壁纸由显卡渲染，不会占用处理器资源。"
@@ -4496,6 +4520,12 @@ msgstr "开机或重启后启动的系统"
 
 msgid "Pen mapping, active area, pressure curve and tablet buttons"
 msgstr "笔映射、有效区域、压感曲线和数位板按键"
+
+msgid "Connect the pen"
+msgstr "连接触控笔"
+
+msgid "Its button and its charge work only over Bluetooth"
+msgstr "触控笔的按钮和电量显示仅在蓝牙连接时可用"
 
 msgid "Tablet device"
 msgstr "数位板设备"

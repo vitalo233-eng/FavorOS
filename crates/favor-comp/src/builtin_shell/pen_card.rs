@@ -1,7 +1,8 @@
 //! A pen that is not connected over Bluetooth: once it presses the screen the whole shell answers
-//! (`pen_wave`), the system looks for the pen near by, and a card offers to connect it. There is no
-//! search without a pen in use.
+//! (`pen_wave`), and a card says that the system looks for the pen and how to make it heard. Once it
+//! is, it is connected by itself. There is no search without a pen in use.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use favor_shell::pen_card::{PenCardLayer, Stage};
@@ -12,13 +13,26 @@ use super::*;
 
 /// The question goes away by itself.
 const ASKS: Duration = Duration::from_secs(20);
+/// The pen has so long to come nearer before its button is spoken of.
+const COMES: Duration = Duration::from_secs(10);
+/// Then time to read, to find the button and to hold it.
+const SEARCHES: Duration = Duration::from_secs(60);
+/// Without a card.
+const GLANCES: Duration = Duration::from_secs(8);
+/// The card is put together behind the wave.
+const CARD_AFTER: Duration = Duration::from_millis(650);
+/// Every pen, also one never heard.
+const ANY: &str = "*";
 const REJOICES: Duration = Duration::from_millis(4200);
 const LOOK_AGAIN: Duration = Duration::from_secs(90);
+/// It is connected, or Bluetooth is off: that may change at any time, and to ask costs little.
+const ASK_AGAIN: Duration = Duration::from_secs(10);
 /// Then it is a pen without Bluetooth.
 const LOOKS: u32 = 3;
 
 pub(super) struct PenCard {
-    pen: Pen,
+    /// Not heard yet: `None`.
+    pen: Option<Pen>,
     stage: Stage,
     since: Instant,
     made: Option<(PenCardLayer, LayerBacking)>,
@@ -27,26 +41,31 @@ pub(super) struct PenCard {
 /// When to look for a pen.
 #[derive(Debug, Default)]
 pub(super) struct PenLooks {
-    last: Option<Instant>,
+    not_before: Option<Instant>,
     vain: u32,
     busy: bool,
-    /// Asked and declined, or connected.
+    /// Asked and declined.
     settled: bool,
     /// There is no pen of this device yet, as told when it came to the glass.
     wanted: bool,
     /// It pressed the glass before that was known.
     pressed: bool,
+    /// The search was asked for in the settings.
+    asked: bool,
+    /// Ends the search that runs.
+    stop: Arc<AtomicBool>,
 }
 
 impl PenLooks {
     fn due(&self, now: Instant) -> bool {
-        !self.busy && !self.settled && self.vain < LOOKS && self.last.is_none_or(|t| now.duration_since(t) >= LOOK_AGAIN)
+        !self.busy && !self.settled && self.vain < LOOKS && self.not_before.is_none_or(|t| now >= t)
     }
 }
 
 enum News {
     Wanted(bool),
-    Looked(Look),
+    /// And the switch of the search it comes from.
+    Looked(Look, Arc<AtomicBool>),
     Connected(Result<Option<u8>, String>),
 }
 
@@ -57,7 +76,7 @@ fn declined_file() -> Option<PathBuf> {
 }
 
 fn was_declined(mac: &str) -> bool {
-    declined_file().and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|t| t.lines().any(|l| l == mac))
+    declined_file().and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|t| t.lines().any(|l| l == mac || l == ANY))
 }
 
 fn any_declined() -> bool {
@@ -82,7 +101,7 @@ impl BuiltinShell {
 
     /// The wave from the pen on `output`, `size` large.
     pub(crate) fn pen_wave_on(&self, output: &Output, size: Size<i32, Logical>) -> Option<(&Id, crate::pen_wave::Sample)> {
-        if self.is_locked() || !self.theme_animations {
+        if !self.theme_animations {
             return None;
         }
         let (w, h) = (f64::from(size.w), f64::from(size.h));
@@ -108,11 +127,12 @@ impl BuiltinShell {
             return;
         }
         if card.made.is_none() {
+            let name = card.pen.as_ref().map_or("", |p| p.name.as_str());
             let made = 'made: {
                 if let Some(gles) = renderer.as_gles_renderer_mut() {
                     let ctx_id = gles.context_id();
                     let egl_ctx = gles.egl_context();
-                    let r = PenCardLayer::new_gl(egl_ctx.display(), egl_ctx, (w, h, scale), settings, &card.pen.name, card.stage);
+                    let r = PenCardLayer::new_gl(egl_ctx.display(), egl_ctx, (w, h, scale), settings, name, card.stage);
                     // SAFETY: restore Smithay's EGL context on the main thread after Slint init.
                     let _ = unsafe { egl_ctx.make_current() };
                     if let Ok(l) = r {
@@ -120,12 +140,14 @@ impl BuiltinShell {
                         break 'made Some((l, LayerBacking::new_gles(ctx_id, rect)));
                     }
                 }
-                PenCardLayer::new_software((w, h, scale), settings, &card.pen.name, card.stage).ok().map(|l| {
+                PenCardLayer::new_software((w, h, scale), settings, name, card.stage).ok().map(|l| {
                     let backing = LayerBacking::new_software(l.physical_size(), rectf_to_logical(l.window_rect()));
                     (l, backing)
                 })
             };
             let Some(made) = made else {
+                warn!("Pen: the card could not be made");
+                self.pen_looks.stop.store(true, Ordering::Relaxed);
                 self.pen_card = None;
                 return;
             };
@@ -144,7 +166,7 @@ impl BuiltinShell {
         R::TextureId: Clone + Send + Texture + 'static,
     {
         let Some((_, backing)) = self.pen_card.as_ref().and_then(|c| c.made.as_ref()) else { return Vec::new() };
-        if self.is_locked() || !self.is_panel_output(output, primary_name) {
+        if !self.is_panel_output(output, primary_name) {
             return Vec::new();
         }
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -155,7 +177,7 @@ impl BuiltinShell {
 impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// A pen came to the glass of this device: is there one to connect?
     pub(crate) fn pen_came(&mut self) {
-        if !self.pen_may_ask() {
+        if !favor_config::board::has_bluetooth_pen() || !self.pen_may_ask() {
             return;
         }
         let looks = &mut self.builtin_shell.pen_looks;
@@ -179,10 +201,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
     }
 
-    /// Not over a game or a film, and not again and again.
+    /// Anywhere: over full-screen windows and on the lock screen too. Only a lock screen of another
+    /// program keeps the whole screen to itself.
     fn pen_may_ask(&self) -> bool {
-        let busy = self.is_session_locked() || self.wm.active_window().is_some_and(|w| w.fullscreen_on.is_some());
-        self.builtin_shell.is_enabled() && !busy && self.builtin_shell.pen_card.is_none() && self.builtin_shell.pen_looks.due(Instant::now())
+        self.builtin_shell.is_enabled() && !self.session_lock.is_locked() && self.builtin_shell.pen_card.is_none() && self.builtin_shell.pen_looks.due(Instant::now())
     }
 
     /// The wave runs and the search begins.
@@ -191,14 +213,72 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if !self.pen_may_ask() {
             return;
         }
-        self.builtin_shell.pen_looks.busy = true;
-        // Who has declined a pen is not greeted at every start.
-        if !any_declined() {
-            self.builtin_shell.pen_wave.run(Instant::now());
-            self.feel(crate::feel::Feel::Go);
+        if was_declined(ANY) {
+            self.builtin_shell.pen_looks.settled = true;
+            return;
         }
+        // Who has declined a pen is not greeted at every start: only another one is asked about.
+        if any_declined() {
+            self.pen_search(GLANCES, GLANCES);
+            return;
+        }
+        self.builtin_shell.pen_looks.asked = false;
+        self.pen_greets();
+    }
+
+    /// "Connect the pen" in the settings: the same from the start, whatever was said before.
+    pub(crate) fn start_pen_card(&mut self) -> Result<(), &'static str> {
+        if !favor_config::board::has_bluetooth_pen() {
+            return Err("this device has no pen of its own");
+        }
+        if !self.builtin_shell.is_enabled() || self.is_session_locked() {
+            return Err("not now");
+        }
+        if self.builtin_shell.pen_card.is_some() {
+            return Ok(());
+        }
+        if let Some(file) = declined_file() {
+            let _ = std::fs::remove_file(file);
+        }
+        let looks = &mut self.builtin_shell.pen_looks;
+        looks.stop.store(true, Ordering::Relaxed);
+        (looks.settled, looks.vain, looks.asked, looks.wanted, looks.pressed) = (false, 0, true, false, false);
+        if let Some((name, size)) = self.touch_output().and_then(|o| Some((o.name(), self.space.output_geometry(o)?.size.to_f64()))) {
+            self.builtin_shell.pen_wave.place(name, (size.w / 2.0, size.h / 2.0).into());
+        }
+        self.pen_greets();
+        Ok(())
+    }
+
+    fn pen_greets(&mut self) {
+        self.builtin_shell.pen_wave.run(Instant::now());
+        self.feel(crate::feel::Feel::Go);
+        self.pen_search(COMES + CARD_AFTER, COMES + SEARCHES);
+        let stop = self.builtin_shell.pen_looks.stop.clone();
+        let _ = self.handle.insert_source(Timer::from_duration(CARD_AFTER), move |_, _, state| {
+            // It may be found, or the search over, by now.
+            let looks = &state.builtin_shell.pen_looks;
+            if looks.busy && Arc::ptr_eq(&stop, &looks.stop) && state.builtin_shell.pen_card.is_none() {
+                state.show_pen_card(None, Stage::Coming);
+            }
+            TimeoutAction::Drop
+        });
         self.mark_dirty();
-        self.pen_work(|| News::Looked(pen_link::look()));
+    }
+
+    /// `close`: how long only a pen right at this device counts.
+    fn pen_search(&mut self, close: Duration, lasts: Duration) {
+        let stop = Arc::new(AtomicBool::new(false));
+        let looks = &mut self.builtin_shell.pen_looks;
+        (looks.busy, looks.stop) = (true, stop.clone());
+        info!("Pen: looking for it over Bluetooth");
+        let asked = looks.asked;
+        self.pen_work(move || {
+            if asked {
+                pen_link::turn_on();
+            }
+            News::Looked(pen_link::look(close, lasts, &stop), stop)
+        });
     }
 
     fn pen_work(&mut self, work: impl FnOnce() -> News + Send + 'static) {
@@ -222,27 +302,40 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 let looks = &mut self.builtin_shell.pen_looks;
                 (looks.busy, looks.wanted) = (false, wanted);
                 if !wanted {
-                    // It is connected, or Bluetooth is off.
-                    looks.last = Some(Instant::now());
+                    looks.not_before = Some(Instant::now() + ASK_AGAIN);
                 } else if std::mem::take(&mut looks.pressed) {
                     self.pen_answers();
                 }
             }
-            News::Looked(look) => {
-                let locked = self.is_session_locked();
+            News::Looked(look, stop) => {
                 let looks = &mut self.builtin_shell.pen_looks;
+                // Another search has begun since.
+                if !Arc::ptr_eq(&stop, &looks.stop) {
+                    return;
+                }
                 looks.busy = false;
-                looks.last = Some(Instant::now());
+                // Where the card can be sent away for good, the pen is answered whenever it comes.
+                let quiet = any_declined();
+                looks.not_before = Some(Instant::now() + if quiet { LOOK_AGAIN } else { ASK_AGAIN });
+                // The card was sent away meanwhile.
+                if looks.stop.load(Ordering::Relaxed) {
+                    return;
+                }
                 match look {
                     Look::Found(pen) if was_declined(&pen.mac) => looks.settled = true,
-                    Look::Found(pen) if !locked => self.show_pen_card(pen),
-                    Look::Found(_) => {}
-                    Look::Nothing => looks.vain += 1,
+                    Look::Found(pen) => self.pen_found(pen),
+                    Look::Nothing => {
+                        info!("Pen: not heard over Bluetooth");
+                        looks.vain += u32::from(quiet);
+                        self.pen_card_says(Stage::Missing);
+                    }
                 }
             }
             News::Connected(Ok(charge)) => {
                 info!(?charge, "Pen connected");
-                self.builtin_shell.pen_looks.settled = true;
+                // Once it is unpaired it may be offered again.
+                let looks = &mut self.builtin_shell.pen_looks;
+                (looks.vain, looks.not_before) = (0, Some(Instant::now() + ASK_AGAIN));
                 self.pen_card_says(Stage::Done(charge));
             }
             News::Connected(Err(err)) => {
@@ -255,22 +348,50 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     #[doc(hidden)]
     pub fn pen_card_for_tests(&mut self, name: &str, stage: Stage) {
         if self.builtin_shell.pen_card.is_none() {
-            self.show_pen_card(Pen { mac: String::new(), name: name.into() });
+            self.show_pen_card(Some(Pen { mac: String::new(), name: name.into(), sure: true }), stage);
         }
         self.pen_card_says(stage);
     }
 
-    fn show_pen_card(&mut self, pen: Pen) {
+    /// Connects it at once when the person has just been told how to; asks when several
+    /// pens are heard: it may be the one of somebody else.
+    fn pen_found(&mut self, pen: Pen) {
+        info!(alone = pen.sure, "Pen found");
+        let told = self.builtin_shell.pen_card.is_some() || !any_declined();
+        let stage = if pen.sure && told { Stage::Pairing } else { Stage::Found };
+        match self.builtin_shell.pen_card.as_mut() {
+            Some(card) => {
+                if let Some((l, _)) = card.made.as_ref() {
+                    l.set_name(&pen.name);
+                }
+                card.pen = Some(pen.clone());
+                self.pen_card_says(stage);
+            }
+            None => self.show_pen_card(Some(pen.clone()), stage),
+        }
+        if stage == Stage::Pairing {
+            self.pen_work(move || News::Connected(pen_link::connect(&pen)));
+        }
+    }
+
+    fn show_pen_card(&mut self, pen: Option<Pen>, stage: Stage) {
         self.builtin_shell.pen_wave.gather(Instant::now());
-        self.builtin_shell.pen_card = Some(PenCard { pen, stage: Stage::Found, since: Instant::now(), made: None });
+        self.builtin_shell.pen_card = Some(PenCard { pen, stage, since: Instant::now(), made: None });
         self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         let _ = self.handle.insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, state| {
             let Some(card) = state.builtin_shell.pen_card.as_ref() else { return TimeoutAction::Drop };
             let stays = match card.stage {
-                Stage::Pairing => return TimeoutAction::ToDuration(Duration::from_millis(500)),
+                Stage::Coming => {
+                    let left = COMES.saturating_sub(card.since.elapsed());
+                    if left.is_zero() {
+                        state.pen_card_says(Stage::Searching);
+                    }
+                    return TimeoutAction::ToDuration(left.clamp(Duration::from_millis(50), Duration::from_millis(500)));
+                }
+                Stage::Searching | Stage::Pairing => return TimeoutAction::ToDuration(Duration::from_millis(500)),
                 Stage::Done(_) => REJOICES,
-                Stage::Found | Stage::Failed => ASKS,
+                Stage::Found | Stage::Failed | Stage::Missing => ASKS,
             };
             if card.since.elapsed() >= stays {
                 state.leave_pen_card();
@@ -304,13 +425,27 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let actions = self.builtin_shell.pen_card_layer().map(|l| l.take_actions()).unwrap_or_default();
         for what in actions {
             let Some(card) = self.builtin_shell.pen_card.as_ref().filter(|c| c.stage != Stage::Pairing) else { return };
-            let pen = card.pen.clone();
+            let (pen, stage) = (card.pen.clone(), card.stage);
             if what == "connect" {
-                self.pen_card_says(Stage::Pairing);
-                self.pen_work(move || News::Connected(pen_link::connect(&pen)));
+                match pen.filter(|_| stage == Stage::Found) {
+                    Some(pen) => {
+                        self.pen_card_says(Stage::Pairing);
+                        self.pen_work(move || News::Connected(pen_link::connect(&pen)));
+                    }
+                    // Once more from the start: it has left its pairing mode by now.
+                    None if self.builtin_shell.pen_looks.busy => {}
+                    None => {
+                        self.pen_card_says(Stage::Coming);
+                        self.pen_search(COMES, COMES + SEARCHES);
+                    }
+                }
             } else {
-                decline(&pen.mac);
-                self.builtin_shell.pen_looks.settled = true;
+                self.builtin_shell.pen_looks.stop.store(true, Ordering::Relaxed);
+                // Who opened it in the settings has only closed it.
+                if !self.builtin_shell.pen_looks.asked {
+                    decline(pen.as_ref().map_or(ANY, |p| p.mac.as_str()));
+                    self.builtin_shell.pen_looks.settled = true;
+                }
                 self.leave_pen_card();
             }
         }
@@ -326,7 +461,7 @@ mod tests {
         let now = Instant::now();
         let mut looks = PenLooks::default();
         assert!(looks.due(now));
-        looks.last = Some(now);
+        looks.not_before = Some(now + LOOK_AGAIN);
         assert!(!looks.due(now + Duration::from_secs(30)) && looks.due(now + LOOK_AGAIN));
         looks.vain = LOOKS;
         assert!(!looks.due(now + LOOK_AGAIN), "a pen without Bluetooth");

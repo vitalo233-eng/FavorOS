@@ -2215,6 +2215,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         }
 
+        // The card of a pen comes over everything.
+        if let Some((layer, origin)) = self.shell_layer_under(output, output_geo, pos).filter(|(l, _)| matches!(l, crate::builtin_shell::ShellLayerId::PenCard)) {
+            return Some((PointerFocusTarget::ShellLayer(layer), origin));
+        }
+
         let full = self.active_fullscreen_on_output(output);
         if let Some((_, _, target, origin)) = full.as_ref().and_then(|w| self.wm_surface_over(w.id(), pos, output_geo)) {
             return Some((target, origin));
@@ -2356,9 +2361,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             if self.rest_takes(&event) || self.long_shot_keeps(&event) {
                 return;
             }
-            if !self.is_rest_of_a_touch(&event) {
-                self.notify_user_activity();
-            }
+            self.notify_user_activity();
             if self.hands_take(&event, self.remote.draining, Some(output_name)) {
                 return;
             }
@@ -2831,9 +2834,7 @@ impl FavorState<UdevData> {
             if self.rest_takes(&event) || self.long_shot_keeps(&event) {
                 return;
             }
-            if !self.is_rest_of_a_touch(&event) {
-                self.notify_user_activity();
-            }
+            self.notify_user_activity();
             if self.hands_take(&event, false, None) {
                 return;
             }
@@ -3513,7 +3514,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.pointer_button_input(button, wl_pointer::ButtonState::Released, time);
     }
 
-    fn touch_location_transformed<B: InputBackend, E: AbsolutePositionEvent<B>>(
+    pub(crate) fn touch_location_transformed<B: InputBackend, E: AbsolutePositionEvent<B>>(
         &self,
         evt: &E,
     ) -> Option<Point<f64, Logical>> {

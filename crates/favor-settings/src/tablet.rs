@@ -963,6 +963,10 @@ pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>, root: PathBuf)
         let _ = ipc_query("tablet-gestures");
     });
 
+    ui.on_tablet_connect_pen(|| {
+        let _ = ipc_query("pen-connect");
+    });
+
     // The compositor shows the calibration over the whole screen of the pen.
     {
         let weak = ui.as_weak();
@@ -1184,6 +1188,8 @@ pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>, root: PathBuf)
     let weak = ui.as_weak();
     let s_poll = settings;
     let root_poll = root;
+    let own_pen = favor_config::board::has_bluetooth_pen();
+    let asked = std::cell::Cell::new(None::<std::time::Instant>);
     timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
         let Some(ui) = weak.upgrade() else { return };
         if ui.get_section() != SECTION && !STATE.with(|st| st.borrow().calibrating) {
@@ -1194,6 +1200,14 @@ pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>, root: PathBuf)
                 }
             });
             return;
+        }
+        if own_pen && asked.get().is_none_or(|t| t.elapsed() >= Duration::from_secs(3)) {
+            asked.set(Some(std::time::Instant::now()));
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let wanted = !favor_sys::pen_link::is_paired();
+                let _ = weak.upgrade_in_event_loop(move |ui| ui.set_tablet_pen_wanted(wanted));
+            });
         }
         let Some(raw) = ipc_query("tablet-state") else { return };
         let Ok(st) = serde_json::from_str::<LiveTabletState>(&raw) else { return };
@@ -1236,6 +1250,7 @@ pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>, root: PathBuf)
 
 pub fn demo_data(ui: &SettingsWindow, lang: &str) {
     ui.set_tablet_connected(true);
+    ui.set_tablet_pen_wanted(true);
     ui.set_tablet_battery_percent(86);
     ui.set_tablet_status_title("XP-PEN Artist 22R Pro".into());
     ui.set_tablet_status_subtitle("Подключён · 476 × 268 mm".into());

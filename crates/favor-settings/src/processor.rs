@@ -69,6 +69,10 @@ fn ghz(khz: f32) -> String {
     tr!("{} ГГц", "{} GHz", "{} ГГц", format!("{:.1}", khz / 1_000_000.0))
 }
 
+pub fn mhz(mhz: u32) -> String {
+    tr!("{} МГц", "{} MHz", "{} МГц", mhz)
+}
+
 fn celsius(t: f32) -> String {
     format!("{t:.0}°")
 }
@@ -102,7 +106,7 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 }
 
 /// Puts `new` into a model in place: what is drawn stays and only moves.
-fn update<T: Clone + PartialEq + 'static>(old: &ModelRc<T>, new: Vec<T>) -> Option<ModelRc<T>> {
+pub fn update<T: Clone + PartialEq + 'static>(old: &ModelRc<T>, new: Vec<T>) -> Option<ModelRc<T>> {
     if old.row_count() != new.len() {
         return Some(model(new));
     }
@@ -424,7 +428,8 @@ impl Page {
             u.set_governors(m);
         }
         u.set_governor(at(&f.governors, &c.governor));
-        u.set_anything_set(!c.is_free());
+        // The speed of the memory has a page of its own.
+        u.set_anything_set(!CpuTuningConfig { memory: None, ..c.clone() }.is_free());
     }
 
     fn show(&self, ui: &SettingsWindow) {
@@ -468,7 +473,7 @@ fn preference_name(raw: &str) -> String {
     own
 }
 
-fn failure_text(f: Failure) -> String {
+pub fn failure_text(f: Failure) -> String {
     match f {
         Failure::NoService => tr!(
             "Служба процессора не отвечает: сейчас можно только смотреть.",

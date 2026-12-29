@@ -28,6 +28,7 @@ mod rescue;
 mod sensor_hub;
 mod tb323fu;
 mod trial_usb;
+mod usb_quirks;
 mod wifi;
 
 const BINFMT_PE_RULE: &str = ":FavorOS-PE:M::MZ::/usr/bin/favor-exec:OC\n";
@@ -1586,6 +1587,7 @@ fn run_stage2() {
     let _ = fs::write("/proc/sys/kernel/core_pattern", "/var/log/crash/core.%e.%p");
     kernel_crash::restart_after_crash();
     hang_guard::start();
+    usb_quirks::apply(Path::new("/sys/module/usbcore/parameters/quirks"));
     // Every thread takes a number, those of the kernel too, and one program that writes a lot used
     // up the kernel's 32768 on a PC with 32 processors: nothing could start. The value of other
     // systems (systemd). Android has a limit of its own (favor-droid).

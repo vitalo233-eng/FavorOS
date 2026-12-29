@@ -2886,13 +2886,14 @@ impl FavorState<UdevData> {
 
     fn render_surface(&mut self, node: DrmNode, crtc: crtc::Handle, frame_target: Time<Monotonic>) {
         // Screens off: a frame queued now (a vblank or timer of a frame from before) would
-        // turn its monitor on again. Captures (screenshots, remote help) still render.
-        if self.backend_data.dpms_off
+        // turn its monitor on again, and nothing would turn it off. Captures (screenshots, remote
+        // help) are still drawn, but their frame does not go to the monitor.
+        let dark = self.backend_data.dpms_off && !self.resting_crtcs().is_some_and(|r| r.contains(&(node, crtc)));
+        if dark
             && !self.screenshots.has_any_pending()
             && !self.screencopy.has_immediate_pending()
             && !self.remote.needs_immediate_capture()
             && !self.recording.needs_immediate_capture()
-            && !self.resting_crtcs().is_some_and(|r| r.contains(&(node, crtc)))
         {
             return;
         }
@@ -3404,7 +3405,7 @@ impl FavorState<UdevData> {
                             };
                             render_drm_surface(
                                 drm_output,
-                                (ahead, began, moves),
+                                (ahead, began, moves, dark),
                                 still_ground,
                                 disable_direct_scanout,
                                 &mut renderer,
@@ -3478,7 +3479,7 @@ impl FavorState<UdevData> {
                     }
                     render_drm_surface(
                         drm_output,
-                        (ahead, began, moves),
+                        (ahead, began, moves, dark),
                         still_ground,
                         true,
                         renderer,
@@ -3751,7 +3752,7 @@ type DrmRenderOutput = (
 #[profiling::function]
 fn render_drm_surface<R, A, F>(
     drm_output: &mut DrmOutput<A, F, Option<OutputPresentationFeedback>, DrmDeviceFd>,
-    (ahead, began, moves): (&mut crate::frame_ahead::FrameAhead, Duration, bool),
+    (ahead, began, moves, dark): (&mut crate::frame_ahead::FrameAhead, Duration, bool, bool),
     still_ground: &mut crate::still_ground::StillGround,
     disable_direct_scanout: bool,
     renderer: &mut R,
@@ -3942,29 +3943,33 @@ where
     let frame = crate::one_hand::lowered(&elements, above, down);
 
     let mut drawn = None;
-    let (rendered, states) = drm_output
-        .render_frame(renderer, &frame, clear_color, frame_mode)
-        .map(|result| {
-            if let PrimaryPlaneElement::Swapchain(ref element) = result.primary_element {
-                drawn = element.sync.export();
-            }
-            // The driver cannot be told to wait for the drawing: it has to be over before the flip.
-            if result.needs_sync() {
+    let (rendered, states) = if dark {
+        (false, RenderElementStates::default())
+    } else {
+        drm_output
+            .render_frame(renderer, &frame, clear_color, frame_mode)
+            .map(|result| {
                 if let PrimaryPlaneElement::Swapchain(ref element) = result.primary_element {
-                    if element.sync.wait().is_err() {
-                        warn!("Waiting for the frame to be drawn was interrupted");
+                    drawn = element.sync.export();
+                }
+                // The driver cannot be told to wait for the drawing: it has to be over before the flip.
+                if result.needs_sync() {
+                    if let PrimaryPlaneElement::Swapchain(ref element) = result.primary_element {
+                        if element.sync.wait().is_err() {
+                            warn!("Waiting for the frame to be drawn was interrupted");
+                        }
                     }
                 }
-            }
-            (!result.is_empty, result.states)
-        })
-        .map_err(|err| match err {
-            RenderFrameError::PrepareFrame(err) => SwapBuffersError::from(err),
-            RenderFrameError::RenderFrame(OutputDamageTrackerError::Rendering(err)) => err.into(),
-            RenderFrameError::RenderFrame(OutputDamageTrackerError::OutputNoMode(err)) => {
-                SwapBuffersError::ContextLost(Box::new(err))
-            }
-        })?;
+                (!result.is_empty, result.states)
+            })
+            .map_err(|err| match err {
+                RenderFrameError::PrepareFrame(err) => SwapBuffersError::from(err),
+                RenderFrameError::RenderFrame(OutputDamageTrackerError::Rendering(err)) => err.into(),
+                RenderFrameError::RenderFrame(OutputDamageTrackerError::OutputNoMode(err)) => {
+                    SwapBuffersError::ContextLost(Box::new(err))
+                }
+            })?
+    };
 
     drop(frame);
     elements.drain(..above);

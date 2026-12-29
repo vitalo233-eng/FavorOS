@@ -95,8 +95,16 @@
 7 days	7 დღე
 <not installed>	<არ არის დაყენებული>
 === PE analysis: {} ===	=== PE ანალიზი: {} ===
+Bring the pen closer to the tablet.	მიუახლოვეთ კალამი პლანშეტს.
+Connect the pen	კალმის დაკავშირება
+Its button and its charge work only over Bluetooth	კალმის ღილაკი და დამუხტვის დონე მხოლოდ Bluetooth-ით მუშაობს
+Looking for the pen…	კალმის ძებნა…
+Pen found, connecting…	კალამი ნაპოვნია, მიმდინარეობს დაკავშირება…
+Pen not found	კალამი ვერ მოიძებნა
+Press and hold the button on the pen to put it into pairing mode.	დაწყვილების რეჟიმის ჩასართავად დააჭირეთ და გეჭიროთ კალმის ღილაკი.
 Programs appear here once they have played something	პროგრამები აქ გამოჩნდება, როცა რამეს დაუკრავენ
 Programs in the player	პროგრამები დამკვრელში
+System memory	ოპერატიული მეხსიერება
 Turn off those whose music and video the player should not show	გამორთეთ ისინი, რომელთა მუსიკა და ვიდეო დამკვრელმა არ უნდა აჩვენოს
 [Preview] Checking {} selected disks and clearing old metadata...	[წინასწარი ნახვა] {} არჩეული დისკის შემოწმება და ძველი მეტამონაცემების გასუფთავება...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[წინასწარი ნახვა] FavorOS 0.5-ისა და პროფილის C:\\Users\\{} განლაგება (პაროლი: {}, ავტოშესვლა: {})
@@ -2523,7 +2531,7 @@ on	ჩართ.
 On	ჩართულია
 On a schedule	განრიგით
 On a tablet or another computer	ტაბლეტზე ან სხვა კომპიუტერზე
-On a tap	შეხებით
+On a double tap	ორმაგი შეხებით
 On a USB stick or a memory card	USB ფლეშკაზე ან მეხსიერების ბარათზე
 On all workspaces	ყველა სამუშაო სივრცეში
 On battery	ბატარეაზე
@@ -4534,7 +4542,6 @@ Wed	ოთხ
 Weekly	ყოველკვირა
 Welcome	კეთილი იყოს თქვენი მობრძანება
 Welcome to FavorOS	მოგესალმებით FavorOS-ში
-Welcome to the family	კეთილი იყოს თქვენი მობრძანება ოჯახში
 Welcome tour and keyboard shortcuts	გაცნობითი ტური და კლავიატურის მალსახმობები
 Welcome, {}	კეთილი იყოს თქვენი მობრძანება, {}
 Welcome, {}!	მოგესალმებით, {}!
@@ -4553,6 +4560,7 @@ What is seen of the notifications that came while the screen is locked	რა �
 What is your name?	რა გქვიათ?
 What it changes	რას ცვლის
 What it may do here	რა შეუძლია აქ
+What programs use and what is free	რას იკავებს პროგრამები და რა არის თავისუფალი
 What to attach	რა მივამაგროთ
 What to block	რა დაიბლოკოს
 What to bring	რა გადავიტანოთ
@@ -4574,7 +4582,7 @@ When picked up	ხელში აღებისას
 When the devices are in different networks, they meet at the FavorOS server. It passes on encrypted data and cannot read it. Speed there is up to 15 Mbit/s.	როცა მოწყობილობები სხვადასხვა ქსელშია, ისინი FavorOS-ის სერვერზე ხვდებიან ერთმანეთს. ის დაშიფრულ მონაცემებს გადასცემს და მათი წაკითხვა არ შეუძლია. სიჩქარე იქ 15 Mbit/s-მდეა.
 When the keyboard is detached	როცა კლავიატურა მოხსნილია
 When the mouse moves	თაგვის მოძრაობისას
-When the screen is dark. A second touch, a click or a key opens the lock screen.	როცა ეკრანი ბნელია. მეორე შეხება, დაწკაპუნება ან კლავიში ჩაკეტვის ეკრანს ხსნის.
+When the screen is dark. Another double tap, a click or a key opens the lock screen.	როცა ეკრანი ბნელია. კიდევ ერთი ორმაგი შეხება, დაწკაპუნება ან კლავიში ჩაკეტვის ეკრანს ხსნის.
 Where the copies are	სად არის ასლები
 Where to install	სად დაყენდეს
 where to look	სად ვეძებოთ
@@ -5496,3 +5504,11 @@ Move to fullscreen	სრულეკრანიანი რეჟიმი
 Always show the dock	დოკის მუდამ ჩვენება
 Show selfie camera	სელფის კამერის ჩვენება
 Pinch, drag, and tap selfie to adjust	შეასრულეთ თითებით მასშტაბირება, ჩავლებით გადაიტანეთ და შეეხეთ სელფის კორექტირებისთვის
+Memory speed	მეხსიერების სიჩქარე
+Manual	ხელით
+The system changes the speed of the RAM by the load.	სისტემა ოპერატიული მეხსიერების სიჩქარეს დატვირთვის მიხედვით ცვლის.
+Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.	შენარჩუნდება გადატვირთვის შემდეგ. გრაფიკას, ეკრანს და სწრაფ ბირთვებს მაინც შეუძლიათ უფრო მაღალი სიჩქარის მოთხოვნა.
+Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down.	მაღალი უფრო სწრაფია, მაგრამ უმოქმედობისასაც მეტ ბატარეას ხარჯავს. დაბალი ზოგავს ბატარეას, მაგრამ პროგრამები და თამაშები ნელდება.
+{} MHz	{} MHz
+{} asks to see your screen	{} ითხოვს თქვენი ეკრანის ნახვას
+Unlock the screen to answer	პასუხისთვის განბლოკეთ ეკრანი

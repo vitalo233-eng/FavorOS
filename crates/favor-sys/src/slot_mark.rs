@@ -6,6 +6,8 @@
 //! the slot is not started any more. Android says it after each start; writing a boot image over
 //! the cable takes it back. So the system says it too, once its desktop has stood for a while.
 //! One bit in both copies of the table, the spare one first; anything unusual and nothing is written.
+//! Usual is that Xiaomi's boot loader counts the tries in the first copy alone, or in the spare one
+//! without its checksum: then the spare one is brought in line with the first.
 
 use std::fs::{self, OpenOptions};
 use std::io::SeekFrom;
@@ -36,6 +38,13 @@ struct Table {
     header: Vec<u8>,
     entries_at: u64,
     entries: Vec<u8>,
+    /// The checksum of the entries is right.
+    whole: bool,
+}
+
+/// The same partitions; the states of the slots may be of different age.
+fn alike(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.chunks_exact(ENTRY).zip(b.chunks_exact(ENTRY)).all(|(a, b)| a[..54] == b[..54] && a[55..] == b[55..])
 }
 
 impl Table {
@@ -60,10 +69,8 @@ impl Table {
             return Err("partition table: not of the usual kind".into());
         }
         let entries = get(entries_at, count * ENTRY)?;
-        if crc32(&entries) != u32_at(&header, 88) {
-            return Err("partition table: the entries are damaged".into());
-        }
-        Ok(Self { at, header, entries_at, entries })
+        let whole = crc32(&entries) == u32_at(&header, 88);
+        Ok(Self { at, header, entries_at, entries, whole })
     }
 
     fn sum(header: &[u8], size: usize) -> u32 {
@@ -72,8 +79,9 @@ impl Table {
         crc32(&h)
     }
 
-    fn with(&self, entry: usize, attributes: u64) -> Self {
-        let mut new = self.clone();
+    /// This copy with `entries` in it and one attribute changed.
+    fn with(&self, entries: &[u8], entry: usize, attributes: u64) -> Self {
+        let mut new = Self { entries: entries.to_vec(), whole: true, ..self.clone() };
         new.entries[entry * ENTRY + 48..entry * ENTRY + 56].copy_from_slice(&attributes.to_le_bytes());
         let sum = crc32(&new.entries);
         new.header[88..92].copy_from_slice(&sum.to_le_bytes());
@@ -82,12 +90,14 @@ impl Table {
         new
     }
 
-    /// Only the block with this entry, and the header.
-    fn write(&self, disk: &mut dyn Disk, block: usize, entry: usize) -> std::io::Result<()> {
-        let from = entry * ENTRY / block * block;
-        let part = &self.entries[from..self.entries.len().min(from + block)];
-        disk.seek(SeekFrom::Start(self.entries_at * block as u64 + from as u64))?;
-        disk.write_all(part)?;
+    /// Only the blocks where `old` has something else, and the header.
+    fn write(&self, disk: &mut dyn Disk, block: usize, old: &Self) -> std::io::Result<()> {
+        for (n, (new, was)) in self.entries.chunks(block).zip(old.entries.chunks(block)).enumerate() {
+            if new != was {
+                disk.seek(SeekFrom::Start((self.entries_at + n as u64) * block as u64))?;
+                disk.write_all(new)?;
+            }
+        }
         disk.seek(SeekFrom::Start(self.at * block as u64))?;
         disk.write_all(&self.header)?;
         disk.settle()
@@ -100,7 +110,10 @@ fn mark(disk: &mut dyn Disk, block: usize, name: &str) -> Result<bool, String> {
     let last = (size / block as u64).checked_sub(1).filter(|l| *l > 4).ok_or("partition table: no room for one")?;
     let first = Table::read(disk, block, 1, last)?;
     let spare = Table::read(disk, block, last, 1)?;
-    if first.entries != spare.entries {
+    if !first.whole {
+        return Err("partition table: the entries are damaged".into());
+    }
+    if !alike(&first.entries, &spare.entries) {
         return Err("partition table: its two copies differ".into());
     }
     let named = |e: &[u8]| {
@@ -117,10 +130,10 @@ fn mark(disk: &mut dyn Disk, block: usize, name: &str) -> Result<bool, String> {
         return Err(format!("partition table: {name} is not the slot in use"));
     }
     for (table, other) in [(&spare, 1), (&first, last)] {
-        let new = table.with(n, now | SUCCESSFUL);
-        let done = new.write(disk, block, n).map_err(|e| format!("partition table: {e}"));
+        let new = table.with(&first.entries, n, now | SUCCESSFUL);
+        let done = new.write(disk, block, table).map_err(|e| format!("partition table: {e}"));
         if done.is_err() || Table::read(disk, block, table.at, other).ok().as_ref() != Some(&new) {
-            let _ = table.write(disk, block, n);
+            let _ = table.write(disk, block, &new);
             return Err(done.err().unwrap_or_else(|| "partition table: it reads back differently".into()));
         }
     }
@@ -234,6 +247,21 @@ mod tests {
         }
     }
 
+    /// Xiaomi 12: the boot loader has counted the last start in the first copy only, and an earlier one
+    /// in the spare copy without its checksum.
+    #[test]
+    fn a_spare_copy_left_behind_is_brought_in_line() {
+        for block in [512, 4096] {
+            let now = ACTIVE | 3 << 48 | 3 << 51;
+            let mut f = disk(block, now);
+            let spare = (LAST as usize - 64 * ENTRY / block) * block + 32 * ENTRY + 48;
+            f.seek(SeekFrom::Start(spare as u64)).unwrap();
+            f.write_all(&(now | 7 << 51).to_le_bytes()).unwrap();
+            assert_eq!(mark(&mut f, block, "boot_a"), Ok(true));
+            assert!(all(&mut f) == all(&mut disk(block, now | SUCCESSFUL)));
+        }
+    }
+
     #[test]
     fn anything_unusual_changes_nothing() {
         let good = ACTIVE | 7 << 51;
@@ -244,6 +272,7 @@ mod tests {
             ("damaged entries", good, "boot_a", Some(2 * 512 + 5)),
             ("damaged header", good, "boot_a", Some(512 + 40)),
             ("damaged spare", good, "boot_a", Some(LAST as usize * 512 + 40)),
+            ("other partitions in the spare", good, "boot_a", Some((LAST as usize - 16) * 512 + 32 * ENTRY + 33)),
         ] {
             let mut f = disk(512, attributes);
             if let Some(at) = spoil {
@@ -272,16 +301,17 @@ mod tests {
             f.seek(SeekFrom::Start(at)).unwrap();
             f.write_all(&b).unwrap();
         }
-        assert_eq!(mark(&mut f, 4096, "boot_a"), Ok(false), "a device that has started many times");
         let last = size / 4096 - 1;
         let both = |f: &mut fs::File| [Table::read(f, 4096, 1, last).unwrap(), Table::read(f, 4096, last, 1).unwrap()];
-        let good = both(&mut f);
-        let n = (0..64).find(|n| good[0].entries[n * ENTRY + 56..].starts_with(b"b\0o\0o\0t\0_\0a\0\0\0")).unwrap();
-        let now = u64_at(&good[0].entries, n * ENTRY + 48);
-        for t in &good {
-            t.with(n, now & !SUCCESSFUL).write(&mut f, 4096, n).unwrap();
+        let first = both(&mut f)[0].clone();
+        let n = (0..64).find(|n| first.entries[n * ENTRY + 56..].starts_with(b"b\0o\0o\0t\0_\0a\0\0\0")).unwrap();
+        let now = u64_at(&first.entries, n * ENTRY + 48);
+        for t in both(&mut f) {
+            t.with(&t.entries, n, now & !SUCCESSFUL).write(&mut f, 4096, &t).unwrap();
         }
         assert_eq!(mark(&mut f, 4096, "boot_a"), Ok(true));
-        assert!(both(&mut f) == good);
+        let after = both(&mut f);
+        assert!(after[0] == first.with(&first.entries, n, now | SUCCESSFUL) && after[1].entries == after[0].entries && after[1].whole);
+        assert_eq!(mark(&mut f, 4096, "boot_a"), Ok(false));
     }
 }

@@ -9753,8 +9753,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return Some((ShellLayerId::Overview, output_geo.loc.to_f64()));
         }
 
-        // -1. Built-in LockScreen captures the entire primary output exclusively.
+        // -1. Built-in LockScreen captures the entire primary output exclusively, but for the card of a pen.
         if self.builtin_shell.is_locked() {
+            if let Some(l) = self.builtin_shell.pen_card_layer().filter(|l| l.contains(local_x, local_y)) {
+                let wr = l.window_rect();
+                return Some((ShellLayerId::PenCard, output_geo.loc.to_f64() + Point::from((f64::from(wr.x), f64::from(wr.y)))));
+            }
             if local_x >= 0.0
                 && local_x < output_geo.size.w as f32
                 && local_y >= 0.0

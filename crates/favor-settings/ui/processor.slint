@@ -1,5 +1,5 @@
 // Settings → Processor: every core as it works now, and the frequencies it may use.
-import { Theme, Icons, PreferencesGroup, Row, SwitchRow, ComboRow, Button, ButtonKind } from "@favor";
+import { Theme, Icons, PreferencesGroup, Row, SwitchRow, ComboRow, Button, ButtonKind, Segmented } from "@favor";
 import { PageHeader } from "header.slint";
 
 export struct CpuTile {
@@ -168,7 +168,7 @@ component Fact inherits Rectangle {
 }
 
 // Facts beside each other, as many in a row as have room.
-component Facts inherits Rectangle {
+export component Facts inherits Rectangle {
     in property <[CpuFact]> facts;
     in property <length> least: 130px;
     property <int> columns: clamp(floor((root.width + 10px) / (root.least * max(1, Theme.text-scale) + 10px)), 1, max(1, root.facts.length));
@@ -409,7 +409,7 @@ component Range inherits Rectangle {
     }
 }
 
-component Note inherits Rectangle {
+export component Note inherits Rectangle {
     in property <string> text;
     in property <color> ink: Theme.warn;
     border-radius: Theme.radius-m;

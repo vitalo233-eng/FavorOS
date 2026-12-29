@@ -120,6 +120,16 @@ impl<L: Link> Loader<L> {
         }
     }
 
+    /// Gives a slot its seven tries back and takes "unbootable" from it. A loader may not know the
+    /// word; that matters only when it says afterwards that it will not start the slot.
+    pub fn revive(&mut self, slot: char) -> Result<(), Trouble> {
+        match self.ask(&format!("set_active:{slot}"), QUICK) {
+            Err(Trouble::Refused(e)) if self.get(&format!("slot-unbootable:{slot}"))?.as_deref() == Some("yes") => Err(Trouble::Refused(e)),
+            Err(Trouble::Lost(e)) => Err(Trouble::Lost(e)),
+            _ => Ok(()),
+        }
+    }
+
     /// The device may be gone before it answers: that is the point.
     pub fn restart(&mut self, into: &str) -> Result<(), Trouble> {
         match self.ask(into, QUICK) {
@@ -157,6 +167,8 @@ pub mod fake {
         /// The cable comes out after so many bytes of images.
         pub unplug_after: Option<usize>,
         pub restarted: bool,
+        /// Does not know `set_active`.
+        pub no_slots: bool,
         pub said: Vec<Vec<u8>>,
         /// Answers `fetch`; what it reads back has this byte changed.
         pub spoils: Option<usize>,
@@ -215,6 +227,11 @@ pub mod fake {
                 for c in back.chunks(1 << 19) {
                     self.said.push(c.to_vec());
                 }
+                "OKAY".into()
+            } else if let Some(s) = t.strip_prefix("set_active:").filter(|_| !self.no_slots) {
+                assert!(matches!(s, "a" | "b"), "{s}");
+                self.vars.insert(format!("slot-unbootable:{s}"), "no".into());
+                self.vars.insert(format!("slot-retry-count:{s}"), "7".into());
                 "OKAY".into()
             } else if t.starts_with("reboot") {
                 self.restarted = true;

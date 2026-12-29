@@ -1,0 +1,189 @@
+combase: descriptions of interfaces are also looked for in the packages a program depends on
+
+Interfaces of the Windows Runtime cross processes by their metadata (.winmd). The universal
+marshaler read only the folder of the program, but a component of a framework package has its
+metadata next to its own dll: Microsoft.Windows.AppLifecycle.winmd of the Windows App SDK, for one.
+A second start of a program that keeps one instance hands its arguments to the first one through
+IAppActivationArguments, failed with E_NOINTERFACE and crashed.
+
+An unknown interface is now looked for next to the loaded modules, in the package folders of PATH
+(the receiving process may not have loaded the component) and in system32\WinMetadata. Each folder
+is read once.
+
+diff --git a/dlls/combase/marshal.c b/dlls/combase/marshal.c
+index b35fb1162c6..d71d8fe9e1f 100644
+--- a/dlls/combase/marshal.c
++++ b/dlls/combase/marshal.c
+@@ -23,6 +23,7 @@
+ 
+ #define COBJMACROS
+ #include "objbase.h"
++#include "winternl.h"
+ 
+ #include "dcom.h"
+ #include "combase_private.h"
+diff --git a/dlls/combase/universal_marshal.c b/dlls/combase/universal_marshal.c
+index dd5ea06988b..44eb0bc06c3 100644
+--- a/dlls/combase/universal_marshal.c
++++ b/dlls/combase/universal_marshal.c
+@@ -1270,25 +1270,121 @@ static void um_scan_dir_winmds(const WCHAR *dir)
+     FindClose(h);
+ }
+ 
+-static void um_ensure_loaded(void)
++/* Directories already read, so that a later search looks only at new ones. */
++struct um_dir
+ {
+-    WCHAR exe_path[MAX_PATH], *slash;
+-    if (um_initialized) return;
++    struct um_dir *next;
++    WCHAR path[1];
++};
++static struct um_dir *um_dirs = NULL;
++
++static void um_scan_dir_once(const WCHAR *dir)
++{
++    struct um_dir *cur;
++
++    if (!*dir || wcslen(dir) >= MAX_PATH - 10) return;
++    for (cur = um_dirs; cur; cur = cur->next)
++        if (!wcsicmp(cur->path, dir)) return;
++    if (!(cur = malloc(offsetof(struct um_dir, path[wcslen(dir) + 1])))) return;
++    wcscpy(cur->path, dir);
++    cur->next = um_dirs;
++    um_dirs = cur;
++    um_scan_dir_winmds(dir);
++}
++
++/* A component of a framework package has its metadata next to its dll, not next to the program. */
++static void um_scan_loaded_modules(void)
++{
++    struct um_dir *dirs = NULL, *dir;
++    LIST_ENTRY *mark, *entry;
++    ULONG_PTR magic;
++
++    if (LdrLockLoaderLock(0, NULL, &magic)) return;
++    mark = &NtCurrentTeb()->Peb->LdrData->InLoadOrderModuleList;
++    for (entry = mark->Flink; entry != mark; entry = entry->Flink)
++    {
++        LDR_DATA_TABLE_ENTRY *mod = CONTAINING_RECORD(entry, LDR_DATA_TABLE_ENTRY, InLoadOrderLinks);
++        const WCHAR *name = mod->FullDllName.Buffer, *slash;
++
++        if (!name || !(slash = wcsrchr(name, '\\'))) continue;
++        if (!(dir = calloc(1, offsetof(struct um_dir, path[slash - name + 1])))) break;
++        memcpy(dir->path, name, (slash - name) * sizeof(WCHAR));
++        dir->next = dirs;
++        dirs = dir;
++    }
++    LdrUnlockLoaderLock(0, magic);
++
++    /* files are read without the loader lock */
++    while ((dir = dirs))
++    {
++        dirs = dir->next;
++        um_scan_dir_once(dir->path);
++        free(dir);
++    }
++}
++
++/* The process that receives an interface may not have loaded its component: the packages that
++ * the program depends on are in its search path. */
++static void um_scan_package_path(void)
++{
++    DWORD len = GetEnvironmentVariableW(L"PATH", NULL, 0);
++    WCHAR *path, *dir, *next, *end;
++
++    if (!len || !(path = malloc(len * sizeof(WCHAR)))) return;
++    if (GetEnvironmentVariableW(L"PATH", path, len) < len)
++    {
++        for (dir = path; dir; dir = next)
++        {
++            if ((next = wcschr(dir, ';'))) *next++ = 0;
++            end = dir + wcslen(dir);
++            while (end > dir && end[-1] == '\\') *--end = 0;
++            if (wcsstr(dir, L"\\WindowsApps\\")) um_scan_dir_once(dir);
++        }
++    }
++    free(path);
++}
++
++/* The description of an interface; its metadata is looked for when it is not known yet. */
++static struct um_iface *um_get_iface(REFIID iid)
++{
++    struct um_iface *ret;
++
+     EnterCriticalSection(&um_cs);
+     if (!um_initialized)
+     {
++        WCHAR path[MAX_PATH], *slash;
++
+         um_register_builtins();
+-        if (GetModuleFileNameW(NULL, exe_path, ARRAY_SIZE(exe_path)))
++        if (GetModuleFileNameW(NULL, path, ARRAY_SIZE(path)) && (slash = wcsrchr(path, '\\')))
+         {
+-            if ((slash = wcsrchr(exe_path, '\\')))
+-            {
+-                *slash = 0;
+-                um_scan_dir_winmds(exe_path);
+-            }
++            *slash = 0;
++            um_scan_dir_once(path);
+         }
+         um_initialized = TRUE;
+     }
++    if (!(ret = um_find_iface(iid)))
++    {
++        um_scan_loaded_modules();
++        ret = um_find_iface(iid);
++    }
++    if (!ret)
++    {
++        um_scan_package_path();
++        ret = um_find_iface(iid);
++    }
++    if (!ret)
++    {
++        WCHAR path[MAX_PATH];
++
++        if (GetSystemDirectoryW(path, MAX_PATH - 20))
++        {
++            wcscat(path, L"\\WinMetadata");
++            um_scan_dir_once(path);
++            ret = um_find_iface(iid);
++        }
++    }
+     LeaveCriticalSection(&um_cs);
++    return ret;
+ }
+ 
+ /* ==================== Wire Serialization ==================== */
+@@ -2001,8 +2097,7 @@ static HRESULT WINAPI um_psfb_CreateProxy(IPSFactoryBuffer *iface, IUnknown *pUn
+     struct um_iface *desc;
+     struct um_proxy *p;
+ 
+-    um_ensure_loaded();
+-    desc = um_find_iface(riid);
++    desc = um_get_iface(riid);
+     if (!desc)
+     {
+         ERR("UniversalMarshaler: CreateProxy unknown IID %s\n", debugstr_guid(riid));
+@@ -2031,8 +2126,7 @@ static HRESULT WINAPI um_psfb_CreateStub(IPSFactoryBuffer *iface, REFIID riid, I
+     struct um_stub *s;
+     HRESULT hr;
+ 
+-    um_ensure_loaded();
+-    desc = um_find_iface(riid);
++    desc = um_get_iface(riid);
+     if (!desc)
+     {
+         void *insp = NULL;
+@@ -2077,8 +2171,7 @@ static IPSFactoryBuffer um_psfb_singleton = { &um_psfb_vtbl };
+ 
+ static HRESULT favor_get_universal_psfactory(REFIID riid, IPSFactoryBuffer **facbuf)
+ {
+-    um_ensure_loaded();
+-    if (!um_find_iface(riid))
++    if (!um_get_iface(riid))
+         return E_NOINTERFACE;
+     *facbuf = &um_psfb_singleton;
+     return S_OK;

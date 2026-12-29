@@ -95,8 +95,16 @@
 7 days	7日
 <not installed>	<未インストール>
 === PE analysis: {} ===	=== PE 解析: {} ===
+Bring the pen closer to the tablet.	ペンをタブレットに近づけてください。
+Connect the pen	ペンを接続
+Its button and its charge work only over Bluetooth	ペンのボタンと充電残量はBluetooth接続時のみ使えます
+Looking for the pen…	ペンを探しています…
+Pen found, connecting…	ペンが見つかりました。接続中…
+Pen not found	ペンが見つかりません
+Press and hold the button on the pen to put it into pairing mode.	ペンのボタンを長押しして、ペアリングモードにしてください。
 Programs appear here once they have played something	何かを再生したプログラムがここに表示されます
 Programs in the player	プレーヤーに表示するプログラム
+System memory	システムメモリ
 Turn off those whose music and video the player should not show	音楽や動画をプレーヤーに表示しないプログラムをオフにします
 [Preview] Checking {} selected disks and clearing old metadata...	[プレビュー] 選択された {} 台のディスクを確認し、古いメタデータを消去しています...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[プレビュー] FavorOS 0.5 とプロファイル C:\\Users\\{} を展開しています (パスワード: {}、自動ログイン: {})
@@ -2523,7 +2531,7 @@ on	オン
 On	オン
 On a schedule	スケジュールで切り替え
 On a tablet or another computer	タブレットや別のコンピューターで
-On a tap	タップしたとき
+On a double tap	ダブルタップしたとき
 On a USB stick or a memory card	USB メモリまたはメモリカード内
 On all workspaces	すべてのワークスペースに表示
 On battery	バッテリー駆動中
@@ -4534,7 +4542,6 @@ Wed	水
 Weekly	毎週
 Welcome	ようこそ
 Welcome to FavorOS	FavorOS へようこそ
-Welcome to the family	ファミリーへようこそ
 Welcome tour and keyboard shortcuts	ようこそツアーとキーボードショートカット
 Welcome, {}	ようこそ、{} さん
 Welcome, {}!	ようこそ、{} さん！
@@ -4553,6 +4560,7 @@ What is seen of the notifications that came while the screen is locked	画面が
 What is your name?	お名前は？
 What it changes	変更する内容
 What it may do here	ここでできること
+What programs use and what is free	プログラムの使用量と空き容量
 What to attach	添付するもの
 What to block	ブロックする対象
 What to bring	持ってくるもの
@@ -4574,7 +4582,7 @@ When picked up	持ち上げたとき
 When the devices are in different networks, they meet at the FavorOS server. It passes on encrypted data and cannot read it. Speed there is up to 15 Mbit/s.	デバイスが別のネットワークにあるときは、FavorOS サーバーで落ち合います。サーバーは暗号化されたデータを中継するだけで、内容は読めません。速度は最大 15 Mbit/s です。
 When the keyboard is detached	キーボードが取り外されたとき
 When the mouse moves	マウスを動かしたとき
-When the screen is dark. A second touch, a click or a key opens the lock screen.	画面が暗いとき。もう一度の操作、クリック、キーでロック画面が開きます。
+When the screen is dark. Another double tap, a click or a key opens the lock screen.	画面が暗いとき。もう一度のダブルタップ、クリック、キーでロック画面が開きます。
 Where the copies are	コピーの場所
 Where to install	インストール先
 where to look	検索場所
@@ -5496,3 +5504,11 @@ Move to fullscreen	全画面表示に移動する
 Always show the dock	ドックを常に表示する
 Show selfie camera	自撮りカメラを表示
 Pinch, drag, and tap selfie to adjust	自撮り写真をピンチ操作、ドラッグ、タップで調整します
+Memory speed	メモリの速度
+Manual	手動
+The system changes the speed of the RAM by the load.	負荷に応じてシステムがメモリの速度を変えます。
+Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.	再起動後も保持されます。グラフィックス、画面、高速コアはさらに高い速度を要求することがあります。
+Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down.	高いほど速くなりますが、待機中もバッテリーを多く消費します。低いほどバッテリーは節約できますが、プログラムやゲームは遅くなります。
+{} MHz	{} MHz
+{} asks to see your screen	{} が画面の表示を求めています
+Unlock the screen to answer	画面のロックを解除して応答してください

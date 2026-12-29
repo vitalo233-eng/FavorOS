@@ -95,8 +95,16 @@
 7 days	7 օր
 <not installed>	<տեղադրված չէ>
 === PE analysis: {} ===	=== PE վերլուծություն՝ {} ===
+Bring the pen closer to the tablet.	Գրիչը մոտեցրեք պլանշետին։
+Connect the pen	Միացնել գրիչը
+Its button and its charge work only over Bluetooth	Գրիչի կոճակն ու լիցքը աշխատում են միայն Bluetooth-ով
+Looking for the pen…	Գրիչի որոնում…
+Pen found, connecting…	Գրիչը գտնվել է, միացում…
+Pen not found	Գրիչը չի գտնվել
+Press and hold the button on the pen to put it into pairing mode.	Զուգակցման ռեժիմը միացնելու համար սեղմած պահեք գրիչի կոճակը։
 Programs appear here once they have played something	Ծրագրերն այստեղ կհայտնվեն, երբ որևէ բան նվագարկեն
 Programs in the player	Ծրագրերը նվագարկիչում
+System memory	Օպերատիվ հիշողություն
 Turn off those whose music and video the player should not show	Անջատեք նրանք, որոնց երաժշտությունն ու տեսանյութը նվագարկիչը չպետք է ցույց տա
 [Preview] Checking {} selected disks and clearing old metadata...	[Նախադիտում] Ընտրված {} սկավառակների ստուգում և հին մետատվյալների մաքրում...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Նախադիտում] FavorOS 0.5-ի և C:\\Users\\{} պրոֆիլի տեղակայում (գաղտնաբառ՝ {}, ավտոմատ մուտք՝ {})
@@ -2523,7 +2531,7 @@ on	միաց.
 On	Միացված
 On a schedule	Ըստ ժամանակացույցի
 On a tablet or another computer	Պլանշետի կամ այլ համակարգչի վրա
-On a tap	Հպելիս
+On a double tap	Կրկնակի հպումով
 On a USB stick or a memory card	USB կրիչում կամ հիշողության քարտում
 On all workspaces	Բոլոր աշխատատարածքներում
 On battery	Մարտկոցով
@@ -4534,7 +4542,6 @@ Wed	Չրք
 Weekly	Ամեն շաբաթ
 Welcome	Բարի գալուստ
 Welcome to FavorOS	Բարի գալուստ FavorOS
-Welcome to the family	Բարի գալուստ ընտանիք
 Welcome tour and keyboard shortcuts	Ծանոթացում համակարգին և ստեղնաշարի դյուրանցումներ
 Welcome, {}	Բարի գալուստ, {}
 Welcome, {}!	Բարի գալուստ, {}։
@@ -4553,6 +4560,7 @@ What is seen of the notifications that came while the screen is locked	Ինչ է
 What is your name?	Ինչպե՞ս է ձեր անունը
 What it changes	Ինչ է փոխում
 What it may do here	Ինչ կարող է անել այստեղ
+What programs use and what is free	Ինչ են զբաղեցնում ծրագրերը և ինչն է ազատ
 What to attach	Ինչ կցել
 What to block	Ինչ արգելափակել
 What to bring	Ինչ տեղափոխել
@@ -4574,7 +4582,7 @@ When picked up	Ձեռքը վերցնելիս
 When the devices are in different networks, they meet at the FavorOS server. It passes on encrypted data and cannot read it. Speed there is up to 15 Mbit/s.	Երբ սարքերը տարբեր ցանցերում են, դրանք հանդիպում են FavorOS սերվերում։ Այն փոխանցում է գաղտնագրված տվյալներ և չի կարող կարդալ դրանք։ Արագությունն այնտեղ մինչև 15 Mbit/s է։
 When the keyboard is detached	Երբ ստեղնաշարն անջատված է
 When the mouse moves	Մկնիկը շարժելիս
-When the screen is dark. A second touch, a click or a key opens the lock screen.	Երբ էկրանը մութ է։ Երկրորդ հպումը, սեղմումը կամ ստեղնը բացում է կողպման էկրանը։
+When the screen is dark. Another double tap, a click or a key opens the lock screen.	Երբ էկրանը մութ է։ Եվս մեկ կրկնակի հպումը, սեղմումը կամ ստեղնը բացում է կողպման էկրանը։
 Where the copies are	Որտեղ են պատճենները
 Where to install	Որտեղ տեղադրել
 where to look	որտեղ փնտրել
@@ -5496,3 +5504,11 @@ Move to fullscreen	Տեղափոխել լիաէկրան ռեժիմ
 Always show the dock	Միշտ ցույց տալ դոկը
 Show selfie camera	Ցույց տալ սելֆի տեսախցիկը
 Pinch, drag, and tap selfie to adjust	Մատներն իրար միացրեք, քաշեք և հպեք սելֆիին՝ ճշգրտելու համար
+Memory speed	Հիշողության արագություն
+Manual	Ձեռքով
+The system changes the speed of the RAM by the load.	Համակարգն ինքն է փոխում օպերատիվ հիշողության արագությունը՝ ըստ ծանրաբեռնվածության։
+Kept after a restart. Graphics, the screen and fast cores can still ask for a higher speed.	Պահպանվում է վերագործարկումից հետո։ Գրաֆիկան, էկրանը և արագ միջուկները միևնույն է կարող են ավելի մեծ արագություն պահանջել։
+Higher is faster but uses more battery even at rest. Lower saves battery, but programs and games slow down.	Բարձրն ավելի արագ է, բայց հանգստի ժամանակ էլ ավելի շատ մարտկոց է ծախսում։ Ցածրը խնայում է մարտկոցը, բայց ծրագրերն ու խաղերը դանդաղում են։
+{} MHz	{} MHz
+{} asks to see your screen	{}-ը խնդրում է տեսնել ձեր էկրանը
+Unlock the screen to answer	Պատասխանելու համար ապակողպեք էկրանը

@@ -757,3 +757,45 @@ fn a_rest_beside_the_icons_opens_the_menu_of_the_dock() {
         }
     }
 }
+
+/// A finger never lands quite still, and the icon grows and moves under it: that is a tap all the
+/// same. An icon is carried only by a finger that rested on it first.
+#[test]
+fn a_tap_of_an_unsteady_finger_opens_from_the_dock() {
+    let root = tempfile::tempdir().expect("a folder");
+    let (_el, mut state, output, launched) = setup_compositor(PHYS_W, PHYS_H, 1.0, true);
+    state.wm.config_root = root.path().to_path_buf();
+    state.seat.add_touch();
+    let mut f = OneFinger { state: &mut state, output, pixman: PixmanRenderer::new().expect("create PixmanRenderer"), ms: 1000 };
+    f.waits(1500);
+    let order = |f: &OneFinger| f.state.builtin_shell.dock().expect("dock").items().iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+    let was = order(&f);
+    for (dx, dy) in [(0.0, 0.0), (3.0, 1.0), (-7.0, 4.0), (12.0, -6.0), (-14.0, -8.0)] {
+        let dock = f.state.builtin_shell.dock().expect("dock");
+        let idx = pinned_index(f.state, "favor-files");
+        let id = dock.items()[idx].id.clone();
+        let ((x, y), _) = dock_item_points(f.state, DockPosition::Bottom, idx);
+        launched.lock().unwrap().clear();
+        f.down(x, y);
+        for i in 1..=10 {
+            f.moves(x + dx * f64::from(i) / 10.0, y + dy * f64::from(i) / 10.0);
+        }
+        f.up();
+        f.state.run_queued_shell_actions();
+        assert_eq!(launched.lock().unwrap().len(), 1, "{id} from a finger that slipped by {dx}, {dy}");
+        assert_eq!(order(&f), was);
+        f.waits(1500);
+    }
+    // Drawn along without a rest: neither carried nor started.
+    let idx = pinned_index(f.state, "favor-files");
+    let ((x, y), _) = dock_item_points(f.state, DockPosition::Bottom, idx);
+    launched.lock().unwrap().clear();
+    f.down(x, y);
+    for i in 1..=20 {
+        f.moves(x + 8.0 * f64::from(i), y);
+    }
+    f.up();
+    f.state.run_queued_shell_actions();
+    assert!(launched.lock().unwrap().is_empty() && order(&f) == was);
+    assert!(!f.state.pointer.is_grabbed());
+}

@@ -17,12 +17,20 @@ use crate::ui::{PenCardWindow, PenStage, Theme};
 
 /// Room for the shadow, on every side.
 const AROUND: f32 = 32.0;
-const CARD: (f32, f32) = (400.0, 280.0);
+const CARD: (f32, f32) = (400.0, 344.0);
+/// The card is lower where there is nothing to explain.
+const LOW: f32 = 280.0;
 /// From the lower edge of the screen: the dock is seen below it.
 const BELOW: f32 = 84.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
+    /// Not heard right here yet: bring it nearer, for ten seconds.
+    Coming,
+    /// Then: hold its button.
+    Searching,
+    /// The search is over.
+    Missing,
     Found,
     Pairing,
     /// With the charge, where the pen tells it.
@@ -43,6 +51,7 @@ pub struct PenCardLayer {
     gone: Rc<Cell<bool>>,
     rect: RectF,
     at: Cell<LogicalPosition>,
+    stage: Cell<Stage>,
     sw_buf: Vec<PremultipliedRgbaColor>,
     sw_rgba: Vec<u8>,
 }
@@ -80,18 +89,26 @@ impl PenCardLayer {
             move || gone.set(true)
         });
         component.set_name(name.into());
-        let layer = Self { component, adapter, actions, gone, rect, at: Default::default(), sw_buf: Vec::new(), sw_rgba: Vec::new() };
+        let layer = Self { component, adapter, actions, gone, rect, at: Default::default(), stage: Cell::new(stage), sw_buf: Vec::new(), sw_rgba: Vec::new() };
         layer.apply_theme(crate::ShellTheme::from_settings(settings));
         layer.say(stage);
         Ok(layer)
     }
 
+    pub fn set_name(&self, name: &str) {
+        self.component.set_name(name.into());
+    }
+
     pub fn say(&self, stage: Stage) {
         crate::platform::update_timers_and_animations();
+        self.stage.set(stage);
         if let Stage::Done(charge) = stage {
             self.component.set_battery(charge.map_or(-1, |c| i32::from(c.min(100))));
         }
         self.component.set_stage(match stage {
+            Stage::Coming => PenStage::Coming,
+            Stage::Searching => PenStage::Searching,
+            Stage::Missing => PenStage::Missing,
             Stage::Found => PenStage::Found,
             Stage::Pairing => PenStage::Pairing,
             Stage::Done(_) => PenStage::Done,
@@ -147,7 +164,8 @@ impl PenCardLayer {
     /// Whether `(x, y)` of the screen is on the card.
     pub fn contains(&self, x: f32, y: f32) -> bool {
         let r = self.rect;
-        !self.is_leaving() && RectF::new(r.x + AROUND, r.y + AROUND, r.w - 2.0 * AROUND, r.h - 2.0 * AROUND).contains(x / crate::elements(), y / crate::elements())
+        let above = if matches!(self.stage.get(), Stage::Coming | Stage::Searching | Stage::Missing) { 0.0 } else { CARD.1 - LOW };
+        !self.is_leaving() && RectF::new(r.x + AROUND, r.y + AROUND + above, r.w - 2.0 * AROUND, r.h - 2.0 * AROUND - above).contains(x / crate::elements(), y / crate::elements())
     }
 
     pub fn on_pointer_motion(&self, x: f32, y: f32) {

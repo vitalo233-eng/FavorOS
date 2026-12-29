@@ -153,6 +153,12 @@ pub fn write<L: Link>(l: &mut Loader<L>, list: &List, was: &Report, images: &[Ve
             }
         }
     }
+    // A slot that ran out of tries would go straight back to the loader.
+    match l.revive(was.slot) {
+        Ok(()) => {}
+        Err(fastboot::Trouble::Lost(_)) => return Err(Failure::Lost { begun: true }),
+        Err(fastboot::Trouble::Refused(words)) => return Err(Failure::Refused { begun: true, words }),
+    }
     tell(Stage::Restart, 1.0);
     // Written is written: without an answer the person restarts it by the button.
     let _ = l.restart("reboot");
@@ -344,6 +350,38 @@ mod tests {
             assert_eq!(names, [format!("init_boot_{slot}"), format!("vendor_boot_{slot}"), format!("boot_{slot}")]);
             assert_eq!(d.written.iter().map(|w| w.1.clone()).collect::<Vec<_>>(), images());
             assert!(d.restarted);
+        }
+    }
+
+    #[test]
+    fn a_slot_out_of_tries_gets_them_back() {
+        for slot in ["a", "b"] {
+            let other = if slot == "a" { "b" } else { "a" };
+            let worn = || {
+                let mut d = device(slot);
+                for s in ["a", "b"] {
+                    d.vars.insert(format!("slot-unbootable:{s}"), "yes".into());
+                    d.vars.insert(format!("slot-retry-count:{s}"), "0".into());
+                }
+                d
+            };
+            let mut d = worn();
+            let r = report(&mut d);
+            assert_eq!(d.vars[&format!("slot-retry-count:{slot}")], "0", "a look changes nothing");
+            write(&mut Loader(&mut d), &list(), &r, &images(), &mut |_, _| {}).unwrap();
+            assert!(d.restarted);
+            assert_eq!((&*d.vars[&format!("slot-unbootable:{slot}")], &*d.vars[&format!("slot-retry-count:{slot}")]), ("no", "7"));
+            assert_eq!(d.vars[&format!("slot-unbootable:{other}")], "yes", "the other slot is not ours");
+
+            let mut d = worn();
+            d.no_slots = true;
+            assert_eq!(write(&mut Loader(&mut d), &list(), &r, &images(), &mut |_, _| {}), Err(Failure::Refused { begun: true, words: "unknown command".into() }));
+            assert!(!d.restarted);
+
+            let mut d = device(slot);
+            d.no_slots = true;
+            write(&mut Loader(&mut d), &list(), &r, &images(), &mut |_, _| {}).unwrap();
+            assert!(d.restarted, "a slot that starts needs no word");
         }
     }
 
