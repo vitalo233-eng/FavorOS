@@ -39,6 +39,9 @@ for d in "${A}"/devices/*/; do
     cp "${d}board.toml" "${OUT}/$n/"
     # Which partitions may hold a system (favor-sys, systems.rs): it lives in this folder too.
     [[ ! -f "${d}systems.json" ]] || cp "${d}systems.json" "${OUT}/$n/"
+    # Such a boot loader also wants a record of the image: without one it refuses the slot, though it
+    # starts the same image from a cable.
+    [[ -f "${d}avb" || ! -f "${d}favor-boot-image.py" ]] || { echo "ERROR: ${n} has no avb: its boot loader would not start the image" >&2; exit 1; }
     [[ -f "${d}avb" ]] || continue
     while read -r part index props; do
         PROPS=(); for q in $props; do PROPS+=(--prop "$q"); done

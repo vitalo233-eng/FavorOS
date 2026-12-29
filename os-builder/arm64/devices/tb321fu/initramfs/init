@@ -81,7 +81,9 @@ case "$(cat /proc/cmdline)" in *favoros.trial=usb:*)
 esac
 favor_boot
 
-# Only a damaged image gets here: what is known, for a photo, and a way out by itself.
+# Only a damaged image gets here: what is known, for a photo, and a way out by itself. The quiet start
+# has its text on the second screen.
+grep -q 'console=tty2' /proc/cmdline && chvt 2
 dmesg -n 2
 say "$(cat /proc/version)"
 say "panel: $(cat /sys/class/drm/card*-DSI-1/status 2>/dev/null), memory: $(grep MemTotal /proc/meminfo)"

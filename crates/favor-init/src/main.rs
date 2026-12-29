@@ -2067,7 +2067,7 @@ fn run_stage2() {
     let cmdline = kernel_cmdline().unwrap_or_default();
     let nogui = cmdline.contains("favoros.nogui");
     let desktop = has_gpu && !nogui && Path::new("/usr/bin/favor-comp").exists();
-    let slots = !is_trial() && cmdline_has("favoros.installed=name:");
+    let slots = !is_trial() && phone_partition(&cmdline).is_some();
     if watch_image || slots {
         std::thread::spawn(move || watch_start(desktop, watch_image, slots));
     }

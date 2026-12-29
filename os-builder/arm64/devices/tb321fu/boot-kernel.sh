@@ -21,8 +21,13 @@ OUT="${BOARD_OUT:-${BUILD_DIR}/boards/tb321fu}"
 NAME=Image TRIAL=()
 if [[ "${1:-}" == --trial ]]; then NAME=Image-trial; TRIAL=("$2" "$3"); fi
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
-CMDLINE="fw_devlink.sync_state=timeout cma=256M fbcon=font:TER16x32 panic=10 oops=panic console=tty1 keep_bootcon \
+CMDLINE="fw_devlink.sync_state=timeout cma=256M fbcon=font:TER16x32 panic=10 oops=panic \
 consoleblank=120 mem_sleep_default=s2idle favoros.installed=name:userdata"
+# A start from the storage shows the logo alone: the text goes to the second console, which nobody sees. The
+# first one stays on the screen, empty: it switches the panel on at once, and the touch driver waits for that
+# (with fbcon=vc:2-6, as on a PC, the tablet restarted by itself). A trial start keeps the text, for a photo.
+if (( ${#TRIAL[@]} )); then CMDLINE+=" console=tty1 keep_bootcon"
+else CMDLINE+=" console=tty2 quiet loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0 udev.log_priority=3"; fi
 # TRIAL_SYSTEM=SHA256 with --trial: the whole system comes over the cable into memory (../../trial-push.py);
 # it is not the installed one, which tells the boot loader in the partition table that its slot starts.
 if (( ${#TRIAL[@]} )) && [[ -n "${TRIAL_SYSTEM:-}" ]]; then CMDLINE="${CMDLINE/favoros.installed=name:userdata/favoros.trial=usb:${TRIAL_SYSTEM}}"; fi
